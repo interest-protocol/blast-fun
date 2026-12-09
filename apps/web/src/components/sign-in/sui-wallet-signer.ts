@@ -148,14 +148,17 @@ export async function suiSigningAccount(address: string) {
   const savedName = savedId === null ? rememberedWalletName(expected) : null;
   // No saved choice in this browser (linked elsewhere, or in Settings): the installed wallet that already
   // authorized this address for the site, listed without a popup; Slush when none has.
-  const discovered = savedId === null && savedName === null ? authorizingWalletId(wallets, matches) : null;
+  const discovered = savedId === null && savedName === null ? authorizingWalletId(connection.wallet, wallets, matches) : null;
   const id = savedId ?? discovered;
   const legacyName = id === null ? (savedName ?? SLUSH_WALLET_NAME) : null;
   const matchesWallet = (wallet: UiWallet) => id === null ? wallet.name === legacyName : getWalletUniqueIdentifier(wallet) === id;
   const authorized = connection.wallet && matchesWallet(connection.wallet)
     ? connection.wallet.accounts.find(matches)
     : undefined;
-  if (connection.isConnected && authorized) return authorized;
+  if (connection.isConnected && authorized) {
+    if (discovered && connection.wallet) rememberWallet(expected, connection.wallet);
+    return authorized;
+  }
 
   const wallet = wallets.find(matchesWallet);
   if (!wallet) throw new WalletAccountError(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
@@ -171,9 +174,17 @@ export async function suiSigningAccount(address: string) {
   return account;
 }
 
-/** The installed wallet that lists this address among the accounts it already authorized for the site, if any. */
-function authorizingWalletId(wallets: readonly UiWallet[], matches: (account: { address: string }) => boolean): string | null {
-  const wallet = wallets.find((candidate) => candidate.features.includes("sui:signPersonalMessage") && candidate.accounts.some(matches));
+/**
+ * The installed wallet that lists this address among the accounts it already authorized for the site, if any:
+ * the connected wallet first, so a key held by two wallets keeps signing where it is connected, with no popup.
+ */
+function authorizingWalletId(
+  connected: UiWallet | null | undefined,
+  wallets: readonly UiWallet[],
+  matches: (account: { address: string }) => boolean,
+): string | null {
+  const authorizes = (candidate: UiWallet) => candidate.features.includes("sui:signPersonalMessage") && candidate.accounts.some(matches);
+  const wallet = connected && authorizes(connected) ? connected : wallets.find(authorizes);
   return wallet ? getWalletUniqueIdentifier(wallet) : null;
 }
 

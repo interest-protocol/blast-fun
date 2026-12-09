@@ -31,6 +31,7 @@ import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
+import { hasWalletSessionHint } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
@@ -327,7 +328,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     // The cookie may already be the new wallet's (a refused reload, or a timeout after the server set it):
     // re-read the hint and the identity, so the menu shows the session this browser now holds.
     wallet.refresh();
-    void walletRead.refetch();
+    if (hasWalletSessionHint(document.cookie)) void walletRead.refetch();
     if (opened.ok) return;
     settle();
     if (opened.refusal === "wallet_unlink_changed") refresh();

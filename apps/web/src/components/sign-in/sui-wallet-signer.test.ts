@@ -337,3 +337,27 @@ test("a wallet linked in another browser signs with the installed wallet that au
   assert.deepEqual(f.signed, [address]);
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${address}`), getWalletUniqueIdentifier(f.uiWallet));
 });
+
+test("discovery keeps signing with the connected wallet when another installed wallet also lists the address", async (t) => {
+  const stored = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value); },
+    removeItem: (key: string) => { stored.delete(key); },
+  } });
+  t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
+  const first = walletFixture("Shared Key A", true, "test:shared-a");
+  const connected = walletFixture("Shared Key B", true, "test:shared-b");
+  t.after(async () => { await connected.kit.disconnectWallet(); connected.cleanup(); first.cleanup(); });
+  const address = normalizeSuiAddress("0xd2");
+  for (const each of [first, connected]) {
+    const { chains, features, publicKey } = each.primary;
+    each.change([new ReadonlyWalletAccount({ address, chains, features, publicKey })]);
+  }
+  await connected.kit.connectWallet({ wallet: connected.uiWallet });
+  const before = first.connects();
+  await walletCommitSigner(address).signTransaction(bytes);
+  assert.deepEqual(connected.signed, [address]);
+  assert.equal(first.connects(), before);
+  assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${address}`), "test:shared-b");
+});
