@@ -54,11 +54,11 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
 });
 
-test("the purple helmet opens the verified launch transaction and keeps the known-deployer mark", () => {
+test("the purple helmet opens the coin publication transaction and keeps the known-deployer mark", () => {
   const page = coinScreenFixture();
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   const doc = new JSDOM(renderToStaticMarkup(coinScreen(page, true, true, digest))).window.document;
-  const selector = 'a[aria-label="Post-quantum publishing. View launch transaction"]';
+  const selector = 'a[aria-label="Post-quantum publishing. View coin publication transaction"]';
   const helmet = doc.querySelector<HTMLAnchorElement>(selector);
   assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.equal(helmet?.target, "_blank");

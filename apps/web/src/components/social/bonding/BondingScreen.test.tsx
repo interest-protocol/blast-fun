@@ -452,7 +452,7 @@ test("a server-read hero is in the first paint, above the tabs, with its tagline
   assert.equal(bare.includes("Selected bonding curves"), false, "without the server read the browser reads the hero");
 });
 
-test("a marked featured curve has separate coin and launch transaction links", async () => {
+test("a marked featured curve has separate coin and publication transaction links", async () => {
   const id = `0x${"04".repeat(32)}`;
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   const hero = await heroSeed([id], async (coinTypes) => new Set(coinTypes), { [id]: digest });
@@ -462,7 +462,7 @@ test("a marked featured curve has separate coin and launch transaction links", a
   assert.match(html, /href="\/coin\/0x[0-9a-f]{64}%3A%3Ameme%3A%3AMEME"/);
   const host = document.createElement("div");
   host.innerHTML = html;
-  const explorer = host.querySelector('a[aria-label="Post-quantum publishing. View launch transaction"]');
+  const explorer = host.querySelector('a[aria-label="Post-quantum publishing. View coin publication transaction"]');
   assert.equal(explorer?.parentElement?.closest("a, button"), null);
 });
 
