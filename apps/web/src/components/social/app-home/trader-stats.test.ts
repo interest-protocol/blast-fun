@@ -222,7 +222,7 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   const stats = coinStatsOf({}, { window: "24h", trades: { total: 0 }, health: traderHealthOf(undefined, "24h", NOW, false, ecosystem) });
   assert.deepEqual(shown(stats), {}, "nothing drawn, no dash");
   assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
-  assert.equal(stats.top10?.say, "Top holders are not tracked for this coin");
+  assert.equal(stats.top10?.say, "No Top 10 share for this coin yet");
   assert.equal(stats.net?.say, "No trades in the last 24 hours");
   const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
   assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
@@ -259,4 +259,15 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
   assert.deepEqual(shown(inSale), {}, "a sale shows no trades, holders or dev");
   assert.equal(inSale.net?.say, "Trading opens after the sale");
   assert.equal(inSale.dev?.say, "Trading opens after the sale");
+  const ended = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW + 2, false, sale) });
+  assert.equal(ended.net?.say, "Not trading yet", "an ended sale never promises trading");
+
+  // A newer read with no net of its own (unknown, or another window) never blanks the frame's.
+  const unknown = coin("unknown", { venue: "cetus", trader_stats: { ...stats, net_usd: null } });
+  assert.equal(traderHealthOf(older, "24h", toMs, false, unknown).netUsd, 500);
+  assert.equal(traderHealthOf(older, "1h", toMs, false, curve).netUsd, null, "the frame has no 1h flow and the read is the day's");
+
+  const nobody = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("nobody", { trader_stats: { ...stats, top10_bps: 0 } })) });
+  assert.equal(nobody.top10?.text, "", "Top 10 of 0 stays empty");
+  assert.equal(nobody.top10?.say, "No wallet holds this coin yet");
 });

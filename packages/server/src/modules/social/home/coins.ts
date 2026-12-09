@@ -1049,7 +1049,8 @@ export async function assembleCoins(
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
-    input.dexVolumes ?? (context.includeDexVolume
+    // Trader stats need the DEX read for a net past the curve even when the page shows no DEX volume.
+    input.dexVolumes ?? (context.includeDexVolume || withTraderStats
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
       : null),
     context.includeLiveMetrics && candidates.length > 0
@@ -1171,19 +1172,20 @@ function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, fac
 
 /**
  * A coin past its curve whose swaps carry no direction: its net from its classified trades. With no classified
- * trade while the DEX counted swaps, or did not cover the window, the zero would claim a quiet window: unknown.
+ * trade, a zero needs the DEX read to prove a quiet window (no swaps counted); otherwise it is unknown.
  */
 function classifiedNetUsd(sides: readonly SideRow[], dex: HomeDexRead | undefined): string | null {
   const traded = sides.some((row) => (row.kind === "trade_buy" || row.kind === "trade_sell") && Number(row.n) > 0);
-  return traded || dex === undefined || dex.swaps.count === 0 ? sidesNetUsd(sides) : null;
+  return traded || dex?.swaps.count === 0 ? sidesNetUsd(sides) : null;
 }
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale). */
-function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
+function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexVolume" | "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
   const counts = context.includeDexSwaps && !sale;
   // The hour can be covered while the day is not yet (coverage restarted within the day).
   return {
-    ...(dex && { dex_volume: dex.volume }),
+    // A read made only for trader stats keeps its volume off the wire.
+    ...(dex && context.includeDexVolume && { dex_volume: dex.volume }),
     ...(counts && dex && { dex_swaps: dexSwapsForReader(dex.swaps, context.includeDexSides) }),
     ...(counts && context.includeDexHour && hour && { dex_swaps_1h: dexSwapsForReader(hour.swaps, false) }),
   };

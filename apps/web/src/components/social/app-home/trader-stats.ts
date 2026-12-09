@@ -34,10 +34,10 @@ export type TraderHealth = Readonly<{
   fromRead?: Readonly<{ net?: true; dev?: true; top10?: true }>;
   /** The coin has no dev wallet (an ecosystem coin, a sale's coin): its Dev never has a figure. */
   noDev?: true;
-  /** The coin's holders are not tracked: its Top 10 never has a figure. */
+  /** The read has no Top 10 share (holders not tracked, or the supply unknown). */
   top10Untracked?: true;
-  /** A sale not trading yet: no trades, holders or dev to show until it opens. */
-  inSale?: true;
+  /** A sale not trading yet, still open or ended: no trades, holders or dev to show. */
+  inSale?: "open" | "ended";
 }>;
 
 /** A cent string as dollars; null for null, absent or unreadable. */
@@ -56,7 +56,8 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   const staler = row?.trader_stats !== undefined && flowAtMs !== undefined && row.activity.to_ms > flowAtMs;
-  const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
+  // A newer read wins only with a figure of its own: one without (another window, unknown) never blanks the frame's.
+  const live = lapsed || (staler && readNet !== null) ? null : usd(stat.flow?.[window]?.[2]);
   return live === null ? fromRead : { netUsd: live };
 }
 
@@ -99,7 +100,7 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
  * from the feed while it is not live.
  */
 export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, row?: ReadTraderStats): TraderHealth {
-  if (row?.sale && row.lifecycle !== "migrated") return { inSale: true };
+  if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs === undefined || nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
   if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), { netUsd: readNet }) : {};
@@ -154,7 +155,7 @@ function none(say: string): CoinStat {
   return { text: "", value: 0, say, none: true };
 }
 
-const IN_SALE = "Trading opens after the sale";
+const IN_SALE = { open: "Trading opens after the sale", ended: "Not trading yet" } as const;
 
 function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined): CoinStat | undefined {
   const net = dollars(usd);
@@ -179,7 +180,9 @@ function devStat(health: TraderHealth): CoinStat | undefined {
 }
 
 function top10Stat(health: TraderHealth): CoinStat | undefined {
-  if (health.top10Untracked) return none("Top holders are not tracked for this coin");
+  // Null top ten covers untracked holders and an unknown supply alike, so the reason stays neutral.
+  if (health.top10Untracked) return none("No Top 10 share for this coin yet");
+  if (health.top10Bps === 0) return none("No wallet holds this coin yet");
   return share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
 }
 
@@ -215,7 +218,7 @@ function present(stats: CoinStats): CoinStats {
 export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
   const period = SPOKEN[window];
   // A sale not trading yet has none of these; a figure from the read is never "old".
-  const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE) : held(stat, health.old && !fromRead);
+  const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE[health.inSale]) : held(stat, health.old && !fromRead);
   return present({
     tx: txStat(trades, period),
     net: shown(netStat(health.netUsd, period, trades), health.fromRead?.net),
