@@ -246,7 +246,7 @@ function HotkeysDialog({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
 
   return (
     <KitDialog onOpenChange={setOpen} open={hotkeys.open}>
-      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop>
+      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop wide>
         <KitDialogHeader>
           <div className={styles.hotkeysHeader}>
             <KitDialogTitle>Hotkeys</KitDialogTitle>
@@ -263,7 +263,7 @@ function HotkeysDialog({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
         {groups.map((group, index) => (
           <div className="ky-g" key={group.title}>
               <span className="ky-gh" id={`${uid}-g${index}`}>{group.title}</span>
-              <ul aria-labelledby={`${uid}-g${index}`} className="tb-list">
+              <ul aria-labelledby={`${uid}-g${index}`} className={clsx("tb-list", styles.hotkeysList)}>
                 {group.rows.map((id) => {
                   const name = hotkeyName(id);
                   const key = hotkeyOf(keys, id);
@@ -280,8 +280,8 @@ function HotkeysDialog({ hotkeys }: Readonly<{ hotkeys: DesktopDockHotkeys }>) {
                             setError(null);
                             setMessage(edit ? "Hotkey unchanged" : `Press a key for ${name}`);
                           }}>{edit ? "Press a key" : key}</Chip>
-                        <span className="tb-err" id={errId}>{error?.id === id ? error.text : ""}</span>
                       </span>
+                      <span className={clsx("tb-err", styles.hotkeyError)} id={errId}>{error?.id === id ? error.text : ""}</span>
                     </li>
                   );
                 })}
