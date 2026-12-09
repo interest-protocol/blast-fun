@@ -72,8 +72,8 @@ type SocialKit = ReturnType<typeof createSocialDAppKit>;
  * register a moment apart (Slush's web wallet joins after the extensions, and
  * leaves again when the Slush extension registers), so showing the first list
  * would move buttons under the trader's finger. Ours, sized for the extensions'
- * burst; a wallet that joins later (Slush web on a slow connection) is added last,
- * so no button already shown moves.
+ * burst. A wallet that joins after the list shows still appears; Slush web goes
+ * last, so a late Slush web moves nothing, while a late extension lands before it.
  */
 export const WALLET_SETTLE_MS = 300;
 

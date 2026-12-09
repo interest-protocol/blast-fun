@@ -116,7 +116,7 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
     <Sheet labelledBy={titleId} onClosed={closed} onRequestClose={() => close()} open={open}>
       <SheetClose onClick={() => close()} />
       <SheetHeading id={titleId} lead={LINK_COPY.lead} title={LINK_COPY.title} />
-      <div className={styles.body} ref={bodyRef} tabIndex={-1}>
+      <div aria-label="Sui wallets" className={styles.body} ref={bodyRef} role="group" tabIndex={-1}>
         {wallets === null ? (
           <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
             <SkeletonBox className={styles.skeleton} />

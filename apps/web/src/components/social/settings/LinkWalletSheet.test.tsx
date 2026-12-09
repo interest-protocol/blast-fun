@@ -231,7 +231,7 @@ test("when the wallet list cannot load, the sheet says so and Try again asks for
   assert.ok(sheet.contains(document.activeElement), "focus stays in the sheet");
 });
 
-test("a wallet pick that throws frees the buttons and says nothing changed", async (t) => {
+test("a wallet pick that throws frees the buttons, says nothing was linked, and keeps a code", async (t) => {
   await mount(t, { pickThrows: true });
   await click($("[data-link]"));
   await settle();
@@ -240,4 +240,5 @@ test("a wallet pick that throws frees the buttons and says nothing changed", asy
   const sheet = linkSheet()!;
   assert.equal(sheet.querySelectorAll("button.wallet:disabled").length, 0, "every wallet can be tried again");
   assert.ok(sheet.textContent.includes(LINK_MESSAGES.failed));
+  assert.equal(sheet.querySelector('[role="alert"] .err-code')?.textContent.includes("request_failed"), true, "the code sits on its own line");
 });

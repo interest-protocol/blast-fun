@@ -188,6 +188,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
   return (
     <div aria-labelledby={labelId} className={styles.walletGroup} ref={groupRef} role="group" tabIndex={-1}>
       <p className={styles.groupLabel} id={labelId}>Sui wallets</p>
+      <div className={styles.walletBody}>
       {wallets === null ? (
         <SkeletonRegion className={styles.walletMethods} label="Finding Sui wallets">
           {Array.from({ length: SUI_WALLETS_VISIBLE }, (_, index) => (
@@ -211,6 +212,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
       ) : (
         <SuiWalletList disabled={disabled} renderMethod={renderMethod} wallets={wallets} />
       )}
+      </div>
     </div>
   );
 }
