@@ -88,17 +88,7 @@ export function createXFollowerCache(options: Readonly<{
       if (refused) throw new Error(`socialdata_users_${response.status}`);
       const body: { users?: readonly { id_str?: unknown; screen_name?: unknown; followers_count?: unknown }[] } = response.status === 404 ? {} : await response.json();
       const readMs = now();
-      const answers = new Map<string, Entry>();
-      for (const user of body.users ?? []) {
-        if (typeof user.id_str !== "string") continue;
-        const followers = user.followers_count;
-        const handle = user.screen_name;
-        answers.set(user.id_str, {
-          followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
-          handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
-          readMs,
-        });
-      }
+      const answers = readUsers(body.users ?? [], readMs);
       for (const id of ids) keep(id, answers.get(id) ?? { followers: null, handle: null, readMs });
       observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length, status });
       return "ok";
@@ -106,6 +96,22 @@ export function createXFollowerCache(options: Readonly<{
       observeMetric("social.home.x_followers", { outcome: "unavailable", error: errorLabel(error), status });
       return refused ? "refused" : "unknown";
     }
+  }
+
+  /** Each answered user by id, with a follower count and handle only when they are valid. */
+  function readUsers(users: readonly { id_str?: unknown; screen_name?: unknown; followers_count?: unknown }[], readMs: number): Map<string, Entry> {
+    const answers = new Map<string, Entry>();
+    for (const user of users) {
+      if (typeof user.id_str !== "string") continue;
+      const followers = user.followers_count;
+      const handle = user.screen_name;
+      answers.set(user.id_str, {
+        followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
+        handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
+        readMs,
+      });
+    }
+    return answers;
   }
 
   /** Store an entry as the newest, dropping the oldest past `X_FOLLOWERS_MAX_ENTRIES`. */
