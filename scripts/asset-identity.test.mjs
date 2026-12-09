@@ -211,7 +211,7 @@ test('the census seeds each file with the names that file can see', () => {
   assert.deepEqual(census.get('copy'), ['pinned.ts'],
     'a file can alias an identity it bound itself, which only the second pass resolves');
   // The probe must not become what every other caller sees.
-  assert.ok(identityDeclarations().size > 20, 'the real census is still the memoised one');
+  assert.ok(identityDeclarations().size > 40, 'the real census is still the memoised one');
 });
 
 test('nothing that ships imports a test-only module', () => {

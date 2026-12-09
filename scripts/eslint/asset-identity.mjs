@@ -6,8 +6,8 @@
 // inline literal next to the operator (`coinType === "0x…"`), which this codebase never
 // writes: it names a constant and compares the constant. The second resolved constants,
 // but only ALL_CAPS ones bound on a single line, so it was blind to the two real
-// special cases in the tree — a keeper path keyed on `kares.object.objectId`, where the
-// identity is a property of a lower-case object, and a hand-picked coin list that is
+// special cases the tree held then — a keeper path keyed on a property of a lower-case
+// object (`obj.object.objectId`, since retired), and a hand-picked coin list that is
 // never compared at all, only passed to a query.
 //
 // So it now reports two different things:
