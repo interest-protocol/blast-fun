@@ -171,9 +171,9 @@ export type HeaderStart = Readonly<{
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
-  const [sound, setSound] = useState(cornerSound);
+  const [sound, setSound] = useState(initialSound);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(initialOpen);
   const [pay, setPay] = useState<Pay>("SUI");
