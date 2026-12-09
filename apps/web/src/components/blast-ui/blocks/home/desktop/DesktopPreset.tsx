@@ -104,7 +104,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   const custom = picked || amount === null || amountsHidden ? "Custom" : amount;
   const apply = () => {
     // The typed text, never String(parseFloat()): that turns 0.0000001 into "1e-7".
-    const typed = draft.replace(/\.$/, "").replace(/^\./, "0.").replace(/^0+(?=\d)/, "");
+    const typed = cleanAmount(draft).replace(/\.$/, "").replace(/^\./, "0.").replace(/^0+(?=\d)/, "");
     if (parseFloat(typed) > 0) onAmount(typed);
     setOpen(false);
   };
@@ -155,7 +155,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
             <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
               <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
               <FieldBoxInput aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
-                onChange={(event) => setDraft(cleanAmount(event.target.value))}
+                onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,]/g, ""))}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();

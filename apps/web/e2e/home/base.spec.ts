@@ -1033,12 +1033,30 @@ for (const frame of FRAMES) {
 
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const page = home.page;
+  const preset = page.locator("[data-header-preset]");
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Preset", exact: true }) });
+  const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
-  await home.page.locator("[data-header-preset]").click();
-  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Preset", exact: true }) });
-  await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI" }).click();
-  if (await pop.isVisible()) await home.page.keyboard.press("Escape");
+  await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
+  await preset.click();
+  await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 70.05 SUI per buy", exact: true }).waitFor();
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
+
+  await preset.click();
+  await custom.pressSequentially("1,000");
+  assert.equal(await custom.inputValue(), "1,000");
+  await custom.press("Enter");
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 1000 SUI per buy", exact: true }).waitFor();
+
+  await preset.click();
+  await custom.pressSequentially("2,5");
+  await pop.getByRole("button", { name: "Done", exact: true }).click();
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 2.5 SUI per buy", exact: true }).waitFor();
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
