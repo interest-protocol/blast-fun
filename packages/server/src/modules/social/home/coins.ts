@@ -1028,7 +1028,7 @@ export async function assembleCoins(
     // Beside the holder health and within its budget, on its own connection: a slow or failed read leaves the
     // page's nets unknown (the web holds its last), never the page.
     poolSidesRead
-      ? poolNetsWithin(context.poolNets, span.window, trading.map((facts) => facts.coin_type), netToMs, (startBy) => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, trading.map((facts) => facts.coin_type), span.window, netToMs), startBy)), POOL_SIDES_BUDGET_MS)
+      ? poolNetsWithin(context.poolNets, span.window, trading.map((facts) => facts.coin_type), netToMs, () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, trading.map((facts) => facts.coin_type), span.window, netToMs))), POOL_SIDES_BUDGET_MS)
       : undefined,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
