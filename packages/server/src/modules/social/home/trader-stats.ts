@@ -5,12 +5,17 @@ import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-
 import { shareBps } from "./aggregate.ts";
 import type { SideRow } from "./sql.ts";
 
+/** A holder balance from `chain_read_v1.coin_balances`, where the view's own rows are not a position ($2: the addresses left out). */
+export const HOLDER_BALANCE_SQL = `cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
+        AND cb.owner <> ('0x' || repeat('0', 64))
+        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)`;
+
 /** The coin facts the holder health needs: what it is, and the addresses that hold its supply rather than a position. */
 export type TraderStatsCoin = Readonly<{ coin_type: string; presale_id: string | null; pool_id: string | null; launch_id: string | null }>;
 
 export type HolderHealthRow = Readonly<{
   coin_type: string;
-  /** The ten largest wallets' balances summed, atoms; null without a holder row. */
+  /** The ten largest wallets' balances summed, atoms: 0 for a Blast coin no wallet holds, null for another coin without a holder row. */
   top10: string | null;
   /** The coin's launcher (`chain_read_v1.coins.launcher`); null for a coin not launched on Blast. */
   launcher: string | null;
@@ -33,7 +38,7 @@ export type HolderHealthRow = Readonly<{
  * $1 coin types, $2 the addresses left out, $3 the market checkpoint. Each step reads by index, bounded per coin.
  */
 const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
-  SELECT c.coin_type, top.balance::text AS top10, k.launcher, dev.balance::text AS dev_balance,
+  SELECT c.coin_type, CASE WHEN k.coin_type IS NULL THEN top.balance ELSE coalesce(top.balance, 0) END::text AS top10, k.launcher, dev.balance::text AS dev_balance,
     k.launcher IS NOT NULL AND EXISTS (
       SELECT 1 FROM chain_read_v1.activity a
       WHERE a.actor = k.launcher AND a.coin_type = c.coin_type AND a.kind = 'trade_sell' AND a.checkpoint <= $3::bigint
@@ -43,9 +48,7 @@ const HOLDER_HEALTH_SQL = `SELECT health.* FROM (
   CROSS JOIN LATERAL (
     SELECT sum(t.balance) AS balance FROM (
       SELECT cb.balance FROM chain_read_v1.coin_balances cb
-      WHERE cb.coin_type = c.coin_type AND cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
-        AND cb.owner <> ('0x' || repeat('0', 64))
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)
+      WHERE cb.coin_type = c.coin_type AND ${HOLDER_BALANCE_SQL}
       ORDER BY cb.balance DESC, cb.owner
       LIMIT 10) t
   ) top

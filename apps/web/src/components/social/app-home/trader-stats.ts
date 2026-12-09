@@ -28,12 +28,16 @@ export type TraderHealth = Readonly<{
   feesUsd?: number | null;
   /** The launch curve's liquidity, in dollars. */
   liquidityUsd?: number | null;
-  /** Held from before the live feed went stale or down: every live figure says "old". */
+  /** Held from before the live feed went stale or down: every figure from the feed says "old". */
   old?: boolean;
+  /** Figures taken from the read rather than the feed: never "old", since the read is as fresh as the page. */
+  fromRead?: Readonly<{ net?: true; dev?: true; top10?: true }>;
   /** The coin has no dev wallet (an ecosystem coin, a sale's coin): its Dev never has a figure. */
   noDev?: true;
   /** The coin's holders are not tracked: its Top 10 never has a figure. */
   top10Untracked?: true;
+  /** A sale not trading yet: no trades, holders or dev to show until it opens. */
+  inSale?: true;
 }>;
 
 /** A cent string as dollars; null for null, absent or unreadable. */
@@ -43,25 +47,28 @@ function usd(cents: string | null | undefined): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/** The window's net: the frame's curve flow while the coin trades on its curve, else the read's. */
-function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): number | null {
-  const onCurve = row === undefined || row.venue === "blast_curve";
-  if (!onCurve) return readNet;
+/**
+ * The window's net: the frame's when it carries one and is the newer count, else the read's. A frame
+ * whose window has rolled past it, or one older than the read, gives way to the read.
+ */
+function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
+  const fromRead: TraderHealth = { netUsd: readNet, ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
-  if (lapsed) return null;
-  return usd(stat.flow?.[window]?.[2]) ?? readNet;
+  const staler = row?.trader_stats !== undefined && flowAtMs !== undefined && row.activity.to_ms > flowAtMs;
+  const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
+  return live === null ? fromRead : { netUsd: live };
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "venue"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
 
 /** The dev's share: the frame's when it carries one, else the read's last-known one. */
 function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
   if (stat?.dev) return { devBps: stat.dev.bps, devSold: stat.dev.sold };
   if (!read) return {};
   if (read.dev === null) return { noDev: true };
-  return { devBps: read.dev.bps, devSold: read.dev.sold };
+  return { devBps: read.dev.bps, devSold: read.dev.sold, fromRead: { dev: true } };
 }
 
 /** The top ten's share: the frame's when it carries one, else the read's last-known one. */
@@ -69,11 +76,15 @@ function top10Share(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"
   if (stat?.top10Bps !== undefined) return { top10Bps: stat.top10Bps };
   if (!read) return {};
   if (read.top10_bps === null) return { top10Untracked: true };
-  return { top10Bps: read.top10_bps };
+  return { top10Bps: read.top10_bps, fromRead: { top10: true } };
 }
 
-function shares(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
-  return { ...devShare(stat, read), ...top10Share(stat, read) };
+/** Each part's figures, with the read-sourced flags of all parts kept together. */
+function merged(...parts: readonly TraderHealth[]): TraderHealth {
+  const fromRead: NonNullable<TraderHealth["fromRead"]> = Object.assign({}, ...parts.map((part) => part.fromRead));
+  const health: { -readonly [Key in keyof TraderHealth]: TraderHealth[Key] } = Object.assign({}, ...parts);
+  delete health.fromRead;
+  return Object.keys(fromRead).length > 0 ? { ...health, fromRead } : health;
 }
 
 /**
@@ -82,26 +93,24 @@ function shares(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): 
  * shows them before its next frame. A frame's figure always wins over the read's. Each field is
  * optional: a missing one shows nothing.
  *
- * The frame's flow is the launch curve's, so it stands for the coin's net only while the coin
- * trades on its curve; past it (a DEX coin, an ecosystem coin) the read's curve-and-DEX net is the
- * figure. A window's live net is hidden once the window has rolled past the count (`flowAtMs`),
- * since the feed sends no frame for a window that empties. `old` marks figures held while the feed
- * is not live.
+ * The frame's net is the tape's over every pool of the coin, so it stands on and past the curve.
+ * A window's live net gives way to the read's once the window has rolled past the count
+ * (`flowAtMs`), since the feed sends no frame for a window that empties. `old` marks figures held
+ * from the feed while it is not live.
  */
 export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, row?: ReadTraderStats): TraderHealth {
+  if (row?.sale && row.lifecycle !== "migrated") return { inSale: true };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
-  if (!stat) return read ? { ...shares(undefined, read), netUsd: readNet } : {};
-  return {
-    ...shares(stat, read),
+  if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), { netUsd: readNet }) : {};
+  return merged(devShare(stat, read), top10Share(stat, read), netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
     ...(stat.bundledBps !== undefined && { bundledBps: stat.bundledBps }),
-    netUsd: netOf(stat, window, nowMs, row, readNet),
     feesUsd: usd(stat.feesUsd),
     liquidityUsd: usd(stat.liquidityUsd),
     ...(old && { old: true }),
-  };
+  });
 }
 
 const SPOKEN: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
@@ -144,6 +153,8 @@ function dollars(usd: number | null | undefined): string | null {
 function none(say: string): CoinStat {
   return { text: "", value: 0, say, none: true };
 }
+
+const IN_SALE = "Trading opens after the sale";
 
 function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined): CoinStat | undefined {
   const net = dollars(usd);
@@ -203,11 +214,13 @@ function present(stats: CoinStats): CoinStats {
 /** The trader stats a coin has right now; a stat with nothing to say is left out. */
 export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
   const period = SPOKEN[window];
+  // A sale not trading yet has none of these; a figure from the read is never "old".
+  const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE) : held(stat, health.old && !fromRead);
   return present({
     tx: txStat(trades, period),
-    net: held(netStat(health.netUsd, period, trades), health.old),
-    top10: held(top10Stat(health), health.old),
-    dev: held(devStat(health), health.old),
+    net: shown(netStat(health.netUsd, period, trades), health.fromRead?.net),
+    top10: shown(top10Stat(health), health.fromRead?.top10),
+    dev: shown(devStat(health), health.fromRead?.dev),
     ...extraStats(row, health, liquidity),
   });
 }

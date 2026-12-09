@@ -357,7 +357,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
 const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
 
 /** The headers that pick a sort, in the table's terms. */
-const SORT_HEADERS = new Set<TrendingColumn>(Object.keys(HEADER_SORTS) as HeaderSortColumn[]);
+const HEADER_KEYS = Object.keys(HEADER_SORTS) as HeaderSortColumn[];
 
 /**
  * Trending: the Home read's coins over 1 h or 24 h in the chosen order, live. The list view is the
@@ -383,6 +383,8 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   // in this window, no stat yet) sorts last, and a column where no coin has one falls back to Trending.
   const figure = (row: (typeof kept)[number], by: string) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null;
   const shownSort = shownTrendingSort(kept, sort, figure);
+  // A header whose column has no figure on any row would sort nothing: it stays a plain label until one does.
+  const sortable = new Set<TrendingColumn>(HEADER_KEYS.filter((key) => shownTrendingSort(kept, HEADER_SORTS[key], figure) === HEADER_SORTS[key]));
   const sortedHeader = headerOfSort(shownSort);
   const ordered = trendingRows(kept, shownSort, figure);
   const boardLinks = useMemo(() => new Map(
@@ -410,9 +412,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && page.loading);
   const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
-    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
+    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
+    onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}

@@ -180,7 +180,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
       const market = marketOptions(params);
       const ctxRead = {
-        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, boundedRead: includeDexHour ? dependencies.boundedRead : undefined,
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales, includeLiveMetrics, includeTraderStats,
       };
       const { shared, caches } = dependencies;

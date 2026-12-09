@@ -334,14 +334,26 @@ function quoteUsd(frame: CoinStatsFrame, atoms: string | null | undefined, signe
   return cents !== null && negative && Number(cents) !== 0 ? `-${cents}` : cents;
 }
 
-/** Each window's curve flow the frame carries: [buyers, sellers, net buy USD]. */
+/** The tape's quote bought less sold, in signed quote atoms; null unless both sides are whole atoms. */
+function tapeNetQuote(bought: string | null | undefined, sold: string | null | undefined): string | null {
+  if (bought == null || sold == null || !/^\d+$/.test(bought) || !/^\d+$/.test(sold)) return null;
+  return (BigInt(bought) - BigInt(sold)).toString();
+}
+
+/**
+ * Each window's flow the frame carries: [buyers, sellers, net buy USD]. Buyers and sellers are the launch
+ * curve's. The net is the tape's quote bought less sold over every pool of the coin (blast-infra
+ * `coin_stats` `buy_quote` and `sell_quote`), so a graduated coin has one too; a frame without those
+ * keeps the curve's `net_quote_flow`.
+ */
 function flowOf(frame: CoinStatsFrame): Partial<Record<HomeWindow, [number | null, number | null, string | null]>> {
   const f: Partial<Record<HomeWindow, [number | null, number | null, string | null]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
-    if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined)) continue;
+    const tape = tapeNetQuote(each?.buy_quote, each?.sell_quote);
+    if (!each || (each.buyers === undefined && each.sellers === undefined && each.net_quote_flow === undefined && tape === null)) continue;
     const tallyOf = (value: number | null | undefined) => (value == null ? null : Math.min(value, TALLY_MAX));
-    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), quoteUsd(frame, each.net_quote_flow, true)];
+    f[window] = [tallyOf(each.buyers), tallyOf(each.sellers), quoteUsd(frame, tape ?? each.net_quote_flow, true)];
   }
   return f;
 }

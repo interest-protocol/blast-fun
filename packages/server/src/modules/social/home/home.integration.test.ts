@@ -1092,6 +1092,10 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       "a day read counts the last hour too: BCAT's only swap was two hours ago");
     const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
     assert.ok(hourWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "an hour read has its own count");
+    // Before the swaps carry a direction, a coin past its curve takes its net from its classified trades; with none
+    // while the DEX counted swaps, its net is unknown, never a zero that would claim a quiet window.
+    const unsided = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&trader_stats=1&limit=2"), "home-coins-page");
+    assert.deepEqual(unsided.coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd]), [["BCAT", null], ["JOEY", null]]);
     await admin.query(`ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
       CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume`);
     await admin.query(`UPDATE blast_infra_fixture.dex_swap_volume
