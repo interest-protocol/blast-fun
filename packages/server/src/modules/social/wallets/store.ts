@@ -6,6 +6,7 @@ import type {
   SocialAccountWallet,
   SocialWalletKind,
 } from "@blast/core/modules/social/contracts/me.ts";
+import { SOCIAL_LINKED_WALLET_KINDS } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import type { SocialCaller } from "../route-kit/route.ts";
@@ -73,10 +74,17 @@ const INSERT_WALLET = `
   ON CONFLICT (address) DO NOTHING
   RETURNING address`;
 
-/** A re-link names the app that signed it; a re-link that names none keeps the one on record. */
-const UPDATE_WALLET_APP = `
-  UPDATE social_account_wallets SET wallet_app = $3
-  WHERE address = $1 AND account_id = $2 AND wallet_app IS DISTINCT FROM $3`;
+/**
+ * A re-link names the app that signed it; a re-link that names none keeps the one on record. A wallet the account
+ * holds only through Mission Control gets its own row, written with the kind the account already lists, so the
+ * listed kind and owner stay the same.
+ */
+const RECORD_WALLET_APP = `
+  INSERT INTO social_account_wallets (address, account_id, kind, wallet_app, verified_at)
+  VALUES ($1, $2, $3, $4, now())
+  ON CONFLICT (address) DO UPDATE SET wallet_app = EXCLUDED.wallet_app
+  WHERE social_account_wallets.account_id = EXCLUDED.account_id
+    AND social_account_wallets.wallet_app IS DISTINCT FROM EXCLUDED.wallet_app`;
 
 export async function holders(
   db: ReadableDatabase,
@@ -114,7 +122,11 @@ export async function linkProvenWallet(
     ? null
     : await social.write("social_account_wallets", INSERT_WALLET, [address, accountId, kind, walletApp ?? null]);
   if (current.held && walletApp !== undefined) {
-    await social.write("social_account_wallets", UPDATE_WALLET_APP, [address, accountId, walletApp]);
+    const listedKind = await listedWalletKind(social, address, accountId);
+    // Only a wallet the trader can switch to needs its app; an embedded wallet is always the Blast wallet.
+    if (listedKind && (SOCIAL_LINKED_WALLET_KINDS as readonly string[]).includes(listedKind)) {
+      await social.write("social_account_wallets", RECORD_WALLET_APP, [address, accountId, listedKind, walletApp]);
+    }
   }
   const after = await holders(social, address, accountId);
   if (after.taken) throw new SocialRouteError("wallet_taken");

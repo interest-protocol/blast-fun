@@ -572,6 +572,37 @@ test("a link remembers the wallet app that signed it; a re-link names it again; 
     assert.ok(!("app" in listed.find((entry) => entry.address === other.toSuiAddress())!));
   }));
 
+test("a re-link of a wallet the account holds through Mission Control records its app and keeps its listed kind", { skip }, () =>
+  withDatabase(async ({ admin, web, routes, me }) => {
+    const keypair = signer(73);
+    const address = keypair.toSuiAddress();
+    await admin.query(
+      `INSERT INTO mission_control_account_identities (profile_id, provider, provider_subject, verified_at)
+       VALUES ($1, 'privy', $2, now())`,
+      [MEMBER.profileId, MEMBER.did],
+    );
+    await admin.query(
+      `INSERT INTO mission_control_account_wallets (wallet_id, profile_id, wallet_kind, sui_address, provider_wallet_reference, is_primary, verified_at)
+       VALUES ($1, $2, 'slush', $3, 'ref-member-app', false, now())`,
+      [uuid(0xf3), MEMBER.profileId, address],
+    );
+    assert.ok(await new PostgresSocialAccounts(() => web).resolve(MEMBER.did));
+    const meRead = async () => (await json<SocialMeResponse>(await me.GET(new Request(`${ORIGIN}/api/social/me`, {
+      headers: { authorization: `Bearer ${token(MEMBER.did)}`, [SOCIAL_ME_SIGN_IN_FIELD_HEADER]: "1" },
+    }), testClient()), 200, "me-response")).account?.wallets ?? [];
+    const before = (await meRead()).find((wallet) => wallet.address === address);
+    assert.equal(before?.kind, "slush");
+
+    const issued = await challenge(routes, MEMBER.did, address);
+    await json(
+      await routes.link.POST(...post("/api/social/me/wallets", MEMBER.did, linkBody(issued, await signed(keypair, issued), { wallet_app: "Test Wallet" }))),
+      200,
+      "wallet-link-response",
+    );
+    assert.deepEqual(await walletApps(admin), [{ address, wallet_app: "Test Wallet" }]);
+    assert.deepEqual((await meRead()).find((wallet) => wallet.address === address), { ...before, app: "Test Wallet" });
+  }));
+
 test("unlinking takes the removed wallet's signature over an unlink challenge, once", { skip }, () =>
   withDatabase(async ({ admin, routes, me }) => {
     const outside = signer(73);

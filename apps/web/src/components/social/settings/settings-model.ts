@@ -65,10 +65,14 @@ export const TOASTS = {
 export const LINK_WALLET_BUTTON_ID = "settings-link-wallet";
 export const UNLINK_FAILED = "Couldn’t finish unlinking that wallet. Check your wallets and try again.";
 
-/** A wallet's display name; a linked wallet is named by the app it was linked with, or Slush before that was recorded. */
+/**
+ * A wallet's display name: a linked wallet is named by the app it was linked with. Before that was recorded, a Slush
+ * wallet is "Slush" and any other is "External wallet".
+ */
 export function walletName(wallet: Readonly<{ kind: SocialWalletKind; app?: string }>): string {
   if (wallet.kind === "embedded") return "Blast wallet";
-  if (wallet.kind === "slush") return wallet.app ?? "Slush";
+  if (wallet.app) return wallet.app;
+  if (wallet.kind === "slush") return "Slush";
   return "External wallet";
 }
 
