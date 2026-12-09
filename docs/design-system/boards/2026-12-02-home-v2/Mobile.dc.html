@@ -69,6 +69,11 @@ sc-for,sc-if{display:contents}
    wallet sheet still has it. */
 @media (max-width:360px){.mp:has(>.mp-p)>.mp-d{display:none} }
 .mp:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
+@media (hover:hover) and (pointer:fine){
+.mp.press:not(:disabled,[aria-disabled="true"]):hover{background-color:rgba(var(--c-fg-rgb,255,255,255),.10)}
+}
+.mp.press:is(:active,[data-touch-pressed]){transform:none;opacity:1;transition:none}
+.mp.press:not(:disabled,[aria-disabled="true"]):is(:active,[data-touch-pressed]){background-color:rgba(var(--c-fg-rgb,255,255,255),.14)}
 [aria-current="page"] svg,[aria-current="page"] svg *{stroke-width:2.2}
 /* Tab switch: the new list settles in. */
 .swap{animation:swap .2s cubic-bezier(.23,1,.32,1)}
@@ -721,6 +726,9 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 }
 .k-dock{min-height:48px;padding:4px;border-radius:var(--rd-l);display:flex;align-items:center;gap:8px}
 .k-dock.lg{min-height:60px}
+.hm-bell.k-dock{min-inline-size:44px}
+.hm-bell.k-ib:is(:active,[data-touch-pressed]){transform:none;opacity:1}
+.hm-bell.k-ib:is(:active,[data-touch-pressed])::before{background:rgba(var(--c-fg-rgb,255,255,255),.14);opacity:1;transition:none}
 .k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.6*var(--c-scrim,1)));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
 .k-scrim.fixed{position:fixed}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
@@ -899,7 +907,7 @@ i.hm-pop{font-style:normal}
 .mn-ul{position:absolute;left:0;bottom:0;width:100px;height:2px;border-radius:2px;pointer-events:none;background:var(--ink,var(--c-ink,#F5F5F7));transform-origin:0 0;transform:translateX(calc(var(--x) * 1px)) scaleX(calc(var(--w) / 100));transition:transform .24s cubic-bezier(.32,.72,0,1)}
 .mn-lanes{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 0 12px}
 .mn-lthumb{position:absolute;top:4px;left:0;width:calc((100% - 16px) / 3);height:36px;border-radius:var(--rd-s);pointer-events:none;background:linear-gradient(180deg,var(--c-thumb-hi,#3F3F47),var(--c-thumb-lo,#313138));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.04);transform:translateX(calc(var(--p) * (100% + 8px)))}
-.mn-lanes>.k-chip,.mn-lanes>.k-chip[aria-checked="true"],.mn-lanes>.k-chip:not([aria-checked="true"]):hover{--a:max(0,1 - max(var(--p) - var(--n),var(--n) - var(--p)));z-index:1;min-width:0;height:36px;padding:0 8px;gap:8px;background:transparent;box-shadow:none;color:color-mix(in srgb,var(--ln) calc(var(--a) * 100%),var(--c-ink-3,#B4B4BB))}
+.mn-lanes>.k-chip,.mn-lanes>.k-chip[aria-checked="true"]{--a:max(0,1 - max(var(--p) - var(--n),var(--n) - var(--p)));z-index:1;min-width:0;height:36px;padding:0 8px;gap:8px;background:transparent;box-shadow:none;color:color-mix(in srgb,var(--ln) calc(var(--a) * 100%),var(--c-ink-3,#B4B4BB))}
 /* The word sits on the thumb's centre and the dot hangs to its left: two equal side columns, so the dot never pushes the word off centre. The dot's column never narrows below the dot. */
 .mn-lanes>.k-chip{display:grid;grid-template-columns:minmax(min-content,1fr) auto minmax(0,1fr);align-items:center;column-gap:8px}
 .mn-lanes .ln-dot{flex:0 0 auto;justify-self:end;width:8px;height:8px;border-radius:50%;background:var(--ln)}
@@ -1051,8 +1059,12 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-sub{position:absolute;z-index:41;left:12px;right:12px;bottom:80px;padding:4px;border-radius:var(--rd-f)}
 .m-sub>.mn-lanes{padding:0}
 .m-sub .mn-lthumb{top:0;height:40px;border-radius:calc(var(--rd-f) - 4px)}
-.m-sub>.mn-lanes>.k-chip{height:40px;padding:0 4px;font-size:14px;position:relative}
+.m-sub>.mn-lanes>.k-chip{height:40px;padding:0 4px;border-radius:calc(var(--rd-f) - .25rem);font-size:14px;position:relative}
 .m-sub>.mn-lanes>.k-chip::after{content:"";position:absolute;inset:-4px 0}
+@media (hover:hover) and (pointer:fine){
+.mn-lanes>.k-chip[aria-checked="false"]:not(:disabled,[aria-disabled="true"]):hover{background-color:rgba(var(--c-fg-rgb,255,255,255),.08);color:var(--c-ink-3,#B4B4BB)}
+}
+.mn-lanes>.k-chip[aria-checked]:not(:disabled,[aria-disabled="true"]):is(:active,[data-touch-pressed]){background-color:rgba(var(--c-fg-rgb,255,255,255),.14);transform:none;opacity:1;transition:none}
 /* At 320px "Graduated" and its dot are wider than the chip's centred columns allow, so there the pair centres as one, edge to edge, and the dot stays on the thumb. */
 @media (max-width:359px){.m-sub>.mn-lanes>.k-chip{grid-template-columns:auto auto;justify-content:center;column-gap:4px;padding:0}}
 .m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
@@ -1185,9 +1197,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </a>
 <span style="flex: 1 1 0"></span>
 <button type="button" class="mp press num" aria-haspopup="dialog" aria-expanded="{{wlOpen}}" aria-label="Wallet $14,251, up $96.40 today" onClick="{{openWl}}"><span class="mp-v">$14,251</span><span class="k-delta mp-d" data-dir="up">+$96.40</span></button>
-<div class="k-glass k-dock" style="flex: 0 0 auto; gap: 2px">
-<a href="NotificationsMobile.dc.html" class="k-ib sm hit" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg></a>
-</div>
+<a href="NotificationsMobile.dc.html" class="k-ib sm k-glass k-dock hm-bell" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg></a>
 </header>
 
 <div style="padding: 0 16px">

@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Chip } from "../../../kit/Chip.tsx";
 import { Glass } from "../../../kit/Glass.tsx";
 import type { PhoneLane } from "./coin.ts";
+import { touchPress } from "./touch-press.ts";
 import styles from "./LanePill.module.css";
 
 /** `id` is kit.css's lane key, which sets each lane's colour. */
@@ -59,7 +60,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
           const dot = n === 0 && fresh && lane !== "new";
           const glow = n === 0 && arrival ? (arrival % 2 ? "ln-glw-a" : "ln-glw-b") : undefined;
           return (
-            <Radio.Root aria-label={one.name} className={styles.lane} data-lane={one.id} data-n={n} key={one.lane} nativeButton render={<Chip />} value={one.lane}>
+            <Radio.Root {...touchPress} aria-label={one.name} className={styles.lane} data-lane={one.id} data-n={n} key={one.lane} nativeButton render={<Chip />} value={one.lane}>
               <span aria-hidden="true" className="ln-dot" />
               <span className={glow} key={glow ? arrival : undefined}>{one.name}</span>
               {dot ? (
