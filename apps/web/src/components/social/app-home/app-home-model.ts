@@ -509,7 +509,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
     ? rankVolume(dexRank.metrics, window)
     : activityWindowVolume(row, window, {
       rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
-      currentFlow, dayVolume, hasDexRead, sameWindow,
+      currentFlow, dayVolume, hasDexRead, sameWindow, feedLive: live.feedLive !== false,
     });
   const tape = currentTapeTrades(row, live, window);
   const traded = (tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, row.venue === "blast_curve" ? undefined : recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
@@ -573,7 +573,7 @@ function windowFlow(stat: LiveStat | undefined, window: HomeTrendingWindow, obse
   if (flow.untilMs !== undefined && nowMs > flow.untilMs) return { ...flow, volumeUsd: "0", rolled: true as const };
   if (!flow.buckets) return flow;
   const volumeUsd = rolledHomeLaneVolume(flow.buckets, nowMs);
-  return volumeUsd === flow.volumeUsd ? flow : { ...flow, volumeUsd };
+  return volumeUsd === flow.volumeUsd ? flow : { ...flow, volumeUsd, rolled: true as const };
 }
 
 function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeTrendingWindow, dexRead: AppHomeCoin["dex_swaps"]) {
@@ -600,28 +600,36 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeTrendingWindow, sour
   dayVolume: LiveStat["dayVolume"];
   hasDexRead: boolean;
   sameWindow: boolean;
+  /** False while the coin's feed is stale or down: the clock alone then proves nothing about its window. */
+  feedLive: boolean;
 }>): MarketVolume {
-  const { rank, currentFlow, dayVolume, hasDexRead, sameWindow } = sources;
+  const { rank, currentFlow, dayVolume, hasDexRead, sameWindow, feedLive } = sources;
   if (dayVolume) {
     return volumeFigure(window, { usd: dayVolume.usd, usd_complete: dayVolume.complete });
   }
   // A 1m or 5m window rolls by the screen clock: the stream's roll, newer than the read by `windowFlow`, beats a
   // read that still counts trades which have since left the window (no rank socket re-orders these windows).
+  // While the feed is down, trades may land unseen, so the polled read wins over the clock's roll.
   const rolling = (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);
   if (!rolling && hasDexRead) return marketVolume(row);
   if (!rolling && rank) return rankVolume(rank, window);
-  const streamed = streamedVolume(window, currentFlow);
+  const streamed = feedLive ? streamedVolume(window, currentFlow) : undefined;
   if (streamed) return streamed;
   if (hasDexRead) return marketVolume(row);
   if (rank) return rankVolume(rank, window);
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }
 
-/** The stream's figure for a window: none, a known zero once its exact roll emptied it, else its pool sum. */
+/**
+ * The stream's figure for a window: none, a known zero once its exact roll emptied it, an unknown sum once the roll
+ * left only unpriced trades in it, else its pool sum.
+ */
 function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][HomeTrendingWindow]): MarketVolume | undefined {
   // The stream's exact roll emptied the window: no trade in it, a known zero, never a sum "still being priced".
   if (flow?.rolled && flow.volumeUsd === "0") return noTradesVolume(window);
   if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
+  // The roll is newer than any read: an older read's sum would bring back trades that have left the window.
+  if (flow?.rolled) return volumeFigure(window, null);
   return undefined;
 }
 

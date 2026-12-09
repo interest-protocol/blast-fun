@@ -359,7 +359,12 @@ export class HomeLanes {
   #streamed(lane: Lane, id: number, stat: HomeLaneStat): void {
     const owned = lane.readOwned.get(id);
     if (!owned) return;
-    for (const window of Object.keys(stat.w) as HomeTrendingWindow[]) owned.delete(window);
+    // Only a window whose volume the merge takes from the frame (a roll deadline, or a known volume) is the stream's
+    // again; one the frame leaves unknown keeps its held volume, which the next read may still replace.
+    for (const window of Object.keys(stat.w) as HomeTrendingWindow[]) {
+      const until = (stat.wu as Partial<Record<HomeTrendingWindow, number>> | undefined)?.[window];
+      if (until !== undefined || stat.w[window]?.[0] != null) owned.delete(window);
+    }
     if (!owned.size) lane.readOwned.delete(id);
   }
 

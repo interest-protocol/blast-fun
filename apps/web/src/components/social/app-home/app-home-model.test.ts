@@ -393,6 +393,11 @@ test("a 1m or 5m cell rolls by the stream past a read that still counts the trad
   assert.equal(live(NOW + 40_000, { "1m": traded }).text, "$300", "the newer trade counts and the older one has left");
   // An older frame than the read keeps the read's figure.
   assert.equal(liveFigures(row, { stat: stat({ atMs: NOW - 1_000, windows: { "1m": { ...flow, atMs: NOW - 1_000 } } }), window: "1m", nowMs: NOW + 30_001 }).volume.text, "$500");
+  // A priced trade leaves while an unpriced one stays: the sum is unknown, never the read's old $500.
+  const unpriced = { ...flow, untilMs: NOW + 50_000, buckets: [[NOW + 30_000, "500.00"], [NOW + 50_000, null]] as const };
+  assert.deepEqual([live(NOW + 40_000, { "1m": unpriced }).text, live(NOW + 40_000, { "1m": unpriced }).label], [null, "1m volume unavailable"]);
+  // While the feed is down, the clock proves nothing: the polled read stands.
+  assert.equal(liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows: { "1m": flow } }), window: "1m", nowMs: NOW + 30_001, feedLive: false }).volume.text, "$500");
   // 1h keeps the read ahead of the stream, as before.
   const hourRow = coin("b", { dex_volume: { usd: "12.00", usd_complete: true } });
   assert.equal(liveFigures(hourRow, { stat: stat({ windows: { "1h": { volumeUsd: "99.00", changeBps: 0, atMs: NOW + 1 } } }), window: "1h" }).volume.text, "$12");
