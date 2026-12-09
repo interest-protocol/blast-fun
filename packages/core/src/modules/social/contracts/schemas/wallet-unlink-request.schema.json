@@ -20,7 +20,7 @@
     "confirm_account_deletion"
   ],
   "additionalProperties": false,
-  "title": "Slush wallet unlink request",
-  "description": "DELETE /api/social/me/wallets body. The account must match the caller, and deletion must be confirmed exactly when Slush is its only wallet.",
+  "title": "Linked wallet unlink request",
+  "description": "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
   "$id": "https://blast-v2.invalid/social/contracts/wallet-unlink-request.schema.json"
 }

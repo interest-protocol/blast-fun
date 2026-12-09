@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { holders, linkProvenWallet, listedWalletKind, lockActiveWalletAccount } from "./store.ts";
-import { unlinkSlushWallet } from "./unlink.ts";
+import { unlinkLinkedWallet } from "./unlink.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import type { WalletRateSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import {
@@ -134,7 +134,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
         const address = addressOf(body.address);
         const result = await context.transaction(
           (_social, transaction) =>
-            unlinkSlushWallet(transaction, context.account!.account_id, context.caller!, address, body.confirm_account_deletion),
+            unlinkLinkedWallet(transaction, context.account!.account_id, context.caller!, address, body.confirm_account_deletion),
           { label: "social.wallet_unlink" },
         );
         return context.json(result);
