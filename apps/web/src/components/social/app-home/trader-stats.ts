@@ -100,7 +100,7 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
  * from the feed while it is not live.
  */
 export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, row?: ReadTraderStats): TraderHealth {
-  if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs === undefined || nowMs < row.sale.end_ms ? "open" : "ended" };
+  if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
   if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), { netUsd: readNet }) : {};
@@ -175,14 +175,15 @@ function devStat(health: TraderHealth): CoinStat | undefined {
   // A sold dev is the riskiest dev: it sorts past any share the dev could still hold.
   if (health.devSold === true) return { text: "Dev sold", value: 10_001, sold: true, say: "The dev has sold" };
   if (health.noDev) return none("No dev wallet: this coin was not launched on a Blast curve");
-  if (health.devBps === 0) return none("The dev holds none");
+  if (health.devBps === 0) return none("The dev holds less than 0.01%");
   return share(health.devBps, (text) => `The dev holds ${text}`);
 }
 
 function top10Stat(health: TraderHealth): CoinStat | undefined {
   // Null top ten covers untracked holders and an unknown supply alike, so the reason stays neutral.
   if (health.top10Untracked) return none("No Top 10 share for this coin yet");
-  if (health.top10Bps === 0) return none("No wallet holds this coin yet");
+  // Shares are floored basis points: 0 is under 0.01%, not proof of none.
+  if (health.top10Bps === 0) return none("Top 10 holders own less than 0.01%");
   return share(health.top10Bps, (text) => `Top 10 holders own ${text}`);
 }
 

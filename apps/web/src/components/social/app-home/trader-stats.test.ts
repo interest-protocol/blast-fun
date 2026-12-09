@@ -226,7 +226,7 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(stats.net?.say, "No trades in the last 24 hours");
   const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
   assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
-  assert.equal(even.dev?.say, "The dev holds none");
+  assert.equal(even.dev?.say, "The dev holds less than 0.01%");
 
   const figures = liveFigures(ecosystem, { window: "24h", nowMs: NOW });
   assert.equal(rankFigure(ecosystem, figures, "dev", "24h", NOW), null);
@@ -261,6 +261,7 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
   assert.equal(inSale.dev?.say, "Trading opens after the sale");
   const ended = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW + 2, false, sale) });
   assert.equal(ended.net?.say, "Not trading yet", "an ended sale never promises trading");
+  assert.equal(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", undefined, false, sale) }).net?.say, "Not trading yet", "no clock: no promise");
 
   // A newer read with no net of its own (unknown, or another window) never blanks the frame's.
   const unknown = coin("unknown", { venue: "cetus", trader_stats: { ...stats, net_usd: null } });
@@ -269,5 +270,5 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
 
   const nobody = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("nobody", { trader_stats: { ...stats, top10_bps: 0 } })) });
   assert.equal(nobody.top10?.text, "", "Top 10 of 0 stays empty");
-  assert.equal(nobody.top10?.say, "No wallet holds this coin yet");
+  assert.equal(nobody.top10?.say, "Top 10 holders own less than 0.01%");
 });
