@@ -1042,7 +1042,7 @@ export async function assembleCoins(
     // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
     const hour = hourSwaps?.get(candidate.coinType);
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, span.toMs, dexUnread);
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
