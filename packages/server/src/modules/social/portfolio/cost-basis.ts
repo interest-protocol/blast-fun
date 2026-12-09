@@ -537,10 +537,14 @@ export function costBasisFiguresOf(
   }
   const figures = new Map<string, CostBasisFigures>();
   return (key) => {
-    const unavailable = unaccounted.get(book.saleCoins.get(key) ?? key);
+    const holding = held.get(key) ?? null;
+    // A position asked by its presale finds its coin through the holding when no ledger row names the sale
+    // (only untagged trades of the coin), so the book's key is the coin either way.
+    const asset = book.saleCoins.get(key) ?? holding?.coin_type ?? key;
+    const unavailable = unaccounted.get(asset);
     if (unavailable) return unavailable;
     let answer = figures.get(key);
-    if (!answer) figures.set(key, (answer = coinBasisFigures(book, key, held.get(key) ?? null, nowMs)));
+    if (!answer) figures.set(key, (answer = coinBasisFigures(book, asset, holding, nowMs)));
     return answer;
   };
 }

@@ -226,6 +226,17 @@ test("R3-32: costBasisFiguresOf answers every coin from the ledger and the holdi
   assert.deepEqual(costBasisFiguresOf(book, null, NOW)(SALE), UNKNOWN_BASIS);
 });
 
+test("R3-32: a position asked by its presale finds the coin's basis when only untagged trades of the coin are in the ledger", () => {
+  const held = [{ coin_type: COIN, presale_id: SALE, balance: "1000000000000", decimals: 9, price: { usd_price: "0.5", as_of_ms: NOW } }];
+  const untagged = ledger(buy("1000000000000", "300", { presale_id: null }));
+  const of = costBasisFiguresOf(untagged, held, NOW);
+  assert.deepEqual(of(SALE), { basis_usd: "300.00", basis_complete: true, pnl_usd: "200.00", pnl_multiple: "1.6667" });
+  assert.deepEqual(of(SALE), of(COIN));
+  // An incomplete untagged row withholds the position's figures as it does the coin's.
+  const incomplete = ledger(buy("1000000000000", "300", { presale_id: null, accounting_complete: false }));
+  assert.deepEqual(costBasisFiguresOf(incomplete, held, NOW)(SALE), UNKNOWN_BASIS);
+});
+
 test("missing synthetic classification is reported per asset only when the ledger and holdings are complete", () => {
   const unknown = buy("1", "3", { accounting_complete: null });
   const classified = sell("1", "3", { accounting_complete: false });
