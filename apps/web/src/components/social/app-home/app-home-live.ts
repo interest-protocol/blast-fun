@@ -236,6 +236,12 @@ function frameDev(frame: CoinStatsFrame): LiveStat["dev"] {
     ? { bps: health.dev_bps ?? null, sold: health.dev_sold ?? null } : undefined;
 }
 
+function poolFrameProgress(current: LiveStat | undefined, frame: CoinStatsFrame): Pick<LiveStat, "progressBps" | "progressAtMs"> {
+  if (frame.progress_bps != null) return { progressBps: frame.progress_bps, progressAtMs: frame.timestamp_ms };
+  const progressAtMs = current?.progressAtMs ?? current?.atMs;
+  return { progressBps: current?.progressBps ?? null, ...(progressAtMs === undefined ? {} : { progressAtMs }) };
+}
+
 /**
  * The newer of what is known and a `coin_stats` frame (the pool fallback). The newest checkpoint wins; a frame
  * without holders keeps the last known count, and a lifecycle never goes back.
@@ -257,7 +263,6 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const dev = frameDev(frame) ?? current?.dev;
   const buckets = homeLaneBucketsOf(frame);
   const stat = homeLaneStatOf(frame, buckets);
-  const progressAtMs = frame.progress_bps != null ? frame.timestamp_ms : current?.progressAtMs ?? current?.atMs;
   return {
     checkpoint: frame.checkpoint,
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
@@ -268,8 +273,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     holdersAtMs: observedHolders ? frame.timestamp_ms : current?.holdersAtMs ?? null,
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
-    progressBps: frame.progress_bps ?? current?.progressBps ?? null,
-    ...(progressAtMs === undefined ? {} : { progressAtMs }),
+    ...poolFrameProgress(current, frame),
     windows: mergeLiveWindows(current?.windows, frame, stat, buckets),
     ...(tapeTrades && { tapeTrades }),
     ...(dev && { dev }),
@@ -454,6 +458,32 @@ export function laneStats(views: LaneViews): LiveStats {
   return stats;
 }
 
+function newerPoolProgress(lane: LiveStat, pool: LiveStat): Pick<LiveStat, "progressBps" | "progressAtMs"> | null {
+  if (pool.progressBps === null) return null;
+  const progressAtMs = pool.progressAtMs ?? pool.atMs;
+  const laneProgressAtMs = lane.progressAtMs ?? lane.atMs;
+  if (lane.progressBps !== null && (progressAtMs < laneProgressAtMs
+    || (progressAtMs === laneProgressAtMs && pool.checkpoint <= lane.checkpoint))) return null;
+  return { progressBps: pool.progressBps, progressAtMs };
+}
+
+function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | null {
+  const progress = newerPoolProgress(lane, pool);
+  const lifecycle = later(lane.lifecycle, pool.lifecycle);
+  const newer = pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
+    && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
+  if (!newer && !progress && lifecycle === lane.lifecycle) return null;
+  return {
+    ...(newer && {
+      checkpoint: pool.checkpoint, atMs: pool.atMs,
+      marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
+      windows: pool.windows,
+    }),
+    ...progress,
+    lifecycle,
+  };
+}
+
 /** Keep newer pool observations across a lane outage. Fresh basic lanes keep ownership of market fields. */
 export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOwnsMarket = false): LiveStats {
   const stats = new Map(lanes);
@@ -466,28 +496,14 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
     const day = newerVolume(lane.dayVolume, pool.dayVolume);
     const recent = newerVolume(lane.recentVolume, pool.recentVolume);
-    const progressAtMs = pool.progressAtMs ?? pool.atMs;
-    const laneProgressAtMs = lane.progressAtMs ?? lane.atMs;
-    const usePoolProgress = poolOwnsMarket && pool.progressBps !== null && (lane.progressBps === null
-      || progressAtMs > laneProgressAtMs || (progressAtMs === laneProgressAtMs && pool.checkpoint > lane.checkpoint));
-    const usePoolLifecycle = poolOwnsMarket && stage(pool.lifecycle) > stage(lane.lifecycle);
-    const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
-      && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
+    const market = poolOwnsMarket ? newerPoolMarket(lane, pool) : null;
     // Trader stats the lanes have not sent come from the pool, field by field.
     const poolTrader = Object.fromEntries(TRADER_FIELDS.flatMap((field) => lane[field] === undefined && pool[field] !== undefined ? [[field, pool[field]]] : [])) as LiveTrader;
     const traderOnly = Object.keys(poolTrader).length > 0;
-    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !usePoolMarket && !usePoolProgress
-      && !usePoolLifecycle && !pool.tapeTrades && !traderOnly) continue;
-    const market = usePoolMarket ? {
-      checkpoint: pool.checkpoint, atMs: pool.atMs,
-      marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
-      windows: pool.windows,
-    } : {};
+    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !market && !pool.tapeTrades && !traderOnly) continue;
     stats.set(key, {
       ...lane,
       ...market,
-      ...(usePoolLifecycle && { lifecycle: pool.lifecycle }),
-      ...(usePoolProgress && { progressBps: pool.progressBps, progressAtMs }),
       ...(observedPoolHolders && {
         holders: pool.holders, holdersAtMs: pool.holdersAtMs,
         holdersCheckpoint: pool.holdersCheckpoint, holdersSinceCheckpoint: pool.holdersSinceCheckpoint,
