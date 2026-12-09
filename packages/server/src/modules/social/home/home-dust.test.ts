@@ -167,6 +167,7 @@ test("New has its own capped base and key; its age narrows that base", () => {
   const context = { nowMs: 0, hiddenKinds: [], terms: null };
   const key = (stage: "all" | "new" | "almost" | "graduated") => homeDiscoverBaseKey("24h", stage, context);
   assert.notEqual(key("new"), key("all"));
+  assert.notEqual(key("new"), homeDiscoverBaseKey("24h", "new", { ...context, includePostQuantum: true }));
   assert.notEqual(key("new"), key("almost"));
   assert.equal(key("graduated"), key("all"), "Graduated filters the whole list");
   assert.match(homeNewCoinSources("$3::bigint"), new RegExp(`ORDER BY n\\.launched_ms DESC,n\\.source_id\\s+LIMIT ${HOME_NEW_LIMIT}\\)$`));

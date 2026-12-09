@@ -40,3 +40,10 @@ test("an unsettled sale carries no price, FDV, cap, day change or live inputs; a
     assert.ok(coin.live_inputs);
   }
 });
+
+test("Home coins carry the confirmed publication digest only when one is available", () => {
+  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  assert.equal(item({ ...facts, post_quantum: digest }).post_quantum, digest);
+  assert.equal(item({ ...facts, post_quantum: null }).post_quantum, undefined);
+  assert.equal(item(facts).post_quantum, undefined);
+});

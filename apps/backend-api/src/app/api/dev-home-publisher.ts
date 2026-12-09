@@ -279,6 +279,7 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
     includeRecentBuys: true,
     includeRecentBuyUsd: true,
     includePresales: false,
+    includePostQuantum: true,
     includeLiveMetrics: true,
     includeRecentVolume: true,
   });
