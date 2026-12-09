@@ -1012,6 +1012,22 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     // Read by id with the same flags (the Following filter's rows), a coin carries the figures of its Trending row.
     const byIds = await ok<HomeCoinsByIds>(await coins(`?${stats.coins.map((coin) => `presale=${encodeURIComponent(coin.presale_id ?? coin.coin_type)}`).join("&")}&dex_swaps=1&dex_sides=1&trader_stats=1`), "home-coins-page");
     assert.deepEqual(byIds.coins.map((coin) => [coin.symbol, coin.dex_swaps, coin.trader_stats]), stats.coins.map((coin) => [coin.symbol, coin.dex_swaps, coin.trader_stats]));
+    // Once blast-infra writes a coin's pool minutes with their buy side, its net is every pool's bought less sold
+    // quote at the quote's price ($3.50 a SUI here): JOEY's curve before it graduated and its Cetus pool since.
+    // BCAT, with no pool written, keeps its swap-sided net.
+    const joeyPools = [`blast_curve:${hex("c0010")}`, `cetus:${hex("c001")}`];
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms)
+      VALUES ($1,'blast_curve',$3,$4,'migrated',39000,$5), ($2,'cetus',$3,$4,'live',40000,$5)`, [...joeyPools, joey, SUI, now - 3 * DAY]);
+    const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.pool_activity_sides VALUES
+      ($1,$3,'2000000000','2000000000'), ($2,$4,'1000000000','0'), ($2,$5,'50000000000','0')`,
+    // 2 SUI bought on the curve three hours ago, 1 SUI sold on Cetus ten minutes ago, and a stale slot from the ring's last lap.
+    [...joeyPools, minuteOf(now - 3 * HOUR), minuteOf(now - 10 * MINUTE), minuteOf(now - DAY - 30 * MINUTE)]);
+    const pooled = async (window: string) => (await ok<HomeCoinsPage>(await discover(`?sort=trending&dex_swaps=1&dex_sides=1&trader_stats=1&limit=2&window=${window}`), "home-coins-page"))
+      .coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd, typeof coin.trader_stats?.net_as_of_ms]);
+    assert.deepEqual(await pooled("24h"), [["BCAT", "-0.77", "number"], ["JOEY", "3.50", "number"]], "both pools; the stale slot adds nothing");
+    assert.deepEqual((await pooled("1h")).find(([symbol]) => symbol === "JOEY"), ["JOEY", "-3.50", "number"], "the hour holds only the Cetus sell");
+    await admin.query("DELETE FROM pools WHERE pool_key = ANY($1)", [joeyPools]);
     assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
       [expectedCount(1), expectedCount(3)], "a reader without dex_sides keeps the count alone");
     const legacyLanes = await ok<AppHome>(await appHome("?window=24h"), "app-home");
@@ -2065,6 +2081,14 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     });
     const sold = await statsAt("limit=49");
     assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
+    // Once blast-infra writes the curve's minutes with their buy side, its net is that pool's bought less sold USDC,
+    // cut at the window's first minute: 7 bought and 2 sold five minutes ago, 4 sold two hours ago, and a stale slot.
+    const minuteOf = (at: number) => Math.floor(at / MINUTE) * MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.pool_activity_sides VALUES ($1,$2,'9000000','7000000'), ($1,$3,'4000000','0'), ($1,$4,'999000000','0')`,
+      [`blast_curve:${hex("c700")}`, minuteOf(now - 5 * MINUTE), minuteOf(now - 2 * HOUR), minuteOf(now - DAY - 30 * MINUTE)]);
+    const pooled = await statsAt("limit=48");
+    assert.deepEqual(pooled?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "1.00", net_as_of_ms: pooled?.activity.to_ms }, "a curve's day net from its pool's sides");
+    assert.equal((await statsAt("limit=48&window=1h"))?.trader_stats?.net_usd, "5.00", "the hour holds only the last minutes");
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");
     const seventyCoin = almost.coins[0];

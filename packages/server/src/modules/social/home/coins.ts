@@ -67,6 +67,7 @@ import {
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { POOL_SIDES_BUDGET_MS, POOL_SIDES_STATEMENT_TIMEOUT_MS, readPoolNets, type PoolNets } from "@blast/server/modules/social/home/pool-sides.ts";
 import { HOLDER_BALANCE_SQL, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
@@ -975,7 +976,10 @@ export async function assembleCoins(
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
   const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
-  const [grouped, holders, dexVolumes, hourSwaps, holderHealth] = await Promise.all([
+  // Every trading row's net counts to the market pipeline's time, at most the activity window's end.
+  const netToMs = Math.min(span.toMs, bounds.marketClockMs ?? span.toMs);
+  const poolSidesRead = withTraderStats && context.boundedRead !== undefined && bounds.hasPoolSides === true && trading.length > 0;
+  const [grouped, holders, dexVolumes, hourSwaps, holderHealth, poolNets] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
@@ -996,6 +1000,11 @@ export async function assembleCoins(
     withTraderStats && context.boundedRead && trading.length > 0
       ? holderHealthWithin(context.holderHealth, trading, (startBy) => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds.marketCheckpoint), startBy)), HOLDER_HEALTH_BUDGET_MS, bounds.marketCheckpoint)
       : null,
+    // Beside the holder health and within its budget, on its own connection: a slow or failed read leaves the
+    // page's nets unknown (the web holds its last), never the page.
+    poolSidesRead
+      ? withinBudget("home_pool_sides", (lapsed) => optionalSource("home_pool_sides", () => step("pool_sides", () => context.boundedRead!(POOL_SIDES_STATEMENT_TIMEOUT_MS, (sidesDb) => readPoolNets(sidesDb, trading.map((facts) => facts.coin_type), span.window, netToMs), lapsed)), null), POOL_SIDES_BUDGET_MS, null)
+      : undefined,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
   const [people, supplies, posts, sparks, mobileMarket, trackedMarkets] = await Promise.all([
@@ -1047,7 +1056,7 @@ export async function assembleCoins(
     // A tracked pool coin's supply comes only from optional node reads: one that failed takes the coin's last good supply.
     const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
     const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, netToMs, dexUnread, poolNets);
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
@@ -1073,12 +1082,17 @@ export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: Readabl
 
 /**
  * A trading row's `trader_stats` when the read asked for them and the holder health read answered.
- * A filling curve's net is its own trades. Past the curve it is the curve's part of the window plus every
- * Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades in the window.
+ * Its net is its pools' buy and sell sides (`readPoolNets`), curve and DEX alike, wherever blast-infra wrote a pool
+ * of the coin. `poolNets` is null when that read missed (every net is then unknown) and undefined when the reader
+ * has no such view. Without one, a filling curve's net is its own trades; past the curve it is the curve's part of
+ * the window plus every Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades.
  */
-function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean): HomeTraderStats | undefined {
+function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean, poolNets: PoolNets | null | undefined): HomeTraderStats | undefined {
   if (!health || facts.lifecycle !== "migrated") return undefined;
   const row = health.get(facts.coin_type);
+  if (poolNets === null) return knownTraderStatsOf(row, supply, null, toMs);
+  const pooled = poolNets?.get(facts.coin_type);
+  if (pooled !== undefined) return knownTraderStatsOf(row, supply, pooled, toMs);
   if (isFillingCurve(facts)) return knownTraderStatsOf(row, supply, sidesNetUsd(sides), toMs);
   // A swap-sided net stands, unknown included: the classified trades stand in only where the swaps carry no side.
   if (dex?.netUsd !== undefined) return knownTraderStatsOf(row, supply, dex.netUsd, dex.swaps.to_ms);
