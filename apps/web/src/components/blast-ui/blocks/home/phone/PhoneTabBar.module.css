@@ -9,7 +9,7 @@
   right: 12px;
   bottom: 12px;
   height: 60px;
-  padding: 6px;
+  padding: 4px;
   border-radius: var(--rd-l, 0.75rem);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

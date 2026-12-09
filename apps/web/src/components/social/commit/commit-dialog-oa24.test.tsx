@@ -96,17 +96,17 @@ test("a tiny target and the amount raised stay distinct on the sale sheet", () =
   assert.equal(document.querySelector(".raiseRow")?.textContent, "0.001 USDCof 0.004 USDC");
 });
 
-test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 13px fade, 28px under (21 + the safe area on phones)", () => {
+test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 12px fade, 24px under (16 + the safe area on phones)", () => {
   const css = readFileSync(new URL("../../blast-ui/Sheet.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const phone = css.slice(css.indexOf("@media (max-width: 760px)"));
   assert.match(css, /\.sheet\.hasDock \{ padding-bottom: 0; \}/);
-  assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 21px; \}/);
+  assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 16px; \}/);
   assert.match(
     css,
-    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -13px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 13px var\(--sheet-px\) 28px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 13px\);\s*\}/,
+    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -12px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 12px var\(--sheet-px\) 24px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 12px\);\s*\}/,
   );
-  assert.match(phone, /\.dock \{ padding-bottom: calc\(21px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
-  assert.match(phone, /\.sheet\.hasDock > :last-child \{ margin-bottom: calc\(21px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
+  assert.match(phone, /\.dock \{ padding-bottom: calc\(16px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
+  assert.match(phone, /\.sheet\.hasDock > :last-child \{ margin-bottom: calc\(16px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
 });
 
 test("OA-24: the sale sheet's bar wears funded and cancelled; open and trading keep the pink fill", () => {

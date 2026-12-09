@@ -2,7 +2,7 @@
 .ring { position: relative; flex: none; display: inline-flex; width: 2.5rem; height: 2.5rem; }
 .ring[data-size="sm"] { width: 2rem; height: 2rem; }
 .ring > [data-coin-mark] { background: linear-gradient(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 8%, transparent)) var(--raised); }
-.ring[data-size="sm"] > [data-coin-mark] { border-radius: 0.625rem; }
+.ring[data-size="sm"] > [data-coin-mark] { border-radius: 0.5rem; }
 .svg { position: absolute; top: -.25rem; left: -.25rem; width: 3rem; height: 3rem; overflow: visible; pointer-events: none; }
 .ring[data-size="sm"] .svg { width: 2.5rem; height: 2.5rem; }
 .svg path { fill: none; stroke-width: 1.5; stroke-linecap: round; }

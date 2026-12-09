@@ -1,6 +1,5 @@
 "use client";
 
-import clsx from "clsx";
 
 import { FollowingIcon } from "../../Icons.tsx";
 import { Chip } from "../../kit/Chip.tsx";
@@ -13,16 +12,14 @@ export type FollowingChipProps = Readonly<{
   onPress: () => void;
   /** Signed out: the chip stays off and its name says pressing it signs in. */
   signedOut?: boolean;
-  /** The phone's Trending bar: as tall as the 1h/24h switch beside it (the touch area stays 44 px). */
-  compact?: boolean;
 }>;
 
 /** Trending's Following filter: an on/off chip beside the timeframe, on both boards. */
-export function FollowingChip({ on, onPress, signedOut = false, compact = false }: FollowingChipProps) {
+export function FollowingChip({ on, onPress, signedOut = false }: FollowingChipProps) {
   return (
     <Chip
       aria-label={signedOut ? "Following, sign in first" : undefined}
-      className={clsx(styles.chip, compact && styles.compact)}
+      className={styles.chip}
       onClick={onPress}
       pressed={signedOut ? false : on}
     >

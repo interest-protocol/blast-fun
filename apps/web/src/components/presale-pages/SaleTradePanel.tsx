@@ -36,9 +36,10 @@ export function SaleTradePanel({ sale }: Readonly<{ sale: SocialPresaleDetail["p
     };
   }, []);
   if (!tradesInApp(sale.venue)) return <section className={cx("card side-box")}><div className={cx("side-h")}><h2>Trading</h2></div><p className={cx("plain")}>In-app trading is unavailable for <DexIdentity iconOnly venue={sale.venue} />.</p></section>;
-  // The Coin board's ticket: "Buy {name}", then the shared swap form.
+  // The Coin board's ticket, then the shared swap form. The form flips between buying and selling, so the title
+  // names neither ("Buy" over a sell read wrong live, 2026-12-09).
   return <section aria-label={`Trading form for ${sale.symbol}`} className={cx("card side-box sale-trade-panel")}>
-    <div className={cx("side-h")}><h2>Buy {sale.name}</h2></div>
+    <div className={cx("side-h")}><h2>Trade {sale.name}</h2></div>
     {mounted ? <InlineCoinsHost key={sale.presale_id} inlineSale={sale} active={desktop && tabVisible} /> : <SwapLoading />}
   </section>;
 }

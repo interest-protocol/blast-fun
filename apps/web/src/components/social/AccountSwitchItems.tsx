@@ -2,6 +2,7 @@
 
 import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
+import { getWallets } from "@wallet-standard/app";
 import clsx from "clsx";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -68,6 +69,8 @@ import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
+import { viewerSession } from "./viewer-session";
+import type { SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
@@ -92,10 +95,10 @@ const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer
 type Connected = Readonly<{ status: "ok" } | { status: "rejected" } | { status: "failed"; message: string }>;
 
 /** Connects a linked wallet: silently, or one connect popup; never a signed message. */
-async function connectLinkedWallet(address: string): Promise<Connected> {
+async function connectLinkedWallet(address: string, kind: SocialWalletKind | null): Promise<Connected> {
   try {
     const signer = await loadWalletSigner();
-    await signer.suiSigningAccount(address);
+    await signer.suiSigningAccount(address, kind);
     return { status: "ok" };
   } catch (cause) {
     if (isWalletRejection(cause)) return { status: "rejected" };
@@ -141,7 +144,7 @@ export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => vo
     return null;
   }
 
-  const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
+  const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
   return <AccountChoices active={active} closeMenu={closeMenu} privyAvailable={privyAvailable} walletScope={walletScope} />;
 }
@@ -156,7 +159,7 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const switching = useAccountSwitchPending();
   const { account } = useSocialAccount();
   const client = useAppQueryClient();
-  const active = viewer.sessionIdentity === "wallet" ? "wallet" : "privy";
+  const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
   const walletScope = walletIdentityScope({ sessionIdentity: "wallet", callsign: active === "wallet" ? viewer.callsign : null });
   // The menu mounts its rows on open: the live wallet session's address is read now, so they open settled.
   // Waits for the viewer to settle, so the read runs once under its final key.
@@ -192,11 +195,39 @@ const providerMarks: Readonly<Record<string, React.ReactNode>> = {
   mahalo: <MahaloLogo />,
 };
 
+function subscribeWallets(onChange: () => void): () => void {
+  const wallets = getWallets();
+  const off = [wallets.on("register", onChange), wallets.on("unregister", onChange)];
+  return () => { for (const stop of off) stop(); };
+}
+
+/** Labels the menu shows when it cannot name a wallet app; never matched to an installed extension. */
+const GENERIC_LABELS = new Set(["sui wallet", "email", "wallets"]);
+
+/** The registered icon of the installed wallet app with exactly this (lowercased) name, read after hydration. */
+function useInstalledWalletIcon(name: string | null): string | null {
+  return useSyncExternalStore(
+    subscribeWallets,
+    () => {
+      if (!name || GENERIC_LABELS.has(name)) return null;
+      return getWallets().get().find((candidate) => candidate.name.toLowerCase() === name)?.icon ?? null;
+    },
+    () => null,
+  );
+}
+
 export function ProviderMark({ name }: Readonly<{ name: string }>) {
   const key = name.toLowerCase();
   const provider = Object.hasOwn(providerMarks, key) ? key : key.split(" ", 1)[0] ?? "";
   const mark = Object.hasOwn(providerMarks, provider) ? providerMarks[provider] : null;
-  return <span aria-hidden="true" className={walletStyles.mark}>{mark ?? <WalletIcon />}</span>;
+  // Any other wallet app (Phantom, Suiet, …) shows the icon its own extension registers, when installed here.
+  const icon = useInstalledWalletIcon(mark ? null : key);
+  return (
+    <span aria-hidden="true" className={walletStyles.mark}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the extension's own data-URI icon; next/image adds nothing for it */}
+      {mark ?? (icon ? <img alt="" src={icon} /> : <WalletIcon />)}
+    </span>
+  );
 }
 
 function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
@@ -317,7 +348,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   async function openLinked(value: RowValue, address: string) {
     setPendingValue(value);
     setAccountSwitchVerifying(true);
-    const connected = await connectLinkedWallet(address);
+    const connected = await connectLinkedWallet(address, outside.find((row) => row.address === address)?.kind ?? null);
     // A withdrawal may have started during the connect popup: check again before the server replaces the cookie.
     if (connected.status !== "ok" || reportWithdrawalBlock()) {
       settle();
@@ -383,7 +414,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
         )}
       </BlastMenuRadioGroup>
       <AccountActions active={active} home={home} pending={pending || ending} privyReady={privyAvailable && privy.ready}
-        privySignedIn={privy.authenticated} walletSignedIn={wallet.active} onSignIn={signIn} />
+        privySignedIn={privy.authenticated} onSignIn={signIn} />
     </>
   );
 
@@ -399,13 +430,12 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   );
 }
 
-function AccountActions({ active, home, pending, privyReady, privySignedIn, walletSignedIn, onSignIn }: Readonly<{
+function AccountActions({ active, home, pending, privyReady, privySignedIn, onSignIn }: Readonly<{
   active: AccountSession;
   home: boolean;
   pending: boolean;
   privyReady: boolean;
   privySignedIn: boolean;
-  walletSignedIn: boolean;
   onSignIn: (session: AccountSession) => void;
 }>) {
   const choice = home ? "mm-i" : clsx(styles.mitem, styles.accountChoice);
@@ -426,9 +456,8 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
       {addAccount && (
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
       )}
-      {active === "privy" && !walletSignedIn && (
-        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Sign in with Slush</BlastMenuItem>
-      )}
+      {/* Offered beside "Add Blast account" too: connecting is also how a linked wallet this browser cannot name gets its app. */}
+      <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Connect wallet</BlastMenuItem>
     </>
   );
 }

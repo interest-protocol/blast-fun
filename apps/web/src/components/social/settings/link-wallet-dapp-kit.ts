@@ -5,6 +5,8 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
+import { rememberWallet, SLUSH_METADATA_PATH } from "#web/components/sign-in/sui-wallet-signer.ts";
+
 import { WalletNotInstalledError, type ConnectedWallet, type WalletAdapter } from "./link-wallet-flow";
 
 /**
@@ -22,7 +24,8 @@ function createSocialLinkDAppKit() {
     defaultNetwork: "mainnet",
     autoConnect: false,
     createClient: (network) => new SuiGrpcClient({ network, baseUrl: SUI_MAINNET_GRPC_URL }),
-    slushWalletConfig: { appName: "BLAST.FUN" },
+    // The Slush web wallet's metadata from this origin, as the sign-in kit loads it: the CSP refuses api.slush.app.
+    slushWalletConfig: { appName: "BLAST.FUN", metadataApiUrl: SLUSH_METADATA_PATH },
     storageKey: "blast:social:link-wallet:v1",
   });
 }
@@ -41,6 +44,8 @@ export const dappKitWalletAdapter: WalletAdapter = {
     const { accounts } = await dAppKit.connectWallet({ wallet });
     const account = accounts[0];
     if (!account) throw new Error(`${name} returned no account.`);
+    // The Wallets menu names this address's row and asks this app to sign for it.
+    rememberWallet(account.address, wallet);
     return {
       address: account.address,
       async sign(message) {

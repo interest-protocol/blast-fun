@@ -161,6 +161,26 @@ const homeDexSwapsSchema = z.strictObject({
   sides: homeDexSidesSchema.optional(),
 }).refine(({ count, sides }) => !sides || sides.buys + sides.sells === count);
 
+/**
+ * A coin's trader stats as of the read (`trader_stats=1`): the last-known values of the live
+ * `coin_stats.health` frame's shares, and the window's net flow, so a row shows them before the coin's
+ * next frame. Shares are floored basis points of the coin's live supply, from the balances as the read
+ * finds them (the dev-sold flag is capped at the market checkpoint), so they can run a checkpoint ahead.
+ */
+export const homeTraderStatsSchema = z.strictObject({
+  top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
+    .describe("The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."),
+  dev: z.xor([z.null(), z.strictObject({
+    bps: homeIntegerSchema.min(0).max(10_000).nullable().describe("The launcher wallet's share; null when the supply is unknown."),
+    sold: z.boolean().describe("The launcher wallet ever sold the coin (a curve or venue sell it signed)."),
+  })]).describe("The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."),
+  net_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
+    .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
+  net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()
+    .describe("When net_usd was counted to: the DEX clock for a swap-sided net, the market pipeline's time (at most the activity window's end) otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."),
+});
+export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
+
 export const homeCoinSchema = z.strictObject({
   presale_id: z
     .string()
@@ -262,8 +282,9 @@ export const homeCoinSchema = z.strictObject({
   dex_volume: homeDexVolumeSchema
     .describe("Gross Cetus and Bluefin swap volume in the activity window. For each total, usd_complete requires full coverage and prices for all swaps. Otherwise a USD sum is a lower bound and null means unknown.")
     .optional(),
-  dex_swaps: homeDexSwapsSchema.optional().describe("Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
-  dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a swap in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start."),
+  dex_swaps: homeDexSwapsSchema.optional().describe("Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
+  trader_stats: homeTraderStatsSchema.optional().describe("Last-known holder health and the window's net flow, as of the read's market checkpoint, so Trending shows Net, Top 10 and Dev before the coin's next live frame. Only a Discover read that asks with trader_stats=1 returns it; live `coin_stats` frames replace it."),
+  dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a trade in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
@@ -293,14 +314,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true }).extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

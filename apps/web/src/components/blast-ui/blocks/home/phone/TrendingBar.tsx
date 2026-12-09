@@ -16,7 +16,7 @@ export type TrendingBarProps = Readonly<{
   scope?: TrendingScope;
   onScope?: (scope: TrendingScope) => void;
   /** Home's Following filter, beside the timeframe; left out, the bar shows the timeframe alone. */
-  following?: Omit<FollowingChipProps, "compact">;
+  following?: FollowingChipProps;
 }>;
 
 const TIMEFRAMES: readonly SegItem<TrendingTimeframe>[] = [
@@ -42,5 +42,5 @@ export function TrendingBar({ timeframe, onTimeframe, timeframes, scope = "all",
     </div>
   );
   // The chip sits outside the board's bar, so a lone timeframe keeps the bar's own compact size.
-  return following ? <div className={styles.row}>{bar}<FollowingChip {...following} compact /></div> : bar;
+  return following ? <div className={styles.row}>{bar}<FollowingChip {...following} /></div> : bar;
 }

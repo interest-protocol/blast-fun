@@ -33,7 +33,7 @@
   position: sticky;
   top: var(--pin-top);
   z-index: 18;
-  padding-block: .375rem;
+  padding-block: .25rem;
   background: var(--bg);
 }
 /* Cards fade in under the switch instead of meeting a hard edge. */
@@ -58,6 +58,6 @@
 
 /* Trending (every coin, or the followed ones): one list of rows. */
 .list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
-.note { margin: 0; padding: 16px 10px; }
+.note { margin: 0; padding: 16px 12px; }
 .retry { display: flex; justify-content: center; padding: 1rem 0; }
 .retry:empty { display: none; }

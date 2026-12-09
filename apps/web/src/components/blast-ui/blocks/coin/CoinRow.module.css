@@ -1,6 +1,6 @@
 /* A coin's row (Main board lanes): 64 tall, 14 corners, mark, two lines, figures; on hover the
    neutral fill and a hairline, and the action fades in at the far right over the figures. */
-.row { position: relative; display: flex; align-items: center; gap: .75rem; min-height: 4rem; padding: 0 .625rem; border-radius: var(--r-sm); color: var(--ink); background-color: transparent; box-shadow: inset 0 0 0 1px transparent; -webkit-tap-highlight-color: transparent; transition: background-color .15s var(--ease-std), box-shadow .15s var(--ease-std); }
+.row { position: relative; display: flex; align-items: center; gap: .75rem; min-height: 4rem; padding: 0 .75rem; border-radius: var(--rd-l); color: var(--ink); background-color: transparent; box-shadow: inset 0 0 0 1px transparent; -webkit-tap-highlight-color: transparent; transition: background-color .15s var(--ease-std), box-shadow .15s var(--ease-std); }
 .row:focus-within { background-color: var(--chip); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent); }
 @media (hover: hover) and (pointer: fine) {
   .row:hover { background-color: var(--chip); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -10,33 +10,33 @@
 .row > [data-slot="bonding-ring"][data-size="sm"] { margin: 0 .125rem; }
 
 .main { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
-.title { display: flex; align-items: center; gap: .375rem; min-width: 0; font-size: .9375rem; line-height: 1.25rem; }
+.title { display: flex; align-items: center; gap: .5rem; min-width: 0; font-size: .9375rem; line-height: 1.25rem; }
 .title > * { flex: none; }
 .name { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ink); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .name[data-variant="name"] { font-weight: 600; }
 /* The name's link covers the row (its focus ring takes the row's corners); the controls inside sit above it. */
-.name::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-sm); }
+.name::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-l); }
 .row .name.name:focus-visible { box-shadow: none; outline: none; }
 .name:focus-visible::after { box-shadow: var(--focus); }
 /* One line: a part that does not fit wraps to a second, hidden line, so no glyph shows cut in half. */
-.sub { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: .75rem; min-width: 0; height: 1.3125rem; overflow: hidden; color: var(--muted); font-size: .8125rem; line-height: 1.125rem; white-space: nowrap; }
+.sub { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: .75rem; min-width: 0; height: 1.3125rem; overflow: hidden; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; white-space: nowrap; }
 .sub > * { flex: none; }
 
 .end { display: flex; flex: none; flex-direction: column; align-items: flex-end; min-width: 4.5rem; white-space: nowrap; }
 .end > :first-child { font-size: .9375rem; font-weight: 600; line-height: 1.25rem; }
-.end > :nth-child(2) { font-size: .8125rem; line-height: 1.125rem; }
+.end > :nth-child(2) { font-size: .8125rem; line-height: 1.25rem; }
 
 /* Copy: the shared ghost IconButton as a 22 px glyph with a 34 px reach (44 on touch, taking no more room);
    it answers with a green check. */
-.copy.copy[data-ui-button] { --control-height: 1.375rem; --control-radius: .375rem; --control-icon: .8125rem; --control-hover: color-mix(in srgb, var(--ink) 8%, transparent); z-index: 1; margin: 0 -.1875rem; }
+.copy.copy[data-ui-button] { --control-height: 1.375rem; --control-radius: .375rem; --control-icon: .8125rem; --control-hover: color-mix(in srgb, var(--ink) 8%, transparent); z-index: 1; margin: 0 -.25rem; }
 .copy::after { content: ""; position: absolute; inset: -.375rem; }
 /* CopyButton stacks its two glyphs in one box; size it to this control's glyph and colour the check. */
 .copy.copy[data-ui-button] > span { width: var(--control-icon); height: var(--control-icon); }
 .copy[data-copied] { color: var(--up); }
-@media (pointer: coarse) { .copy.copy[data-ui-button] { margin: -.6875rem; } }
+@media (pointer: coarse) { .copy.copy[data-ui-button] { margin: calc((1.375rem - 2.75rem) / 2); } }
 
 /* The action: over the figures at the far right, on the row's own fill so nothing shows through; it fades in on hover or focus. */
-.action { position: absolute; top: 1px; right: .5rem; bottom: 1px; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: .375rem; padding-left: 1.25rem; background-color: var(--chip); opacity: 0; pointer-events: none; mask-image: linear-gradient(90deg, transparent, #000 1rem); transition: opacity .14s var(--ease-std); }
+.action { position: absolute; top: 1px; right: .5rem; bottom: 1px; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-left: 1rem; background-color: var(--chip); opacity: 0; pointer-events: none; mask-image: linear-gradient(90deg, transparent, #000 1rem); transition: opacity .14s var(--ease-std); }
 .row:focus-within .action { opacity: 1; pointer-events: auto; }
 @media (hover: hover) and (pointer: fine) {
   .row:hover .action { opacity: 1; pointer-events: auto; transition-delay: .08s; }
@@ -53,11 +53,11 @@
    the right, so the row keeps its room. */
 @media (max-width: 760px) {
   .row, .name::after { border-radius: 0.75rem; }
-  .row { padding-right: 5.375rem; }
+  .row { padding-right: 5.5rem; }
   .row > [data-slot="bonding-ring"], .row > [data-slot="bonding-ring"][data-size="sm"] { margin: 0; }
   .end { min-width: 4.5rem; }
   .copy.copy[data-ui-button] { display: none; }
-  .action { top: 50%; right: .625rem; bottom: auto; padding: 0; background: none; opacity: 1; pointer-events: auto; mask-image: none; transform: translateY(-50%); }
+  .action { top: 50%; right: .75rem; bottom: auto; padding: 0; background: none; opacity: 1; pointer-events: auto; mask-image: none; transform: translateY(-50%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
