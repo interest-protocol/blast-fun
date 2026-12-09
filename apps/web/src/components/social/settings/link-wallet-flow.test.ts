@@ -81,6 +81,7 @@ test("T-017 (UI): connect, challenge, sign the challenge's exact text as a perso
   assert.deepEqual(api.sent[0]!.body, { address: ADDRESS });
   const link = api.sent[1]!.body as { signature: string; message: string; wallet: string; challenge_id: string; address: string };
   assert.equal(link.wallet, "slush");
+  assert.equal((link as { wallet_app?: string }).wallet_app, "Slush");
   assert.equal(link.message, CHALLENGE.message);
   assert.equal(link.challenge_id, CHALLENGE.challenge_id);
   // The signature is over the challenge's UTF-8 text, as the server verifies it.

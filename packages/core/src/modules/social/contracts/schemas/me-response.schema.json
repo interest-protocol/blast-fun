@@ -51,6 +51,11 @@
         },
         "linked_at_ms": {
           "$ref": "#/$defs/millis"
+        },
+        "app": {
+          "description": "The wallet app that signed the link, when known (its wallet-standard name). Absent from older servers.",
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [

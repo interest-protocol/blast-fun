@@ -70,7 +70,14 @@ export function SettingsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, leaveWallet: viewer.leaveWallet, privyViewer: viewerSession(viewer) !== "wallet" });
+  const unlink = useUnlinkWallet({
+    account,
+    getTokenSource: () => tokens.current,
+    refresh,
+    leaveWallet: viewer.leaveWallet,
+    privyViewer: viewerSession(viewer) !== "wallet",
+    loadAdapter: () => loadLinkWalletDappKit().then((kit) => kit.dappKitWalletAdapter),
+  });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,

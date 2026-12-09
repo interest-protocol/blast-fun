@@ -402,10 +402,10 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
         {(privy.authenticated || active === "privy") && (
           <AccountRow value="privy" name={signInMethodName(privy.user)} address={privyAddress} {...rowProps} />
         )}
-        {outside.map(({ address, kind }) => {
+        {outside.map(({ address, kind, app }) => {
           const value = walletValue(address);
           return (
-            <AccountRow key={address} value={value} name={walletSessionName(address, kind)} address={address}
+            <AccountRow key={address} value={value} name={walletSessionName(address, kind, app)} address={address}
               onDisconnect={value === liveValue ? disconnect : undefined} {...rowProps} pending={rowProps.pending || sessionLoading} />
           );
         })}

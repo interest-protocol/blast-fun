@@ -32,6 +32,13 @@ import { walletChallengeMessageSchema, walletChallengeSignatureSchema, walletTim
  *
  * `wallet` names the wallet that signed, for display: `slush` lists the
  * address as "Slush"; anything else (the default) as an external wallet.
+ * `wallet_app` is the wallet-standard name of the app that signed; `me`
+ * returns it as the wallet's `app`, so every device can show that app. Linking
+ * an address the account already holds again updates it (never clears it).
+ *
+ * Unlinking (`DELETE /api/social/me/wallets`) takes the same proof: the
+ * wallet being removed signs a challenge issued with `purpose: "unlink"`
+ * (action `unlink_wallet`). A wallet that can no longer sign stays linked.
  */
 export const SOCIAL_WALLET_CHALLENGE_ROUTE = "POST /api/social/me/wallets/challenge";
 export const SOCIAL_WALLET_CHALLENGE_PATH = "/api/social/me/wallets/challenge";
@@ -53,17 +60,6 @@ export const SOCIAL_WALLET_UNLINK_ROUTE = "DELETE /api/social/me/wallets";
  */
 export const SOCIAL_WALLET_SWITCH_ROUTE = "POST /api/social/me/wallets/session";
 export const SOCIAL_WALLET_SWITCH_PATH = "/api/social/me/wallets/session";
-
-export const socialWalletUnlinkRequestSchema = z.strictObject({
-  account_id: socialUuidSchema,
-  address: socialAddressInputSchema,
-  confirm_account_deletion: z.boolean(),
-}).meta({
-  title: "Linked wallet unlink request",
-  description: "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
-});
-
-export type SocialWalletUnlinkRequest = Readonly<z.infer<typeof socialWalletUnlinkRequestSchema>>;
 
 export const socialWalletUnlinkedSchema = z.strictObject({
   account_deleted: z.boolean(),
@@ -97,10 +93,17 @@ export type SocialWalletSwitched = Readonly<z.infer<typeof socialWalletSwitchedS
 export const SOCIAL_LINKED_WALLET_KINDS = ["slush", "external"] as const;
 export type SocialLinkedWalletKind = (typeof SOCIAL_LINKED_WALLET_KINDS)[number];
 
+/** What a wallet challenge is for: linking the wallet, or unlinking it. */
+export const SOCIAL_WALLET_CHALLENGE_PURPOSES = ["link", "unlink"] as const;
+export type SocialWalletChallengePurpose = (typeof SOCIAL_WALLET_CHALLENGE_PURPOSES)[number];
+
 export const socialWalletChallengeRequestSchema = z.strictObject({
   address: socialAddressInputSchema,
+  purpose: z.enum(SOCIAL_WALLET_CHALLENGE_PURPOSES).optional().meta({
+    description: "link (the default) for POST /api/social/me/wallets; unlink for DELETE /api/social/me/wallets, where the address must be a wallet the caller's account lists as slush or external (else 409 wallet_unlink_changed).",
+  }),
 }).meta({
-  title: "Wallet link challenge request",
+  title: "Wallet challenge request",
   description: "POST /api/social/me/wallets/challenge body. Closed.",
 });
 
@@ -118,18 +121,39 @@ export const socialWalletChallengeSchema = z.strictObject({
 
 export type SocialWalletChallenge = Readonly<z.infer<typeof socialWalletChallengeSchema>>;
 
+/** A wallet app's wallet-standard name, as a link stores it: trimmed, 1 to 40 characters, no control characters. */
+export const SOCIAL_WALLET_APP_MAX_LENGTH = 40;
+export const socialWalletAppSchema = z.string().trim().min(1).max(SOCIAL_WALLET_APP_MAX_LENGTH).regex(/^[^\p{Cc}\p{Cf}]+$/u);
+
 export const socialWalletLinkRequestSchema = z.strictObject({
   challenge_id: socialUuidSchema,
   address: socialAddressInputSchema,
   message: walletChallengeMessageSchema,
   signature: walletChallengeSignatureSchema,
   wallet: z.enum(SOCIAL_LINKED_WALLET_KINDS).optional(),
+  wallet_app: socialWalletAppSchema.optional().meta({
+    description: "The wallet-standard name of the app that signed (1 to 40 characters once trimmed, no control characters). GET /api/social/me returns it as the wallet's app.",
+  }),
 }).meta({
   title: "Wallet link request",
-  description: "POST /api/social/me/wallets body. Closed: the challenge, its message and address as issued, the wallet's signature, and optionally which wallet signed.",
+  description: "POST /api/social/me/wallets body. Closed: the challenge, its message and address as issued, the wallet's signature, and optionally which wallet and which wallet app signed.",
 });
 
 export type SocialWalletLinkRequest = Readonly<z.infer<typeof socialWalletLinkRequestSchema>>;
+
+export const socialWalletUnlinkRequestSchema = z.strictObject({
+  account_id: socialUuidSchema,
+  address: socialAddressInputSchema,
+  confirm_account_deletion: z.boolean(),
+  challenge_id: socialWalletLinkRequestSchema.shape.challenge_id,
+  message: socialWalletLinkRequestSchema.shape.message,
+  signature: socialWalletLinkRequestSchema.shape.signature,
+}).meta({
+  title: "Linked wallet unlink request",
+  description: "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The wallet being removed must sign: the challenge from POST /api/social/me/wallets/challenge with purpose \"unlink\", its message as issued and the wallet's signature; a wrong, reused or expired signature is 400 invalid_signature and unlinks nothing. A wallet that cannot sign stays linked. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
+});
+
+export type SocialWalletUnlinkRequest = Readonly<z.infer<typeof socialWalletUnlinkRequestSchema>>;
 
 export const socialWalletLinkedSchema = z.strictObject({
   wallet: z.strictObject({

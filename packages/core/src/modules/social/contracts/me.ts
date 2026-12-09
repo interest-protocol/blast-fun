@@ -31,6 +31,9 @@ export const socialAccountWalletSchema = z.object({
   address: socialAddressSchema,
   kind: z.enum(SOCIAL_WALLET_KINDS),
   linked_at_ms: millis,
+  app: z.string().min(1).optional().register(meResponseSchemaMetadata, {
+    description: "The wallet app that signed the link, when known (its wallet-standard name). Absent from older servers.",
+  }),
 }).register(meResponseSchemaMetadata, { id: "wallet" });
 
 export type SocialAccountWallet = Readonly<z.infer<typeof socialAccountWalletSchema>>;
@@ -79,8 +82,9 @@ export type PrivyAccountReadProof = Readonly<z.infer<typeof privyAccountReadProo
 export const SOCIAL_ME_ROUTE = "GET /api/social/me";
 export const SOCIAL_ME_PATH = "/api/social/me";
 /**
- * Asks `me` for `x_or_google_sign_in`. Tabs from before the tolerant schema parse `me` strictly and never send it,
- * so the server adds the field only for a client that can read it (as `PRESALE_COMMIT_FIELDS_HEADER` does).
+ * Says this client tolerates additive `me` fields (today `x_or_google_sign_in` and each wallet's `app`). Tabs from
+ * before the tolerant schema parse `me` strictly and never send it, so the server adds those fields only for a client
+ * that can read them (as `PRESALE_COMMIT_FIELDS_HEADER` does).
  */
 export const SOCIAL_ME_SIGN_IN_FIELD_HEADER = "x-blast-me-sign-in-field";
 

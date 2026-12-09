@@ -37,14 +37,22 @@ function authorizationLines(
   ];
 }
 
+function purposeLines(action: IssueWalletChallengeRequest["action"]): string[] {
+  switch (action) {
+    case "link_wallet":
+      return ["", "Purpose: Link this wallet to my BLAST.FUN account"];
+    case "unlink_wallet":
+      return ["", "Purpose: Unlink this wallet from my BLAST.FUN account"];
+    case "sign_in":
+      return ["", "Purpose: Sign in to BLAST.FUN with this wallet"];
+    default:
+      return [];
+  }
+}
+
 export function buildWalletChallengeMessage(
   binding: WalletChallengeMessageBinding,
 ): string {
-  const purpose = binding.action === "link_wallet"
-    ? ["", "Purpose: Link this wallet to my BLAST.FUN account"]
-    : binding.action === "sign_in"
-      ? ["", "Purpose: Sign in to BLAST.FUN with this wallet"]
-      : [];
   return [
     "BLAST.FUN wallet verification",
     "",
@@ -52,7 +60,7 @@ export function buildWalletChallengeMessage(
     `Address: ${binding.address}`,
     `Origin: ${binding.origin}`,
     contextLine(binding.context),
-    ...purpose,
+    ...purposeLines(binding.action),
     ...authorizationLines(binding.authorization),
     `Nonce: ${binding.nonce}`,
     `Issued at: ${binding.issuedAt}`,
