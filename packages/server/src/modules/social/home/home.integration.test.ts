@@ -44,7 +44,7 @@ import { createHomeRankPublisher } from "./rank-publisher.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
@@ -952,6 +952,22 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     let started = false;
     await assert.rejects(realBoundedReadFor(replicaPool)(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { started = true; }, AbortSignal.abort()));
     assert.equal(started, false, "a count past its budget never starts");
+    // A budget that lapses while the read runs never cuts it: the read finishes and its connection is pooled.
+    const boundedRead = realBoundedReadFor(replicaPool);
+    const connections = replicaPool.totalCount;
+    const midRead = new AbortController();
+    assert.equal(await boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async (db) => {
+      midRead.abort(new BudgetLapsed("lapsed mid-read"));
+      return (await db.read<{ one: number }>("SELECT 1 AS one")).rows[0]!.one;
+    }, midRead.signal), 1, "a running count finishes after its budget lapses");
+    // One that lapses once it holds a connection, before its read starts, rolls back and pools the connection.
+    const atBegin = new AbortController();
+    replicaPool.once("acquire", () => atBegin.abort(new BudgetLapsed("lapsed at BEGIN")));
+    let ranAfterBegin = false;
+    await assert.rejects(boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { ranAfterBegin = true; }, atBegin.signal),
+      (error: Error) => error instanceof BudgetLapsed && error.message.startsWith("test.home.bounded_read:"));
+    assert.equal(ranAfterBegin, false, "a count whose budget lapsed during BEGIN never reads");
+    assert.equal(replicaPool.totalCount, connections, "neither lapse destroys a connection");
     assert.deepEqual(dayWithHour.coins.map((coin) => coin.dex_swaps_1h), [expectedCount(0), expectedCount(3)],
       "a day read counts the last hour too: BCAT's only swap was two hours ago");
     const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
