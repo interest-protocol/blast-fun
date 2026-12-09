@@ -1061,15 +1061,17 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await preset.click();
   await custom.fill("1000000000");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
-  await pop.getByRole("alert").waitFor();
+  const error = pop.getByRole("alert");
+  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
+  assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
   assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
 
   await custom.fill("1.2.3");
-  await pop.getByRole("alert").waitFor({ state: "hidden" });
+  await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
-  await pop.getByRole("alert").waitFor();
+  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
   assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
 
   await custom.fill("1,234.50");

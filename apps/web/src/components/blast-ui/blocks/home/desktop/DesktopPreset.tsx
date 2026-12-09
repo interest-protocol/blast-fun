@@ -3,6 +3,9 @@
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 
+import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
+
+import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
@@ -39,6 +42,8 @@ export type DesktopPresetProps = Readonly<{
 }>;
 
 const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
+const INVALID_AMOUNT_CODE = "invalid_preset_amount";
+const INVALID_AMOUNT = diagnosticMessage(publicErrorCopy(INVALID_AMOUNT_CODE), { code: INVALID_AMOUNT_CODE });
 
 /**
  * The pay key works inside the open popover too, where its chip shows: Home's own keys stay quiet while
@@ -163,7 +168,9 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
               {/* eslint-disable-next-line @next/next/no-img-element -- a local static icon at a fixed size */}
               <img alt={pay} className={styles.payIcon} height={16} src={PAY_COIN_ICON[pay]} width={16} />
             </FieldBox>
-            {invalid ? <p className={styles.error} id={errorId} role="alert">Enter a positive amount with up to 9 whole digits and 6 decimal places.</p> : null}
+            {invalid ? (
+              <p className={styles.error} id={errorId} role="alert"><DiagnosticText message={INVALID_AMOUNT} /></p>
+            ) : null}
           </div>
           <div className="bb-sl">
             <span id={slipId}>Slippage</span>
