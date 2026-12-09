@@ -6,12 +6,27 @@ import { openHome } from "../lib/home.ts";
 test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop" });
   await row("MOON").waitFor();
+  const body = page.locator("body");
   const tabs = page.getByRole("tablist", { name: "Home lists" });
+  const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   const hotkeys = [
     { name: "Trending", key: "W" },
     { name: "Posts", key: "R" },
     { name: "Launches", key: "Q" },
   ];
+
+  await body.press("?");
+  for (const { name, key } of hotkeys) {
+    await guide.getByRole("button", { name: `${name} hotkey, ${key}. Change` }).waitFor();
+  }
+
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+
+  for (const { name, key } of hotkeys) {
+    await body.press(key.toLowerCase());
+    await tabs.getByRole("tab", { name: new RegExp(`^${name}`), selected: true }).waitFor();
+  }
 
   for (const { name, key } of hotkeys) {
     const tab = tabs.getByRole("tab", { name: new RegExp(`^${name}`) });
@@ -25,20 +40,7 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
 
   assert.equal(await page.locator('.hm-lhd .k-key, nav[aria-label="Main"] .k-key, footer .k-key').count(), 0);
 
-  for (const { name, key } of hotkeys) {
-    await page.keyboard.press(key.toLowerCase());
-    await tabs.getByRole("tab", { name: new RegExp(`^${name}`), selected: true }).waitFor();
-  }
-
-  await page.keyboard.press("?");
-  const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
-  for (const { name, key } of hotkeys) {
-    await guide.getByRole("button", { name: `${name} hotkey, ${key}. Change` }).waitFor();
-  }
-
-  await page.keyboard.press("Escape");
-  await guide.waitFor({ state: "hidden" });
-  await page.keyboard.press("/");
+  await body.press("/");
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   const hotkeysButton = search.getByRole("button", { name: "Hotkeys", exact: true });
   await hotkeysButton.waitFor();
