@@ -182,7 +182,9 @@ export type TransactionOptions = Readonly<{
   timeouts?: Partial<TransactionTimeouts>;
   /**
    * Cancels only the wait for a connection. Once a client is lent the operation runs on, and the client goes
-   * back to the pool as usual: unlike `signal`, it never destroys one in the middle of BEGIN.
+   * back to the pool as usual: unlike `signal`, it never destroys one in the middle of BEGIN. It is checked again
+   * before a BEGIN retry's second checkout. An operation that should skip its work once it lapses after BEGIN
+   * checks the signal itself.
    */
   acquireSignal?: AbortSignal;
 }>;

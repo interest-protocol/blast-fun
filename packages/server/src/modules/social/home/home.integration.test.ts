@@ -950,7 +950,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.ok(boundedReads.count >= 1, "the hour count ran on the bounded transaction's connection");
     // A read whose start budget has lapsed never takes a connection or runs.
     let started = false;
-    await assert.rejects(realBoundedReadFor(replicaPool)(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { started = true; }, AbortSignal.abort()));
+    const labelledLapse = (error: Error) => error instanceof BudgetLapsed && error.message.startsWith("test.home.bounded_read:");
+    await assert.rejects(realBoundedReadFor(replicaPool)(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { started = true; }, AbortSignal.abort()),
+      labelledLapse);
     assert.equal(started, false, "a count past its budget never starts");
     // A budget that lapses while the read runs never cuts it: the read finishes and its connection is pooled.
     const boundedRead = realBoundedReadFor(replicaPool);
@@ -962,17 +964,19 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     }, midRead.signal), 1, "a running count finishes after its budget lapses");
     // One that lapses while its BEGIN is under way, before its read starts, rolls back and pools the connection.
     const atBegin = new AbortController();
+    let abortedOn: unknown;
     replicaPool.once("acquire", (client: { query: (...args: unknown[]) => unknown }) => {
-      const query = client.query;
       client.query = (...args: unknown[]) => {
-        client.query = query;
+        delete (client as { query?: unknown }).query;
+        abortedOn = args[0];
         atBegin.abort(new BudgetLapsed("lapsed at BEGIN"));
-        return query.apply(client, args);
+        return client.query(...args);
       };
     });
     let ranAfterBegin = false;
     await assert.rejects(boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { ranAfterBegin = true; }, atBegin.signal),
-      (error: Error) => error instanceof BudgetLapsed && error.message.startsWith("test.home.bounded_read:"));
+      labelledLapse);
+    assert.match(String(abortedOn), /^BEGIN/, "the budget lapsed on this read's BEGIN");
     assert.equal(ranAfterBegin, false, "a count whose budget lapsed during BEGIN never reads");
     assert.equal(replicaPool.totalCount, connections, "neither lapse destroys a connection");
     assert.deepEqual(dayWithHour.coins.map((coin) => coin.dex_swaps_1h), [expectedCount(0), expectedCount(3)],
