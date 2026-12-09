@@ -140,9 +140,10 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 export function missingChange(coin: Pick<DesktopCoin, "young" | "changeMissing" | "changePeriod">) {
   const period = coin.changePeriod ?? "24 hours";
   if (coin.young) return { text: "New", note: `Launched less than ${period} ago, so it has no full-window move yet` };
+  if (coin.changeMissing === "no-trades") return { note: `No trades in the last ${period}` };
   return { note: coin.changeMissing === "no-baseline"
     ? `Price comparison over the last ${period} unavailable`
-    : `No trades in the last ${period}` };
+    : `Price change over the last ${period}: no reading yet` };
 }
 
 /** As `missingChange`, for a coin the read has not priced yet. */

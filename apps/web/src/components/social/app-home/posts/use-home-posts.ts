@@ -37,7 +37,7 @@ import { useViewerStateStore } from "../../ViewerState";
 import { appHomeQuery } from "../app-home-client";
 import { statKey } from "../app-home-live";
 import { LAUNCHES_WINDOW, type QuickPay } from "../app-home-model";
-import { homeCoinView } from "../home-coin-view";
+import { homeCoinView, listStandouts } from "../home-coin-view";
 import { rowBuy } from "../phone-home-model";
 import { useEndReached } from "../use-end-reached";
 import type { HomeController } from "../use-home-controller";
@@ -190,6 +190,8 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
     return [...rows];
   }, [items, coins]);
   const { figuresOf } = useRowFigures(onScreen, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
+  // Pink marks the coins that stand out among the ones the posts on screen are about.
+  const standouts = listStandouts(onScreen, figuresOf);
 
   const live = (sale: FeedItemPresale): LiveCoin | undefined => {
     const coin = boardCoinOf(coins, sale);
@@ -204,6 +206,7 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
       spark: view.spark ?? null,
       curve: view.progress,
       ...(view.tick === undefined ? {} : { tick: view.tick }),
+      standout: standouts.get(homeCoinKey(coin.row)),
       buy: buy ? {
         label: quickBuyLabel(buy.pill, coin.row.name),
         disabled: !buy.pill.enough,

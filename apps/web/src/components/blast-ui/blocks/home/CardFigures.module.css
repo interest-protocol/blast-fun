@@ -113,6 +113,9 @@
 
 /* Market cap is a size, not a gain: ink, never green. It is the card's headline, so it never gives way. */
 [data-blast-ui] .headline .marketCap { flex: none; color: var(--c-ink, #F5F5F7); font-weight: 700; }
+/* A cap at the top of its Home list is pink, as on the rows. The shared `.pink` (Standout.module.css)
+   cannot beat the kit's `gc-mc b` on the desktop card, so the headline carries its own. */
+[data-blast-ui] .headline .marketCap.pink { color: var(--c-pink-text, #FF80B8); }
 
 /* When a narrow card cannot hold the cap, the change and its window, the window ("24h") wraps onto a
    second line that is clipped away; the change itself stays whole. The card's label still says the window. */

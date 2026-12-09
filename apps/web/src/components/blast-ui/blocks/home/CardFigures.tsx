@@ -10,6 +10,8 @@ import { bondingPercent, ringColor } from "../../kit/Tile.tsx";
 import { CoinActivity, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { holdersText, type RecentHolderChange } from "./holder-count-text.ts";
+import type { Standouts } from "./desktop/coin.ts";
+import standoutStyles from "./Standout.module.css";
 import styles from "./CardFigures.module.css";
 
 /**
@@ -29,15 +31,17 @@ function shortPeriod(period: string | undefined): string {
  * never-traded coin's line is its First buy, which buys on a press when `onFirstBuy` is given.
  * `counts={false}` leaves the trade counts to the card's TX stat.
  */
-export function CardActivity({ activity, onFirstBuy, counts, firstBuyCue, className }: Readonly<{
+export function CardActivity({ activity, onFirstBuy, counts, firstBuyCue, pinkVolume, className }: Readonly<{
   activity?: CoinActivityView;
   onFirstBuy?: FirstBuyPress;
   counts?: boolean;
   /** False where the card draws its `First buy` press elsewhere (the phone card's foot). */
   firstBuyCue?: boolean;
+  /** The volume is at the top of its Home list: pink, as on the rows. */
+  pinkVolume?: boolean;
   className?: string;
 }>) {
-  return <span className={clsx(styles.activity, className)}><CoinActivity activity={activity} counts={counts} firstBuyCue={firstBuyCue} hideEmpty onFirstBuy={onFirstBuy} /></span>;
+  return <span className={clsx(styles.activity, className)}><CoinActivity activity={activity} counts={counts} firstBuyCue={firstBuyCue} hideEmpty onFirstBuy={onFirstBuy} pinkVolume={pinkVolume} /></span>;
 }
 
 /** The thin bar under a bonding coin's picture: the pink heat ramp, gold from 90%. */
@@ -56,9 +60,9 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
  * `SYMBOL · 👥 1.2K +3 5m · 3h · @creator`: the gray line under the name. The holder count is
  * bold ink so it stands out (Jose, 2026-12-08); a zero or unknown count drops out, while a real
  * change (holders leaving down to zero) still shows. `end` takes the
- * desktop card's links.
+ * desktop card's links. `pinkHolders` marks a count at the top of its Home list (`laneStandouts`).
  */
-export function CardSub({ symbol, holders, holderChange, age, creator, end }: Readonly<{
+export function CardSub({ symbol, holders, holderChange, age, creator, end, pinkHolders = false }: Readonly<{
   /** Left out on a phone, where the name above is the card's one identifier. */
   symbol?: string;
   holders?: number | null;
@@ -66,6 +70,7 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end }: Re
   age: string | null;
   creator?: ReactNode;
   end?: ReactNode;
+  pinkHolders?: boolean;
 }>) {
   const counted = holders != null && holders > 0 ? holders : null;
   return (
@@ -77,7 +82,7 @@ export function CardSub({ symbol, holders, holderChange, age, creator, end }: Re
         {counted === null && !holderChange ? null : (
           <span className={clsx("num", styles.holders)} data-holder-count={counted ?? undefined}>
             <HolderIcon />
-            {counted === null ? null : <b aria-hidden="true"><LiveRollText text={holdersText(counted)} /></b>}
+            {counted === null ? null : <b aria-hidden="true" className={pinkHolders ? standoutStyles.pink : undefined}><LiveRollText text={holdersText(counted)} /></b>}
             <HolderChange change={holderChange} />
           </span>
         )}
@@ -94,9 +99,10 @@ type Change = Readonly<{ text: string; dir: "up" | "down" | "flat" }>;
 /**
  * The headline: the live market cap in ink (a size, not a gain), and on the right the green or
  * red change with its window (a confirmed 0.0% shows, neutral). Both are required comparison
- * figures: a missing read keeps its place with its explained dash.
+ * figures: a missing read keeps its place with its explained dash. A figure at the top of its Home
+ * list (`standout`) is pink; a change only when it is up.
  */
-export function CardHeadline({ marketCap, change, period, before, tick, missing, missingChange, explain = false, className }: Readonly<{
+export function CardHeadline({ marketCap, change, period, before, tick, missing, missingChange, explain = false, className, standout }: Readonly<{
   marketCap: string | null;
   change: Change | null;
   period: string | undefined;
@@ -109,15 +115,23 @@ export function CardHeadline({ marketCap, change, period, before, tick, missing,
   /** The dash opens its reason on a press: only where the headline sits outside the card's link. */
   explain?: boolean;
   className?: string;
+  standout?: Standouts;
 }>) {
   return (
     <span className={clsx("num", styles.headline, className)}>
       {marketCap
-        ? <b aria-hidden="true" className={styles.marketCap}><RollText before={before.marketCap} text={marketCap} tick={tick} /></b>
+        ? <b aria-hidden="true" className={clsx(styles.marketCap, standout?.marketCap && styles.pink)}><RollText before={before.marketCap} text={marketCap} tick={tick} /></b>
         : <NoFigure className={styles.missing} explain={explain} {...missing} />}
       {change ? (
         <span aria-hidden="true" className={styles.change}>
-          <Delta before={before.change} digits dir={change.dir} text={change.text} tick={tick} />
+          <Delta
+            before={before.change}
+            className={clsx(standout?.change && change.dir === "up" && standoutStyles.pink)}
+            digits
+            dir={change.dir}
+            text={change.text}
+            tick={tick}
+          />
           <span className={styles.window}>{shortPeriod(period)}</span>
         </span>
       ) : <NoFigure className={clsx(styles.missing, styles.change)} explain={explain} {...missingChange} />}

@@ -14,6 +14,7 @@ import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
 import styles from "./DesktopPost.module.css";
+import standout from "../Standout.module.css";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /**
@@ -79,7 +80,6 @@ function PostActions({ post, handlers }: Readonly<{ post: PostView; handlers: Po
 
 /** The coin well (`hp-q`): the coin's link with its line and figures, the buy, and the curve while it fills. */
 function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostView; onBuy: () => void }>) {
-  const figure = coin.marketCap ?? coin.price;
   return (
     <div className="hp-q">
       <Link aria-label={coinWords(coin, "desktop")} className="hp-qa" href={coin.href}>
@@ -89,16 +89,7 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
           <span className="hp-qt num">{`$${coin.symbol}`}</span>
         </span>
         {hasSpark(coin.spark) ? <Sparkline form="posts" values={coin.spark} /> : null}
-        {figure || coin.change ? (
-          <span aria-hidden="true" className="hp-qv num">
-            {figure ? (
-              <span className="hp-mc">
-                <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
-              </span>
-            ) : null}
-            {coin.change ? <Delta before={coin.before?.change} digits dir={coin.change.dir} text={coin.change.text} tick={coin.tick} /> : null}
-          </span>
-        ) : null}
+        <CoinFigures coin={coin} />
       </Link>
       {post.quickBuy ? (
         <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={onBuy} signs={post.quickBuy.signs}
@@ -106,6 +97,31 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
       ) : null}
       {coin.curve === null ? null : <Curve percent={coin.curve} />}
     </div>
+  );
+}
+
+/** The well's figures (`hp-qv`): market cap (or price) and the change, pink when they stand out on the list. */
+function CoinFigures({ coin }: Readonly<{ coin: PostCoin }>) {
+  const figure = coin.marketCap ?? coin.price;
+  if (!figure && !coin.change) return null;
+  return (
+    <span aria-hidden="true" className="hp-qv num">
+      {figure ? (
+        <span className={clsx("hp-mc", coin.marketCap && coin.standout?.marketCap && standout.pink)}>
+          <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
+        </span>
+      ) : null}
+      {coin.change ? (
+        <Delta
+          before={coin.before?.change}
+          className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined}
+          digits
+          dir={coin.change.dir}
+          text={coin.change.text}
+          tick={coin.tick}
+        />
+      ) : null}
+    </span>
   );
 }
 

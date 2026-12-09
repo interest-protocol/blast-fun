@@ -14,9 +14,8 @@ export const VERIFIED_MARK_LABEL = "Team verified by Blast";
 /**
  * Where a name mark with a tip sits: `href` is its row's coin. The mark rises above the row's
  * stretched link to answer hover, so in a row it is itself a link to the same coin: a press, a
- * middle click or "Open in new tab" on it does what it does on the row. It is never its own tab
- * stop, as the row's link already takes the keyboard there and the mark's words are its name.
- * Without a row (a post's author) it is plain, and pressing it does nothing.
+ * middle click or "Open in new tab" on it does what it does on the row. Keyboard focus opens the
+ * tip, and Enter follows the link. Without a row (a post's author), it is a plain image.
  */
 type MarkTip = Readonly<{ tip?: boolean; href?: string }>;
 
@@ -27,7 +26,7 @@ type MarkTip = Readonly<{ tip?: boolean; href?: string }>;
  */
 function MarkFace({ label, className, href, children, ...trigger }: Readonly<{ label: string; className: string; href?: string; children: ReactNode }> & Omit<HTMLAttributes<HTMLElement>, "children" | "className">) {
   return href ? (
-    <Link {...trigger} aria-label={label} className={className} href={href} prefetch={false} tabIndex={-1}>{children}</Link>
+    <Link {...trigger} aria-label={label} className={className} href={href} prefetch={false}>{children}</Link>
   ) : (
     <span {...trigger} aria-label={label} className={className} role="img">{children}</span>
   );

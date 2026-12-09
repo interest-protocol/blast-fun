@@ -133,7 +133,7 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   const empty = await row({ ...bare, young: false });
   assert.equal(empty.text, "", `no placeholder in the money column, got "${empty.text}"`);
   assert.match(empty.label, /No market cap read/, "the row's label says why the market cap is missing");
-  assert.match(empty.label, /unavailable|No trades/, "and why the change is missing");
+  assert.match(empty.label, /unavailable|No trades|no reading yet/, "and why the change is missing");
   const young = await row({ ...bare, young: true });
   assert.ok(!young.text.includes("New"), `a young coin's missing move is not a word in a number column, got "${young.text}"`);
   const full = await row(priced);
@@ -247,9 +247,9 @@ test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
 /*
  * A Trending name mark sits above the row's stretched link to show its tip, so it is itself a link
  * to its own row's coin: a press, a middle click or "Open in new tab" on it opens that coin. The
- * coin name stays the row's one tab stop, where Enter opens the coin.
+ * coin name and marks are reachable from the keyboard, so focus can open a mark's tip.
  */
-test("a Trending name mark is a link to its own row's coin, and the name stays the row's one tab stop", async (t) => {
+test("Trending name marks are focusable links to their own row's coin", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -264,17 +264,16 @@ test("a Trending name mark is a link to its own row's coin, and the name stays t
   const marks = [rows[0]?.querySelector(".tr-bolt"), rows[0]?.querySelector(".k-vb"), rows[1]?.querySelector(".tr-bolt")];
   assert.deepEqual(marks.map((mark) => mark?.tagName), ["A", "A", "A"]);
   assert.deepEqual(marks.map((mark) => mark?.getAttribute("href")), [first.coin.href, first.coin.href, second.coin.href], "each mark opens its own row's coin");
-  assert.deepEqual(marks.map((mark) => mark?.getAttribute("tabindex")), ["-1", "-1", "-1"]);
-  for (const [index, row] of rows.slice(0, 2).entries()) {
-    const coinLinks = [...row.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((link) => link.getAttribute("href") === [first, second][index]!.coin.href);
-    const tabStops = coinLinks.filter((link) => link.tabIndex >= 0);
-    assert.deepEqual(tabStops.map((link) => link.className), ["tr-a"], "the name is the row's one tab stop to its coin");
+  for (const mark of marks) {
+    assert.ok(mark instanceof window.HTMLAnchorElement);
+    assert.equal(mark.tabIndex, 0, "Tab reaches the mark");
+    assert.ok(mark.hasAttribute("data-base-ui-tooltip-trigger"), "focus can open the tip");
   }
 });
 
-// The desktop grid card is the exception (board 2026-12-09): every card draws every stat row, so a
-// figure nobody knows is a dash, and a dash on the cap row opens its reason.
-test("every desktop card draws the same stat rows, a dash where a figure is unknown", async (t) => {
+// Every desktop card draws every stat row (board 2026-12-09). A figure nobody knows leaves its cell
+// empty with the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
+test("every desktop card draws the same stat rows, an empty cell where a figure is unknown", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -292,9 +291,18 @@ test("every desktop card draws the same stat rows, a dash where a figure is unkn
     }
   }
   const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
-  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map((value) => value.textContent), ["—", "—", "—", "—", "—", "—"]);
+  // Each empty cell shows nothing, and says why to a pointer (title) and a screen reader (hidden text).
+  const shown = (value: Element) => {
+    const copy = value.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
+    return copy.textContent;
+  };
+  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map(shown), ["", "", "", "", "", ""]);
+  assert.deepEqual([...blank.querySelectorAll(".cell")].map((cell) => Boolean(cell.getAttribute("title"))), [true, true, true, true, true, true]);
+  // With no trade count read, the card cannot claim the coin has no trades.
+  assert.match(blank.querySelectorAll(".cell")[2]!.getAttribute("title")!, /24h trades: no reading yet/);
   const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
-  assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "No trades in the last 24 hours"]]);
+  assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "Price change over the last 24 hours: no reading yet"]]);
 });
 
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {

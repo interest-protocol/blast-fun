@@ -354,9 +354,9 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 @media (hover:hover) and (pointer:fine){.hm-tabs.k-seg>button[aria-selected="false"]:hover{background:var(--card,var(--c-card,#121217));color:var(--ink,var(--c-ink,#F5F5F7))} }
 @media (prefers-contrast:more){.hm-tabs.k-seg>.k-thumb{box-shadow:inset 0 0 0 1px var(--muted,var(--c-muted,#98989F))} }
 @media (forced-colors:active){.hm-tabs.k-seg>button[aria-selected="true"]{text-decoration:underline} }
-.hm-tabs>button>.k-key{opacity:0;transition:opacity .15s cubic-bezier(.23,1,.32,1)}
-.hm-tabs:has(>button:focus-visible)>button>.k-key{opacity:1}
-@media (hover:hover) and (pointer:fine){.hm-tabs:hover>button>.k-key{opacity:1} }
+/* Home tab chips float a little lower, clear of the tab pill's focus ring (the tab button is position:relative via .k-seg>button). */
+.hm-tabs button>.k-key.kt-b.dn{top:calc(100% + 8px)}
+.hm-tabs:has(button:focus-visible) button>.kt-b{opacity:1;transform:translate(-50%,0)}
 /* The Home search field opens its panel in place (V60); "/" (remappable) focuses it. */
 .hm-srch .k-key{margin-right:-2px}
 .hm-go{text-decoration:none;cursor:pointer}
@@ -663,7 +663,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 .k-seg.in-glass{background:rgba(0,0,0,calc(.3*var(--c-well,1)));box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08)}
 .k-seg.in-glass>button[aria-selected="false"],.k-seg.in-glass>button[aria-checked="false"]{color:var(--c-ink-3,#B4B4BB)}
 .k-key{min-width:18px;height:18px;padding:0 4px;border-radius:var(--rd-xs);flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-family:'Geist Mono',ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;font-weight:500;line-height:1;color:var(--c-muted,#98989F);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 -1px 0 rgba(0,0,0,calc(.4*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.05);transition:color .15s cubic-bezier(.23,1,.32,1)}
-.k-seg>button[aria-selected="true"] .k-key,.k-seg>button[aria-checked="true"] .k-key{color:var(--c-ink-2,#D1D1D6);background:rgba(var(--c-fg-rgb,255,255,255),.1)}
+.k-seg>button[aria-selected="true"] .k-key:not(.kt-b),.k-seg>button[aria-checked="true"] .k-key:not(.kt-b){color:var(--c-ink-2,#D1D1D6);background:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .k-key.on-action{color:#FFFFFF;background:rgba(255,255,255,.2);box-shadow:none}
 /* A hotkey chip teaches the key for the control under the pointer; standing there on every
    control at once is just noise. On the page's own chrome (the bar, the lists row and the
@@ -1374,8 +1374,14 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 /* V60 hotkey chips on icon controls and segments: shown on hover (after a beat) or keyboard focus, never covering a click. */
 .k-key.kt-b{position:absolute;z-index:6;left:50%;bottom:calc(100% + 4px);margin:0;pointer-events:none;opacity:0;color:var(--c-ink-2,#D1D1D6);background:var(--c-raised,#18181E);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transform:translate(-50%,4px);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
 .k-key.kt-b.dn{bottom:auto;top:calc(100% + 4px);transform:translate(-50%,-4px)}
-.k-ib:focus-visible>.kt-b,.k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
-@media (hover:hover) and (pointer:fine){.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s} }
+/* A chip inside a segment button (placement below) shows with its own focused button, so it still shows where :has() is missing; hovering the strip shows them all. */
+/* Two rules: a browser without :has() drops a whole selector list that holds one. */
+.k-ib:focus-visible>.kt-b,.k-seg button:focus-visible>.kt-b{opacity:1;transform:translate(-50%,0)}
+.k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
+@media (hover:hover) and (pointer:fine){.k-ib:hover>.kt-b,.k-seg:hover>.kt-b,.k-seg:hover button>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s} }
+/* A pressed control already did its job: its floating hotkey stays hidden until focus leaves, as a tooltip hides on press. */
+.k-ib:is(:active,:focus:not(:focus-visible))>.kt-b,.pf-b:is(:active,:focus:not(:focus-visible))>.kt-b,.k-seg button:is(:active,:focus:not(:focus-visible))>.kt-b{opacity:0;transition-delay:0s}
+.k-seg:has(>button:is(:active,:focus:not(:focus-visible)))>.kt-b{opacity:0;transition-delay:0s}
 .bb-swap .k-key{margin-left:2px}
 /* V60 Hotkeys panel: same chip-and-key flow as the Tabs panel. */
 .k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
@@ -1383,7 +1389,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ky-g{display:flex;flex-direction:column;gap:2px}
 .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
-@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear}.hm-tabs>button>.k-key{transition:none} }
+@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b,.k-seg:hover button>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear} }
 
 /* Wallet modal v2 */
 .ws-sr{--h:44px}
@@ -1747,7 +1753,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="k-seg hm-tabs" role="tablist" aria-label="Home lists" style="flex: 0 1 520px; min-width: 0; --n: 4; --i: {{tabIdx}}">
 <span class="k-thumb" aria-hidden="true"></span>
 <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
-<button type="button" role="tab" aria-selected="{{t.sel}}" aria-keyshortcuts="{{t.ks}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span class="tdot" aria-hidden="true"></span><span class="vh">, new</span></sc-if><span class="k-key" aria-hidden="true">{{t.key}}</span></button>
+<button type="button" role="tab" aria-selected="{{t.sel}}" aria-keyshortcuts="{{t.ks}}" onClick="{{t.pick}}"><span class="k-label">{{t.label}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span class="tdot" aria-hidden="true"></span><span class="vh">, new</span></sc-if><span class="k-key kt-b dn" aria-hidden="true">{{t.key}}</span></button>
 </sc-for>
 </div>
 <div class="hm-sw">

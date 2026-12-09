@@ -48,6 +48,8 @@ function row(sample: Sample, rank: number): DesktopTrendingRow {
     key: BOARD_TINT_KEYS[rank - 1] ?? symbol, href: `#${symbol.toLowerCase()}`, symbol, name, address: `0x2::${symbol.toLowerCase()}::${symbol}`, logo: null,
     kind: ring === "graduated" || !blast ? "graduated" : "bonding", progress: typeof ring === "number" ? ring : null,
     priceUsd: null, marketCap: mc, change: null, age, links: {}, hot: false, verified, spark: up ? UP : DOWN,
+    // The board's top launch leads its list, so it shows the standout pink every Home list uses.
+    standout: rank === 1 ? { change: true, volume: true, marketCap: true, holders: true } : undefined,
   };
   return {
     coin, rank, blast, sub: blast ? `${symbol} · ${age}` : symbol, price: { text: price, say: price },
