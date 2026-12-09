@@ -132,6 +132,14 @@ export function tradePresetsNow(): TradePresets | null {
 }
 
 /**
+ * The pending amounts are being handed to `accountId`: from now on they are
+ * that account's alone, even if the save never lands.
+ */
+export function claimTradePresets(accountId: string): void {
+  if (tradePresetsPending(accountId)) setPending({ owner: accountId });
+}
+
+/**
  * An account now keeps `presets` (a save answered). The amounts stop being
  * pending, unless the reader has changed them again since.
  */
@@ -176,13 +184,16 @@ function effective(raw: string | null): TradePresets | null {
  * amounts break the rules: storage that refuses keeps them for this page
  * instead, and the account save is separate (`saveAccountTradePresets`), so a
  * reader in a private window still has their amounts follow them. `owner` is
- * the reader's account id, or null when they have none.
+ * the reader's account id, null when they have none, or undefined when they
+ * are signed in but their account id is not known yet.
  */
-export function writeDeviceTradePresets(presets: TradePresets, owner: string | null): boolean {
+export function writeDeviceTradePresets(presets: TradePresets, owner: string | null | undefined): boolean {
   changes += 1;
   const kept = storeTradePresets(presets);
   // The reader's own amounts, until an account keeps them (`markTradePresetsSaved`).
-  if (kept) setPending({ owner });
+  // A signed-in reader whose account is not known yet leaves no mark: an open
+  // one would hand their amounts to whichever account signs in here next.
+  if (kept) setPending(owner === undefined ? false : { owner });
   return kept;
 }
 

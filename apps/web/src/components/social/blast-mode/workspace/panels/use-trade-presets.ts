@@ -30,8 +30,9 @@ export function useSaveTradePresets(): (presets: TradePresets) => boolean {
   const current = () => ({
     signedIn: viewer.signedIn,
     hasAccount: viewer.callsign !== null,
-    // Whose amounts these are, so another account signing in here is never handed them.
-    owner: viewer.signedIn ? (viewer.accountId ?? null) : null,
+    // Whose amounts these are, so another account signing in here is never handed them:
+    // null for a reader with no account, undefined while a signed-in reader's id is unknown.
+    owner: viewer.signedIn ? (viewer.accountId ?? undefined) : null,
     getAccessToken: viewer.getAccessToken,
   });
   const latest = useRef(current());

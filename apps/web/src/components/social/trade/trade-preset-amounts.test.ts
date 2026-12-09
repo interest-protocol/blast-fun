@@ -130,6 +130,11 @@ test("305: the pending mark names whose amounts they are", () => {
   // An older page's bare `true` names no owner, so it hands nothing up.
   values.set(TRADE_PRESETS_PENDING_KEY, "true");
   assert.equal(tradePresetsPending(ACCOUNT), false);
+
+  // Signed in, but the account is not known yet: nobody is handed them.
+  assert.equal(writeDeviceTradePresets(MINE, undefined), true);
+  assert.equal(tradePresetsPending(ACCOUNT), false);
+  assert.equal(tradePresetsPending("account-b"), false);
 });
 
 test("0175: a storage that starts refusing leaves the page's own mark in charge", () => {

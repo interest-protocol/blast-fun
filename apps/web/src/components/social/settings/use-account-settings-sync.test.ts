@@ -271,7 +271,7 @@ test("0175: amounts copied from one account are never handed to the next one on 
   await settled();
   assert.equal(sent.length, 0);
   // Another reader signs in on the same device and has set no amounts of their own.
-  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, "account-b", false);
   await settled();
   assert.deepEqual(sent, [], "the second account is not given the first one's amounts");
 });
@@ -289,6 +289,25 @@ test("305: amounts one account set on a shared device are never handed to the ne
   adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
   await settled();
   assert.deepEqual(sent.map((one) => one.body), [{ trade_presets: { buy: [...mine.buy], sell: [...mine.sell] } }]);
+});
+
+test("305: amounts handed to the first account stay its own when that save fails", async () => {
+  const { sent } = page();
+  const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+  // Set with no account signed in, so the first account to sign in takes them.
+  assert.equal(writeDeviceTradePresets(mine, null), true);
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    sent.push({ url, method: init.method, body: JSON.parse(String(init.body)), headers: init.headers });
+    return new Response("{}", { status: 500 });
+  }) as unknown as typeof globalThis.fetch;
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
+  await settled();
+  await settled();
+  assert.equal(sent.length, 1, "A is handed them, and that save fails");
+  // B signs in next on this device: the amounts are A's now, not B's.
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, "account-b", false);
+  await settled();
+  assert.equal(sent.length, 1, "B is not given A's amounts");
 });
 
 test("0175: amounts the reader saved during a read are not overwritten by its answer", async () => {

@@ -10,6 +10,7 @@ import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { adoptShellPrefs, keepShellPrefsOnAccount, shellPrefChangeMark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
   adoptTradePresets,
+  claimTradePresets,
   tradePresetsChangeMark,
   tradePresetsNow,
   tradePresetsPending,
@@ -126,7 +127,11 @@ export function adoptAccountSettings(
     const own = settings.trade_presets ? null : ownTradePresets(accountId);
     if (settings.trade_presets) adoptTradePresets(settings.trade_presets);
     // An account with no amounts takes this device's, if its own reader set them here (as sound does).
-    else if (own) void saveAccountTradePresets(getAccessToken, own);
+    else if (own) {
+      // They are this account's now, so a failed or skipped save never leaves them open to the next one.
+      claimTradePresets(accountId);
+      void saveAccountTradePresets(getAccessToken, own);
+    }
   }
   return true;
 }
