@@ -960,9 +960,16 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       midRead.abort(new BudgetLapsed("lapsed mid-read"));
       return (await db.read<{ one: number }>("SELECT 1 AS one")).rows[0]!.one;
     }, midRead.signal), 1, "a running count finishes after its budget lapses");
-    // One that lapses once it holds a connection, before its read starts, rolls back and pools the connection.
+    // One that lapses while its BEGIN is under way, before its read starts, rolls back and pools the connection.
     const atBegin = new AbortController();
-    replicaPool.once("acquire", () => atBegin.abort(new BudgetLapsed("lapsed at BEGIN")));
+    replicaPool.once("acquire", (client: { query: (...args: unknown[]) => unknown }) => {
+      const query = client.query;
+      client.query = (...args: unknown[]) => {
+        client.query = query;
+        atBegin.abort(new BudgetLapsed("lapsed at BEGIN"));
+        return query.apply(client, args);
+      };
+    });
     let ranAfterBegin = false;
     await assert.rejects(boundedRead(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { ranAfterBegin = true; }, atBegin.signal),
       (error: Error) => error instanceof BudgetLapsed && error.message.startsWith("test.home.bounded_read:"));
