@@ -44,7 +44,7 @@
 
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 4px 4px 8px 16px; }
 .hero { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.big { font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
+.big { font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
 .big small { font-size: 20px; font-weight: 600; color: var(--c-muted, #98989F); }
 .today.today { margin: 0; padding: 0; font-size: 14px; line-height: 20px; }
 .note { margin: 0; padding: 0 16px; }

@@ -5,15 +5,15 @@
  * zero-width `.liveLine` it wraps to the second line, which the room clips, so it steps out whole
  * before the money beside it gives up anything.
  */
-/* 3px of padding keeps the focus ring inside the clip; the row gap keeps the second line fully out of it. */
-.live { flex: 1 1 0; min-width: 0; height: 42px; margin: 3px 0 0 -3px; padding: 3px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; overflow: hidden; }
+/* 2px of padding keeps the 2px focus ring inside the clip; the row gap keeps the second line fully out of it. */
+.live { flex: 1 1 0; min-width: 0; height: 40px; margin: 4px 0 0 -2px; padding: 2px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; row-gap: 8px; overflow: hidden; }
 .liveLine { width: 0; height: 36px; }
 [data-blast-ui] .live .ticker:global(.tk) { flex: none; margin: 0; }
 /* Money (balance, ⚡ Preset) and you (address, avatar): two groups, the gap between them wider than inside. */
 .money { display: flex; align-items: center; gap: var(--header-gap); }
 /* The Shortcuts row's key, in the menu's end slot. */
 [data-blast-ui] :global(.mm-i) :global(.mm-end):has(> .menuKey) { width: auto; flex-basis: auto; height: auto; }
-.menuKey { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 4px; font: 600 11px/18px var(--font-geist, 'Geist'), ui-sans-serif, system-ui, sans-serif; text-align: center; color: var(--c-muted, #98989F); background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+.menuKey { display: inline-block; min-width: 20px; padding: 0 4px; border-radius: 4px; font: 600 11px/16px var(--font-geist, 'Geist'), ui-sans-serif, system-ui, sans-serif; text-align: center; color: var(--c-muted, #98989F); background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 .ticker { position: relative; }
 .ball > svg { width: 16px; height: 16px; }
 [data-blast-ui] .ticker .sellAmount { color: var(--c-down, var(--down)); }
