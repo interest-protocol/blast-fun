@@ -53,7 +53,6 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const wantsPicker = !app || (!pending && wallets !== null && !known);
   if (wantsPicker && !picking) setPicking(true);
   const pickApp = picking || wantsPicker;
-  const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
   const close = () => {
     if (attempt.current?.sending) return;
     if (attempt.current) attempt.current.cancelled = true;
@@ -90,13 +89,16 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
 
   return (
     <Sheet describedBy={leadId} hasCta initialFocus={() => cancel.current} labelledBy={titleId} onClosed={onClose} onRequestClose={close} open={open}>
-      <SheetHeading
-        id={titleId}
+      <UnlinkWalletHeading
+        address={address}
+        app={app}
+        callsign={callsign}
+        deleteAccount={deleteAccount}
         leadId={leadId}
-        title={deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`}
-        lead={`${deleteAccount
-          ? `${name} ${shortWallet(address)} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
-          : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`} ${leadAction(pickApp, hasChoices, name)}`.trimEnd()}
+        name={name}
+        pickApp={pickApp}
+        titleId={titleId}
+        wallets={wallets}
       />
       {pickApp ? <WalletChoices emptyTitle="Install the app that holds it" onPick={(choice) => void confirm(choice)} onRetry={onRetry} signing={picked} wallets={wallets} /> : null}
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
@@ -117,6 +119,27 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       </SheetCta>
     </Sheet>
   );
+}
+
+function UnlinkWalletHeading({
+  address,
+  app,
+  callsign,
+  deleteAccount,
+  leadId,
+  name,
+  pickApp,
+  titleId,
+  wallets,
+}: Pick<Props, "address" | "app" | "callsign" | "deleteAccount" | "name" | "wallets"> &
+  Readonly<{ leadId: string; pickApp: boolean; titleId: string }>) {
+  const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
+  const title = deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`;
+  const wallet = `${name} ${shortWallet(address)}`;
+  const lead = deleteAccount
+    ? `${wallet} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
+    : `Remove ${wallet} from @${callsign}. You can then link it to another Blast account.`;
+  return <SheetHeading id={titleId} leadId={leadId} title={title} lead={`${lead} ${leadAction(pickApp, hasChoices, name)}`.trimEnd()} />;
 }
 
 /** The lead's last sentence: what the trader does next, or nothing when the picker shows an alert or install link. */
