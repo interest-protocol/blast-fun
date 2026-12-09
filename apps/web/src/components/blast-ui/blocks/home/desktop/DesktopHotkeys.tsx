@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useId, useState, type KeyboardEvent } from "react";
 
 import { Chip } from "../../../kit/Chip.tsx";
@@ -81,7 +82,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
 
   return (
     <KitDialog onOpenChange={setOpen} open={hotkeys.open}>
-      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop>
+      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop wide>
         <KitDialogHeader>
           <div className={styles.hotkeysHeader}>
             <KitDialogTitle>Hotkeys</KitDialogTitle>
@@ -99,7 +100,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
         {groups.map((group, index) => (
           <div className="ky-g" key={group.title}>
               <span className="ky-gh" id={`${uid}-g${index}`}>{group.title}</span>
-              <ul aria-labelledby={`${uid}-g${index}`} className="tb-list">
+              <ul aria-labelledby={`${uid}-g${index}`} className={clsx("tb-list", styles.hotkeysList)}>
                 {group.rows.map((id) => {
                   const name = hotkeyName(id);
                   const key = hotkeyOf(keys, id);
@@ -116,8 +117,8 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
                             setError(null);
                             setMessage(edit ? "Hotkey unchanged" : `Press a key for ${name}`);
                           }}>{edit ? "Press a key" : key}</Chip>
-                        <span className="tb-err" id={errId}>{error?.id === id ? error.text : ""}</span>
                       </span>
+                      <span className={clsx("tb-err", styles.hotkeyError)} id={errId}>{error?.id === id ? error.text : ""}</span>
                     </li>
                   );
                 })}

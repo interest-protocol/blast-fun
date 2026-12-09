@@ -33,12 +33,23 @@ type Fetch = typeof globalThis.fetch;
 /** Browser storage for the social sign-in kit and the wallet names it has connected. */
 export const WALLET_SIGN_IN_STORAGE_KEY = "blast:social:sign-in:v1";
 export const SLUSH_WEB_WALLET_ID = "com.mystenlabs.suiwallet.web";
+/** The Slush web wallet's button name, which a linked wallet's app may be saved as. */
+export const SLUSH_WEB_NAME = "Slush web";
 
 const SLUSH_IDS = new Set(["com.mystenlabs.suiwallet", SLUSH_WEB_WALLET_ID, "Slush"]);
 
 /** Slush's extension and its web wallet: one app, either of which signs for a Slush address. */
 export function isSlushWalletId(id: string): boolean {
   return SLUSH_IDS.has(id);
+}
+
+/**
+ * A wallet's name on its button. Slush's extension and its web wallet both call
+ * themselves "Slush", so the web one says so: two identical buttons would not
+ * tell the trader which opens a popup.
+ */
+export function suiWalletDisplayName(id: string, name: string): string {
+  return id === SLUSH_WEB_WALLET_ID ? SLUSH_WEB_NAME : name;
 }
 
 export function rememberedWalletName(address: string): string | null {

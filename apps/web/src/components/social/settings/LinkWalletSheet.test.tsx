@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { useState } from "react";
 
 import { installTestDom, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
-import type { LinkOutcome } from "./link-wallet-flow";
+import { LINK_MESSAGES, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 
 /**
  * OA-31: "Link a Sui wallet" closed twice. Escape while the wallet was
@@ -22,6 +22,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
 const { LinkWalletSheet, useLinkWalletSession } = await import("./LinkWalletSheet");
+type LinkWallets = import("./LinkWalletSheet").LinkWallets;
 
 type Linked = Extract<LinkOutcome, { status: "linked" }>;
 const LINKED: Linked = {
@@ -30,11 +31,20 @@ const LINKED: Linked = {
   wallet: { address: `0x${"88".repeat(32)}`, kind: "slush", linked_at_ms: Date.UTC(2026, 9, 6, 12) },
 };
 
-type Calls = Readonly<{ picks: ((outcome: LinkOutcome) => void)[]; closes: number[]; linked: Linked[] }>;
+/** Whatever Sui wallets the browser offers (Wallet Standard), not a fixed list. */
+const WALLETS: readonly LinkWalletChoice[] = [
+  { id: "slush-extension", name: "Slush", kind: "slush" },
+  { id: "suiet", name: "Suiet", kind: "external" },
+  { id: "phantom", name: "Phantom", kind: "external" },
+];
+
+type Calls = Readonly<{ picks: ((outcome: LinkOutcome) => void)[]; closes: number[]; linked: Linked[]; retries: number[] }>;
+/** What the page hands the sheet: the wallet list, and a pick that waits for the test or throws. */
+type Setup = Readonly<{ wallets?: LinkWallets; pickThrows?: boolean }>;
 
 /** The settings page's part (`SettingsScreen`): a button that mounts the sheet, and a shared sheet beside it (Deposit, the tour). */
-function Settings({ calls }: Readonly<{ calls: Calls }>) {
-  const { picks, closes, linked } = calls;
+function Settings({ calls, setup }: Readonly<{ calls: Calls; setup: Setup }>) {
+  const { picks, closes, linked, retries } = calls;
   const link = useLinkWalletSession();
   const [other, setOther] = useState(false);
   return (
@@ -59,21 +69,25 @@ function Settings({ calls }: Readonly<{ calls: Calls }>) {
             link.closed(link.session);
           }}
           onLinked={(outcome) => void linked.push(outcome)}
-          onPick={() => new Promise<LinkOutcome>((resolve) => void picks.push(resolve))}
+          onRetry={() => void retries.push(Date.now())}
+          wallets={setup.wallets ?? WALLETS}
+          onPick={() =>
+            setup.pickThrows ? Promise.reject(new Error("wallet crashed")) : new Promise<LinkOutcome>((resolve) => void picks.push(resolve))
+          }
         />
       ) : null}
     </>
   );
 }
 
-async function mount(t: TestContext): Promise<Calls> {
-  const calls: Calls = { picks: [], closes: [], linked: [] };
+async function mount(t: TestContext, setup: Setup = {}): Promise<Calls> {
+  const calls: Calls = { picks: [], closes: [], linked: [], retries: [] };
   // The Blast UI root, where the sheets portal (OA-28 M2: `usePortalContainer`).
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
-  await act(async () => root.render(<Settings calls={calls} />));
+  await act(async () => root.render(<Settings calls={calls} setup={setup} />));
   t.after(async () => {
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
@@ -106,7 +120,7 @@ test("OA-31: Escape while signing, then the wallet links mid-close: the sheet le
   await settle();
   await click(linkSheet()!.querySelector<HTMLElement>("button.wallet"));
   assert.equal(calls.picks.length, 1, "signing in Slush");
-  assert.equal(linkSheet()!.querySelectorAll("button.wallet:disabled").length, 6);
+  assert.equal(linkSheet()!.querySelectorAll("button.wallet:disabled").length, WALLETS.length);
   assert.ok(linkSheet()!.querySelector("button[aria-busy=true]"));
 
   await escape();
@@ -202,4 +216,29 @@ test("OA-31 (open while closing): asked for again while it leaves, a fresh link 
   await settle();
   assert.equal(linkSheet(), null);
   assert.equal(document.body.style.overflow, "");
+});
+
+test("when the wallet list cannot load, the sheet says so and Try again asks for it again", async (t) => {
+  const calls = await mount(t, { wallets: "unavailable" });
+  await click($("[data-link]"));
+  await settle();
+  const sheet = linkSheet()!;
+  assert.ok(sheet.querySelector('[role="alert"]')?.textContent.includes("Sui wallets didn't load"));
+  assert.equal(sheet.querySelectorAll("button.wallet").length, 0);
+  const retry = [...sheet.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent.includes("Try again")) ?? null;
+  await click(retry as TestElement | null);
+  assert.equal(calls.retries.length, 1);
+  assert.ok(sheet.contains(document.activeElement), "focus stays in the sheet");
+});
+
+test("a wallet pick that throws frees the buttons, says nothing was linked, and keeps a code", async (t) => {
+  await mount(t, { pickThrows: true });
+  await click($("[data-link]"));
+  await settle();
+  await click(linkSheet()!.querySelector<HTMLElement>("button.wallet"));
+  await settle();
+  const sheet = linkSheet()!;
+  assert.equal(sheet.querySelectorAll("button.wallet:disabled").length, 0, "every wallet can be tried again");
+  assert.ok(sheet.textContent.includes(LINK_MESSAGES.failed));
+  assert.equal(sheet.querySelector('[role="alert"] .err-code')?.textContent.includes("request_failed"), true, "the code sits on its own line");
 });

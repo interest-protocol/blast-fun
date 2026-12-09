@@ -3,10 +3,15 @@ import test from "node:test";
 
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import { LINK_MESSAGES, WalletNotInstalledError, type WalletAdapter } from "./link-wallet-flow.ts";
+import { LINK_MESSAGES, WalletNotInstalledError, type LinkWalletChoice, type WalletAdapter } from "./link-wallet-flow.ts";
 import { UNLINK_FAILED } from "./settings-model.ts";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+
+/** The browser wallet a row in the sheet stands for, named `app`. */
+function choiceOf(app: string | null | undefined): LinkWalletChoice {
+  return { id: app ?? "", name: app ?? "", kind: app === "Slush" ? "slush" : "external" };
+}
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -91,7 +96,7 @@ test("a pending Slush unlink cannot sign out an account that took over the sessi
   await act(async () => { show(account); });
   await act(async () => { unlink.open(wallet); });
   let confirmed!: Promise<string | null>;
-  await act(async () => { confirmed = unlink.confirm(); });
+  await act(async () => { confirmed = unlink.confirm(choiceOf(unlink.target?.app)); });
   assert.equal(typeof answer, "function", "the unlink request is in flight");
   assert.deepEqual(
     { challenge_id: sent?.challenge_id, message: sent?.message, signature: sent?.signature },
@@ -169,14 +174,14 @@ test("unlinking this tab's own wallet keeps its line for the reloaded page, and 
 
   leave = async (before) => { before?.(false); };
   await act(async () => { unlink.open(wallet); });
-  await act(async () => { assert.equal(await unlink.confirm(), null); });
+  await act(async () => { assert.equal(await unlink.confirm(choiceOf(unlink.target?.app)), null); });
   assert.equal(kept(), "Slush unlinked. Sign in to keep trading.", "a tab that lands signed out is told to sign in");
   window.sessionStorage.clear();
 
   leave = async (before) => { before?.(true); throw new Error("stuck"); };
   connected.address = second.address;
   await act(async () => { unlink.open(second); });
-  await act(async () => { assert.equal(await unlink.confirm(), null); });
+  await act(async () => { assert.equal(await unlink.confirm(choiceOf(unlink.target?.app)), null); });
   assert.equal(kept(), null, "no line waits for a reload that did not happen");
 });
 
@@ -215,7 +220,9 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     await act(async () => { unlink.open(target); });
     const opened = unlink.target;
     let result!: string | null;
-    await act(async () => { result = await unlink.confirm(picked, unlinkAttempt); });
+    // The sheet hands over the picked wallet, or the browser's wallet matching the known app.
+    const app = picked ?? opened?.app;
+    await act(async () => { result = await unlink.confirm(app ? choiceOf(app) : undefined, unlinkAttempt); });
     return { result, refreshes, deletes, opened };
   }
   const never = () => { throw new Error("no DELETE expected"); };
@@ -289,7 +296,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   );
   assert.ok(declined.result?.startsWith("Signing was cancelled."), declined.result ?? "null");
 
-  const missing = await attempt("missing", async () => ({ connect: async (name) => { throw new WalletNotInstalledError(name); } }), never);
+  const missing = await attempt("missing", async () => ({ connect: async ({ name }) => { throw new WalletNotInstalledError(name); } }), never);
   assert.ok(missing.result?.startsWith(LINK_MESSAGES.notInstalled("Slush")), missing.result ?? "null");
 
   const broken = await attempt("broken", async () => { throw new Error("adapter failed to load"); }, never);
@@ -305,7 +312,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   const pickedApps: string[] = [];
   const pickedOther = await attempt(
     "picked-other",
-    async () => ({ connect: async (name) => { pickedApps.push(name); return { address: `0x${"ef".repeat(32)}`, sign: async () => "sig" }; } }),
+    async () => ({ connect: async ({ name }) => { pickedApps.push(name); return { address: `0x${"ef".repeat(32)}`, sign: async () => "sig" }; } }),
     never,
     undefined,
     external,
@@ -318,7 +325,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   const sent = { cancelled: false, sending: false, onSend: () => { sentSends += 1; } };
   const picked = await attempt(
     "picked",
-    async () => ({ connect: async (name) => { pickedApps.push(name); return { address: external.address, sign: async () => "sig" }; } }),
+    async () => ({ connect: async ({ name }) => { pickedApps.push(name); return { address: external.address, sign: async () => "sig" }; } }),
     () => Response.json({ account_deleted: false, signed_out: false }),
     undefined,
     external,
@@ -336,7 +343,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   t.after(() => { window.localStorage.clear(); });
   const remembered = await attempt(
     "remembered",
-    async () => ({ connect: async (name) => { asked.push(name); return { address: external.address, sign: async () => "sig" }; } }),
+    async () => ({ connect: async ({ name }) => { asked.push(name); return { address: external.address, sign: async () => "sig" }; } }),
     () => Response.json({ account_deleted: false, signed_out: false }),
     undefined,
     external,

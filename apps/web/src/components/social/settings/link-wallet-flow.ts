@@ -2,8 +2,10 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import type { SocialLinkedWalletKind } from "@blast/core/web/contracts/wallets.ts";
+import type { UiWallet } from "@mysten/dapp-kit-react";
 
 import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
+import { SLUSH_WEB_NAME, isSlushWalletId } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { linkWallet, requestWalletChallenge } from "./settings-client";
 
 /**
@@ -14,15 +16,31 @@ import { linkWallet, requestWalletChallenge } from "./settings-client";
  * browser wallet.
  */
 
-/** The design's wallet buttons, in order, with the mark each shows. */
-export const LINK_WALLETS = [
-  { id: "slush", name: "Slush", kind: "slush" },
-  { id: "suiet", name: "Suiet", kind: "external" },
-  { id: "phantom", name: "Phantom", kind: "external" },
-  { id: "nightly", name: "Nightly", kind: "external" },
-  { id: "scallop", name: "Scallop", kind: "external" },
-  { id: "mahalo", name: "Mahalo", kind: "external" },
-] as const satisfies readonly Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind }>[];
+/**
+ * A wallet the link sheet offers: every Sui wallet this browser has that can
+ * sign a message (the same list homepage sign-in shows), Slush web last.
+ * `id` is dApp Kit's unique wallet id, `icon` the wallet's own mark, and
+ * `wallet` the registration the row was made from: two wallets may share an
+ * id, so the adapter connects that exact one, never another with its id.
+ */
+export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string; wallet?: UiWallet }>;
+
+/**
+ * The installed wallet that signs for a linked address whose app is known: the
+ * app with that name, else, for Slush, its extension or its web wallet, since
+ * either signs for a Slush address (as at sign-in). Undefined when none is
+ * installed, so the trader picks the app instead.
+ */
+export function matchLinkedWallet(wallets: readonly LinkWalletChoice[], app: string): LinkWalletChoice | undefined {
+  const wanted = app.toLowerCase();
+  const named = wallets.find((wallet) => wallet.name.toLowerCase() === wanted);
+  if (named || !isSlushApp(app)) return named;
+  return wallets.find((wallet) => wallet.kind === "slush");
+}
+
+function isSlushApp(app: string): boolean {
+  return isSlushWalletId(app) || app === SLUSH_WEB_NAME;
+}
 
 /**
  * A wallet's mark in the link sheet (OA-24): a neutral monogram, its name's
@@ -33,9 +51,6 @@ export function walletMonogram(name: string): string {
   return name.charAt(0).toUpperCase();
 }
 
-export type LinkWalletChoice = (typeof LINK_WALLETS)[number];
-export type LinkWalletId = LinkWalletChoice["id"];
-
 export const LINK_COPY = {
   title: "Link a Sui wallet",
   lead: "You'll sign one message. Nothing is sent and it costs no gas.",
@@ -43,11 +58,16 @@ export const LINK_COPY = {
 } as const;
 
 /** A connected wallet account that can sign a personal message. */
-export type ConnectedWallet = Readonly<{ address: string; sign(message: Uint8Array): Promise<string> }>;
+export type ConnectedWallet = Readonly<{
+  address: string;
+  sign(message: Uint8Array): Promise<string>;
+  /** Records this provider for the address the link API accepted. */
+  rememberLinkedApp?(address: string): void;
+}>;
 
 export interface WalletAdapter {
-  /** Connects the named wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it. */
-  connect(name: string): Promise<ConnectedWallet>;
+  /** Connects the chosen wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it. */
+  connect(choice: LinkWalletChoice): Promise<ConnectedWallet>;
   /** Forgets the connection after the link (best effort). */
   release?(): Promise<void>;
 }
@@ -75,7 +95,7 @@ export const LINK_MESSAGES = {
   limited: (seconds: number | null) =>
     seconds ? `Too many tries. Try again in ${Math.ceil(seconds / 60)} min. Nothing was linked.` : "Too many tries. Try again later. Nothing was linked.",
   session: "Your session ended. Sign in again, then link the wallet.",
-  failed: "The wallet couldn't be linked. Nothing changed. Try again.",
+  failed: "That link didn't go through. Nothing was linked. Pick your wallet to try again.",
 } as const;
 
 function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOutcome {
@@ -97,7 +117,7 @@ export async function runWalletLink(
   try {
     let connected: ConnectedWallet;
     try {
-      connected = await adapter.connect(choice.name);
+      connected = await adapter.connect(choice);
     } catch (error) {
       if (error instanceof WalletNotInstalledError) return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.notInstalled(choice.name), { code: "request_failed" }) };
       return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
@@ -112,6 +132,11 @@ export async function runWalletLink(
     }
     const linked = await linkWallet(api, challenge.body, signature, choice.kind, choice.name);
     if (linked.status !== "ok") return refusal(linked);
+    try {
+      connected.rememberLinkedApp?.(linked.body.wallet.address);
+    } catch {
+      // The server accepted the proof. Recording a browser preference is best effort.
+    }
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {
     await adapter.release?.().catch(() => undefined);

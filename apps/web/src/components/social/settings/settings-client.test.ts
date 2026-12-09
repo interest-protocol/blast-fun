@@ -164,6 +164,22 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
   });
 });
 
+test("wallet linking sends accepted app labels and omits labels outside the wallet app contract", async () => {
+  const challenge = { challenge_id: "11111111-1111-4111-8111-111111111111", address: `0x${"a".repeat(64)}`, message: "Sign me", expires_at_ms: 9 };
+  const expected = { challenge_id: challenge.challenge_id, address: challenge.address, message: challenge.message, signature: "sig", wallet: "external" };
+  const cases = [
+    { label: "  Long Wallet  ", app: "Long Wallet" },
+    { label: "X".repeat(41) },
+    { label: "Wallet\u0007Name" },
+    { label: "Wallet\u202eName" },
+  ];
+  for (const { label, app } of cases) {
+    const linked = stub(201, { wallet: { address: challenge.address, kind: "external", linked_at_ms: 5 } });
+    assert.equal((await linkWallet({ getAccessToken: token, fetch: linked.fetch }, challenge, "sig", "external", label)).status, "ok");
+    assert.deepEqual(JSON.parse(String(linked.sent[0]!.init.body)), app ? { ...expected, wallet_app: app } : expected);
+  }
+});
+
 test("UI-07: a failed save says nothing changed and how to recover", () => {
   assert.equal(saveFailureMessage({ status: "error" }), "Couldn't save that. Nothing was changed. Try again. Code: request_failed.");
   assert.equal(saveFailureMessage({ status: "refused", code: "rate_limited", retryAfterSeconds: 60 }), "Too many changes. Try again in 60 s. Nothing was saved. Code: rate_limited.");

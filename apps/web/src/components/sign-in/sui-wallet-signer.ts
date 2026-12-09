@@ -32,6 +32,15 @@ export function rememberWallet(address: string, wallet: UiWallet): void {
   }
 }
 
+/** Records the provider for a successful Settings link when the browser has no established choice. */
+export function rememberLinkedWallet(address: string, wallet: UiWallet): void {
+  const canonical = normalizeSuiAddress(address);
+  if (rememberedWalletId(canonical) || rememberedWalletName(canonical)) return;
+  const { account } = socialDAppKit().stores.$connection.get();
+  if (account && normalizeSuiAddress(account.address) === canonical) return;
+  rememberWallet(canonical, wallet);
+}
+
 function rememberedWalletId(address: string): string | null {
   const id = walletIds.get(address);
   if (id) return id;
@@ -67,29 +76,86 @@ export function socialDAppKit(): SocialKit {
 
 type SocialKit = ReturnType<typeof createSocialDAppKit>;
 
-export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignInMethod[]) => void): () => void {
-  return socialDAppKit().stores.$wallets.subscribe((wallets) => {
-    const installed: SuiSignInMethod[] = [];
-    let slushWeb: SuiSignInMethod | undefined;
+/**
+ * How long the wallet list must stay unchanged before it first shows. Wallets
+ * register a moment apart (Slush's web wallet joins after the extensions, and
+ * leaves again when the Slush extension registers), so showing the first list
+ * would move buttons under the trader's finger. Ours, sized for the extensions'
+ * burst. A wallet that joins after the list shows still appears; Slush web goes
+ * last, so a late Slush web moves nothing, while a late extension lands before it.
+ */
+export const WALLET_SETTLE_MS = 300;
 
-    for (const wallet of wallets) {
-      if (!wallet.features.includes("sui:signPersonalMessage")) {
-        continue;
-      }
+/** Ours: the longest the first list waits, so a wallet that keeps changing never blocks it. */
+export const WALLET_SETTLE_CAP_MS = 1500;
 
+type WalletListStore = Readonly<{ subscribe(listener: (wallets: readonly UiWallet[]) => void): () => void }>;
+
+/**
+ * The wallets that can sign a personal message, keyed by their unique id, with
+ * Slush's web wallet last. Holds the list until it has stopped changing for
+ * WALLET_SETTLE_MS (or WALLET_SETTLE_CAP_MS has passed), then calls back on
+ * every change. Sign-in and Settings linking share it, so both offer the same
+ * wallets in the same order.
+ */
+export function subscribeWalletChoices<T>(
+  store: WalletListStore,
+  toChoice: (wallet: UiWallet, id: string) => T,
+  onChoices: (choices: readonly T[]) => void,
+): () => void {
+  let latest: readonly UiWallet[] = [];
+  let ready = false;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+
+  function emit(): void {
+    const choices: T[] = [];
+    let slushWeb: T | undefined;
+    for (const wallet of latest) {
+      if (!wallet.features.includes("sui:signPersonalMessage")) continue;
       const id = getWalletUniqueIdentifier(wallet);
-      if (id === SLUSH_WEB_WALLET_ID) {
-        slushWeb = { id, wallet, slush: true };
-      } else {
-        installed.push({ id, wallet, slush: wallet.name === SLUSH_WALLET_NAME });
-      }
+      if (id === SLUSH_WEB_WALLET_ID) slushWeb = toChoice(wallet, id);
+      else choices.push(toChoice(wallet, id));
     }
+    if (slushWeb !== undefined) choices.push(slushWeb);
+    onChoices(choices);
+  }
 
-    if (slushWeb) {
-      installed.push(slushWeb);
-    }
-    onWallets(installed);
-  });
+  function show(): void {
+    ready = true;
+    clearTimeout(settle);
+    clearTimeout(cap);
+    emit();
+  }
+
+  // Set before subscribing: the store calls back at once with its current list.
+  const cap = setTimeout(show, WALLET_SETTLE_CAP_MS);
+  let unsubscribe: () => void;
+  try {
+    unsubscribe = store.subscribe((wallets) => {
+      latest = wallets;
+      if (ready) return emit();
+      clearTimeout(settle);
+      // An empty list is still loading; only the cap shows it.
+      if (wallets.length > 0) settle = setTimeout(show, WALLET_SETTLE_MS);
+    });
+  } catch (error) {
+    clearTimeout(settle);
+    clearTimeout(cap);
+    throw error;
+  }
+  return () => {
+    clearTimeout(settle);
+    clearTimeout(cap);
+    unsubscribe();
+  };
+}
+
+export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignInMethod[]) => void): () => void {
+  return subscribeWalletChoices(
+    socialDAppKit().stores.$wallets,
+    (wallet, id) => ({ id, wallet, slush: id === SLUSH_WEB_WALLET_ID || wallet.name === SLUSH_WALLET_NAME }),
+    onWallets,
+  );
 }
 
 /**

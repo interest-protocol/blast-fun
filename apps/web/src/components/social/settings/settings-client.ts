@@ -10,6 +10,7 @@ import {
   SOCIAL_WALLET_SWITCH_PATH,
   type SocialLinkedWalletKind,
   type SocialWalletChallengePurpose,
+  socialWalletAppSchema,
   socialWalletChallengeSchema,
   socialWalletLinkedSchema,
   socialWalletSwitchedSchema,
@@ -57,12 +58,20 @@ export function linkWallet(
   wallet: SocialLinkedWalletKind,
   walletApp: string,
 ): Promise<ApiResult<SocialWalletLinked>> {
+  const app = socialWalletAppSchema.safeParse(walletApp);
   return callSocialApi(
     options,
     SOCIAL_WALLET_LINK_PATH,
     {
       method: "POST",
-      body: { challenge_id: challenge.challenge_id, address: challenge.address, message: challenge.message, signature, wallet, wallet_app: walletApp },
+      body: {
+        challenge_id: challenge.challenge_id,
+        address: challenge.address,
+        message: challenge.message,
+        signature,
+        wallet,
+        ...(app.success ? { wallet_app: app.data } : {}),
+      },
     },
     socialWalletLinkedSchema,
   );
