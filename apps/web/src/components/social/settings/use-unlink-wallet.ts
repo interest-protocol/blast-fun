@@ -20,9 +20,14 @@ type Options = Readonly<{
   getTokenSource(): TokenSource | undefined;
   refresh(): void;
   signOut?: () => Promise<void>;
+  /**
+   * The viewer signed in through Privy (X or Google), not a wallet session: the account keeps that sign-in,
+   * so unlinking its last listed wallet closes nothing (the server decides the same).
+   */
+  privyViewer: boolean;
 }>;
 
-export function useUnlinkWallet({ account, getTokenSource, refresh, signOut }: Options) {
+export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, privyViewer }: Options) {
   const client = useAppQueryClient();
   const toast = useToast();
   const captureViewer = useCaptureViewerScope();
@@ -35,7 +40,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut }: O
       accountId: account.account_id,
       address: wallet.address,
       callsign: account.callsign,
-      deleteAccount: account.wallets.length === 1,
+      deleteAccount: account.wallets.length === 1 && !privyViewer,
     });
   }
 
