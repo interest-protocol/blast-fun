@@ -63,6 +63,7 @@ test("the purple helmet opens the coin publication transaction and keeps the kno
   assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.equal(helmet?.target, "_blank");
   assert.ok(helmet?.relList.contains("noopener"));
+  assert.ok(helmet?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
   assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));
   assert.equal(helmet?.parentElement?.closest("a, button"), null);
   assert.equal(render(page, true).querySelector(selector), null);
