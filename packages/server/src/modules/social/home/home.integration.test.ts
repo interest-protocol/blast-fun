@@ -1045,6 +1045,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     [marketCheckpoint, now, joey, hex("a11"), SUI, now - DAY - MINUTE]);
     const withCurve = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(joey)}&dex_volume=1`), "home-coins-page");
     assert.deepEqual(withCurve.coins[0]?.dex_volume, { ...joeyVolume, usd: "1.543878733" });
+    // The count is every trade, as the volume is: JOEY's three swaps plus its curve trade, never the out-of-window one.
+    const hourTrades = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&window=1h&limit=50"), "home-coins-page");
+    assert.equal(hourTrades.coins.find((coin) => coin.coin_type === joey)?.dex_swaps?.count, 4);
     await admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint = $1 AND tx_slot IN (9001, 9002, 9003)", [marketCheckpoint]);
     const followed = await ok<HomeFollowingResponse>(await following("ben", { mode: "coins", window: "24h" }, "?dex_volume=1"), "home-following-response", "private, no-store");
     assert.equal(followed.mode, "coins");

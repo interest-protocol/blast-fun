@@ -165,6 +165,16 @@ export const WALLETS_BY_ACCOUNT = `
   LEFT JOIN social_account_wallets sw ON sw.address = o.address
   ORDER BY o.linked_at, o.address`;
 
+/**
+ * Whether account `$1` can sign in with Privy (X or Google): its own DID, or its member profile's Privy identity.
+ * Unlinking the last wallet closes an account only when this is false.
+ */
+export const PRIVY_SIGN_IN = `
+  SELECT a.privy_did IS NOT NULL
+    OR EXISTS (SELECT 1 FROM mission_control_account_identities i WHERE i.profile_id = a.profile_id AND i.provider = 'privy') AS privy
+  FROM social_accounts a
+  WHERE a.account_id = $1`;
+
 /** Reuse the ownership query and order the aggregate explicitly at the snapshot boundary. */
 function accountWithWallets(statement: string): string {
   const orderedWallets = WALLETS_BY_ACCOUNT.replace(
@@ -172,7 +182,8 @@ function accountWithWallets(statement: string): string {
     "floor(extract(epoch FROM o.linked_at) * 1000)::bigint AS linked_at_ms, o.linked_at AS linked_at_order",
   );
   if (orderedWallets === WALLETS_BY_ACCOUNT) throw new Error("The account wallet query must expose its full-precision ordering timestamp.");
-  return `SELECT selected.*, COALESCE(wallets.entries, '[]'::jsonb) AS wallets
+  return `SELECT selected.*, COALESCE(wallets.entries, '[]'::jsonb) AS wallets,
+      (${PRIVY_SIGN_IN.replaceAll("$1", "selected.account_id")}) AS x_or_google_sign_in
     FROM (${statement}) selected
     LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object(
@@ -184,13 +195,14 @@ function accountWithWallets(statement: string): string {
 
 const ACCOUNT_WITH_WALLETS_BY_DID = accountWithWallets(ACCOUNT_BY_DID);
 const ACCOUNT_WITH_WALLETS_BY_ID = accountWithWallets(ACCOUNT_BY_ID);
-type AccountWithWalletsRow = AccountRow & { wallets: WalletRow[] };
+type AccountWithWalletsRow = AccountRow & { wallets: WalletRow[]; x_or_google_sign_in: boolean | null };
 
 function meAccount(row: AccountWithWalletsRow): SocialMeAccount | null {
   const resolved = account(row);
   return resolved ? {
     ...resolved,
     wallets: row.wallets.map((wallet) => ({ ...wallet, linked_at_ms: Number(wallet.linked_at_ms) })),
+    x_or_google_sign_in: row.x_or_google_sign_in === true,
   } : null;
 }
 

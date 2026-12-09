@@ -68,7 +68,7 @@ export const socialCreateAccountRequestSchema = z.strictObject({
 
 export type SocialCreateAccountRequest = Readonly<z.infer<typeof socialCreateAccountRequestSchema>>;
 
-export const socialCreateAccountResponseSchema = z.strictObject({ account: socialMeAccountSchema });
+export const socialCreateAccountResponseSchema = z.object({ account: socialMeAccountSchema });
 export type SocialCreateAccountResponse = Readonly<{ account: SocialMeAccount }>;
 
 /** Which field a `blocked_term` refusal is about (`error.field`). */

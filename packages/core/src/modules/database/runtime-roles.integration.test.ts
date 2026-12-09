@@ -193,6 +193,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_presale_publish_approvals: ["blast_web:INSERT,SELECT"],
   social_presale_raise_floor_rollout: ["blast_web:SELECT"],
   social_launch_drafts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  // 0180: a published launch's four public link fields, read by the replica role and nobody else.
+  social_launch_draft_links: ["blast_replica:SELECT"],
   social_launch_retired_media: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_presale_pins: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
@@ -696,6 +698,9 @@ test("each role performs only its named table operations and cross-owner writes 
       "SELECT count(*) FROM social_launch_drafts": ["blast_web"],
       "DELETE FROM social_launch_drafts WHERE FALSE": ["blast_web"],
       "TRUNCATE social_launch_drafts": [],
+      // 0180: the replica reads published launches' public links through the view, and nobody writes it.
+      "SELECT published_launch_id, site, x_handle, telegram FROM social_launch_draft_links": ["blast_replica"],
+      "DELETE FROM social_launch_draft_links WHERE FALSE": [],
       "SELECT count(*) FROM social_launch_retired_media": ["blast_web"],
       "DELETE FROM social_launch_retired_media WHERE FALSE": ["blast_web"],
       "TRUNCATE social_launch_retired_media": [],
@@ -813,6 +818,40 @@ test("each role performs only its named table operations and cross-owner writes 
     }
   } finally {
     await admin.end();
+  }
+});
+
+test("the replica reads a published launch's four public links through 0180's view, never the drafts", { skip }, async () => {
+  assert.ok(databaseUrl);
+  const admin = createPool(databaseUrl, { max: 2 });
+  const replica = createPool(urlAs(databaseUrl, "blast_replica"), { max: 1 });
+  try {
+    await resetSharedDatabase(admin);
+    await admin.query(CHAIN_FIXTURE);
+    await migrateDatabase(admin);
+    const account = randomUUID();
+    const launch = `0x${"d".repeat(64)}`;
+    const coin = (digit: string) => `0x${digit.repeat(64)}::coin::COIN`;
+    await admin.query("INSERT INTO social_accounts (account_id, privy_did, callsign) VALUES ($1, 'did:privy:draft-links', 'draftlinks')", [account]);
+    await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, coin_type, published_launch_id, published_at)
+      VALUES (gen_random_uuid(), $1, 1, '{"site":"https://unpublished.example","x_handle":"hidden"}', $2, NULL, NULL),
+             (gen_random_uuid(), $1, 1, '{"site":"https://coin.example","x_handle":"coinx","telegram":"coinchat","tagline":"private until published"}', $3, $4, now())`,
+    [account, coin("a"), coin("b"), launch]);
+
+    const view = await replica.query("SELECT * FROM social_launch_draft_links");
+    assert.deepEqual(view.fields.map((field) => field.name), ["published_launch_id", "site", "x_handle", "telegram"]);
+    assert.deepEqual(view.rows, [{ published_launch_id: launch, site: "https://coin.example", x_handle: "coinx", telegram: "coinchat" }], "published rows only");
+    await assert.rejects(replica.query("SELECT published_launch_id FROM social_launch_drafts"), { code: "42501" });
+    // The view runs as its owner (no security_invoker) behind a security barrier, and the replica holds SELECT on it and nothing else.
+    const options = await admin.query<{ options: string[] | null }>("SELECT reloptions AS options FROM pg_class WHERE relname = 'social_launch_draft_links'");
+    assert.deepEqual(options.rows[0]?.options ?? null, ["security_barrier=true"]);
+    for (const sql of [
+      `INSERT INTO social_launch_draft_links (published_launch_id) VALUES ('${launch}')`,
+      "UPDATE social_launch_draft_links SET published_launch_id = published_launch_id",
+      "DELETE FROM social_launch_draft_links",
+    ]) await assert.rejects(replica.query(sql), { code: "42501" }, sql);
+  } finally {
+    await Promise.all([replica.end(), admin.end()]);
   }
 });
 

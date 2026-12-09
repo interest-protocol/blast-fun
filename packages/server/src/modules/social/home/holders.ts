@@ -127,13 +127,15 @@ assertChainReadThroughViews(HOLDER_WHYS_SQL);
  * inside the scan), bounded by the watermark as every Home read is, so the
  * basis never counts a trade the balances do not reflect yet. The sale is
  * one `COIN_SQL` found in the shown coin sources, so no row of a hidden sale
- * is read and the scan carries no per-row shown-sale check.
+ * is read and the scan carries no per-row shown-sale check. Every row is of
+ * that one sale, so the sale is the book's key here (`asset_id`) and a commit
+ * with no coin on it still pairs with the claim it paid for.
  */
 export const HOLDER_LEDGER_SQL = `
-  SELECT r.kind, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value
+  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
-    SELECT a.kind, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
+    SELECT a.kind, a.presale_id AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
       a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
     FROM chain_read_v1.activity a

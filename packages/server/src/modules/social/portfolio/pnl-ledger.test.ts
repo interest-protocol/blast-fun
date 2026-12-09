@@ -8,10 +8,11 @@ import { readPnlLedger, readPnlLedgers } from "@blast/server/modules/social/port
 
 const SALE = `0x${"a".repeat(64)}`;
 
-type StoredRow = Readonly<{ actor: string; kind: string; presale_id: string | null; timestamp_ms: number; part: number }>;
+/** `asset_id` is the launch the statement joined the row to: null when it names no Blast launch. */
+type StoredRow = Readonly<{ actor: string; kind: string; asset_id: string | null; presale_id: string | null; timestamp_ms: number; part: number }>;
 
 const activity = (actor: string, timestamp_ms: number, extra: Partial<StoredRow> = {}): StoredRow =>
-  ({ actor, kind: "trade_buy", presale_id: SALE, timestamp_ms, part: 0, ...extra });
+  ({ actor, kind: "trade_buy", asset_id: SALE, presale_id: SALE, timestamp_ms, part: 0, ...extra });
 
 /**
  * The indexed history as the statement reads it: each wallet's own oldest rows
@@ -43,7 +44,7 @@ function indexedActivity(history: readonly StoredRow[]) {
 test("one statement reads every account's ledger, and each account gets the rows its own read returns", async () => {
   const history = [
     activity("wallet-a", 3), activity("wallet-a", 1), activity("wallet-b", 2),
-    activity("wallet-c", 4), activity("wallet-c", 5, { presale_id: null }),
+    activity("wallet-c", 4), activity("wallet-c", 5, { asset_id: null, presale_id: null }),
     activity("wallet-d", 6),
   ];
   const owners = new Map([["nova", ["wallet-a", "wallet-b"]], ["ember", ["wallet-c"]], ["quiet", []]]);

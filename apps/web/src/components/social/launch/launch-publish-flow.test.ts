@@ -5,6 +5,9 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { toBase64 } from "@mysten/sui/utils";
 
+import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
+
+import { LaunchFundingError } from "./launch-funding.ts";
 import { assertGasCovered, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
@@ -48,6 +51,18 @@ test("a wallet short of the launch's network fee is told the amount before anyth
   await assertGasCovered(wallet(budget), CREATOR, planned(budget), "create_launch");
   await assertGasCovered(wallet(0n), CREATOR, planned(null), "publish_coin");
   await assertGasCovered(wallet(new Error("fullnode unavailable")), CREATOR, planned(budget), "publish_coin");
+});
+
+test("registering the coin asks only for its gas, not the launch's own SUI", async () => {
+  const budget = 1_000_000_000n;
+  const launch = 5_000_000_000n;
+  const gas = launchGasReserve("register_currency", budget);
+
+  // A wallet holding just the gas registers the coin; the same wallet is told
+  // to top up for the launch's own SUI only at the step that spends it.
+  await assertGasCovered(wallet(gas), CREATOR, planned(budget), "register_currency", launch);
+  await assert.rejects(assertGasCovered(wallet(gas), CREATOR, planned(budget), "create_launch", launch), LaunchFundingError);
+  await assert.rejects(assertGasCovered(wallet(gas - 1n), CREATOR, planned(budget), "register_currency", launch), LaunchFundingError);
 });
 
 test("a refused launch step says what happened and what to do, and never credits Blast with the fee", () => {

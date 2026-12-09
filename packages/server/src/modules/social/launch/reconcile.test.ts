@@ -25,19 +25,28 @@ function effect(version: string, inputDigest = DIGEST, transactionDigest = OTHER
   return { $kind: "Transaction", Transaction: { digest: transactionDigest, effects: { changedObjects: [{ objectId: ID, inputState: "Exists", inputVersion: version, inputDigest }] } } };
 }
 
-function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean } = {}): SuiGrpcClient {
+type NodeOptions = { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean; epoch?: bigint | undefined; calls?: string[] };
+
+function node(pages: ReturnType<typeof effect>[][], options: NodeOptions = {}): SuiGrpcClient {
+  const { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false, calls = [] } = options;
+  // An explicit `epoch: undefined` is a node that reports no epoch; only an omitted option takes the default.
+  const epoch = "epoch" in options ? options.epoch : 1334n;
   return { ledgerService: {
     getServiceInfo: async () => {
-      assert.equal(currentGas, false, "still-current gas keeps the original plan without querying history");
-      return { response: { epoch: 1334n, lowestAvailableCheckpoint: floor } };
+      calls.push("epoch");
+      return { response: { epoch, lowestAvailableCheckpoint: floor } };
     },
     getEpoch: async ({ epoch }: { epoch: bigint }) => {
       if (missingEpoch) throw new RpcError("epoch outside retention", "NOT_FOUND");
       return { response: { epoch: { epoch, firstCheckpoint: (epoch - 1330n) * 100n } } };
     },
   }, core: {
-    getObjects: async () => ({ objects: currentGas ? [{ objectId: ID, version: "5", digest: DIGEST }] : [] }),
+    getObjects: async () => {
+      calls.push("gas");
+      return { objects: currentGas ? [{ objectId: ID, version: "5", digest: DIGEST }] : [] };
+    },
     listTransactions: async ({ filter, before, startCheckpoint }: { filter: { sender: string }; before: string | null; startCheckpoint?: bigint }) => {
+      assert.equal(currentGas, false, "still-current gas never needs history");
       assert.equal(filter.sender, ID);
       if (missingEpoch) assert.equal(startCheckpoint, floor);
       if (rangeError || startCheckpoint === undefined || startCheckpoint < floor) throw new RpcError("requested data below earliest available", "OUT_OF_RANGE");
@@ -90,4 +99,15 @@ test("a missing live plan can resume with current gas or when history is pruned"
 test("a pruned epoch still allows replacement evidence from retained history", async () => {
   const saved = await retained(true);
   assert.equal(await walletPlanFailed(node([[effect("5")]], { floor: 300n, missingEpoch: true }), saved), true);
+});
+
+test("a closed window with untouched gas retires the plan, because those bytes can never run", async () => {
+  const saved = await retained(true);
+  const calls: string[] = [];
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, calls, epoch: 1335n }), saved), true);
+  assert.deepEqual(calls, ["epoch", "gas"], "the epoch is read first, so the gas check cannot race the window's last epoch");
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: 1333n }), saved), false, "the last valid epoch can still execute");
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: 1334n }), saved), false, "one epoch of margin, in case the gas read came from a lagging node");
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: undefined }), saved), false, "no epoch, no proof");
+  assert.equal(await walletPlanFailed(node([], { currentGas: true }), await retained()), false, "no window, no proof");
 });

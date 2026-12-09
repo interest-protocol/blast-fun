@@ -85,3 +85,20 @@ test("unlinking the only listed wallet confirms the close only for a wallet view
   }
   assert.deepEqual(seen, { false: true, true: false });
 });
+test("the server's sign-in flag decides the close over the viewer's session", async (t) => {
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  const seen: Record<string, boolean | undefined> = {};
+  // A wallet session on an X account keeps it; a Privy viewer of a wallet-only account cannot happen, so the flag wins either way.
+  for (const [flag, privyViewer] of [[true, false], [false, true]] as const) {
+    let unlink!: ReturnType<typeof useUnlinkWallet>;
+    function Probe() {
+      unlink = useUnlinkWallet({ account: { ...account, x_or_google_sign_in: flag }, getTokenSource: () => undefined, refresh: () => undefined, privyViewer });
+      return null;
+    }
+    await act(async () => { root.render(<Probe key={String(flag)} />); });
+    await act(async () => { unlink.open(wallet); });
+    seen[String(flag)] = unlink.target?.deleteAccount;
+  }
+  assert.deepEqual(seen, { true: false, false: true });
+});
