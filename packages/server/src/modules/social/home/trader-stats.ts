@@ -114,7 +114,8 @@ export const HOLDER_HEALTH_HOLD_COINS = 2_000;
 export const HOLDER_HEALTH_READS_DEFAULT = 2;
 
 const SOURCE = "home_holder_health";
-type HeldHealth = Readonly<{ row: HolderHealthRow; atMs: number }>;
+/** A held row, when it was read, and the market checkpoint its read was as of. */
+type HeldHealth = Readonly<{ row: HolderHealthRow; atMs: number; checkpoint: number }>;
 type HealthRows = ReadonlyMap<string, HolderHealthRow>;
 
 /** Each coin's last good holder health and supply, and the holder health reads running now (one per coin set). */
@@ -125,7 +126,7 @@ export type HolderHealthHold = Readonly<{
    * without (null when no coin has one). A page joins a running read of its coin set. It reads nothing when every
    * coin is held younger than `HOLDER_HEALTH_FRESH_MS`, or when `maxReads` reads already run: it serves what is held.
    */
-  read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number): Promise<HealthRows | null>;
+  read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number, checkpoint: number): Promise<HealthRows | null>;
   /** The coin's supply for its shares: this page's when known (and then held), else its last good one, else null. */
   supply(coinType: string, supply: string | null): string | null;
 }>;
@@ -138,7 +139,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
   const supplies = new LRUCache<string, string>(options);
   // Bounded by `maxReads`: a key enters only below the cap, and leaves when its read settles or after `slotMs`.
   const running = new Map<string, Promise<HealthRows>>();
-  const start = (key: string, read: (startBy: AbortSignal) => Promise<HealthRows>, startBy: AbortSignal) => {
+  const start = (key: string, read: (startBy: AbortSignal) => Promise<HealthRows>, startBy: AbortSignal, checkpoint: number) => {
     const free = () => { if (running.get(key) === settled) running.delete(key); };
     const stuck = setTimeout(() => {
       observeMetric("social.source", { source: SOURCE, outcome: "stuck" });
@@ -149,7 +150,12 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
     // before the `stuck` timer can call `free`).
     const settled: Promise<HealthRows> = Promise.resolve().then(() => read(startBy)).then((answer) => {
       const atMs = now();
-      for (const [coinType, row] of answer) rows.set(coinType, { row, atMs });
+      for (const [coinType, row] of answer) {
+        // Reads land out of order: one as of an older checkpoint never replaces a newer row (a dev's sell stays seen).
+        const prior = rows.get(coinType);
+        if (prior && prior.checkpoint > checkpoint) continue;
+        rows.set(coinType, { row, atMs, checkpoint });
+      }
       return answer;
     }).finally(() => {
       clearTimeout(stuck);
@@ -164,7 +170,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
   }));
   const rowsOf = (held: ReadonlyMap<string, HeldHealth>) => held.size > 0 ? new Map([...held].map(([coinType, entry]) => [coinType, entry.row])) : null;
   return {
-    async read(coins, read, budgetMs) {
+    async read(coins, read, budgetMs, checkpoint) {
       const types = [...new Set(coins.map((coin) => coin.coin_type))].sort();
       const held = heldOf(types);
       const nowMs = now();
@@ -179,7 +185,7 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       }
       const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
         try {
-          return await (joined ?? start(key, read, lapsed));
+          return await (joined ?? start(key, read, lapsed, checkpoint));
         } catch (error) {
           // Past this page's budget the failure is the lapse's, already counted as late.
           if (lapsed.aborted) throw new BudgetLapsed(`${SOURCE}: failed after its budget lapsed`, { cause: error });
@@ -188,7 +194,8 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
           throw error;
         }
       }, null), budgetMs, null);
-      return fresh ?? rowsOf(held);
+      // The hold as it is now: a read that landed while this page waited may have filled it.
+      return fresh ?? rowsOf(heldOf(types));
     },
     supply(coinType, supply) {
       if (supply === null) return supplies.get(coinType) ?? null;
@@ -214,8 +221,9 @@ export function holderHealthWithin(
   coins: readonly TraderStatsCoin[],
   read: (startBy: AbortSignal) => Promise<HealthRows>,
   budgetMs: number,
+  checkpoint: number,
 ): Promise<HealthRows | null> {
-  if (hold) return hold.read(coins, read, budgetMs);
+  if (hold) return hold.read(coins, read, budgetMs, checkpoint);
   return withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
     try {
       return await read(lapsed);
