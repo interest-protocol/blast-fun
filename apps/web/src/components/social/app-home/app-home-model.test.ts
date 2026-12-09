@@ -344,6 +344,9 @@ test("change follows the picked window and names it; volume too", () => {
   const windows = { "5m": { volumeUsd: "300.00", changeBps: 1_200 } };
   const five = liveFigures(row, { stat: stat({ windows }), window: "5m" });
   assert.deepEqual([five.changeBps, five.changeWindow, five.volume.usd], [1_200, "5m", "300.00"]);
+  // A newer frame's change-only block: the move is current at the frame's time while the volume keeps its own.
+  const changed = stat({ atMs: NOW + 5_000, windows: { "5m": { ...windows["5m"], atMs: NOW, changeBps: 900, changeAtMs: NOW + 5_000 } } });
+  assert.deepEqual([liveFigures(row, { stat: changed, window: "5m" }).changeBps, liveFigures(row, { stat: changed, window: "5m" }).changeWindow], [900, "5m"]);
   // A tab that misses hints' rollover push still ages the window by the last trade's span the stat carries.
   const rolling = stat({ windows: { "5m": { ...windows["5m"], untilMs: NOW + 60_000 } } });
   assert.equal(liveFigures(row, { stat: rolling, window: "5m", nowMs: NOW + 60_000 }).volume.text, "$300", "the last minute still counts at its end");

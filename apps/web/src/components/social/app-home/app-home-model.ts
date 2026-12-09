@@ -421,7 +421,7 @@ function windowChange(row: AppHomeCoin, figures: Figures, live: LiveInputs): Rea
   const withoutDayComparison = window === "24h" && figures.changeBps === null;
   const latest = withoutDayComparison ? row.activity.to_ms : figures.asOfMs ?? 0;
   // A standalone price can update while the rolling feed still owns the latest daily comparison.
-  const streamed = windowFlow(live.stat, window, latest, live.nowMs)?.changeBps;
+  const streamed = streamedChange(live.stat, window, latest);
   if (streamed != null) return { changeBps: streamed, changeWindow: window };
   const until = row.live_inputs?.baselines_until_ms;
   const hourIsCurrent = until === undefined ? figures.asOfMs === row.price_as_of_ms : figures.asOfMs !== null && figures.asOfMs < until;
@@ -593,6 +593,12 @@ function dexSwapFigures(
     return { dexTrades: source.metrics.trades, dexAsOfMs: source.dexClockMs, dexTradeSides: source.metrics.trade_sides };
   }
   return { dexTrades: read?.count ?? null, dexAsOfMs: read?.to_ms ?? null, dexTradeSides: read?.sides };
+}
+
+/** The stream's move over `window` when observed at or after `observedAt`: a change-only block dates the move, not the volume. */
+function streamedChange(stat: LiveStat | undefined, window: HomeTrendingWindow, observedAt: number): number | null | undefined {
+  const flow = stat?.windows[window];
+  return flow && (flow.changeAtMs ?? flow.atMs ?? stat?.atMs ?? -1) >= observedAt ? flow.changeBps : undefined;
 }
 
 /**

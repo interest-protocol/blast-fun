@@ -80,7 +80,11 @@ export function noteHomeTrade(
  * rolls the volume down with the clock as each one leaves. `rolled`: the volume is that exact roll, so a "0" is
  * no trade at all, not a sum still being priced.
  */
-export type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number; untilMs?: number; buckets?: readonly HomeLaneBucket[]; rolled?: true }>;
+export type LiveWindow = Readonly<{
+  volumeUsd: string | null; changeBps: number | null; atMs?: number; untilMs?: number; buckets?: readonly HomeLaneBucket[]; rolled?: true;
+  /** When a block with only the price change set `changeBps`; `atMs` stays the volume's time. */
+  changeAtMs?: number;
+}>;
 type LiveVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
 export type TapeTrades = Readonly<{ buys: number; sells: number; atMs: number }>;
 
@@ -201,7 +205,7 @@ function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinS
     const before = windows[window];
     // A block with only the price change says nothing of trades: the volume, its time and its roll stand.
     if (before && !held && flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null) {
-      windows[window] = { ...before, changeBps: bpsOrNull(flow.change_bps) };
+      windows[window] = { ...before, changeBps: bpsOrNull(flow.change_bps), changeAtMs: frame.timestamp_ms };
       continue;
     }
     windows[window] = held
