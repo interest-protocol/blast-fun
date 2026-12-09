@@ -194,6 +194,9 @@ test("Dev routes the published Launches and Trending first reads to its reader a
   delayed = "headers";
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
+  // A browser refresh has no first-render budget: it waits for a slow board instead of swapping in another.
+  assert.equal((await relay(request(preferred))).status, 200);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
 
   delayed = "body";
   assert.equal((await relay(request(preferred), "ssr-read")).status, 200);
@@ -301,7 +304,6 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   assert.equal((await relay(request(preferred))).status, 201);
   assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
 
-  publishedStatus = 503;
   const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
   assert.equal((await relay(request(trending), "ssr-read")).status, 201);
   assert.deepEqual(calls.map((call) => new URL(call).origin + new URL(call).pathname), [

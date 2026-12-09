@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Board } from "../../../e2e/stub/home-read.ts";
-import { readDevLaunchFilters } from "./dev-launch-filters.ts";
+import { readDevLaunchFilters, readsLegacyDevBoard } from "./dev-launch-filters.ts";
 
 const dev = () => true;
 const origin = "https://dev.blast.test";
@@ -77,4 +77,11 @@ test("the canonical Dev default board reaches the upstream once without unsuppor
   const filtered = request("window=24h&dex_swaps=1&new_min_holders=2");
   await readDevLaunchFilters(filtered, relay, dev, true);
   assert.deepEqual(urls, [filtered.url, plain], "custom filters still use their existing compatibility path");
+});
+
+test("Dev rewrites the board to the legacy URL only without the publisher relay, so browser refreshes reach the publisher", () => {
+  const publisher = { origin: "https://dev-api.blast.test", secret: "s", namespace: "n", legacyFallback: true };
+  assert.equal(readsLegacyDevBoard({ legacyDevHomeBoard: true, relay: { devHomeBoard: publisher } }), false);
+  assert.equal(readsLegacyDevBoard({ legacyDevHomeBoard: true, relay: {} }), true);
+  assert.equal(readsLegacyDevBoard({ legacyDevHomeBoard: false, relay: { devHomeBoard: publisher } }), false);
 });

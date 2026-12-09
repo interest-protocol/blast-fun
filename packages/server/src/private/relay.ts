@@ -18,14 +18,29 @@ type Dependencies = Readonly<{
   clientAddress?: (request: Request) => string | null;
 }>;
 
-const DEV_HOME_BOARD_HEADERS_MS = 650;
+type BoardDeadline = Readonly<{ headersMs: number; totalMs: number }>;
 // A response that has started can use more of Home's 1 s first-render budget.
-const DEV_HOME_BOARD_TIMEOUT_MS = 900;
+const FIRST_RENDER_DEADLINE: BoardDeadline = { headersMs: 650, totalMs: 900 };
+// A browser refresh has no first-render budget, so it waits longer for the board (ours): a slow publisher
+// then does not swap in the legacy board, whose columns can differ. Still well inside the 30 s refresh.
+const REFRESH_DEADLINE: BoardDeadline = { headersMs: 3_000, totalMs: 5_000 };
 
 function publishedHomeBoard(url: URL) {
   if (isLiveLaunchesBoard(url)) return "launches";
   if (isLiveTrendingSeed(url)) return "trending";
   return null;
+}
+
+/**
+ * The publisher board a read takes first on Dev: both boards for a server render, and Launches for the
+ * browser too. The first frame and the live lanes come from that board, and the shared API's can list
+ * other coins (it listed no Graduating curve while the lanes listed 13), which emptied the lane on every
+ * browser refresh until the lanes filled it again. A browser refresh keeps the Dev API's rate limit: its
+ * 429 is the answer, never a retry on the shared API, and the board already on screen stays.
+ */
+function publisherBoardFor(url: URL, purpose: PrivatePurpose): "launches" | "trending" | null {
+  const board = publishedHomeBoard(url);
+  return purpose === "ssr-read" || board === "launches" ? board : null;
 }
 
 function unavailable(): Response {
@@ -47,12 +62,13 @@ async function readDevHomeBoard(
   boardType: "launches" | "trending",
   requestSignal: AbortSignal,
   call: (signal: AbortSignal) => Promise<Response>,
+  deadline: BoardDeadline,
   strict = false,
 ): Promise<Response | null> {
   const startedAt = performance.now();
   const headersDeadline = new AbortController();
-  const headersTimer = setTimeout(() => headersDeadline.abort(), DEV_HOME_BOARD_HEADERS_MS);
-  const signal = AbortSignal.any([requestSignal, headersDeadline.signal, AbortSignal.timeout(DEV_HOME_BOARD_TIMEOUT_MS)]);
+  const headersTimer = setTimeout(() => headersDeadline.abort(), deadline.headersMs);
+  const signal = AbortSignal.any([requestSignal, headersDeadline.signal, AbortSignal.timeout(deadline.totalMs)]);
   let status: number | undefined;
   let outcome = "transport_error";
   let bodyReadAborted = false;
@@ -151,17 +167,15 @@ export function privateBackendRelay(
       });
       const sharedTimeoutMs = (contract.workBudgetMs ?? 30_000) + 5_000;
       const { devHomeBoard } = config;
-      // The browser's Launches reads take the published board too: the first frame and the live lanes
-      // come from it, and the shared API's board can list other coins (it listed no Graduating curve
-      // while the lanes listed 13), which emptied the lane on every read until the lanes filled it.
-      const published = devHomeBoard ? publishedHomeBoard(source) : null;
-      const boardType = purpose === "ssr-read" || published === "launches" ? published : null;
+      const boardType = devHomeBoard ? publisherBoardFor(source, purpose) : null;
       if (boardType && devHomeBoard) {
+        const deadline = purpose === "ssr-read" ? FIRST_RENDER_DEADLINE : REFRESH_DEADLINE;
         const board = await readDevHomeFirst(
           boardType,
           devHomeBoard,
           request,
-          (signal, url) => call(devHomeBoard, new Headers({ "accept-encoding": "gzip" }), DEV_HOME_BOARD_TIMEOUT_MS, signal, devHomeBoard.namespace, url),
+          deadline,
+          (signal, url) => call(devHomeBoard, new Headers({ "accept-encoding": "gzip" }), deadline.totalMs, signal, devHomeBoard.namespace, url),
           () => call(target, headers, sharedTimeoutMs, request.signal, namespace, new URL(appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).legacy, source)),
         );
         if (board) return board;
@@ -182,13 +196,14 @@ async function readDevHomeFirst(
   boardType: "launches" | "trending",
   devHomeBoard: NonNullable<RelayConfig["devHomeBoard"]>,
   request: Request,
+  deadline: BoardDeadline,
   callPublisher: (signal: AbortSignal, url: URL) => Promise<Response>,
   callLegacy: () => Promise<Response>,
 ): Promise<Response | null> {
   const publisherUrl = new URL(request.url);
   if (boardType === "trending") publisherUrl.searchParams.set(HOME_TRENDING_SEED_VOLUME_PARAM, "1");
   const legacyFallback = boardType === "launches" && devHomeBoard.legacyFallback && request.method === "GET";
-  const board = await readDevHomeBoard(boardType, request.signal, (signal) => callPublisher(signal, publisherUrl), legacyFallback);
+  const board = await readDevHomeBoard(boardType, request.signal, (signal) => callPublisher(signal, publisherUrl), deadline, legacyFallback);
   if (board || !legacyFallback) return board;
   request.signal.throwIfAborted();
   return await callLegacy();

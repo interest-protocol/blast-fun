@@ -3,6 +3,7 @@ import { appHomeFilterParams, matchesAppHomeLaneFilter } from "@blast/core/modul
 import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM } from "@blast/core/modules/social/contracts/home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { parseAppHomeRequest } from "@blast/server/modules/social/home/app-home-request.ts";
+import type { RelayConfig } from "@blast/server/private/relay-config.ts";
 
 type Relay = (request: Request) => Promise<Response>;
 
@@ -18,6 +19,14 @@ function validatedFilters(params: URLSearchParams) {
 }
 
 const BOARD_PATHS = appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW);
+
+/**
+ * Canonical Dev without the publisher relay: the shared API reads only the legacy board URL. With the
+ * publisher, the relay reads its board first and owns the one legacy fallback, for browsers and renders.
+ */
+export function readsLegacyDevBoard(config: Readonly<{ legacyDevHomeBoard: boolean; relay: Pick<RelayConfig, "devHomeBoard"> }>): boolean {
+  return config.legacyDevHomeBoard && !config.relay.devHomeBoard;
+}
 
 /** During a rolling deploy, Dev can use the published board from a legacy Home API. */
 export async function readDevLaunchFilters(

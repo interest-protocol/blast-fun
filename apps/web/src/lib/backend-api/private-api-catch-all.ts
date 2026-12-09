@@ -3,7 +3,7 @@ import { LAUNCH_DRAFT_RESUME_PARAMETER, SOCIAL_LAUNCH_DRAFTS_PATH } from "@blast
 import { routePattern, type RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { backendPrivateRequest } from "@blast/server/private/relay.ts";
 import { webConfig } from "#web/lib/server-config.ts";
-import { readDevLaunchFilters } from "./dev-launch-filters.ts";
+import { readDevLaunchFilters, readsLegacyDevBoard } from "./dev-launch-filters.ts";
 import { readLatestLaunchDraft } from "./latest-launch-draft.ts";
 
 /** Routes arrive in Next's path priority order, with static segments first. */
@@ -32,13 +32,11 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
     if (request.method === "GET" && pathname === SOCIAL_LAUNCH_DRAFTS_PATH && searchParams.get(LAUNCH_DRAFT_RESUME_PARAMETER) === "true") {
       return readLatestLaunchDraft(request, backendPrivateRequest);
     }
-    const config = pathname === APP_HOME_PATH ? webConfig() : null;
     return readDevLaunchFilters(
       request,
       backendPrivateRequest,
       () => webConfig().legacyDevLaunchFilters,
-      // With the Dev publisher, the relay reads its board first and owns the one legacy fallback.
-      config !== null && config.legacyDevHomeBoard && !config.relay.devHomeBoard,
+      pathname === APP_HOME_PATH && readsLegacyDevBoard(webConfig()),
     );
   };
 }
