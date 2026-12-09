@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { defineBlastDeployment, deploymentFingerprint, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { encodeCreatorClaimMessage, launchpadEventBcs, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
 import { bcs } from "@mysten/sui/bcs";
 import { SimulationError, type ClientWithCoreApi } from "@mysten/sui/client";
@@ -35,6 +35,7 @@ import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/soc
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
+import { saveLaunchPublication, saveWorkerDelivery, saveWorkerHandoff } from "@blast/server/modules/social/launch/store.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
@@ -1350,6 +1351,51 @@ test("the existing deployment builds the coin, registration and launch with a 0x
     await admin.query("UPDATE social_launch_drafts SET body=$2::jsonb WHERE draft_id=$1",[id,JSON.stringify(draft.draft)]);
     await ok(await routes.published.POST(request(KAI.did, path(id, "/published"), { method: "POST", json: { launch_id: OBJECT("1a") } }), testClient()));
     await refusal(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: draft.version, step: "publish_coin", creator: KAI.wallet } }), testClient()), 409, "draft_published");
+  }));
+
+test("post-quantum retries reserve once, survive Reset and return persisted delivery without a worker read", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const routes = make();
+    const id = uuid(0x10d);
+    const secondId = uuid(0x10e);
+    const draft = await finishedDraft(routes, png, id, named());
+    const second = await finishedDraft(routes, png, secondId, named());
+    const terms = { worker: MIRA.wallet, fee_mist: "10000000" };
+    const original = launchpadDeployment(DEPLOYMENT).originalPackageId;
+    const plan: LaunchPublishPlan = {
+      draft_id: id, version: draft.version, deployment_fingerprint: deploymentFingerprint(DEPLOYMENT),
+      launchpad_original_package_id: original, core_original_package_id: DEPLOYMENT.packages.core.originalPackageId,
+      steps: [{ kind: "publish_coin", transaction: "{}" }],
+    };
+    const save = (draftId: string, version: number, digest: string) => withTransaction(admin, (tx) =>
+      saveLaunchPublication(tx.forModule("social"), KAI.id, draftId, version, KAI.wallet, "wallet", "publish_coin",
+        { digest, plan: { ...plan, draft_id: draftId, version } }, null, null, terms));
+    const plans = await Promise.all([save(id, draft.version, DIGEST), save(id, draft.version, "second")]);
+    assert.deepEqual(plans[0], plans[1]);
+    const quota = async () => (await admin.query("SELECT used, accounts FROM social_launch_post_quantum_quota")).rows;
+    assert.deepEqual(await quota(), [{ used: 1, accounts: { [KAI.id]: 1 } }]);
+    await admin.query("UPDATE social_launch_post_quantum_quota SET used = 10");
+    await assert.rejects(save(secondId, second.version, DIGEST), { code: "rate_limited" });
+    assert.deepEqual(await quota(), [{ used: 10, accounts: { [KAI.id]: 1 } }]);
+    assert.equal((await admin.query("SELECT publication FROM social_launch_drafts WHERE draft_id = $1", [secondId])).rows[0].publication, null);
+    await admin.query("UPDATE social_launch_post_quantum_quota SET used = 1");
+    await save(secondId, second.version, DIGEST);
+    assert.deepEqual(await quota(), [{ used: 2, accounts: { [KAI.id]: 2 } }]);
+
+    await ok(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { abandon: true } }), testClient()));
+    assert.equal((await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()))).version, draft.version);
+    const handoff = { digest: "handoff", transaction: "{}" };
+    const saved = { accountId: KAI.id, draftId: id, publicationDigest: plans[0].digest };
+    await withTransaction(admin, (tx) => saveWorkerHandoff(tx.forModule("social"), { ...saved, proposed: handoff, replaces: null }));
+    const delivery = { launchpad_original_package_id: original,
+      coin: { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST },
+        currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } },
+    };
+    await withTransaction(admin, (tx) => saveWorkerDelivery(tx.forModule("social"), { ...saved, handoffDigest: handoff.digest, delivery }));
+    const retry = await routes.publish.POST(request(KAI.did, path(id, "/publish"), {
+      method: "POST", json: { version: draft.version, step: "post_quantum", creator: KAI.wallet, post_quantum: terms },
+    }), testClient());
+    assert.deepEqual(await ok(retry), delivery);
   }));
 
 test("post-quantum publishing charges the worker fee only in the user launch and exposes only its confirmed digest", { skip }, () =>

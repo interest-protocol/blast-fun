@@ -853,9 +853,18 @@
 @media (max-width:1099px) { .layout[data-presentation="focus"] > .dataEdge:has(> .pendingEdge) { display:none; } }
 
 .railCoinShortcut { display: grid; position: relative; }
-.railCoinShortcut > :global(.coinPostQuantumLink) {
+.railCoinShortcut > a[href] {
   position: absolute;
   inset-block-end: 0;
   inset-inline-end: 0;
   background: var(--card);
+}
+@media (pointer: coarse) {
+  .railCoinShortcut > a[href] {
+    position: relative;
+    inset: auto;
+    min-width: 44px;
+    min-height: 44px;
+    place-self: center;
+  }
 }

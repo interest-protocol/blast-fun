@@ -193,6 +193,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_presale_publish_approvals: ["blast_web:INSERT,SELECT"],
   social_presale_raise_floor_rollout: ["blast_web:SELECT"],
   social_launch_drafts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_launch_post_quantum_quota: ["blast_web:INSERT,SELECT,UPDATE"],
   // 0180: a published launch's four public link fields, read by the replica role and nobody else.
   social_launch_draft_links: ["blast_replica:SELECT"],
   social_post_quantum_launches: ["blast_replica:SELECT", "blast_web:SELECT"],

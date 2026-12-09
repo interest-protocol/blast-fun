@@ -1,7 +1,5 @@
-import { trafficRateLimiter } from "@blast/core/modules/web-security/traffic-rate-limits.ts";
-import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { primaryPool } from "@blast/core/modules/database/pool.ts";
-import { evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
+import { deploymentFingerprint, evaluateProtocolAccess, launchpadDeployment, observeDeploymentRuntime } from "@interest-protocol/blast-sdk/deployments";
 import { getLaunch, LAUNCHPAD_PAUSE_BITS } from "@interest-protocol/blast-sdk/launchpad";
 import { ObjectError, TransactionError } from "@mysten/sui/client";
 
@@ -11,7 +9,7 @@ import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { nameSuiError, withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
-import type { LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
+import { launchPostQuantumDeliverySchema, type LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { reserveLaunchMediaCleanup } from "./media.ts";
@@ -113,15 +111,10 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
     const accounts = socialAccounts();
     const config = runtimeConfig();
     const database = () => autocommitReader(primaryPool(), "social", { label: "social.launch" });
-    const limiter = trafficRateLimiter();
     return createSocialLaunchRoutes({
       kit: sharedSocialRouteKit(),
       rules: launchRules,
       postQuantumPublisher: postQuantumPublisher(),
-      async reservePostQuantumPublish() {
-        const decision = await limiter.consume("social_post_quantum_publish_global", {});
-        if (!decision.allowed) throw new SocialRouteError("rate_limited", { retryAfterSeconds: decision.retryAfterSeconds });
-      },
       deployment: launchDeployment,
       async canPublish(deployment, venue) {
         const client = createNode();
@@ -195,13 +188,17 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         }
       },
       async publicationCoin(publication) {
-        const client = createNode();
-        if (!client) throw new LaunchStepError("launch_node_unconfigured");
         const saved = publication.steps.publish_coin;
         if (!saved) throw new LaunchStepError("launch_publication_missing");
-        const result = await withNamedSuiErrors(client.core.getTransaction({ digest: saved.digest, include: { effects: true, objectTypes: true } }));
         const deployment = launchDeployment();
         const worker = publication.postQuantum;
+        if (worker?.delivery) {
+          if (!deployment || deploymentFingerprint(deployment) !== saved.plan.deployment_fingerprint) throw new LaunchStepError("launch_ticket_not_delivered");
+          return launchPostQuantumDeliverySchema.parse(worker.delivery).coin;
+        }
+        const client = createNode();
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
+        const result = await withNamedSuiErrors(client.core.getTransaction({ digest: saved.digest, include: { effects: true, objectTypes: true } }));
         if (!worker) return publicationCoinOf({ result, saved, deployment, creator: publication.creator });
         if (!deployment || !worker.handoff || result.$kind !== "Transaction") throw new LaunchStepError("launch_ticket_not_delivered");
         const delivered = await withNamedSuiErrors(client.core.getTransaction({

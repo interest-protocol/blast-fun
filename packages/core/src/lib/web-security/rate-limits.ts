@@ -110,8 +110,6 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_pnl_card_publish",
   "social_create",
   "social_create_logo",
-  "social_post_quantum_publish",
-  "social_post_quantum_publish_global",
   "social_watchlist",
   "social_transfer",
   "social_trade_quote",
@@ -414,8 +412,6 @@ export function createRatePolicyRegistry(
     presale_sponsor_global: presalePolicy("presale_sponsor_global", "global", sponsorDaily, 86_400),
     presale_sponsor_exec_global: presalePolicy("presale_sponsor_exec_global", "global", sponsorExecDaily, 86_400),
     ...SOCIAL_RATE_POLICIES,
-    social_post_quantum_publish: socialPolicy("social_post_quantum_publish", "account", 3, 86_400),
-    social_post_quantum_publish_global: socialPolicy("social_post_quantum_publish_global", "global", 10, 86_400),
     ...LAUNCHPAD_MARKET_RATE_POLICIES,
   });
 }
@@ -542,7 +538,7 @@ const PRESALE_RATE_POLICIES: Readonly<Record<PresaleRateBucket, RatePolicy>> = O
  * the resolved stable Blast Account instead, sharing its budget across linked
  * sign-ins. `social_account_create` counts IP and sign-in apart (`ip_and_account`).
  */
-const SOCIAL_RATE_POLICIES: Readonly<Record<Exclude<SocialRateBucket, "social_post_quantum_publish" | "social_post_quantum_publish_global">, RatePolicy>> = Object.freeze({
+const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Object.freeze({
   social_account_create: socialPolicy("social_account_create", "ip_and_account", 5, 3_600),
   social_follow: socialPolicy("social_follow", "account", 120, 60),
   social_reaction: socialPolicy("social_reaction", "account", 240, 60),

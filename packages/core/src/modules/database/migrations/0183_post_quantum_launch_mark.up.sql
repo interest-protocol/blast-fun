@@ -10,3 +10,11 @@ WHERE published_launch_id IS NOT NULL AND publication ? 'postQuantum';
 
 REVOKE ALL ON TABLE social_post_quantum_launches FROM PUBLIC;
 GRANT SELECT ON TABLE social_post_quantum_launches TO blast_web, blast_replica;
+
+CREATE TABLE social_launch_post_quantum_quota (
+  utc_day date PRIMARY KEY,
+  used integer NOT NULL CHECK (used BETWEEN 1 AND 10),
+  accounts jsonb NOT NULL
+);
+REVOKE ALL ON TABLE social_launch_post_quantum_quota FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE social_launch_post_quantum_quota TO blast_web;

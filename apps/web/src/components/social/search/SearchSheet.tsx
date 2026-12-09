@@ -128,6 +128,10 @@ function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean): 
 }
 
 /** A coin row's figures: `SYM · $price` (the price omitted when unknown) and the move, right-aligned, when known. */
+function coinSearchDetails(coin: SearchCoin) {
+  return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
+}
+
 function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
   const poolCoin = coin.coinType ? indexedPoolCoin(coin.coinType) : undefined;
   const verifiedCommunity = poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
@@ -143,7 +147,7 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
           <span className="nm">{coin.name}</span>
           <CoinIdentityMarks verified={coin.verifiedTeam} community={verifiedCommunity} postQuantum={coin.postQuantum} />
         </b>
-        <span>{coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`}</span>
+        <span>{coinSearchDetails(coin)}</span>
       </span>
       {coin.changePct === null ? null : (
         <span className={clsx(styles.chg, coin.changePct >= 0 ? "up" : "down")}>{signPct(coin.changePct)}</span>
@@ -297,7 +301,7 @@ export function SearchSheet() {
         const { className, onMouseMove, ...option } = common;
         return <div className={`${className} coinActionSurface`} key={row.key} onMouseMove={onMouseMove}>
           <CoinRowBody coin={row.coin} />
-          <Link {...option} aria-label={row.coin.name} className="coinPrimaryAction" href={href} onNavigate={navigate} />
+          <Link {...option} aria-label={`${row.coin.name}, ${coinSearchDetails(row.coin)}`} className="coinPrimaryAction" href={href} onNavigate={navigate} />
         </div>;
       }
       return href === null ? (

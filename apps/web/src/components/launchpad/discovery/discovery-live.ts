@@ -30,13 +30,13 @@ export function useLiveDiscovery(enabled: boolean) {
   return { pages, live: enabled && state === "live" };
 }
 
-/** Keep the authoritative live order and token and carry forward verified badges from the cached page. */
+/** Keep the authoritative live order and token and carry forward coin marks from the cached page. */
 export function liveDiscoveryPage(streamed: DiscoveryResponse | undefined, cached: DiscoveryResponse | undefined) {
   if (!streamed || streamed.section.state === "unavailable" || (streamed.section.provenance?.checkpoint ?? -1) < (cached?.section.provenance?.checkpoint ?? -1)) return cached;
   if (streamed.section.state !== "available" || (cached?.section.state !== "available" && cached?.section.state !== "stale")) return streamed;
-  const postQuantum = new Map(cached.section.data.rows.map((row) => [row.launchId, row.postQuantum]));
+  const postQuantum = new Map(cached.section.data.rows.filter((row) => row.postQuantum).map((row) => [row.launchId, row.postQuantum]));
   const verified = new Set(cached.section.data.rows.filter((row) => row.verifiedTeam).map((row) => row.launchId));
-  if (!verified.size) return streamed;
+  if (!verified.size && !postQuantum.size) return streamed;
   return { ...streamed, section: { ...streamed.section, data: {
     ...streamed.section.data,
     rows: streamed.section.data.rows.map((row) => ({

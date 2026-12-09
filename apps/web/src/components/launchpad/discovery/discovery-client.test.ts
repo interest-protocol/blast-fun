@@ -64,8 +64,8 @@ const answering = (body: unknown, status = 200) => (async () => Response.json(bo
 test("a current live page owns the order and pagination token while a newer HTTP page wins during recovery", () => {
   const first = curve("0a", 7_000);
   const second = curve("0b", 8_000);
-  const page = (checkpoint: number, rows: readonly unknown[], nextCursor: string, verifiedTeam: string[] = []) =>
-    parseDiscoveryResponse({ view: "near_graduation", verifiedTeam, section: {
+  const page = (checkpoint: number, rows: readonly unknown[], nextCursor: string, verifiedTeam: string[] = [], postQuantum?: Record<string, string>) =>
+    parseDiscoveryResponse({ view: "near_graduation", verifiedTeam, postQuantum, section: {
       state: "available", provenance: { ...provenance, checkpoint }, data: { rows, nextCursor },
     } });
   const seed = page(7, [first, second], "old-cursor", [first.launchId]);
@@ -76,6 +76,13 @@ test("a current live page owns the order and pagination token while a newer HTTP
     [second.launchId, undefined], [first.launchId, true],
   ]);
   assert.equal(visible.section.data.nextCursor, "live-cursor");
+  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  const quantumOnly = liveDiscoveryPage(stream, page(7, [first, second], "old-cursor", [], { [first.launchId]: digest }));
+  assert.ok(quantumOnly?.section.state === "available");
+  assert.deepEqual(quantumOnly.section.data.rows.map((row) => [row.launchId, row.verifiedTeam, row.postQuantum]), [
+    [second.launchId, undefined, undefined], [first.launchId, undefined, digest],
+  ]);
+  assert.equal(quantumOnly.section.data.nextCursor, "live-cursor");
   const fresh = page(9, [first], "fallback-cursor");
   assert.equal(liveDiscoveryPage(stream, fresh), fresh);
   const oversized = parseDiscoveryResponse({ view: "near_graduation", section: {

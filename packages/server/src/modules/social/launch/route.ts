@@ -75,6 +75,7 @@ import {
   saveLaunchDraft,
   saveLaunchPublication,
   saveWorkerHandoff,
+  saveWorkerDelivery,
   type LaunchCreatorX,
   type LaunchPublication,
   type LaunchStepPlan,
@@ -129,7 +130,6 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<LaunchPublishStep["sponsorship"]>>;
   postQuantumPublisher?: PostQuantumPublisher | null;
-  reservePostQuantumPublish?: () => Promise<void>;
   database?: () => ReadableDatabase;
 }>;
 
@@ -814,7 +814,6 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function saveWorkerPublication(context: Context, input: WorkerPublicationInput, worker: Readonly<{
     publisher: PostQuantumPublisher;
     template: MemeTemplate;
-    reserve: () => Promise<void>;
     replaces: string | null;
   }>): Promise<LaunchStepPlan> {
     const { row, draft, current, deployment, creator, terms } = input;
@@ -822,8 +821,6 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
     await assertAllowedText(draft);
     await assertLaunchAffordable(context, draft, withPublishingFee(current, terms), creator, "wallet", "create_launch");
-    await context.consumeAccount("social_post_quantum_publish");
-    await worker.reserve();
     const recipient = await publicationRecipient(context, row, draft, creator);
     const tx = await launchStepTransaction({
       step: "publish_coin", deployment, draft, rules: current, logoUrl: row.logoUrl!, creator: terms.worker,
@@ -850,20 +847,23 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const agreed = row.publication?.postQuantum ?? publisher?.terms;
     if (!agreed || terms.worker !== agreed.worker || terms.fee_mist !== agreed.fee_mist) throw new SocialRouteError("publish_unavailable");
     const fingerprint = deploymentFingerprint(deployment);
+    const prior = row.publication?.steps.publish_coin;
+    if (prior && prior.plan.deployment_fingerprint !== fingerprint) throw new SocialRouteError("publish_unavailable");
+    const delivered = row.publication?.postQuantum?.delivery;
+    if (delivered) return launchPostQuantumDeliverySchema.parse(delivered);
     if (!publisher || agreed.worker !== publisher.terms.worker) {
       if (!row.publication?.postQuantum?.handoff) throw new SocialRouteError("publish_unavailable");
       const coin = await dependencies.publicationCoin(row.publication);
       return launchPostQuantumDeliverySchema.parse({ launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId, coin });
     }
-    if (!template || !dependencies.reservePostQuantumPublish) throw new SocialRouteError("publish_unavailable");
+    if (!template) throw new SocialRouteError("publish_unavailable");
     const signal = context.request.signal;
-    const prior = row.publication?.steps.publish_coin;
     const priorResult = prior ? await publisher.read(prior.digest, signal) : null;
     const priorExpired = prior && priorResult === null && await publisher.expiredWithoutExecution({
       digest: prior.digest, transaction: prior.plan.steps[0].transaction,
     }, signal);
     const saved = !prior || priorResult?.$kind === "FailedTransaction" || priorExpired
-      ? await saveWorkerPublication(context, input, { publisher, template, reserve: dependencies.reservePostQuantumPublish, replaces: prior?.digest ?? null })
+      ? await saveWorkerPublication(context, input, { publisher, template, replaces: prior?.digest ?? null })
       : prior;
     if (saved.plan.deployment_fingerprint !== fingerprint) throw new SocialRouteError("publish_unavailable");
 
@@ -882,9 +882,9 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const { publisher, publication, creator, digest } = input;
     const signal = context.request.signal;
     const row = await ownedDraft(context);
+    if (row.publication?.postQuantum?.delivery) return launchPostQuantumDeliverySchema.parse(row.publication.postQuantum.delivery);
     const prior = row.publication?.postQuantum?.handoff;
     const result = prior ? await publisher.read(prior.digest, signal) : null;
-    if (result?.$kind === "Transaction") return readWorkerHandoff(publication, result.Transaction, creator);
     const expired = prior && result === null && await publisher.expiredWithoutExecution(prior, signal);
     const handoff = prior && result?.$kind !== "FailedTransaction" && !expired ? prior :
       await (async () => {
@@ -893,7 +893,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
           accountId: context.account!.account_id, draftId: row.draftId, publicationDigest: digest, proposed, replaces: prior?.digest ?? null,
         }), { label: "social.launch_post_quantum_handoff" });
       })();
-    return readWorkerHandoff(publication, await publisher.execute(handoff, signal), creator);
+    const effects = result?.$kind === "Transaction" ? result.Transaction : await publisher.execute(handoff, signal);
+    const delivery = readWorkerHandoff(publication, effects, creator);
+    return context.transaction((social) => saveWorkerDelivery(social, {
+      accountId: context.account!.account_id, draftId: row.draftId, publicationDigest: digest, handoffDigest: handoff.digest, delivery,
+    }), { label: "social.launch_post_quantum_delivery" });
   }
 
   return Object.freeze({
