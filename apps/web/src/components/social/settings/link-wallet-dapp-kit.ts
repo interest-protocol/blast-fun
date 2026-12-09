@@ -51,4 +51,8 @@ export const dappKitWalletAdapter: WalletAdapter = {
   async release() {
     if (kit?.stores.$connection.get().isConnected) await kit.disconnectWallet();
   },
+  abandon() {
+    // A disconnect still running clears its own kit when it ends, so the next run gets a fresh one.
+    kit = null;
+  },
 };
