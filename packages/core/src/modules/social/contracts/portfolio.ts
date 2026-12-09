@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { SUI_TRANSACTION_DIGEST_PATTERN, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
+import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 /**
  * The owner-only portfolio: `GET /api/social/me/portfolio` (schema

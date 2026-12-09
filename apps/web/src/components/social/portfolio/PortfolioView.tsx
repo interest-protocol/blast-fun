@@ -755,16 +755,26 @@ function CoinRow({ coin, price, hidden, onOpen }: Readonly<{ coin: HoldingCoin; 
     </>
   );
   const label = [row.label, coin.verifiedTeam && COIN_VERIFIED_LABEL, coin.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ");
+  return <CoinRowAction coin={coin} target={target} label={label} onOpen={onOpen}>{content}</CoinRowAction>;
+}
+
+function CoinRowAction({ coin, target, label, onOpen, children }: Readonly<{
+  coin: HoldingCoin;
+  target: ReturnType<typeof coinRowTarget>;
+  label: string;
+  onOpen: () => void;
+  children: ReactNode;
+}>) {
   // A page is a real link (new tab, long-press); the sheet is a dialog button; an unpriced, uncurated coin opens nothing.
   if (coin.postQuantum && target) return <div className={`${styles.row} coinActionSurface`} data-list-row={coin.key} data-k={coin.key}>
-    {content}
+    {children}
     {target.kind === "page"
       ? <IntentLink aria-label={label} className="coinPrimaryAction" href={target.href} />
       : <button aria-haspopup="dialog" aria-label={label} className="coinPrimaryAction" onClick={onOpen} type="button" />}
   </div>;
-  if (target?.kind === "page") return <IntentLink aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} href={target.href}>{content}</IntentLink>;
-  if (target) return <button aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen} type="button">{content}</button>;
-  return <div className={styles.row} data-list-row={coin.key} data-k={coin.key}>{content}</div>;
+  if (target?.kind === "page") return <IntentLink aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} href={target.href}>{children}</IntentLink>;
+  if (target) return <button aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen} type="button">{children}</button>;
+  return <div className={styles.row} data-list-row={coin.key} data-k={coin.key}>{children}</div>;
 }
 
 function CoinTrend({ coin, price, change }: Readonly<{ coin: HoldingCoin; price: SocialPriceHistory | null | undefined; change: ReturnType<typeof coinRow>["change"] }>) {

@@ -1,4 +1,4 @@
-import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import type { SocialExplorer } from "@blast/core/modules/social/contracts/settings.ts";
 
 /**

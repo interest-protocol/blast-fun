@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { SUI_OBJECT_ID_PATTERN, SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
+import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { launchCoinType } from "./contracts.ts";
 import { financialIconUrlSchema } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";

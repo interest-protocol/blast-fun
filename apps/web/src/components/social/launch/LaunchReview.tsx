@@ -317,7 +317,7 @@ function launchCostSentence(state: LaunchState): string | null {
   // creation fee and no first buy this line is the only place they are named
   // before Launch. The amount is not known until the server builds each step.
   const gas = postQuantum
-    ? "Blast covers publishing gas. You pay the fee when trading opens. "
+    ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
     : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
   if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);

@@ -14,6 +14,14 @@ import { MetadataIcon } from "../primitives/MetadataIcon";
 import styles from "./Discovery.module.css";
 import { LIFECYCLE_LABELS, orderFact, VIEW_INFO, type ViewList } from "./discovery-model";
 
+function DiscoveryRowFact({ view, row }: Readonly<{ view: DiscoveryViewName; row: DiscoveryRow }>) {
+  if (view === "new") return <>Created <DateStamp at={row.createdAtMs} plain /></>;
+  if (view === "graduated" && row.graduatedAtMs !== null) {
+    return <>Graduated <DateStamp at={row.graduatedAtMs} plain /></>;
+  }
+  return orderFact(view, row);
+}
+
 function DiscoveryRowLink({
   view,
   row,
@@ -40,9 +48,7 @@ function DiscoveryRowLink({
           {row.partner ? <span> · Partner launch</span> : null}
         </span>
         <span className={styles.fact}>
-          {view === "new" ? <>Created <DateStamp at={row.createdAtMs} plain /></>
-            : view === "graduated" && row.graduatedAtMs !== null ? <>Graduated <DateStamp at={row.graduatedAtMs} plain /></>
-              : orderFact(view, row)}
+          <DiscoveryRowFact view={view} row={row} />
         </span>
     </>;
   const current = selected ? "page" : undefined;

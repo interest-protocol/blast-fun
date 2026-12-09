@@ -1,7 +1,8 @@
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { matchesSchema, contractObject, contractValue, listSchema, ContractViolation, parseCount } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import { z } from "zod";
-import { COIN_TYPE, SUI_OBJECT_ID_PATTERN, SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
+import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import {
   parseCoinMarket,
   parseOptionalHolders,
