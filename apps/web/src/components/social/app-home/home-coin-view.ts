@@ -340,7 +340,8 @@ export function trackedTrades(row: AppHomeCoin, window: HomeWindow): number | nu
  * Trades in the window, one count for the card's TX and the List's Trades column: the read's total
  * (curve trades plus Cetus and Bluefin swaps), else the live tape while it is fresh, else the
  * read's tracked count. The read is the fallback when the tape lapses after a quiet minute, so the
- * figure holds instead of vanishing.
+ * figure holds instead of vanishing. A DEX coin has no tracked fallback (`trackedTrades`): without its
+ * covered count it shows the live pool tape while that is fresh, a live number, then nothing.
  */
 export function windowTrades(row: AppHomeCoin, figures: Pick<LiveFigures, "dexTrades" | "dexTradeSides" | "tapeTrades">, window: HomeWindow): WindowTrades | null {
   if (figures.dexTrades !== null) {

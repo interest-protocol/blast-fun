@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
 const NOW = 1_800_000_000_000;
@@ -319,7 +319,10 @@ test("Trending and the activity line show one total trade count, never a DEX tag
   assert.deepEqual([curveCard.activity?.tradeSides?.buys, curveCard.activity?.tradeSides?.sells], ["3", "1"]);
   // A graduated coin with no covered count and no fresh tape shows no total: its tracked events are not all its trades.
   const uncovered = { ...liveFigures(row), dexTrades: null, dexTradeSides: undefined, tapeTrades: undefined };
-  assert.equal(homeCoinView(row, uncovered, { column: "graduated", hot: false, nowMs: NOW }).activity?.trades, undefined);
+  const uncoveredCard = homeCoinView(row, uncovered, { column: "graduated", hot: false, nowMs: NOW });
+  assert.equal(uncoveredCard.activity?.trades, undefined);
+  assert.equal(trendingRow({ row, coin: uncoveredCard, figures: uncovered, other: uncovered, timeframe: "24h", rank: 1, quickBuy: null, busy: false, nowMs: NOW }).trades, null);
+  assert.equal(rowStats(row, uncovered).tx, undefined);
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {
