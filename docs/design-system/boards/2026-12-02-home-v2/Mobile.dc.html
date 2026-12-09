@@ -188,7 +188,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-spark[data-trend="down"] .ar,.hm-chart[data-trend="down"] .ar{fill:url(#hm-sf-dn)}
 /* A buy shakes the coin it bought (Jose, 2026-11-22): side to side, fading out, about 0.6 s. Each step eases in and out so it reads as one smooth wobble. */
 /* Trade pop (trader-arcade 2026-11-28): the live site's buy cue on the traded row. A buy rises in green, sized by its dollars (small, big from $100, huge from $1,000); a sell shows its minus in red, always small. */
-.hm-pop{position:absolute;z-index:3;top:50%;right:var(--pop-r,84px);pointer-events:none;height:22px;padding:0 8px;border-radius:var(--rd-s);display:inline-flex;align-items:center;font-size:13px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c-up,#3FD38B);background:var(--c-bg,#0A0A0D);animation:hm-pop .9s cubic-bezier(.23,1,.32,1) both}
+.hm-pop{position:absolute;z-index:3;top:50%;right:var(--pop-r,88px);pointer-events:none;height:22px;padding:0 8px;border-radius:var(--rd-s);display:inline-flex;align-items:center;font-size:13px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--c-up,#3FD38B);background:var(--c-bg,#0A0A0D);animation:hm-pop .9s cubic-bezier(.23,1,.32,1) both}
 .hm-pop[data-side="sell"]{color:var(--c-down,#FF6B7E)}
 .hm-pop[data-tier="big"],.hm-pop[data-tier="huge"]{color:#0A0A0D;background:var(--c-up,#3FD38B)}
 .hm-pop[data-tier="huge"]{height:32px;padding:0 12px;font-size:17px;font-weight:750;color:#0A0A0D;background:linear-gradient(135deg,var(--c-pink-ink,#FF4C98),#FFB23E);box-shadow:0 0 0 3px rgba(255,76,152,.28),0 8px 22px -6px rgba(255,76,152,.75);animation-name:hm-pop-huge}
@@ -222,7 +222,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
 .k-qbuy.ct-bolt{position:relative}
 .k-qbuy.ct-bolt[aria-busy="true"]>span{visibility:hidden}
 .k-qbuy.ct-bolt>.k-spin{position:absolute;left:50%;top:50%;translate:-50% -50%}
-.k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:12px;margin-top:-12px;touch-action:manipulation;transform:none}
+.k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:12px;translate:0 -50%;touch-action:manipulation;transform:none}
 .k-qbuy.m-qb svg{width:12px;height:12px}
 .m-qb::after{content:"";position:absolute;inset:-8px -6px}
 /* The wallet sheet's round close (.k-x, 36px, borrowed from the desktop board) reaches 44px on a finger; the
@@ -236,7 +236,7 @@ button.hp-open{margin:-8px 0 0;padding:0;border:0;background:none;font:inherit;f
    four characters, or "<0.01" (quick-buy-row-amount.ts). The widest pill is "999M" at 52.1px ("<0.01" 50.4,
    "999K" 49.1, "9.9M" and "99.9" the 48px minimum); plus the 10px inset that is 62.1px, so 84px leaves a
    clear gap before the market cap at every width. The pill's text is a fixed 13px, so its room stays in px. */
-.m-qbw>.k-row{padding-right:80px}
+.m-qbw>.k-row{padding-right:88px}
 /* Quick buy setting (Jose, 2026-11-27): a small pill above the tab bar shows what one tap buys; it opens the Quick buy sheet. */
 /* Icons with words (Jose, 2026-11-27): every label in the Quick buy sheet has its icon. */
 .qb-ttl{display:flex;align-items:center;gap:8px}
