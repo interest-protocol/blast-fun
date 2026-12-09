@@ -100,9 +100,10 @@
 :global([data-blast-ui]) .picker .choice[aria-checked="true"],
 :global([data-blast-ui]) .picker .choice:focus-visible { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
-  :global([data-blast-ui]) .picker .choice:hover { background: none; color: var(--ink); }
+  :global([data-blast-ui]) .picker .choice:not([data-disabled]):hover { color: var(--ink); }
 }
-.choice:not([aria-checked="true"]) .mark { opacity: .7; }
+/* Dims the provider's mark only, never a pending switch's spinner (the disabled row already halves it). */
+.choice:not([aria-checked="true"]) .mark > :is(img, svg) { opacity: .7; }
 .address {
   min-inline-size: 0;
   overflow: hidden;
@@ -114,7 +115,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Copy and Disconnect: 24px, the icon alone at rest, a soft square on hover, focus or press. */
+/* Copy and Disconnect: 24px, the icon alone at rest, a soft square on hover, focus or press (never while disabled).
+   The fills follow the theme's foreground, as kit.css's own rows do. */
 :global([data-blast-ui]) .picker .tool.tool {
   display: grid;
   place-items: center;
@@ -128,17 +130,18 @@
   transition: background-color .12s var(--ease-std), color .12s var(--ease-std), transform .12s var(--ease-std);
 }
 @media (hover: hover) and (pointer: fine) {
-  :global([data-blast-ui]) .picker .tool:hover { background: rgba(255, 255, 255, .09); color: var(--ink); }
+  :global([data-blast-ui]) .picker .tool:not([data-disabled]):hover { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
 }
-:global([data-blast-ui]) .picker .tool:is([data-highlighted], :focus-visible) { background: rgba(255, 255, 255, .09); color: var(--ink); }
-:global([data-blast-ui]) .picker .tool:active { background: rgba(255, 255, 255, .12); transform: scale(.92); }
-:global([data-blast-ui]) .picker .tool[data-copied] { color: var(--up); }
-/* Beats kit.css's 18px `.mm-i > svg`. */
-:global([data-blast-ui]) .picker .tool > :is(svg, span) { flex: none; inline-size: .875rem; block-size: .875rem; }
+:global([data-blast-ui]) .picker .tool:not([data-disabled]):is([data-highlighted], :focus-visible) { background: rgba(var(--c-fg-rgb, 255, 255, 255), .09); color: var(--ink); }
+:global([data-blast-ui]) .picker .tool:not([data-disabled]):active { background: rgba(var(--c-fg-rgb, 255, 255, 255), .12); transform: scale(.92); }
+/* Matches the hover and focus rules' weight and comes after them: the check stays green under the pointer. */
+:global([data-blast-ui]) .picker .tool.tool[data-copied] { color: var(--up); }
+/* Beats kit.css's 18px, ink-2 `.mm-i > svg`: the icon follows the button's colour. */
+:global([data-blast-ui]) .picker .tool > :is(svg, span) { flex: none; inline-size: .875rem; block-size: .875rem; color: currentColor; }
 .tool > span > span { transition-duration: .15s; }
 
 /* The one action: + Connect wallet (or Add Blast account), under a hairline centred in a 9px gap. */
-.actionRule { block-size: 1px; margin: 4px 8px; background: rgba(255, 255, 255, .08); }
+.actionRule { block-size: 1px; margin: 4px 8px; background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 :global([data-blast-ui]) .picker .action.action {
   block-size: 2.25rem;
   min-block-size: 0;
@@ -146,11 +149,12 @@
   gap: 10px;
   font-size: 13px;
   font-weight: 500;
+  background: none;
   color: var(--ink-2);
   transition: color .12s var(--ease-std);
 }
 @media (hover: hover) and (pointer: fine) {
-  :global([data-blast-ui]) .picker .action:hover { background: none; color: var(--ink); }
+  :global([data-blast-ui]) .picker .action:not([data-disabled]):hover { color: var(--ink); }
 }
 :global([data-blast-ui]) .picker .action:focus-visible { color: var(--ink); }
 :global([data-blast-ui]) .picker .action > svg { inline-size: .875rem; block-size: .875rem; flex: none; color: currentColor; }
@@ -161,6 +165,10 @@
   .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
   .slotted { grid-template-columns: minmax(0, 1fr) 2.25rem 2.25rem; }
   :global([data-blast-ui]) .picker .tool.tool { inline-size: 2.25rem; block-size: 2.25rem; }
+}
+/* Touch at desktop width: the 36px columns would squeeze the address, so the panel grows to keep it whole. */
+@media (pointer: coarse) and (min-width: 760.02px) {
+  :global([data-blast-ui]) .picker.picker { inline-size: min(15rem, calc(100vw - 1rem)); }
 }
 
 :global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
