@@ -37,7 +37,7 @@ const tick = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
 test("holder health past its budget: held coins keep their last good rows, the late read refills them, a cold coin goes without", async () => {
   let now = 1_800_000_000_000;
-  const hold = createHolderHealthHold(2, () => now);
+  const hold = createHolderHealthHold({ now: () => now });
   assert.deepEqual([...(await hold.read([coin("A"), coin("B")], answer(health("A", "1"), health("B", "2")), 50))!.keys()], ["A", "B"]);
 
   now += HOLDER_HEALTH_FRESH_MS;
@@ -59,7 +59,7 @@ test("holder health past its budget with nothing held: the page goes without, as
   assert.equal(await createHolderHealthHold().read([coin("A")], never, 0), null);
   assert.equal(await holderHealthWithin(undefined, [coin("A")], never, 0), null, "without a hold too");
   let now = 1_800_000_000_000;
-  const hold = createHolderHealthHold(2, () => now);
+  const hold = createHolderHealthHold({ now: () => now });
   await hold.read([coin("A")], answer(health("A", "1")), 50);
   now += HOLDER_HEALTH_HOLD_MS + 1;
   assert.equal(await hold.read([coin("A")], never, 0), null, "a row past the hold is gone");
@@ -67,7 +67,7 @@ test("holder health past its budget with nothing held: the page goes without, as
 
 test("holder health reads: a fresh page reads nothing, and past the process cap a page serves what is held", async () => {
   let now = 1_800_000_000_000;
-  const hold = createHolderHealthHold(1, () => now);
+  const hold = createHolderHealthHold({ maxReads: 1, now: () => now });
   await hold.read([coin("A")], answer(health("A", "1")), 50);
   let reads = 0;
   const counted = async () => { reads += 1; return rowsOf(health("A", "2")); };
@@ -78,7 +78,7 @@ test("holder health reads: a fresh page reads nothing, and past the process cap 
   const late = lateRead();
   await hold.read([coin("B")], late.read, 0);
   now += 2;
-  assert.equal((await hold.read([coin("A")], counted, 50))?.get("A")?.top10, "1", "the one read slot is taken: the held row, no read");
+  assert.equal((await hold.read([coin("A")], counted, 0))?.get("A")?.top10, "1", "the one read slot is taken: the held row, no read");
   assert.equal(reads, 0);
   late.land(rowsOf(health("B", "9")));
   await tick();
@@ -98,4 +98,34 @@ test("trader stats supply: untracked stands without one, a known share takes the
   assert.equal(knownTraderStatsOf(health("B", "100"), hold.supply("B", null), null, 1), undefined, "a Top 10 with no supply ever seen: no trader_stats, never a null share");
   assert.equal(knownTraderStatsOf(health("D", null, "0xdev"), hold.supply("D", null), null, 1), undefined, "a dev with no supply: the same");
   assert.equal(knownTraderStatsOf(undefined, "1000", null, 1), undefined, "no holder row: no trader_stats");
+});
+
+test("holder health reads: a busy page waits within its budget for the running read, then serves what it held", async () => {
+  const hold = createHolderHealthHold({ maxReads: 1 });
+  const late = lateRead();
+  await hold.read([coin("A"), coin("B")], late.read, 0);
+  let reads = 0;
+  const waiting = hold.read([coin("B")], async () => { reads += 1; return rowsOf(); }, 60_000);
+  late.land(rowsOf(health("A", "1"), health("B", "2")));
+  assert.deepEqual(await waiting, rowsOf(health("B", "2")), "a cold page at the cap gets the running read's rows");
+  assert.equal(reads, 0, "and starts none of its own");
+});
+
+test("holder health reads: a read that never settles frees its slot after slotMs", async () => {
+  const hold = createHolderHealthHold({ maxReads: 1, slotMs: 5 });
+  await hold.read([coin("A")], () => new Promise<ReadonlyMap<string, HolderHealthRow>>(() => {}), 0);
+  let reads = 0;
+  const counted = async () => { reads += 1; return rowsOf(health("B", "2")); };
+  assert.equal(await hold.read([coin("B")], counted, 0), null, "the hung read holds the only slot");
+  assert.equal(reads, 0);
+  await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+  assert.equal((await hold.read([coin("B")], counted, 50))?.get("B")?.top10, "2", "past slotMs the slot is free");
+  assert.equal(reads, 1);
+});
+
+test("trader stats: a share that cannot be placed leaves the coin without trader_stats", () => {
+  assert.equal(knownTraderStatsOf(health("A", "2000"), "1000", null, 1), undefined, "Top 10 above the supply");
+  assert.equal(knownTraderStatsOf(health("A", "100"), "0", null, 1), undefined, "a supply of 0");
+  assert.equal(knownTraderStatsOf({ ...health("A", "100", "0xdev"), dev_balance: "5000" }, "1000", null, 1), undefined, "the dev above the supply");
+  assert.equal(knownTraderStatsOf(health("A", "100", "0xdev"), "1000", null, 1)?.top10_bps, 1_000, "both placeable: sent");
 });

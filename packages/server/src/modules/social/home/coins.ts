@@ -67,7 +67,7 @@ import {
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import { HOLDER_BALANCE_SQL, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
+import { HOLDER_BALANCE_SQL, HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, holderHealthWithin, knownTraderStatsOf, readHolderHealth, sidesNetUsd, type HolderHealthHold, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -1070,20 +1070,6 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
  * still waiting for a connection when `startBy` aborts never starts, so a page's late work does not take one.
  */
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
-
-/**
- * Ours, like the hour count's: how long a Discover read waits for the holder health beside its other reads. Past
- * the budget the page ships each coin's held holder health (`holderHealthWithin`), or no `trader_stats` for a coin
- * with none.
- */
-export const HOLDER_HEALTH_BUDGET_MS = 400;
-/**
- * Ours: when the database cancels the holder health read. Well past the budget, so a read the page stopped
- * waiting for (live responses sat near the budget, and a cold one ran past a second) still lands and fills the
- * hold for the next page instead of being cancelled as wasted work. One read per coin set runs at a time, and a
- * read still waiting for a connection when the budget lapses never starts.
- */
-export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 1_500;
 
 /**
  * A trading row's `trader_stats` when the read asked for them and the holder health read answered.
