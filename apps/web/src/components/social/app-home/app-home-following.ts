@@ -93,6 +93,19 @@ export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[]
   return rowsOf(coins, homeRow);
 }
 
+/**
+ * The Following rows in Trending's sort. Trending keeps the read's order: the coins the traders you
+ * follow bought most recently first. Any other sort ranks by its figure, highest first, rows with no
+ * figure last, ties in the read's order.
+ */
+export function followedOrder<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): readonly T[] {
+  if (sort === "trending") return rows;
+  return rows
+    .map((row) => ({ row, value: figure(row, sort) ?? -Infinity }))
+    .toSorted((a, b) => b.value - a.value)
+    .map(({ row }) => row);
+}
+
 /** The most Following pages one open reads, so follows that trade mostly presales stop at a bound. */
 export const FOLLOWING_PAGE_CAP = 4;
 

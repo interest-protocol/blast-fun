@@ -19,9 +19,8 @@ const examples: KitExample[] = [
   },
   { id: "phone-filter-sheet-graduating", title: "Graduating lane filters", frame: "phone", height: 844, render: () => <LaunchesScreenExample filtersOpen lane={1} /> },
   { id: "phone-filter-sheet-graduated", title: "Graduated lane filters", frame: "phone", height: 844, render: () => <LaunchesScreenExample filtersOpen lane={2} /> },
-  { id: "phone-filter-sheet-trending", title: "Trending: Sort by", frame: "phone", height: 844, render: () => <ListFiltersExample list="trending" /> },
-  { id: "phone-filter-sheet-trending-sorted", title: "Trending sorted by Gainers: Reset shows", frame: "phone", height: 844, render: () => <ListFiltersExample list="trending" sorted /> },
-  { id: "phone-filter-sheet-following", title: "Following: Verified switch", frame: "phone", height: 844, render: () => <ListFiltersExample list="following" /> },
+  { id: "phone-filter-sheet-trending", title: "Trending: Sort by", frame: "phone", height: 844, render: () => <ListFiltersExample /> },
+  { id: "phone-filter-sheet-trending-sorted", title: "Trending sorted by Gainers: Reset shows", frame: "phone", height: 844, render: () => <ListFiltersExample sorted /> },
 ];
 
 export default examples;

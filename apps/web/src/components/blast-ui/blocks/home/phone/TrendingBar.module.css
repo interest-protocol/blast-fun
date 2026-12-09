@@ -1,0 +1,6 @@
+/* The timeframe and the Following chip on one line, the chip right beside the switch. */
+[data-blast-ui] .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

@@ -23,7 +23,6 @@ export type TabsRowStart = Readonly<{
   view?: DesktopView;
   unread?: Partial<Record<DesktopHomeTab, boolean>>;
   ranges?: DesktopRangeValues;
-  verifiedOnly?: boolean;
   sort?: Sort;
   filtersOpen?: boolean;
   orderOpen?: boolean;
@@ -73,12 +72,11 @@ export function TabsRowExample(start: TabsRowStart) {
 
 /**
  * The tabs row's Filters slot, as the screen fills it: Launches as a grid gets the chosen lane's
- * own filters; Trending and Following get theirs; elsewhere null, and the slot keeps its room.
+ * own filters; Trending gets its own; elsewhere null, and the slot keeps its room.
  * A hook, so the filters keep their state while another tab empties the slot.
  */
 function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: DesktopView): ReactNode {
   const [ranges, setRanges] = useState<DesktopRangeValues>(start.ranges ?? {});
-  const [verifiedOnly, setVerifiedOnly] = useState(start.verifiedOnly ?? false);
   const [sort, setSort] = useState<Sort>(start.sort ?? "trending");
   const [filtersOpen, setFiltersOpen] = useState(start.filtersOpen ?? false);
   const [laneFilter, setLaneFilter] = useState<DesktopLaneFilter>({});
@@ -86,15 +84,12 @@ function useTabsRowFilters(start: TabsRowStart, tab: DesktopHomeTab, view: Deskt
   if (tab === "launches") {
     return <LaneFiltersPopover filter={laneFilter} lane="new" onFilterChange={setLaneFilter} onOpenChange={setFiltersOpen} open={filtersOpen} place="tabs" title="New" />;
   }
-  const trending = tab === "trending";
   const reset = () => {
     setRanges({});
-    setVerifiedOnly(false);
-    if (trending) setSort("trending");
+    setSort("trending");
   };
-  return <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trending ? trendingRanges("1h") : []} values={ranges}
-    sort={trending ? { options: TRENDING_SORTS, value: sort, onChange: setSort } : undefined}
-    verifiedOnly={trending ? undefined : verifiedOnly} onVerifiedOnlyChange={setVerifiedOnly}
+  return <DesktopFilterPopover onOpenChange={setFiltersOpen} open={filtersOpen} ranges={trendingRanges("1h")} values={ranges}
+    sort={{ options: TRENDING_SORTS, value: sort, onChange: setSort }}
     onRangeChange={(id, end, text) => setRanges((now) => ({ ...now, [id]: { ...now[id], [end]: text } }))}
     onReset={reset} />;
 }

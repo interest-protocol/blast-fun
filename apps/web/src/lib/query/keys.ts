@@ -170,7 +170,7 @@ export const queryKeys = {
     home: {
       all: [ROOT, "me", "home"] as const,
       following: (scope: string, window: string, page: number, limit: number) => [ROOT, "me", "home", scope, "following", window, page, limit] as const,
-      /** The same source read page after page into one list (the app Home's Following tab). */
+      /** The same source read page after page into one list (the app Home's Following filter on Trending). */
       followingPages: (scope: string, window: string, limit: number) => [ROOT, "me", "home", scope, "following-pages", window, limit] as const,
       preview: (scope: string, window: string, ids: readonly string[]) => [ROOT, "me", "home", scope, "preview", window, sortedIds(ids)] as const,
       thread: (scope: string, presaleId: string, window: string) => [ROOT, "me", "home", scope, "thread", presaleId, window] as const,

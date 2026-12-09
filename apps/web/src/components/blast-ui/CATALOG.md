@@ -535,8 +535,6 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-filters` | Filters popover on Following: Verified | desktop |
-| `desktop-filters-set` | Filters popover on Following, Verified set | desktop |
 | `desktop-filters-trending` | Filters popover on Trending: sort and ranges, a range set | desktop |
 | `desktop-sort` | Sort popover on its own button | desktop |
 | `desktop-search-typed` | Search field with a query | desktop |
@@ -548,7 +546,7 @@ Home's Search launcher and centered results dialog.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-tabs` | List row (board) | desktop |
-| `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Following has news | desktop |
+| `desktop-tabs-grid-filtered` | List row on Trending, grid view, a range set, Posts has news | desktop |
 | `desktop-tabs-trending-sorted` | List row, Trending sorted by Market cap | desktop |
 | `desktop-tabs-posts` | List row, Posts (no view switch, no filters) | desktop |
 | `desktop-tabs-order` | Tabs popover open | desktop |
@@ -560,6 +558,11 @@ Home's Search launcher and centered results dialog.
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `desktop-trending-following-off` | Trending, Following chip off | desktop |
+| `desktop-trending-following-on` | Trending, Following on: only coins your traders bought | desktop |
+| `desktop-trending-following-none` | Trending, Following on, follows nobody | desktop |
+| `desktop-trending-following-quiet` | Trending, Following on, traders quiet | desktop |
+| `desktop-trending-following-signed-out` | Trending, signed out: the chip signs in | desktop |
 | `desktop-trending-board` | Trending table, 1 hour (board) | desktop |
 | `desktop-trending-waiting` | Trending table waiting for a new sort | desktop |
 | `desktop-trending-no-liquidity` | Without Liquidity: no read carries it yet (as the app ships) | desktop |
@@ -625,7 +628,6 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 | `phone-filter-sheet-graduated` | Graduated lane filters | phone |
 | `phone-filter-sheet-trending` | Trending: Sort by | phone |
 | `phone-filter-sheet-trending-sorted` | Trending sorted by Gainers: Reset shows | phone |
-| `phone-filter-sheet-following` | Following: Verified switch | phone |
 
 ### PhoneHeader
 
@@ -690,12 +692,12 @@ The floating five-icon navigation bar.
 
 [blocks/home/phone/PhoneTabs.tsx](blocks/home/phone/PhoneTabs.tsx) · examples [blocks/home/phone/PhoneTabs.example.tsx](blocks/home/phone/PhoneTabs.example.tsx) · `/dev/ui#blocks/home/phone/PhoneTabs`
 
-Home's tab row on the phone: the four lists with an underline that slides to the chosen one, the list/grid toggle and the filter button.
+Home's tab row on the phone: the three lists with an underline that slides to the chosen one, the list/grid toggle and the filter button.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-tabs` | Tab row, Launches as a list | phone |
-| `phone-tabs-grid-filtered` | Tab row, grid view, filters set, Following has news | phone |
+| `phone-tabs-grid-filtered` | Tab row, grid view, filters set, Posts has news | phone |
 | `phone-tabs-trending` | Tab row, Trending (no grid), sorted | phone |
 | `phone-tabs-posts` | Tab row, Posts (the button opens the tab order) | phone |
 | `phone-tabs-stuck` | Tab row, pinned under the header | phone |
@@ -721,12 +723,17 @@ The phone Home ticker links to the traded coin.
 
 [blocks/home/phone/TrendingBar.tsx](blocks/home/phone/TrendingBar.tsx) · examples [blocks/home/phone/TrendingBar.example.tsx](blocks/home/phone/TrendingBar.example.tsx) · `/dev/ui#blocks/home/phone/TrendingBar`
 
-Trending's controls on the phone, above its list: the timeframe and which coins rank.
+Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `trending-bar` | Trending bar, 1h, all coins | phone |
 | `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
+| `trending-following-off` | Trending, Following chip off | phone |
+| `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
+| `trending-following-none` | Trending, Following on, follows nobody | phone |
+| `trending-following-quiet` | Trending, Following on, traders quiet | phone |
+| `trending-following-signed-out` | Trending, signed out: the chip signs in | phone |
 
 ### PortfolioSell
 

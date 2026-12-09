@@ -25,14 +25,17 @@ const requestNow = cache((): number => Date.now());
  * quick-buy amount, so the server paints the first frame as the reader left
  * it. The tab it opens on is read on the server exactly as the browser reads
  * it (Launches' columns, Trending's first page, Posts' first page), so it
- * paints rows, not "Loading"; Following is the viewer's own and stays a
- * browser read. Trending and Posts reach the screen through the browser's
+ * paints rows, not "Loading"; Trending's Following chip is the viewer's own
+ * and stays a browser read. Trending and Posts reach the screen through the browser's
  * own query cache (`useHomeSeeds`). A read that fails or outlasts
  * `SEED_BUDGET_MS` paints the tab's own loading and retry.
  */
-export default async function SocialHomePage() {
+export default async function SocialHomePage({ searchParams }: Readonly<{ searchParams?: ReferralSearchParams }> = {}) {
   await connection();
-  const prefs = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
+  const saved = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
+  // An old Following link opens Trending with the Following chip on, for this visit: a link never
+  // overwrites the saved choice (the next press saves the screen as it then is).
+  const prefs = followingLink(await searchParams) ? { ...saved, tab: "trending" as const, following: true } : saved;
   // Only the opening tab is seeded. The browser reads the other tabs on demand.
   const trendingRead = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
   const [{ trading }, initial, trending, posts] = await Promise.all([
@@ -44,6 +47,11 @@ export default async function SocialHomePage() {
   const at = requestNow();
   const seeds = homeSeedState({ trending: trending && { query: trendingRead, page: trending }, posts }, at);
   return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} seeds={seeds} trading={trading} />;
+}
+
+/** `/?tab=following` (the Following tab's link) or V1's `/?src=following`. */
+function followingLink(params: Awaited<ReferralSearchParams> | undefined): boolean {
+  return params?.tab === "following" || params?.src === "following";
 }
 
 /** A first-paint read on the budget; one that fails, times out or answers nothing paints the tab's own loading and retry. */

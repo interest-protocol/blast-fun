@@ -9,7 +9,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
+import { changeView, dexTradeSidesLabel, isNewInWindow, marketCapOf, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The other timeframe: the table's second change column. */
@@ -35,6 +35,19 @@ export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string,
     case "tx": case "net": case "top10": case "dev": return rowStats(row, figures)[sort]?.value ?? null;
     default: return null;
   }
+}
+
+/**
+ * A row's figure for a sort over the Following list. No read orders those rows, so Market cap and
+ * Newest rank by their own figure here; every other sort ranks as Trending's does (`rankFigure`).
+ */
+export function followedFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
+  if (sort === "marketCap") {
+    const cap = marketCapOf(row, figures);
+    return cap === null ? null : Number(cap);
+  }
+  if (sort === "newest") return row.launched_ms ?? null;
+  return rankFigure(row, figures, sort, window, nowMs);
 }
 
 export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: TrendingWindow, nowMs: number): TrendingChange {

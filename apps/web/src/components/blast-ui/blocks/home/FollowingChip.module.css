@@ -1,0 +1,9 @@
+/* On, the chip carries the board's pink so the trader sees at once that the list is filtered. */
+[data-blast-ui] .chip[aria-pressed="true"] > svg {
+  color: var(--c-pink-text, #ff80b8);
+}
+
+/* The phone bar's 1h/24h switch is 34 px tall; the chip matches it (kit.css gives it a 44 px touch area). */
+[data-blast-ui] .chip.compact {
+  height: 34px;
+}

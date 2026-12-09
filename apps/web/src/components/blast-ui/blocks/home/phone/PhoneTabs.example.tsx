@@ -19,10 +19,10 @@ const examples: KitExample[] = [
   { id: "phone-tabs", title: "Tab row, Launches as a list", frame: "phone", height: 844, render: () => tabs({}) },
   {
     id: "phone-tabs-grid-filtered",
-    title: "Tab row, grid view, filters set, Following has news",
+    title: "Tab row, grid view, filters set, Posts has news",
     frame: "phone",
     height: 844,
-    render: () => tabs({ view: "grid", filter: { "aria-label": "New filters, set", on: true, open: false }, unread: { following: true } }),
+    render: () => tabs({ view: "grid", filter: { "aria-label": "New filters, set", on: true, open: false }, unread: { posts: true } }),
   },
   {
     id: "phone-tabs-trending",

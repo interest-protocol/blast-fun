@@ -22,8 +22,9 @@ export function keysFrom(raw: unknown): HomeHotkeys {
   if (typeof raw !== "object" || raw === null) return DEFAULT_HOTKEYS;
   const { actions, tabs } = raw as Record<string, unknown>;
   if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return DEFAULT_HOTKEYS;
-  const a = actions as Record<string, unknown>;
   const t = tabs as Record<string, unknown>;
+  // Keys saved while Following was a tab keep its key on the Following action that replaced it.
+  const a: Record<string, unknown> = { following: t.following, ...actions };
   const all = [...HOME_ACTIONS.map((id) => a[id]), ...DESKTOP_TAB_ORDER.map((id) => t[id])];
   if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return DEFAULT_HOTKEYS;
   return {
@@ -32,10 +33,12 @@ export function keysFrom(raw: unknown): HomeHotkeys {
   };
 }
 
-/** A saved order, when it holds each tab once; else the board's. */
+/** A saved order, when it holds each tab once; else the board's. An order saved with the old Following tab keeps the rest in place. */
 export function tabsFrom(raw: unknown): readonly DesktopHomeTab[] {
-  if (!Array.isArray(raw) || raw.length !== DESKTOP_TAB_ORDER.length) return DESKTOP_TAB_ORDER;
-  return DESKTOP_TAB_ORDER.every((tab) => raw.includes(tab)) ? raw as DesktopHomeTab[] : DESKTOP_TAB_ORDER;
+  if (!Array.isArray(raw)) return DESKTOP_TAB_ORDER;
+  const saved = raw.filter((tab) => tab !== "following");
+  if (saved.length !== DESKTOP_TAB_ORDER.length) return DESKTOP_TAB_ORDER;
+  return DESKTOP_TAB_ORDER.every((tab) => saved.includes(tab)) ? saved as DesktopHomeTab[] : DESKTOP_TAB_ORDER;
 }
 
 function storage(): Storage | null {

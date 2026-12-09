@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { discoverRows, FOLLOWING_PAGE_CAP, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -38,6 +38,13 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(done!.progress_bps, 10_000);
   assert.equal(done!.volume_usd, "1234.50");
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
+});
+
+test("followed coins: Trending keeps the newest buys first; any other sort ranks high first, unknown last", () => {
+  const rows = ["a", "b", "c", "d"] as const;
+  const caps: Record<string, number | null> = { a: 5, b: null, c: 50, d: 20 };
+  assert.deepEqual(followedOrder(rows, "trending", () => { throw new Error("no figure needed"); }), rows);
+  assert.deepEqual(followedOrder(rows, "marketCap", (row) => caps[row] ?? null), ["c", "d", "a", "b"]);
 });
 
 test("discover rows: Trending keeps every coin the read ranked, not only Blast launches", () => {

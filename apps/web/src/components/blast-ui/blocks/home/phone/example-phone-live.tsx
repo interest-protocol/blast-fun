@@ -39,7 +39,7 @@ export function ArrivingTickerExample({ first }: Readonly<{ first: PhoneTickerBu
 type TabsStart = Omit<PhoneTabsProps, "onTab" | "onView" | "onFilter" | "tabs" | "filter"> &
   Readonly<{
     filter: PhoneTabsFilter;
-    trending?: Readonly<{ timeframe: TrendingTimeframe; scope: TrendingScope }>;
+    trending?: Readonly<{ timeframe: TrendingTimeframe; scope?: TrendingScope; following?: Readonly<{ on: boolean; signedOut?: boolean }> }>;
     /** The screen owns the filter button (it opens the Filters sheet): `filter` stays as given. */
     onFilter?: () => void;
   }>;
@@ -52,12 +52,8 @@ export function TabsExample({ trending, onFilter, ...start }: TabsStart) {
   const [tab, setTab] = useState<PhoneHomeTab>(start.tab);
   const [view, setView] = useState<"list" | "grid">(start.view ?? "list");
   const [on, setOn] = useState(start.filter.on);
-  const [timeframe, setTimeframe] = useState<TrendingTimeframe>(trending?.timeframe ?? "1h");
-  const [scope, setScope] = useState<TrendingScope>(trending?.scope ?? "all");
   const moved = tab !== start.tab || on !== start.filter.on;
-  const filter: PhoneTabsFilter = moved && !onFilter
-    ? { "aria-label": tab === "posts" ? "Tabs" : tab === "launches" ? `New filters${on ? ", set" : ""}` : "Filters", on, open: false, kind: tab === "posts" ? "tabs" : "filters" }
-    : start.filter;
+  const filter: PhoneTabsFilter = moved && !onFilter ? movedFilter(tab, on) : start.filter;
   return (
     <>
       <PhoneTabs
@@ -67,10 +63,27 @@ export function TabsExample({ trending, onFilter, ...start }: TabsStart) {
         onTab={setTab}
         onView={setView}
         tab={tab}
-        tabs={["launches", "trending", "following", "posts"]}
+        tabs={["launches", "trending", "posts"]}
         view={tab === "launches" ? view : null}
       />
-      {tab === "trending" ? <TrendingBar onScope={setScope} onTimeframe={setTimeframe} scope={scope} timeframe={timeframe} /> : null}
+      {tab === "trending" ? <ExampleTrendingBar trending={trending} /> : null}
     </>
   );
+}
+
+/** The filter button after a tab or filter change in the example. */
+function movedFilter(tab: PhoneHomeTab, on: boolean): PhoneTabsFilter {
+  if (tab === "posts") return { "aria-label": "Tabs", on, open: false, kind: "tabs" };
+  return { "aria-label": tab === "launches" ? `New filters${on ? ", set" : ""}` : "Filters", on, open: false, kind: "filters" };
+}
+
+/** Trending's bar, operable: with `following`, Home's bar (1h and 24h and the Following chip; signed out, a press would open sign-in). */
+function ExampleTrendingBar({ trending }: Readonly<{ trending: TabsStart["trending"] }>) {
+  const [timeframe, setTimeframe] = useState<TrendingTimeframe>(trending?.timeframe ?? "1h");
+  const [scope, setScope] = useState<TrendingScope>(trending?.scope ?? "all");
+  const [following, setFollowing] = useState(trending?.following?.on ?? false);
+  return trending?.following
+    ? <TrendingBar following={{ on: following, signedOut: trending.following.signedOut, onPress: () => setFollowing((on) => !on) }}
+      onTimeframe={setTimeframe} timeframe={timeframe} timeframes={["1h", "24h"]} />
+    : <TrendingBar onScope={setScope} onTimeframe={setTimeframe} scope={scope} timeframe={timeframe} />;
 }

@@ -25,8 +25,12 @@ export const APP_HOME_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
 
 export type AppHomeView = "list" | "grid";
 export type QuickPay = "sui" | "usdc";
-/** Home's tabs, in the board's order: the launch board, Trending, the coins the people you follow trade, and Posts. */
-export const APP_HOME_TABS = ["launches", "trending", "following", "posts"] as const;
+/**
+ * Home's tabs, in the board's order: the launch board, Trending and Posts. The coins the traders you
+ * follow bought are Trending's Following filter (`AppHomePrefs.following`), not a tab of their own
+ * (Jose, 2026-12-08).
+ */
+export const APP_HOME_TABS = ["launches", "trending", "posts"] as const;
 export type AppHomeTab = (typeof APP_HOME_TABS)[number];
 
 /** Trending's timeframes: the Home read answers 1 h and 24 h only. */
@@ -34,27 +38,27 @@ export const TRENDING_WINDOWS = ["1h", "24h"] as const satisfies readonly HomeV1
 export type TrendingWindow = (typeof TRENDING_WINDOWS)[number];
 
 /**
- * The tabs with a tabs-row Filters: Trending and Following. Launches filters inside each lane
- * (`phone`), so a Launches tab filter saved before 2026-12-08 is dropped when read and never filters.
+ * The tabs with a tabs-row Filters: Trending. Launches filters inside each lane (`phone`), so a
+ * Launches tab filter saved before 2026-12-08 is dropped when read and never filters, and so is the
+ * old Following tab's.
  */
-export const FILTER_TABS = ["trending", "following"] as const;
+export const FILTER_TABS = ["trending"] as const;
 export type FilterTab = (typeof FILTER_TABS)[number];
 
 /**
  * What each tab's Filters offer, and so what a saved filter may hold: Trending its market cap and
- * volume ranges (a Home read answers both; every row is Blast's own or ranked, so no Verified),
- * Following only Verified (a short list, as on the phone). Anything else stored is dropped when read,
- * because a filter with no control behind it would empty the list with no box or dot to show why.
+ * volume ranges (a Home read answers both). Anything else stored (the old Following tab's Verified
+ * switch included) is dropped when read, because a filter with no control behind it would empty
+ * the list with no box or dot to show why.
  */
-const TAB_FILTER_FIELDS: Readonly<Record<FilterTab, Readonly<{ ranges: readonly string[]; verified: boolean }>>> = {
-  trending: { ranges: ["mc", "vol"], verified: false },
-  following: { ranges: [], verified: true },
+const TAB_FILTER_RANGES: Readonly<Record<FilterTab, readonly string[]>> = {
+  trending: ["mc", "vol"],
 };
 
-/** A tab's Filters as typed: its ranges by id (`TAB_FILTER_FIELDS`), each end as typed ("10K", "1M"), and the Verified switch. */
-export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>>; verified: boolean }>;
-export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}), verified: false });
-const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER, following: NO_TAB_FILTER });
+/** A tab's Filters as typed: its ranges by id (`TAB_FILTER_RANGES`), each end as typed ("10K", "1M"). */
+export type TabFilter = Readonly<{ ranges: Readonly<Record<string, Readonly<{ min?: string; max?: string }>>> }>;
+export const NO_TAB_FILTER: TabFilter = Object.freeze({ ranges: Object.freeze({}) });
+const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ trending: NO_TAB_FILTER });
 
 export type AppHomePrefs = Readonly<{
   view: AppHomeView;
@@ -80,8 +84,10 @@ export type AppHomePrefs = Readonly<{
   headerSort: string | null;
   /** Trending's timeframe, on both boards. */
   trendingWindow: TrendingWindow;
-  /** Trending's and Following's Filters (Trending's ranges; Following's Verified, the same switch on the phone). */
+  /** Trending's Filters (its ranges). */
   tabFilters: Readonly<Record<FilterTab, TabFilter>>;
+  /** Trending's Following chip: only the coins the traders you follow bought, on both boards and both views. */
+  following: boolean;
 }>;
 
 /**
@@ -115,6 +121,7 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   headerSort: null,
   trendingWindow: "24h",
   tabFilters: NO_TAB_FILTERS,
+  following: false,
 });
 
 /** Each lane's one-word title. */
@@ -169,9 +176,8 @@ function choicesOf(value: unknown): PhoneChoices {
 
 function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
   if (typeof value !== "object" || value === null) return NO_TAB_FILTER;
-  const fields = TAB_FILTER_FIELDS[tab];
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(fields.ranges);
+  const allowed = new Set(TAB_FILTER_RANGES[tab]);
   const rangesRaw = typeof raw.ranges === "object" && raw.ranges !== null ? raw.ranges as Record<string, unknown> : {};
   const ranges = Object.fromEntries(Object.entries(rangesRaw).flatMap(([id, ends]) => {
     if (!allowed.has(id) || typeof ends !== "object" || ends === null) return [];
@@ -180,8 +186,7 @@ function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
       .map(([end, text]) => [end, text.trim()]);
     return kept.length ? [[id, Object.fromEntries(kept)]] : [];
   }));
-  const verified = fields.verified && raw.verified === true;
-  return Object.keys(ranges).length === 0 && !verified ? NO_TAB_FILTER : { ranges, verified };
+  return Object.keys(ranges).length === 0 ? NO_TAB_FILTER : { ranges };
 }
 
 export function isQuickAmount(value: string): boolean {
@@ -218,13 +223,15 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
     slippageBps: typeof prefs.slippageBps === "number" && prefs.slippageBps > SOCIAL_TRADE_MAX_SLIPPAGE_BPS
       ? SOCIAL_TRADE_MAX_SLIPPAGE_BPS
       : pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
-    tab: pick(prefs.tab, APP_HOME_TABS, "launches"),
+    // The Following tab (before 2026-12-09) is Trending with its Following chip on.
+    tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
     phone: choicesOf(prefs.phone),
     sort: typeof prefs.sort === "string" && SORT.test(prefs.sort) ? prefs.sort : "trending",
     headerSort: typeof prefs.headerSort === "string" && HEADER_ONLY_SORTS.has(prefs.headerSort) ? prefs.headerSort : null,
     trendingWindow: pick(prefs.trendingWindow, TRENDING_WINDOWS, APP_HOME_DEFAULT_PREFS.trendingWindow),
     tabFilters: tabFiltersOf(prefs.tabFilters),
+    following: prefs.following === true || prefs.tab === "following",
   };
 }
 
@@ -276,6 +283,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
   return encodeURIComponent(JSON.stringify({
     view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
+    ...(prefs.following ? { following: true } : {}),
   }));
 }
 
