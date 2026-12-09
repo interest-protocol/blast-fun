@@ -657,7 +657,7 @@
 [data-blast-ui] .lr-r40>.lr-rsvg{left:-4px;top:-4px;width:48px;height:48px}
 [data-blast-ui] .lr-r40>.lr-rsvg path{stroke-width:1.5}
 [data-blast-ui] .lr-l1{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:700;line-height:20px}
-[data-blast-ui] .lr-l1>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-blast-ui] .lr-l1>.lr-tk{min-width:0;overflow-wrap:anywhere}
 [data-blast-ui] .lr-l1>.lr-tk{min-width:2rem}
 @media (max-width:400px){[data-blast-ui] .lr-l1{gap:4px}}
 @media (max-width:400px){[data-blast-ui] .mn-tabs{margin-right:0}[data-blast-ui] .mn-tabs>button{font-size:14px}}

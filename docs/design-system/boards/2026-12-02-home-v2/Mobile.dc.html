@@ -920,7 +920,9 @@ i.hm-pop{font-style:normal}
 .lr-r40>.lr-rsvg{left:-4px;top:-4px;width:48px;height:48px}
 .lr-r40>.lr-rsvg path{stroke-width:1.5}
 .lr-l1{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:700;line-height:20px}
-.lr-l1>.lr-tk{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The ticker follows the shared `.ticker` rule: whole when it fits, broken inside itself when it
+   cannot, never cut to an ellipsis. A ticker too long for the line wraps and the row grows a line. */
+.lr-l1>.lr-tk{min-width:0;overflow-wrap:anywhere}
 /* How the row's first line narrows, in the order a trader can afford to lose things.
    The line carries a ticker, a verified tick and a HOT pill, with the money and the buy button
    beside it. On a 375px phone it wants 111px and has about 93, so something must give — and the ticker
