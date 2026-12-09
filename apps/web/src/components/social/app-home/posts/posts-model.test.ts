@@ -57,11 +57,15 @@ test("a sale's own post is headed by its news and signed by the sale's team", ()
   assert.ok(view.text);
 });
 
-test("the coin shows Home's live figures and quick buy when Home reads the coin, else no figures", () => {
-  const live: LiveCoin = { marketCap: "$48.2K", price: null, change: { text: "+12.4%", dir: "up" }, spark: [1, 2], curve: 92, tick: 7, buy: { label: "Quick buy 2 SUI of Stone", busy: true } };
-  const onHome = post(feedItem(), { live: (sale) => (sale.presale_id === SALE.presale_id ? live : undefined) }).view;
+test("the coin shows Home's live figures, pink standouts and quick buy when Home reads the coin, else no figures", () => {
+  const live: LiveCoin = { marketCap: "$48.2K", price: null, change: { text: "+12.4%", dir: "up" }, spark: [1, 2], curve: 92, tick: 7, standout: { marketCap: true }, buy: { label: "Quick buy 2 SUI of Stone", busy: true } };
+  const onLive: Partial<PostContext> = { live: (sale) => (sale.presale_id === SALE.presale_id ? live : undefined) };
+  const onHome = post(feedItem(), onLive).view;
   assert.equal(onHome.coin?.marketCap, "$48.2K");
   assert.equal(onHome.coin?.tick, 7);
+  assert.deepEqual(onHome.coin?.standout, { marketCap: true });
+  const talk = railTalk([post(feedItem({ entry_id: "a:1:1:0:0" }), onLive), post(feedItem({ entry_id: "a:2:1:0:0" }), onLive)]);
+  assert.deepEqual(talk[0]?.standout, { marketCap: true });
   assert.deepEqual(onHome.quickBuy, { label: "Quick buy 2 SUI of Stone", busy: true });
   const off = post(feedItem({ presale: migrated("0.0064", "0.002") })).view;
   assert.equal(off.coin?.marketCap, null);

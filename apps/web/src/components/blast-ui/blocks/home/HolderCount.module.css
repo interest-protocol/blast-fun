@@ -14,7 +14,8 @@
   white-space: nowrap;
 }
 
-.count > span[aria-hidden="true"] {
+/* :where keeps this below the shared standout pink. */
+.count > :where(span[aria-hidden="true"]) {
   color: var(--ink);
   font-weight: 600;
 }
