@@ -169,7 +169,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const setSound = useSoundSwitch();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
-  const { amountsHidden } = useShellPrefs();
   const swap = useSwap();
 
   const tab: DesktopHomeTab = home.tab;
@@ -196,7 +195,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
-  const quick = home.quick;
   const viewable = tab !== "following";
   const portfolio = usePortfolio({
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
