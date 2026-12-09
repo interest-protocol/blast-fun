@@ -1,6 +1,6 @@
 import { tradedToast } from "../trade/trade-result.ts";
 import { IDLE_TRADE_QUOTE, tradeRequestKey, type TradeQuoteSnapshot } from "#web/components/social/trade/trade-quotes.ts";
-import { EMPTY_TRADE_AMOUNT, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
+import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, tokenAmountAtoms, sellPresetAmount, tradeSide, typedAmount } from "#web/components/social/trade/trade-ticket.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -119,6 +119,27 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
   const dusty = { ...SUI, atoms: 412_380_000_123n };
   assert.equal(sellPresetAmount("max", dusty).typed, "412.38");
   assert.equal(tokenAmountAtoms(sellPresetAmount("max", dusty), dusty), 412_380_000_123n);
+  // An exact balance's Max (the coin page, Home's wallet swap) reads the same six places and sells the same atoms.
+  const nogas = { ...SUI, decimals: 9, atoms: 4_583_904_703_412n };
+  const exactMax = exactMaxAmount(nogas);
+  assert.equal(exactMax.typed, "4,583.904703", "never the full 4,583.904703412, which ran past a narrow field");
+  assert.equal(tokenAmountAtoms(exactMax, nogas), 4_583_904_703_412n);
+  assert.equal(selectedSellPreset(exactMax, nogas), "max");
+  // Dust below the field's six places keeps every place: a positive balance never reads "0".
+  const dust = { ...SUI, decimals: 9, atoms: 5n };
+  assert.equal(exactMaxAmount(dust).typed, "0.000000005");
+  assert.equal(tokenAmountAtoms(exactMaxAmount(dust), dust), 5n);
+  assert.equal(exactMaxAmount({ ...dust, atoms: 0n }).typed, "0");
+// Editing dust keeps it: the last digit changes without the field falling to zero.
+assert.equal(typedAmount("0.000000004", 9).typed, "0.000000004");
+assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
+// Delete the last digit, then type another: the zero prefix survives, so the value stays 4 atoms.
+assert.equal(typedAmount("0.00000000", 9).typed, "0.00000000");
+assert.equal(typedAmount("0.00000000" + "4", 9).typed, "0.000000004");
+assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
+assert.equal(typedAmount("1.1234567", 9).typed, "1.123456");
+// A coin with six places has no finer dust: the cap stays.
+assert.equal(typedAmount("0.0000001", 6).typed, "0.000000");
   // Typing replaces the mode: the field is what was typed, nothing is re-read from the balance.
   const typed = typedAmount("412.385", SUI.decimals);
   assert.deepEqual(typed, { typed: "412.385", mode: "typed", unit: "token" });

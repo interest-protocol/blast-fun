@@ -8,7 +8,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  padding: var(--page-title-top, 1.625rem) 0 var(--page-title-gap, 1.25rem);
+  padding: var(--page-title-top, 1.5rem) 0 var(--page-title-gap, 1rem);
 }
 
 /* System board: page titles are the display face at 36/650, -.04em, line-height 1.05. */
@@ -16,7 +16,7 @@
   margin: 0;
   font-family: var(--display);
   font-size: 2.25rem;
-  line-height: 1.05;
+  line-height: 2.5rem;
   font-weight: 650;
   letter-spacing: -.04em;
 }
@@ -26,7 +26,7 @@
   color: var(--muted);
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: 0.5rem;
   padding-bottom: 0.25rem;
 }
 
@@ -35,7 +35,7 @@
 /* Mobile board: 32/650 at line-height 1.1, the row centred and wrapping. */
 @media (max-width: 760px) {
   .phead { flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-  .phead h1 { font-size: 2rem; line-height: 1.1; }
+  .phead h1 { font-size: 2rem; line-height: 2.25rem; }
 }
 
 /* Under a back bar the title loses its top padding, at every width (oa41 `.backbar + .phead`). */

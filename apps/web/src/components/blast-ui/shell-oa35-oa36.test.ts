@@ -52,8 +52,8 @@ const find = (list: Rule[], selector: string, media: string | null = null) => {
 };
 const has = (body: string, declaration: string) => assert.ok(body.includes(declaration), `${declaration} in { ${body} }`);
 
-test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) and 20px from the view, the page 1180px with 40px gutters", () => {
-  has(find(base, "[data-blast-ui]"), "--rail: 64px; --aside: 300px; --gap: 20px; --page-gutter: 40px; --page-max: 1180px;");
+test("boards: the flush rail takes 64px, the right column 300px (Home's 220px) and 24px from the view (the 8-point group gap), the page 1180px with 40px gutters", () => {
+  has(find(base, "[data-blast-ui]"), "--rail: 64px; --aside: 300px; --gap: 24px; --page-gutter: 40px; --page-max: 1180px;");
   has(find(shell, ".shell[data-home]"), "--aside: 220px;");
   // Proportional scale: the column keeps the board's width at every desktop size, so no wide-screen override is left.
   assert.ok(!base.some((rule) => rule.media === "(min-width: 1680px)" && /--aside/.test(rule.body)));

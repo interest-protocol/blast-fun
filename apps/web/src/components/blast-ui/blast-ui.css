@@ -8,10 +8,17 @@
  *
  * Layout (the Rail, Topbar and page boards, 2026-10-27): a 248px rail, then a
  * column holding the 64px top bar and the page, at most 1180px with 40px
- * gutters (18px on phones); a right column sits 20px from the view. Page
- * titles start 26px under the top bar and keep 20px above the first card.
+ * gutters (16px on phones); a right column sits 24px from the view. Page
+ * titles start 24px under the top bar and keep 16px above the first card.
  * One brand hue.
  */
+
+/*
+ * The corner scale (Jose, 12/8/6/4; 16 for a sheet's top corners), for pages that load this sheet without the kit.
+ * kit.css defines the same five in the board's px on `[data-blast-ui]`; `:where()` has no specificity, so where the
+ * kit is loaded its values win whatever the stylesheet order. Pills and circles use 62.4375rem or 50%.
+ */
+:where([data-blast-ui]) { --rd-xs: .25rem; --rd-s: .375rem; --rd-m: .5rem; --rd-l: .75rem; --rd-f: 1rem; }
 
 [data-blast-ui] {
   color-scheme: light;
@@ -75,8 +82,10 @@
   --mono: var(--font-geist-mono, "Geist Mono"), ui-monospace, "SF Mono", Menlo, monospace;
   /* OA-32: the display face, only on the wordmark, page and entity titles and hero figures; falls back to Geist. */
   --display: var(--font-bricolage, "Bricolage Grotesque"), var(--font);
+  /* Retired spacing steps (3/5/8/13/21/34/55px), kept for the pages outside Home V2; Home V2 spaces with --blast-space-*. */
   --s1: 0.1875rem; --s2: 0.3125rem; --s3: 0.5rem; --s4: 0.8125rem; --s5: 1.3125rem; --s6: 2.125rem; --s7: 3.4375rem;
-  /* Corner roles (2026-10-27 redesign): 7 inner, 10 control, 14 tile and large action, 22 card. */
+  /* Retired corner roles (2026-10-27): 7 inner, 10 control, 14 tile and large action, 22 card. Pages outside Home V2
+     still read them until each moves to the scale above; spacing-scale.test.ts keeps them out of Home V2. */
   --r-xs: 0.5rem; --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
   --r-button: 0.625rem; --r-button-lg: 0.875rem;
   /* A thumb or chip inside a 3px-padded track or field: the button radius minus the padding. */
@@ -87,10 +96,10 @@
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
   --loading-delay: var(--t4);
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
-  --rail: 4rem; --aside: 18.75rem; --gap: 1.25rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
+  --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
   /* The page title block (PageHeader): space above the title and between it and the first card. */
-  --page-title-top: 1.625rem; --page-title-gap: 1.25rem;
-  --stick-top: 0.8125rem;
+  --page-title-top: 1.5rem; --page-title-gap: 1rem;
+  --stick-top: 0.75rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -220,8 +229,8 @@
 }
 
 @media (max-width: 760px) {
-  /* Mobile board: 18px gutters; the title sits 6px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 3.9375rem); --page-gutter: 1.125rem; --page-title-top: 0.375rem; --page-title-gap: 0.75rem; }
+  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
 }
 
 /*
@@ -405,8 +414,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
-/* Cards (System board): one flat surface everywhere, 22px corners, a hairline and a lit top edge instead of a flat slab. */
-[data-blast-ui] .card { background: var(--card); border-radius: var(--r-md); box-shadow: var(--sh-1); }
+/* Cards (System board): one flat surface everywhere, 12px corners, a hairline and a lit top edge instead of a flat slab. */
+[data-blast-ui] .card { background: var(--card); border-radius: var(--rd-l); box-shadow: var(--sh-1); }
 [data-blast-ui] .verified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; }
 /* A person's badge is neutral: an ink seal with a background-coloured check. Classes, not inline styles, so the CSP allows them.
    The pink Known deployer helmet sits after the ticker or name so it stays distinct from the person's seal and the coin artwork. */
@@ -417,15 +426,15 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .coinVerified.sm { width: 0.75rem; height: 0.75rem; vertical-align: -0.0625rem; }
 [data-blast-ui] .coinVerified.lg { width: 1.25rem; height: 1.25rem; vertical-align: -0.25rem; }
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
-[data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.3125rem; min-width: 0; max-width: 100%; }
+[data-blast-ui] .coinNamed { display: inline-flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 100%; }
 [data-blast-ui] .coinNamed.sm { gap: 0.25rem; }
 /* The coin page's words beside the name: a pink tint with a pink ring, as approved on the board. */
-[data-blast-ui] .coinVerifiedPill { display: inline-flex; align-items: center; gap: 0.4375rem; flex: none; padding: 0.3125rem 0.75rem 0.3125rem 0.375rem; border-radius: 62.4375rem; background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); color: var(--pink-text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
+[data-blast-ui] .coinVerifiedPill { display: inline-flex; align-items: center; gap: 0.5rem; flex: none; padding: 0.25rem 0.75rem 0.25rem 0.25rem; border-radius: 62.4375rem; background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); color: var(--pink-text); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 /* A name beside a `.verified` badge: the name ellipsises, the badge never shrinks, at any name length. Its flex parent needs `min-width: 0`. */
 [data-blast-ui] .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 [data-blast-ui] .btn {
-  position: relative; flex-shrink: 0; height: 2.5rem; padding: 0 1.125rem; border-radius: var(--r-button);
+  position: relative; flex-shrink: 0; height: 2.5rem; padding: 0 1rem; border-radius: var(--rd-m);
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   font-size: 0.875rem; font-weight: 600; white-space: nowrap; letter-spacing: -.01em;
   transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform var(--t1) var(--ease-std), opacity var(--t2) var(--ease-std);
@@ -441,10 +450,10 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .btn-soft { background: var(--control-surface); color: var(--ink); box-shadow: var(--control-shadow); }
 [data-blast-ui] .btn-ink { background: var(--ink); color: var(--card); }
 [data-blast-ui] .btn-line { background: var(--control-surface); color: var(--ink); box-shadow: var(--control-shadow); }
-[data-blast-ui] .btn-lg { border-radius: var(--r-button-lg); height: 3.4375rem; padding: 0 1.625rem; font-size: 1.0625rem; }
-[data-blast-ui] .btn-sm { height: 2.125rem; padding: 0 0.875rem; font-size: 0.8125rem; }
+[data-blast-ui] .btn-lg { border-radius: var(--rd-l); height: 3.5rem; padding: 0 1.5rem; font-size: 1.0625rem; }
+[data-blast-ui] .btn-sm { height: 2rem; padding: 0 0.75rem; font-size: 0.8125rem; }
 [data-blast-ui] .btn-block { width: 100%; }
-[data-blast-ui] .btn kbd { margin: 0 -0.3125rem 0 1px; padding: 0 0.375rem; border-radius: var(--r-inner); box-shadow: inset 0 0 0 1px var(--hair-2); font: 600 var(--text-2xs)/1.125rem var(--mono); color: var(--muted); }
+[data-blast-ui] .btn kbd { margin: 0 -0.25rem 0 1px; padding: 0 0.25rem; border-radius: var(--rd-s); box-shadow: inset 0 0 0 1px var(--hair-2); font: 600 var(--text-2xs)/1.25rem var(--mono); color: var(--muted); }
 @media (hover: hover) {
   [data-blast-ui] .btn-primary:not([disabled], [aria-disabled="true"]):hover { background: var(--action-press); }
   [data-blast-ui] .btn-primary:not([disabled], [aria-disabled="true"], :focus-visible, :active):hover { box-shadow: var(--sh-primary-hover); }
@@ -470,13 +479,13 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .av [data-card-edition] { width: 100% !important; height: 100% !important; }
 [data-blast-ui] .av.s18 { width: 1.125rem; height: 1.125rem; }
 [data-blast-ui] .av.s26 { width: 1.625rem; height: 1.625rem; }
-[data-blast-ui] .av.s30 { width: 1.875rem; height: 1.875rem; }
+[data-blast-ui] .av.s30 { width: 2rem; height: 2rem; }
 [data-blast-ui] .av.s32 { width: 2rem; height: 2rem; }
-[data-blast-ui] .av.s34 { width: 2.125rem; height: 2.125rem; }
+[data-blast-ui] .av.s34 { width: 2rem; height: 2rem; }
 [data-blast-ui] .av.s40 { width: 2.5rem; height: 2.5rem; }
-[data-blast-ui] .av.s89 { width: 5.5625rem; height: 5.5625rem; }
+[data-blast-ui] .av.s89 { width: 5.5rem; height: 5.5rem; }
 
-[data-blast-ui] .wico { width: 2.5rem; height: 2.5rem; border-radius: var(--r-sm); background: var(--chip); display: grid; place-items: center; color: var(--ink-2); flex: none; }
+[data-blast-ui] .wico { width: 2.5rem; height: 2.5rem; border-radius: var(--rd-l); background: var(--chip); display: grid; place-items: center; color: var(--ink-2); flex: none; }
 [data-blast-ui] .wico svg { width: 1.1875rem; height: 1.1875rem; }
 
 /*
@@ -485,8 +494,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
  * 16px sides and 13/600 text, and one neutral thumb with 7px corners. `stretch`
  * shares the width equally instead. Sizes: `sm` 28px segments, `chip` 30px (36 total).
  */
-[data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.1875rem; border-radius: var(--r-button); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
-[data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: 2rem; padding: 0 1rem; border-radius: var(--r-inner); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
+[data-blast-ui] .seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; padding: 0.25rem; border-radius: var(--rd-m); background: var(--track); box-shadow: inset 0 0 0 1px var(--hair); }
+[data-blast-ui] .seg :is(button, a) { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 0; height: 2rem; padding: 0 1rem; border-radius: var(--rd-xs); font-size: 0.8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color var(--t2) var(--ease-std), opacity var(--t1) ease-out, transform var(--t1) var(--ease-std); }
 [data-blast-ui] .seg :is(button[aria-pressed="true"], button[role="tab"][aria-selected="true"], a[aria-current="page"]) { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { [data-blast-ui] .seg :is(button, a):hover { color: var(--ink); } }
 /* OA-31 press response (the gate's `.seg button:active`): a segment dips; its thumb is the selection. */
@@ -495,38 +504,38 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* An icon segment keeps its 16px glyph: inside the flex segment it must never shrink (the presale layout toggle drew 4px slivers). */
 [data-blast-ui] .seg :is(button, a) > svg { flex: none; width: 1rem; height: 1rem; }
 [data-blast-ui] .seg[data-size="sm"] :is(button, a) { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
-/* Large (a page's own tabs): 34px segments with 9px corners in a 12px track. */
+/* Large (a page's own tabs): 32px segments with 8px corners in a 12px track. */
 [data-blast-ui] .seg[data-size="lg"] { border-radius: .75rem; }
-[data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2.125rem; padding: 0 .625rem; border-radius: .5625rem; }
-[data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: .5625rem; }
-[data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--r-inner); }
-[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.625rem; }
-[data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; }
+[data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2rem; padding: 0 .75rem; border-radius: var(--rd-m); }
+[data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: var(--rd-m); }
+[data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--rd-s); }
+[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.75rem; border-radius: var(--rd-s); }
+[data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; border-radius: var(--rd-s); }
 @media (pointer: coarse) {
   [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { font-size: 16px; }
 }
-/* Chip (Main board's coin sources): 30px segments with 14px sides, so the track is 36px like the chips beside it. */
-[data-blast-ui] .seg[data-size="chip"] :is(button, a) { height: 1.875rem; padding: 0 0.875rem; }
+/* Chip (Main board's coin sources): 32px segments with 12px sides, so the track is 40px. */
+[data-blast-ui] .seg[data-size="chip"] :is(button, a) { height: 2rem; padding: 0 0.75rem; }
 [data-blast-ui] .seg[data-size="touch"] { gap: 0.5rem; }
-[data-blast-ui] .seg[data-size="touch"] :is(button, a) { min-width: 44px; min-height: max(44px, 2.75rem); padding-inline: 0.625rem; }
+[data-blast-ui] .seg[data-size="touch"] :is(button, a) { min-width: 44px; min-height: max(44px, 2.75rem); padding-inline: 0.75rem; }
 /* Stretched rows share the width equally while it fits; a tight row sizes to its labels, then scrolls rather than overlap. */
 [data-blast-ui] .seg[data-stretch] { display: grid; width: 100%; grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 [data-blast-ui] .seg[data-stretch]::-webkit-scrollbar { display: none; }
 [data-blast-ui] .seg[data-stretch] :is(button, a) { min-width: 0; padding-inline: 0.5rem; }
 [data-blast-ui] .seg[data-stretch][data-wrap] { grid-auto-columns: minmax(min-content, 1fr); }
-[data-blast-ui] .seg[data-stretch][data-wrap] button { height: auto; padding: 0.3125rem 0.25rem; white-space: normal; }
+[data-blast-ui] .seg[data-stretch][data-wrap] button { height: auto; padding: 0.25rem 0.25rem; white-space: normal; }
 @media (pointer: coarse) {
   [data-blast-ui] .seg :is(button, a) { min-height: 44px; height: auto; }
   [data-blast-ui] .seg[data-stretch][data-wrap] button { min-width: 44px; }
 }
-[data-blast-ui] .seg-ind { position: absolute; top: 0.1875rem; bottom: 0.1875rem; left: 0; border-radius: var(--r-inner); background: var(--thumb); box-shadow: var(--thumb-sh); transition: transform 180ms var(--ease-std); }
+[data-blast-ui] .seg-ind { position: absolute; top: 0.25rem; bottom: 0.25rem; left: 0; border-radius: var(--rd-xs); background: var(--thumb); box-shadow: var(--thumb-sh); transition: transform 180ms var(--ease-std); }
 /* Unplaced (server render, before the first layout pass) the thumb is hidden rather than a sliver at the left edge. */
 [data-blast-ui] .seg-ind:not([style]) { visibility: hidden; }
 [data-blast-ui] .seg[data-variant="outline"] { background: transparent; box-shadow: none; }
 /* Float: its own solid bar over the page, 24px corners around 40px pill segments. */
-[data-blast-ui] .seg[data-variant="float"] { padding: .25rem; border-radius: 1.5rem; background: var(--raised); box-shadow: var(--sh-pop), inset 0 0 0 1px var(--hair); }
-[data-blast-ui] .seg[data-variant="float"] :is(button, a) { height: 2.5rem; border-radius: 1.25rem; font-size: .875rem; }
-[data-blast-ui] .seg[data-variant="float"] .seg-ind { top: .25rem; bottom: .25rem; border-radius: 1.25rem; }
+[data-blast-ui] .seg[data-variant="float"] { padding: .25rem; border-radius: 62.4375rem; background: var(--raised); box-shadow: var(--sh-pop), inset 0 0 0 1px var(--hair); }
+[data-blast-ui] .seg[data-variant="float"] :is(button, a) { height: 2.5rem; border-radius: 62.4375rem; font-size: .875rem; }
+[data-blast-ui] .seg[data-variant="float"] .seg-ind { top: .25rem; bottom: .25rem; border-radius: 62.4375rem; }
 [data-blast-ui] .seg[data-variant="outline"] .seg-ind { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
 @media (forced-colors: active) {
   [data-blast-ui] .seg[data-variant="outline"] .seg-ind { outline: 1px solid ButtonText; outline-offset: -1px; }
@@ -550,9 +559,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
  */
 /* System board: a 24px pill, 10px sides, 12/600. */
 [data-blast-ui] .status {
-  height: 1.5rem; padding: 0 0.625rem; border-radius: 62.4375rem;
+  height: 1.5rem; padding: 0 0.75rem; border-radius: 62.4375rem;
   font-size: 0.75rem; font-weight: 600;
-  display: inline-flex; align-items: center; gap: 0.3125rem; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap;
 }
 [data-blast-ui] .status:is(.open, [data-tone="open"]) { background: var(--pink-soft); color: var(--pink-text); }
 [data-blast-ui] .status:is(.pending, .upcoming, [data-tone="pending"], [data-tone="upcoming"]) { background: var(--warn-soft); color: var(--warn); }
@@ -563,7 +572,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .status:is(.claimable, [data-tone="claimable"]) { background: var(--ink); color: var(--card); }
 
 /* Empty and not-found states (FEATURE-MAP §0.3). */
-[data-blast-ui] .empty { padding: 3.4375rem 1.3125rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); font-size: 0.875rem; }
+[data-blast-ui] .empty { padding: 3rem 1rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; text-align: center; color: var(--muted); font-size: 0.875rem; }
 [data-blast-ui] .empty b { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
 
 @media (hover: none) { [data-blast-ui] kbd { display: none !important; } }
@@ -620,7 +629,7 @@ html.blast-theming::view-transition-new(root) { animation: none; mix-blend-mode:
 
 /* The charts' required attribution sits at the end of the page on the content edge, never under the rail or the phone tab bar. */
 [data-blast-ui] > [data-chart-attribution] { padding: 0 var(--page-gutter) 1.5rem calc(var(--rail) + var(--page-gutter)); }
-@media (max-width: 760px) { [data-blast-ui] > [data-chart-attribution] { padding: 0 var(--page-gutter) calc(env(safe-area-inset-bottom, 0px) + 6.25rem); } }
+@media (max-width: 760px) { [data-blast-ui] > [data-chart-attribution] { padding: 0 var(--page-gutter) calc(env(safe-area-inset-bottom, 0px) + 6rem); } }
 /* The attribution link keeps a full touch target without moving the line. */
 @media (pointer: coarse) { [data-blast-ui] > [data-chart-attribution] a { display: inline-block; padding-block: 16px; margin-block: -16px; } }
 
@@ -746,6 +755,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --blast-color-accent: #ffd739;
   --blast-color-border-subtle: rgb(23 18 22 / 24%);
   --blast-font-interface: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --blast-space-1: 0.25rem;
   --blast-space-2: 0.5rem;
   --blast-space-3: 0.75rem;
   --blast-space-4: 1rem;
@@ -825,43 +835,43 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 
 /* Coin marks. */
 .coin-amount { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
-[data-coin-mark] { position: relative; width: 2.125rem; height: 2.125rem; border-radius: var(--r-button); flex: none; display: block; }
+[data-coin-mark] { position: relative; width: 2rem; height: 2rem; border-radius: var(--rd-m); flex: none; display: block; }
 [data-coin-mark] > svg, [data-coin-mark] > img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
 /* A coin image shows once decoded (CoinArtwork), so a failed load never draws the broken-image glyph; without scripts it shows as served. */
 @media (scripting: enabled) { img[data-coin-img]:not([data-ready]) { opacity: 0; } }
 /* Until then a coin mark shows its generated gradient (CoinMark), the same fallback a coin without a logo gets. No `scripting` query: Safari 16 lacks it, and a served image covers the gradient anyway. */
 [data-coin-mark]:has(> img[data-coin-img]:not([data-ready])) { background: var(--coin-fallback, none); }
 [data-coin-mark][data-coin-size="14"] { width: .875rem; height: .875rem; border-radius: .25rem; }
-[data-coin-mark][data-coin-size="16"] { width: 1rem; height: 1rem; border-radius: var(--r-inner); }
-[data-coin-mark][data-coin-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--r-inner); }
-[data-coin-mark][data-coin-size="22"] { width: 1.375rem; height: 1.375rem; border-radius: var(--r-inner); }
-[data-coin-mark][data-coin-size="32"] { width: 2rem; height: 2rem; border-radius: 0.5625rem; }
-[data-coin-mark][data-coin-size="44"] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--r-sm); }
-[data-coin-mark][data-coin-size="55"] { width: 3.4375rem; height: 3.4375rem; border-radius: var(--r-sm); }
+[data-coin-mark][data-coin-size="16"] { width: 1rem; height: 1rem; border-radius: var(--rd-s); }
+[data-coin-mark][data-coin-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--rd-s); }
+[data-coin-mark][data-coin-size="22"] { width: 1.375rem; height: 1.375rem; border-radius: var(--rd-s); }
+[data-coin-mark][data-coin-size="32"] { width: 2rem; height: 2rem; border-radius: 0.5rem; }
+[data-coin-mark][data-coin-size="44"] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--rd-l); }
+[data-coin-mark][data-coin-size="55"] { width: 3.5rem; height: 3.5rem; border-radius: var(--rd-l); }
 [data-coin-mark][data-coin-round][data-coin-size="18"] { border-radius: 62.4375rem; }
 [data-coin-mark][data-coin-round] { border-radius: 62.4375rem; }
 /* The owner kept the 40 px core coin marks round for Portfolio. */
 [data-coin-mark][data-coin-size="40"] { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; /* owner, 2026-10-07: coin marks keep 12px */ }
 [data-coin-mark][data-coin-round][data-coin-size="40"] { border-radius: 62.4375rem; }
-[data-coin-mark][data-coin-size="28"] { width: 1.75rem; height: 1.75rem; border-radius: var(--r-button); }
-[data-coin-mark][data-coin-size="30"] { width: 1.875rem; height: 1.875rem; border-radius: var(--r-button); }
+[data-coin-mark][data-coin-size="28"] { width: 1.75rem; height: 1.75rem; border-radius: var(--rd-m); }
+[data-coin-mark][data-coin-size="30"] { width: 2rem; height: 2rem; border-radius: var(--rd-m); }
 [data-coin-mark][data-coin-round][data-coin-size="30"] { border-radius: 62.4375rem; }
 [data-coin-monogram] { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: var(--chip); box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--ink-2); font-size: 1rem; font-weight: 600; }
 
 /* Presale artwork and funding progress. */
-[data-blast-ui] [data-progress-bar] { display: block; height: 0.3125rem; border-radius: var(--r-inner); background: var(--track); overflow: hidden; }
+[data-blast-ui] [data-progress-bar] { display: block; height: 0.3125rem; border-radius: var(--rd-s); background: var(--track); overflow: hidden; }
 [data-blast-ui] [data-progress-bar] i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--pink-ink), var(--pink)); transform-origin: left center; }
-[data-blast-ui] [data-artwork-size] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--r-sm); flex: 0 0 auto; position: relative; display: block; }
+[data-blast-ui] [data-artwork-size] { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: var(--rd-l); flex: 0 0 auto; position: relative; display: block; }
 [data-blast-ui] [data-artwork-size] > svg { width: 100%; height: 100%; display: block; border-radius: inherit; }
-[data-blast-ui] [data-artwork-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--r-inner); }
-[data-blast-ui] [data-artwork-size="34"] { width: 2.125rem; height: 2.125rem; border-radius: var(--r-button); }
+[data-blast-ui] [data-artwork-size="18"] { width: 1.125rem; height: 1.125rem; border-radius: var(--rd-s); }
+[data-blast-ui] [data-artwork-size="34"] { width: 2rem; height: 2rem; border-radius: var(--rd-m); }
 [data-blast-ui] [data-artwork-size="40"] { width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; /* owner, 2026-10-07: coin marks keep 12px */ }
-[data-blast-ui] [data-artwork-size="72"] { width: 4.5rem; height: 4.5rem; border-radius: var(--r-md); }
-[data-blast-ui] [data-artwork-size="48"] { width: 3rem; height: 3rem; border-radius: 0.9375rem; }
-[data-blast-ui] [data-artwork-size="50"] { width: 3.125rem; height: 3.125rem; border-radius: 0.9375rem; }
-[data-blast-ui] [data-artwork-size="56"] { width: 3.5rem; height: 3.5rem; border-radius: 1.0625rem; }
-[data-blast-ui] [data-artwork-size="60"] { width: 3.75rem; height: 3.75rem; border-radius: 1.125rem; }
-[data-blast-ui] [data-artwork-size="84"] { width: 5.25rem; height: 5.25rem; border-radius: 1.5rem; }
+[data-blast-ui] [data-artwork-size="72"] { width: 4.5rem; height: 4.5rem; border-radius: var(--rd-l); }
+[data-blast-ui] [data-artwork-size="48"] { width: 3rem; height: 3rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="50"] { width: 3rem; height: 3rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="56"] { width: 3.5rem; height: 3.5rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="60"] { width: 3.75rem; height: 3.75rem; border-radius: 1rem; }
+[data-blast-ui] [data-artwork-size="84"] { width: 5.25rem; height: 5.25rem; border-radius: 1rem; }
 [data-blast-ui] [data-progress-bar="small"] { height: 0.25rem; }
 [data-blast-ui] [data-artwork-size] > img { width: 100%; height: 100%; display: block; border-radius: inherit; object-fit: cover; }
 [data-blast-ui] [data-progress-bar] i[data-csp-style] { width: 0; }

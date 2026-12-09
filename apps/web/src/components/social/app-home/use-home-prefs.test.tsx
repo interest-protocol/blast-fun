@@ -17,7 +17,7 @@ const COOKIE_VALUE = new RegExp(`${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=([
  */
 async function freshTab(name: string, cookie: (write: (line: string) => void, read: () => string) => PropertyDescriptor = (write, read) => ({ get: read, set: write })) {
   const { useHomePrefs } = await import(`./use-home-prefs.ts?${name}`) as { useHomePrefs: typeof UseHomePrefs };
-  const dom = new JSDOM("<div id=\"mount\"></div>", { url: "https://blast.test/" });
+  const dom = new JSDOM("<div id=\"mount\"></div>", { url: "https://blast.test/", pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
   const real = Object.getOwnPropertyDescriptor(dom.window.Document.prototype, "cookie")!;
   const writes: string[] = [];
@@ -63,7 +63,7 @@ test("Home's choices: hydration uses the server's; one press with two changes ke
     });
     assert.deepEqual([view.seen.view, view.seen.lane], ["grid", "graduated"], "the second change applied to the first, not to the render's prefs");
     assert.equal(tab.writes.length, 2);
-    assert.deepEqual([tab.stored().view, tab.stored().lane, tab.stored().tab], ["grid", "graduated", "launches"], "a press writes this screen's whole prefs");
+    assert.deepEqual([tab.stored().view, tab.stored().lane, tab.stored().tab], ["grid", "graduated", "launches"], "a navigation press writes this screen's navigation");
 
     await act(async () => view.update((now) => ({ ...now })));
     assert.equal(tab.writes.length, 2, "a press that changes nothing writes nothing");
@@ -117,11 +117,97 @@ test("the quick buy is one choice: a press stores this screen's coin, amount and
     coherent(stored);
     assert.deepEqual([view.seen.pay, view.seen.amount], ["usdc", "50"], "the screen spends what it shows");
     coherent(view.seen);
-    // A lane tap stores this screen's quick buy whole, not the other tab's coin beside it.
+    // A lane tap has no say over the quick buy: the other tab's newer choice stays stored, whole, and
+    // this screen adopts it, so it spends what it shows.
     tab.otherTab({ ...usdc100, pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
     await act(async () => view.update((now) => ({ ...now, lane: "graduated" })));
-    assert.deepEqual([tab.stored().pay, tab.stored().amount, tab.stored().slippageBps], ["usdc", "50", 100]);
+    assert.deepEqual([tab.stored().pay, tab.stored().amount, tab.stored().slippageBps, tab.stored().lane], ["sui", "7", 300, "graduated"]);
     coherent(tab.stored());
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps, view.seen.lane], ["sui", "7", 300, "graduated"]);
+    coherent(view.seen);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a tab coming back into view adopts the stored quick buy whole and leaves its tab, lane and view alone", async () => {
+  const tab = await freshTab("visible");
+  const { view, dom } = tab;
+  const mine: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, tab: "trending", lane: "graduated", view: "grid", pay: "usdc", amount: "100", amounts: { sui: "1", usdc: "100" } };
+  try {
+    tab.otherTab(mine);
+    await tab.render(mine);
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "posts", pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
+    const writes = tab.writes.length;
+    await act(async () => dom.window.document.dispatchEvent(new dom.window.Event("visibilitychange")));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["sui", "7", 300]);
+    assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
+    assert.deepEqual([view.seen.tab, view.seen.lane, view.seen.view], ["trending", "graduated", "grid"], "navigation stays this screen's");
+    assert.equal(tab.writes.length, writes, "coming back into view writes nothing");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a cookie the browser drops: the quick buy holds for the visit instead of falling back to the defaults", async () => {
+  const tab = await freshTab("dropped", (_write, read) => ({ get: read, set: () => {} }));
+  const { view, dom } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    await act(async () => view.update((now) => ({ ...now, pay: "usdc", amount: "100", amounts: { ...now.amounts, usdc: "100" } })));
+    await act(async () => view.update((now) => ({ ...now, lane: "graduated" })));
+    await act(async () => dom.window.document.dispatchEvent(new dom.window.Event("visibilitychange")));
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.lane], ["usdc", "100", "graduated"]);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a window gaining focus adopts another tab's newer quick buy", async () => {
+  const tab = await freshTab("focus");
+  const { view, dom } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, pay: "sui", amount: "7", amounts: { ...APP_HOME_DEFAULT_PREFS.amounts, sui: "7" } });
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    assert.equal(view.seen.amount, "7");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("the first mount adopts a stored quick buy that differs from the server's, without writing", async () => {
+  const tab = await freshTab("mount-adopt");
+  const { view } = tab;
+  try {
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, pay: "sui", amount: "7", amounts: { ...APP_HOME_DEFAULT_PREFS.amounts, sui: "7" } });
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    assert.deepEqual([view.seen.pay, view.seen.amount], ["sui", "7"], "the screen shows the quick buy that ⚡ will spend");
+    assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
+    assert.equal(tab.writes.length, 0, "adopting on mount writes nothing");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("another tab writing between this tab's write and its read: the screen takes that quick buy whole", async () => {
+  const theirs: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, pay: "usdc", amount: "100", amounts: { ...APP_HOME_DEFAULT_PREFS.amounts, usdc: "100" }, slippageBps: 300 };
+  let race = false;
+  const tab = await freshTab("write-race", (write, read) => ({
+    get: read,
+    set: (line: string) => {
+      write(line);
+      if (race) { race = false; write(appHomePrefsCookieLine(theirs, true)); }
+    },
+  }));
+  const { view } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    race = true;
+    await act(async () => view.update((now) => ({ ...now, amount: "50", amounts: { ...now.amounts, sui: "50" } })));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["usdc", "100", 300], "the stored quick buy, never 50 of the other coin");
+    assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
   } finally {
     await tab.close();
   }

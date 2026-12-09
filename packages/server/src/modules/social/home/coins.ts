@@ -1055,7 +1055,7 @@ export async function assembleCoins(
       ? optionalSource("home_holder_baseline", () => step("holder_baseline", () =>
           readHolderCoverage(db, candidates.map(({ facts }) => facts.coin_type), context.nowMs)), null)
       : null,
-    // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
+    // A day read also counts the last hour's trades, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
       && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
@@ -1144,7 +1144,7 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
  */
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
 
-/** A coin's DEX volume, and the swap counts its reader asked for (none for a sale). */
+/** A coin's DEX volume, and the trade counts its reader asked for (none for a sale). */
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
   const counts = context.includeDexSwaps && !sale;
   // The hour can be covered while the day is not yet (coverage restarted within the day).

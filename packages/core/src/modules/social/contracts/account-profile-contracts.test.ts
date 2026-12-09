@@ -27,7 +27,7 @@ test("account creation retains empty generated identities and explicit identity 
   ]);
 });
 
-test("account, profile edits and mutuals retain their closed published wire shapes", () => {
+test("account, profile edits and mutuals retain their published wire shapes; me drops fields it does not know", () => {
   const account = {
     account_id: "11111111-1111-4111-8111-111111111111", kind: "new", callsign: "pilot",
     display_name: null, avatar_url: null, x_handle: null, verified: false,
@@ -39,6 +39,8 @@ test("account, profile edits and mutuals retain their closed published wire shap
     { account: { ...account, account_id: "invalid" } }, { account: { ...account, verified: undefined } },
     { account: { ...account, wallets: [{ address: `0x${"a".repeat(64)}`, kind: "slush", linked_at_ms: 0 }] } },
     { account: { ...account, wallets: [{ address: "0x1", kind: "slush", linked_at_ms: 0 }] } },
+    { account: { ...account, x_or_google_sign_in: true } }, { account: { ...account, x_or_google_sign_in: "yes" } },
+    { account: { ...account, a_later_field: 1 }, a_later_field: 1 },
   ]);
   parity("profile-edit-request", socialProfileEditRequestSchema, [
     {}, { callsign: "Pilot", display_name: "Name", picture: "none" }, { display_name: "" },

@@ -12,6 +12,8 @@ import { UNLINK_FAILED, shortWallet } from "./settings-model";
 type Props = Readonly<{
   address: string;
   callsign: string;
+  /** Known to close the account; when the server cannot say, the action keeps its unlink wording. */
+  closesAccount: boolean;
   deleteAccount: boolean;
   /** What the wallet is called in Settings: "Slush" or "External wallet". */
   name: string;
@@ -19,7 +21,7 @@ type Props = Readonly<{
   onConfirm(): Promise<string | null>;
 }>;
 
-export function UnlinkWalletSheet({ address, callsign, deleteAccount, name, onClose, onConfirm }: Props) {
+export function UnlinkWalletSheet({ address, callsign, closesAccount, deleteAccount, name, onClose, onConfirm }: Props) {
   const titleId = useId();
   const leadId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -62,12 +64,12 @@ export function UnlinkWalletSheet({ address, callsign, deleteAccount, name, onCl
         <Button disabled={pending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         <Button
           loading={pending}
-          loadingLabel={`Unlinking ${name}`}
+          loadingLabel={closesAccount ? "Closing account" : `Unlinking ${name}`}
           onClick={() => void confirm()}
           size="lg"
           variant="danger"
         >
-          Unlink wallet
+          {closesAccount ? "Close account" : "Unlink wallet"}
         </Button>
       </SheetCta>
     </Sheet>

@@ -34,7 +34,7 @@
   isolation: isolate;
 }
 
-[data-blast-ui] .wrap[data-details-pending] > .row { padding-inline-end: .625rem; }
+[data-blast-ui] .wrap[data-details-pending] > .row { padding-inline-end: .75rem; }
 
 [data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
 
@@ -75,12 +75,12 @@
 
 @media (max-width: 24rem) {
   [data-blast-ui] .row:global(.m) {
-    column-gap: .375rem;
-    padding-inline-start: .375rem;
+    column-gap: .5rem;
+    padding-inline-start: .25rem;
   }
 
   [data-blast-ui] .row .figures {
-    min-inline-size: 3.125rem;
+    min-inline-size: 3rem;
   }
 
   [data-blast-ui] .row :global(.lr-l1 > .lr-tk) {

@@ -13,7 +13,8 @@ export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
   recentVolume?: Readonly<{ text: string; label: string }>;
   liquidity?: Readonly<{ text: string; label: string }>;
-  dexSwaps?: Readonly<{ text: string; label: string }>;
+  /** The window's total trades: curve trades plus Cetus and Bluefin swaps. */
+  trades?: Readonly<{ text: string; label: string }>;
   tradeSides?: Readonly<{ buys: string; sells: string; label: string }>;
   /** Nobody has ever traded it (a lifetime fact, `neverTraded`): the volume line becomes the First buy cue. */
   firstBuy?: boolean;
@@ -56,7 +57,7 @@ function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty }: Readonly<{
 }
 
 /**
- * The activity line. `counts={false}` leaves out the DEX swap count and the buys and sells, for a
+ * The activity line. `counts={false}` leaves out the trade count and the buys and sells, for a
  * surface that shows the window's trades as its own TX figure (the desktop card);
  * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card);
  * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero.
@@ -70,7 +71,7 @@ export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true
     <HolderChange change={holderChange} />
     {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} volume={activity.volume} /> : null}
     {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-    {counts && activity?.dexSwaps ? <Figure label={activity.dexSwaps.label}><LiveRollText key={`dex-${period}`} text={activity.dexSwaps.text} /> DEX</Figure> : null}
+    {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> trades</Figure> : null}
     {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
       <LiveRollText key={`buys-${period}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${period}`} text={activity.tradeSides.sells} /> sells
     </Figure> : null}

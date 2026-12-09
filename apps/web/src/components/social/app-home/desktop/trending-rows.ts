@@ -9,7 +9,7 @@ import { priceParts } from "#web/components/blast-ui/kit/Price.tsx";
 import { readableUsdPrice } from "#web/lib/market-format.ts";
 
 import type { LiveFigures, TrendingWindow } from "../app-home-model";
-import { changeView, dexTradeSidesLabel, isNewInWindow, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tapeTradesLabel, trackedTrades, windowHasTrades } from "../home-coin-view";
+import { changeView, isNewInWindow, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, tradeCountLabel, tradeSidesLabel, windowHasTrades, windowTrades } from "../home-coin-view";
 import type { RankedTrendingCoin } from "../use-trending-page.ts";
 
 /** The table's second change column: the day, or the hour when the day is picked (as the boards show). */
@@ -59,25 +59,15 @@ export function countText(value: number): string {
 }
 
 function tradesView(row: AppHomeCoin, figures: LiveFigures, timeframe: TrendingWindow): DesktopTrendingRow["trades"] {
-  const tape = figures.tapeTrades;
-  const total = tape ? tape.buys + tape.sells : null;
-  const period = SPOKEN_WINDOW[timeframe];
-  const tapeLabel = tape ? tapeTradesLabel(tape, timeframe) : null;
-  const buyPct = tape && total ? tape.buys / total * 100 : null;
-  if (figures.dexTrades !== null) {
-    const count = countText(figures.dexTrades);
-    const dexLabel = `${figures.dexTrades.toLocaleString("en-US")} Cetus and Bluefin swaps in the last ${period}`;
-    const sides = figures.dexTradeSides;
-    const label = sides ? dexTradeSidesLabel(sides, timeframe) : tapeLabel;
-    return {
-      text: `${count} DEX`, buyPct: sides && figures.dexTrades > 0 ? sides.buys / figures.dexTrades * 100 : null,
-      say: label ? `${dexLabel}. ${label}` : dexLabel,
-    };
-  }
-  if (total !== null && tapeLabel) return { text: countText(total), buyPct, say: tapeLabel };
-  const trades = trackedTrades(row, timeframe);
-  if (trades === null) return null;
-  return { text: countText(trades), buyPct: null, say: `${trades.toLocaleString("en-US")} tracked trades in the last ${period}` };
+  const trades = windowTrades(row, figures, timeframe);
+  if (!trades) return null;
+  const sides = trades.buys !== undefined && trades.sells !== undefined ? { buys: trades.buys, sells: trades.sells } : null;
+  const count = tradeCountLabel(trades.total, timeframe);
+  return {
+    text: countText(trades.total),
+    buyPct: sides && trades.total > 0 ? sides.buys / trades.total * 100 : null,
+    say: sides ? `${count}. ${tradeSidesLabel(sides, timeframe)}` : count,
+  };
 }
 
 /**
@@ -142,7 +132,7 @@ export function rankedTrendingRow(row: RankedTrendingCoin, rank: number, nowMs: 
   const volume = coin.activity?.volume;
   const count = row.metrics.trades;
   const sides = row.metrics.trade_sides;
-  const dex = coin.activity?.dexSwaps;
+  const counted = coin.activity?.trades;
   return {
     coin,
     rank,
@@ -155,10 +145,10 @@ export function rankedTrendingRow(row: RankedTrendingCoin, rank: number, nowMs: 
     volume: volume?.text ?? null,
     volumeLabel: volume?.label,
     holders: null,
-    trades: dex && count !== null ? {
-      text: `${countText(count)} DEX`,
+    trades: counted && count !== null ? {
+      text: countText(count),
       buyPct: sides && count > 0 ? sides.buys / count * 100 : null,
-      say: sides ? `${dex.label}. ${dexTradeSidesLabel(sides, row.window)}` : dex.label,
+      say: sides ? `${counted.label}. ${tradeSidesLabel(sides, row.window)}` : counted.label,
     } : null,
     quickBuy: null,
     detailsPending: true,
