@@ -48,7 +48,7 @@ test("unlink with the linked app installed: one button signs with it", async (t)
 });
 
 test("unlink explains wallet discovery and enables the same button when the wallet is found", async (t) => {
-  const render = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
+  const { render } = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
   const unlink = button("Unlink wallet");
   assert.equal(unlink?.disabled, true);
   assert.equal(dialog()?.querySelector('[role="status"]')?.textContent, "Finding Sui wallets…");
@@ -88,7 +88,6 @@ test("unlink when the linked app no longer holds the address: every wallet is of
   assert.equal(button("Unlink wallet"), undefined);
   assert.ok(button("Suiet"));
 });
-
 
 test("the picked wallet announces the unlink request in flight", async (t) => {
   let finish: ((result: string | null) => void) | undefined;
