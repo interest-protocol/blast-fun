@@ -35,7 +35,7 @@ import { readHomeRecentVolumes } from "./dex-volume.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { pageOf } from "./rank.ts";
 import { visibleKinds, type HomeBounds } from "./sql.ts";
-import { readAppHomeCreators } from "./creator-facts.ts";
+import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
 
 /**
@@ -332,7 +332,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
-  const [assembled, details, heat, recentVolume, creators, pros] = await Promise.all([
+  const [assembled, details, heat, recentVolume, creators, madeFor, pros] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
@@ -351,6 +351,7 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
       : undefined,
     // Creator and pro-trader facts are additions to the row: a failed read leaves them out, never the board.
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
+    readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
@@ -365,6 +366,8 @@ export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; prim
         ...(matchedTrade === undefined ? {} : { last_trade_ms: Math.max(matchedTrade, row.last_trade_ms ?? 0) }),
         ...(shortVolume && { volume_5m: shortVolume }),
         ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
+        // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
+        ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
         ...(pros && { pro_traders: pros.get(coin.coin_type) ?? 0 }),
       }, oldest.bounds.clockMs)];
     })];

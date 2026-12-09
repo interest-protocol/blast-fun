@@ -47,6 +47,7 @@ import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/h
 import { createHomeRankPublisher, devTrendingSeedKey } from "./rank-publisher.ts";
 import { createHomeLanesPublisher, devHomeBoardKey } from "./lanes-publisher.ts";
 import { boundedTransactionRead } from "./bounded-read.ts";
+import { readAppHomeMadeFor, readMadeForCounts } from "./creator-facts.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
@@ -2398,6 +2399,43 @@ test("New: every coin launched in its age, newest first, live-curve dust kept; o
     // The other stages keep their own lists: no curve still filling, dust off.
     const all = await ok<HomeCoinsPage>(await discover("?sort=newest&limit=50"), "home-coins-page");
     assert.equal(symbols(all.coins).some((symbol) => ["FRESH", "MORNING", "MONDAY"].includes(symbol)), false);
+  }));
+
+test("App Home: a coin launched for an X account counts that account's earlier launches until a wallet claims it", { skip }, () =>
+  withFixture(async ({ admin, replica, now }) => {
+    const primary = autocommitReader(admin, "social");
+    const subject = "4400000001";
+    const other = "4400000002";
+    // The account's launches, oldest first: EARLY graduated, MID and LATE wait, CLAIMED has its wallet.
+    const launch = async (id: string, symbol: string, agoMs: number, xSubject: string, { lifecycle = "live", creator = null }: { lifecycle?: string; creator?: string | null } = {}) => {
+      const coinType = coinOf(hex(id), symbol);
+      const poolKey = `blast_curve:${hex(`${id}0`)}`;
+      await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+        VALUES ($1,'blast_curve',$2,$3,$4,41000,$5,'0',$6)`, [poolKey, coinType, QUOTE, lifecycle, now - agoMs, { graduation_target: "8000000000" }]);
+      await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+        VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [coinType, W.anon, creator, poolKey, now - agoMs]);
+      await admin.query(`INSERT INTO social_launch_drafts (draft_id, account_id, version, body, publication, coin_type, published_launch_id, published_at, creator_x_subject, creator_x_commitment)
+        VALUES (gen_random_uuid(), $1, 1, '{}', '{}', $2, $3, now(), $4, sha256(convert_to($3, 'UTF8')))`, [A.maya, coinType, hex(id), xSubject]);
+      return { coin_type: coinType, launch_id: hex(id) };
+    };
+    const early = await launch("f1", "EARLY", 5 * DAY, subject, { lifecycle: "migrated" });
+    const mid = await launch("f2", "MID", 3 * DAY, subject);
+    const late = await launch("f3", "LATE", 2 * DAY, subject);
+    const claimed = await launch("f4", "CLAIMED", DAY, subject, { creator: W.mayaA });
+    const alone = await launch("f5", "ALONE", DAY, other);
+    const plain = { coin_type: coinOf(hex("f6"), "PLAIN"), launch_id: null };
+    const page = [mid, late, claimed, alone, plain];
+    const rows = await readMadeForCounts({ replica, primary }, page);
+    const byType = new Map(rows.map((row) => [row.coin_type, row]));
+    assert.deepEqual(byType.get(mid.coin_type), { coin_type: mid.coin_type, x_subject: subject, launches: 1, graduated: 1 }, "only launches before MID count");
+    assert.deepEqual(byType.get(late.coin_type), { coin_type: late.coin_type, x_subject: subject, launches: 2, graduated: 1 });
+    assert.deepEqual(byType.get(alone.coin_type), { coin_type: alone.coin_type, x_subject: other, launches: 0, graduated: 0 });
+    assert.equal(byType.has(claimed.coin_type), false, "a claimed coin shows its wallet creator instead");
+    assert.equal(byType.has(early.coin_type), false, "only the page's coins come back");
+    assert.equal(rows.length, 3);
+    assert.deepEqual(await readMadeForCounts({ replica }, page), [], "without the primary, no coin is named");
+    // X lookups are off in tests: the page shows these coins without a line rather than a raw id.
+    assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);
   }));
 
 test("App Home: Graduating is the fullest curves by fill with no floor; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
