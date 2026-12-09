@@ -239,6 +239,16 @@ export function trendingQuery(window: TrendingWindow, sort: string, limit: numbe
 }
 
 /**
+ * The sort Trending applies: a browser-ranked sort (Gainers, a List header's) whose figure no row has
+ * falls back to Trending, the order its read already has, so an empty column never shows as the
+ * order. The chosen sort stays stored and applies again once a row has its figure.
+ */
+export function shownTrendingSort<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): string {
+  if (sort === "trending" || TRENDING_ORDER[sort] !== "trending" || rows.length === 0) return sort;
+  return rows.some((row) => figure(row, sort) !== null) ? sort : "trending";
+}
+
+/**
  * A sort that rides Trending's read but is not Trending (Gainers, a List header's): the read's coins by
  * that figure, highest first, rows with no figure last; ties keep the read's order. Each row's figure
  * is worked out once. Every other sort keeps the read's order.

@@ -37,6 +37,12 @@ export type CoinStat = Readonly<{
   sold?: true;
   /** A held holder share from before the live feed stopped: the item says "old" beside it. */
   old?: true;
+  /**
+   * No figure, for a known reason: the coin has no dev wallet, its holders are not tracked, nothing
+   * traded. Drawn as nothing (the List and the card keep the cell empty), the reason spoken and in a
+   * hover title (design system, "Missing optional metrics"). `text` is empty; a sort skips it.
+   */
+  none?: true;
 }>;
 
 export type CoinStats = Readonly<Partial<Record<StatKey, CoinStat>>>;
@@ -80,7 +86,7 @@ export function shownStats(stats: CoinStats | undefined, keys: readonly StatKey[
   if (!stats) return [];
   return keys.flatMap((key) => {
     const stat = stats[key];
-    return stat ? [[key, stat] as const] : [];
+    return stat && !stat.none ? [[key, stat] as const] : [];
   });
 }
 
