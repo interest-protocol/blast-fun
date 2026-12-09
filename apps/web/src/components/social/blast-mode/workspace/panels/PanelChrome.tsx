@@ -6,7 +6,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { createPortal } from "react-dom";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import styles from "./PanelChrome.module.css";

@@ -4,7 +4,7 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import {
   compactQuoteAmount,

@@ -5,7 +5,7 @@ import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";

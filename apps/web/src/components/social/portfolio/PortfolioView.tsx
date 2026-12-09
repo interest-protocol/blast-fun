@@ -23,7 +23,8 @@ import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { usePortfolioState } from "./use-portfolio-state";
 
 import { Sparkline } from "#web/components/charts/Sparkline.tsx";
-import { EyeIcon, EyeOffIcon, SearchIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, COIN_VERIFIED_LABEL, CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { EyeIcon, EyeOffIcon, SearchIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";

@@ -333,7 +333,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 | `tag-verified-phone` | Verified, phone rich row | phone |
 | `tag-verified-desktop` | Verified, desktop rich row | desktop |
 | `tag-verified-sizes` | Verified, small, default, large, unlabelled | both |
-| `tag-blast` | Blast coin bolt (icon only) | desktop |
+| `tag-blast` | Launched on Blast helmet and the verified check, with tips (icon only) | desktop |
 | `tag-pills` | Pills: default and live | both |
 
 ### Tile

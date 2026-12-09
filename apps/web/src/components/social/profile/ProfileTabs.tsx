@@ -6,7 +6,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 
 import clsx from "clsx";

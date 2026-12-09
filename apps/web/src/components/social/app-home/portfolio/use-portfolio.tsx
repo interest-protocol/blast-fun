@@ -9,11 +9,12 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { quickBuyLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { DesktopPortfolioCoin, DesktopPortfolioProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -416,10 +417,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const mark = ticks.marks[`gain:${coin.coin_type}`];
     const plan = planNow(coin);
     const bolt = boltOf(coin, heldBuy(coin, plan ?? { route: "swap" }, home.quick, balances));
+    // With trading off or no amount set, QuickBuy's styled tip says the button's label.
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
-      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs },
+      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
       sellOut,
       sellDisabled: !trading || owner === null,
@@ -508,11 +510,12 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
  * The ⚡'s button, as the board draws it: the amount and the coin one tap spends ("⚡ 5 ⬡"), and
  * the words that say so in full, or why it cannot. Without an amount it is the plain "Buy" button.
  */
-function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean; signs: boolean }> {
+function boltOf(coin: PortfolioCoin, buy: RowBuy | null): Readonly<{ label: string; amount?: string; coin?: PayCoin; disabled: boolean; signs: boolean; tip?: QuickBuyTip }> {
   const name = coin.name ?? coin.symbol;
   if (!buy) return { label: `Buy ${name}`, disabled: false, signs: false };
   // One wording for every bolt on Home, so a short one says what the wallet holds here too.
-  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough, signs: buy.pill.signs };
+  // A drawer press always buys at once (no Shift dialog here), so its tip has no Shift line.
+  return { amount: buy.pill.amount, coin: buy.pill.coin, label: quickBuyLabel(buy.pill, name), disabled: !buy.pill.enough, signs: buy.pill.signs, tip: quickBuyTip(buy.pill, false) };
 }
 
 /**

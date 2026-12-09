@@ -201,7 +201,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const ctx: DesktopListContext = {
     home, nowMs, trading, balances, quickSell: portfolio.quickSell,
-    tap: (buy, coin, dialog) => dialog ? openBuy(swap, buy.action.coin) : tap(buy, coin),
+    // Shift opens the buy dialog for a coin that trades; a presale has none, so Shift joins as a press does.
+    tap: (buy, coin, dialog) => dialog && buy.route !== "join" ? openBuy(swap, buy.action.coin) : tap(buy, coin),
   };
   // A changed filter or timeframe starts the list again from its first rows (the board's).
   const setFilter = (list: FilterTab, next: TabFilter) => {

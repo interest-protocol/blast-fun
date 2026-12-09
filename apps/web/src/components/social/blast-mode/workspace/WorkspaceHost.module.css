@@ -660,6 +660,8 @@
 .railTip[data-starting-style], .railTip[data-ending-style] { opacity:0; transform:scale(.97); }
 .railTip[data-instant] { transition:none; }
 .railTip :global(.coinVerified) { margin-inline-start:0.25rem; }
+/* The check's words, beside it: inside a tip the mark carries no tip of its own. */
+.railTipNote { margin-inline-start:0.25rem; font-weight:500; }
 @media (prefers-reduced-motion:reduce) {
   .railTip { transition:opacity var(--t1) linear; }
   .railTip[data-starting-style], .railTip[data-ending-style] { transform:none; }

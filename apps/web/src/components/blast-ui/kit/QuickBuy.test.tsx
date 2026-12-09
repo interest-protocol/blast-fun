@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { QuickBuy } from "./QuickBuy.tsx";
 import { QuickBuyWalletPending } from "./quick-buy-wallet.ts";
 
@@ -13,9 +14,10 @@ import { QuickBuyWalletPending } from "./quick-buy-wallet.ts";
 test("only a ⚡ that signs waits for the signing wallet", () => {
   const render = (signs: boolean) => renderToStaticMarkup(
     <QuickBuyWalletPending value={{ id: "wallet-wait", text: "Loading your Blast wallet" }}>
-      <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}} signs={signs} />
+      <QuickBuy amount="2" coin="SUI" form="phone" label="Quick buy 2 SUI of Cat" onClick={() => {}} signs={signs} />
     </QuickBuyWalletPending>,
   );
+  // The phone shows the words as the title; a desktop ⚡ says them in its styled tip instead.
   const signing = render(true);
   assert.match(signing, /data-unavailable="true"/);
   assert.match(signing, /aria-describedby="wallet-wait"/);
@@ -23,6 +25,16 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   const join = render(false);
   assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
   assert.match(join, /title="Quick buy 2 SUI of Cat"/);
+});
+
+/** A desktop ⚡ drops the browser's title, so only the kit tip shows; the phone, with no hover, keeps it. */
+test("a desktop ⚡ with a tip has no browser title", () => {
+  const tip = { say: "Buy 2 SUI in one tap", hint: "Shift-click to set the amount" };
+  const tipped = renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}} tip={tip} />);
+  assert.doesNotMatch(tipped, /title=/);
+  assert.match(tipped, /aria-label="Quick buy 2 SUI of Cat"/);
+  const phone = renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="phone" label="Quick buy 2 SUI of Cat" onClick={() => {}} tip={tip} />);
+  assert.match(phone, /title="Quick buy 2 SUI of Cat"/);
 });
 
 test("the phone grid card's own ⚡ waits only when it signs", async () => {
@@ -38,4 +50,32 @@ test("the phone grid card's own ⚡ waits only when it signs", async () => {
   const join = render(false);
   assert.doesNotMatch(join, /data-unavailable|aria-describedby/);
   assert.doesNotMatch(join, /Loading your Blast wallet/);
+});
+
+/*
+ * The tip is for the eyes only, so its Shift line reaches a screen reader as the ⚡'s description.
+ * A desktop ⚡ with no tip words (the drawer with trading off or no amount) still gets the styled
+ * tip, saying its label, never the browser's title.
+ */
+test("a desktop ⚡ describes its Shift line and never falls back to the browser title", async () => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () => root.render(
+    <>
+      <QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}}
+        tip={{ say: "Buy 2 SUI in one tap", hint: "Shift-click to set the amount" }} />
+      <QuickBuy disabled form="desktop" label="Buy Cat" />
+    </>,
+  ));
+  const [shift, plain] = [...host.querySelectorAll("button")];
+  const described = document.getElementById(shift!.getAttribute("aria-describedby") ?? "");
+  assert.equal(described?.textContent, "Shift-click to set the amount");
+  assert.equal(plain!.hasAttribute("aria-describedby"), false);
+  assert.equal(plain!.hasAttribute("title"), false);
+  assert.equal(plain!.hasAttribute("data-base-ui-tooltip-trigger"), true, "the drawer's ⚡ shows the styled tip");
+  await act(async () => root.unmount());
+  host.remove();
 });

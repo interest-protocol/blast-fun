@@ -327,23 +327,6 @@ export function VerifiedBadge({ className }: IconProps) {
 
 export const COIN_VERIFIED_LABEL = "Known deployer";
 
-/** The pink helmet sits after a coin's ticker or name when Blast checked who is behind it. */
-export function CoinVerifiedMark({ size = "md", decorative = false, community = false }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean; community?: boolean }>) {
-  const label = community ? "Verified community" : COIN_VERIFIED_LABEL;
-  return (
-    <svg
-      aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : label}
-      className={`coinVerified ${size}`}
-      role={decorative ? undefined : "img"}
-      viewBox={HELMET_VIEW_BOX}
-    >
-      {decorative ? null : <title>{label}</title>}
-      <path d={brandPaths.helmet} fillRule="evenodd" />
-    </svg>
-  );
-}
-
 export const PeopleIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="9" cy="8" r="3.2" />

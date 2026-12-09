@@ -1,7 +1,8 @@
 "use client";
 
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
-import { AlertCircleIcon, CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { AlertCircleIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { Tooltip, TooltipSurface } from "#web/components/blast-ui/Tooltip.tsx";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -37,7 +38,7 @@ export function CollapsedDiscoveryIcons() {
               ? <span aria-hidden="true" className={styles.railMonogram}>{initials(coin.symbol)}</span>
               : <CoinMark coin={{ key: coin.coin_type, coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url, round: true }} size={28} />}
           </Tooltip.Trigger>
-          <TooltipSurface positioner={{ side: "right", sideOffset: 8, className: styles.railTipLayer }} popup={{ className: styles.railTip }}>{coin.symbol}{coin.verified_team ? <CoinVerifiedMark size="sm" /> : null}</TooltipSurface>
+          <TooltipSurface positioner={{ side: "right", sideOffset: 8, className: styles.railTipLayer }} popup={{ className: styles.railTip }}>{coin.symbol}{coin.verified_team ? <><CoinVerifiedMark decorative size="sm" /><span className={styles.railTipNote}>{COIN_VERIFIED_LABEL}</span></> : null}</TooltipSurface>
         </Tooltip.Root>;
       })}
     </nav>

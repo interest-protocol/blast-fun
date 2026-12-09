@@ -20,7 +20,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { MePresalePosition } from "@blast/core/web/contracts/profile-page.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { QuoteMark } from "../../coin-home/glyphs";
 import { useWorkspace } from "./workspace-context";
 import { PanelAddButton, RefreshButton } from "./CoinsRows";

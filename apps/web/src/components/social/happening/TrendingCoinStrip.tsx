@@ -10,7 +10,7 @@ import { readableUsdPrice } from "#web/lib/market-format.ts";
 import type { HappeningCoin } from "@blast/core/web/contracts/happening.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import styles from "./Happening.module.css";
 import { useHappening } from "./use-happening";
 import { TrendingCoinSparkline } from "./TrendingCoinSparkline";

@@ -1,5 +1,5 @@
 /*
- * The board's inline layout on the phone header, its spacer and its bell dock. Inline style
+ * The board's inline layout on the phone header and its spacer. Inline style
  * outranks kit.css on the board, so these rules carry the root attribute to do the same.
  */
 [data-blast-ui] .bar.bar {
@@ -41,11 +41,6 @@
   [data-blast-ui] .bar.bar :global(.mp-d) {
     font-size: 0.75rem;
   }
-}
-
-[data-blast-ui] .dock.dock {
-  flex: 0 0 auto;
-  gap: 2px;
 }
 
 .account {

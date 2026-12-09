@@ -9,7 +9,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";

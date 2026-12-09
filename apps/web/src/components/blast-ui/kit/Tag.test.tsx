@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { HotTag } from "./Tag.tsx";
+import { CoinVerifiedMark } from "../CoinVerifiedMark.tsx";
+import { BOLT_PATH, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
+import { BlastTag, HotTag, VerifiedMark } from "./Tag.tsx";
 
 /**
  * A hot coin says so once.
@@ -26,4 +31,72 @@ test("every form of the HOT pill is hidden from assistive tech, so the row's own
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+/*
+ * The Blast coin mark used to be a pink bolt, which read as the ⚡ quick buy beside it (Jose,
+ * 2026-12-09). It is the helmet now, and on desktop both name-row marks say what they mean on
+ * hover and keyboard focus; the phone draws them without a tip.
+ */
+test("the Blast coin mark is the helmet, never the buy bolt", () => {
+  const tag = renderToStaticMarkup(<BlastTag />);
+  assert.match(tag, /aria-label="Launched on Blast"/);
+  assert.doesNotMatch(tag, new RegExp(BOLT_PATH.slice(0, 12)));
+  assert.match(tag, /viewBox="408\.5 396\.5 436\.5 289\.5"/);
+});
+
+/*
+ * A desktop mark rises above its row's stretched link to show its tip; in a row it is a link to the
+ * row's coin (MissingFigures.test.tsx covers Trending). Without a row it is plain and inert.
+ */
+test("a mark with a tip but no row is plain: no link, no tab stop", () => {
+  for (const mark of [renderToStaticMarkup(<BlastTag tip />), renderToStaticMarkup(<VerifiedMark size="s" tip />), renderToStaticMarkup(<BlastTag />), renderToStaticMarkup(<VerifiedMark />)]) {
+    assert.doesNotMatch(mark, /<a |href=|tabindex/);
+    assert.match(mark, /role="img"/);
+  }
+});
+
+test("an unlabelled verified mark stays silent even when asked for a tip", () => {
+  const silent = renderToStaticMarkup(<VerifiedMark labelled={false} tip />);
+  assert.match(silent, /aria-hidden="true"/);
+  assert.doesNotMatch(silent, /tabindex|aria-label/);
+});
+
+
+/*
+ * One check means verified everywhere: the kit mark's mask (generated from the Home V2 boards) and
+ * the older screens' Known deployer mark draw the same path, and neither draws the helmet.
+ */
+test("the verified mask and the Known deployer mark draw the same check", () => {
+  const css = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
+  const masks = css.match(/\.k-vb\{width:18px;height:12px;[^}]*\}/g) ?? [];
+  assert.ok(masks.length > 0);
+  for (const mask of masks) assert.ok(mask.includes(`d='${VERIFIED_CHECK_PATH}'`), "the kit mask is the shared check");
+  const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
+  assert.match(deployer, /aria-label="Known deployer"/);
+  assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
+});
+
+/* Known deployer says its words in the same styled tip as Home's marks, never the browser's title. */
+test("the Known deployer mark carries the styled tip and no browser title", () => {
+  const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
+  assert.match(deployer, /data-base-ui-tooltip-trigger/);
+  assert.doesNotMatch(deployer, /<title>|tabindex/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinVerifiedMark tip={false} />), /data-base-ui-tooltip-trigger/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinVerifiedMark decorative />), /data-base-ui-tooltip-trigger|aria-label/);
+});
+
+/*
+ * `HoverTip` renders the mark as its trigger and hands it the hover handlers, the ref and the
+ * trigger attribute; a face that drops them shows no tip at all (CodeRabbit on #497). The test DOM
+ * cannot drive a Base UI hover, so the attribute on the face itself stands for the whole hand-off.
+ */
+test("a desktop mark takes the tip trigger's props, in a row and alone", () => {
+  const marks = [
+    renderToStaticMarkup(<BlastTag href="/coin/a" tip />),
+    renderToStaticMarkup(<BlastTag tip />),
+    renderToStaticMarkup(<VerifiedMark href="/coin/a" tip />),
+    renderToStaticMarkup(<VerifiedMark size="s" tip />),
+  ];
+  for (const html of marks) assert.match(html, /^<(a|span) [^>]*data-base-ui-tooltip-trigger/, html);
 });

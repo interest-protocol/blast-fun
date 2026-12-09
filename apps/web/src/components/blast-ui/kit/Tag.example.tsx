@@ -121,9 +121,10 @@ const examples: KitExample[] = [
     ),
   },
   {
-    // The desktop Trending table's first row: Snowball, launched on Blast.
+    // The desktop Trending table's first row: Snowball, launched on Blast and team verified. Both
+    // marks show their tip on hover and keyboard focus, as Trending draws them.
     id: "tag-blast",
-    title: "Blast coin bolt (icon only)",
+    title: "Launched on Blast helmet and the verified check, with tips (icon only)",
     frame: "desktop",
     height: 80,
     render: () => (
@@ -133,7 +134,8 @@ const examples: KitExample[] = [
             <span className="k-row-main">
               <span className="k-row-title k-name">
                 <a className="tr-a" href="#snow"><span>Snowball</span></a>
-                <BlastTag />
+                <BlastTag tip />
+                <VerifiedMark tip />
               </span>
               <span className="k-row-sub"><span>SNOW · 9h</span></span>
             </span>
