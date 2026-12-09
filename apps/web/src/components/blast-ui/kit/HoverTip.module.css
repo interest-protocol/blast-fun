@@ -95,5 +95,5 @@
   display: block;
   width: 100%;
   height: 100%;
-  fill: var(--c-pink-ink);
+  fill: var(--c-pink-ink, #FF4C98);
 }
