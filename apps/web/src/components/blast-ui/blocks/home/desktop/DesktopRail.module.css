@@ -122,8 +122,7 @@
 }
 /* A press settles below rest; three classes beat the hover rule whatever the order. */
 .rail .launch.launch.launch:active { background: var(--rail-action-bg-press, rgba(255, 255, 255, .05)); }
-/* Keyboard focus: a solid ink ring around the pill, unlike the faint pink hover edge; the kit's offset, as the other rows. */
-.rail .launch:focus-visible { outline: .125rem solid var(--focus-color, var(--c-ink, #F5F5F7)); }
+/* Keyboard focus is the kit's solid ink outline (`kit.css`), as on the other rows: unlike the faint pink hover edge. */
 
 /* The profile ball: the account ball's material at 28 px. */
 .ball {
