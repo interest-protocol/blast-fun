@@ -9,6 +9,8 @@ import { readableUsd } from "#web/lib/market-format.ts";
 import { shareText, type CoinCreator, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { holdersText as countText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
+import { TRADER_STATS_HOLD_MS, type HeldTraderStats } from "../coin-home/market-refresh.ts";
+
 import type { LiveStat } from "./app-home-live.ts";
 
 /**
@@ -36,6 +38,8 @@ export type TraderHealth = Readonly<{
   noDev?: true;
   /** The read has no Top 10 share (holders not tracked, or the supply unknown). */
   top10Untracked?: true;
+  /** The read has no net for this window and the frame carries no flow at all: a lapsed frame's quiet window is not this. */
+  netUntracked?: true;
   /** A sale not trading yet, still open or ended: no trades, holders or dev to show. */
   inSale?: "open" | "ended";
 }>;
@@ -52,7 +56,7 @@ function usd(cents: string | null | undefined): number | null {
  * whose window has rolled past it, or one older than the read, gives way to the read.
  */
 function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
-  const fromRead: TraderHealth = { netUsd: readNet, ...(readNet !== null && { fromRead: { net: true } }) };
+  const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
@@ -64,7 +68,29 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+
+/**
+ * The read's stats as shown now: held ones (`keepTraderStats`) only while they are at most `TRADER_STATS_HOLD_MS`
+ * old, checked against the board's clock as it ticks, so they lapse even when no refresh lands. A row that carries
+ * its own stats is as fresh as its page. With no clock they stand.
+ */
+function shownRead(row: ReadTraderStats | undefined, nowMs: number | undefined): ReadTraderStats | undefined {
+  const asOfMs = row?.traderStatsAsOfMs;
+  if (!row?.trader_stats || asOfMs === undefined || nowMs === undefined || nowMs - asOfMs <= TRADER_STATS_HOLD_MS) return row;
+  const lapsed: { -readonly [Key in keyof ReadTraderStats]: ReadTraderStats[Key] } = { ...row };
+  delete lapsed.trader_stats;
+  return lapsed;
+}
+
+/**
+ * The read's net for the shown window, marked untracked when the read counted this window and had no net for it, and
+ * the frame carries no flow at all. A frame with a flow whose window has rolled past it went quiet: that says nothing.
+ */
+function readNetOf(row: ReadTraderStats | undefined, window: HomeWindow, readNet: number | null, frameFlow = false): TraderHealth {
+  const untracked = !frameFlow && readNet === null && row?.activity.window === window && row.trader_stats?.net_usd === null;
+  return { netUsd: readNet, ...(untracked && { netUntracked: true }) };
+}
 
 /** The dev's share: the frame's when it carries one, else the read's last-known one. */
 function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {
@@ -101,11 +127,12 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
  * (`flowAtMs`), since the feed sends no frame for a window that empties. `old` marks figures held
  * from the feed while it is not live.
  */
-export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, row?: ReadTraderStats): TraderHealth {
+export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, held?: ReadTraderStats): TraderHealth {
+  const row = shownRead(held, nowMs);
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
-  if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), { netUsd: readNet }) : {};
+  if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read), readNetOf(row, window, readNet)) : {};
   return merged(devShare(stat, read), top10Share(stat, read), netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),
     ...(stat.insiderBps !== undefined && { insiderBps: stat.insiderBps }),
@@ -159,7 +186,8 @@ function none(say: string): CoinStat {
 
 const IN_SALE = { open: "Trading opens after the sale", ended: "Not trading yet" } as const;
 
-function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined): CoinStat | undefined {
+function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined, untracked: true | undefined): CoinStat | undefined {
+  if (usd == null && untracked) return none("Net flow for this coin is on its way");
   const net = dollars(usd);
   if (usd != null && net === null) return none(trades && trades.total > 0 ? `Buys and sells even over the last ${period}` : `No trades in the last ${period}`);
   if (net === null || usd == null) return undefined;
@@ -224,13 +252,17 @@ export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, tra
   const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE[health.inSale]) : held(stat, health.old && !fromRead);
   return present({
     tx: txStat(trades, period),
-    net: shown(netStat(health.netUsd, period, trades), health.fromRead?.net),
+    net: shown(netStat(health.netUsd, period, trades, health.netUntracked), health.fromRead?.net),
     top10: shown(top10Stat(health), health.fromRead?.top10),
     dev: shown(devStat(health), health.fromRead?.dev),
     ...extraStats(row, health, liquidity),
   });
 }
 
+/** X followers in words ("48K followers", "1 follower"); absent when unknown or none. */
+function followersText(count: number | null | undefined): string | undefined {
+  return count != null && count > 0 ? `${count < 10_000 ? count.toLocaleString("en-US") : shortQty(count)} ${count === 1 ? "follower" : "followers"}` : undefined;
+}
 
 /** "4 launches · 1 graduated", "1 launch"; absent with no earlier launch. */
 function launchesText(launches: number, graduated: number): string | undefined {
@@ -242,12 +274,11 @@ function launchesText(launches: number, graduated: number): string | undefined {
  * The creator line: the linked X handle, else the Blast callsign, else the wallet shortened (with
  * a copy control). Unknown creator (null, or absent from an older server) shows nothing.
  */
-export function creatorView(creator: AppHomeCoin["creator"]): CoinCreator | undefined {
-  if (!creator) return undefined;
+export function creatorView(creator: AppHomeCoin["creator"], madeFor?: AppHomeCoin["made_for"]): CoinCreator | undefined {
+  if (!creator) return madeFor ? madeForView(madeFor) : undefined;
   const handle = creator.x_handle ? `@${creator.x_handle}` : creator.callsign;
   const name = handle ?? shortAddress(creator.address);
-  const count = creator.x_followers;
-  const followers = count != null && count > 0 ? `${count < 10_000 ? count.toLocaleString("en-US") : shortQty(count)} ${count === 1 ? "follower" : "followers"}` : undefined;
+  const followers = followersText(creator.x_followers);
   const launches = launchesText(creator.launches, creator.graduated);
   const said = [`by ${handle ?? `wallet ${name}`}`, ...(followers ? [followers] : []), ...(launches ? [`earlier ${launches.replace(" · ", ", ")}`] : [])];
   return {
@@ -255,6 +286,26 @@ export function creatorView(creator: AppHomeCoin["creator"]): CoinCreator | unde
     avatar: creator.avatar_url,
     address: creator.address,
     named: handle !== null,
+    ...(followers ? { followers } : {}),
+    ...(launches ? { launches } : {}),
+    say: said.join(", "),
+  };
+}
+
+/**
+ * A coin launched for an X account that has not claimed it yet: "for @handle", with that account's
+ * followers and earlier launches. The server sends it only with a known handle, never a raw X id.
+ */
+function madeForView(madeFor: NonNullable<AppHomeCoin["made_for"]>): CoinCreator {
+  const name = `@${madeFor.x_handle}`;
+  const followers = followersText(madeFor.x_followers);
+  const launches = launchesText(madeFor.launches, madeFor.graduated);
+  const said = [`for ${name}`, ...(followers ? [followers] : []), ...(launches ? [`earlier ${launches.replace(" · ", ", ")}`] : [])];
+  return {
+    name,
+    avatar: null,
+    named: true,
+    madeFor: true,
     ...(followers ? { followers } : {}),
     ...(launches ? { launches } : {}),
     say: said.join(", "),

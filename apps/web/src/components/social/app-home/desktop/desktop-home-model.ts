@@ -112,12 +112,10 @@ export function withRange(filter: TabFilter, id: string, end: "min" | "max", tex
 export type RangeFigures = Readonly<Record<string, string | null>>;
 
 /**
- * Whether a row passes a tab's Filters: Verified keeps verified teams; each range with a readable
- * end keeps rows inside it, and a row whose figure is unknown fails a set range. Ends that do not
- * read ("abc") filter nothing.
+ * Whether a row passes a tab's Filters: each range with a readable end keeps rows inside it, and a
+ * row whose figure is unknown fails a set range. Ends that do not read ("abc") filter nothing.
  */
-export function passesTabFilter(filter: TabFilter, figures: RangeFigures, verified: boolean): boolean {
-  if (filter.verified && !verified) return false;
+export function passesTabFilter(filter: TabFilter, figures: RangeFigures): boolean {
   for (const [id, ends] of Object.entries(filter.ranges)) {
     const min = capNumber(ends.min);
     const max = capNumber(ends.max);
@@ -134,7 +132,6 @@ export function passesTabFilter(filter: TabFilter, figures: RangeFigures, verifi
 export const SHOW_MORE = {
   launches: { first: 9, step: 4 },
   trending: { first: HOME_TRENDING_SEED_QUERY.limit, step: 10 },
-  following: { first: 20, step: 5 },
 } as const satisfies Readonly<Record<string, Readonly<{ first: number; step: number }>>>;
 
 export function shownRows(tab: keyof typeof SHOW_MORE, presses: number): number {

@@ -275,11 +275,10 @@ export function viewSort(view: "list" | "grid", sort: string, headerSort: string
   return view === "list" && headerSort !== null ? trendingSort(headerSort) : chipSort(sort);
 }
 
-/** The filter button's name: "New filters, set"; Trending says its sort; Following its switch. */
-export function filterLabel(tab: "launches" | "trending" | "following", on: boolean, lane: AppHomeColumn, sort: string): string {
+/** The filter button's name: "New filters, set"; Trending says its sort. */
+export function filterLabel(tab: "launches" | "trending", on: boolean, lane: AppHomeColumn, sort: string): string {
   if (tab === "launches") return `${LANE_WORD[lane]} filters${on ? ", set" : ""}`;
   if (!on) return "Filters";
-  if (tab === "following") return "Filters: verified teams only";
   const chip = chipSort(sort);
   return `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === chip)?.label ?? "Trending"}`;
 }

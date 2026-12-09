@@ -50,6 +50,72 @@ export type LinkWalletSheetProps = Readonly<{
   onLinked(outcome: Extract<LinkOutcome, { status: "linked" }>): void;
 }>;
 
+/**
+ * The Sui wallets to pick from, the same list sign-in shows: a skeleton while they load, a retry when the
+ * wallet code failed, an install link when there are none. While one signs (`signing`), it shows
+ * "Sign in <wallet>" with a spinner and every choice is disabled.
+ */
+export function WalletChoices({
+  wallets,
+  onPick,
+  onRetry,
+  signing,
+}: Readonly<{ wallets: LinkWallets; onPick(choice: LinkWalletChoice): void; onRetry(): void; signing: string | null }>) {
+  if (wallets === null) {
+    return (
+      <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
+        <SkeletonBox className={styles.skeleton} />
+        <SkeletonBox className={styles.skeleton} />
+        <SkeletonBox className={styles.skeleton} />
+      </SkeletonRegion>
+    );
+  }
+  if (wallets === "unavailable") {
+    return (
+      <EmptyState
+        action={<Button onClick={onRetry} size="sm" variant="secondary">Try again</Button>}
+        compact
+        role="alert"
+        title={WALLETS_UNAVAILABLE}
+      >
+        <DiagnosticCode
+          generic={WALLETS_UNAVAILABLE}
+          message={diagnosticMessage(WALLETS_UNAVAILABLE, { code: "authentication_unavailable" })}
+        />
+      </EmptyState>
+    );
+  }
+  if (wallets.length === 0) {
+    return <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title="Install a Sui wallet to link it" />;
+  }
+  return (
+    <div className={styles.wallets}>
+      {wallets.map((choice) => (
+        <button
+          aria-busy={signing === choice.id || undefined}
+          className={clsx("btn btn-line", styles.wallet)}
+          disabled={signing !== null}
+          key={choice.id}
+          onClick={() => onPick(choice)}
+          type="button"
+        >
+          {signing === choice.id ? (
+            <>
+              <span aria-hidden="true" className={styles.spin} />
+              {LINK_COPY.signing(choice.name)}
+            </>
+          ) : (
+            <>
+              <WalletMark choice={choice} />
+              {choice.name}
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }: LinkWalletSheetProps) {
   const titleId = useId();
   const [open, setOpen] = useState(true);
@@ -117,52 +183,7 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
       <SheetClose onClick={() => close()} />
       <SheetHeading id={titleId} lead={LINK_COPY.lead} title={LINK_COPY.title} />
       <div aria-label="Sui wallets" className={styles.body} ref={bodyRef} role="group" tabIndex={-1}>
-        {wallets === null ? (
-          <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
-            <SkeletonBox className={styles.skeleton} />
-            <SkeletonBox className={styles.skeleton} />
-            <SkeletonBox className={styles.skeleton} />
-          </SkeletonRegion>
-        ) : wallets === "unavailable" ? (
-          <EmptyState
-            action={<Button onClick={retry} size="sm" variant="secondary">Try again</Button>}
-            compact
-            role="alert"
-            title={WALLETS_UNAVAILABLE}
-          >
-            <DiagnosticCode
-              generic={WALLETS_UNAVAILABLE}
-              message={diagnosticMessage(WALLETS_UNAVAILABLE, { code: "authentication_unavailable" })}
-            />
-          </EmptyState>
-        ) : wallets.length === 0 ? (
-          <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title="Install a Sui wallet to link it" />
-        ) : (
-          <div className={styles.wallets}>
-            {wallets.map((choice) => (
-              <button
-                aria-busy={signing === choice.id || undefined}
-                className={clsx("btn btn-line", styles.wallet)}
-                disabled={signing !== null}
-                key={choice.id}
-                onClick={() => void pick(choice)}
-                type="button"
-              >
-                {signing === choice.id ? (
-                  <>
-                    <span aria-hidden="true" className={styles.spin} />
-                    {LINK_COPY.signing(choice.name)}
-                  </>
-                ) : (
-                  <>
-                    <WalletMark choice={choice} />
-                    {choice.name}
-                  </>
-                )}
-              </button>
-            ))}
-          </div>
-        )}
+        <WalletChoices onPick={(choice) => void pick(choice)} onRetry={retry} signing={signing} wallets={wallets} />
       </div>
       {message ? (
         <p className={styles.message} data-tone={message.tone} role={message.tone === "error" ? "alert" : "status"}>

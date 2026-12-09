@@ -1,4 +1,4 @@
-import { SOCIAL_ME_ROUTE, type PrivyAccountReadProof, type SocialAccountWallet, type SocialMeAccount, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
+import { SOCIAL_ME_ROUTE, SOCIAL_ME_SIGN_IN_FIELD_HEADER, type PrivyAccountReadProof, type SocialAccountWallet, type SocialMeAccount, type SocialMeResponse } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 /** Lists an account's wallets (`social_wallet_owners`), on the primary. */
@@ -25,19 +25,31 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
     { name: SOCIAL_ME_ROUTE, auth: "account", bucket: "social_me_read", cache: "private" },
     async (context) => {
       const { caller, privyTokenExpiresAtMs } = context;
+      const account = caller?.kind === "privy"
+        ? await accounts.resolveWithWallets(caller.did)
+        : caller?.kind === "wallet"
+          ? await accounts.resolveWalletWithWallets(caller.address, caller.sessionId)
+          : null;
+      // Only a client that asks can parse the additive fields; older tabs reject unknown fields.
       const body: SocialMeResponse = {
-        account: caller?.kind === "privy"
-          ? await accounts.resolveWithWallets(caller.did)
-          : caller?.kind === "wallet"
-            ? await accounts.resolveWalletWithWallets(caller.address, caller.sessionId)
-            : null,
+        account: context.request.headers.get(SOCIAL_ME_SIGN_IN_FIELD_HEADER) === "1" ? account : withoutSignInField(account),
       };
-      if (page && body.account && caller?.kind === "privy" && privyTokenExpiresAtMs !== undefined) {
-        const privy: PrivyAccountReadProof = { did: caller.did, expiresAtMs: privyTokenExpiresAtMs };
-        return context.json({ ...body, privy });
-      }
-      return context.json(body);
+      const proof: PrivyAccountReadProof | null = page && body.account && caller?.kind === "privy" && privyTokenExpiresAtMs !== undefined
+        ? { did: caller.did, expiresAtMs: privyTokenExpiresAtMs }
+        : null;
+      const answer = context.json(proof ? { ...body, privy: proof } : body);
+      answer.headers.append("Vary", SOCIAL_ME_SIGN_IN_FIELD_HEADER);
+      return answer;
     },
   );
   return Object.freeze({ GET: read(false), readForPage: read(true) });
+}
+
+/** The account in exactly the shape strict older tabs parse: no `x_or_google_sign_in`, no wallet `app`. */
+function withoutSignInField(account: SocialMeAccount | null): SocialMeAccount | null {
+  if (!account) return null;
+  const rest = { ...account, wallets: account.wallets.map((wallet) => ({ ...wallet })) };
+  delete rest.x_or_google_sign_in;
+  for (const wallet of rest.wallets) delete wallet.app;
+  return rest;
 }

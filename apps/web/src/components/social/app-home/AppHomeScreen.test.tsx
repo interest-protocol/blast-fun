@@ -27,7 +27,7 @@ const hooks = registerHooks({
       const stub = `import { createElement as h } from ${JSON.stringify(reactUrl)};
         export function ${name}({ home, unreadPosts }) {
           return h("section", { "data-frame": "${name}", "data-dot": unreadPosts, key: home.tab },
-            ...["launches", "trending", "following", "posts"].map((tab) =>
+            ...["launches", "trending", "posts"].map((tab) =>
               h("button", { key: tab, onClick: () => home.openTab(tab) }, tab)));
         }`;
       return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
@@ -68,7 +68,6 @@ test("Home shares one unread count across first-frame layouts and phone tab swit
     await show();
     assert.equal(frames().length, 1);
     await open("trending");
-    await open("following");
     await open("launches");
     assert.equal(reads.length, 1, "list navigation leaves the one count and its throttle in place");
     assert.equal(frames()[0]?.getAttribute("data-dot"), "true");

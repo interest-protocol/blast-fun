@@ -1,7 +1,7 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { DesktopCoin } from "./coin.ts";
 import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
-import { EDGE_COINS, GRADUATED_LANE, NEW_GRID, PICTURE_CARD_HELD, PICTURE_CARD_STATES } from "./example-coins.ts";
+import { EDGE_COINS, GRADUATED_LANE, GRADUATING_LANE, NEW_GRID, PICTURE_CARD_HELD, PICTURE_CARD_STATES } from "./example-coins.ts";
 import { GridExample } from "./example-home.tsx";
 
 /** The worst coins as grid cards: creator handles at their limits, a picture that 404s, no day line. */
@@ -48,6 +48,14 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 560,
     render: () => <GridExample coins={NEW_GRID} />,
+  },
+  {
+    // Launches › Graduating: the bonding curve in pink, then holders, volume and the dev's share.
+    id: "desktop-coin-card-graduating",
+    title: "Grid cards, Graduating lane",
+    frame: "desktop",
+    height: 520,
+    render: () => <GridExample coins={GRADUATING_LANE} label="Graduating coins" variant="graduating" />,
   },
   {
     // No price yet, a long name, no links and no creator; then the quick buy with no amount and with too little SUI.

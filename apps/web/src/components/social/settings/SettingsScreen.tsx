@@ -40,6 +40,13 @@ const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
  * The last list stays between sheet opens, so a reopened sheet shows it at once; a failure
  * does not, so a reopened sheet loads the wallets again instead of opening on the alert.
  */
+/** The browser wallet whose name matches a linked wallet's known app; undefined when it is not installed. */
+function matchWallet(wallets: LinkWallets, app: string | null | undefined): LinkWalletChoice | undefined {
+  if (!app || !Array.isArray(wallets)) return undefined;
+  const wanted = app.toLowerCase();
+  return wallets.find((wallet) => wallet.name.toLowerCase() === wanted || wallet.id.toLowerCase() === wanted);
+}
+
 function useLinkWallets(active: boolean): Readonly<{ wallets: LinkWallets; retry(): void }> {
   const [wallets, setWallets] = useState<LinkWallets>(null);
   const [attempt, setAttempt] = useState(0);
@@ -104,7 +111,14 @@ export function SettingsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, leaveWallet: viewer.leaveWallet, privyViewer: viewerSession(viewer) !== "wallet" });
+  const unlink = useUnlinkWallet({
+    account,
+    getTokenSource: () => tokens.current,
+    refresh,
+    leaveWallet: viewer.leaveWallet,
+    privyViewer: viewerSession(viewer) !== "wallet",
+    loadAdapter: () => loadLinkWalletDappKit().then((kit) => kit.dappKitWalletAdapter),
+  });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,
@@ -129,7 +143,7 @@ export function SettingsScreen() {
     }
   };
 
-  const linkWallets = useLinkWallets(link.session !== null);
+  const linkWallets = useLinkWallets(link.session !== null || unlink.target !== null);
 
   const pickWallet = async (choice: LinkWalletChoice): Promise<LinkOutcome> => {
     const source = tokens.current;
@@ -196,7 +210,7 @@ export function SettingsScreen() {
         settings={settings}
         wallets={account?.wallets ?? []}
       />
-      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} onConfirm={unlink.confirm} /> : null}
+      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} onConfirm={(choice, attempt) => unlink.confirm(choice ?? matchWallet(linkWallets.wallets, unlink.target?.app), attempt)} onRetry={linkWallets.retry} wallets={linkWallets.wallets} /> : null}
       {link.session !== null ? (
         <LinkWalletSheet
           key={link.session}

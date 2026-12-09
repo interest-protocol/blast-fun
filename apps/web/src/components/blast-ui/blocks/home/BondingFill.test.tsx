@@ -14,7 +14,7 @@ async function cardAt(progress: number | null) {
   document.body.append(container);
   const root = createRoot(container);
   const coin = { ...NEW_GRID[0]!, progress };
-  await act(async () => root.render(<DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} />));
+  await act(async () => root.render(<DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} variant="graduating" />));
   const track = container.querySelector("progress");
   assert.equal(container.querySelector(".gc-img progress"), null);
   const drawn = track ? Number(track.getAttribute("value")) : null;

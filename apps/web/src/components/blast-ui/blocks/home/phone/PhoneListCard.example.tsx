@@ -25,7 +25,7 @@ const examples: KitExample[] = [
     title: "List card, filters leave nothing",
     frame: "phone",
     height: 844,
-    render: () => card({ empty: "Widen the filters", pages: [{ key: "following", label: "Following", rows: null }] }),
+    render: () => card({ empty: "Widen the filters", pages: [{ key: "trending", label: "Trending", rows: null }] }),
   },
 ];
 

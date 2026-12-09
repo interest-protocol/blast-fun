@@ -119,6 +119,27 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     includeDexVolume: params.get(HOME_DEX_VOLUME_PARAM) === "1",
     includeCurve: params.get(HOME_CURVE_PARAM) === "1",
   });
+  /**
+   * Trending's row figures, opt-in by parameter: physical swaps with their trade sides, a day read's hour,
+   * the live metrics and the trader stats. Discover and the by-ids read take the same set, so a coin read
+   * by id shows the figures its Trending row does. `key` holds only the flags that are on.
+   */
+  const detailOptions = (params: URLSearchParams, window: HomeWindow, market: ReturnType<typeof marketOptions>) => {
+    const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
+    const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
+    // Only a day read counts the hour, so only a day read keys on it.
+    const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
+    const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
+    const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
+    return {
+      options: {
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeLiveMetrics, includeTraderStats,
+        boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
+      },
+      key: [...(includeDexSwaps ? [true] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
+        ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []), ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])],
+    };
+  };
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;
   /** One window's Discover base for a stage, shared by every sort, filter and page of it (and the app Home) in this process and the fleet. */
   const discoverBase = async (db: ReadableDatabase, window: HomeWindow, stage: HomeBaseStage, ctxRead: HomeReadContext, readAt: (ms: number) => void): Promise<HomeDiscoverBase> => {
@@ -172,23 +193,18 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeRecentBuyUsd = recentBuys === HOME_RECENT_BUYS_WITH_USD;
       // Presales not trading yet, and live curves traded in the window, are Trending candidates only: the other orders rank traded markets.
       const includePresales = params.get(HOME_PRESALES_PARAM) === "1" && isTrendingSort(query.sort);
-      const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
-      const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
-      // Only a day read counts the hour, so only a day read keys on it.
-      const includeDexHour = includeDexSwaps && query.window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
-      const includeLiveMetrics = params.get(HOME_LIVE_METRICS_PARAM) === "1";
-      const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
       const market = marketOptions(params);
+      const details = detailOptions(params, query.window, market);
       const ctxRead = {
-        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
-        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales, includeLiveMetrics, includeTraderStats,
+        ...context(ctx), ...market, ...details.options,
+        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
       };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
         const db = database();
         return readHomeDiscover(db, query, ctxRead, () => discoverBase(db, query.window, query.stage, ctxRead, readAt));
       };
-      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...(includeDexSwaps ? [true] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []), ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []), ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])]);
+      const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales, ...details.key]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**
@@ -225,9 +241,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const ids = parsePresaleIds(params);
       const window = parseHomeCoinsWindow(params);
       const holderLimit = parseHolderLimit(params, ids.length);
-      const ctxRead = { ...context(ctx), holderLimit, ...marketOptions(params), trackedPoolMarket };
+      const market = marketOptions(params);
+      const details = detailOptions(params, window, market);
+      const ctxRead = { ...context(ctx), holderLimit, ...market, ...details.options, trackedPoolMarket };
       const load = () => readHomeCoinsByIds(database(), ids, window, ctxRead);
-      const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit])];
+      const key = [ids, window, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ...(holderLimit === HOME_TOP_HOLDERS ? [] : [holderLimit]), ...details.key];
       return cachedResponse(ctx, dependencies.caches?.coins, JSON.stringify(key), load);
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {

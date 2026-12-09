@@ -47,6 +47,15 @@ const WORST_ROWS: readonly DesktopTrendingRow[] = [
 ];
 
 const examples: KitExample[] = [
+  // Home's Trending with its Following chip: off (every coin), on (the coins your traders bought), empty, signed out.
+  { id: "desktop-trending-following-off", title: "Trending, Following chip off", frame: "desktop", height: 760, render: () => <TrendingExample following={{ on: false }} /> },
+  {
+    id: "desktop-trending-following-on", title: "Trending, Following on: only coins your traders bought", frame: "desktop", height: 520,
+    render: () => <TrendingExample following={{ on: true }} rows={BOARD_TRENDING.filter((_, index) => index % 3 === 1)} />,
+  },
+  { id: "desktop-trending-following-none", title: "Trending, Following on, follows nobody", frame: "desktop", height: 520, render: () => <TrendingExample empty="Follow traders to ride their buys" following={{ on: true }} /> },
+  { id: "desktop-trending-following-quiet", title: "Trending, Following on, traders quiet", frame: "desktop", height: 520, render: () => <TrendingExample empty="Your traders' next buys land here" following={{ on: true }} /> },
+  { id: "desktop-trending-following-signed-out", title: "Trending, signed out: the chip signs in", frame: "desktop", height: 760, render: () => <TrendingExample following={{ on: false, signedOut: true }} /> },
   {
     // The board's Trending table at 1440, 1 hour, first frame: Snowball, Sui, Glint, ...
     id: "desktop-trending-board",
