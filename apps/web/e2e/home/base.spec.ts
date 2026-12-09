@@ -1057,6 +1057,25 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Preset: 2.5 SUI per buy", exact: true }).waitFor();
+
+  await preset.click();
+  await custom.fill("1000000000");
+  await pop.getByRole("button", { name: "Done", exact: true }).click();
+  await pop.getByRole("alert").waitFor();
+  assert.equal(await custom.getAttribute("aria-invalid"), "true");
+  assert.equal(await custom.inputValue(), "1000000000");
+  assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
+
+  await custom.fill("1.2.3");
+  await pop.getByRole("alert").waitFor({ state: "hidden" });
+  await custom.press("Enter");
+  await pop.getByRole("alert").waitFor();
+  assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
+
+  await custom.fill("1,234.50");
+  await custom.press("Enter");
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 1234.50 SUI per buy", exact: true }).waitFor();
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {

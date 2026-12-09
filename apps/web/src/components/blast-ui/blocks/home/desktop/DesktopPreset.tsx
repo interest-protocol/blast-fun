@@ -12,7 +12,7 @@ import { Seg } from "../../../kit/Seg.tsx";
 import styles from "./DesktopPreset.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
 import { useLandFocus } from "./land-focus.ts";
-import { presetSaid, type QuickPreset } from "../quick-preset.ts";
+import { customPresetAmount, presetSaid, type QuickPreset } from "../quick-preset.ts";
 
 export type DesktopPresetProps = Readonly<{
   /** The coin every ⚡ buy pays with, and every Sell pays out in. */
@@ -41,20 +41,8 @@ export type DesktopPresetProps = Readonly<{
 const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /**
- * Digits and one point, at most 9 whole and 6 decimal places: the amounts a saved Preset can hold. A lone
- * comma is a decimal comma ("2,5") unless exactly three digits follow it ("1,000"); with a point or several
- * commas they are thousands separators.
- */
-function cleanAmount(text: string): string {
-  const decimalComma = !text.includes(".") && text.split(",").length === 2 && !/,\d{3}$/.test(text.trim());
-  const pointed = decimalComma ? text.replace(",", ".") : text.replaceAll(",", "");
-  const [whole = "", ...rest] = pointed.replace(/[^0-9.]/g, "").split(".");
-  return rest.length === 0 ? whole.slice(0, 9) : `${whole.slice(0, 9)}.${rest.join("").slice(0, 6)}`;
-}
-
-/**
  * The pay key works inside the open popover too, where its chip shows: Home's own keys stay quiet while
- * a popover is open. The Custom field takes no letters, so the key never doubles as typing.
+ * a popover is open. Digits and separators still type into the amount field.
  */
 function usePayKey(shown: boolean, popId: string, key: string, toggle: () => void): void {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -81,31 +69,42 @@ function usePayKey(shown: boolean, popId: string, key: string, toggle: () => voi
 export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, amountsHidden, onAmount, slippage, slippages, onSlippage, open, onOpenChange }: DesktopPresetProps) {
   const [own, setOwn] = useState(false);
   const [draft, setDraft] = useState("");
+  const [invalid, setInvalid] = useState(false);
   const slipId = useId();
   const payId = useId();
   const amountId = useId();
+  const errorId = `${amountId}-error`;
   const popId = useId();
   const shown = open ?? own;
   // The board opens on the Custom field, ready to type.
   useLandFocus(shown, popId, ".lane-amt input");
+  const updateDraft = (text: string) => {
+    setDraft(text);
+    setInvalid(false);
+  };
   // A typed amount belongs to the coin it was typed in: switching coin clears it.
   const switchPay = (coin: PayCoin) => {
-    setDraft("");
+    updateDraft("");
     onPay(coin);
   };
   usePayKey(shown, popId, payKey, () => switchPay(PAY_COINS[(PAY_COINS.indexOf(pay) + 1) % PAY_COINS.length]!));
   const setOpen = (next: boolean) => {
     setOwn(next);
-    if (!next) setDraft("");
+    if (!next) updateDraft("");
     onOpenChange?.(next);
   };
   const picked = draft ? "" : (presets.find((preset) => amount !== null && preset.amount !== null && parseFloat(preset.amount) === parseFloat(amount))?.label ?? "");
   // A set amount no preset matches shows in the field, so the popover always says what ⚡ spends.
   const custom = picked || amount === null || amountsHidden ? "Custom" : amount;
   const apply = () => {
-    // The typed text, never String(parseFloat()): that turns 0.0000001 into "1e-7".
-    const typed = cleanAmount(draft).replace(/\.$/, "").replace(/^\./, "0.").replace(/^0+(?=\d)/, "");
-    if (parseFloat(typed) > 0) onAmount(typed);
+    if (draft) {
+      const amount = customPresetAmount(draft);
+      if (amount === null) {
+        setInvalid(true);
+        return;
+      }
+      onAmount(amount);
+    }
     setOpen(false);
   };
   return (
@@ -154,8 +153,8 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
               }))} />
             <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
               <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
-              <FieldBoxInput aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
-                onChange={(event) => setDraft(event.target.value.replace(/[^0-9.,]/g, ""))}
+              <FieldBoxInput aria-describedby={invalid ? errorId : undefined} aria-invalid={invalid} aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
+                onChange={(event) => updateDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
@@ -164,6 +163,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
               {/* eslint-disable-next-line @next/next/no-img-element -- a local static icon at a fixed size */}
               <img alt={pay} className={styles.payIcon} height={16} src={PAY_COIN_ICON[pay]} width={16} />
             </FieldBox>
+            {invalid ? <p className={styles.error} id={errorId} role="alert">Enter a positive amount with up to 9 whole digits and 6 decimal places.</p> : null}
           </div>
           <div className="bb-sl">
             <span id={slipId}>Slippage</span>
