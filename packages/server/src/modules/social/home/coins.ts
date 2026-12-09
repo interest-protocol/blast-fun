@@ -1039,8 +1039,10 @@ export async function assembleCoins(
       ? withTrackedPoolMarket(indexed, trackedMarket, totalSupply, candidate.facts.supply)
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
+    // Swaps carry a side but the stats-only DEX read failed: the classified trades would understate the net.
+    const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
     const hour = hourSwaps?.get(candidate.coinType);
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, span.toMs);
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, span.toMs, dexUnread);
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
@@ -1076,12 +1078,13 @@ export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 450;
  * A filling curve's net is its own trades. Past the curve it is the curve's part of the window plus every
  * Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades in the window.
  */
-function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number): HomeTraderStats | undefined {
+function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number, dexUnread: boolean): HomeTraderStats | undefined {
   if (!health || facts.lifecycle !== "migrated") return undefined;
   const row = health.get(facts.coin_type);
   if (isFillingCurve(facts)) return traderStatsOf(row, supply, sidesNetUsd(sides), toMs);
   // A swap-sided net stands, unknown included: the classified trades stand in only where the swaps carry no side.
   if (dex?.netUsd !== undefined) return traderStatsOf(row, supply, dex.netUsd, dex.swaps.to_ms);
+  if (dexUnread) return traderStatsOf(row, supply, null, toMs);
   return traderStatsOf(row, supply, classifiedNetUsd(sides, dex), toMs);
 }
 
