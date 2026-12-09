@@ -55,7 +55,7 @@ export function CreatorLine({ creator, followers = false, className }: Readonly<
     <span className={clsx(styles.line, className)}>
       <CreatorBall creator={creator} />
       {wallet ? <CopyAddress className={clsx(styles.wallet, "num")} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
-        : <span aria-hidden="true" className={styles.name}>{creator.name}</span>}
+        : <span aria-hidden="true" className={styles.name}>{creator.madeFor ? `for ${creator.name}` : creator.name}</span>}
       {followers && creator.followers ? <span aria-hidden="true" className={styles.fact}><StatIcon kind="followers" />{creator.followers}</span> : null}
       <span className="vh">{creator.say ?? `by ${creator.name}`}</span>
     </span>
