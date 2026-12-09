@@ -1405,12 +1405,14 @@ test("post-quantum retries reserve once, survive Reset and return persisted deli
     assert.deepEqual(await ok(await retry(routes)), delivery);
   }));
 
-test("post-quantum publishing charges the worker fee only in the user launch and exposes only its confirmed digest", { skip }, () =>
+test("post-quantum publishing charges the fee in the user launch and exposes the worker's publication digest after confirmation", { skip }, () =>
   withDatabase(async ({ admin, database, routes: make, png }) => {
     const id = uuid(0x10c);
     const launchId = OBJECT("1a");
     const feeMist = "1234567890";
     const terms = { worker: MIRA.wallet, fee_mist: feeMist };
+    const publishDigest = "EgoUe8geEJpsveysWwEWUWs2QFheZuwHKbjK1fdvfT3G";
+    const handoffDigest = "5LjFj3be2v8UWJkq5rTXB1iDTJFrD1rXECcJFPaCedZT";
     const launchDigest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
     let confirmed = false;
     const routes = make({
@@ -1433,7 +1435,12 @@ test("post-quantum publishing charges the worker fee only in the user launch and
     // Stand in for the worker after successful publication and delivery. The
     // worker transactions themselves are exercised against Sui separately.
     await admin.query("UPDATE social_launch_drafts SET publication = $2::jsonb WHERE draft_id = $1", [
-      id, JSON.stringify({ creator: KAI.wallet, fee: "wallet", steps: {}, postQuantum: terms }),
+      id, JSON.stringify({
+        creator: KAI.wallet,
+        fee: "wallet",
+        steps: { publish_coin: { digest: publishDigest } },
+        postQuantum: { ...terms, handoff: { digest: handoffDigest } },
+      }),
     ]);
     const currency = { object_id: OBJECT("cc"), version: "12", digest: DIGEST };
     const registration = await ok<LaunchPublishPlan>(await publish("register_currency", { coin_type: COIN, currency }));
@@ -1463,13 +1470,13 @@ test("post-quantum publishing charges the worker fee only in the user launch and
     confirmed = true;
     await refusal(await recorded(OBJECT("1b")), 404, "not_found");
     await ok<LaunchDraftResponse>(await recorded(launchId));
-    assert.equal((await readLaunchDetails(launchId, database()))?.postQuantum, launchDigest);
+    assert.equal((await readLaunchDetails(launchId, database()))?.postQuantum, publishDigest);
     const replica = await admin.connect();
     try {
       await replica.query("BEGIN");
       await replica.query("SET LOCAL ROLE blast_replica");
       assert.deepEqual((await replica.query("SELECT * FROM social_post_quantum_launches")).rows, [
-        { coin_type: COIN, published_launch_id: launchId, launch_digest: launchDigest },
+        { coin_type: COIN, published_launch_id: launchId, launch_digest: launchDigest, publish_digest: publishDigest },
       ]);
     } finally {
       await replica.query("ROLLBACK");

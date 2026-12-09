@@ -249,7 +249,7 @@ export const TABLE_OWNERSHIP = {
     "social_presale_savers",
     // 0180: a published launch's public links (site, X, Telegram), for the replica role.
     "social_launch_draft_links",
-    // 0183: the confirmed launch transaction digest for post-quantum publishing.
+    // The post-quantum worker's publication digest for a confirmed launch.
     "social_post_quantum_launches",
   ],
 } as const satisfies Record<MissionControlModule, readonly string[]>;

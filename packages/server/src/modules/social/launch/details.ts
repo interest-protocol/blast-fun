@@ -62,7 +62,9 @@ export async function readLaunchDetails(
   }>(
     // A pending draft is public only after its pinned transaction proves it created this launch.
     `SELECT body, logo_url, cover_url, cover_width, cover_height,
-      creator_x_subject IS NOT NULL AS creator_x_verified, CASE WHEN publication ? 'postQuantum' THEN publication #>> '{steps,create_launch,digest}' END AS post_quantum, NULL::jsonb AS creation
+      creator_x_subject IS NOT NULL AS creator_x_verified,
+      CASE WHEN publication ? 'postQuantum' THEN publication #>> '{steps,publish_coin,digest}' END AS post_quantum,
+      NULL::jsonb AS creation
     FROM social_launch_drafts WHERE published_launch_id = $1
     UNION ALL
     SELECT draft.body, draft.logo_url, draft.cover_url, draft.cover_width, draft.cover_height, draft.creator_x_subject IS NOT NULL,

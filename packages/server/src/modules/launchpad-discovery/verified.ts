@@ -31,12 +31,12 @@ const savedVerified: VerifiedReader = async (coinTypes) => {
 
 async function readPostQuantumLaunches(launchIds: readonly string[]): Promise<Record<string, string>> {
   const { rows } = await autocommitReader(databaseFor("search"), "social", { label: "launchpad.discovery_post_quantum" })
-    .read<{ published_launch_id: string; launch_digest: string }>(
-      `SELECT published_launch_id, launch_digest FROM social_post_quantum_launches
-       WHERE published_launch_id = ANY ($1::text[]) AND launch_digest IS NOT NULL`,
+    .read<{ published_launch_id: string; publish_digest: string }>(
+      `SELECT published_launch_id, publish_digest FROM social_post_quantum_launches
+       WHERE published_launch_id = ANY ($1::text[]) AND publish_digest IS NOT NULL`,
       [launchIds],
     );
-  return Object.fromEntries(rows.map((row) => [row.published_launch_id, row.launch_digest]));
+  return Object.fromEntries(rows.map((row) => [row.published_launch_id, row.publish_digest]));
 }
 
 /** Batch coin marks beside the page's strict row contract. */
