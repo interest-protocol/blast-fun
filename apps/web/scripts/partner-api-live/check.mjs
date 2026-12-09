@@ -5,11 +5,28 @@ import Ajv2020 from 'ajv/dist/2020.js';
 export const PARTNER = 'ci-partner-read-api';
 export const contract = JSON.parse(readFileSync(new URL('./contract.json', import.meta.url)));
 const schemaId = 'https://blast.fun/release-gate/partner-v1';
-const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false });
-ajv.addSchema({ $id: schemaId, components: contract.components });
-const validators = Object.fromEntries(Object.entries(contract.operations).map(([id, operation]) => [id,
-  ajv.compile(JSON.parse(JSON.stringify(operation.schema).replaceAll('"#/components/', `"${schemaId}#/components/`))),
-]));
+
+/** The schema without `additionalProperties: false`: a field it does not know is not an error. */
+function ignoringUnknownFields(schema) {
+  return JSON.parse(JSON.stringify(schema), (key, value) =>
+    key === 'additionalProperties' && value === false ? undefined : value);
+}
+
+/**
+ * One validator per pinned operation. The live release check ignores unknown fields, so a field
+ * blast-infra adds before the re-pin cannot fail a release (response schemas reject only wrong
+ * fields). `strict` keeps `additionalProperties: false`: tests of what we send partners use it to
+ * catch a field leaking out.
+ */
+export function compileContract({ strict = false } = {}) {
+  const shape = strict ? schema => schema : ignoringUnknownFields;
+  const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false });
+  ajv.addSchema({ $id: schemaId, components: shape(contract.components) });
+  return Object.fromEntries(Object.entries(contract.operations).map(([id, operation]) => [id,
+    ajv.compile(shape(JSON.parse(JSON.stringify(operation.schema).replaceAll('"#/components/', `"${schemaId}#/components/`)))),
+  ]));
+}
+const validators = compileContract();
 const SUI = '0x' + '2'.padStart(64, '0') + '::sui::SUI';
 const KEY = /^blast_pk_[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
