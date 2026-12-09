@@ -23,6 +23,14 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...MOON, key: "fresh", symbol: "FRESH", name: "Fresh Launch", priceUsd: null, marketCap: null, change: null, progress: 0, age: "now", young: true, links: {} }, lane: "new" },
   { coin: { ...EMBER, key: "long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new" },
   { coin: { ...RAD, key: "busy" }, lane: "new", busy: true },
+  // Held: Sell sits left of the bolt; held with the longest name, and held while buying.
+  { coin: { ...MOON, key: "held" }, lane: "new", held: true },
+  { coin: { ...EMBER, key: "held-long", symbol: "SUPERLONGTICKER", name: "A Very Long Coin Name Indeed", hot: true }, lane: "new", held: true },
+  { coin: { ...RAD, key: "held-busy" }, lane: "new", busy: true, held: true },
+  // Held but unsellable (no decimals yet): touch hides Sell and the bolt keeps its usual place.
+  { coin: { ...MOON, key: "held-off" }, lane: "new", held: "disabled" },
+  // Held with the widest pill: the tightest end of the row.
+  { coin: { ...EMBER, key: "held-usdc" }, lane: "new", held: true, quickBuy: { amount: "1930.12", coin: "USDC", enough: true, signs: true } },
   { coin: { ...MOON, key: "short" }, lane: "new", quickBuy: { amount: "500", coin: "SUI", enough: false, signs: true } },
   // A 75% share and a whole USDC wallet: the pill shows them cut short ("105", "1.9K"), clear of the market cap.
   { coin: { ...RAD, key: "share" }, lane: "new", quickBuy: { amount: "105.075", coin: "SUI", enough: true, signs: true } },
@@ -85,8 +93,9 @@ export const WORST_PHONE_GRADUATED: readonly PhoneCoin[] = WORST_PHONE.map((coin
   progress: null,
 }));
 
-const WORST_ROWS: readonly RowsExampleRow[] = WORST_PHONE.map((coin) => ({ coin, lane: "new" as const }));
-const WORST_GRADUATED_ROWS: readonly RowsExampleRow[] = WORST_PHONE_GRADUATED.map((coin) => ({ coin, lane: "graduated" as const }));
+// Every worst-case coin held, so Sell and Buy both squeeze the longest names.
+const WORST_ROWS: readonly RowsExampleRow[] = WORST_PHONE.map((coin) => ({ coin, lane: "new" as const, held: true }));
+const WORST_GRADUATED_ROWS: readonly RowsExampleRow[] = WORST_PHONE_GRADUATED.map((coin) => ({ coin, lane: "graduated" as const, held: true }));
 
 const examples: KitExample[] = [
   { id: "phone-coin-row", title: "Launches, New lane, as on the board", frame: "phone", height: 844, render: () => launches(0, "New") },
@@ -94,7 +103,7 @@ const examples: KitExample[] = [
   { id: "phone-coin-row-graduated", title: "Launches, Graduated lane: line rows", frame: "phone", height: 844, render: () => launches(2, "Graduated") },
   {
     id: "phone-coin-row-states",
-    title: "Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a price",
+    title: "Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, pay coin, graduated without a price",
     frame: "phone",
     height: 844,
     render: () => (

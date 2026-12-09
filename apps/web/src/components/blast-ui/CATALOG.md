@@ -609,7 +609,7 @@ A phone Home row.
 | `phone-coin-row` | Launches, New lane, as on the board | phone |
 | `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
-| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a price | phone |
+| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
 | `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
@@ -730,6 +730,7 @@ Trending's controls on the phone, above its list: the timeframe, which coins ran
 | --- | --- | --- |
 | `trending-bar` | Trending bar, 1h, all coins | phone |
 | `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
+| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
 | `trending-following-off` | Trending, Following chip off | phone |
 | `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
 | `trending-following-none` | Trending, Following on, follows nobody | phone |

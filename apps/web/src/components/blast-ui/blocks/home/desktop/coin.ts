@@ -44,7 +44,7 @@ export type DesktopCoin = Readonly<{
   verified: boolean;
   spark?: readonly number[];
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
-  sparkPeriod?: "5m" | "1h" | "6h" | "24h" | "Live";
+  sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live";
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it: the card's creator line and the List row's byline. */
@@ -139,6 +139,11 @@ export function missingMarketCap(coin: Pick<DesktopCoin, "name">) {
  */
 export function shownCount(text: string | null | undefined): text is string {
   return Boolean(text) && !/^\$?0$/.test(text!);
+}
+
+/** The noun after a shown count, singular for exactly one: "1 buy", "2 buys". */
+export function countNoun(text: string, one: string, many: string): string {
+  return text === "1" ? one : many;
 }
 
 /** Every activity figure the row's gray line shows, in its words. */

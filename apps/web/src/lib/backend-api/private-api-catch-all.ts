@@ -3,7 +3,7 @@ import { LAUNCH_DRAFT_RESUME_PARAMETER, SOCIAL_LAUNCH_DRAFTS_PATH } from "@blast
 import { routePattern, type RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
 import { backendPrivateRequest } from "@blast/server/private/relay.ts";
 import { webConfig } from "#web/lib/server-config.ts";
-import { readDevLaunchFilters } from "./dev-launch-filters.ts";
+import { readDevLaunchFilters, readsLegacyDevBoard } from "./dev-launch-filters.ts";
 import { readLatestLaunchDraft } from "./latest-launch-draft.ts";
 
 /** Routes arrive in Next's path priority order, with static segments first. */
@@ -36,7 +36,7 @@ export function createPrivateApiCatchAll(routes: ReadonlyArray<readonly [RoutePa
       request,
       backendPrivateRequest,
       () => webConfig().legacyDevLaunchFilters,
-      pathname === APP_HOME_PATH && webConfig().legacyDevHomeBoard,
+      pathname === APP_HOME_PATH && readsLegacyDevBoard(webConfig()),
     );
   };
 }

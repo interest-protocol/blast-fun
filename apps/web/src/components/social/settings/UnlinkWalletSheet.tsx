@@ -9,7 +9,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { WalletChoices, type LinkWallets } from "./LinkWalletSheet";
 import type { LinkWalletChoice } from "./link-wallet-flow";
-import { UNLINK_FAILED, shortWallet } from "./settings-model";
+import { UNLINK_FAILED, shortWallet, walletNoun } from "./settings-model";
 import type { UnlinkAttempt } from "./use-unlink-wallet";
 
 type Props = Readonly<{
@@ -78,7 +78,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       <SheetHeading
         id={titleId}
         leadId={leadId}
-        title={deleteAccount ? "Unlink your only wallet?" : `Unlink ${name}?`}
+        title={deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`}
         lead={`${deleteAccount
           ? `${name} ${shortWallet(address)} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
           : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`} ${app
