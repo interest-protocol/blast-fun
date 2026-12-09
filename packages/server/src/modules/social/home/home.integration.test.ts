@@ -1119,6 +1119,10 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       "a day read counts the last hour too: BCAT's only swap was two hours ago");
     const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
     assert.ok(hourWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "an hour read has its own count");
+    // Before the swaps carry a direction, a coin past its curve takes its net from its classified trades; with none
+    // while the DEX counted swaps, its net is unknown, never a zero that would claim a quiet window.
+    const unsided = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&trader_stats=1&limit=2"), "home-coins-page");
+    assert.deepEqual(unsided.coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd]), [["BCAT", null], ["JOEY", null]]);
     await admin.query(`ALTER TABLE blast_infra_fixture.dex_swap_volume ADD COLUMN trade_side text;
       CREATE OR REPLACE VIEW chain_read_v1.dex_swap_volume AS SELECT * FROM blast_infra_fixture.dex_swap_volume`);
     await admin.query(`UPDATE blast_infra_fixture.dex_swap_volume
@@ -1129,6 +1133,15 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(sides.coins.map((coin) => coin.dex_swaps), [
       { ...expectedCount(1), sides: { buys: 0, sells: 1 } }, expectedCount(3),
     ], "a legacy unknown swap preserves its count and suppresses the split");
+    assert.ok(sides.coins.every((coin) => coin.trader_stats === undefined), "a tab that did not ask keeps its strict shape");
+    const stats = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_sides=1&trader_stats=1&limit=2"), "home-coins-page");
+    // No launcher and no indexed holders: no dev, Top 10 untracked. BCAT's one priced Bluefin sell is its net; JOEY's unsided swap leaves its net unknown.
+    assert.deepEqual(stats.coins.map((coin) => [coin.symbol, coin.trader_stats && { ...coin.trader_stats, net_as_of_ms: undefined }]), [
+      ["BCAT", { top10_bps: null, dev: null, net_usd: "-0.77", net_as_of_ms: undefined }],
+      ["JOEY", { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: undefined }],
+    ]);
+    // A swap-sided net is counted to the DEX clock; an unknown one has no time.
+    assert.deepEqual(stats.coins.map((coin) => coin.trader_stats?.net_as_of_ms), [stats.coins[0]?.dex_swaps?.to_ms, null]);
     assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
       [expectedCount(1), expectedCount(3)], "an old client keeps the original response shape");
     const legacyLanes = await ok<AppHome>(await appHome("?window=24h"), "app-home");
@@ -2041,6 +2054,8 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     const [oneRow] = saved.coins;
     assert.deepEqual(oneRow?.top_holders.holders.map((holder) => holder.share_bps), [2_000, 1_000]);
     assert.equal(oneRow?.top_holders.share_bps, 3_000);
+    const oneStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
+    assert.deepEqual([oneStats?.top10_bps, oneStats?.dev], [3_000, null], "an ecosystem coin: Top 10 of the node supply, no dev");
     // Its holders list (the coin page's Holders panel) has the same holders and shares, not a 404.
     const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["3000000000", 2_000], ["1500000000", 1_000]]);
@@ -2178,6 +2193,17 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
       activity: junk.map((coin_type, i) => activity("trade_buy", W.anon, null, now - 4 * MINUTE, { checkpoint: 49_000 + i, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })),
     });
     const almost = await ok<HomeCoinsPage>(await discover("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
+    const statsAt = async (query: string) => (await ok<HomeCoinsPage>(await discover(`?stage=almost&sort=progress&curve=1&trader_stats=1&${query}`), "home-coins-page"))
+      .coins.find((coin) => coin.symbol === "SEVENTY");
+    // A filling curve: jules's 4 of the 1,000 live supply (the curve's own balance is no holder), a launcher holding none who never sold, its $5 buy.
+    const seventyRow = await statsAt("limit=50");
+    assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms }, "a curve's net is counted to the activity window's end");
+    await seedChainRead(admin, {
+      activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
+      coin_balances: [{ coin_type: seventy, owner: W.anon, balance: "10000000000", updated_checkpoint: 45_000 }],
+    });
+    const sold = await statsAt("limit=49");
+    assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");
     const seventyCoin = almost.coins[0];
