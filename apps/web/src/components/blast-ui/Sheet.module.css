@@ -20,7 +20,7 @@
 .sheet {
   --sheet-px: 1.5rem;
   width: min(27.5rem, 100%);
-  max-height: calc(var(--sheet-viewport-height, 100dvh) - 2.625rem);
+  max-height: calc(var(--sheet-viewport-height, 100dvh) - 2rem);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -55,7 +55,7 @@
   z-index: 2;
   margin: -0.5rem calc(var(--sheet-px) * -1) 0;
   padding: 1rem var(--sheet-px) 1.5rem;
-  background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem);
+  background: linear-gradient(to bottom, transparent, var(--card) 1rem);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;

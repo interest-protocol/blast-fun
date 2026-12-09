@@ -30,10 +30,11 @@ const FILES = [
   ...SCOPED_DIRS.flatMap(moduleSheets),
 ];
 
-/** kit.css holds each board under its own width query; other sheets' queries are not ledger scopes. */
+/** The phone width (max-width 760px), the other widths, or neither. */
 function mediaOf(v: Violation): LedgerEntry["media"] {
-  if (v.media.includes("not all and (max-width:760px)")) return "desktop";
-  if (v.media.includes("(max-width:760px)")) return "phone";
+  const media = v.media.replace(/\s+/g, "");
+  if (media.includes("notalland(max-width:760px)")) return "desktop";
+  if (media.includes("(max-width:760px)")) return "phone";
   return "";
 }
 
@@ -55,29 +56,36 @@ test("Home V2 stylesheets keep to the 8-point scale", () => {
   assert.ok(SPACING_LEDGER.length <= LEDGER_CAP, `the ledger holds ${SPACING_LEDGER.length} entries, over its cap of ${LEDGER_CAP}`);
 });
 
-// One planted case per door the checker has, so a parser that silently matches nothing cannot pass.
-const PLANTED: ReadonlyArray<readonly [string, string]> = [
-  ["plain px", ".a { gap: 13px; }"],
-  ["rem", ".a { padding: 0.625rem; }"],
-  ["one side of a shorthand", ".a { padding: 0 0 0 6px; }"],
-  ["a negative inside calc()", ".a { margin: calc(-10px + 2px); }"],
-  ["a logical property", ".a { padding-inline: 10px; }"],
-  ["a spacing custom property", ".a { --pad: 3px; }"],
-  ["a custom property with no kind", ".a { --mystery-gap: 8px; }"],
-  ["the font shorthand", ".a { font: 13px/18px x; }"],
-  ["a unitless ratio", ".a { line-height: 1.47; }"],
-  ["a retired token", ".a { padding: var(--s4); }"],
-  ["spacing under 28px (the size exemption does not leak)", ".a { gap: 6px; }"],
-  ["a control height", ".a { height: 34px; }"],
-  ["an offset", ".a { top: 10px; }"],
-  ["a corner", ".a { border-radius: 10px; }"],
-  ["a rule inside @media", "@media (max-width: 760px) { .a { margin-top: 5px; } }"],
-  ["a layout length", ".a { --aside: 301px; }"],
+// One planted case per door the checker has, each with the reason it must give, so a parser that
+// silently matches nothing, or catches a case through the wrong door, cannot pass.
+const PLANTED: ReadonlyArray<readonly [string, string, string]> = [
+  ["plain px", ".a { gap: 13px; }", "spacing 13px"],
+  ["rem", ".a { padding: 0.625rem; }", "spacing 10px"],
+  ["one side of a shorthand", ".a { padding: 0 0 0 6px; }", "spacing 6px"],
+  ["a negative inside calc()", ".a { margin: calc(-10px + 2px); }", "spacing 10px"],
+  ["a logical property", ".a { padding-inline: 10px; }", "spacing 10px"],
+  ["a spacing custom property", ".a { --pad: 3px; }", "spacing 3px"],
+  ["a custom property with no kind", ".a { --mystery-gap: 8px; }", "has no kind"],
+  ["the font shorthand", ".a { font: 13px/18px x; }", "line-height 18px"],
+  ["a unitless ratio", ".a { line-height: 1.47; }", "unitless line-height"],
+  ["a relative line-height", ".a { line-height: 1.25em; }", "relative line-height"],
+  ["a retired token", ".a { padding: var(--s4); }", "retired token"],
+  ["spacing under 28px (the size exemption does not leak)", ".a { gap: 6px; }", "spacing 6px"],
+  ["a control height", ".a { height: 34px; }", "size 34px"],
+  ["a max size", ".a { max-height: 30px; }", "size 30px"],
+  ["an offset", ".a { top: 10px; }", "offset 10px"],
+  ["a corner", ".a { border-radius: 10px; }", "corner 10px"],
+  ["a corner drawn by calc()", ".a { border-radius: calc(var(--rd-f) - 6px); }", "corner 10px"],
+  ["a rule inside @media", "@media (max-width: 760px) { .a { margin-top: 5px; } }", "spacing 5px"],
+  ["a layout length", ".a { --aside: 301px; }", "layout length 301px"],
+  ["a plain rule listed with a ::after", ".a, .b::after { margin: 5px; }", "spacing 5px"],
 ];
 
-for (const [door, css] of PLANTED) {
+for (const [door, css, reason] of PLANTED) {
   test(`the spacing guard catches ${door}`, () => {
-    assert.equal(checkCss(css, "planted.css").length, 1, css);
+    const found = checkCss(css, "planted.css");
+    assert.equal(found.length, 1, css);
+    assert.ok(found[0]!.reason.includes(reason), `${css}: ${found[0]!.reason}`);
   });
 }
 
@@ -90,6 +98,8 @@ test("the spacing guard passes a sheet on the scale", () => {
     .a { border-radius: var(--rd-m); border-radius: 12px 12px 0 0; border-radius: 999px; }
     .a { top: 50%; left: 120px; --pad: 0.75rem; --rail: 4rem; --sh-pop: 0 0.125rem 0.375rem red; }
     .a::after { inset: -6px -4px; }
+    button:where([data-kit], [data-kit] *).a::after { inset: -9px -4px; }
+    .a { border-radius: calc(var(--rd-f) - 4px); bottom: calc(2.75rem + .75rem); }
     @media (max-width: 760px) { .a { padding: var(--blast-space-1) var(--blast-space-3); } }
     @keyframes k { from { margin-top: 3px; } }
   `;

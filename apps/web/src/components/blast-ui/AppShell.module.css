@@ -152,7 +152,7 @@
   --rail-open: 12rem;
   --rail-row: 2.5rem;
   --rail-footer-target: var(--rail-row);
-  --rail-footer-padding: 1rem;
+  --rail-footer-padding: calc((3rem - 1.125rem) / 2);
   --rail-footer-justify: flex-start;
   --rail-footer-control-gap: 0.75rem;
   --rail-footer-glyph-inset: 0px;
@@ -249,7 +249,7 @@
 .navItem[aria-current="page"] > svg { color: var(--pink); stroke-width: 2.2; }
 .rail .navItem[aria-current="page"] > svg { color: var(--ink); }
 /* The rail's actions are the shared nav Button, drawn as the places' rows. */
-.rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--rd-l); --control-pad: 1rem; --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
+.rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--rd-l); --control-pad: calc((3rem - 1.125rem) / 2); --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
 /* The foot's tools are quieter than the places. */
 .railQuiet, .rail .navItem.navItem.railQuiet[data-ui-button] { color: var(--muted); }
 /* The shared Button rows take an attached ring (`Controls.module.css`); the links match it. */
@@ -323,7 +323,7 @@
 }
 .railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
 /* The count sits on the bell's top-right corner, in 40px and 48px rows alike. */
-.rail .badgeDot { top: calc((var(--rail-row) - 1rem) / 2 - 0.5rem); right: auto; left: 1.5rem; }
+.rail .badgeDot { top: calc((var(--rail-row) - 1.125rem) / 2 - 0.5rem); right: auto; left: calc((3rem + 1.125rem) / 2 - 0.5rem); }
 
 /* The theme button shows the theme in use: the sun in light, the moon in dark. */
 .themeMoon { display: none; }
@@ -829,7 +829,7 @@
     box-shadow: none;
   }
   .topbar .brand { margin: 0; padding: 0; }
-  .topbar .mark { width: 2rem; height: 1.375rem; }
+  .topbar .mark { width: 2.0625rem; height: 1.375rem; }
   .topbarTools { margin-inline-start: auto; }
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
   /* The bell: the account ball's glass at the avatar's size, so the header's controls share one height (44px, growing with larger text). */
@@ -880,7 +880,7 @@
     justify-content: center;
     min-width: 0;
     height: 3rem;
-    border-radius: var(--rd-l);
+    border-radius: var(--rd-m);
     color: var(--ink-2);
     transition: background var(--t2) var(--ease-std), color var(--t2) var(--ease-std);
   }

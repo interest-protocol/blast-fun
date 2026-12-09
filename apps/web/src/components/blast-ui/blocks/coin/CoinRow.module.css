@@ -33,7 +33,7 @@
 /* CopyButton stacks its two glyphs in one box; size it to this control's glyph and colour the check. */
 .copy.copy[data-ui-button] > span { width: var(--control-icon); height: var(--control-icon); }
 .copy[data-copied] { color: var(--up); }
-@media (pointer: coarse) { .copy.copy[data-ui-button] { margin: -.75rem; } }
+@media (pointer: coarse) { .copy.copy[data-ui-button] { margin: calc((1.375rem - 2.75rem) / 2); } }
 
 /* The action: over the figures at the far right, on the row's own fill so nothing shows through; it fades in on hover or focus. */
 .action { position: absolute; top: 1px; right: .5rem; bottom: 1px; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding-left: 1rem; background-color: var(--chip); opacity: 0; pointer-events: none; mask-image: linear-gradient(90deg, transparent, #000 1rem); transition: opacity .14s var(--ease-std); }

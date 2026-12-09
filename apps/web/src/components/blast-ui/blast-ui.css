@@ -225,7 +225,7 @@
 }
 
 @media (max-width: 760px) {
-  /* Mobile board: 18px gutters; the title sits 6px under the header and 12px above the content. */
+  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
   [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
 }
 
@@ -410,7 +410,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
-/* Cards (System board): one flat surface everywhere, 22px corners, a hairline and a lit top edge instead of a flat slab. */
+/* Cards (System board): one flat surface everywhere, 12px corners, a hairline and a lit top edge instead of a flat slab. */
 [data-blast-ui] .card { background: var(--card); border-radius: var(--rd-l); box-shadow: var(--sh-1); }
 [data-blast-ui] .verified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; }
 /* A person's badge is neutral: an ink seal with a background-coloured check. Classes, not inline styles, so the CSP allows them.
@@ -502,15 +502,16 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .seg[data-size="sm"] :is(button, a) { height: 1.75rem; padding: 0 0.75rem; font-size: 0.75rem; }
 /* Large (a page's own tabs): 34px segments with 9px corners in a 12px track. */
 [data-blast-ui] .seg[data-size="lg"] { border-radius: .75rem; }
-[data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2rem; padding: 0 .75rem; border-radius: var(--rd-xs); }
-[data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: var(--rd-xs); }
+[data-blast-ui] .seg[data-size="lg"] :is(button, a) { height: 2rem; padding: 0 .75rem; border-radius: var(--rd-m); }
+[data-blast-ui] .seg[data-size="lg"] .seg-ind { border-radius: var(--rd-m); }
 [data-blast-ui] .seg[data-size="toolbar"] { padding: 0; border-radius: var(--rd-s); }
 [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { height: 1.75rem; padding-inline: 0.75rem; }
-[data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; }
+[data-blast-ui] .seg[data-size="toolbar"] .seg-ind { inset-block: 0; border-radius: var(--rd-s); }
+[data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { border-radius: var(--rd-s); }
 @media (pointer: coarse) {
   [data-blast-ui] .seg[data-size="toolbar"] :is(button, a) { font-size: 16px; }
 }
-/* Chip (Main board's coin sources): 30px segments with 14px sides, so the track is 36px like the chips beside it. */
+/* Chip (Main board's coin sources): 32px segments with 12px sides, so the track is 40px. */
 [data-blast-ui] .seg[data-size="chip"] :is(button, a) { height: 2rem; padding: 0 0.75rem; }
 [data-blast-ui] .seg[data-size="touch"] { gap: 0.5rem; }
 [data-blast-ui] .seg[data-size="touch"] :is(button, a) { min-width: 44px; min-height: max(44px, 2.75rem); padding-inline: 0.75rem; }

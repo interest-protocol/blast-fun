@@ -665,7 +665,7 @@ button.k-sw.sm::after{inset:-9px -4px}
 @media (pointer:coarse){
 .k-btn::after,.k-ib::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 }
-.k-field{--h:48px;--r:var(--rd-m);position:relative;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;height:var(--h);margin:0;padding:0 16px;border:0;border-radius:var(--r);outline:none;-webkit-appearance:none;appearance:none;font-family:Geist,system-ui,sans-serif;font-size:15px;font-weight:400;line-height:24px;color:var(--c-ink,#F5F5F7);caret-color:var(--c-pink-text,#FF80B8);text-align:left;background:rgba(0,0,0,calc(0.3*var(--c-well,1)));box-shadow:inset 0 1px 1px rgba(0,0,0,calc(0.35*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.08)}
+.k-field{--h:48px;--r:var(--rd-m);position:relative;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;height:var(--h);margin:0;padding:0 16px;border:0;border-radius:var(--r);outline:none;-webkit-appearance:none;appearance:none;font-family:Geist,system-ui,sans-serif;font-size:15px;font-weight:400;line-height:20px;color:var(--c-ink,#F5F5F7);caret-color:var(--c-pink-text,#FF80B8);text-align:left;background:rgba(0,0,0,calc(0.3*var(--c-well,1)));box-shadow:inset 0 1px 1px rgba(0,0,0,calc(0.35*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.08)}
 .k-field.md{--h:40px;--r:var(--rd-m);padding:0 12px}
 .k-field.sm{--h:32px;--r:var(--rd-s);padding:0 12px;gap:8px}
 .k-field.num,.k-field .num{font-variant-numeric:tabular-nums}
@@ -859,7 +859,7 @@ i.hm-pop{font-style:normal}
 
 /* List menu (2026-12-01, Jose picked A): word tabs on a sticky glass row under the header; a 2 px pink underline slides to the chosen list.
    A hairline shows once the row sticks. On Launches the lanes are chips over a thumb that follows the lane pager's scroll (--p, 0 to 2). */
-.mn-st{position:sticky;top:64px;z-index:19;margin:0 -16px;padding:0 16px;background:rgba(var(--c-bg-rgb,10,10,13),.8);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:0 1px 0 transparent;transition:box-shadow .2s cubic-bezier(.23,1,.32,1)}
+.mn-st{position:sticky;top:60px;z-index:19;margin:0 -16px;padding:0 16px;background:rgba(var(--c-bg-rgb,10,10,13),.8);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);box-shadow:0 1px 0 transparent;transition:box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .mn-st[data-stuck="true"]{box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.1)}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.mn-st{background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none}}
 /* 8px between the view toggle and the filter button, not 4: each one's tap pad reaches 4px past
@@ -1054,7 +1054,7 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .m-pm-scrim{position:absolute;z-index:44;inset:0;border:0;padding:0;background:rgba(0,0,0,calc(.3*var(--c-scrim,1)));cursor:default;animation:k-fade-in .18s cubic-bezier(.23,1,.32,1) both}
 @media (prefers-reduced-motion:reduce){.m-pm-scrim{animation-duration:.12s}}
 .m-pm{position:absolute;z-index:45;right:12px;bottom:80px;width:236px;padding:4px;border-radius:var(--rd-f);display:flex;flex-direction:column;gap:2px;transform-origin:100% 100%;animation:m-pm-in .18s cubic-bezier(.23,1,.32,1)}
-.m-pm-i{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:0;border-radius:calc(var(--rd-f) - 6px);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--c-ink,#F5F5F7);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.m-pm-i{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border:0;border-radius:calc(var(--rd-f) - 4px);background:transparent;font:inherit;font-size:16px;font-weight:600;color:var(--c-ink,#F5F5F7);text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .m-pm-i>svg{flex:0 0 auto;color:var(--c-ink-3,#B4B4BB)}
 .m-pm-i>.t{flex:1 1 auto;text-align:left}
 .m-pm-i>.v{display:inline-flex;align-items:center;gap:4px;font-size:15px;color:var(--c-ink-2,#D1D1D6)}
@@ -1066,7 +1066,7 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 /* Kit menu rows on the phone (the header wallet and Sell menus, docked as sheets): the phone
    menu row's size and corner, as .m-pm-i; the desktop board draws the same classes at 40px. */
 .mm-sep{height:1px;margin:4px 8px;background:rgba(var(--c-fg-rgb,255,255,255),0.08)}
-.mm-i{height:48px;padding:0 12px;border-radius:calc(var(--rd-f) - 6px);display:flex;align-items:center;gap:8px;font-size:16px;font-weight:500;line-height:20px;color:var(--c-ink,#F5F5F7);text-decoration:none;-webkit-tap-highlight-color:transparent}
+.mm-i{height:48px;padding:0 12px;border-radius:calc(var(--rd-f) - 4px);display:flex;align-items:center;gap:8px;font-size:16px;font-weight:500;line-height:20px;color:var(--c-ink,#F5F5F7);text-decoration:none;-webkit-tap-highlight-color:transparent}
 .mm-i>svg{flex:0 0 18px;width:18px;height:18px;color:var(--c-ink-2,#D1D1D6)}
 .mm-i .mm-end{margin-left:auto;width:14px;height:14px;flex-basis:14px;color:var(--c-muted,#98989F)}
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}

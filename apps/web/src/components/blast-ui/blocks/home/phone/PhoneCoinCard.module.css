@@ -223,7 +223,7 @@
 .card { container-type: inline-size; }
 .statList {
   position: absolute;
-  inset: calc(.5rem + (100cqi - 1rem) * 10 / 16 + .5rem) .5rem calc(2.5rem + .75rem) .5rem;
+  inset: calc(.5rem + (100cqi - 1rem) * 10 / 16 + .5rem) .5rem calc(2.75rem + .75rem) .5rem;
   z-index: 3;
   /* Two columns of short lines, so a full set fits under the picture without scrolling; a line
      with no word (followers, launches) takes the whole row. */

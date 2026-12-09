@@ -38,7 +38,7 @@ const RETIRED = /var\(--(s[1-7]|r-(?:xs|sm|md|lg|button|button-lg|inner))\)/;
 
 const SPACING_PROP = /^(padding|margin|scroll-padding|scroll-margin)(-.+)?$|^(gap|row-gap|column-gap)$/;
 const OFFSET_PROP = /^(inset(-.+)?|top|right|bottom|left)$/;
-const SIZE_PROP = /^(min-)?(height|width|block-size|inline-size)$|^flex-basis$/;
+const SIZE_PROP = /^(min-|max-)?(height|width|block-size|inline-size)$|^flex-basis$/;
 const RADIUS_PROP = /^border(-(top|bottom|start|end)-(left|right|start|end))?-radius$/;
 
 export function kindOf(property: string): Kind | null {
@@ -69,6 +69,20 @@ const onSpacing = (px: number) => px <= 2 || px === 4 || px === 12 || px % 8 ===
 const onSize = (px: number) => px < 28 || px % 4 === 0 || px === 44;
 const onLine = (px: number) => px % 4 === 0;
 const onRadius = (px: number) => px <= 2 || [4, 6, 8, 12, 16].includes(px) || px >= 99;
+/** An offset may clear a 44px touch target. */
+const onOffset = (px: number) => onSpacing(px) || px === 44;
+const CORNERS: Readonly<Record<string, number>> = { xs: 4, s: 6, m: 8, l: 12, f: 16 };
+
+/** `calc(var(--rd-f) - 4px)`: the corner it draws, when it is only corner tokens and lengths added or taken away. */
+function cornerOf(value: string): number | null {
+  const calc = value.trim().match(/^calc\((.*)\)$/);
+  if (!calc) return null;
+  const terms = calc[1]!.replace(/var\(--rd-([a-z]+)(?:,[^)]*)?\)/g, (_, name: string) => `${CORNERS[name] ?? NaN}px`);
+  if (!/^[\d.\spxrem+-]+$/.test(terms)) return null;
+  let total = 0;
+  for (const [, sign, n, unit] of terms.matchAll(/([+-]?)\s*(\d*\.?\d+)(px|rem)/g)) total += (sign === "-" ? -1 : 1) * Number(n) * (unit === "rem" ? 16 : 1);
+  return Number(total.toFixed(3));
+}
 
 function nearest(px: number, legal: (n: number) => boolean): string {
   let down = Math.floor(px);
@@ -78,12 +92,29 @@ function nearest(px: number, legal: (n: number) => boolean): string {
   return down === up ? `${up}` : `${down} or ${up}`;
 }
 
+/** A selector list split at its top-level commas (not those inside `:where()` or `:is()`). */
+function selectorList(selector: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of selector) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  return [...parts, cur];
+}
+
 function checkDeclaration(selector: string, property: string, value: string): string | null {
   if (RETIRED.test(value)) return "retired token: use --blast-space-* for spacing or --rd-* for corners";
   const kind = kindOf(property);
   const found = lengths(value);
   if (kind === null) return found.length ? "custom property with a length has no kind: add it to CUSTOM_KINDS" : null;
-  const pseudo = /::?(before|after)\b/.test(selector);
+  // Exempt only when every selector in the list draws a ::before or ::after.
+  const pseudo = selectorList(selector).every((part) => /::?(before|after)\b/.test(part));
   switch (kind) {
     case "ignore":
       return null;
@@ -99,8 +130,8 @@ function checkDeclaration(selector: string, property: string, value: string): st
     }
     case "offset": {
       if (pseudo) return null;
-      const bad = found.find((px) => px <= 64 && !onSpacing(px));
-      return bad === undefined ? null : `offset ${bad}px is off the scale: use ${nearest(bad, onSpacing)}`;
+      const bad = found.find((px) => px <= 64 && !onOffset(px));
+      return bad === undefined ? null : `offset ${bad}px is off the scale: use ${nearest(bad, onOffset)}`;
     }
     case "size": {
       const bad = found.find((px) => !onSize(px));
@@ -114,6 +145,8 @@ function checkDeclaration(selector: string, property: string, value: string): st
       return slash ? lineHeight(slash[1]) : null;
     }
     case "radius": {
+      const drawn = cornerOf(value);
+      if (drawn !== null) return onRadius(drawn) ? null : `corner ${drawn}px (from ${value}) is off the corner scale: use 4, 6, 8, 12, 16 or a pill`;
       const bad = found.find((px) => !onRadius(px));
       return bad === undefined ? null : `corner ${bad}px is off the corner scale: use 4, 6, 8, 12, 16 or a pill`;
     }
@@ -125,6 +158,7 @@ function lineHeight(value: string): string | null {
   // 1 for figures and icons; 0 for a sub or sup that must not open its line.
   if (/^(normal|inherit|initial|unset|0|1|1\.0|var\(.+\))$/.test(v)) return null;
   if (/^\d*\.?\d+$/.test(v)) return `unitless line-height ${v}: use a px or rem value on the 4 grid`;
+  if (/\d(em|%)/.test(v)) return `relative line-height ${v}: use a px or rem value on the 4 grid`;
   const bad = lengths(v).find((px) => !onLine(px));
   return bad === undefined ? null : `line-height ${bad}px is off the 4 grid: use ${nearest(bad, onLine)}`;
 }
