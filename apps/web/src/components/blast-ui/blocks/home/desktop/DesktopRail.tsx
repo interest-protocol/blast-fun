@@ -129,13 +129,7 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
               <Name>Hotkeys</Name>
             </Button>
           ) : null}
-          {sound ? (
-            // A switch, not a panel: its icon is the state, and a press (or its key) flips it.
-            <Button aria-keyshortcuts={sound.hotkey} aria-label="Sound" aria-pressed={sound.on} className={clsx("nav press", styles.nav, styles.muted)} onClick={sound.onToggle}>
-              {sound.on ? <SoundIcon /> : <SoundOffIcon />}
-              <Name>{sound.on ? "Sound on" : "Sound off"}</Name>
-            </Button>
-          ) : null}
+          <RailSound sound={sound} />
           {more.length ? (
             <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
           ) : null}
@@ -168,6 +162,16 @@ function RailItem({ item, active }: Readonly<{ item: DesktopRailItem; active: bo
   ) : (
     <Button aria-current={active ? "page" : undefined} aria-haspopup="dialog" aria-keyshortcuts={item.hotkey} aria-label={item.label} className={className} onClick={item.onPress}>
       {content}
+    </Button>
+  );
+}
+
+function RailSound({ sound }: Readonly<{ sound: DesktopRailProps["sound"] }>) {
+  if (!sound) return null;
+  return (
+    <Button aria-keyshortcuts={sound.hotkey} aria-label="Sound" aria-pressed={sound.on} className={clsx("nav press", styles.nav, styles.muted)} onClick={sound.onToggle}>
+      {sound.on ? <SoundIcon /> : <SoundOffIcon />}
+      <Name>{sound.on ? "Sound on" : "Sound off"}</Name>
     </Button>
   );
 }
