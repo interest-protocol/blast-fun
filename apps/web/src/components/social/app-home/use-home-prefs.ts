@@ -30,20 +30,44 @@ function writePrefs(prefs: AppHomePrefs): void {
   }
 }
 
+/** The quick buy: one choice (`amounts[pay]` is `amount`), so it is only ever taken whole. */
+function quickOf(prefs: AppHomePrefs) {
+  return { amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps };
+}
+
+function sameQuick(a: AppHomePrefs, b: AppHomePrefs): boolean {
+  return JSON.stringify(quickOf(a)) === JSON.stringify(quickOf(b));
+}
+
 /**
  * Home's choices as state, written to the Home cookie on every change. Each change applies to the
  * latest prefs, so two in one press both hold (Trending's Reset clears its Filters and its sort), and
- * a press that changes nothing writes nothing. A press writes this screen's whole prefs, so each open
- * screen stays consistent with itself and the cookie holds the last one pressed.
+ * a press that changes nothing writes nothing.
+ *
+ * Only a quick-buy press decides the stored quick buy. A navigation press (tab, lane, view, window,
+ * filters) takes the quick buy whole from the cookie, so an older open tab never overwrites a newer
+ * amount, coin or slippage saved by another tab; the screen adopts it too, so it spends what it
+ * shows. A tab coming back into view adopts the stored quick buy the same way.
  */
 export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs, (change: (now: AppHomePrefs) => AppHomePrefs) => void] {
   const [prefs, setPrefs] = useState(() => mounted ? cookiePrefs(initialPrefs) : initialPrefs);
   const latest = useRef(prefs);
   useEffect(() => {
     mounted = true;
+    const adoptStoredQuickBuy = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = latest.current;
+      const next = { ...now, ...quickOf(cookiePrefs(now)) };
+      if (sameQuick(next, now)) return;
+      latest.current = next;
+      setPrefs(next);
+    };
+    document.addEventListener("visibilitychange", adoptStoredQuickBuy);
+    return () => document.removeEventListener("visibilitychange", adoptStoredQuickBuy);
   }, []);
   const update = (change: (now: AppHomePrefs) => AppHomePrefs) => {
-    const next = change(latest.current);
+    const changed = change(latest.current);
+    const next = sameQuick(changed, latest.current) ? { ...changed, ...quickOf(cookiePrefs(changed)) } : changed;
     // The prefs objects all come from one construction path, so equal prefs serialize identically.
     if (JSON.stringify(next) === JSON.stringify(latest.current)) return;
     latest.current = next;

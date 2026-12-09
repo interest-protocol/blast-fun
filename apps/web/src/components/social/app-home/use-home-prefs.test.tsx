@@ -17,7 +17,7 @@ const COOKIE_VALUE = new RegExp(`${APP_HOME_PREFS_COOKIE.replace(".", "\\.")}=([
  */
 async function freshTab(name: string, cookie: (write: (line: string) => void, read: () => string) => PropertyDescriptor = (write, read) => ({ get: read, set: write })) {
   const { useHomePrefs } = await import(`./use-home-prefs.ts?${name}`) as { useHomePrefs: typeof UseHomePrefs };
-  const dom = new JSDOM("<div id=\"mount\"></div>", { url: "https://blast.test/" });
+  const dom = new JSDOM("<div id=\"mount\"></div>", { url: "https://blast.test/", pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
   const real = Object.getOwnPropertyDescriptor(dom.window.Document.prototype, "cookie")!;
   const writes: string[] = [];
@@ -117,11 +117,33 @@ test("the quick buy is one choice: a press stores this screen's coin, amount and
     coherent(stored);
     assert.deepEqual([view.seen.pay, view.seen.amount], ["usdc", "50"], "the screen spends what it shows");
     coherent(view.seen);
-    // A lane tap stores this screen's quick buy whole, not the other tab's coin beside it.
+    // A lane tap has no say over the quick buy: the other tab's newer choice stays stored, whole, and
+    // this screen adopts it, so it spends what it shows.
     tab.otherTab({ ...usdc100, pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
     await act(async () => view.update((now) => ({ ...now, lane: "graduated" })));
-    assert.deepEqual([tab.stored().pay, tab.stored().amount, tab.stored().slippageBps], ["usdc", "50", 100]);
+    assert.deepEqual([tab.stored().pay, tab.stored().amount, tab.stored().slippageBps, tab.stored().lane], ["sui", "7", 300, "graduated"]);
     coherent(tab.stored());
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps, view.seen.lane], ["sui", "7", 300, "graduated"]);
+    coherent(view.seen);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a tab coming back into view adopts the stored quick buy whole and leaves its tab, lane and view alone", async () => {
+  const tab = await freshTab("visible");
+  const { view, dom } = tab;
+  const mine: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, tab: "trending", lane: "graduated", view: "grid", pay: "usdc", amount: "100", amounts: { sui: "1", usdc: "100" } };
+  try {
+    tab.otherTab(mine);
+    await tab.render(mine);
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, tab: "posts", pay: "sui", amount: "7", amounts: { sui: "7", usdc: "100" }, slippageBps: 300 });
+    const writes = tab.writes.length;
+    await act(async () => dom.window.document.dispatchEvent(new dom.window.Event("visibilitychange")));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["sui", "7", 300]);
+    assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
+    assert.deepEqual([view.seen.tab, view.seen.lane, view.seen.view], ["trending", "graduated", "grid"], "navigation stays this screen's");
+    assert.equal(tab.writes.length, writes, "coming back into view writes nothing");
   } finally {
     await tab.close();
   }
