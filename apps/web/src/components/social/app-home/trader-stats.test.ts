@@ -281,3 +281,14 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
   assert.equal(nobody.top10?.text, "", "Top 10 of 0 stays empty");
   assert.equal(nobody.top10?.say, "Top 10 holders own less than 0.01%");
 });
+
+test("trader stats: a 1m net is unknown once a slice it counted leaves, until a count made after", () => {
+  // At NOW the frame's 1m net is +$80: a $100 buy leaving at NOW + 10 s and a $20 sell leaving at NOW + 59 s.
+  const stat = { ...laneStat(homeLaneStatSchema.parse({ k: 5, t: NOW, l: "live", m: "1000", c: 0, h: 20, p: 100, w: {}, dw: [0, true], fl: { "1m": [1, 1, "80.00"] }, flt: NOW }))!,
+    windows: { "1m": { volumeUsd: "120.00", changeBps: null, buckets: [[NOW + 10_000, "100.00"], [NOW + 59_000, "20.00"]] as const } } };
+  assert.equal(traderHealthOf(stat, "1m", NOW + 5_000).netUsd, 80);
+  assert.equal(traderHealthOf(stat, "1m", NOW + 11_000).netUsd ?? null, null, "the buy left: +$80 would be the wrong sign");
+  const read = (asOf: number) => ({ trader_stats: { top10_bps: null, dev: null, net_usd: "-20.00", net_as_of_ms: asOf }, sale: null, lifecycle: "bonding", activity: { window: "1m", to_ms: asOf } }) as const;
+  assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 12_000) as never).netUsd, -20, "a count made after it left");
+  assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 9_000) as never).netUsd ?? null, null, "a count from before it left still holds it");
+});

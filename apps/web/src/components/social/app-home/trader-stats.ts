@@ -10,7 +10,7 @@ import { shareText, type CoinCreator, type CoinStat, type CoinStats } from "#web
 import { holdersText as countText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
 import { SPOKEN_WINDOW } from "../coin-home/home-model.ts";
-import type { LiveStat } from "./app-home-live.ts";
+import type { LiveStat, LiveWindow } from "./app-home-live.ts";
 
 /**
  * Holder health and money flow for one coin. All optional: null or absent means unknown, which
@@ -60,8 +60,19 @@ function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undef
   // A server older than `net_as_of_ms` dates its net by the activity window's end.
   const readAtMs = readNet === null ? null : row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
   const staler = readAtMs !== null && flowAtMs !== undefined && readAtMs > flowAtMs;
+  // A 1m or 5m net sums slices: once a slice it counted has left the window the sum is wrong, and may even have
+  // the wrong sign. The net is unknown until a count made after that slice left.
+  const buckets = stat.windows[window]?.buckets;
+  const read = readAtMs === null || !sliceLeftSince(buckets, readAtMs, nowMs) ? fromRead : {};
   const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
-  return live === null ? fromRead : { netUsd: live };
+  if (live === null) return read;
+  return sliceLeftSince(buckets, flowAtMs, nowMs) ? read : { netUsd: live };
+}
+
+/** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */
+function sliceLeftSince(buckets: LiveWindow["buckets"], countedAtMs: number | undefined, nowMs: number | undefined): boolean {
+  if (!buckets || countedAtMs === undefined || nowMs === undefined) return false;
+  return buckets.some(([until]) => until >= countedAtMs && until < nowMs);
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */

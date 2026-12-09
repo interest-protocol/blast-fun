@@ -396,6 +396,9 @@ test("a 1m or 5m cell rolls by the stream past a read that still counts the trad
   // A priced trade leaves while an unpriced one stays: the sum is unknown, never the read's old $500.
   const unpriced = { ...flow, untilMs: NOW + 50_000, buckets: [[NOW + 30_000, "500.00"], [NOW + 50_000, null]] as const };
   assert.deepEqual([live(NOW + 40_000, { "1m": unpriced }).text, live(NOW + 40_000, { "1m": unpriced }).label], [null, "1m volume unavailable"]);
+  // A $0 trade still in the window is a trade: "$0", never "No trades".
+  const zeroTrade = { ...flow, volumeUsd: "0", rolled: true as const, untilMs: NOW + 50_000, buckets: [[NOW + 50_000, "0"]] as const };
+  assert.deepEqual([live(NOW + 40_000, { "1m": zeroTrade }).text, live(NOW + 50_001, { "1m": zeroTrade }).label], ["$0", "No trades in the last 1 minute"]);
   // While the feed is down, the clock proves nothing: the polled read stands.
   assert.equal(liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows: { "1m": flow } }), window: "1m", nowMs: NOW + 30_001, feedLive: false }).volume.text, "$500");
   // 1h keeps the read ahead of the stream, as before.
