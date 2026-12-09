@@ -13,6 +13,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { Ticker } from "../../../Ticker.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
@@ -25,7 +26,7 @@ import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCo
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
-import { CreatorLaunches, CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
+import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
 
 /**
@@ -79,8 +80,8 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
               {coin.verified ? <VerifiedMark size="s" /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
             </span>
-            <span className={styles.ticker}>
-              <span aria-hidden="true" className={clsx("mono", styles.symbol)}>{coin.symbol}</span>
+            <span className={styles.tickerLine}>
+              <span aria-hidden="true" className={clsx("mono", styles.symbol)}><Ticker bare symbol={coin.symbol} /></span>
               <CopyControl aria-label={`Copy ${coin.name} address`} className={styles.copy} value={coin.address} />
               <CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />
             </span>
@@ -136,8 +137,9 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
   const face = tileFace(coin.key);
   const bubble = pop ? popView(pop) : null;
-  // The line needs a move to colour it: with no change for the window there is no line.
-  const spark = coin.change !== null && hasSpark(coin.spark) ? coin.spark : null;
+  // Enough samples draw the line. Its colour is the producer's (neutral when the line covers another
+  // window than the change), else the change's, else the line's own direction.
+  const spark = hasSpark(coin.spark) ? coin.spark : null;
   return (
     <span className={clsx("gc-img", styles.art, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
       {url ? (
@@ -150,7 +152,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
         <span aria-hidden="true">{[...coin.symbol][0] ?? ""}</span>
       )}
       {spark ? <span aria-hidden="true" className={styles.fade} /> : null}
-      {spark ? <Sparkline form="card" trend={changeTrend(coin.change)} values={spark} /> : null}
+      {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" /> : null}
       {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
@@ -180,11 +182,11 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }
 
 /**
- * Who launched it, when the read names someone: the creator line and their earlier launches. While
- * the read is on the way it holds a same-size placeholder.
+ * Who launched it, when the read names someone: the creator line and their earlier launches. No
+ * placeholder while the read loads: most Trending coins have no creator, and a placeholder that then
+ * left would shrink the row. A card that gains the line takes it from its row's foot space.
  */
 function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
-  if (coin.statsPending) return <span className={styles.creator}><CreatorPlaceholder /></span>;
   if (!coin.creator) return null;
   return (
     <span className={styles.creator}>
@@ -209,7 +211,7 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
       {coin.change ? (
         <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir}>
           <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={tick} />
-          <span className={styles.window}>{shortPeriod(coin.changePeriod)}</span>
+          <span>{shortPeriod(coin.changePeriod)}</span>
         </span>
       ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
     </span>
@@ -233,11 +235,16 @@ function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boole
   );
 }
 
-/** A figure that may be missing: its text live, else a placeholder while the read is on the way, else a dash. */
+/**
+ * A figure that may be missing: its text live, else a placeholder while the read is on the way, else
+ * a dash. The drawn text is hidden; `say` is spoken in its place. Leave `say` out for a fact the
+ * card's link label already speaks, so it is heard once.
+ */
 function figure(text: string | null | undefined, pending: boolean | undefined, say?: string): ReactNode {
-  if (text) return <><span aria-hidden={say ? true : undefined}><LiveRollText text={text} /></span>{say ? <span className="vh">{say}</span> : null}</>;
+  const spoken = say ? <span className="vh">{say}</span> : null;
+  if (text) return <><span aria-hidden="true"><LiveRollText text={text} /></span>{spoken}</>;
   if (pending) return <FigurePlaceholder />;
-  return <><span aria-hidden="true">{DASH}</span>{say ? <span className="vh">{say}</span> : null}</>;
+  return <><span aria-hidden="true">{DASH}</span>{spoken}</>;
 }
 
 /** A trader stat from the read (`coin.stats`), with its reason when it has no figure. */
@@ -250,9 +257,11 @@ function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, so
 /** The volume cell: the window's volume, or the `First buy` press for a coin nobody has traded. */
 function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say"> {
   if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
-  // A "$0" volume says nothing: the cell shows the dash, as for an unknown one.
+  // A "$0" volume says nothing: the cell shows the dash, as for an unknown one. A shown volume is in
+  // the card's link label already; a missing one says why here.
   const volume = shownVolume(activity);
-  return { value: figure(volume?.text, pending && !activity, activity?.volume.label), say: activity?.volume.label };
+  const label = activity?.volume.label;
+  return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
 }
 
 function holdersFigure(coin: DesktopCoin): ReactNode {
@@ -260,7 +269,7 @@ function holdersFigure(coin: DesktopCoin): ReactNode {
   return (
     <span className={styles.holders} data-holder-count={counted ?? undefined}>
       {counted === null ? figure(null, coin.statsPending && coin.holders == null) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
-      <HolderChange change={coin.holderChange} />
+      <HolderChange bare change={coin.holderChange} />
     </span>
   );
 }
@@ -270,10 +279,12 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const { activity, stats, statsPending } = coin;
   const window = activity?.volume.window ?? "24h";
   const trades = activity?.trades ?? (stats?.tx && !stats.tx.none ? { text: stats.tx.text, label: stats.tx.say } : undefined);
+  // The card's link label speaks `activity.trades`; only the stats' fallback count is spoken here.
+  const tradesSaid = activity?.trades ? undefined : trades?.label;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
     { key: "vol5", label: "Vol 5m", value: figure(activity?.recentVolume?.text, statsPending && !activity, activity?.recentVolume?.label), say: activity?.recentVolume?.label },
-    { key: "txns", label: `Txns ${window}`, value: figure(trades?.text, statsPending && !trades, trades?.label), say: trades?.label },
+    { key: "txns", label: `Txns ${window}`, value: figure(trades?.text, statsPending && !trades, tradesSaid), say: trades?.label },
     { key: "holders", label: "Holders", value: holdersFigure(coin) },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending) },
     { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending) },

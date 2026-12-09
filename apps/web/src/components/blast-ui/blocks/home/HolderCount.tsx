@@ -20,7 +20,7 @@ export function HolderIcon() {
 // without making every row and chart render at a higher frequency.
 const noExpiry = () => true;
 
-function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
+function HolderChangeChip({ count, expiresAtMs, bare = false }: RecentHolderChange & Readonly<{ bare?: boolean }>) {
   const subscribe = useCallback((update: () => void) => {
     const delay = expiresAtMs - Date.now();
     if (delay <= 0) return () => {};
@@ -30,7 +30,7 @@ function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
   const isCurrent = useCallback(() => Date.now() < expiresAtMs, [expiresAtMs]);
   const current = useSyncExternalStore(subscribe, isCurrent, noExpiry);
   if (!current) return null;
-  const text = `${count > 0 ? "+" : "−"}${holdersText(Math.abs(count))} 5m`;
+  const text = `${count > 0 ? "+" : "−"}${holdersText(Math.abs(count))}${bare ? "" : " 5m"}`;
   const label = holderChangeLabel(count);
   return (
     <span className={styles.change} data-holder-change={count} data-direction={count > 0 ? "up" : "down"} title={label}>
@@ -40,8 +40,9 @@ function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
   );
 }
 
-export function HolderChange({ change }: Readonly<{ change?: RecentHolderChange }>) {
-  return change ? <HolderChangeChip {...change} /> : null;
+/** `bare` drops the visible "5m" where a cell is too narrow for it; the spoken label and hover title keep the window. */
+export function HolderChange({ change, bare }: Readonly<{ change?: RecentHolderChange; bare?: boolean }>) {
+  return change ? <HolderChangeChip {...change} bare={bare} /> : null;
 }
 
 export function HolderCount({ change, className, count, hidden = false }: Readonly<{ change?: RecentHolderChange; className?: string; count?: number | null; hidden?: boolean }>) {
