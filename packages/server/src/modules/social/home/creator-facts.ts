@@ -159,7 +159,9 @@ const MADE_FOR_COUNTS_SQL = `SELECT counted.* FROM (
     FROM made
     WINDOW earlier AS (PARTITION BY made.x_subject ORDER BY made.created_at_ms RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
   )
-  SELECT l.coin_type, l.x_subject, l.launches::int AS launches, l.graduated::int AS graduated
+  SELECT l.coin_type, l.x_subject,
+         LEAST(l.launches, ${MADE_FOR_PER_ACCOUNT})::int AS launches,
+         LEAST(l.graduated, ${MADE_FOR_PER_ACCOUNT})::int AS graduated
   FROM launched l WHERE l.coin_type = ANY($3::text[]) AND l.creator IS NULL
 ) AS counted`;
 assertChainReadThroughViews(MADE_FOR_COUNTS_SQL);

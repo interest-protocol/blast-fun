@@ -2335,9 +2335,11 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
       SELECT '0x' || lpad('e' || n, 64, '0') || '::coin::OLD', 9, $1, NULL, '{}', 'blast_curve:0x' || lpad('e' || n || '0', 64, '0'), 41000, $2::bigint - n * 1000, 1000000000000, 0
       FROM generate_series(1, 201) n`, [W.anon, now - DAY]);
+    // Two page coins past the cap: the later one counts the earlier as well, yet still stops at the cap.
+    const newer = await launch("f7", "NEWER", 2 * MINUTE, busy);
     const newest = await launch("f8", "NEWEST", MINUTE, busy);
-    const [busyRow] = await readMadeForCounts({ replica, primary }, [newest]);
-    assert.deepEqual(busyRow, { coin_type: newest.coin_type, x_subject: busy, launches: 200, graduated: 0 }, "a coin past the cap is still named; its count stops at the cap");
+    const busyRows = await readMadeForCounts({ replica, primary }, [newer, newest]);
+    assert.deepEqual(new Map(busyRows.map((row) => [row.coin_type, row])), new Map([newer, newest].map(({ coin_type }) => [coin_type, { coin_type, x_subject: busy, launches: 200, graduated: 0 }])), "a coin past the cap is still named; its count stops at the cap");
     assert.deepEqual(await readMadeForCounts({ replica }, page), [], "without the primary, no coin is named");
     // X lookups are off in tests: the page shows these coins without a line rather than a raw id.
     assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);
