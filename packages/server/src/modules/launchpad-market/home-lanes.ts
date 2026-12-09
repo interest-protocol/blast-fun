@@ -339,14 +339,16 @@ export class HomeLanes {
   #keepBuckets(key: string, next: HomeLaneBuckets, nowMs: number): HomeLaneBuckets | undefined {
     const held = this.#buckets.get(key)?.buckets;
     if (held && (held.k > next.k || (held.k === next.k && held.t > next.t))) return held;
-    const rollAt = homeLaneRollAt(next, nowMs);
+    // A window the newer frame omits keeps its held buckets, as the stat keeps its volume and `wu`; one it carries is replaced.
+    const kept: HomeLaneBuckets = held ? { ...next, w: { ...held.w, ...next.w } } : next;
+    const rollAt = homeLaneRollAt(kept, nowMs);
     if (rollAt === undefined) {
       this.#buckets.delete(key);
-      return next;
+      return kept;
     }
-    this.#buckets.set(key, { buckets: next, rollAt });
+    this.#buckets.set(key, { buckets: kept, rollAt });
     this.#rollAt = Math.min(this.#rollAt, rollAt);
-    return next;
+    return kept;
   }
 
   /**

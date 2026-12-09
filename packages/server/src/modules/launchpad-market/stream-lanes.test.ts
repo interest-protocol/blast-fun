@@ -752,6 +752,36 @@ test("trader stats reach a tab that asks for them, under the same sequence a row
   traders.sub.stop();
 });
 
+test("a newer frame that omits the 5m window keeps the held 5m buckets rolling", (t) => {
+  const minute = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
+  const lanes = new HomeLanes(() => {});
+  const sent: string[] = [];
+  const body = (text: string) => JSON.parse(text.slice(text.indexOf("data: ") + 6));
+  const fiveMinutes = () => sent.map(body).flatMap((frame) => frame.stat ?? []).map((stat: { w: Record<string, unknown> }) => stat.w["5m"]).filter(Boolean);
+  lanes.join("new", (bytes) => sent.push(new TextDecoder().decode(bytes)), "traderStats");
+  try {
+    lanes.apply(membership(1, [1]));
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    lanes.stats({
+      ...stats(1, 30, "11.00"), timestamp_ms: minute + 1_000,
+      windows: { "5m": { volume_usd: "0", trades: 2, change_bps: null, minutes: [{ minute_ms: minute - 60_000, volume_usd: "3.00", trades: 1 }, { minute_ms: minute, volume_usd: "2.00", trades: 1 }] } },
+    });
+    t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+    // Newer, but its 5m block is missing (it failed to parse, or the frame carried only 1m).
+    lanes.stats({
+      ...stats(1, 31, "11.00"), timestamp_ms: minute + 1_500,
+      windows: { "1m": { volume_usd: "0", trades: 1, change_bps: null, slices: [{ slice_ms: minute, volume_usd: "1.00", trades: 1 }] } },
+    });
+    t.mock.timers.tick(minute + 240_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["2.00", null], "the first minute still leaves on time");
+    t.mock.timers.tick(minute + 300_000 + HOME_LANE_FLUSH_MS - Date.now());
+    assert.deepEqual(fiveMinutes().at(-1), ["0", null], "and the last one");
+  } finally {
+    lanes.stop();
+  }
+});
+
 test("a quiet coin's 5m volume rolls off with the clock: hints pushes each fall in the next flush, with no new frame", (t) => {
   const minute = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: minute + 2_000 });
