@@ -101,8 +101,9 @@ test("a coin past the cut but ranked below Graduating's 20 rows stays out of New
   assert.deepEqual(names(columns.new), ["fresh"]);
 });
 
-test("a graduated coin whose old curve row still reads live is in neither Graduating nor New", () => {
-  // 20 graduated coins rank above "moved", so Graduated's page does not show it; "keyed" carries a presale key.
+test("a graduated coin whose cached curve row still reads live (cache skew) is in neither Graduating nor New", () => {
+  // Models skew between the curve read and the graduated read: SQL already drops graduated coins, but the two
+  // reads are cached separately, so for a moment a coin can be in both. 20 graduated coins rank above "moved", so Graduated's page does not show it; "keyed" carries a presale key.
   const ranked = Array.from({ length: 20 }, (_, index) => traded(`top-${index}`, 100 + index));
   const columns = appHomeColumns({
     new: base([curve("fresh", 100, 1), curve("keyed", 50, 2)]),
