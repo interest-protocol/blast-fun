@@ -200,17 +200,16 @@ function subscribeWallets(onChange: () => void): () => void {
   return () => { for (const stop of off) stop(); };
 }
 
-/** The registered icon of the installed wallet app with this name (or first word), read after hydration. */
+/** Labels the menu shows when it cannot name a wallet app; never matched to an installed extension. */
+const GENERIC_LABELS = new Set(["sui wallet", "email", "wallets"]);
+
+/** The registered icon of the installed wallet app with exactly this (lowercased) name, read after hydration. */
 function useInstalledWalletIcon(name: string | null): string | null {
   return useSyncExternalStore(
     subscribeWallets,
     () => {
-      if (!name) return null;
-      const wallet = getWallets().get().find((candidate) => {
-        const own = candidate.name.toLowerCase();
-        return own === name || own.split(" ", 1)[0] === name;
-      });
-      return wallet?.icon ?? null;
+      if (!name || GENERIC_LABELS.has(name)) return null;
+      return getWallets().get().find((candidate) => candidate.name.toLowerCase() === name)?.icon ?? null;
     },
     () => null,
   );
@@ -457,7 +456,7 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, onSi
       {addAccount && (
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
       )}
-      {/* Always offered, as on Home: it is also how a linked wallet this browser cannot name gets its app. */}
+      {/* Offered beside "Add Blast account" too: connecting is also how a linked wallet this browser cannot name gets its app. */}
       <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Connect wallet</BlastMenuItem>
     </>
   );
