@@ -1143,6 +1143,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     ]);
     // A swap-sided net is counted to the DEX clock; an unknown one has no time.
     assert.deepEqual(stats.coins.map((coin) => coin.trader_stats?.net_as_of_ms), [stats.coins[0]?.dex_swaps?.to_ms, null]);
+    // Read by id with the same flags (the Following filter's rows), a coin carries the figures of its Trending row.
+    const byIds = await ok<HomeCoinsByIds>(await coins(`?${stats.coins.map((coin) => `presale=${encodeURIComponent(coin.presale_id ?? coin.coin_type)}`).join("&")}&dex_swaps=1&dex_sides=1&trader_stats=1`), "home-coins-page");
+    assert.deepEqual(byIds.coins.map((coin) => [coin.symbol, coin.dex_swaps, coin.trader_stats]), stats.coins.map((coin) => [coin.symbol, coin.dex_swaps, coin.trader_stats]));
     assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
       [expectedCount(1), expectedCount(3)], "an old client keeps the original response shape");
     const legacyLanes = await ok<AppHome>(await appHome("?window=24h"), "app-home");

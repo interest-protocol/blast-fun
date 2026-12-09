@@ -94,6 +94,16 @@ export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[]
 }
 
 /**
+ * The followed rows with the market's figures: each coin's row from the by-id read (every trader's
+ * trades, Net, Top 10, Dev, the hour), in the followed order; a coin that read has not answered for
+ * keeps its Following row. Which coins show is still the Following read's choice.
+ */
+export function withMarketFigures(followed: readonly AppHomeCoin[], market: readonly HomeCoin[]): readonly AppHomeCoin[] {
+  const rows = new Map(discoverRows(market).map((row) => [statKey(row.coin_type), row]));
+  return followed.map((row) => rows.get(statKey(row.coin_type)) ?? row);
+}
+
+/**
  * What the Following list shows: its rows, its loading rows, a failed read, or why it is empty
  * (`none`: you follow nobody; `quiet`: your traders bought nothing in the timeframe).
  */

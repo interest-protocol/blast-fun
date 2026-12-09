@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingState, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -45,6 +45,16 @@ test("followed coins: one a followed account bought shows; one they only sold do
   assert.ok(row);
   assert.equal(boughtByFollows({ ...row, activity: { ...row.activity, buyers: 1, sellers: 0 } }), true);
   assert.equal(boughtByFollows({ ...row, activity: { ...row.activity, buyers: 0, sellers: 2 } }), false);
+});
+
+test("followed coins show the market's figures in the followed order; a coin not read yet keeps its own row", () => {
+  const followed = followingRows([coin("1"), coin("2")]);
+  const market = [coin("2", { activity: { scope: "pool", window: "24h", latest_ms: 9 }, dex_volume: { usd: "50", usd_complete: true } })];
+  const rows = withMarketFigures(followed, market);
+  assert.deepEqual(rows.map((row) => row.symbol), ["1", "2"]);
+  assert.equal(rows[0], followed[0]);
+  assert.equal(rows[1]!.volume_usd, "50.00");
+  assert.equal(rows[1]!.last_trade_ms, 9);
 });
 
 test("followed coins rank by the sort's figure, high first; unknown last; ties keep the newest buys first", () => {
