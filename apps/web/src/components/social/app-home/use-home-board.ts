@@ -353,7 +353,7 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
       publish();
       return () => { if (seen.current.delete(node)) publish(); };
     }
-    observer.current ??= new IntersectionObserver((entries) => {
+    const watching = observer.current ?? new IntersectionObserver((entries) => {
       let changed = false;
       for (const { target, isIntersecting } of entries) {
         const at = (target as HTMLElement).dataset.stat;
@@ -363,7 +363,7 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
       }
       if (changed) publish();
     });
-    const watching = observer.current;
+    observer.current = watching;
     watching.observe(node);
     return () => {
       watching.unobserve(node);
