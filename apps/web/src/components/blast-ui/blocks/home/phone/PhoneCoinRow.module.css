@@ -38,6 +38,37 @@
 
 [data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
 
+/* A held coin: Sell sits left of the bolt, both 28 px tall and centred on the row, like the grid
+   card's pair. The kit button's ::after keeps each tap target at 44 px. */
+[data-blast-ui] .actions {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-blast-ui] .actions > :global(.k-qbuy.m-qb) {
+  position: static;
+  margin: 0;
+}
+
+[data-blast-ui] .sell { display: inline-flex; }
+
+[data-blast-ui] .wrap .sell :global(.k-btn) {
+  height: 28px;
+  min-block-size: 28px;
+}
+
+[data-blast-ui] .wrap[data-sell] > .row { padding-inline-end: 136px; }
+
+/* PortfolioSell hides a disabled Sell on touch; drop its wrapper too, so the bolt keeps its place. */
+@media (hover: none) and (pointer: coarse) {
+  [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
+}
+
 [data-blast-ui] .rowLink {
   position: absolute;
   z-index: 1;
