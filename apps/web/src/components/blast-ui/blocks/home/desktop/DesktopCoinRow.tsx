@@ -14,7 +14,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { popView, quickBuyLabel, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { popView, quickBuyLabel, quickBuyTip, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
@@ -73,7 +73,7 @@ function RowQuickBuy({ busy, coin, onQuickBuy, quickBuy, quickSell }: Pick<Deskt
     <QuickBuyDock place="row">
       <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
         disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
-        onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+        tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </QuickBuyDock>
   );
@@ -97,7 +97,7 @@ function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Rea
       <Link aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
-        {coin.verified ? <span className={styles.verified}><VerifiedMark size="s" /></span> : null}
+        {coin.verified ? <span className={styles.verified}><VerifiedMark size="s" tip /></span> : null}
       </span>
       <span className="k-row-main">
         <span className={clsx("lr2-l1", styles.line)}>

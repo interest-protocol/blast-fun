@@ -37,7 +37,7 @@ export function KitDefs() {
   );
 }
 
-/** The board's bolt path (quick buy, the Blast coin tag), in a 24 box filled with the text colour. */
+/** The board's bolt path (the quick buy ⚡; never the Blast coin mark, which is the helmet), in a 24 box filled with the text colour. */
 export const BOLT_PATH = "M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z";
 
 /**

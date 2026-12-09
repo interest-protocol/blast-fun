@@ -19,7 +19,7 @@ import { changeTrend, holderSell, shownVolume } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
-import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
@@ -62,7 +62,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className="gc-n">
           <span aria-hidden="true"><span>{coin.name}</span></span>
-          {coin.verified ? <VerifiedMark size="s" /> : null}
+          {coin.verified ? <VerifiedMark size="s" tip /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
         </span>
         <CardSub age={coin.age} end={<CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />}
@@ -149,7 +149,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
           disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
-          onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+          tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
       {quickSell ? <PortfolioSell card compact name={coin.name} {...quickSell} /> : null}
     </span>

@@ -36,7 +36,7 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
       <div className="hp-main">
         <div className="hp-l1">
           <span className="hp-name">{author.name}</span>
-          {author.verified ? <VerifiedMark size="s" /> : null}
+          {author.verified ? <VerifiedMark size="s" tip /> : null}
           <span className="hp-meta">{meta}</span>
         </div>
         <Button aria-expanded={post.open} aria-label={post.label} className="hp-body hp-open" onClick={() => handlers.onToggle(post.id)}>
@@ -101,7 +101,8 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
         ) : null}
       </Link>
       {post.quickBuy ? (
-        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={onBuy} signs={post.quickBuy.signs} />
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={onBuy} signs={post.quickBuy.signs}
+          tip={post.quickBuy.tip} />
       ) : null}
       {coin.curve === null ? null : <Curve percent={coin.curve} />}
     </div>

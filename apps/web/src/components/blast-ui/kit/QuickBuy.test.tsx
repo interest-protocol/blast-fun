@@ -25,6 +25,16 @@ test("only a ⚡ that signs waits for the signing wallet", () => {
   assert.match(join, /title="Quick buy 2 SUI of Cat"/);
 });
 
+/** A desktop ⚡ with a tip drops the browser's title, so only the kit tip shows; without one the title stays. */
+test("a desktop ⚡ with a tip has no browser title", () => {
+  const tip = { say: "Buy 2 SUI in one tap", hint: "Shift-click to set the amount" };
+  const tipped = renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="desktop" label="Quick buy 2 SUI of Cat" onClick={() => {}} tip={tip} />);
+  assert.doesNotMatch(tipped, /title=/);
+  assert.match(tipped, /aria-label="Quick buy 2 SUI of Cat"/);
+  const phone = renderToStaticMarkup(<QuickBuy amount="2" coin="SUI" form="phone" label="Quick buy 2 SUI of Cat" onClick={() => {}} tip={tip} />);
+  assert.match(phone, /title="Quick buy 2 SUI of Cat"/);
+});
+
 test("the phone grid card's own ⚡ waits only when it signs", async () => {
   const { PhoneCoinCard } = await import("../blocks/home/phone/PhoneCoinCard.tsx");
   const { BOARD_NEW } = await import("../blocks/home/phone/example-phone-coins.ts");

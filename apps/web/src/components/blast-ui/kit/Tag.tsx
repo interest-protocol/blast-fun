@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 
-import { BOLT_PATH, Flame } from "./icons-coin.tsx";
+import { HelmetMark } from "../Icons.tsx";
+import { HoverTip, hoverTipTrigger } from "./HoverTip.tsx";
+import { Flame } from "./icons-coin.tsx";
+
+/** What the Blast bolt and the verified helmet say on desktop hover and focus. */
+export const BLAST_TAG_TIP = "Launched on Blast";
+export const VERIFIED_MARK_LABEL = "Team verified by Blast";
 
 /**
  * The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pink for
@@ -10,15 +16,19 @@ export function Tag({ variant = "default", children }: Readonly<{ variant?: "def
   return <span className={variant === "live" ? "k-tag live" : "k-tag"}>{children}</span>;
 }
 
-/** The Trending table's icon-only pink bolt (`k-tag live tr-bolt`) on a coin launched on Blast. */
-export function BlastTag() {
-  return (
-    <span aria-label="Blast coin" className="k-tag live tr-bolt" role="img">
-      <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">
-        <path d={BOLT_PATH} />
-      </svg>
+/**
+ * The Trending table's icon-only mark on a coin launched on Blast: the pink helmet in the pink tag
+ * square (`k-tag live tr-bolt`; the class keeps the board's name). The bolt means buy only, so it
+ * never marks a Blast coin (Jose, 2026-12-09). `tip` (desktop) says so on hover and keyboard focus.
+ */
+export function BlastTag({ tip = false }: Readonly<{ tip?: boolean }>) {
+  // A tip's trigger takes focus so keyboard readers reach the tip too.
+  const tag = (
+    <span aria-label={BLAST_TAG_TIP} className={tip ? `k-tag live tr-bolt ${hoverTipTrigger}` : "k-tag live tr-bolt"} role="img" tabIndex={tip ? 0 : undefined}>
+      <HelmetMark />
     </span>
   );
+  return tip ? <HoverTip say={BLAST_TAG_TIP}>{tag}</HoverTip> : tag;
 }
 
 /**
@@ -69,14 +79,26 @@ export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" |
 }
 
 /**
- * The pink mark of a coin its team verified with Blast (`k-vb`), its shape a mask in kit.css:
+ * The pink check badge of a coin its team verified with Blast (`k-vb`), its shape a mask in kit.css:
  * `default` 18 x 12, `s` 16 x 11, `l` 24 x 16. `labelled` (the default) announces it; turn it
- * off where the surrounding text already says so, as on the grid cards.
+ * off where the surrounding text already says so, as on the grid cards. `tip` (desktop) shows the
+ * label on hover and keyboard focus; an unlabelled mark stays silent and carries none.
  */
-export function VerifiedMark({ size = "default", labelled = true }: Readonly<{ size?: "default" | "s" | "l"; labelled?: boolean }>) {
+export function VerifiedMark({ size = "default", labelled = true, tip = false }: Readonly<{ size?: "default" | "s" | "l"; labelled?: boolean; tip?: boolean }>) {
   const className = size === "default" ? "k-vb" : `k-vb ${size}`;
+  if (labelled && tip) {
+    return (
+      // A tip's trigger takes focus so keyboard readers reach the tip too.
+      <HoverTip say={VERIFIED_MARK_LABEL}>
+        <svg aria-label={VERIFIED_MARK_LABEL} className={`${className} ${hoverTipTrigger}`} role="img" tabIndex={0} viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="11" />
+          <path d="m7.4 12.3 3 3 6.2-6.3" />
+        </svg>
+      </HoverTip>
+    );
+  }
   return labelled ? (
-    <svg aria-label="Team verified by Blast" className={className} role="img" viewBox="0 0 24 24">
+    <svg aria-label={VERIFIED_MARK_LABEL} className={className} role="img" viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="11" />
       <path d="m7.4 12.3 3 3 6.2-6.3" />
     </svg>

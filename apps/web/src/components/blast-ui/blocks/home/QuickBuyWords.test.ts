@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { quickBuyLabel as desktopLabel } from "./desktop/coin.ts";
+import { quickBuyLabel as desktopLabel, quickBuyTip } from "./desktop/coin.ts";
 import { quickBuyLabel as phoneLabel } from "./phone/coin.ts";
 
 /*
@@ -28,4 +28,20 @@ test("without a balance read it says only that the wallet is short", () => {
   assert.equal(desktopLabel({ amount: "5", coin: "USDC", enough: false, signs: true }, "Stone Cut"),
     "Not enough USDC to quick buy 5 USDC of Stone Cut");
   assert.equal(desktopLabel({ amount: null, coin: "SUI", enough: true, signs: true }, "Dune"), "Quick buy: set an amount first");
+});
+
+/*
+ * The desktop ⚡'s hover tip says what one tap does from the live amount and coin, and when it
+ * cannot buy, the next move. The Shift line shows only where Shift opens the buy dialog.
+ */
+test("the desktop tip names the tap, the amount and the coin", () => {
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: true }, true),
+    { say: "Buy 5 SUI in one tap", hint: "Shift-click to set the amount" });
+  assert.deepEqual(quickBuyTip({ amount: "2.5", coin: "USDC", enough: true }, false), { say: "Buy 2.5 USDC in one tap" });
+});
+
+test("a desktop tip that cannot buy says the next move", () => {
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: false }, true),
+    { say: "Top up SUI to buy 5 SUI", hint: "Shift-click to set the amount" });
+  assert.deepEqual(quickBuyTip({ amount: null, coin: "USDC", enough: true }, true), { say: "Set an amount to buy in one tap" });
 });

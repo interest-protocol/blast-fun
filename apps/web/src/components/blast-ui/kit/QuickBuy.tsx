@@ -2,11 +2,15 @@
 
 import type { MouseEventHandler, ReactNode } from "react";
 
+import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
 import { rowAmount } from "./quick-buy-row-amount.ts";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
+
+/** The desktop ⚡'s hover and focus tip: what one tap does ("Buy 5 SUI in one tap"), and a quieter second line. */
+export type QuickBuyTip = HoverTipWords;
 
 export type QuickBuyProps = Readonly<{
   /**
@@ -28,6 +32,8 @@ export type QuickBuyProps = Readonly<{
   disabled?: boolean;
   /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
   signs?: boolean;
+  /** Desktop only: the tip shown on hover and keyboard focus in place of the browser's title. */
+  tip?: QuickBuyTip;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
 
@@ -35,21 +41,24 @@ export type QuickBuyProps = Readonly<{
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, onClick }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
   const surface = form === "phone-post" ? "phone" : form;
   const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";
-  return (
+  // While the signing wallet loads, the tip says so instead.
+  const shown = form === "desktop" && tip ? (wait ? { say: wait.text } : tip) : null;
+  const button = (
     <button aria-busy={busy ? "true" : "false"} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={wait?.id}
       data-unavailable={wait !== null || disabled || undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={wait?.text ?? label} type="button">
+      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
       <span className={styles.in} data-form={surface} data-row={form === "phone" || undefined}>
         {amount === undefined ? <PostContent form={surface} /> : <AmountContent amount={amount} coin={coin} form={surface} row={form === "phone"} />}
       </span>
       <Spinner />
     </button>
   );
+  return shown ? <HoverTip {...shown}>{button}</HoverTip> : button;
 }
 
 /** The Posts tab's button: a bolt, then "Buy". */

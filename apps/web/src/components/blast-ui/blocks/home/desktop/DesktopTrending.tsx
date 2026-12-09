@@ -11,7 +11,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { SortButton } from "../../../kit/SortButton.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark, type SparkTrend } from "../../../kit/sparkline-data.ts";
-import { VerifiedMark } from "../../../kit/Tag.tsx";
+import { BlastTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { RankMotion } from "../RankMotion.tsx";
@@ -20,7 +20,7 @@ import { useRankHold } from "../use-rank-hold.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
-import { popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
@@ -244,8 +244,8 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
       <span className="k-row-main">
         <span className={`k-row-title k-name ${styles.coinTitle}`}>
           <Link className="tr-a" href={coin.href}>{coin.name}</Link>
-          {row.blast ? <BlastTag /> : null}
-          {coin.verified ? <VerifiedMark /> : null}
+          {row.blast ? <BlastTag tip /> : null}
+          {coin.verified ? <VerifiedMark tip /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>
         <TrendingByline row={row} />
@@ -301,7 +301,8 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
   return (
     <span className={clsx(styles.buyDock, styles.paired, (quickBuy.amount?.length ?? 0) > 8 && styles.longPreset)} data-sell={quickSell ? "" : undefined}>
       <QuickBuy amount={quickBuy.amount ?? ""} coin={quickBuy.coin} busy={row.busy ?? false} disabled={!quickBuy.amount || !quickBuy.enough} form="desktop"
-        label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin, false)} signs={quickBuy.signs} />
+        label={quickBuyLabel(quickBuy, coin.name)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} signs={quickBuy.signs}
+        tip={quickBuyTip(quickBuy, true)} />
       {quickSell ? <PortfolioSell compact name={coin.name} {...quickSell} /> : null}
     </span>
   );
@@ -395,12 +396,4 @@ function StatCell({ name, stat, pending }: Readonly<{ name: ListStat; stat: Coin
 function firstBuyPress(row: DesktopTrendingRow, onQuickBuy: QuickBuyPress) {
   if (!row.quickBuy) return undefined;
   return { label: `First buy: ${quickBuyLabel(row.quickBuy, row.coin.name)}`, onPress: () => onQuickBuy(row.coin, false) };
-}
-
-function BlastTag() {
-  return (
-    <span aria-label="Blast coin" className="k-tag live tr-bolt" role="img">
-      <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z" /></svg>
-    </span>
-  );
 }

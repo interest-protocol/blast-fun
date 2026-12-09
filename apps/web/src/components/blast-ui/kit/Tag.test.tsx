@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { HotTag } from "./Tag.tsx";
+import { BOLT_PATH } from "./icons-coin.tsx";
+import { BlastTag, HotTag, VerifiedMark } from "./Tag.tsx";
 
 /**
  * A hot coin says so once.
@@ -26,4 +29,31 @@ test("every form of the HOT pill is hidden from assistive tech, so the row's own
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+/*
+ * The Blast coin mark used to be a pink bolt, which read as the ⚡ quick buy beside it (Jose,
+ * 2026-12-09). It is the helmet now, and on desktop both name-row marks say what they mean on
+ * hover and keyboard focus; the phone draws them without a tip.
+ */
+test("the Blast coin mark is the helmet, never the buy bolt", () => {
+  const tag = renderToStaticMarkup(<BlastTag />);
+  assert.match(tag, /aria-label="Launched on Blast"/);
+  assert.doesNotMatch(tag, new RegExp(BOLT_PATH.slice(0, 12)));
+  assert.match(tag, /viewBox="408\.5 396\.5 436\.5 289\.5"/);
+});
+
+test("a mark with a tip takes keyboard focus; one without stays out of the tab order", () => {
+  assert.match(renderToStaticMarkup(<BlastTag tip />), /tabindex="0"/);
+  assert.doesNotMatch(renderToStaticMarkup(<BlastTag />), /tabindex/);
+  const verified = renderToStaticMarkup(<VerifiedMark tip />);
+  assert.match(verified, /aria-label="Team verified by Blast"/);
+  assert.match(verified, /tabindex="0"/);
+  assert.doesNotMatch(renderToStaticMarkup(<VerifiedMark />), /tabindex/);
+});
+
+test("an unlabelled verified mark stays silent even when asked for a tip", () => {
+  const silent = renderToStaticMarkup(<VerifiedMark labelled={false} tip />);
+  assert.match(silent, /aria-hidden="true"/);
+  assert.doesNotMatch(silent, /tabindex|aria-label/);
 });

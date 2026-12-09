@@ -1,5 +1,6 @@
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
@@ -97,6 +98,20 @@ export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
   return setting.held
     ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}`
     : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
+}
+
+/** The tip's quiet line where Shift opens the buy dialog: the trader picks any amount there. */
+export const QUICK_BUY_SHIFT_HINT = "Shift-click to set the amount";
+
+/**
+ * The ⚡'s hover and focus tip: one tap and what it spends ("Buy 5 SUI in one tap"), or the next move
+ * when it cannot buy. `shift` adds the Shift-click line where a Shift press opens the buy dialog.
+ */
+export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough">, shift: boolean): QuickBuyTip {
+  if (!setting.amount) return { say: "Set an amount to buy in one tap" };
+  const amount = `${setting.amount} ${setting.coin}`;
+  const say = setting.enough ? `Buy ${amount} in one tap` : `Top up ${setting.coin} to buy ${amount}`;
+  return shift ? { say, hint: QUICK_BUY_SHIFT_HINT } : { say };
 }
 
 /** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
