@@ -6,7 +6,8 @@ import { useCommitmentCues } from "./use-commitment-cues.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { fundingCap } from "./catalog-model";
 
-import { CheckIcon, COIN_VERIFIED_LABEL, CoinVerifiedMark, DotsIcon, PencilIcon, PlusIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, COIN_VERIFIED_LABEL, DotsIcon, PencilIcon, PlusIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { pageLabel, PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
 import { Button, ButtonLink, DisclosureButton, DisclosureSummary, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";

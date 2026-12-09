@@ -3,7 +3,8 @@
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { CoinVerifiedMark, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import {
   useIsFetching,

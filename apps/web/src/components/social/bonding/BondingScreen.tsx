@@ -30,7 +30,8 @@ import {
   TextField,
   SelectField,
 } from "#web/components/blast-ui/TextField.tsx";
-import { CoinVerifiedMark, FilterIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { FilterIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useSocialAccount } from "../use-social-account.ts";
 import { useSocialViewer, useSignInGate } from "../SignInGate.tsx";
 import {

@@ -5,6 +5,7 @@ import type { TileTone } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import type { Standouts } from "../desktop/coin.ts";
+import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
 /**
  * One coin as the phone Home draws it. The field names match the desktop blocks' coin, so the
@@ -81,6 +82,7 @@ export type PhoneQuickBuy = Readonly<{
  * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
  */
 export function quickBuyLabel(setting: PhoneQuickBuy, name: string): string {
+  if (!setting.signs) return presaleQuickBuyText(setting, name);
   const amount = `${setting.amount} ${setting.coin}`;
   if (setting.enough) return `Quick buy ${amount} of ${name}`;
   const have = setting.held ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}.` : `Not enough ${setting.coin} to quick buy ${amount} of ${name}.`;

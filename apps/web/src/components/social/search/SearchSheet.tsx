@@ -17,7 +17,8 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition, type Keyboa
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName } from "@blast/core/web/format.ts";
-import { CloseIcon, CoinVerifiedMark, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
 import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";

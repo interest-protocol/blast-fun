@@ -16,6 +16,7 @@ import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/cont
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+import { quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { quickBuyLabel } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PostHandlers } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { newPostsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
@@ -211,6 +212,8 @@ export function useHomePosts({ home, nowMs, trading, balances, onBuy, tradeHisto
         disabled: !buy.pill.enough,
         busy: home.buys.busy.has(homeCoinKey(coin.row)),
         signs: buy.pill.signs,
+        // A post's buy press never opens the Shift dialog, so the tip has no Shift line.
+        tip: quickBuyTip(buy.pill, false),
         ...(buy.pay === home.quick.pay ? {} : { amount: buy.pill.amount, coin: buy.pill.coin }),
       } : null,
     };

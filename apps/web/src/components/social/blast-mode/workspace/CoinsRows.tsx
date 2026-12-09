@@ -9,7 +9,7 @@ import { Fragment, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNod
 import { NOT_OPEN_YET, opensAt, timeUntil, utc, ago } from "@blast/core/web/format.ts";
 import { exactAtoms, groupedExact } from "@blast/core/web/exact-amount.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";

@@ -22,7 +22,7 @@ import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { coinTypeIdentity, usePanelIdentities, useReportPanelIdentity } from "../panel-identities";
 import { FlowCard } from "./FlowCard";
 import { normalizeStructTag } from "@mysten/sui/utils";

@@ -194,7 +194,9 @@ test("featured presales lead with the cover and read the raise in its coin, with
   assert.deepEqual(links.map(link => link.querySelector("b")?.textContent), live.map(sale => sale.name));
   // Named by the title and described by the raise, time and backers, so the slide's facts still reach screen readers.
   assert.ok(links.every(link => !link.hasAttribute("aria-label")), "no label hides the slide's content");
-  assert.deepEqual(links.map(link => document.getElementById(link.getAttribute("aria-labelledby")!)?.textContent), live.map(sale => sale.verified_team ? `${sale.name}Known deployer` : sale.name));
+  // The name as a reader hears it: text, and an image by its label (the Known deployer check).
+  const spoken = (node: Node): string => [...node.childNodes].map(child => child.nodeType === 3 ? child.textContent : (child as Element).getAttribute("role") === "img" ? (child as Element).getAttribute("aria-label") : spoken(child)).join("");
+  assert.deepEqual(links.map(link => spoken(document.getElementById(link.getAttribute("aria-labelledby")!)!)), live.map(sale => sale.verified_team ? `${sale.name}Known deployer` : sale.name));
   const descriptions = links.map(link => link.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)?.textContent).join(" "));
   assert.ok(descriptions.every(description => /raised of a .* target, .* funded\. Ends in .*\. [\d,]+ backers?\./.test(description)), descriptions.join("\n"));
   assert.ok(links.every(link => link.querySelector(".heroCover")), "each slide leads with its cover slot");
