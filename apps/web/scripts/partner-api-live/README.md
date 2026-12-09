@@ -125,8 +125,9 @@ before it can pass.
 
 ## Pinned contract
 
-`contract.json` holds each checked operation's documented 200 schema, taken
-from the published docs spec. Besides the presale, price, search and status
+`contract.json` holds the documented 200 schema of each checked operation, and
+of the two wallet-launch reads the v1 adapter tests validate strictly, taken from
+the published docs spec. Besides the presale, price, search and status
 reads, the gate reads discovery (`view=new`), then that newest launch's
 bonding-curve pool and its one-minute candles (a curve's pool ID is its launch
 ID), and checks revocation on all of them. Never edit the contract by hand.

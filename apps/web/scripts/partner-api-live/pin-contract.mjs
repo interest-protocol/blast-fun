@@ -14,6 +14,9 @@ const OPERATIONS = {
   status: '/api/v1/market/status',
   pool: '/api/v1/market/pools/{venue}/{poolId}',
   candles: '/api/v1/market/pools/{venue}/{poolId}/candles',
+  // Not read by the release check: pinned so the v1 adapter's tests validate these projections strictly.
+  walletLaunches: '/api/v1/wallets/{address}/launches',
+  marketWalletLaunches: '/api/v1/market/wallets/{address}/launches',
 };
 
 const [sourceCommit, from = SOURCE] = process.argv.slice(2);
