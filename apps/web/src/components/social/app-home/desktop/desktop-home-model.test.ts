@@ -8,7 +8,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
@@ -69,29 +69,39 @@ test("saved keys hold only when every key is one and unique", () => {
   assert.equal(keysFrom("nope"), DEFAULT_HOTKEYS);
 });
 
+test("keys saved while Following was a tab keep E, now on the Following filter", () => {
+  const { following, ...actions } = { ...DEFAULT_HOTKEYS.actions, launch: "K" };
+  const old = keysFrom({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, following } });
+  assert.equal(old.actions.following, "E");
+  assert.equal(old.actions.launch, "K");
+  assert.deepEqual(Object.keys(old.tabs).toSorted(), [...DESKTOP_TAB_ORDER].toSorted());
+  assert.deepEqual(hotkeyTarget(press("e"), DEFAULT_HOTKEYS, false), { kind: "action", action: "following" });
+});
+
 test("a saved tab order holds only with each tab once; moves clamp", () => {
   const turned = [...DESKTOP_TAB_ORDER].reverse();
   assert.deepEqual(tabsFrom(turned), turned);
   assert.equal(tabsFrom([DESKTOP_TAB_ORDER[0], DESKTOP_TAB_ORDER[0], ...DESKTOP_TAB_ORDER.slice(2)]), DESKTOP_TAB_ORDER);
   assert.equal(tabsFrom(null), DESKTOP_TAB_ORDER);
+  assert.deepEqual(tabsFrom(["posts", "following", "trending", "launches"]), ["posts", "trending", "launches"], "an order saved with the old Following tab keeps the rest");
   const [first, second] = DESKTOP_TAB_ORDER;
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, 1).slice(0, 2), [second, first]);
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, 99).at(-1), first);
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, -5), DESKTOP_TAB_ORDER);
 });
 
-test("a moved tab takes its new place's key, so the strip reads Q W E R left to right", () => {
-  const [first, second, third, fourth] = DESKTOP_TAB_ORDER;
+test("a moved tab takes its new place's key, so the strip reads Q W R left to right", () => {
+  const [first, second, third] = DESKTOP_TAB_ORDER;
   const board = DEFAULT_HOTKEYS.tabs;
-  const next = moveTab(DESKTOP_TAB_ORDER, fourth!, 0);
+  const next = moveTab(DESKTOP_TAB_ORDER, third!, 0);
   const dealt = keysInOrder(DESKTOP_TAB_ORDER, next, board);
-  assert.deepEqual(next.map((tab) => dealt[tab]), ["Q", "W", "E", "R"], "the keys stay in the strip's order");
-  assert.equal(dealt[fourth!], "Q", "the tab that moved to the front answers to the first key");
+  assert.deepEqual(next.map((tab) => dealt[tab]), ["Q", "W", "R"], "the keys stay in the strip's order");
+  assert.equal(dealt[third!], "Q", "the tab that moved to the front answers to the first key");
   assert.equal(dealt[first!], "W", "and the one it displaced takes the next");
   // Keys a reader set themselves move the same way: by place, keeping the order they put them in.
-  const mine = { ...board, [first!]: "A", [second!]: "S", [third!]: "D", [fourth!]: "F" };
+  const mine = { ...board, [first!]: "A", [second!]: "S", [third!]: "D" };
   const turned = [...DESKTOP_TAB_ORDER].reverse();
-  assert.deepEqual(turned.map((tab) => keysInOrder(DESKTOP_TAB_ORDER, turned, mine)[tab]), ["A", "S", "D", "F"]);
+  assert.deepEqual(turned.map((tab) => keysInOrder(DESKTOP_TAB_ORDER, turned, mine)[tab]), ["A", "S", "D"]);
   assert.deepEqual(keysInOrder(DESKTOP_TAB_ORDER, DESKTOP_TAB_ORDER, board), board, "no move, no change");
 });
 
@@ -269,15 +279,13 @@ test("the header's buy pill reads the phone ticker's buy", () => {
 
 test("a tab's Filters keep rows inside each set range; an unknown figure fails a set range", () => {
   const filter = withRange(withRange(NO_TAB_FILTER, "mc", "min", "10K"), "vol", "max", "1M");
-  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "5000" }, false), true);
-  assert.equal(passesTabFilter(filter, { mc: "9999", vol: "5000" }, false), false);
-  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "2000000" }, false), false);
-  assert.equal(passesTabFilter(filter, { mc: null, vol: "5000" }, false), false);
+  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "5000" }), true);
+  assert.equal(passesTabFilter(filter, { mc: "9999", vol: "5000" }), false);
+  assert.equal(passesTabFilter(filter, { mc: "25000", vol: "2000000" }), false);
+  assert.equal(passesTabFilter(filter, { mc: null, vol: "5000" }), false);
   // An end that does not read filters nothing; clearing a box drops it.
-  assert.equal(passesTabFilter(withRange(NO_TAB_FILTER, "mc", "min", "abc"), { mc: null }, false), true);
+  assert.equal(passesTabFilter(withRange(NO_TAB_FILTER, "mc", "min", "abc"), { mc: null }), true);
   assert.deepEqual(withRange(filter, "mc", "min", "").ranges.mc, {});
-  assert.equal(passesTabFilter({ ...NO_TAB_FILTER, verified: true }, {}, false), false);
-  assert.equal(passesTabFilter({ ...NO_TAB_FILTER, verified: true }, {}, true), true);
 });
 
 test("a list grows by the board's step from each tab's first rows", () => {
@@ -285,7 +293,6 @@ test("a list grows by the board's step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 2), 17);
   assert.equal(shownRows("trending", 1), 22);
   assert.ok(shownRows("trending", 4) >= 50, "four reads can reach the last rows");
-  assert.equal(shownRows("following", 1), 25);
 });
 
 test("a Trending header and its sort chip are one control", () => {

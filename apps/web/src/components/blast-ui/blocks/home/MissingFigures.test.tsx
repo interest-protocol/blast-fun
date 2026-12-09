@@ -140,7 +140,7 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   assert.ok(full.text.includes(priced.marketCap!), "a known market cap still leads the right column");
 });
 
-test("Home's blocks never draw a dash, whatever data they get", async (t) => {
+test("Home's rows and phone cards never draw a dash, whatever data they get", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -157,7 +157,6 @@ test("Home's blocks never draw a dash, whatever data they get", async (t) => {
   const desktop = unique([...NEW_GRID, ...EDGE_COINS, ...gaps]);
   const phone = unique([...BOARD_NEW, ...BOARD_GRADUATED, ...gaps.map((coin) => ({ ...coin, links: {} }))]);
   await act(async () => root.render(<>
-    <ul>{desktop.map((coin, index) => <DesktopCoinCard coin={{ ...coin, statsPending: index % 2 === 0 }} key={coin.key} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
     {desktop.map((coin) => <DesktopCoinRow coin={coin} key={coin.key} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
     {phone.map((coin) => <PhoneCoinCard coin={coin} key={coin.key} quickBuy={{ amount: "5", coin: "SUI", enough: false, signs: false }} onQuickBuy={() => {}} />)}
     {phone.map((coin) => <PhoneCoinRow coin={coin} key={coin.key} lane="new" quickBuy={null} onQuickBuy={() => {}} />)}
@@ -243,6 +242,31 @@ test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
   const rows = [...container.querySelectorAll("[data-tr]")];
   assert.ok(rows[0]?.querySelector(".tr-bolt"), "the Blast mark stays beside the chip");
   assert.ok(rows[1]?.querySelector(".tr-bolt"), "and without one");
+});
+
+// The desktop grid card is the exception (board 2026-12-09): every card draws every stat row, so a
+// figure nobody knows is a dash, and a dash on the cap row opens its reason.
+test("every desktop card draws the same stat rows, a dash where a figure is unknown", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const empty = { ...bare, young: false, change: null, marketCap: null, holders: null, activity: undefined, stats: undefined, creator: undefined };
+  const coins = [...NEW_GRID, ...EDGE_COINS, empty];
+  await act(async () => root.render(<>
+    <ul data-variant="trending">{coins.map((coin, index) => <DesktopCoinCard coin={coin} key={index} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />)}</ul>
+    <ul data-variant="graduating">{coins.map((coin, index) => <DesktopCoinCard coin={coin} key={index} quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} variant="graduating" />)}</ul>
+  </>));
+  for (const [variant, labels] of [["trending", "Vol 24h,Vol 5m,Txns 24h,Holders,Top 10,Dev"], ["graduating", "Holders,Vol 24h,Dev holds"]] as const) {
+    for (const card of container.querySelectorAll(`ul[data-variant="${variant}"] > li`)) {
+      assert.equal([...card.querySelectorAll(".cell > .label")].map((label) => label.textContent).join(","), labels, `${variant} rows`);
+    }
+  }
+  const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
+  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map((value) => value.textContent), ["—", "—", "—", "—", "—", "—"]);
+  const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
+  assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "No trades in the last 24 hours"]]);
 });
 
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {

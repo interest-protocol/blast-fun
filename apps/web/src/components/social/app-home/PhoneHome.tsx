@@ -1,14 +1,12 @@
 "use client";
 
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_DEFAULT_WINDOW, HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { HomeGridEmpty } from "#web/components/blast-ui/blocks/home/BlastGirlDance.tsx";
 import type { Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { PhoneCoin, PhoneLane } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
@@ -34,19 +32,17 @@ import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { withoutTestCoins } from "#web/lib/test-launches.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
-import { followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
-import { followingColumn, followingNeedsMore, followingRows } from "./app-home-following";
+import { followedOrder, followingColumn } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
@@ -68,6 +64,9 @@ import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import type { QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
+import { followedFigure } from "./desktop/trending-rows";
+import { FollowingEmpty, FollowingFailed } from "./FollowingEmpty";
+import { useFollowingRows, useSignedOut } from "./use-following-rows";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
@@ -82,9 +81,6 @@ const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
   graduating: "Coins past 40% land here live",
   graduated: "Graduations land here live",
 };
-/** The Following read's one window, rows and page size (as the desktop tab reads it). */
-const FOLLOWING_ROWS = 20;
-const FOLLOWING_READ_LIMIT = 50;
 
 export type PhoneHomeProps = Readonly<{
   initial: AppHomeRead | null;
@@ -102,7 +98,7 @@ export type PhoneHomeProps = Readonly<{
 
 /**
  * The phone Home: the header with the wallet, the open tab (Launches with its ticker and lane pill,
- * Trending, Following or Posts) and the floating tab bar. Only the open tab is mounted, so only its
+ * Trending with its Following chip, or Posts) and the floating tab bar. Only the open tab is mounted, so only its
  * reads and live streams run.
  */
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
@@ -140,10 +136,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   return <>
     {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
-        : home.tab === "following" ? <FollowingTab {...shared} />
-          : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
-            <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
-          </PhoneScreen>}
+        : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
+          <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
+        </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet home={home} />
     <WalletHost frame="phone" portfolio={portfolio.phone} />
@@ -248,7 +243,6 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   const switchingWallet = useAccountSwitchPending();
   const gate = useSignInGate();
   const run = useShellActions();
-  const router = useRouter();
   const { amountsHidden } = useShellPrefs();
   const walletOpen = useWalletOpen();
   const unread = useUnreadNotifications().count > 0;
@@ -266,7 +260,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
     tabFocusMoves = tab !== home.tab && (section.current?.contains(document.activeElement) ?? false);
     home.openTab(tab);
   };
-  const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
+  const signIn = useOpenSignIn();
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
@@ -458,21 +452,28 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   </PhoneScreen>;
 }
 
-/** Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. */
+/** Opens sign-in: the shell's sheet, or the sign-in page where the shell has none. */
+function useOpenSignIn(): () => void {
+  const gate = useSignInGate();
+  const run = useShellActions();
+  const router = useRouter();
+  return () => { if (!run("openSignIn")) router.push(gate.signInHref); };
+}
+
+/**
+ * Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. With the
+ * Following chip on, the same list holds only the coins the traders you follow bought.
+ */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
   const [sheet, setSheet] = useState(false);
   const sort = chipSort(home.sort);
-  // Ten more rows as the reader reaches the end, up to the read's most; a new timeframe or order
-  // starts again at ten.
-  const order = `${window}:${sort}`;
-  const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
-  const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
-  const page = useTrendingPage(window, sort, limit, live, trading);
-  const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
+  const signedOut = useSignedOut();
+  const signIn = useOpenSignIn();
+  // Signed out, the chip is off whatever was saved; pressing it signs in.
+  const following = home.following && !signedOut;
   const on = sort !== "trending";
+  const list = { home, nowMs, trading, tap, balances, tradeHistory, window, sort };
   return <PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
@@ -485,7 +486,34 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
   >
-    <TrendingBar onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
+    <TrendingBar
+      following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
+      onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
+    {following ? <FollowedList {...list} /> : <TrendingList {...list} live={live} />}
+  </PhoneScreen>;
+}
+
+type TrendingListProps = Readonly<{
+  home: HomeController;
+  nowMs: number;
+  trading: boolean;
+  tap: QuickBuyTap;
+  balances: Readonly<Record<QuickPay, string>> | null;
+  tradeHistory: HomeTradeHistory;
+  window: TrendingWindow;
+  sort: string;
+}>;
+
+/** Every trending coin: ten rows, ten more as the reader reaches the end; a new timeframe or order starts again at ten. */
+function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort, live }: TrendingListProps & Readonly<{ live: boolean }>) {
+  const order = `${window}:${sort}`;
+  const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
+  const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
+  const page = useTrendingPage(window, sort, limit, live, trading);
+  const { rows } = page;
+  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
+  return <>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
@@ -502,10 +530,44 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       />}
     />
     <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} waiting={page.waiting} />
-  </PhoneScreen>;
+  </>;
 }
 
-/** One list of Home rows (Trending, Following), each drawn in its own lane's style. */
+/** The Following list's first rows, and how many each reach of its end adds. */
+const FOLLOWED_FIRST = 20;
+const FOLLOWED_STEP = 10;
+
+/**
+ * The coins the traders you follow bought, in the Filters sheet's order (Trending: the most traded first),
+ * live; a new timeframe or order starts again at twenty.
+ */
+function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort }: TrendingListProps) {
+  const order = `${window}:${sort}`;
+  const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
+  const want = more.order === order ? more.want : FOLLOWED_FIRST;
+  const read = useFollowingRows(window);
+  const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
+  const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
+  const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
+  return <>
+    {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
+      empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
+      figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
+      rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} balances={balances}
+      more={<ListEnd
+        key={order} label="Loading more coins"
+        more={read.all.length > want || read.unread}
+        onMore={() => setMore({ order, want: want + FOLLOWED_STEP })}
+        pending={read.pending}
+        retry={read.retryMore}
+        shown={want}
+      />}
+    />}
+    <HomeRetry className={styles.retry} key={read.callsign} failed={read.state === "failed"} fetching={read.fetching} name="Following" onRetry={read.refetch} />
+  </>;
+}
+
+/** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
 function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
   heading: string;
   rows: readonly TrendingCoin[];
@@ -517,7 +579,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   balances: Readonly<Record<QuickPay, string>> | null;
   onBuy: QuickBuyTap;
   loading: boolean;
-  empty: string | null;
+  empty: ReactNode;
   more?: ReactNode;
   rankGroup?: string;
   showChart?: boolean;
@@ -546,75 +608,4 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
       })}
     </RankMotion> : nodes,
   }]} />;
-}
-
-function usePhoneFollowing(viewer: ReturnType<typeof useSocialViewer>) {
-  const client = useAppQueryClient();
-  const token = viewer.getAccessToken;
-  const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
-  const read = useInfiniteQuery({
-    ...followingCoinPagesQuery(token ?? (async () => null), viewer.callsign ?? "", HOME_DEFAULT_WINDOW, FOLLOWING_READ_LIMIT),
-    enabled,
-  }, client);
-  const data = read.isPlaceholderData ? undefined : read.data;
-  const all = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []).slice(0, FOLLOWING_ROWS), [data]);
-  const available = enabled && !read.isError;
-  const more = data !== undefined && followingNeedsMore(all.length, FOLLOWING_ROWS, data.pages, available && !read.isFetching);
-  const { fetchNextPage } = read;
-  useEffect(() => { if (more) void fetchNextPage(); }, [more, fetchNextPage]);
-  const failed = read.isError && all.length === 0;
-  const waiting = available && (data === undefined || (all.length === 0 && (more || read.isFetchingNextPage)));
-  return { all, enabled, failed, waiting, refetch: read.refetch, fetching: read.fetchStatus !== "idle" };
-}
-
-/** Following: the bonding and graduated coins the people you follow traded today, newest first, live. */
-function FollowingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, tradeHistory }: TabProps) {
-  const viewer = useSocialViewer();
-  const gate = useSignInGate();
-  const run = useShellActions();
-  const router = useRouter();
-  const { all, enabled, failed, waiting, refetch, fetching } = usePhoneFollowing(viewer);
-  // The same Verified switch as the desktop's Following Filters, kept with the Home prefs.
-  const filter = home.tabFilters.following;
-  const verified = filter.verified;
-  const setVerified = (on: boolean) => home.setTabFilter("following", { ...filter, verified: on });
-  const [sheet, setSheet] = useState(false);
-  const rows = useMemo(() => verified ? all.filter((row) => row.verified_team === true) : all, [all, verified]);
-  const { figuresOf, pops } = useRowFigures(rows, { window: HOME_DEFAULT_WINDOW, nowMs, tradeHistory });
-  const signedOut = !viewer.signedIn && !viewer.sessionPending;
-  const pending = viewer.sessionPending || waiting;
-  const empty = followingEmpty({ signedOut, failed, pending, rows: rows.length, all: all.length, verified });
-  return <PhoneScreen
-    unreadPosts={unreadPosts} onSwap={onSwap}
-    filter={{ "aria-label": filterLabel("following", verified, home.lane, home.sort), on: verified, open: sheet }}
-    home={home}
-    onFilter={() => setSheet((open) => !open)}
-    portfolio={portfolio}
-    ticker={ticker}
-    sheet={<PhoneFilterSheet
-      onOpenChange={setSheet} onReset={verified ? () => setVerified(false) : null} open={sheet} tabs={APP_HOME_TABS}
-      verified={{ on: verified, onChange: setVerified }}
-    />}
-  >
-    {empty === FOLLOWING_EMPTY
-      ? <HomeGridEmpty title={FOLLOWING_EMPTY} />
-      : <ListCard
-          balances={balances} empty={empty} figuresOf={figuresOf} heading="Following" home={home} loading={pending} nowMs={nowMs}
-          onBuy={tap} pops={pops} rows={signedOut ? [] : rows} trading={trading}
-        />}
-
-    {signedOut ? <KitButton className={styles.retry} onClick={() => { if (!run("openSignIn")) router.push(gate.signInHref); }} size="sm" variant="primary">Sign in</KitButton> : null}
-    <HomeRetry className={styles.retry} key={viewer.callsign} failed={enabled && failed} fetching={fetching} name="Following" onRetry={refetch} />
-  </PhoneScreen>;
-}
-
-
-const FOLLOWING_EMPTY = "Follow traders to see their coins";
-
-/** Following's one line over an empty list, or null while it loads or has rows. */
-function followingEmpty({ signedOut, failed, pending, rows, all, verified }: Readonly<{ signedOut: boolean; failed: boolean; pending: boolean; rows: number; all: number; verified: boolean }>): string | null {
-  if (signedOut) return "Sign in to see what the people you follow buy";
-  if (failed) return "Following did not load";
-  if (pending || rows > 0) return null;
-  return verified && all > 0 ? "No match" : FOLLOWING_EMPTY;
 }

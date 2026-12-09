@@ -37,7 +37,7 @@ test("quick buy: signed out signs in; one buy per coin in flight; success counts
 });
 
 test("choices: each applies to the latest prefs, so two in one press both hold", () => {
-  let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, sort: "gainers", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "5K" } }, verified: false } } };
+  let saved: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, sort: "gainers", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "5K" } } } } };
   const update = (change: (now: AppHomePrefs) => AppHomePrefs) => { saved = change(saved); };
   function Probe() {
     const home = useHomeController(saved, update);

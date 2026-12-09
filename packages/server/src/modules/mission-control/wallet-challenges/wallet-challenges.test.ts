@@ -191,3 +191,34 @@ Issued at: 2026-10-03T12:00:00.000Z
 Expires at: 2026-10-03T12:05:00.000Z`,
   );
 });
+
+test("unlink_wallet binds the account and says that signing removes the wallet", () => {
+  const request = parseIssueWalletChallengeRequest({
+    action: "unlink_wallet",
+    address: "0x2",
+    origin: "https://blast.fun",
+    context: { kind: "account", id: "social:acct-7" },
+  });
+  for (const context of [{ kind: "attempt", id: "a" }, { kind: "recovery", id: "r" }]) {
+    assert.throws(() => parseIssueWalletChallengeRequest({ ...request, context }), /Action and context do not match/);
+  }
+  assert.equal(
+    buildWalletChallengeMessage({
+      ...request,
+      nonce,
+      issuedAt: "2026-12-09T12:00:00.000Z",
+      expiresAt: "2026-12-09T12:05:00.000Z",
+    }),
+    `BLAST.FUN wallet verification
+
+Action: unlink_wallet
+Address: 0x${"0".repeat(63)}2
+Origin: https://blast.fun
+Blast account: social:acct-7
+
+Purpose: Unlink this wallet from my BLAST.FUN account
+Nonce: ${nonce}
+Issued at: 2026-12-09T12:00:00.000Z
+Expires at: 2026-12-09T12:05:00.000Z`,
+  );
+});

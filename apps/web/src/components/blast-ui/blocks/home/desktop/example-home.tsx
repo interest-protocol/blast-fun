@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import type { DesktopCoin, QuickBuySetting, TradePop } from "./coin.ts";
 import { DesktopCoinRow, type DesktopLaneKey } from "./DesktopCoinRow.tsx";
-import { DesktopCoinCard, DesktopCoinGrid } from "./DesktopCoinCard.tsx";
+import { DesktopCoinCard, DesktopCoinGrid, type DesktopCoinCardVariant } from "./DesktopCoinCard.tsx";
 import { DesktopLane, type ChipField, type DesktopLaneFilter } from "./DesktopLane.tsx";
 import styles from "./example-home.module.css";
 import { QUICK_BUY_2_SUI } from "./example-coins.ts";
@@ -111,8 +111,10 @@ export function LaneExample({ lane, title, coins, initialFilter = {}, open = fal
 }
 
 /** Cards in the grid, each buying on press like `RowsExample`. */
-export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2_SUI, held }: Readonly<{
+export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2_SUI, held, variant }: Readonly<{
   coins: readonly DesktopCoin[];
+  /** The cards' layout: Trending's stats (the default) or Graduating's bonding curve. */
+  variant?: DesktopCoinCardVariant;
   label?: string;
   quickBuy?: QuickBuySetting | null;
   /** Coins the sample trader holds: their cards show Sell. */
@@ -124,7 +126,7 @@ export function GridExample({ coins, label = "New coins", quickBuy = QUICK_BUY_2
       <KitDefs />
       <DesktopCoinGrid label={label}>
         {coins.map((coin) => (
-          <DesktopCoinCard busy={buying === coin.key} coin={coin} key={coin.key} quickBuy={quickBuy}
+          <DesktopCoinCard busy={buying === coin.key} coin={coin} key={coin.key} quickBuy={quickBuy} variant={variant}
             quickSell={held?.has(coin.key) ? { onSell: () => {}, out: "SUI", slippagePct: 5 } : undefined}
             onQuickBuy={(picked) => {
               setBuying(picked.key);

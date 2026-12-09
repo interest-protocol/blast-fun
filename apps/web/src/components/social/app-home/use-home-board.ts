@@ -244,7 +244,7 @@ export function hasCurrentHomeLane(
 /**
  * Pops and the ticker from Blast coins' trade hints (the tab's activity socket,
  * already open for Home's solid cues) and graduated coins' price-stream trades (pass `onTrade` to
- * `useHomePrices`). Any list of Home rows can use it (the phone's Trending and Following do).
+ * `useHomePrices`). Any list of Home rows can use it (the phone's Trending does, with the Following chip on or off).
  */
 export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, history?: HomeTradeHistory) {
   const localHistory = useHomeTradeHistory();

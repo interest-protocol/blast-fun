@@ -8,13 +8,12 @@ import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
 import { ViewGlyphs } from "./phone-icons.tsx";
 import styles from "./PhoneTabs.module.css";
 
-/** Home's four lists, in the phone's tab row. */
-export type PhoneHomeTab = "launches" | "trending" | "following" | "posts";
+/** Home's three lists, in the phone's tab row. The coins your traders bought are Trending's Following chip. */
+export type PhoneHomeTab = "launches" | "trending" | "posts";
 
 export const PHONE_TAB_NAME: Readonly<Record<PhoneHomeTab, string>> = {
   launches: "Launches",
   trending: "Trending",
-  following: "Following",
   posts: "Posts",
 };
 
@@ -69,7 +68,7 @@ function keepInView(strip: HTMLElement, chosen: HTMLElement): void {
 }
 
 /**
- * Home's tab row on the phone: the four lists with an underline that slides to the chosen one,
+ * Home's tab row on the phone: the three lists with an underline that slides to the chosen one,
  * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
  */
 export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {

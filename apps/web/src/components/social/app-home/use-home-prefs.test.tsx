@@ -212,3 +212,27 @@ test("another tab writing between this tab's write and its read: the screen take
     await tab.close();
   }
 });
+
+test("an old Following link holds on Back until a press saves the screen, then leaves the URL", async () => {
+  const tab = await freshTab("following-link");
+  const { view, dom } = tab;
+  try {
+    const linked = { ...APP_HOME_DEFAULT_PREFS, tab: "trending" as const, following: true };
+    dom.reconfigure({ url: "https://blast.test/?tab=following&ref=abc" });
+    await tab.render(linked);
+    // Back from a coin before any press: the cookie holds Launches, the URL still says Following.
+    await tab.remount(APP_HOME_DEFAULT_PREFS);
+    assert.deepEqual([view.seen.tab, view.seen.following], ["trending", true], "the link still in the URL opens Trending with the chip on");
+    assert.equal(tab.writes.length, 0, "a link alone saves nothing");
+
+    await act(async () => view.update((now) => ({ ...now, view: "grid" })));
+    assert.deepEqual([tab.stored().tab, tab.stored().following], ["trending", true], "the press saves the screen as it is");
+    assert.equal(dom.window.location.search, "?ref=abc", "and the link leaves the URL, other parameters kept");
+
+    await act(async () => view.update((now) => ({ ...now, tab: "launches" })));
+    await tab.remount(APP_HOME_DEFAULT_PREFS);
+    assert.equal(view.seen.tab, "launches", "Back now reads the saved choice");
+  } finally {
+    await tab.close();
+  }
+});

@@ -18,7 +18,7 @@ import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
 import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
 import { DesktopPreset } from "./DesktopPreset.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./DesktopRail.tsx";
-import { DESKTOP_TAB_ORDER } from "./DesktopTabs.tsx";
+import { DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
 import { DesktopTrending } from "./DesktopTrending.tsx";
 import styles from "./example-home.module.css";
 import { BOARD_CASH } from "./example-cash-data.ts";

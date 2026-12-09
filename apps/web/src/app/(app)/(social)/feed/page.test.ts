@@ -51,6 +51,10 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     },
   });
   const saved = (prefs: object) => encodeURIComponent(JSON.stringify(prefs));
+  const pick = (prefs: unknown) => {
+    const { tab, following } = prefs as { tab: string; following: boolean };
+    return { tab, following };
+  };
 
   try {
     const { default: Home } = await import("./page.tsx");
@@ -81,10 +85,20 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.deepEqual(state.requests.splice(0), [newest], "a saved window does not change the board read");
     assert.equal((screen(grid).initialPrefs as { view: string }).view, "grid");
 
+    // The old Following tab, saved or linked, is Trending with its Following chip on. Trending's page is still
+    // read: a signed-out visitor sees every coin, and the followed list is the viewer's own browser read.
+    const trendingSeed = withHomeDiscoverDetails(socialHomePath({ ...HOME_DEFAULT_QUERY, window: "24h", sort: "trending", limit: 12, presales: true }));
     state.cookie = saved({ tab: "following" });
     const following = await Home();
-    assert.deepEqual(state.requests.splice(0), [], "Home reopened on Following reads nothing: the list is the viewer's own");
-    assert.equal(screen(following).initial, null);
+    assert.deepEqual(state.requests.splice(0), [trendingSeed]);
+    assert.deepEqual(pick(screen(following).initialPrefs), { tab: "trending", following: true });
+    state.cookie = saved({ tab: "posts" });
+    const linked = await Home({ searchParams: Promise.resolve({ tab: "following" }) });
+    assert.deepEqual(state.requests.splice(0), [trendingSeed], "the link wins over the saved tab");
+    assert.deepEqual(pick(screen(linked).initialPrefs), { tab: "trending", following: true });
+    const v1 = await Home({ searchParams: Promise.resolve({ src: "following" }) });
+    state.requests.splice(0);
+    assert.deepEqual(pick(screen(v1).initialPrefs), { tab: "trending", following: true });
 
     // Trending reads the desktop's first page (12 rows) of the saved timeframe; a saved "volume" order reads as Trending
     // (the same order), presales and traded curves included. The phone's ten come from it.

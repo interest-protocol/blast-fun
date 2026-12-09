@@ -22,7 +22,7 @@ import type { PhoneHomeTab } from "./PhoneTabs.tsx";
 
 const LANES: readonly PhoneLane[] = ["new", "graduating", "graduated"];
 const NAMES = ["New", "Graduating", "Graduated"] as const;
-const LISTS: readonly PhoneHomeTab[] = ["launches", "trending", "following", "posts"];
+const LISTS: readonly PhoneHomeTab[] = ["launches", "trending", "posts"];
 
 /** Each lane's chosen chips by row key (a row left out is Any) and its Verified switch. */
 export type LaneChoices = Readonly<Partial<Record<PhoneLane, Readonly<{ rows?: Readonly<Record<string, string>>; known?: boolean }>>>>;
@@ -173,31 +173,27 @@ function QuickBuySheetExample({ open, onOpenChange, amount, wallet = WALLET }: R
   );
 }
 
-/** Trending's sort or Following's Verified switch in the Filters sheet, opened on the list's filter button. */
-export function ListFiltersExample({ list, sorted = false, verified = false }: Readonly<{ list: "trending" | "following"; sorted?: boolean; verified?: boolean }>) {
+/** Trending's sort in the Filters sheet, opened on the list's filter button. */
+export function ListFiltersExample({ sorted = false }: Readonly<{ sorted?: boolean }>) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const [sheet, setSheet] = useState(false);
   const [sort, setSort] = useState(sorted ? "gainers" : "trending");
-  const [verifiedOnly, setVerifiedOnly] = useState(verified);
   useTapOnMount(frame, ".hm-flt", true);
-  const on = list === "trending" ? sort !== "trending" : verifiedOnly;
-  const label = list === "trending"
-    ? on ? `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === sort)?.label ?? ""}` : "Filters"
-    : on ? "Filters: verified teams only" : "Filters";
+  const on = sort !== "trending";
+  const label = on ? `Filters: sorted by ${TRENDING_SORT.options.find((option) => option.value === sort)?.label ?? ""}` : "Filters";
   return (
     <PhoneStage frameRef={setFrame}>
       <StageSection>
-        <TabsExample filter={{ "aria-label": label, on, open: sheet }} onFilter={() => setSheet((open) => !open)} tab={list} view={null} />
+        <TabsExample filter={{ "aria-label": label, on, open: sheet }} onFilter={() => setSheet((open) => !open)} tab="trending" view={null} />
       </StageSection>
       <PhoneFilterSheet
         onOpenChange={setSheet}
-        onReset={on ? () => (list === "trending" ? setSort("trending") : setVerifiedOnly(false)) : null}
+        onReset={on ? () => setSort("trending") : null}
         onSort={setSort}
         onTabs={() => setSheet(false)}
         open={sheet}
-        sort={list === "trending" ? { ...TRENDING_SORT, value: sort } : null}
+        sort={{ ...TRENDING_SORT, value: sort }}
         tabs={LISTS}
-        verified={list === "following" ? { on: verifiedOnly, onChange: setVerifiedOnly } : null}
       />
     </PhoneStage>
   );

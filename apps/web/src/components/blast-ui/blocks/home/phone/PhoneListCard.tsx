@@ -34,7 +34,7 @@ export type PhoneListCardProps = Readonly<{
   /** More rows are on the way: the spinner row under the list. */
   loading?: boolean;
   /** Shown above the list when the shown page has no rows, e.g. "Widen the filters". */
-  empty?: string | null;
+  empty?: ReactNode;
   /** No gap above the card (Trending, whose bar sits right above it). */
   flush?: boolean;
   /** Under the card: Trending's `MoreButton` while the read holds more rows. */

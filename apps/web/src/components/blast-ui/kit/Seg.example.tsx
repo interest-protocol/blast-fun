@@ -6,7 +6,6 @@ import { Seg, SegTabs } from "./Seg.tsx";
 const homeLists = [
   { value: "launches", label: "Launches", hotkey: "Q" },
   { value: "trending", label: "Trending", hotkey: "W" },
-  { value: "following", label: "Following", hotkey: "E" },
   { value: "posts", label: "Posts", hotkey: "R" },
 ] as const;
 
@@ -60,7 +59,6 @@ const examples: KitExample[] = [
             homeLists[0],
             homeLists[1],
             { ...homeLists[2], dot: true },
-            homeLists[3],
           ]}
         />
       </div>

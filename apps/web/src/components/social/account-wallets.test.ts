@@ -18,6 +18,8 @@ test("the Wallets menu lists each signable linked wallet once, never the Privy o
   // A live session for a listed wallet is that wallet's row, not a second one.
   assert.deepEqual(outsideWalletRows(wallets, null, "0xb2").map((row) => row.kind), ["slush", "external"]);
   assert.deepEqual(outsideWalletRows([], undefined, undefined), []);
+  // The app the server recorded rides along, so the menu names the wallet without this browser's memory.
+  assert.deepEqual(outsideWalletRows([{ ...linked("c3", "external"), app: "Nightly" }], null, null), [{ address: address("c3"), kind: "external", app: "Nightly" }]);
 });
 
 test("the Wallets menu waits on a loading session, settles on a failed read, and keeps one Disconnect column", () => {
