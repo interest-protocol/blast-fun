@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import test from "node:test";
-import type { BoundedRead, HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
-import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+import type { Pool } from "pg";
+import {
+  HOLDER_HEALTH_STATEMENT_TIMEOUT_MS,
+  knownTraderStatsOf,
+  readHolderHealth,
+  type HolderHealthRow,
+} from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   APP_HOME_LAUNCHES_WINDOW,
   appHomeReadPaths,
@@ -15,7 +21,8 @@ import {
   onePassAtATime,
   PublisherBusyError,
   servesDevHomeSnapshot,
-  trendingSeedRead,
+  openDevHomePublisherSource,
+  openDevTrendingSeedReader,
 } from "../src/app/api/dev-home-publisher.ts";
 
 test("a pass that finds the publisher connection busy waits briefly, then is skipped and counted", async (t) => {
@@ -146,24 +153,6 @@ test("a pass that succeeds but owes a wait (an aborted step inside it) returns a
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
 });
 
-test("the Trending seed reads trader stats through the holder health hold it is given", () => {
-  const hold = createHolderHealthHold();
-  const boundedRead: BoundedRead = () => Promise.reject(new Error("not read here"));
-  const read = trendingSeedRead(
-    { nowMs: 0, hiddenKinds: [] } as unknown as HomeReadContext,
-    boundedRead,
-    hold,
-  );
-  assert.equal(
-    read.holderHealth,
-    hold,
-    "a seed whose health read misses its budget serves the held Top 10 and Dev",
-  );
-  assert.equal(read.boundedRead, boundedRead);
-  assert.equal(read.includeTraderStats, true);
-  assert.equal(read.includePresales, true);
-});
-
 test("Dev's browser Launches reads take the published board, as the first frame and the lanes do", () => {
   const board = new URL(
     `https://dev.blast.fun${appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).preferred}`,
@@ -195,4 +184,135 @@ test("Dev's browser Launches reads take the published board, as the first frame 
   // Trending's browser reads keep Dev's own read; only its server render takes the seed.
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("ssr-read"), "dev"), true);
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("browser"), "dev"), false);
+});
+
+const publisherUrl = new URL("postgresql://publisher.invalid/published");
+const devUrl = new URL("postgresql://ordinary-dev.invalid/dev");
+
+function holderFixture(row?: HolderHealthRow, beforeRead = async () => {}) {
+  const calls = { reads: 0, closed: 0 };
+  const client = Object.assign(new EventEmitter(), {
+    release: () => {},
+    async query(sql: string, values: readonly unknown[] = []) {
+      if (!sql.startsWith("SELECT health.*")) {
+        return { command: sql, rows: [] };
+      }
+      calls.reads += 1;
+      await beforeRead();
+      const [coinTypes] = values as [readonly string[]];
+      return { rows: row && coinTypes.includes(row.coin_type) ? [row] : [] };
+    },
+  });
+  const pool = {
+    connect: async () => client,
+    end: async () => {
+      calls.closed += 1;
+    },
+  } as unknown as Pool;
+  return { calls, pool };
+}
+
+test("the Trending seed uses holder rows and held supply from the publisher replica", async () => {
+  const coinType = "0x1::holder_test::HOLDER_TEST";
+  const coin = { coin_type: coinType, presale_id: null, pool_id: null, launch_id: null };
+  const row = {
+    coin_type: coinType,
+    top10: "300",
+    launcher: null,
+    dev_balance: null,
+    dev_sold: false,
+  };
+  const release = Promise.withResolvers<void>();
+  let paused = false;
+  const published = holderFixture(row, async () => {
+    if (paused) {
+      await release.promise;
+    }
+  });
+  const dev = holderFixture({ ...row, top10: null });
+  const byReplica = new Map([
+    [publisherUrl.href, published],
+    [devUrl.href, dev],
+  ]);
+  const makePool = (url: string) => {
+    const source = byReplica.get(url);
+    assert.ok(source);
+    return source.pool;
+  };
+  const ordinary = openDevTrendingSeedReader(devUrl, makePool);
+  const publisher = openDevTrendingSeedReader(publisherUrl, makePool);
+
+  try {
+    const base = { nowMs: 1, hiddenKinds: [], terms: null };
+    const devContext = ordinary.context(base);
+    const context = publisher.context(base);
+    const read = (ctx: typeof context, coins: readonly (typeof coin)[], ms: number) =>
+      ctx.holderHealth.read(
+        coins,
+        (startBy) =>
+          ctx.boundedRead(
+            HOLDER_HEALTH_STATEMENT_TIMEOUT_MS,
+            (db) => readHolderHealth(db, coins, 1),
+            startBy,
+          ),
+        ms,
+        1,
+      );
+    const devRows = await read(devContext, [coin], 500);
+    assert.equal(knownTraderStatsOf(devRows?.get(coinType), "1000", null, 1)?.top10_bps, null);
+    assert.equal(context.includeTraderStats, true);
+    assert.equal(context.includePresales, true);
+    const publisherRows = await read(context, [coin], 500);
+    const snapshot = { checkpoint: 1, startedAtMs: 1 };
+    const supply = context.holderHealth.supply(coinType, "1000", snapshot);
+    assert.equal(
+      knownTraderStatsOf(publisherRows?.get(coinType), supply, null, 1)?.top10_bps,
+      3_000,
+    );
+
+    paused = true;
+    const stale = await read(context, [coin, { ...coin, coin_type: "0x2::new::NEW" }], 0);
+    const heldSupply = context.holderHealth.supply(coinType, null, snapshot);
+    assert.equal(knownTraderStatsOf(stale?.get(coinType), heldSupply, null, 1)?.top10_bps, 3_000);
+    assert.equal(dev.calls.reads, 1);
+  } finally {
+    release.resolve();
+    await Promise.all([ordinary.close(), publisher.close()]);
+  }
+});
+
+test("the publisher allocates two one-connection pools on its replica and releases both", async () => {
+  const rank = holderFixture();
+  const holder = holderFixture();
+  const pools = [rank.pool, holder.pool];
+  const create: NonNullable<Parameters<typeof openDevHomePublisherSource>[1]> = (url, settings) => {
+    assert.equal(url, publisherUrl.href);
+    assert.equal(settings.max, 1);
+    const pool = pools.shift();
+    assert.ok(pool);
+    return pool;
+  };
+  const source = openDevHomePublisherSource(publisherUrl, create);
+  assert.ok(source);
+  assert.deepEqual(pools, []);
+  await source.close();
+  assert.equal(rank.calls.closed, 1);
+  assert.equal(holder.calls.closed, 1);
+});
+
+test("the publisher releases the rank pool if holder pool initialization fails", () => {
+  const rank = holderFixture();
+  const unavailable = new Error("holder pool unavailable");
+  let opened = 0;
+  assert.throws(
+    () =>
+      openDevHomePublisherSource(publisherUrl, () => {
+        if (opened++ === 0) {
+          return rank.pool;
+        }
+        throw unavailable;
+      }),
+    unavailable,
+  );
+  assert.equal(rank.calls.closed, 1);
 });

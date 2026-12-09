@@ -16,11 +16,10 @@ import {
   HOME_TRENDING_SEED_QUERY,
   isLiveTrendingSeed,
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
-import { socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
-import { homeHolderHealthHold, readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
-import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
+import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
+import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import {
   readTrackedPoolLaunches,
@@ -30,7 +29,6 @@ import {
   APP_GRADUATING_BASE,
   readHomeDiscover,
   readHomeDiscoverBase,
-  type BoundedRead,
   type HomeReadContext,
 } from "@blast/server/modules/social/home/coins.ts";
 import { readDiscoverRankSource } from "@blast/server/modules/social/home/discover-shadow.ts";
@@ -219,40 +217,50 @@ export function onePassAtATime(
   };
 }
 
-/**
- * The Trending seed's read: presales and trader stats, its holder health on the API's own pool (`boundedRead`),
- * and the process's holder health hold, so a seed whose health read misses its budget serves each coin's last
- * good Top 10, Dev and supply instead of none. The hold is the public route's (`homeHolderHealthHold`): one
- * cap on the process's holder health reads.
- *
- * Staleness: the seed runs every `TRENDING_SEED_INTERVAL_MS` (10 s) and the hold serves a coin set read within
- * `HOLDER_HEALTH_FRESH_MS` (15 s) without reading again, so a seed's Top 10 and Dev can be about 20 s old.
- */
-export function trendingSeedRead(
-  context: HomeReadContext,
-  boundedRead: BoundedRead,
-  holderHealth: HolderHealthHold,
-): HomeReadContext {
-  return { ...context, includePresales: true, includeTraderStats: true, boundedRead, holderHealth };
+const PUBLISHER_POOL_SETTINGS = {
+  max: 1,
+  connectionTimeoutMs: 1_500,
+  idleTimeoutMs: 8_000,
+  idleInTransactionMs: 4_000,
+  lockTimeoutMs: 300,
+  statementTimeoutMs: PUBLISHER_STATEMENT_TIMEOUT_MS,
+};
+
+/** The seed's optional holder read uses the publisher's replica on a separate connection. */
+export function openDevTrendingSeedReader(url: URL, createPool = createRuntimePool) {
+  // The Dev API's ordinary replica and hold belong to the separate Dev database.
+  const holderHealth = createHolderHealthHold({ maxReads: PUBLISHER_POOL_SETTINGS.max });
+  const pool = createPool(url.href, PUBLISHER_POOL_SETTINGS, "blast-dev-home-publisher-holders");
+  const boundedRead = boundedTransactionRead(() => pool, "social.home.dev_seed_bounded_read");
+  return {
+    context: (context: HomeReadContext) => ({
+      ...context,
+      includePresales: true,
+      includeTraderStats: true,
+      boundedRead,
+      holderHealth,
+    }),
+    close: () => pool.end(),
+  };
 }
 
-/** Only the two Dev publishers share this connection. The API's route pools are separate. */
-export function openDevHomePublisherSource(url: URL | undefined) {
+/** The two Dev publishers share the rank and lanes connection. */
+export function openDevHomePublisherSource(url: URL | undefined, createPool = createRuntimePool) {
   if (!url) {
     return undefined;
   }
-  const pool = createRuntimePool(
-    url.href,
-    {
-      max: 1,
-      connectionTimeoutMs: 1_500,
-      idleTimeoutMs: 8_000,
-      idleInTransactionMs: 4_000,
-      lockTimeoutMs: 300,
-      statementTimeoutMs: PUBLISHER_STATEMENT_TIMEOUT_MS,
-    },
-    "blast-dev-home-publisher",
-  );
+  const pool = createPool(url.href, PUBLISHER_POOL_SETTINGS, "blast-dev-home-publisher");
+  let seedReader: ReturnType<typeof openDevTrendingSeedReader>;
+  try {
+    seedReader = openDevTrendingSeedReader(url, createPool);
+  } catch (error) {
+    void pool
+      .end()
+      .catch((closeError: unknown) =>
+        observeMetric("social.home.publisher_close", { error: errorLabel(closeError) }),
+      );
+    throw error;
+  }
   // The same sources as the public route: without the tracked pools' market, DEX-pool coins have no market cap.
   const context = (signal: AbortSignal): HomeReadContext => ({
     nowMs: Date.now(),
@@ -292,10 +300,6 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     return settling;
   };
   const onePass = onePassAtATime();
-  const seedBoundedRead = boundedTransactionRead(
-    socialFeedPool,
-    "social.home.dev_seed_bounded_read",
-  );
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
@@ -306,13 +310,14 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       const signal = AbortSignal.timeout(6_000);
       return onePass("lanes", () => readLanesPass(signal, window), signal);
     },
-    close: () => pool.end(),
+    async close() {
+      await Promise.all([pool.end(), seedReader.close()]);
+    },
   };
 
   async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
-    // The seed's holder health runs on the API's own pool, outside the publisher's one-connection transaction:
-    // a slow or failed health read then drops only the rows' trader stats, never the seed.
-    const read = trendingSeedRead(context(signal), seedBoundedRead, homeHolderHealthHold());
+    // A slow holder read serves held rows or drops only the trader stats.
+    const read = seedReader.context(context(signal));
     const started = performance.now();
     const seedTrending =
       window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;

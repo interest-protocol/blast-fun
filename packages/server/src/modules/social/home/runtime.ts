@@ -97,13 +97,6 @@ export const HOME_PAGE_READ_TTL_MS = 10_000;
  * permits (`docs/architecture/latency-and-capacity.md`), so no answer is older than 30 s.
  */
 export const HOME_DISCOVER_STALE_MS = 20_000;
-/**
- * The process's one holder health hold: the public Home route and the Dev Home publisher's Trending seed share it,
- * so both serve the same last good Top 10 and Dev, and their reads together stay under `BLAST_HOME_HOLDER_HEALTH_READS`.
- */
-export function homeHolderHealthHold() {
-  return homeReadCaches().holderHealth;
-}
 function homeReadCaches() {
   return processSingleton("social.home-read-caches", () => ({
     activity: createReadCache<HomeActivityStreamPage>(HOME_PAGE_READ_TTL_MS, 64),
