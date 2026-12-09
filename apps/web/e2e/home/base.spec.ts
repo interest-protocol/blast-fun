@@ -173,11 +173,11 @@ for (const frame of FRAMES) {
     else assert.equal(await home.page.locator("h3").first().innerText(), "New");
   });
 
-  test(`${frame}: Graduated Launches rows show the covered DEX buy and sell split from HTTP`, async (t) => {
+  test(`${frame}: Graduated Launches rows show the covered buy and sell split from HTTP`, async (t) => {
     const home = await openHome(t, { frame });
     await showRow(home.page, frame, "AUG");
     const august = home.row("AUG");
-    const split = august.locator('[title="21 Cetus and Bluefin buys and 7 sells in the last 24 hours"]');
+    const split = august.locator('[title="21 buys and 7 sells in the last 24 hours"]');
     await split.waitFor();
     assert.match(await split.innerText(), /21 buys · 7 sells/);
   });
@@ -376,7 +376,7 @@ for (const frame of FRAMES) {
     await august.waitFor();
     const notice = home.page.getByText("Live rankings. Market details unavailable.");
     await notice.waitFor();
-    assert.match(await list.first().innerText(), /24 DEX/);
+    assert.ok(await list.first().locator('[title^="24 trades in the last"]').count() > 0);
     assert.match(await list.first().innerText(), /\$[\d.]/, "rank volume is visible");
     assert.equal(await list.getByRole("button", { name: /buy/i }).count(), 0, "the rank alone gives no trade route");
     const original = await august.elementHandle();
@@ -385,12 +385,12 @@ for (const frame of FRAMES) {
     await stub.rank(["MOON", "AUG"], { AUG: { buys: 19, sells: 6 } });
     await moving;
     await eventually(async () => /August/.test(await list.nth(1).innerText()), "the next rank moves August down");
-    assert.match(await list.nth(1).innerText(), /25 DEX/);
+    assert.ok(await list.nth(1).locator('[title^="25 trades in the last"]').count() > 0);
     await home.context.setOffline(true);
     await home.page.waitForFunction(() => !navigator.onLine);
     const stale = home.page.getByText("Showing last available rankings", { exact: true });
     await stale.waitFor();
-    assert.match(await list.nth(1).innerText(), /25 DEX/, "disconnect holds the last confirmed figures");
+    assert.ok(await list.nth(1).locator('[title^="25 trades in the last"]').count() > 0, "disconnect holds the last confirmed figures");
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true);
     await notice.waitFor({ state: "hidden" });
     await stub.rank(["MOON", "AUG"], { AUG: { buys: 20, sells: 6 } });
@@ -399,13 +399,13 @@ for (const frame of FRAMES) {
     await reconnected;
     await stale.waitFor({ state: "hidden" });
     await notice.waitFor();
-    await eventually(async () => /26 DEX/.test(await list.nth(1).innerText()), "the new socket confirms its current snapshot");
+    await eventually(async () => await list.nth(1).locator('[title^="26 trades in the last"]').count() > 0, "the new socket confirms its current snapshot");
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true);
     recover = true;
     const retry = home.page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" });
     await retry.click();
     await notice.waitFor({ state: "detached" });
-    assert.match(await list.nth(1).innerText(), /26 DEX/, "a successful but older HTTP page keeps the live August row");
+    assert.ok(await list.nth(1).locator('[title^="26 trades in the last"]').count() > 0, "a successful but older HTTP page keeps the live August row");
     const moon = list.first().getByRole("button", { name: /buy/i });
     assert.equal(await moon.count(), 1, "the coin present in the recovered HTTP page has its trade route");
     await home.page.unroute(matchesTrending);
@@ -413,10 +413,10 @@ for (const frame of FRAMES) {
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "the same row receives the full market details");
     await stub.rank(["MOON", "AUG"], { AUG: { buys: 21, sells: 6 } });
     const hydrated = list.nth(1);
-    await eventually(async () => /27 DEX/.test(await hydrated.innerText()), "the hydrated row uses the newer ranked count");
+    await eventually(async () => await hydrated.locator('[title^="27 trades in the last"]').count() > 0, "the hydrated row uses the newer ranked count");
     await home.context.setOffline(true);
     await stale.waitFor();
-    assert.match(await hydrated.innerText(), /27 DEX/, "disconnect holds the hydrated row's newer count");
+    assert.ok(await hydrated.locator('[title^="27 trades in the last"]').count() > 0, "disconnect holds the hydrated row's newer count");
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "a hydrated row keeps its last ranked figures too");
   });
 
@@ -438,7 +438,7 @@ for (const frame of FRAMES) {
     assert.equal(await liquidity.count(), 1, "only the coin with indexed reserves shows liquidity");
     await home.live({ scope: `pool:${poolOf(COINS.AUG!)}` });
     await stub.tick({ symbol: "AUG", tapeTrades: { buys: 18, sells: 6 } });
-    const split = tab.locator('[title$="Tracked trades: 18 buys and 6 sells in the last 24 hours"]');
+    const split = tab.locator('[title$="18 buys and 6 sells in the last 24 hours"]');
     await split.waitFor();
     if (frame === "desktop") {
       await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
@@ -470,12 +470,12 @@ for (const frame of FRAMES) {
     const moving = waitForRowSlide(home.page, original);
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "14.25", usd_complete: false } });
     await moving;
-    const dexSplit = tab.locator('[title$="21 Cetus and Bluefin buys and 7 sells in the last 24 hours"]');
-    await dexSplit.waitFor();
+    const rankSplit = tab.locator('[title$="21 buys and 7 sells in the last 24 hours"]');
+    await rankSplit.waitFor();
     const shortVolume = list.nth(1).locator('[title^="$14.25 priced subtotal of the volume"]:visible');
     await shortVolume.waitFor();
     if (frame === "desktop") await tab.locator('[data-tr="MOON"] [data-buys="75"]').waitFor();
-    else assert.match(await dexSplit.innerText(), /21 buys · 7 sells/);
+    else assert.match(await rankSplit.innerText(), /21 buys · 7 sells/);
     await eventually(async () => (await first())?.includes("Paper Moon") ?? false, "the second socket rank puts Paper Moon first");
     assert.equal(await coinName("Paper Moon").evaluate((element, previous) => element === previous, original), true);
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "0", usd_complete: true } });
