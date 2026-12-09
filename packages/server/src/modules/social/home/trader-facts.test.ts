@@ -147,6 +147,26 @@ test("X followers: readers never wait, one batched request, hourly refresh, a sp
   assert.equal(createXFollowerCache({ token: null, dailyLookups: 10, fetch: async () => { throw new Error("never"); } }).read(["1"]).size, 0);
 });
 
+test("X handles ride the same users-by-ids call as followers; a bad handle is dropped; made_for is optional", async () => {
+  const calls: string[][] = [];
+  const cache = createXFollowerCache({ token: "t".repeat(40), dailyLookups: 10, now: () => Date.UTC(2026, 11, 8, 12), fetch: async (_url, init) => {
+    const ids = askedIds(init);
+    calls.push(ids);
+    return Response.json({ users: [{ id_str: "11", screen_name: "frog_dad", followers_count: 48_000 }, { id_str: "12", screen_name: "not a handle!", followers_count: 3 }] });
+  } });
+  assert.equal(cache.handles(["11", "12"]).size, 0, "readers never wait");
+  assert.equal(cache.read(["11", "12"]).size, 0);
+  await cache.settled();
+  assert.deepEqual(calls, [["11", "12"]], "handles and followers share one request");
+  assert.deepEqual([...cache.handles(["11", "12"])], [["11", "frog_dad"]]);
+  assert.deepEqual([...cache.read(["11", "12"])], [["11", 48_000], ["12", 3]]);
+  assert.equal(calls.length, 1, "fresh entries ask nothing more");
+  const madeFor = appHomeCoinSchema.shape.made_for;
+  assert.ok(madeFor.safeParse(undefined).success, "older servers send no made_for");
+  assert.ok(madeFor.safeParse({ x_handle: "frog_dad", x_followers: null, launches: 0, graduated: 0 }).success);
+  assert.ok(!madeFor.safeParse({ x_handle: "12345 678", x_followers: null, launches: 0, graduated: 0 }).success, "never a raw id or a bad handle");
+});
+
 const acct = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 test("pro traders count accounts holding each coin from the fleet's daily set", async () => {

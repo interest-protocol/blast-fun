@@ -353,13 +353,19 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         const fresh = await readHomeDiscoverBase(replica, window, "new", read);
         const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
         const all = await readHomeDiscoverBase(replica, window, "all", read);
-        // The creators' own links come from their launch drafts, which only the primary role reads (as the public
-        // route does): without it the board's curves had no links until the browser's own read replaced it.
-        return readAppHome({ replica, primary: socialPortfolioDatabase() }, window, read, {
-          new: fresh,
-          graduating,
-          all,
-        });
+        // The creators' own links come from their launch drafts, read through the replica's published-links view
+        // (0180) in this same transaction, so they reach the first paint. The primary still serves the creators'
+        // X follower counts, as on the public route (`readAppHomeCreators`).
+        return readAppHome(
+          { replica, primary: socialPortfolioDatabase(), draftLinks: "replica_view" },
+          window,
+          read,
+          {
+            new: fresh,
+            graduating,
+            all,
+          },
+        );
       },
       { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },
     );

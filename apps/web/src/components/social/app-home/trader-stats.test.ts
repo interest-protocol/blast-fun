@@ -86,6 +86,13 @@ test("trader stats: the eight fixture cases show what they have and nothing else
     { name: "0x3f2a…9c1d", named: false, address: WALLET }, "no X and no callsign: the short wallet, copied whole");
   assert.equal(view({ row: coin("call", { creator: creator({ callsign: "rocketman" }) }) }).view.creator?.name, "rocketman");
   assert.equal(view({ row: coin("anon", { creator: null }) }).view.creator, undefined, "unknown creator: no line");
+  const madeFor = { x_handle: "frogdad", x_followers: 48_000, launches: 2, graduated: 1 };
+  const forX = view({ row: coin("forx", { creator: null, made_for: madeFor }) }).view.creator;
+  assert.deepEqual(forX && { name: forX.name, madeFor: forX.madeFor, named: forX.named, address: forX.address, followers: forX.followers, launches: forX.launches, say: forX.say },
+    { name: "@frogdad", madeFor: true, named: true, address: undefined, followers: "48K followers", launches: "2 launches · 1 graduated",
+      say: "for @frogdad, 48K followers, earlier 2 launches, 1 graduated" }, "launched for an X account: \"for @handle\", never a wallet");
+  assert.equal(view({ row: coin("claimed", { creator: creator({ x_handle: "frogdad" }), made_for: madeFor }) }).view.creator?.madeFor, undefined,
+    "after the claim the wallet creator wins");
 
   const sold = view({ row: coin("radar"), tape: { buys: 300, sells: 340 }, health: { devSold: true, devBps: 0, sniperBps: 600 } });
   assert.equal(statsOf(sold).dev?.text, "Dev sold");
