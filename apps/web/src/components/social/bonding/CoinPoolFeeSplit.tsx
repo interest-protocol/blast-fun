@@ -53,12 +53,19 @@ function readReceipt(key: string): FeeSplitReceipt | null {
   return null;
 }
 
-function rememberReceipt(key: string, tx: FeeSplitReceipt | null) {
+function rememberReceipt(key: string, tx: FeeSplitReceipt) {
   try {
-    if (tx) window.sessionStorage.setItem(key, `${tx.kind}:${tx.digest}:${tx.maxEpoch ?? ""}`);
-    else window.sessionStorage.removeItem(key);
+    window.sessionStorage.setItem(key, `${tx.kind}:${tx.digest}:${tx.maxEpoch ?? ""}`);
   } catch {
     // Keep the receipt in the panel when storage is disabled.
+  }
+}
+
+function clearReceipt(key: string, digest: string) {
+  try {
+    if (readReceipt(key)?.digest === digest) window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage can be disabled or become unavailable after a write.
   }
 }
 
@@ -127,8 +134,8 @@ function useFeeUpdate({ config, launchId, open }: Props) {
     await query.refetch();
     setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
     if (result.status !== "pending") {
-      rememberReceipt(receiptKey, null);
-      setReceipt(null);
+      clearReceipt(receiptKey, tx.digest);
+      setReceipt((current) => current?.digest === tx.digest ? null : current);
       if (result.status === "succeeded") setDraft(null);
     }
   }
