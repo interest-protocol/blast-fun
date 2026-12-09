@@ -63,7 +63,7 @@ test("Home's choices: hydration uses the server's; one press with two changes ke
     });
     assert.deepEqual([view.seen.view, view.seen.lane], ["grid", "graduated"], "the second change applied to the first, not to the render's prefs");
     assert.equal(tab.writes.length, 2);
-    assert.deepEqual([tab.stored().view, tab.stored().lane, tab.stored().tab], ["grid", "graduated", "launches"], "a press writes this screen's whole prefs");
+    assert.deepEqual([tab.stored().view, tab.stored().lane, tab.stored().tab], ["grid", "graduated", "launches"], "a navigation press writes this screen's navigation");
 
     await act(async () => view.update((now) => ({ ...now })));
     assert.equal(tab.writes.length, 2, "a press that changes nothing writes nothing");
@@ -144,6 +144,34 @@ test("a tab coming back into view adopts the stored quick buy whole and leaves i
     assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
     assert.deepEqual([view.seen.tab, view.seen.lane, view.seen.view], ["trending", "graduated", "grid"], "navigation stays this screen's");
     assert.equal(tab.writes.length, writes, "coming back into view writes nothing");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a cookie the browser drops: the quick buy holds for the visit instead of falling back to the defaults", async () => {
+  const tab = await freshTab("dropped", (_write, read) => ({ get: read, set: () => {} }));
+  const { view, dom } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    await act(async () => view.update((now) => ({ ...now, pay: "usdc", amount: "100", amounts: { ...now.amounts, usdc: "100" } })));
+    await act(async () => view.update((now) => ({ ...now, lane: "graduated" })));
+    await act(async () => dom.window.document.dispatchEvent(new dom.window.Event("visibilitychange")));
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.lane], ["usdc", "100", "graduated"]);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a window gaining focus adopts another tab's newer quick buy", async () => {
+  const tab = await freshTab("focus");
+  const { view, dom } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, pay: "sui", amount: "7", amounts: { ...APP_HOME_DEFAULT_PREFS.amounts, sui: "7" } });
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    assert.equal(view.seen.amount, "7");
   } finally {
     await tab.close();
   }

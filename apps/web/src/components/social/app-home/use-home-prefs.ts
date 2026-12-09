@@ -44,35 +44,52 @@ function sameQuick(a: AppHomePrefs, b: AppHomePrefs): boolean {
  * latest prefs, so two in one press both hold (Trending's Reset clears its Filters and its sort), and
  * a press that changes nothing writes nothing.
  *
- * Only a quick-buy press decides the stored quick buy. A navigation press (tab, lane, view, window,
- * filters) takes the quick buy whole from the cookie, so an older open tab never overwrites a newer
- * amount, coin or slippage saved by another tab; the screen adopts it too, so it spends what it
- * shows. A tab coming back into view adopts the stored quick buy the same way.
+ * Only a quick-buy press decides the stored quick buy. When another tab has saved a newer quick buy,
+ * a navigation press (tab, lane, view, window, filters) and a tab coming back into view or focus take
+ * it whole from the cookie, so an older open tab never overwrites it and the screen spends what it
+ * shows. A cookie that did not change since this tab last looked is not adopted: a dropped write
+ * (blocked or expired cookie) keeps this visit's choice instead of falling back to the defaults.
  */
 export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs, (change: (now: AppHomePrefs) => AppHomePrefs) => void] {
   const [prefs, setPrefs] = useState(() => mounted ? cookiePrefs(initialPrefs) : initialPrefs);
   const latest = useRef(prefs);
+  /** The stored quick buy as this tab last saw it. */
+  const seen = useRef<string | null>(null);
+  const storedQuickKey = (now: AppHomePrefs) => JSON.stringify(quickOf(cookiePrefs(now)));
+  /** `now` with the stored quick buy, when another tab changed it since this tab last looked. */
+  const withStoredQuick = (now: AppHomePrefs): AppHomePrefs => {
+    const stored = cookiePrefs(now);
+    const key = JSON.stringify(quickOf(stored));
+    if (key === seen.current) return now;
+    seen.current = key;
+    return { ...now, ...quickOf(stored) };
+  };
   useEffect(() => {
     mounted = true;
+    seen.current = storedQuickKey(latest.current);
     const adoptStoredQuickBuy = () => {
-      if (document.visibilityState !== "visible") return;
       const now = latest.current;
-      const next = { ...now, ...quickOf(cookiePrefs(now)) };
+      const next = withStoredQuick(now);
       if (sameQuick(next, now)) return;
       latest.current = next;
       setPrefs(next);
     };
     document.addEventListener("visibilitychange", adoptStoredQuickBuy);
-    return () => document.removeEventListener("visibilitychange", adoptStoredQuickBuy);
+    window.addEventListener("focus", adoptStoredQuickBuy);
+    return () => {
+      document.removeEventListener("visibilitychange", adoptStoredQuickBuy);
+      window.removeEventListener("focus", adoptStoredQuickBuy);
+    };
   }, []);
   const update = (change: (now: AppHomePrefs) => AppHomePrefs) => {
     const changed = change(latest.current);
-    const next = sameQuick(changed, latest.current) ? { ...changed, ...quickOf(cookiePrefs(changed)) } : changed;
+    const next = sameQuick(changed, latest.current) ? withStoredQuick(changed) : changed;
     // The prefs objects all come from one construction path, so equal prefs serialize identically.
     if (JSON.stringify(next) === JSON.stringify(latest.current)) return;
     latest.current = next;
     setPrefs(next);
     writePrefs(next);
+    seen.current = storedQuickKey(next);
   };
   return [prefs, update];
 }
