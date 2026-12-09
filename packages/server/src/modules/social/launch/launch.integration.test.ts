@@ -1692,7 +1692,7 @@ test("a wallet-funded launch keeps gas for the steps after this one, or is refus
       throw new SimulationError(`Unable to perform gas selection due to insufficient SUI balance (in address balance or coins) for account ${KAI.wallet} to satisfy required budget ${budget}.`, { cause: rpcError("INVALID_ARGUMENT", "gas selection") });
     } });
     const unselectable = await refusal(await later(noGasCoins, "register_currency"), 409, "insufficient_gas");
-    assert.equal(unselectable.funding?.launch_mist, "0");
+    assert.equal((unselectable.funding as { launch_mist?: unknown } | undefined)?.launch_mist, "0");
     // Registration spends none of the creation fee, so a wallet short of it
     // still registers a coin it already published, and the launch itself is
     // still refused.
