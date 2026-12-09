@@ -461,6 +461,8 @@ The desktop Home bar: the live buy pill on the left; on the right, money (balanc
 | `desktop-home-frame-guest` | Home frame, signed out | desktop |
 | `desktop-home-frame-portfolio` | Home frame, portfolio drawer open | desktop |
 | `desktop-home-frame-portfolio-deposit` | Home frame, portfolio drawer on its Deposit page | desktop |
+| `desktop-home-frame-portfolio-withdraw` | Home frame, portfolio drawer on its Withdraw page | desktop |
+| `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
 | `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
