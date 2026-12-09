@@ -80,7 +80,7 @@ test("pending wallet discovery reserves a wallet row without disabling other met
   const document = new JSDOM(html).window.document;
   const pending = document.querySelector('[role="status"][aria-label="Finding Sui wallets"]');
   assert.equal(pending?.getAttribute("aria-busy"), "true");
-  assert.equal(pending?.querySelectorAll(".walletSkeleton[aria-hidden=true]").length, 2);
+  assert.equal(pending?.querySelectorAll(".walletSkeleton[aria-hidden=true]").length, 4);
   assert.equal(document.querySelector<HTMLButtonElement>('[data-sign-in-method="wallet"]')?.disabled, false);
 });
 
@@ -88,7 +88,7 @@ test("wallet discovery failure offers an in-place retry", () => {
   const html = render(<SignInContent onRetryWallets={() => undefined} state={SIGN_IN_IDLE} suiWallets="unavailable" walletAvailable />);
   const document = new JSDOM(html).window.document;
   const error = document.querySelector('[role="alert"]');
-  assert.match(error?.textContent ?? "", /Open your Sui wallet, then try again/);
+  assert.match(error?.textContent ?? "", /Sui wallets didn't load/);
   assert.equal(error?.querySelector(".err-code")?.textContent, "Code: authentication_unavailable.");
   assert.equal(error?.querySelector("button")?.textContent, "Try again");
 });

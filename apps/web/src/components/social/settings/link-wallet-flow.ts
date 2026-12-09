@@ -69,7 +69,7 @@ export const LINK_MESSAGES = {
   limited: (seconds: number | null) =>
     seconds ? `Too many tries. Try again in ${Math.ceil(seconds / 60)} min. Nothing was linked.` : "Too many tries. Try again later. Nothing was linked.",
   session: "Your session ended. Sign in again, then link the wallet.",
-  failed: "That link didn't go through. Nothing changed. Pick your wallet to try again.",
+  failed: "That link didn't go through. Nothing was linked. Pick your wallet to try again.",
 } as const;
 
 function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOutcome {

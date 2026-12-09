@@ -37,7 +37,8 @@ const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
 /**
  * Every Sui wallet the browser offers, read while the link sheet is open: null until the
  * first list, "unavailable" when the wallet code failed to load (`retry` loads it again).
- * The last list stays between sheet opens, so a reopened sheet shows it at once.
+ * The last list stays between sheet opens, so a reopened sheet shows it at once; a failure
+ * does not, so a reopened sheet loads the wallets again instead of opening on the alert.
  */
 function useLinkWallets(active: boolean): Readonly<{ wallets: LinkWallets; retry(): void }> {
   const [wallets, setWallets] = useState<LinkWallets>(null);
@@ -61,6 +62,7 @@ function useLinkWallets(active: boolean): Readonly<{ wallets: LinkWallets; retry
     return () => {
       live = false;
       unsubscribe?.();
+      setWallets((previous) => (Array.isArray(previous) ? previous : null));
     };
   }, [active, attempt]);
   return { wallets, retry };

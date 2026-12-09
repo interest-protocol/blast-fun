@@ -71,7 +71,9 @@ type SocialKit = ReturnType<typeof createSocialDAppKit>;
  * How long the wallet list must stay unchanged before it first shows. Wallets
  * register a moment apart (Slush's web wallet joins after the extensions, and
  * leaves again when the Slush extension registers), so showing the first list
- * would move buttons under the trader's finger. Ours, sized to cover that burst.
+ * would move buttons under the trader's finger. Ours, sized for the extensions'
+ * burst; a wallet that joins later (Slush web on a slow connection) is added last,
+ * so no button already shown moves.
  */
 export const WALLET_SETTLE_MS = 300;
 
@@ -118,13 +120,20 @@ export function subscribeWalletChoices<T>(
 
   // Set before subscribing: the store calls back at once with its current list.
   const cap = setTimeout(show, WALLET_SETTLE_CAP_MS);
-  const unsubscribe = store.subscribe((wallets) => {
-    latest = wallets;
-    if (ready) return emit();
+  let unsubscribe: () => void;
+  try {
+    unsubscribe = store.subscribe((wallets) => {
+      latest = wallets;
+      if (ready) return emit();
+      clearTimeout(settle);
+      // An empty list is still loading; only the cap shows it.
+      if (wallets.length > 0) settle = setTimeout(show, WALLET_SETTLE_MS);
+    });
+  } catch (error) {
     clearTimeout(settle);
-    // An empty list is still loading; only the cap shows it.
-    if (wallets.length > 0) settle = setTimeout(show, WALLET_SETTLE_MS);
-  });
+    clearTimeout(cap);
+    throw error;
+  }
   return () => {
     clearTimeout(settle);
     clearTimeout(cap);

@@ -3,8 +3,8 @@
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
-import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -40,7 +40,7 @@ import {
 /** The wallets on offer: null while they load, "unavailable" when the wallet code failed to load. */
 export type LinkWallets = readonly LinkWalletChoice[] | "unavailable" | null;
 
-const WALLETS_UNAVAILABLE = "Open your Sui wallet, then try again";
+const WALLETS_UNAVAILABLE = "Sui wallets didn't load";
 
 export type LinkWalletSheetProps = Readonly<{
   wallets: LinkWallets;
@@ -99,7 +99,7 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
     setSigning(choice.id);
     setMessage(null);
     // onPick reports failures as outcomes; a throw still frees the buttons and says so.
-    const outcome: LinkOutcome = await onPick(choice).catch(() => ({ status: "failed" as const, message: LINK_MESSAGES.failed }));
+    const outcome: LinkOutcome = await onPick(choice).catch(() => ({ status: "failed" as const, message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) }));
     if (!mounted.current) {
       if (outcome.status === "linked") onLinked(outcome);
       return;
@@ -136,7 +136,7 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
             />
           </EmptyState>
         ) : wallets.length === 0 ? (
-          <EmptyState compact role="status" title="Install a Sui wallet to link it" />
+          <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title="Install a Sui wallet to link it" />
         ) : (
           <div className={styles.wallets}>
             {wallets.map((choice) => (
@@ -166,7 +166,7 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
       </div>
       {message ? (
         <p className={styles.message} data-tone={message.tone} role={message.tone === "error" ? "alert" : "status"}>
-          {message.text}
+          <DiagnosticText message={message.text} />
         </p>
       ) : null}
     </Sheet>

@@ -223,7 +223,7 @@ test("when the wallet list cannot load, the sheet says so and Try again asks for
   await click($("[data-link]"));
   await settle();
   const sheet = linkSheet()!;
-  assert.ok(sheet.querySelector('[role="alert"]')?.textContent.includes("Open your Sui wallet, then try again"));
+  assert.ok(sheet.querySelector('[role="alert"]')?.textContent.includes("Sui wallets didn't load"));
   assert.equal(sheet.querySelectorAll("button.wallet").length, 0);
   const retry = [...sheet.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent.includes("Try again")) ?? null;
   await click(retry as TestElement | null);

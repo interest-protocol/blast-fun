@@ -5,7 +5,7 @@ import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { Button, ButtonLink, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { GoogleLogo, HelmetMark, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
@@ -61,7 +61,7 @@ function useSuiSignInWallets(active: boolean) {
 }
 
 const HEADING_ID = "blast-sign-in-title";
-const SUI_WALLETS_UNAVAILABLE = "Open your Sui wallet, then try again";
+const SUI_WALLETS_UNAVAILABLE = "Sui wallets didn't load";
 const SUI_WALLETS_VISIBLE = 4;
 const METHOD_ICONS: Readonly<Record<PrivySignInMethod, () => ReactNode>> = {
   x: () => <XLogo />,
@@ -178,18 +178,25 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
   wallets: SuiWalletDiscovery;
 }>) {
   const labelId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+  // The Try again button leaves with the alert; keep focus in the group, as the link sheet does.
+  function retry(): void {
+    groupRef.current?.focus();
+    onRetry?.();
+  }
 
   return (
-    <div aria-labelledby={labelId} className={styles.walletGroup} role="group">
+    <div aria-labelledby={labelId} className={styles.walletGroup} ref={groupRef} role="group" tabIndex={-1}>
       <p className={styles.groupLabel} id={labelId}>Sui wallets</p>
       {wallets === null ? (
         <SkeletonRegion className={styles.walletMethods} label="Finding Sui wallets">
-          <SkeletonBox className={styles.walletSkeleton} />
-          <SkeletonBox className={styles.walletSkeleton} />
+          {Array.from({ length: SUI_WALLETS_VISIBLE }, (_, index) => (
+            <SkeletonBox className={styles.walletSkeleton} key={index} />
+          ))}
         </SkeletonRegion>
       ) : wallets === "unavailable" ? (
         <EmptyState
-          action={onRetry ? <Button disabled={disabled} onClick={onRetry} size="sm" variant="secondary">Try again</Button> : null}
+          action={onRetry ? <Button disabled={disabled} onClick={retry} size="sm" variant="secondary">Try again</Button> : null}
           compact
           role="alert"
           title={SUI_WALLETS_UNAVAILABLE}
@@ -200,7 +207,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
           />
         </EmptyState>
       ) : wallets.length === 0 ? (
-        <EmptyState compact role="status" title="Install a Sui wallet to sign in" />
+        <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title="Install a Sui wallet to sign in" />
       ) : (
         <SuiWalletList disabled={disabled} renderMethod={renderMethod} wallets={wallets} />
       )}
