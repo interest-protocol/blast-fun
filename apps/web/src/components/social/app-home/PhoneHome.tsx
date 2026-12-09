@@ -23,7 +23,7 @@ import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/P
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
-import { TrendingBar, type TrendingTimeframe } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
+import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
@@ -42,7 +42,7 @@ import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
@@ -460,7 +460,7 @@ function useOpenSignIn(): () => void {
 }
 
 /**
- * Trending: the Home read's coins over 1 h or 24 h, in the Filters sheet's order, live. With the
+ * Trending: the Home read's coins over the picked window (1m to 24h), in the Filters sheet's order, live. With the
  * Following chip on, the same list holds only the coins the traders you follow bought.
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
@@ -472,7 +472,9 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
   const on = sort !== "trending";
-  const list = { home, nowMs, trading, tap, balances, tradeHistory, window, sort };
+  // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
+  const shown = following ? followingWindow(window) : window;
+  const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
   return <PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
@@ -487,7 +489,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   >
     <TrendingBar
       following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
-      onTimeframe={(next: TrendingTimeframe) => home.setTrendingWindow(next === "24h" ? "24h" : "1h")} timeframe={window} timeframes={TRENDING_WINDOWS} />
+      onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following ? FOLLOWING_UNAVAILABLE : undefined} />
     {following ? <FollowedList {...list} /> : <TrendingList {...list} live={live} />}
   </PhoneScreen>;
 }
@@ -544,7 +546,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
-  const read = useFollowingRows(window);
+  const read = useFollowingRows(followingWindow(window));
   const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;

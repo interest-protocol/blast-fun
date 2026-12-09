@@ -730,6 +730,7 @@ Trending's controls on the phone, above its list: the timeframe, which coins ran
 | --- | --- | --- |
 | `trending-bar` | Trending bar, 1h, all coins | phone |
 | `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
+| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
 | `trending-following-off` | Trending, Following chip off | phone |
 | `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
 | `trending-following-none` | Trending, Following on, follows nobody | phone |
