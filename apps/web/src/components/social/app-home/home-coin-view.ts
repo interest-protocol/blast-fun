@@ -233,7 +233,8 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
   const change = of((_, figure) => figure.changeBps);
   const holders = of((_, figure) => figure.holders);
   const volume = of((_, figure) => figure.volume.usd);
-  const buys = of((_, figure) => (figure.dexTradeSides ?? figure.tapeTrades)?.buys);
+  // The buys the activity line draws: from the trade count's own reading, so the standout never lands on a hidden figure.
+  const buys = of((row, figure) => windowTrades(row, figure, figure.volume.window)?.buys);
   const liquidity = of((row) => currentPoolLiquidity(row)?.usd);
   return rows.map((_, index) => ({
     marketCap: marketCap[index], change: change[index], holders: holders[index],
@@ -299,7 +300,7 @@ function poolLiquidityView(row: AppHomeCoin) {
   return { text, label: `${venue} pool liquidity: ${text}` };
 }
 
-/** Buys and sells from the same observation as the trade count (`windowTrades`), so the two always add up. */
+/** Buys and sells, shown only when they come from the trade count's own observation (`windowTrades`). */
 function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityView["tradeSides"] {
   const { window } = figures.volume;
   const trades = windowTrades(row, figures, window);

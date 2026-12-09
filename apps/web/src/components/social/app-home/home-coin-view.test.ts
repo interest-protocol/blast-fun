@@ -311,6 +311,12 @@ test("Trending and the activity line show one total trade count, never a DEX tag
   const unsplitCard = homeCoinView(row, unsplit, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(unsplitCard.activity?.trades?.text, "1.2K");
   assert.equal(unsplitCard.activity?.tradeSides, undefined);
+  // A filling curve has no DEX count: its fresh tape gives both the count and the split.
+  const curve = coin("e", { launch_id: "curve" });
+  const tape = { ...liveFigures(curve), dexTrades: null, dexTradeSides: undefined, tapeTrades: { buys: 3, sells: 1, atMs: NOW } };
+  const curveCard = homeCoinView(curve, tape, { column: "new", hot: false, nowMs: NOW });
+  assert.equal(curveCard.activity?.trades?.text, "4");
+  assert.deepEqual([curveCard.activity?.tradeSides?.buys, curveCard.activity?.tradeSides?.sells], ["3", "1"]);
 });
 
 test("Home uses the curated Blast art for the exact coin type", () => {
