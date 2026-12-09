@@ -12,6 +12,9 @@ import {
   NO_TAB_FILTER,
   changeText,
   appHomePrefsCookieLine,
+  FOLLOWING_UNAVAILABLE,
+  followingWindow,
+  TRENDING_WINDOWS,
   liveFigures,
   parseAppHomePrefs,
   quickAmountOf,
@@ -92,7 +95,8 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   assert.equal(appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, following: false }, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false),
     "the chip off stores nothing");
   for (const lane of ["new", "graduating", "graduated"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, lane }).lane, lane);
-  assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow: "24h" }).trendingWindow, "24h");
+  // Every Trending window comes back on the next visit (Jose, 2026-12-08: 1m, 5m, 1h, 6h, 24h).
+  for (const trendingWindow of ["1m", "5m", "1h", "6h", "24h"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow }).trendingWindow, trendingWindow);
   assert.equal(parseAppHomePrefs(undefined).lane, "new", "no cookie: Launches, New, as a list");
   assert.equal(parseAppHomePrefs(undefined).tab, "launches");
   assert.equal(parseAppHomePrefs(undefined).view, "list");
@@ -340,6 +344,13 @@ test("change follows the picked window and names it; volume too", () => {
   const windows = { "5m": { volumeUsd: "300.00", changeBps: 1_200 } };
   const five = liveFigures(row, { stat: stat({ windows }), window: "5m" });
   assert.deepEqual([five.changeBps, five.changeWindow, five.volume.usd], [1_200, "5m", "300.00"]);
+  // A bare frame total (no buckets) is a snapshot: a same-window DEX read outranks it; an exact roll does not.
+  const dexRow = { ...row, activity: { ...row.activity, window: "5m" as const }, dex_volume: { ...row.dex_volume!, usd: "40.00" } };
+  assert.equal(liveFigures(dexRow, { stat: stat({ windows }), window: "5m", nowMs: NOW }).volume.usd, "40.00");
+  assert.equal(liveFigures(dexRow, { stat: stat({ windows: { "5m": { ...windows["5m"], rolled: true, buckets: [[NOW + 60_000, "300.00"]] } } }), window: "5m", nowMs: NOW }).volume.usd, "300.00");
+  // A newer frame's change-only block: the move is current at the frame's time while the volume keeps its own.
+  const changed = stat({ atMs: NOW + 5_000, windows: { "5m": { ...windows["5m"], atMs: NOW, changeBps: 900, changeAtMs: NOW + 5_000 } } });
+  assert.deepEqual([liveFigures(row, { stat: changed, window: "5m" }).changeBps, liveFigures(row, { stat: changed, window: "5m" }).changeWindow], [900, "5m"]);
   // A tab that misses hints' rollover push still ages the window by the last trade's span the stat carries.
   const rolling = stat({ windows: { "5m": { ...windows["5m"], untilMs: NOW + 60_000 } } });
   assert.equal(liveFigures(row, { stat: rolling, window: "5m", nowMs: NOW + 60_000 }).volume.text, "$300", "the last minute still counts at its end");
@@ -388,6 +399,35 @@ test("a display price without a baseline keeps the independently reported daily 
   const price = { coin_type: row.coin_type, usd_price: "0.000024", as_of_ms: NOW + 1_000 };
   const figures = liveFigures(row, { window: "24h", price, stat: comparison });
   assert.deepEqual([figures.changeBps, figures.changeWindow, figures.priceUsd], [3_330, "24h", "0.000024"]);
+});
+
+test("a 1m or 5m cell rolls by the stream past a read that still counts the trades", () => {
+  // The read counted $500 in the last minute; the stream's newer frame holds that trade in one slice until NOW + 30 s.
+  const row = coin("a", { dex_volume: { usd: "500.00", usd_complete: true }, activity: { window: "1m", scope: "pool", bought: [], sold: [], committed: [], events: 1, to_ms: NOW } });
+  const flow = { volumeUsd: "500.00", changeBps: 0, atMs: NOW + 1_000, untilMs: NOW + 30_000, buckets: [[NOW + 30_000, "500.00"]] as const };
+  const live = (nowMs: number, windows: LiveStat["windows"] = { "1m": flow }) => liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows }), window: "1m", nowMs }).volume;
+  assert.equal(live(NOW + 10_000).text, "$500", "still in the window");
+  assert.deepEqual([live(NOW + 30_001).text, live(NOW + 30_001).label], [null, "No trades in the last 1 minute"], "rolled out: the read's $500 is stale");
+  const traded = { ...flow, volumeUsd: "800.00", untilMs: NOW + 50_000, buckets: [[NOW + 30_000, "500.00"], [NOW + 50_000, "300.00"]] as const };
+  assert.equal(live(NOW + 40_000, { "1m": traded }).text, "$300", "the newer trade counts and the older one has left");
+  // An older frame than the read keeps the read's figure.
+  assert.equal(liveFigures(row, { stat: stat({ atMs: NOW - 1_000, windows: { "1m": { ...flow, atMs: NOW - 1_000 } } }), window: "1m", nowMs: NOW + 30_001 }).volume.text, "$500");
+  // A priced trade leaves while an unpriced one stays: the sum is unknown, never the read's old $500.
+  const unpriced = { ...flow, untilMs: NOW + 50_000, buckets: [[NOW + 30_000, "500.00"], [NOW + 50_000, null]] as const };
+  assert.deepEqual([live(NOW + 40_000, { "1m": unpriced }).text, live(NOW + 40_000, { "1m": unpriced }).label], [null, "1m volume unavailable"]);
+  // A $0 trade still in the window is a trade: "$0", never "No trades".
+  const zeroTrade = { ...flow, volumeUsd: "0", rolled: true as const, untilMs: NOW + 50_000, buckets: [[NOW + 50_000, "0"]] as const };
+  assert.deepEqual([live(NOW + 40_000, { "1m": zeroTrade }).text, live(NOW + 50_001, { "1m": zeroTrade }).label], ["$0", "No trades in the last 1 minute"]);
+  assert.equal(live(NOW + 40_000, { "1m": { ...zeroTrade, volumeUsd: "0.00", buckets: [[NOW + 50_000, "0.00"]] as const } }).text, "$0", "a priced zero written with cents");
+  // Once the roll empties the window, the frame's own trade tally (counted before) no longer proves a trade.
+  const tallied = (nowMs: number) => liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows: { "1m": flow }, tapeTrades: { "1m": { buys: 2, sells: 1, atMs: NOW + 1_000 } } }), window: "1m", nowMs });
+  assert.deepEqual([tallied(NOW + 10_000).liveTradeWindow, tallied(NOW + 10_000).tapeTrades?.buys], ["1m", 2]);
+  assert.deepEqual([tallied(NOW + 30_001).liveTradeWindow, tallied(NOW + 30_001).tapeTrades], [null, undefined], "no move beside \"No trades\"");
+  // While the feed is down, the clock proves nothing: the polled read stands.
+  assert.equal(liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows: { "1m": flow } }), window: "1m", nowMs: NOW + 30_001, feedLive: false }).volume.text, "$500");
+  // 1h keeps the read ahead of the stream, as before.
+  const hourRow = coin("b", { dex_volume: { usd: "12.00", usd_complete: true } });
+  assert.equal(liveFigures(hourRow, { stat: stat({ windows: { "1h": { volumeUsd: "99.00", changeBps: 0, atMs: NOW + 1 } } }), window: "1h" }).volume.text, "$12");
 });
 
 test("volume distinguishes a ranking placeholder, a covered zero and a partial sum", () => {
@@ -559,4 +599,9 @@ test("live figures: on the 24 h read, a DEX coin with no stream proves its hour 
   // Nor does it prove a curve's hour: a curve that last traded 3 h ago, with dust in the last 5 min, shows no 1 h move.
   const traded = coin("c", { ...curve, last_trade_ms: NOW - 3 * 3_600_000, dex_swaps: undefined });
   assert.equal(windowMove(traded, liveFigures(traded, { window: "1h", nowMs, rank: rank("0.05", NOW - 300) }), "1h", nowMs), null);
+});
+
+test("Following reads the smallest of its windows (1h, 24h) that covers the Trending pick", () => {
+  assert.deepEqual(TRENDING_WINDOWS.map(followingWindow), ["1h", "1h", "1h", "24h", "24h"]);
+  assert.deepEqual(FOLLOWING_UNAVAILABLE, ["1m", "5m", "6h"]);
 });

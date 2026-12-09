@@ -4,15 +4,16 @@
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { HOME_WINDOW_MS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { shareText, type CoinCreator, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { holdersText as countText } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 
+import { SPOKEN_WINDOW } from "../coin-home/home-model.ts";
 import { TRADER_STATS_HOLD_MS, type HeldTraderStats } from "../coin-home/market-refresh.ts";
 
-import type { LiveStat } from "./app-home-live.ts";
+import type { LiveStat, LiveWindow } from "./app-home-live.ts";
 
 /**
  * Holder health and money flow for one coin. All optional: null or absent means unknown, which
@@ -43,6 +44,8 @@ export type TraderHealth = Readonly<{
   top10NotOnBlast?: true;
   /** The read has no net for this window and the frame carries no flow at all: a lapsed frame's quiet window is not this. */
   netUntracked?: true;
+  /** A 1m or 5m net that a slice leaving the window made wrong: unknown until the next count. */
+  netRolled?: true;
   /** A sale not trading yet, still open or ended: no trades, holders or dev to show. */
   inSale?: "open" | "ended";
 }>;
@@ -58,7 +61,7 @@ function usd(cents: string | null | undefined): number | null {
  * The window's net: the frame's when it carries one and is the newer count, else the read's. A frame
  * whose window has rolled past it, or one older than the read, gives way to the read.
  */
-function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
+function netOf(stat: LiveStat, window: HomeTrendingWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
   const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
@@ -66,8 +69,20 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
   // A server older than `net_as_of_ms` dates its net by the activity window's end.
   const readAtMs = readNet === null ? null : row?.trader_stats?.net_as_of_ms ?? row?.activity.to_ms ?? null;
   const staler = readAtMs !== null && flowAtMs !== undefined && readAtMs > flowAtMs;
+  // A 1m or 5m net sums slices: once a slice it counted has left the window the sum is wrong, and may even have
+  // the wrong sign. The net is unknown until a count made after that slice left.
+  const buckets = stat.windows[window]?.buckets;
+  const read: TraderHealth = readAtMs === null || !sliceLeftSince(buckets, readAtMs, nowMs) ? fromRead : { netRolled: true };
   const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
-  return live === null ? fromRead : { netUsd: live };
+  if (live === null) return read;
+  if (!sliceLeftSince(buckets, flowAtMs, nowMs)) return { netUsd: live };
+  return read.netUsd != null ? read : { netRolled: true };
+}
+
+/** Whether a slice counted at `countedAtMs` (one still in the window then) has left it by `nowMs`. */
+function sliceLeftSince(buckets: LiveWindow["buckets"], countedAtMs: number | undefined, nowMs: number | undefined): boolean {
+  if (!buckets || countedAtMs === undefined || nowMs === undefined) return false;
+  return buckets.some(([until]) => until >= countedAtMs && until < nowMs);
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
@@ -90,7 +105,7 @@ function shownRead(row: ReadTraderStats | undefined, nowMs: number | undefined):
  * The read's net for the shown window, marked untracked when the read counted this window and had no net for it, and
  * the frame carries no flow at all. A frame with a flow whose window has rolled past it went quiet: that says nothing.
  */
-function readNetOf(row: ReadTraderStats | undefined, window: HomeWindow, readNet: number | null, frameFlow = false): TraderHealth {
+function readNetOf(row: ReadTraderStats | undefined, window: HomeTrendingWindow, readNet: number | null, frameFlow = false): TraderHealth {
   const untracked = !frameFlow && readNet === null && row?.activity.window === window && row.trader_stats?.net_usd === null;
   return { netUsd: readNet, ...(untracked && { netUntracked: true }) };
 }
@@ -130,7 +145,7 @@ function merged(...parts: readonly TraderHealth[]): TraderHealth {
  * (`flowAtMs`), since the feed sends no frame for a window that empties. `old` marks figures held
  * from the feed while it is not live.
  */
-export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, nowMs: number | undefined, old = false, held?: ReadTraderStats): TraderHealth {
+export function traderHealthOf(stat: LiveStat | undefined, window: HomeTrendingWindow, nowMs: number | undefined, old = false, held?: ReadTraderStats): TraderHealth {
   const row = shownRead(held, nowMs);
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
@@ -149,13 +164,11 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, n
   });
 }
 
-const SPOKEN: Readonly<Record<HomeWindow, string>> = { "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
-
 /** A window's trade count: the total, and its buys and sells when they are known. */
 export type WindowTrades = Readonly<{ total: number; buys?: number; sells?: number }>;
 
 export type StatFigures = Readonly<{
-  window: HomeWindow;
+  window: HomeTrendingWindow;
   /** Trades in the window (`windowTrades`), the same count the List's Trades column shows. */
   trades?: WindowTrades | null;
   health?: TraderHealth;
@@ -192,8 +205,9 @@ function none(say: string): CoinStat {
 
 const IN_SALE = { open: "Trading opens after the sale", ended: "Not trading yet" } as const;
 
-function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined, untracked: true | undefined): CoinStat | undefined {
+function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined, untracked: true | undefined, rolled?: true): CoinStat | undefined {
   if (usd == null && untracked) return none("Net flow for this coin is on its way");
+  if (usd == null && rolled) return none(`Net flow for the last ${period} updates with the next trade`);
   const net = dollars(usd);
   if (usd != null && net === null) return none(trades && trades.total > 0 ? `Buys and sells even over the last ${period}` : `No trades in the last ${period}`);
   if (net === null || usd == null) return undefined;
@@ -254,12 +268,12 @@ function present(stats: CoinStats): CoinStats {
 
 /** The trader stats a coin has right now; a stat with nothing to say is left out. */
 export function coinStatsOf(row: Pick<AppHomeCoin, "pro_traders">, { window, trades, health = {}, liquidity }: StatFigures): CoinStats {
-  const period = SPOKEN[window];
+  const period = SPOKEN_WINDOW[window];
   // A sale not trading yet has none of these; a figure from the read is never "old".
   const shown = (stat: CoinStat | undefined, fromRead: true | undefined) => health.inSale ? none(IN_SALE[health.inSale]) : held(stat, health.old && !fromRead);
   return present({
     tx: txStat(trades, period),
-    net: shown(netStat(health.netUsd, period, trades, health.netUntracked), health.fromRead?.net),
+    net: shown(netStat(health.netUsd, period, trades, health.netUntracked, health.netRolled), health.fromRead?.net),
     top10: shown(top10Stat(health), health.fromRead?.top10),
     dev: shown(devStat(health), health.fromRead?.dev),
     ...extraStats(row, health, liquidity),

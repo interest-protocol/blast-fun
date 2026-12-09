@@ -284,7 +284,11 @@ test("the query: defaults, each parameter once, malformed ranges refused rather 
   // `ranked=1` asks for the count; without it the query (and so the answer and cache key) is unchanged.
   assert.equal(parseHomeQuery(new URLSearchParams("sort=trending&ranked=1")).ranked, true);
   assert.equal("ranked" in parseHomeQuery(new URLSearchParams("ranked=0")), false);
-  for (const bad of ["ranked=yes", "ranked=1&ranked=1", "window=2h", "sort=cap", "min_participants=-1", "min_participants=1.5", "min_participants=99999999", "age=1d", "tradable=yes", "known_deployer=yes", "known_deployer=1&known_deployer=1", "limit=0", "limit=51", "limit=abc", "window=1h&window=24h", "cursor=", "page=0", "page=1.5", "page=10000", "page=x", "page=2&cursor=abc"]) {
+  // Trending's tab picks any of its five windows, under every sort its Filters offer.
+  for (const window of ["1m", "5m", "1h", "6h", "24h"]) {
+    for (const sort of ["trending", "market_cap", "newest"]) assert.equal(parseHomeQuery(new URLSearchParams(`window=${window}&sort=${sort}`)).window, window);
+  }
+  for (const bad of ["ranked=yes", "ranked=1&ranked=1", "window=2h", "window=7d", "sort=cap", "min_participants=-1", "min_participants=1.5", "min_participants=99999999", "age=1d", "tradable=yes", "known_deployer=yes", "known_deployer=1&known_deployer=1", "limit=0", "limit=51", "limit=abc", "window=1h&window=24h", "cursor=", "page=0", "page=1.5", "page=10000", "page=x", "page=2&cursor=abc"]) {
     assert.throws(() => parseHomeQuery(new URLSearchParams(bad)), invalid, bad);
   }
 });

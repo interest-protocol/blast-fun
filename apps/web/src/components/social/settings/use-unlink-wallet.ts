@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 
 import { forgetToastForReload, keepToastForReload, reloadToastStorage } from "#web/components/blast-ui/reload-toast.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { rememberedWalletName } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { useCaptureViewerScope, type LeaveWallet } from "#web/components/social/SignInGate.tsx";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
@@ -16,6 +15,7 @@ import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contr
 import { LINK_MESSAGES, WalletNotInstalledError, type WalletAdapter } from "./link-wallet-flow";
 import { requestWalletChallenge, unlinkWallet } from "./settings-client";
 import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName } from "./settings-model";
+import { walletApp } from "./wallet-app";
 
 export const UNLINK_MESSAGES = {
   cancelled: "Signing was cancelled. Nothing was unlinked.",
@@ -128,7 +128,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
   function open(wallet: SocialAccountWallet) {
     if (!account) return;
     const onlyWallet = account.wallets.length === 1;
-    const app = wallet.app ?? rememberedWalletName(wallet.address) ?? (wallet.kind === "slush" ? "Slush" : null);
+    const app = walletApp(wallet);
     setTarget({
       accountId: account.account_id,
       address: wallet.address,

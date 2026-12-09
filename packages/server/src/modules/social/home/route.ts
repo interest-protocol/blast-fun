@@ -32,6 +32,7 @@ import {
   SOCIAL_HOME_DISCUSSION_ROUTE,
   SOCIAL_HOME_FOLLOWING_ROUTE,
   SOCIAL_HOME_ROUTE,
+  type HomeTrendingWindow,
   type HomeWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -127,7 +128,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
    * the live metrics and the trader stats. Discover and the by-ids read take the same set, so a coin read
    * by id shows the figures its Trending row does. `key` holds only the flags that are on.
    */
-  const detailOptions = (params: URLSearchParams, window: HomeWindow, market: ReturnType<typeof marketOptions>) => {
+  const detailOptions = (params: URLSearchParams, window: HomeTrendingWindow, market: ReturnType<typeof marketOptions>) => {
     const includeDexSwaps = params.get(HOME_DEX_SWAPS_PARAM) === "1";
     const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
     // Only a day read counts the hour, so only a day read keys on it.
@@ -146,7 +147,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   };
   const publicRead = { auth: "none", bucket: "social_read", cache: "public" } as const;
   /** One window's Discover base for a stage, shared by every sort, filter and page of it (and the app Home) in this process and the fleet. */
-  const discoverBase = async (db: ReadableDatabase, window: HomeWindow, stage: HomeBaseStage, ctxRead: HomeReadContext, readAt: (ms: number) => void): Promise<HomeDiscoverBase> => {
+  const discoverBase = async (db: ReadableDatabase, window: HomeTrendingWindow, stage: HomeBaseStage, ctxRead: HomeReadContext, readAt: (ms: number) => void): Promise<HomeDiscoverBase> => {
     const { shared, caches } = dependencies;
     const loadBase: ReadLoad<HomeDiscoverBase> = (baseReadAt) => readStep("home_discover", "base",
       () => readHomeDiscoverBase(db, window, stage, ctxRead, shared && { shared, now, readAt: baseReadAt }),

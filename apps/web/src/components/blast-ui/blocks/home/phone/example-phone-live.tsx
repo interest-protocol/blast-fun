@@ -82,8 +82,10 @@ function ExampleTrendingBar({ trending }: Readonly<{ trending: TabsStart["trendi
   const [timeframe, setTimeframe] = useState<TrendingTimeframe>(trending?.timeframe ?? "1h");
   const [scope, setScope] = useState<TrendingScope>(trending?.scope ?? "all");
   const [following, setFollowing] = useState(trending?.following?.on ?? false);
+  // As Home: Following reads 1h or 24h, the one covering the pick; the other windows stay in place, unpickable.
+  const shown = following ? (timeframe === "6h" || timeframe === "24h" ? "24h" : "1h") : timeframe;
   return trending?.following
     ? <TrendingBar following={{ on: following, signedOut: trending.following.signedOut, onPress: () => setFollowing((on) => !on) }}
-      onTimeframe={setTimeframe} timeframe={timeframe} timeframes={["1h", "24h"]} />
+      onTimeframe={setTimeframe} timeframe={shown} unavailable={following ? ["1m", "5m", "6h"] : undefined} />
     : <TrendingBar onScope={setScope} onTimeframe={setTimeframe} scope={scope} timeframe={timeframe} />;
 }
