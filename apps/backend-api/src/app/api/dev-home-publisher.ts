@@ -18,6 +18,7 @@ import {
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
+import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import {
   readTrackedPoolLaunches,
   readTrackedPoolMarket,
@@ -340,8 +341,9 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
         const all = await readHomeDiscoverBase(replica, window, "all", read);
         // The creators' own links come from their launch drafts, read through the replica's published-links view
-        // (0180) in this same transaction: without them the board's curves had no links until the browser's own read.
-        return readAppHome({ replica, draftLinks: "replica_view" }, window, read, {
+        // (0180) in this same transaction, so they reach the first paint. The primary still serves the creators'
+        // X follower counts, as on the public route (`readAppHomeCreators`).
+        return readAppHome({ replica, primary: socialPortfolioDatabase(), draftLinks: "replica_view" }, window, read, {
           new: fresh,
           graduating,
           all,
