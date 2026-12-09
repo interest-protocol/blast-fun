@@ -52,6 +52,7 @@ const sharedEnvelope = {
   verifiedTeam: [launchId],
   legacyMarket: { [coinType]: { ...metric.market, fdvAsOfMs: 1792584000000 } },
   legacyFdvUsd: { [coinType]: "12000.5" },
+  featured: true,
 };
 const withFdv = (market: Json) => ({ ...market, fdv_usd: "12000.5" });
 const sharedMetrics = { [launchId]: { ...metric, market: withFdv(metric.market) } };

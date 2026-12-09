@@ -16,8 +16,8 @@
  *   the uploaded image);
  * - each USD price history: `price_as_of_ms` (the Swap freshness check);
  * - discovery and a wallet's launches (the same envelope): `legacyMarket` and `legacyFdvUsd` (the
- *   Graduated catalog's V1 pool figures), `openingRounds` (the opening-round cards' pot and end) and
- *   `verifiedTeam` (the Known deployer badge);
+ *   Graduated catalog's V1 pool figures), `openingRounds` (the opening-round cards' pot and end),
+ *   `verifiedTeam` (the Known deployer badge) and `featured` (the Home carousel's pick);
  * - each market summary, in discovery and wallet-launch metrics, the pool and coin reads and each
  *   market wallet-launch row: `fdv_usd` (the website's total-supply valuation).
  *
@@ -42,7 +42,7 @@ export const V1_UNPUBLISHED = Object.freeze({
   cover: Object.freeze(["source"]),
   price: Object.freeze(["price_as_of_ms"]),
   market: Object.freeze(["fdv_usd"]),
-  discovery: Object.freeze(["legacyMarket", "legacyFdvUsd", "openingRounds", "verifiedTeam"]),
+  discovery: Object.freeze(["legacyMarket", "legacyFdvUsd", "openingRounds", "verifiedTeam", "featured"]),
 });
 
 type Json = Record<string, unknown>;
