@@ -100,6 +100,7 @@ export function adoptAccountSettings(
   settings: Pick<SocialSettingsResponse, "explorer" | "sound" | "shell" | "trade_presets">,
   marks: SettingsMarks,
   getAccessToken: TokenSource,
+  accountId: string,
   phone = isPhone(),
 ): boolean {
   setDevicePref("explorer", settings.explorer);
@@ -122,7 +123,7 @@ export function adoptAccountSettings(
     adoptShellPrefs(chosen, phone ? withoutLayout(chosen) : chosen);
   }
   if (tradePresetsChangeMark() === marks.presets) {
-    const own = settings.trade_presets ? null : ownTradePresets();
+    const own = settings.trade_presets ? null : ownTradePresets(accountId);
     if (settings.trade_presets) adoptTradePresets(settings.trade_presets);
     // An account with no amounts takes this device's, if its own reader set them here (as sound does).
     else if (own) void saveAccountTradePresets(getAccessToken, own);
@@ -135,10 +136,10 @@ export function adoptAccountSettings(
  * or null. Amounts copied from an account that signed in on this device before
  * are not this reader's to hand up (a shared device).
  */
-function ownTradePresets() {
+function ownTradePresets(accountId: string) {
   // The amounts in use, not the stored row: a browser that refused to keep the
   // new ones still shows them, and those are the reader's.
-  return tradePresetsPending() ? tradePresetsNow() : null;
+  return tradePresetsPending(accountId) ? tradePresetsNow() : null;
 }
 
 /** True on a phone-sized window, where the shell has no rail, side column or pinned recap. */
@@ -192,7 +193,7 @@ export function useAccountSettingsSync(accountId: string | null, getAccessToken:
       (settings) => {
         if (controller.signal.aborted) return;
         // A read this device's own save overtook is not this account's state yet: read again later.
-        if (adoptAccountSettings(settings, marks, source)) markSynced(accountId);
+        if (adoptAccountSettings(settings, marks, source, accountId)) markSynced(accountId);
       },
       () => undefined,
     );

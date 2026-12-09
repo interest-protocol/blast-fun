@@ -27,6 +27,8 @@ export type SocialViewer = Readonly<{
   sessionIdentity?: string;
   sessionPending?: boolean;
   callsign: string | null;
+  /** The signed-in viewer's Blast Account id, null until known (and for a visitor). */
+  accountId?: string | null;
   signOut?: () => Promise<void>;
   getAccessToken?: AccessTokenSource;
 }>;
@@ -68,8 +70,8 @@ export function SocialViewerProvider({
   children: ReactNode;
 }>) {
   const viewer = useMemo<SocialViewer>(
-    () => ({ signedIn, sessionPending, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, signOut, getAccessToken }),
-    [signedIn, sessionPending, sessionIdentity, callsign, signOut, getAccessToken],
+    () => ({ signedIn, sessionPending, sessionIdentity: signedIn ? sessionIdentity : undefined, callsign: signedIn ? callsign : null, accountId: signedIn ? accountId : null, signOut, getAccessToken }),
+    [signedIn, sessionPending, sessionIdentity, callsign, accountId, signOut, getAccessToken],
   );
   const captureScope = useViewerQueryScope(signedIn, accountId ?? callsign, sessionIdentity);
   return (

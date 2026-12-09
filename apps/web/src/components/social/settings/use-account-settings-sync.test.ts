@@ -82,6 +82,7 @@ const ANSWER = {
 } as const;
 
 const token = async () => "tok";
+const ACCOUNT = "account-a";
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 const realFetch = globalThis.fetch;
 
@@ -92,7 +93,7 @@ test.after(() => {
 
 test("OA-33: an account that has not chosen leaves a device with no choice on, and nothing is written anywhere", async () => {
   const { values, sent } = page();
-  adoptAccountSettings(adopted("suiscan", null), marks(), token);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT);
   await settled();
   assert.equal(soundEnabledNow(), true);
   assert.equal(values.has(FEEL_SOUND_KEY), false);
@@ -102,7 +103,7 @@ test("OA-33: an account that has not chosen leaves a device with no choice on, a
 test("OA-33: an account's explicit choice is adopted onto the device, and nothing is sent back", async () => {
   for (const sound of [true, false]) {
     const { values, sent } = page({ [FEEL_SOUND_KEY]: JSON.stringify(!sound) });
-    adoptAccountSettings(adopted("suivision", sound), marks(), token);
+    adoptAccountSettings(adopted("suivision", sound), marks(), token, ACCOUNT);
     await settled();
     assert.equal(soundEnabledNow(), sound);
     assert.equal(values.get(FEEL_SOUND_KEY), JSON.stringify(sound));
@@ -114,22 +115,22 @@ test("OA-33: the reader's own choice here is handed to an account with none — 
   const { sent } = page();
   // A visitor turns sound on, then signs in to an account that never chose.
   setSoundEnabled(true);
-  adoptAccountSettings(adopted("suiscan", null), marks(), token);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT);
   await settled();
   assert.equal(soundEnabledNow(), true, "the device keeps it");
   assert.deepEqual(sent, [
     { url: "/api/social/me/settings", method: "PUT", body: { sound: true }, headers: { authorization: "Bearer tok", "content-type": "application/json" } },
   ]);
   // The next read (the Settings page, a new tab): the account kept it, and nothing is pending.
-  adoptAccountSettings(adopted("suiscan", null), marks(), token);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT);
   await settled();
   assert.equal(sent.length, 1, "handed over once");
 
   // A read that started before the reader's newer flip neither adopts nor hands over anything.
   const mark = marks();
   setSoundEnabled(false);
-  adoptAccountSettings(adopted("suiscan", true), mark, token);
-  adoptAccountSettings(adopted("suiscan", null), mark, token);
+  adoptAccountSettings(adopted("suiscan", true), mark, token, ACCOUNT);
+  adoptAccountSettings(adopted("suiscan", null), mark, token, ACCOUNT);
   await settled();
   assert.equal(soundEnabledNow(), false);
   assert.equal(sent.length, 1);
@@ -147,7 +148,7 @@ test("0175: the account's look and amounts are adopted, and the columns stay on 
   } as const;
   const presets = { buy: ["10", "25", "1000", "max"], sell: ["10", "20", "30", "max"] } as const;
   const wide = page();
-  adoptAccountSettings({ ...adopted("suiscan", null), shell, trade_presets: presets }, marks(), token, false);
+  adoptAccountSettings({ ...adopted("suiscan", null), shell, trade_presets: presets }, marks(), token, ACCOUNT, false);
   await settled();
   assert.equal(wide.values.get(SHELL_PREF_KEYS.theme), '"dark"');
   assert.equal(wide.values.get(SHELL_PREF_KEYS.railMini), "true");
@@ -158,7 +159,7 @@ test("0175: the account's look and amounts are adopted, and the columns stay on 
 
   // A phone has no rail, side column or pinned recap: it remembers them and folds nothing.
   const phone = page();
-  adoptAccountSettings({ ...adopted("suiscan", null), shell, trade_presets: presets }, marks(), token, true);
+  adoptAccountSettings({ ...adopted("suiscan", null), shell, trade_presets: presets }, marks(), token, ACCOUNT, true);
   await settled();
   assert.equal(phone.values.get(SHELL_PREF_KEYS.theme), '"dark"');
   assert.equal(phone.values.get(SHELL_PREF_KEYS.amountsHidden), "true");
@@ -198,6 +199,7 @@ test("0175: a theme chosen while the read was in flight stands, and the amounts 
     { ...adopted("suiscan", null), shell: { theme: "dark" }, trade_presets: presets },
     mark,
     token,
+    ACCOUNT,
     false,
   );
   await settled();
@@ -207,7 +209,7 @@ test("0175: a theme chosen while the read was in flight stands, and the amounts 
 
 test("0175: an account that has chosen nothing leaves this device exactly as it was", async () => {
   const { values, sent } = page();
-  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
   await settled();
   for (const key of Object.values(SHELL_PREF_KEYS)) assert.equal(values.has(key), false, key);
   assert.equal(values.has(TRADE_PRESETS_KEY), false, "no amounts to adopt");
@@ -216,7 +218,7 @@ test("0175: an account that has chosen nothing leaves this device exactly as it 
 
 test("0175: only the preferences the account chose are adopted; the rest stay this device's", async () => {
   const { values } = page();
-  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark", rail_mini: true } }, marks(), token, false);
+  adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark", rail_mini: true } }, marks(), token, ACCOUNT, false);
   await settled();
   assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"');
   assert.equal(values.get(SHELL_PREF_KEYS.railMini), "true");
@@ -233,12 +235,12 @@ test("0175: an answer that may predate this device's own save in flight is not a
   // The reader flips the theme; the save is still waiting for the ones after it.
   queueAccountShellPref("acc_1", token, "theme", "light", quiet, (async () => new Response("{}", { status: 500 })) as unknown as typeof globalThis.fetch);
   const spanning = marks();
-  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, spanning, token, false), false, "the read is not counted as done");
+  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, spanning, token, ACCOUNT, false), false, "the read is not counted as done");
   await settled();
   assert.equal(values.has(SHELL_PREF_KEYS.theme), false, "the read is older than the reader's flip");
   await flushAccountShellPrefs();
   // Once nothing is in flight, a later read is adopted as usual.
-  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, false), true);
+  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), shell: { theme: "dark" } }, marks(), token, ACCOUNT, false), true);
   await settled();
   assert.equal(values.get(SHELL_PREF_KEYS.theme), '"dark"');
   dropQueuedShellPrefs();
@@ -247,8 +249,8 @@ test("0175: an answer that may predate this device's own save in flight is not a
 test("0175: an account with no amounts takes the ones this device's reader set", async () => {
   const { values, sent } = page();
   const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
-  assert.equal(writeDeviceTradePresets(mine), true);
-  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  assert.equal(writeDeviceTradePresets(mine, null), true);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
   await settled();
   assert.deepEqual(sent.map((one) => one.body), [{ trade_presets: { buy: [...mine.buy], sell: [...mine.sell] } }]);
   assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), mine, "the device keeps them either way");
@@ -256,7 +258,7 @@ test("0175: an account with no amounts takes the ones this device's reader set",
 
 test("0175: an account with no amounts and a device that never set any sends nothing", async () => {
   const { sent } = page();
-  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
   await settled();
   assert.deepEqual(sent, []);
 });
@@ -265,24 +267,40 @@ test("0175: amounts copied from one account are never handed to the next one on 
   const { sent } = page();
   const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
   // The first account's amounts land on this device.
-  adoptAccountSettings({ ...adopted("suiscan", null), trade_presets: theirs }, marks(), token, false);
+  adoptAccountSettings({ ...adopted("suiscan", null), trade_presets: theirs }, marks(), token, ACCOUNT, false);
   await settled();
   assert.equal(sent.length, 0);
   // Another reader signs in on the same device and has set no amounts of their own.
-  adoptAccountSettings(adopted("suiscan", null), marks(), token, false);
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
   await settled();
   assert.deepEqual(sent, [], "the second account is not given the first one's amounts");
+});
+
+test("305: amounts one account set on a shared device are never handed to the next account", async () => {
+  const { sent } = page();
+  const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
+  // Account A sets amounts; its own save never lands (the tab closed first).
+  assert.equal(writeDeviceTradePresets(mine, ACCOUNT), true);
+  // Account B signs in here and has set none of its own.
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, "account-b", false);
+  await settled();
+  assert.deepEqual(sent, [], "B is not given A's amounts");
+  // A signs in again: they are still A's to keep.
+  adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
+  await settled();
+  assert.deepEqual(sent.map((one) => one.body), [{ trade_presets: { buy: [...mine.buy], sell: [...mine.sell] } }]);
 });
 
 test("0175: amounts the reader saved during a read are not overwritten by its answer", async () => {
   const { values } = page();
   const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
   const mark = marks();
-  assert.equal(writeDeviceTradePresets(mine), true);
+  assert.equal(writeDeviceTradePresets(mine, null), true);
   adoptAccountSettings(
     { ...adopted("suiscan", null), trade_presets: { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } },
     mark,
     token,
+    ACCOUNT,
     false,
   );
   await settled();
@@ -292,13 +310,13 @@ test("0175: amounts the reader saved during a read are not overwritten by its an
 test("0175: a server that does not keep the look or the amounts yet leaves this device alone, and is sent nothing", async () => {
   const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
   const { values, sent } = page();
-  assert.equal(writeDeviceTradePresets(mine), true);
+  assert.equal(writeDeviceTradePresets(mine, null), true);
   setShellPref("theme", "light");
   // The answer of a backend built before 0175: both fields are missing, which is
   // not the same as an account that has chosen nothing. The read is not counted
   // as done, so this tab reads again on its next load and adopts once the server
   // keeps them — rather than never syncing at all.
-  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, false), false);
+  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, ACCOUNT, false), false);
   await settled();
   assert.equal(values.get(SHELL_PREF_KEYS.theme), '"light"', "the device keeps its own look");
   assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), mine, "and its own amounts");
@@ -315,7 +333,7 @@ test("0175: a server that does not keep the look or the amounts yet leaves this 
   // Once an answer carries them, saving works again. The answer carries amounts of
   // its own, so the only request is the save made here.
   const theirs = { buy: ["50", "100", "500", "max"], sell: ["25", "50", "75", "max"] } as const;
-  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), trade_presets: theirs }, marks(), token, false), true);
+  assert.equal(adoptAccountSettings({ ...adopted("suiscan", null), trade_presets: theirs }, marks(), token, ACCOUNT, false), true);
   await settled();
   assert.deepEqual(sent, [], "adopting the account's own amounts sends nothing");
   assert.equal(await saveAccountTradePresets(token, mine), null);
@@ -326,14 +344,14 @@ test("0175: a server that does not keep the look or the amounts yet leaves this 
 test("0175: a change made before the first read is dropped once that read says the server does not keep it", async () => {
   const mine = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
   const { values, sent } = page();
-  assert.equal(writeDeviceTradePresets(mine), true);
+  assert.equal(writeDeviceTradePresets(mine, null), true);
   setShellPref("theme", "light");
   // The reader changes the theme before this tab has read the settings once: the
   // device applies it at once, and the account save waits for the ones after it.
   setShellPref("theme", "dark");
   queueAccountShellPref("acct", token, "theme", "dark", { report: () => undefined, saved: () => undefined });
   // The first answer lands while it waits, and it is a server built before 0175.
-  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, false), false);
+  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, ACCOUNT, false), false);
   // The waiting change is read again at the moment of sending, so it never leaves.
   assert.equal(await flushAccountShellPrefs(), null);
   await settled();
@@ -350,13 +368,13 @@ test("0175: a change waiting when the read lands is not what finally reaches the
   queueAccountShellPref("acct", token, "theme", "dark", { report: () => undefined, saved: () => undefined });
   // The first answer lands and says the server does not keep the look yet. Nothing
   // is flushed: the waiting save simply stops being a save.
-  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, false), false);
+  assert.equal(adoptAccountSettings({ explorer: "suiscan", sound: null }, marks(), token, ACCOUNT, false), false);
   // The reader changes their mind while the server still does not keep it. This
   // device applies the newer choice and queues it nowhere.
   setShellPref("theme", "light");
   queueAccountShellPref("acct", token, "theme", "light", { report: () => undefined, saved: () => undefined });
   // Now the server keeps the look. The older value must not be what leaves.
-  assert.equal(adoptAccountSettings(adopted("suiscan", null), marks(), token, false), true);
+  assert.equal(adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false), true);
   assert.equal(await flushAccountShellPrefs(), null);
   await settled();
   assert.deepEqual(

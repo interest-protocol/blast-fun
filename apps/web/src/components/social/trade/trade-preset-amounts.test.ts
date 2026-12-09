@@ -8,6 +8,7 @@ import {
   markTradePresetsSaved,
   readTradePresets,
   TRADE_PRESETS_KEY,
+  TRADE_PRESETS_PENDING_KEY,
   tradePresetLabel,
   tradePresetsChangeMark,
   tradePresetsNow,
@@ -23,6 +24,7 @@ import {
  * own change moves the mark a settings read is compared against.
  */
 
+const ACCOUNT = "account-a";
 const MINE = { buy: ["5", "10", "20", "max"], sell: ["10", "20", "30", "max"] } as const;
 
 /** A device whose storage may refuse, as a private window's does. */
@@ -73,17 +75,17 @@ test("0175: stored amounts outside the rules, or none at all, read as the defaul
 test("0175: the reader's own change moves the mark; the account's does not", () => {
   const values = device();
   const before = tradePresetsChangeMark();
-  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true);
   assert.deepEqual(readTradePresets(values.get(TRADE_PRESETS_KEY) ?? null), MINE);
   assert.equal(tradePresetsChangeMark(), before + 1);
   assert.equal(adoptTradePresets(DEFAULT_TRADE_PRESETS), true);
   assert.equal(tradePresetsChangeMark(), before + 1, "adoption is not a change of this device's");
-  assert.equal(writeDeviceTradePresets({ buy: ["0", "1", "2", "max"], sell: MINE.sell }), false, "amounts outside the rules");
+  assert.equal(writeDeviceTradePresets({ buy: ["0", "1", "2", "max"], sell: MINE.sell }, ACCOUNT), false, "amounts outside the rules");
 });
 
 test("0175: a browser that refuses to store them still lets the reader use and save them", () => {
   const values = device(true);
-  assert.equal(writeDeviceTradePresets(MINE), true, "the account save must not depend on storage");
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true, "the account save must not depend on storage");
   assert.equal(values.has(TRADE_PRESETS_KEY), false);
 });
 
@@ -98,26 +100,43 @@ test("0175: only amounts set on this device, and not yet kept by an account, are
   device();
   // The account's own amounts: there is nothing here to hand to anyone.
   assert.equal(adoptTradePresets(MINE), true);
-  assert.equal(tradePresetsPending(), false);
+  assert.equal(tradePresetsPending(ACCOUNT), false);
 
   // The reader sets their own: pending until an account keeps them.
   const own = { buy: ["7", "14", "21", "max"], sell: ["5", "10", "15", "max"] } as const;
-  assert.equal(writeDeviceTradePresets(own), true);
-  assert.equal(tradePresetsPending(), true);
+  assert.equal(writeDeviceTradePresets(own, ACCOUNT), true);
+  assert.equal(tradePresetsPending(ACCOUNT), true);
   markTradePresetsSaved(own);
-  assert.equal(tradePresetsPending(), false);
+  assert.equal(tradePresetsPending(ACCOUNT), false);
 
   // A save answering for amounts the reader has already changed again leaves the mark standing.
-  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true);
   markTradePresetsSaved(own);
-  assert.equal(tradePresetsPending(), true, "the account kept the older amounts, not these");
+  assert.equal(tradePresetsPending(ACCOUNT), true, "the account kept the older amounts, not these");
+});
+
+test("305: the pending mark names whose amounts they are", () => {
+  const values = device();
+  // A reader with no account: whoever signs in here next may have them.
+  assert.equal(writeDeviceTradePresets(MINE, null), true);
+  assert.equal(tradePresetsPending(ACCOUNT), true);
+  assert.equal(tradePresetsPending("account-b"), true);
+
+  // An account's own amounts are that account's alone.
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true);
+  assert.equal(tradePresetsPending(ACCOUNT), true);
+  assert.equal(tradePresetsPending("account-b"), false, "another account is never handed them");
+
+  // An older page's bare `true` names no owner, so it hands nothing up.
+  values.set(TRADE_PRESETS_PENDING_KEY, "true");
+  assert.equal(tradePresetsPending(ACCOUNT), false);
 });
 
 test("0175: a storage that starts refusing leaves the page's own mark in charge", () => {
   const values = device();
   // The reader's amounts are stored and marked pending.
-  assert.equal(writeDeviceTradePresets(MINE), true);
-  assert.equal(tradePresetsPending(), true);
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true);
+  assert.equal(tradePresetsPending(ACCOUNT), true);
   assert.deepEqual(tradePresetsNow(), MINE);
 
   // Storage fills up. The stored `true` can no longer be cleared, so it stops counting.
@@ -129,7 +148,7 @@ test("0175: a storage that starts refusing leaves the page's own mark in charge"
   assert.equal(adoptTradePresets(theirs), true, "the account's amounts are still used on this page");
   assert.deepEqual(tradePresetsNow(), theirs, "the page's own copy, not the row storage still holds");
   assert.equal(values.get(TRADE_PRESETS_KEY) === JSON.stringify(theirs), false, "storage kept the old row");
-  assert.equal(tradePresetsPending(), false, "nothing here is this reader's to hand to the next account");
+  assert.equal(tradePresetsPending(ACCOUNT), false, "nothing here is this reader's to hand to the next account");
 });
 
 test("0175: another tab's stored amounts beat the copy this page kept when its write was refused", () => {
@@ -143,7 +162,7 @@ test("0175: another tab's stored amounts beat the copy this page kept when its w
     throw new Error("quota");
   };
   window.localStorage.setItem = refuse;
-  assert.equal(writeDeviceTradePresets(MINE), true);
+  assert.equal(writeDeviceTradePresets(MINE, ACCOUNT), true);
   assert.deepEqual(tradePresetsNow(), MINE);
 
   // Another tab then writes amounts of its own: that row is newer than this page's copy.

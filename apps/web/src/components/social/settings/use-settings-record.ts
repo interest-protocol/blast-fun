@@ -40,7 +40,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
         // The account's explorer, sound choice, shell preferences and amount presets, onto this
         // device (sound and the shell only if they were not changed here since the read began; an
         // account with no sound choice is handed this device's own).
-        adoptAccountSettings(settings, marks, source);
+        adoptAccountSettings(settings, marks, source, accountId);
       } else setLoaded({ accountId, status: "error", message: publicErrorMessage(client.getQueryState(queryKeys.me.settings(accountId))?.error, "Your settings could not load. Try again.") });
     });
     return () => controller.abort();
