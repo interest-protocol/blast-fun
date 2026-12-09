@@ -103,6 +103,11 @@ export const HOME_ROLLING_CHANGE_PARAM = "rolling_change";
 export const HOME_DEX_VOLUME_PARAM = "dex_volume";
 export const HOME_DEX_SWAPS_PARAM = "dex_swaps";
 export const HOME_DEX_SIDES_PARAM = "dex_sides";
+/**
+ * With `dex_swaps=1` on a 24h read, opts into `HomeCoin.dex_swaps_1h`. A tab loaded before the field
+ * shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_DEX_HOUR_PARAM = "dex_hour";
 export const HOME_LIVE_METRICS_PARAM = "live_metrics";
 /**
  * Opts into `HomeCoin.curve` and `HomeCoin.graduated_ms`. A tab loaded
@@ -142,7 +147,7 @@ export const HOME_RECENT_BUY_MIN_USD = "0.1";
 
 /** Opt into physical swap counts and confirmed buy details on the Discover read. */
 export function withHomeDiscoverDetails(path: string): string {
-  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
+  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
 }
 
 /**
