@@ -3,6 +3,7 @@
  * these (`CoinStats`, `CoinCreator`); every item is absent when there is nothing to show.
  */
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { HOME_WINDOW_MS, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { shortAddress, shortQty } from "@blast/core/lib/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
@@ -70,7 +71,7 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Partial<Pick<AppHomeCoin, "launch_id" | "presale_id" | "coin_type">> & HeldTraderStats & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
 
 /**
  * The read's stats as shown now: held ones (`keepTraderStats`) only while they are at most `TRADER_STATS_HOLD_MS`
@@ -134,8 +135,9 @@ export function traderHealthOf(stat: LiveStat | undefined, window: HomeWindow, n
   if (row?.sale && row.lifecycle !== "migrated") return { inSale: nowMs !== undefined && nowMs < row.sale.end_ms ? "open" : "ended" };
   const read = row?.trader_stats;
   const readNet = read && row.activity.window === window ? usd(read.net_usd) : null;
-  // Neither a curve launch nor a sale: an ecosystem coin, whose holders Blast does not track.
-  const notOnBlast = row?.launch_id === null && row.presale_id === null;
+  // Neither a curve launch, a sale nor a Blast V1 coin (tracked by its pool, with no curve row): an ecosystem
+  // coin, whose holders Blast does not track. A row without its coin type keeps the neutral "yet".
+  const notOnBlast = row?.launch_id === null && row.presale_id === null && row.coin_type !== undefined && blastV1Coin(row.coin_type) === undefined;
   if (!stat) return read ? merged(devShare(undefined, read), top10Share(undefined, read, notOnBlast), readNetOf(row, window, readNet)) : {};
   return merged(devShare(stat, read), top10Share(stat, read, notOnBlast), netOf(stat, window, nowMs, row, readNet), {
     ...(stat.sniperBps !== undefined && { sniperBps: stat.sniperBps }),

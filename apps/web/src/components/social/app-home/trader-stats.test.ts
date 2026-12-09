@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
+import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CARD_STAT_KEYS, phoneStatLines, shareText, shownStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { laneStat } from "./app-home-live.ts";
@@ -249,9 +250,10 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
   assert.equal(stats.top10?.say, "Top 10 shows for coins launched on Blast", "Blast never tracks an ecosystem coin's holders: no \"yet\"");
   assert.equal(stats.top10?.none, true);
-  // A Blast curve coin or a sale's coin with no share yet keeps "yet": its share is coming.
+  // A Blast curve coin, a sale's coin or a Blast V1 coin (pool only, no curve row) with no share yet keeps "yet": its share is coming.
   const unread = { top10_bps: null, dev: { bps: 100, sold: false }, net_usd: null, net_as_of_ms: null };
-  for (const blast of [coin("curve", { venue: "cetus", launch_id: `0x${"a".repeat(64)}`, trader_stats: unread }), coin("sold", { venue: "cetus", launch_id: null, presale_id: `0x${"b".repeat(64)}`, trader_stats: unread })]) {
+  const v1 = coin("v1", { venue: "bluefin", launch_id: null, presale_id: null, coin_type: BLAST_V1_COINS[0].coinType, trader_stats: unread });
+  for (const blast of [coin("curve", { venue: "cetus", launch_id: `0x${"a".repeat(64)}`, trader_stats: unread }), coin("sold", { venue: "cetus", launch_id: null, presale_id: `0x${"b".repeat(64)}`, trader_stats: unread }), v1]) {
     assert.equal(coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, blast) }).top10?.say, "No Top 10 share for this coin yet");
   }
   assert.equal(stats.net?.say, "No trades in the last 24 hours");
