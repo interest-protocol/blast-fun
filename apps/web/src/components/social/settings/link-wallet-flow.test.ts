@@ -145,6 +145,24 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
   assert.equal(isRejection(new Error("timeout")), false);
 });
 
+test("a dismissed link that ends after a newer wallet run leaves that run's connection alone", async () => {
+  const api = server({ status: 201, body: CHALLENGE });
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => { answer = resolve; });
+  const late = adapter({
+    connect: async () => {
+      await answered;
+      return { address: ADDRESS, sign: async (message) => (await keypair.signPersonalMessage(message)).signature };
+    },
+  });
+  const first = linkWallet({ choice: SLUSH, adapter: late.value, getAccessToken: token, fetch: api.fetch });
+  const newer = adapter();
+  await runWalletLink({ choice: SLUSH, adapter: newer.value, getAccessToken: token });
+  answer();
+  assert.equal((await first).status, "linked");
+  assert.deepEqual([late.calls.released, newer.calls.released], [0, 1]);
+});
+
 test("a wallet signs as the linked account, else its first one", () => {
   const accounts = [{ address: "0xaa" }, { address: "0xBB" }];
   assert.equal(pickAccount(accounts, "0xbb"), accounts[1]);

@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo } from "#web/components/blast-ui/Icons.tsx";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 
 import styles from "./LinkWalletSheet.module.css";
@@ -47,11 +48,25 @@ function WalletChoiceMark({ choice }: Readonly<{ choice: LinkWalletChoice }>) {
   return <span aria-hidden="true" className={styles.mono}>{walletMonogram(choice.name)}</span>;
 }
 
+/** The picked wallet's pending label: the shared `LoadingIndicator` announces it, and the button shows it beside the ring. */
+function BusyLabel({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      <LoadingIndicator label={text} />
+      <span aria-hidden="true">{text}</span>
+    </>
+  );
+}
+
 /**
  * The Sui wallet apps to pick from, as the link sheet shows them. While one signs (`signing`), it shows
- * "Sign in <wallet>" with a spinner and every choice is disabled.
+ * "Sign in <wallet>" (or `busyLabel`, once the signature is in) with a spinner and every choice is disabled.
  */
-export function WalletChoices({ onPick, signing }: Readonly<{ onPick(choice: LinkWalletChoice): void; signing: LinkWalletId | null }>) {
+export function WalletChoices({ busyLabel, onPick, signing }: Readonly<{
+  busyLabel?: string;
+  onPick(choice: LinkWalletChoice): void;
+  signing: LinkWalletId | null;
+}>) {
   return (
     <div className={styles.wallets}>
       {LINK_WALLETS.map((choice) => (
@@ -64,10 +79,7 @@ export function WalletChoices({ onPick, signing }: Readonly<{ onPick(choice: Lin
           type="button"
         >
           {signing === choice.id ? (
-            <>
-              <span aria-hidden="true" className={styles.spin} />
-              {LINK_COPY.signing(choice.name)}
-            </>
+            <BusyLabel text={busyLabel ?? LINK_COPY.signing(choice.name)} />
           ) : (
             <>
               <WalletChoiceMark choice={choice} />

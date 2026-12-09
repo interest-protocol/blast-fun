@@ -103,12 +103,23 @@ function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOut
   return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, result) };
 }
 
+// Link and unlink share one wallet connection. Each run takes the next turn and may release the connection only while
+// its turn is still the newest, so a dismissed run that ends late never disconnects the run that replaced it.
+let newestTurn = 0;
+
+/** Starts a wallet run. The returned check is true until another run starts. */
+export function takeWalletTurn(): () => boolean {
+  const turn = ++newestTurn;
+  return () => turn === newestTurn;
+}
+
 /** Runs the whole link for `choice`. Never throws: every way out is an outcome. */
 export async function runWalletLink(
   input: Readonly<{ choice: LinkWalletChoice; adapter: WalletAdapter; getAccessToken: TokenSource }>,
 ): Promise<LinkOutcome> {
   const { choice, adapter } = input;
   const api = { getAccessToken: input.getAccessToken };
+  const isNewest = takeWalletTurn();
   try {
     let connected: ConnectedWallet;
     try {
@@ -129,6 +140,6 @@ export async function runWalletLink(
     if (linked.status !== "ok") return refusal(linked);
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {
-    await adapter.release?.().catch(() => undefined);
+    if (isNewest()) await adapter.release?.().catch(() => undefined);
   }
 }

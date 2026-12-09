@@ -28,7 +28,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
 import { AddIcon, ChevronIcon, WalletIcon } from "./settings-icons";
-import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletRows, walletSince } from "./settings-model";
+import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
  * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme), Notifications (eight switches), Transactions, Privacy with its
@@ -181,6 +181,7 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
 }>) {
   const name = walletName(wallet);
+  const unlinkLabel = `Unlink ${walletNoun(name)} ${shortWallet(wallet.address)}`;
   return (
     <div className={clsx(styles.row, styles.tall, styles.wallet)}>
       <span aria-hidden="true" className={styles.walletIcon}>
@@ -192,8 +193,8 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
       </span>
       <div className={styles.walletActions}>
         <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
-        {wallet.kind === "slush" && onUnlink ? (
-          <Button aria-label={`Unlink ${name} wallet ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
+        {wallet.kind !== "embedded" && onUnlink ? (
+          <Button aria-label={unlinkLabel} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
             Unlink
           </Button>
         ) : null}

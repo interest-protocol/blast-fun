@@ -243,7 +243,7 @@ test("an external wallet with no recorded app unlinks through the app the person
   assert.deepEqual([attempt.sending, sends], [true, 1]);
 });
 
-test("a dismissed unlink sends nothing and leaves the wallet connected", async (t) => {
+test("a dismissed unlink sends nothing and releases the wallet it connected", async (t) => {
   for (const stage of ["connect", "sign"] as const) {
     const attempt: UnlinkAttempt = { cancelled: false, sending: false, onSend: () => assert.fail("nothing is sent") };
     let signed = 0;
@@ -259,7 +259,7 @@ test("a dismissed unlink sends nothing and leaves the wallet connected", async (
     let message: string | null = "pending";
     await act(async () => { message = await state.unlink.confirm(undefined, attempt); });
     assert.equal(message, null, stage);
-    assert.deepEqual([state.deletes.length, signed, released, attempt.sending], [0, stage === "sign" ? 1 : 0, 0, false], stage);
+    assert.deepEqual([state.deletes.length, signed, released, attempt.sending], [0, stage === "sign" ? 1 : 0, 1, false], stage);
     t.mock.restoreAll();
   }
 });

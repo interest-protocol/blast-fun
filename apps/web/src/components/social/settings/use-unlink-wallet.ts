@@ -10,9 +10,9 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import { LINK_MESSAGES, WalletNotInstalledError, isRejection, type WalletAdapter } from "./link-wallet-flow";
+import { LINK_MESSAGES, WalletNotInstalledError, isRejection, takeWalletTurn, type WalletAdapter } from "./link-wallet-flow";
 import { requestWalletChallenge, unlinkWallet } from "./settings-client";
-import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName } from "./settings-model";
+import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName, walletNoun } from "./settings-model";
 
 export const UNLINK_MESSAGES = {
   cancelled: "Signing was cancelled. Nothing was unlinked.",
@@ -54,9 +54,19 @@ function walletFailure(error: unknown): Refusal {
 
 /**
  * Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. A dismissed `attempt`
- * starts no further wallet prompt or request, and leaves the shared connection to whoever holds it now.
+ * starts no further wallet prompt or request. It still releases the shared connection unless a newer link or unlink has
+ * started (`takeWalletTurn`), whose connection that release would cut off. A wallet prompt already open
+ * when the trader dismisses stays open in the wallet; reopening the sheet may meet that wallet's own "request
+ * pending" rejection until the trader closes it there.
  */
-async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, app: string, attempt?: UnlinkAttempt): Promise<Signed> {
+async function signUnlink(
+  adapter: WalletAdapter,
+  source: TokenSource,
+  address: string,
+  app: string,
+  attempt: UnlinkAttempt | undefined,
+): Promise<Signed> {
+  const isNewest = takeWalletTurn();
   try {
     const connected = await adapter.connect(app, address);
     if (attempt?.cancelled) return { status: "cancelled" };
@@ -71,7 +81,7 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
   } catch (error) {
     return walletFailure(error);
   } finally {
-    if (!attempt?.cancelled) await adapter.release?.().catch(() => undefined);
+    if (isNewest()) await adapter.release?.().catch(() => undefined);
   }
 }
 
@@ -187,15 +197,15 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
         await signOut?.();
       } catch (error) {
         refresh();
-        toast(publicErrorMessage(error, `Sign-out did not finish. Use Log out before linking ${name} to another account.`), { tone: "error" });
+        toast(publicErrorMessage(error, `Sign-out did not finish. Use Log out before linking ${walletNoun(name)} to another account.`), { tone: "error" });
       }
     } else {
       refresh();
       void invalidateAfter(client, { kind: "balances" });
     }
     toast(body.account_deleted
-      ? `Blast account deleted. Sign in to your other account to link ${name}.`
-      : `${name} unlinked. You can now link it to another Blast account.`);
+      ? `Blast account deleted. Sign in to your other account to link ${walletNoun(name)}.`
+      : `${walletNoun(name)} unlinked. You can now link it to another Blast account.`);
   }
 
   return { target, open, close, confirm };
