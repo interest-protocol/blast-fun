@@ -42,6 +42,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.coins",
   "chain_read_v1.presale_coin_supply",
   "chain_read_v1.lifecycle_planning",
+  "chain_read_v1.pool_activity_sides",
   "chain_read_v1.pool_reserves",
   "chain_read_v1.pools",
   "chain_read_v1.presale_lifecycle",
@@ -695,6 +696,19 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   ALTER VIEW chain_read_v1.pool_reserves OWNER TO blast_indexer;
   REVOKE ALL ON chain_read_v1.pool_reserves FROM PUBLIC;
   GRANT SELECT ON chain_read_v1.pool_reserves TO blast_web, blast_watcher, blast_social, blast_replica;
+  -- blast-infra's pool_activity_minutes ring as \`chain_read_v1.pool_activity_sides\` (2027-01-25-010000): one row
+  -- per pool slot, reused every 1,441 minutes, so readers filter by \`minute\`. Only the social and replica readers may read it.
+  CREATE TABLE blast_infra_fixture.pool_activity_sides (
+    pool_key TEXT NOT NULL, minute BIGINT NOT NULL CHECK (minute % 60000 = 0),
+    volume_quote NUMERIC NOT NULL, bought_quote NUMERIC NOT NULL,
+    PRIMARY KEY (pool_key, minute)
+  );
+  CREATE VIEW chain_read_v1.pool_activity_sides AS
+  SELECT pool_key, minute, volume_quote, bought_quote FROM blast_infra_fixture.pool_activity_sides;
+  ALTER TABLE blast_infra_fixture.pool_activity_sides OWNER TO blast_indexer;
+  ALTER VIEW chain_read_v1.pool_activity_sides OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.pool_activity_sides FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.pool_activity_sides TO blast_social, blast_replica;
   ALTER VIEW chain_read_v1.activity OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.presale_lifecycle OWNER TO blast_indexer;
   ALTER VIEW chain_read_v1.presales OWNER TO blast_indexer;
