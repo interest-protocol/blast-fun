@@ -118,6 +118,25 @@ type ReplicaDetailsRow = LinkFields & {
 };
 type DraftRow = LinkFields & { launch_id: string };
 
+/**
+ * Where a published launch's own links are read. `primary` (the default, the
+ * live route): the drafts table, which only `blast_web` may read. `replica_view`:
+ * the same four fields of published drafts through `social_launch_draft_links`
+ * (0180), the one view over the table that `blast_replica` may read.
+ */
+export type DraftLinksSource = "primary" | "replica_view";
+export type AppHomeDatabases = Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase; draftLinks?: DraftLinksSource }>;
+
+/** One read either way: the same rows by the unique published launch id (0148's partial index). */
+const DRAFT_LINKS_SQL: Readonly<Record<DraftLinksSource, string>> = {
+  primary: `
+    SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
+    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`,
+  replica_view: `
+    SELECT published_launch_id AS launch_id, site, x_handle, telegram
+    FROM social_launch_draft_links WHERE published_launch_id = ANY($1::text[])`,
+};
+
 /** A row's links and the coin's latest trade, whatever the window. */
 export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number | null }>;
 
@@ -168,11 +187,12 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  * and the primary for those, by their unique published launch id. The
  * replica role cannot read `social_launch_drafts` (only `blast_web` holds a
  * grant, as `launch/details.ts` reads it), and a draft's other columns are
- * private, so the role stays as it is. The drafts are optional: if the
- * primary fails, the rows keep their sale and on-chain links.
+ * private, so the role stays as it is; a reader without a primary of the
+ * same database opts into `draftLinks: "replica_view"`. The drafts are
+ * optional: if their read fails, the rows keep their sale and on-chain links.
  */
 export async function readAppHomeDetails(
-  db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>,
+  db: AppHomeDatabases,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
   read: Readonly<{ kinds: readonly string[]; marketCheckpoint: number }>,
 ): Promise<ReadonlyMap<string, AppHomeDetails>> {
@@ -184,9 +204,10 @@ export async function readAppHomeDetails(
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 ? [] : optionalSource("app_home_launch_drafts", async () => (await db.primary.read<DraftRow>(`
-    SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
-    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, [] as DraftRow[]),
+    launchIds.length === 0 ? [] : optionalSource("app_home_launch_drafts", async () => {
+      const source = db.draftLinks ?? "primary";
+      return (await (source === "primary" ? db.primary : db.replica).read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds])).rows;
+    }, [] as DraftRow[]),
   ]);
   const draftOf = new Map(drafts.map((row) => [row.launch_id, row]));
   return new Map(rows.map((row) => {
@@ -248,7 +269,7 @@ export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; l
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases): Promise<AppHome> {
+export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases): Promise<AppHome> {
   const columns = appHomeColumns(bases, window);
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
