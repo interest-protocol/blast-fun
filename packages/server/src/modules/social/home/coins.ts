@@ -1289,7 +1289,7 @@ function discoverScope(window: HomeWindow, stage: HomeBaseStage, context: HomeRe
     // The app Home's Graduating: twice its rows, so the dust test after the facts read and New's claim can drop some and leave 20.
     ...(stage === APP_GRADUATING_BASE ? { progress: {
       limit: 2 * APP_HOME_COLUMN_ROWS,
-      // Curves past the cut or traded today come first: a 24h read drops the quiet ones below the cut.
+      // Curves past the cut or traded today come first: a quiet low curve only fills what is left.
       ...(tradeKinds.length > 0 ? { keep: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
     } } : {}),
     ...(stage === "app_graduating_filtered" ? { progress: { limit: null } } : {}),

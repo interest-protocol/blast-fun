@@ -12,7 +12,7 @@ import {
   withoutQuietChange,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { HOME_DEFAULT_QUERY, HOME_WINDOW_MS, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
@@ -49,8 +49,8 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
  * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no progress floor, but on a 24h read one under the cut with no trade that day is out: the column answers "closest to
- * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
+ * the fullest curves its base holds (no progress floor), Graduated
+ * Discover's Graduated stage by Trending. A curve whose
  * target is unknown has no progress and is in neither curve column.
  *
  * A coin shows in one column only. Past the cut it stays in its furthest column
@@ -90,13 +90,10 @@ export function appHomeColumns(
   const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
   // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
-  // A curve under the cut is only "closest to graduating" while it still trades (ours). Only a 24h read can tell:
-  // a candidate's last trade is its window's, so a shorter window keeps every curve.
-  const dayAgo = bases.graduating.bounds.clockMs - HOME_WINDOW_MS["24h"];
-  const trading = (candidate: Candidate) => window !== "24h" || (candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS
-    || (candidate.lastTradeMs != null && candidate.lastTradeMs > dayAgo);
+  // Every live curve qualifies, traded today or not: a rule on the last trade emptied the column a day
+  // after a lone curve's last trade and refilled it on the next one.
   const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && filling(candidate) && trading(candidate));
+    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && filling(candidate));
   // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
   for (const candidate of graduating) {
     if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
