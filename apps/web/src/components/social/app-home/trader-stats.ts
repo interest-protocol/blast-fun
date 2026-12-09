@@ -36,7 +36,7 @@ export type TraderHealth = Readonly<{
   noDev?: true;
   /** The read has no Top 10 share (holders not tracked, or the supply unknown). */
   top10Untracked?: true;
-  /** The read has no net for this window (its trades or swaps carry no buy or sell side yet), and no frame has one. */
+  /** The read has no net for this window and no frame carries a flow for it: a lapsed frame's quiet window is not this. */
   netUntracked?: true;
   /** A sale not trading yet, still open or ended: no trades, holders or dev to show. */
   inSale?: "open" | "ended";
@@ -54,7 +54,7 @@ function usd(cents: string | null | undefined): number | null {
  * whose window has rolled past it, or one older than the read, gives way to the read.
  */
 function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, row: ReadTraderStats | undefined, readNet: number | null): TraderHealth {
-  const fromRead: TraderHealth = { ...readNetOf(row, window, readNet), ...(readNet !== null && { fromRead: { net: true } }) };
+  const fromRead: TraderHealth = { ...readNetOf(row, window, readNet, stat.flow?.[window] !== undefined), ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
   // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
@@ -68,9 +68,12 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
 export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
 
-/** The read's net for the shown window, marked untracked when the read counted this window and had no net for it. */
-function readNetOf(row: ReadTraderStats | undefined, window: HomeWindow, readNet: number | null): TraderHealth {
-  const untracked = readNet === null && row?.activity.window === window && row.trader_stats?.net_usd === null;
+/**
+ * The read's net for the shown window, marked untracked when the read counted this window and had no net for it, and
+ * no frame carries a flow for it. A frame with a flow whose window has rolled past it went quiet: that says nothing.
+ */
+function readNetOf(row: ReadTraderStats | undefined, window: HomeWindow, readNet: number | null, frameFlow = false): TraderHealth {
+  const untracked = !frameFlow && readNet === null && row?.activity.window === window && row.trader_stats?.net_usd === null;
   return { netUsd: readNet, ...(untracked && { netUntracked: true }) };
 }
 
@@ -168,7 +171,7 @@ function none(say: string): CoinStat {
 const IN_SALE = { open: "Trading opens after the sale", ended: "Not trading yet" } as const;
 
 function netStat(usd: number | null | undefined, period: string, trades: WindowTrades | null | undefined, untracked: true | undefined): CoinStat | undefined {
-  if (usd == null && untracked) return none("Net flow shows once buys and sells are tracked for this coin");
+  if (usd == null && untracked) return none("Net flow for this coin is on its way");
   const net = dollars(usd);
   if (usd != null && net === null) return none(trades && trades.total > 0 ? `Buys and sells even over the last ${period}` : `No trades in the last ${period}`);
   if (net === null || usd == null) return undefined;

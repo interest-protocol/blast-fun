@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient, replaceEqualDeep } from "@tanstack/react-query";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
-import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead } from "./market-refresh";
+import { keepSaleProgress, keepTraderStats, marketRetryDelay, retainMarketValues, retryMarketRead, TRADER_STATS_HOLD_MS } from "./market-refresh";
 import { discoverQuery } from "./home-client";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
@@ -65,6 +65,28 @@ test("a Trending refresh without trader stats keeps each coin's last-known ones"
   const legacy = { top10_bps: 1, dev: null, net_usd: "5.00" };
   assert.equal(keepTraderStats({ coins: [traded("d", legacy)] }, { coins: [{ ...traded("d"), activity: { window: "24h", to_ms: 9000 } } as unknown as HomeCoin] }).coins[0]!.trader_stats?.net_as_of_ms, 5000);
   assert.equal(keepTraderStats({ coins: [traded("e", known, "1h")] }, { coins: [traded("e")] }).coins[0]!.trader_stats, undefined, "another window's stats are never kept");
+});
+
+test("held trader stats expire, a coin that re-enters mid-spell stays blank, and price retention composes", () => {
+  const T0 = 1_000_000;
+  const first = keepTraderStats({ coins: [traded("a", known)] }, { coins: [traded("a")] }, T0);
+  assert.equal(first.coins[0]!.trader_stats?.top10_bps, 2_200, "first degraded refresh: held");
+  // The hold counts from the first degraded refresh, not from each copy forward.
+  const later = keepTraderStats(first, { coins: [traded("a")] }, T0 + TRADER_STATS_HOLD_MS);
+  assert.equal(later.coins[0]!.trader_stats?.top10_bps, 2_200, "still inside the bound");
+  const expired = keepTraderStats(later, { coins: [traded("a")] }, T0 + TRADER_STATS_HOLD_MS + 1);
+  assert.equal("trader_stats" in expired.coins[0]!, false, "past the bound the whole field goes");
+  assert.equal(keepTraderStats(expired, { coins: [traded("a")] }, T0 + TRADER_STATS_HOLD_MS + 2).coins[0]!.trader_stats, undefined, "and stays gone");
+
+  // A coin that left the page and comes back during the spell has no last-known stats on the last page: blank.
+  const left = keepTraderStats(first, { coins: [traded("b")] }, T0 + 1);
+  assert.equal(keepTraderStats(left, { coins: [traded("a"), traded("b")] }, T0 + 2).coins[0]!.trader_stats, undefined);
+
+  // A row missing both its price and its stats keeps both, as the Discover read composes the merges.
+  const unpriced = { ...traded("a"), price_usd: null, price_as_of_ms: null, fdv_usd: null, change_24h_bps: null } as HomeCoin;
+  const both = retainMarketValues({ coins: [traded("a", known)] }, keepTraderStats({ coins: [traded("a", known)] }, { coins: [unpriced] }, T0)).coins[0]!;
+  assert.equal(both.price_usd, "1");
+  assert.equal(both.trader_stats?.top10_bps, 2_200);
 });
 
 test("a Trending refresh that carries trader stats replaces the last-known ones", async () => {

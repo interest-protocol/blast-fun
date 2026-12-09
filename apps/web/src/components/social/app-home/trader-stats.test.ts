@@ -231,8 +231,19 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   const unsided = coin("unsided", { venue: "cetus", trader_stats: { top10_bps: 2_000, dev: null, net_usd: null, net_as_of_ms: null } });
   const blank = coinStatsOf({}, { window: "24h", trades: { total: 9 }, health: traderHealthOf(undefined, "24h", NOW, false, unsided) });
   assert.equal(blank.net?.none, true);
-  assert.equal(blank.net?.say, "Net flow shows once buys and sells are tracked for this coin");
+  assert.equal(blank.net?.say, "Net flow for this coin is on its way");
   assert.equal(coinStatsOf({}, { window: "1h", health: traderHealthOf(undefined, "1h", NOW, false, unsided) }).net, undefined, "another window's read says nothing about this one");
+  // A frame with a 5m flow, six minutes old: the window went quiet, its trades are tracked, so no reason is given.
+  const quietFive = coin("quiet5", { venue: "cetus", activity: { ...coin("x").activity, window: "5m", from_ms: NOW - 300_000 }, trader_stats: { top10_bps: 2_000, dev: null, net_usd: null, net_as_of_ms: null } });
+  const lapsed = laneStat(homeLaneStatSchema.parse({ k: 9, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {}, fl: { "5m": [2, 1, "40.00"] }, flt: NOW - 360_000 }));
+  assert.ok(lapsed);
+  const lapsedHealth = traderHealthOf(lapsed, "5m", NOW, false, quietFive);
+  assert.equal(lapsedHealth.netUntracked, undefined);
+  assert.equal(coinStatsOf({}, { window: "5m", health: lapsedHealth }).net, undefined, "a lapsed frame's quiet window says nothing");
+  // A frame with no flow for the window at all: the read's missing net keeps its reason.
+  const flowless = laneStat(homeLaneStatSchema.parse({ k: 9, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {} }));
+  assert.ok(flowless);
+  assert.equal(coinStatsOf({}, { window: "5m", health: traderHealthOf(flowless, "5m", NOW, false, quietFive) }).net?.say, "Net flow for this coin is on its way");
 
   const figures = liveFigures(ecosystem, { window: "24h", nowMs: NOW });
   assert.equal(rankFigure(ecosystem, figures, "dev", "24h", NOW), null);
