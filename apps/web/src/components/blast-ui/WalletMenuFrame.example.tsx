@@ -7,6 +7,7 @@ const examples: KitExample[] = [
   { id: "wallet-menu-slush-active", title: "Wallets menu: Slush active (Disconnect on its row)", frame: "both", height: 520, render: () => <WalletMenuFrame state="slush-active" /> },
   { id: "wallet-menu-switching", title: "Wallets menu: switching to Slush", frame: "both", height: 520, render: () => <WalletMenuFrame state="switching" /> },
   { id: "wallet-menu-wallet-only", title: "Wallets menu: Slush sign-in only", frame: "both", height: 520, render: () => <WalletMenuFrame state="wallet-only" /> },
+  { id: "wallet-menu-long-name", title: "Wallets menu: a long SuiNS name on the active wallet", frame: "both", height: 520, render: () => <WalletMenuFrame state="long-name" /> },
 ];
 
 export default examples;

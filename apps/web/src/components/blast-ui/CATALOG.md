@@ -34,6 +34,7 @@ Home's Wallets menu with sample rows (catalog only): the same rows and controls 
 | `wallet-menu-slush-active` | Wallets menu: Slush active (Disconnect on its row) | both |
 | `wallet-menu-switching` | Wallets menu: switching to Slush | both |
 | `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
+| `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
 
 ### AvatarBall
 
