@@ -20,9 +20,8 @@ const TRENDING_SEED_FRESH_MS = 30_000;
 // Refresh a displayed positive without sending every checkpoint for an unchanged amount.
 const RECENT_VOLUME_REFRESH_MS = 20_000;
 export const HOME_RANK_POLL_MS = 2_000;
-// v3/v4: the seed carries `trader_stats`; new keys keep a rolled-back reader from serving it to a strict old tab.
 export const devTrendingSeedKey = (namespace: string, recentVolume = false) =>
-  homeRankSnapshotKey(namespace, HOME_TRENDING_SEED_QUERY.window) + (recentVolume ? ":dev-seed:v4" : ":dev-seed:v3");
+  homeRankSnapshotKey(namespace, HOME_TRENDING_SEED_QUERY.window) + (recentVolume ? ":dev-seed:v2" : ":dev-seed:v1");
 
 const claim = redisScript(`
 local holder = redis.call('GET', KEYS[1])

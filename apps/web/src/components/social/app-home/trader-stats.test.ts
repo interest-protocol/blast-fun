@@ -198,7 +198,7 @@ test("trader stats: a lane wire frame reaches the card's stats", () => {
 });
 
 test("trader stats: the read's last-known stats fill a quiet row, and a frame's figures win", () => {
-  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "1250.00" };
+  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "1250.00", net_as_of_ms: NOW };
   const curve = coin("quiet", { venue: "blast_curve", trader_stats: stats });
   const quiet = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, curve) });
   assert.deepEqual(shown(quiet), { net: "+$1.3K", top10: "31%", dev: "4.5%" }, "no frame yet: the read's figures");
@@ -218,7 +218,7 @@ test("trader stats: the read's last-known stats fill a quiet row, and a frame's 
 });
 
 test("trader stats: a stat that can never have a figure stays empty with its reason, and sorts as none", () => {
-  const ecosystem = coin("deep", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00" } });
+  const ecosystem = coin("deep", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
   const stats = coinStatsOf({}, { window: "24h", trades: { total: 0 }, health: traderHealthOf(undefined, "24h", NOW, false, ecosystem) });
   assert.deepEqual(shown(stats), {}, "nothing drawn, no dash");
   assert.equal(stats.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
@@ -237,7 +237,7 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
 });
 
 test("trader stats: a newer read beats an older frame's net, a lapsed frame gives way to it, and read figures are never old", () => {
-  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "100.00" };
+  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "100.00", net_as_of_ms: NOW };
   const curve = coin("fresh", { venue: "blast_curve", trader_stats: stats });
   const toMs = curve.activity.to_ms;
   const frameAt = (flt: number) => laneStat(homeLaneStatSchema.parse({ k: 7, t: flt, l: "live", m: "20000", c: 120, h: 40, p: 5_000, w: {}, fl: { "24h": [3, 1, "500.00"] }, flt }));

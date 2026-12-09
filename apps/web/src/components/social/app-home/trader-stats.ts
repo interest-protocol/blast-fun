@@ -55,14 +55,15 @@ function netOf(stat: LiveStat, window: HomeWindow, nowMs: number | undefined, ro
   const fromRead: TraderHealth = { netUsd: readNet, ...(readNet !== null && { fromRead: { net: true } }) };
   const flowAtMs = stat.flowAtMs;
   const lapsed = nowMs !== undefined && flowAtMs !== undefined && nowMs > flowAtMs + HOME_WINDOW_MS[window];
-  const staler = row?.trader_stats !== undefined && flowAtMs !== undefined && row.activity.to_ms > flowAtMs;
-  // A newer read wins only with a figure of its own: one without (another window, unknown) never blanks the frame's.
-  const live = lapsed || (staler && readNet !== null) ? null : usd(stat.flow?.[window]?.[2]);
+  // A read's net counted after the frame wins; one without a figure (another window, unknown) never blanks the frame's.
+  const readAtMs = readNet === null ? null : row?.trader_stats?.net_as_of_ms ?? null;
+  const staler = readAtMs !== null && flowAtMs !== undefined && readAtMs > flowAtMs;
+  const live = lapsed || staler ? null : usd(stat.flow?.[window]?.[2]);
   return live === null ? fromRead : { netUsd: live };
 }
 
 /** The read's side of a row's trader stats (`trader_stats`), and what it needs to place them. */
-export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window" | "to_ms"> }>;
+export type ReadTraderStats = Pick<AppHomeCoin, "trader_stats" | "sale" | "lifecycle"> & Readonly<{ activity: Pick<AppHomeCoin["activity"], "window"> }>;
 
 /** The dev's share: the frame's when it carries one, else the read's last-known one. */
 function devShare(stat: LiveStat | undefined, read: AppHomeCoin["trader_stats"]): TraderHealth {

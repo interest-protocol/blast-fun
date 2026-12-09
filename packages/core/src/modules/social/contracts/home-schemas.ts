@@ -164,7 +164,8 @@ const homeDexSwapsSchema = z.strictObject({
 /**
  * A coin's trader stats as of the read (`trader_stats=1`): the last-known values of the live
  * `coin_stats.health` frame's shares, and the window's net flow, so a row shows them before the coin's
- * next frame. Shares are floored basis points of the coin's live supply.
+ * next frame. Shares are floored basis points of the coin's live supply, from the balances as the read
+ * finds them (the dev-sold flag is capped at the market checkpoint), so they can run a checkpoint ahead.
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
@@ -175,6 +176,8 @@ export const homeTraderStatsSchema = z.strictObject({
   })]).describe("The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."),
   net_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
     .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, or no trade was classified while the DEX read counted swaps or did not answer."),
+  net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()
+    .describe("When net_usd was counted to: the DEX clock for a swap-sided net, the activity window's end otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."),
 });
 export type HomeTraderStats = Readonly<z.infer<typeof homeTraderStatsSchema>>;
 

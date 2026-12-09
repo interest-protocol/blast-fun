@@ -216,7 +216,10 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     ]);
   let nextTrendingSeedAt = 0;
   const onePass = onePassAtATime();
-  const seedBoundedRead = boundedTransactionRead(socialFeedPool, "social.home.dev_seed_bounded_read");
+  const seedBoundedRead = boundedTransactionRead(
+    socialFeedPool,
+    "social.home.dev_seed_bounded_read",
+  );
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
@@ -233,7 +236,12 @@ export function openDevHomePublisherSource(url: URL | undefined) {
   async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
     // The seed's holder health runs on the API's own pool, outside the publisher's one-connection transaction:
     // a slow or failed health read then drops only the rows' trader stats, never the seed.
-    const read = { ...context(signal), includePresales: true, includeTraderStats: true, boundedRead: seedBoundedRead };
+    const read = {
+      ...context(signal),
+      includePresales: true,
+      includeTraderStats: true,
+      boundedRead: seedBoundedRead,
+    };
     const started = performance.now();
     const seedTrending =
       window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
