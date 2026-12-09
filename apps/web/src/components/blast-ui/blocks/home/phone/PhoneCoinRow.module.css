@@ -132,3 +132,12 @@
 [data-blast-ui] .pink:global(.k-delta)[data-dir] {
   color: var(--c-pink-text, #FF80B8);
 }
+/* Narrow touch phones: stack Sell over the bolt (28 + 4 + 28 = the 60px row) so a held row keeps the same text room as any other row. */
+@media (hover: none) and (pointer: coarse) and (max-width: 24rem) {
+  [data-blast-ui] .wrap[data-sell] .actions { flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; }
+  [data-blast-ui] .wrap[data-sell] .actions > :global(.k-qbuy.m-qb)::after { inset: -2px -6px -8px; width: auto; height: auto; transform: none; }
+  [data-blast-ui] .wrap[data-sell] .sell :global(.k-btn) { min-inline-size: 48px; }
+  /* Hit areas grow outward and meet in the 4px gap instead of overlapping. */
+  [data-blast-ui] .wrap[data-sell] .sell :global(.k-btn)::after { top: -8px; bottom: -2px; height: auto; transform: translateX(-50%); }
+  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 88px; }
+}
