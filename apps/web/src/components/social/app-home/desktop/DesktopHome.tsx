@@ -14,6 +14,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
+import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { HomeIcon, MoonIcon, SearchIcon, SunIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
@@ -304,7 +305,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           }}
         />
         <DesktopCorner helpKey={keys.actions.help} links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }} onHotkeys={openHotkeys}
-          sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }} soundKey={keys.actions.sound} />
+          sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
       </div>
     </div>
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />

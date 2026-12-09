@@ -239,7 +239,8 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
   const pay = footer.getByRole("radiogroup", { name: "Pay with" });
   const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
   await assertEventually(async () => await options.count() === 2, "both currency balances");
-  for (const width of [1440, 960, 761]) {
+  // 1600 is the corner's tightest row; 1599 and 901/900 sit either side of its breakpoints.
+  for (const width of [1600, 1599, 1440, 960, 901, 900, 761]) {
     await page.setViewportSize({ width, height: 900 });
     const boxes = await options.evaluateAll((buttons) => buttons.map((button) => {
       const label = button.querySelector(":scope > span");
@@ -405,6 +406,15 @@ test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => 
   await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
+  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the Hotkeys key cap");
+
+  // Sound and the services dot live in the corner too, and the dot opens its status.
+  await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
+  const status = corner.getByRole("button", { name: /^Service status: / });
+  await status.click();
+  await page.getByRole("heading", { name: "Service status", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
 });
 
 test("desktop: Home keeps primary actions on the rail", async (t) => {
@@ -417,7 +427,7 @@ test("desktop: Home keeps primary actions on the rail", async (t) => {
     "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
-  assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/vesting");
+  assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");

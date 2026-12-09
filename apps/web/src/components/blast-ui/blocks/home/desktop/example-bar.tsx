@@ -208,7 +208,8 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTot
         }}
       />
       <DesktopCorner helpKey={keys.actions.help} links={{ docs: "#docs", x: "#x", telegram: "#telegram" }} onHotkeys={() => setOpen("hotkeys")}
-        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} soundKey={keys.actions.sound} />
+        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} soundKey={keys.actions.sound}
+        status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} />
     </div>
   );
 }

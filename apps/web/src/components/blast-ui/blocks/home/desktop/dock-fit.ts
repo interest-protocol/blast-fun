@@ -4,7 +4,9 @@ import { useLayoutEffect, type RefObject } from "react";
 
 /**
  * What the dock gives up, cheapest first: the X and Telegram links, Sound,
- * Deposit/Withdraw/Bridge, and last of all today's change. `kit.css` holds the matching
+ * Deposit/Withdraw/Bridge, and last of all today's change. Sound and the links now float in
+ * `DesktopCorner`, so their two steps hide nothing; they stay because the board's kit.css
+ * rules name them, and they go with the dock. `kit.css` holds the matching
  * `[data-fit~="…"]` rules, and `load-bearing-rules.test.ts` holds this list to them.
  */
 export const DOCK_FIT_STEPS = ["links", "sound", "move", "today"] as const;

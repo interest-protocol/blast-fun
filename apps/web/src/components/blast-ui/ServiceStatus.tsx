@@ -69,8 +69,9 @@ export function ServiceStatus({ mobile = false, navigation = false, corner = fal
     <div className={placeClass(navigation, corner, mobile)}>
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`} title={navigation ? undefined : label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-          <StatusIcon pending={pending} tone={tone} />
-          <span className={corner ? "vh" : styles.label}>{navigation ? "Service status" : label}</span>
+          <StatusIcon corner={corner} pending={pending} tone={tone} />
+          {/* The corner's dot is named by the button's label and title alone. */}
+          {corner ? null : <span className={styles.label}>{navigation ? "Service status" : label}</span>}
         </Popover.Trigger>
         <Popover.Portal container={container}>
           <Popover.Positioner sideOffset={8} collisionPadding={16} className={styles.layer}>
@@ -113,8 +114,9 @@ function statusLabel(pending: boolean, fresh: boolean, online: boolean): string 
   return online ? "Services online" : "Service disruption";
 }
 
-function StatusIcon({ pending, tone }: Readonly<{ pending: boolean; tone: string }>) {
+function StatusIcon({ pending, tone, corner }: Readonly<{ pending: boolean; tone: string; corner: boolean }>) {
   if (pending) return <SkeletonBox className={styles.iconSkeleton} round />;
-  const symbols: Record<string, string> = { healthy: "", degraded: "!", unknown: "?" };
+  // In the corner a "?" would sit beside the Hotkeys "?" key cap, so an unknown state is a plain hollow ring there.
+  const symbols: Record<string, string> = { healthy: "", degraded: "!", unknown: corner ? "" : "?" };
   return <span className={styles.icon} data-tone={tone} aria-hidden="true">{symbols[tone]}</span>;
 }

@@ -4,17 +4,18 @@
  * (window − rail − 1100) / 2, and never under 40 px.
  *
  * A column (28 px wide) fits the 40 px floor. A row of six 28 px buttons is 178 px, which needs a
- * 1600 px window to stay clear of the lists, so below that the icons stack.
+ * 1600 px window to stay clear of the lists, so below that the icons stack. Lengths are rem, as
+ * scripts/shared-patterns.test.mjs requires across the app.
  */
 .corner {
   position: fixed;
-  right: 6px;
-  bottom: 12px;
+  right: .5rem;
+  bottom: .75rem;
   z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: .125rem;
 }
 
 /* Up to 900 px the dock widens to 16 px from the edge (DesktopDock.module.css), so the column stands on it. */
@@ -22,8 +23,14 @@
   .corner { bottom: 4.25rem; }
 }
 
-@media (min-width: 1600px) {
-  .corner { flex-direction: row; right: 16px; bottom: 14px; }
+@media (min-width: 100rem) and (pointer: fine) {
+  .corner { flex-direction: row; right: 1rem; bottom: 1rem; }
+}
+
+/* A touch screen grows each kit button's hit area to 44 px (kit.css, pointer: coarse): space them 44 px apart so
+   neighbours never share a tap, and keep the column, since a 44 px-pitch row no longer fits the margin. */
+@media (pointer: coarse) {
+  .corner { gap: 1rem; }
 }
 
 /* Repeated class: kit.css sizes `.k-ib.xs` at 32 px under `[data-blast-ui]`. */
@@ -36,8 +43,8 @@
   min-width: 1.125rem;
   height: 1.125rem;
   padding-inline: 0.25rem;
-  border: 1px solid currentColor;
-  border-radius: 0.3125rem;
+  border: .0625rem solid currentColor;
+  border-radius: var(--rd-xs, 0.25rem);
   font: 600 0.6875rem/1 var(--font, inherit);
 }
 

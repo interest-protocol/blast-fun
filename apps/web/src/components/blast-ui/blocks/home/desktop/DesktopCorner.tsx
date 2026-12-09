@@ -1,14 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton, IconButtonLink } from "../../../kit/IconButton.tsx";
 import { SoundIcon } from "../../../kit/icons.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { ServiceStatus } from "../../../ServiceStatus.tsx";
 import { DocsIcon, SoundOffIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopCorner.module.css";
 import { keyShortcuts } from "./hotkeys.ts";
@@ -30,6 +29,8 @@ export type DesktopCornerProps = Readonly<{
   helpKey: string;
   onHotkeys: () => void;
   links: Readonly<{ docs: string; x: string; telegram: string }>;
+  /** The services dot: the screen passes `<ServiceStatus corner />`, which reads its own health query; a block never fetches. */
+  status?: ReactNode;
 }>;
 
 /**
@@ -38,7 +39,7 @@ export type DesktopCornerProps = Readonly<{
  * margin, outside the 1100 px lists, so coin rows scroll past and never under them: a row where
  * the margin is wide enough, a column where it is not.
  */
-export function DesktopCorner({ sound, soundKey, helpKey, onHotkeys, links }: DesktopCornerProps) {
+export function DesktopCorner({ sound, soundKey, helpKey, onHotkeys, links, status }: DesktopCornerProps) {
   return (
     <div aria-label="Sound, links and hotkeys" className={styles.corner} data-desktop-corner="" role="group">
       <SoundButton hotkey={soundKey} sound={sound} />
@@ -48,7 +49,7 @@ export function DesktopCorner({ sound, soundKey, helpKey, onHotkeys, links }: De
       <IconButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(helpKey)} aria-label="Hotkeys" onClick={onHotkeys} size="xs" title="Hotkeys" tone="muted">
         <kbd className={styles.key}>{helpKey}</kbd>
       </IconButton>
-      <ServiceStatus corner />
+      {status}
     </div>
   );
 }
