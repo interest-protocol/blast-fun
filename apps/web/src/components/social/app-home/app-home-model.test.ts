@@ -408,7 +408,7 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   assert.equal(zero.volume.text, "$0");
   assert.equal(zero.liveTradeWindow, null);
   const belowCent = liveFigures(row, { window: "24h", stat: { ...flow, dayVolume: { ...dayVolume, usd: "0.004", complete: true } } });
-  assert.equal(belowCent.volume.text, "<$0.01");
+  assert.equal(belowCent.volume.text, "<$1");
   assert.equal(belowCent.liveTradeWindow, "24h");
   const curve = coin("a", { activity: { ...coin("a").activity, window: "24h", to_ms: NOW - 100 },
     live_inputs: { price_checkpoint: 52 } });

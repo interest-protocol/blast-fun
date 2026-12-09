@@ -65,3 +65,29 @@ test("a pass that finds the publisher connection busy waits briefly, then is ski
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
   assert.equal(skips.length, 1);
 });
+
+test("an aborted pass keeps the connection shut until its server statement must have ended", async () => {
+  const settleMs = 80;
+  const onePass = onePassAtATime(10, settleMs);
+  const aborted = AbortSignal.abort(new Error("pass budget"));
+  await assert.rejects(
+    onePass("lanes", () => Promise.reject(aborted.reason), aborted),
+    /pass budget/,
+  );
+  const shutAt = performance.now();
+  let rankRan = false;
+  await assert.rejects(
+    onePass("rank", async () => {
+      rankRan = true;
+    }),
+    PublisherBusyError,
+    "a pass right after an abort would open a second server connection",
+  );
+  assert.equal(rankRan, false);
+  await new Promise((resolve) => setTimeout(resolve, settleMs - (performance.now() - shutAt) + 20));
+  assert.equal(
+    await onePass("rank", async () => "rank"),
+    "rank",
+    "the gate opens once the statement timeout has passed",
+  );
+});

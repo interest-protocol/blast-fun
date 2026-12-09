@@ -217,8 +217,8 @@ test("Home volume distinguishes partial USD, unknown USD and confirmed zero in t
   const tracked = { ...coin.activity, bought: [trade] };
   const followed = { ...tracked, scope: "followed" as const };
   for (const [volume, activity, text, label] of [
-    [{ ...cetus, usd_complete: true, venues: { cetus, bluefin: zero } }, coin.activity, "$0.0439", "24h volume: $0.0439"],
-    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "$0.0438", "24h volume: $0.0438 (priced subtotal)"],
+    [{ ...cetus, usd_complete: true, venues: { cetus, bluefin: zero } }, coin.activity, "<$1", "24h volume: <$1"],
+    [{ ...cetus, usd_complete: false, venues: { cetus, bluefin: unpriced } }, coin.activity, "—", "24h volume unavailable"],
     [{ ...unpriced, venues: { cetus: zero, bluefin: unpriced } }, coin.activity, "—", "24h volume unavailable"],
     [{ ...zero, venues: { cetus: zero, bluefin: zero } }, coin.activity, "$0", "24h volume: $0"],
     [undefined, coin.activity, "—", "24h volume unavailable"],

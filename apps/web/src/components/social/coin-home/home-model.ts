@@ -347,10 +347,13 @@ export function volumeIsPartial(activity: Pick<HomeActivity, "bought" | "sold" |
   return activityVolume(activity)?.usd_complete === false;
 }
 
-/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, the priced part rounded down on a partial sum. */
+/** The one 24h volume (`dex_volume`, or a `coin_stats` frame's `volume_24h`) as a tight figure: `$1.2K`, `<$1`, the priced part rounded down on a partial sum. */
 export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: boolean }>): string | null {
-  if (volume.usd_complete) return compactUsdText(volume.usd);
   const value = Number(volume.usd);
+  // Under a dollar a volume reads `<$1`: a figure said at a glance, never cents to count (trader-arcade ANS-7).
+  // A partial sum under a dollar says nothing, since its unpriced trades may take it past one.
+  if (value > 0 && value < 1) return volume.usd_complete ? "<$1" : null;
+  if (volume.usd_complete) return compactUsdText(volume.usd);
   return atLeast(value, flooredCompact(value));
 }
 

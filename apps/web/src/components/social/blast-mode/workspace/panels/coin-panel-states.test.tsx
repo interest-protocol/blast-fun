@@ -221,7 +221,7 @@ test("a coin with no trades in any window shows one compact Flow line", async ()
 });
 
 // Fails if a side's dollars under one read `$0` (served `0.00` with units behind it included, in the row or the inspector), or a side with unpriced trades rounds up.
-test("Flow writes a side under a dollar in cents, and a partial side rounded down", async () => {
+test("Flow writes a side under a dollar as <$1, and a partial side rounded down", async () => {
   const dom = mountDom();
   const coinType = fixtureCoinType("WL20");
   const now = Date.now();
@@ -233,9 +233,9 @@ test("Flow writes a side under a dollar in cents, and a partial side rounded dow
     await act(async () => root.render(<FlowCard asset={{ chain: "sui", network: "mainnet", coin_type: coinType, presale_id: null }} coin={null} visible />));
     await settle();
     await settle();
-    assert.match(text('[aria-label="Flow"]'), /\$0\.4 bought\$1\.9K sold/);
+    assert.match(text('[aria-label="Flow"]'), /<\$1 bought\$1\.9K sold/);
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Window"] button')].find((button) => button.textContent!.startsWith("5M"))!.click());
-    assert.match(text('[aria-label="Flow"]'), /<\$0\.01 bought\$1\.9K sold/);
+    assert.match(text('[aria-label="Flow"]'), /<\$1 bought\$1\.9K sold/);
     assert.ok(document.querySelector('[aria-label="Inspect full USD bought: <$0.01"]'), "the inspector never says $0.00 either");
   } finally {
     globalThis.fetch = original;
