@@ -842,9 +842,9 @@ test("the replica reads a published launch's four public links through 0180's vi
     assert.deepEqual(view.fields.map((field) => field.name), ["published_launch_id", "site", "x_handle", "telegram"]);
     assert.deepEqual(view.rows, [{ published_launch_id: launch, site: "https://coin.example", x_handle: "coinx", telegram: "coinchat" }], "published rows only");
     await assert.rejects(replica.query("SELECT published_launch_id FROM social_launch_drafts"), { code: "42501" });
-    // The view runs as its owner (no security_invoker), and the replica holds SELECT on it and nothing else.
+    // The view runs as its owner (no security_invoker) behind a security barrier, and the replica holds SELECT on it and nothing else.
     const options = await admin.query<{ options: string[] | null }>("SELECT reloptions AS options FROM pg_class WHERE relname = 'social_launch_draft_links'");
-    assert.equal(options.rows[0]?.options ?? null, null);
+    assert.deepEqual(options.rows[0]?.options ?? null, ["security_barrier=true"]);
     for (const sql of [
       `INSERT INTO social_launch_draft_links (published_launch_id) VALUES ('${launch}')`,
       "UPDATE social_launch_draft_links SET published_launch_id = published_launch_id",

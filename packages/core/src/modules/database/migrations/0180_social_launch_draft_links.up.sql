@@ -5,8 +5,10 @@
 --
 -- No `security_invoker`, on purpose: the view runs with its owner's
 -- privileges, which is what lets `blast_replica` read through it without any
--- grant on the table.
-CREATE VIEW social_launch_draft_links AS
+-- grant on the table. `security_barrier` (as 0168) keeps a caller's predicate
+-- from running before the published-only filter, so no function a reader
+-- writes can see an unpublished draft's links.
+CREATE VIEW social_launch_draft_links WITH (security_barrier) AS
 SELECT published_launch_id,
        body ->> 'site' AS site,
        body ->> 'x_handle' AS x_handle,
