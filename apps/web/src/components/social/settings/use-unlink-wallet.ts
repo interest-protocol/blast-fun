@@ -10,7 +10,7 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contracts/me.ts";
 
-import { LINK_MESSAGES, WalletNotInstalledError, isRejection, takeWalletTurn, type WalletAdapter } from "./link-wallet-flow";
+import { LINK_MESSAGES, WalletNotInstalledError, isRejection, joinWalletRun, type WalletAdapter } from "./link-wallet-flow";
 import { requestWalletChallenge, unlinkWallet } from "./settings-client";
 import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName, walletNoun } from "./settings-model";
 
@@ -54,8 +54,8 @@ function walletFailure(error: unknown): Refusal {
 
 /**
  * Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. A dismissed `attempt`
- * starts no further wallet prompt or request. It still releases the shared connection unless a newer link or unlink has
- * started (`takeWalletTurn`), whose connection that release would cut off. A wallet prompt already open
+ * starts no further wallet prompt or request. It still releases the shared connection if it is the last run to finish
+ * (`joinWalletRun`), so it never cuts off a link or unlink still going. A wallet prompt already open
  * when the trader dismisses stays open in the wallet; reopening the sheet may meet that wallet's own "request
  * pending" rejection until the trader closes it there.
  */
@@ -66,7 +66,7 @@ async function signUnlink(
   app: string,
   attempt: UnlinkAttempt | undefined,
 ): Promise<Signed> {
-  const isNewest = takeWalletTurn();
+  const leave = await joinWalletRun(adapter);
   try {
     const connected = await adapter.connect(app, address);
     if (attempt?.cancelled) return { status: "cancelled" };
@@ -81,7 +81,7 @@ async function signUnlink(
   } catch (error) {
     return walletFailure(error);
   } finally {
-    if (isNewest()) await adapter.release?.().catch(() => undefined);
+    await leave();
   }
 }
 

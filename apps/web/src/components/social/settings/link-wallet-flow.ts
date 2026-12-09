@@ -103,14 +103,22 @@ function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOut
   return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, result) };
 }
 
-// Link and unlink share one wallet connection. Each run takes the next turn and may release the connection only while
-// its turn is still the newest, so a dismissed run that ends late never disconnects the run that replaced it.
-let newestTurn = 0;
+// Link and unlink share one wallet connection. The last run to finish releases it, so a dismissed run that ends while
+// another is still going never disconnects that one, and one that ends last still cleans up. A release clears whatever
+// connection is current, so a run waits for one already in flight before it connects.
+let activeRuns = 0;
+let releasing: Promise<void> = Promise.resolve();
 
-/** Starts a wallet run. The returned check is true until another run starts. */
-export function takeWalletTurn(): () => boolean {
-  const turn = ++newestTurn;
-  return () => turn === newestTurn;
+/** Joins the shared wallet connection. Call the returned `leave` once, when the run is done with the wallet. */
+export async function joinWalletRun(adapter: WalletAdapter): Promise<() => Promise<void>> {
+  activeRuns += 1;
+  await releasing;
+  return async () => {
+    activeRuns -= 1;
+    if (activeRuns > 0) return;
+    releasing = adapter.release?.().catch(() => undefined) ?? Promise.resolve();
+    await releasing;
+  };
 }
 
 /** Runs the whole link for `choice`. Never throws: every way out is an outcome. */
@@ -119,7 +127,7 @@ export async function runWalletLink(
 ): Promise<LinkOutcome> {
   const { choice, adapter } = input;
   const api = { getAccessToken: input.getAccessToken };
-  const isNewest = takeWalletTurn();
+  const leave = await joinWalletRun(adapter);
   try {
     let connected: ConnectedWallet;
     try {
@@ -140,6 +148,6 @@ export async function runWalletLink(
     if (linked.status !== "ok") return refusal(linked);
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {
-    if (isNewest()) await adapter.release?.().catch(() => undefined);
+    await leave();
   }
 }
