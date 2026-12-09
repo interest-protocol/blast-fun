@@ -75,10 +75,13 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
       return diagnosticMessage(UNLINK_FAILED, result);
     }
     unlinked.current = true;
-    if (result.body.signed_out) {
+    let signedOut = result.body.signed_out;
+    if (signedOut) {
       try {
         await signOut?.();
       } catch (error) {
+        // Still signed in here: the success line below must not tell the trader to sign in again.
+        signedOut = false;
         refresh();
         toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking this wallet to another account."), { tone: "error" });
       }
@@ -87,7 +90,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
       void invalidateAfter(client, { kind: "balances" });
     }
     if (result.body.account_deleted) toast(`Blast account closed. ${target.name} is free to link to another account.`);
-    else if (result.body.signed_out) toast(`${target.name} unlinked. Sign in again to keep trading.`);
+    else if (signedOut) toast(`${target.name} unlinked. Sign in again to keep trading.`);
     else toast(`${target.name} unlinked. You can now link it to another Blast account.`);
     return null;
   }

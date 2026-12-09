@@ -3,7 +3,7 @@
 import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
@@ -48,7 +48,15 @@ import {
   walletValue,
   type RowValue,
 } from "./account-wallets";
-import { accountSwitchPending, setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
+import {
+  accountSwitchPending,
+  setAccountSwitchVerifying,
+  setWalletEnding,
+  subscribeAccountSwitch,
+  switchAccountSession,
+  walletEndPending,
+  type AccountSession,
+} from "./account-selection";
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { openLinkedWallet } from "./settings/settings-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
@@ -73,10 +81,10 @@ const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
   receipt: "Retry your withdrawal to check its status before switching accounts. This won’t send it again.",
 };
 
-const OPEN_REFUSAL_NOTICE: Readonly<Record<string, readonly [message: string, code: string]>> = {
-  wallet_unlink_changed: [WALLET_UNLINKED, "wallet_unlink_changed"],
-  rate_limited: [SWITCH_RATE_LIMITED, "rate_limited"],
-};
+const OPEN_REFUSAL_NOTICE: ReadonlyMap<string, readonly [message: string, code: string]> = new Map([
+  ["wallet_unlink_changed", [WALLET_UNLINKED, "wallet_unlink_changed"]],
+  ["rate_limited", [SWITCH_RATE_LIMITED, "rate_limited"]],
+]);
 const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer.ts");
 
 type Connected = Readonly<{ status: "ok" } | { status: "rejected" } | { status: "failed"; message: string }>;
@@ -108,6 +116,8 @@ async function openLinkedSession(getAccessToken: () => Promise<string>, address:
     return { ok: false, refusal };
   }
 }
+
+const notEnding = () => false;
 
 function endSession(end: () => Promise<void>): Promise<boolean> {
   return end().then(() => true, () => false);
@@ -226,7 +236,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
   const privyLoading = privyAvailable && !privy.ready;
   // Ending an inactive row's session switches nothing, so it holds the rows without the header's "Switching wallets".
-  const [ending, setEnding] = useState(false);
+  const ending = useSyncExternalStore(subscribeAccountSwitch, walletEndPending, notEnding);
   usePreloadWalletSigner(outside.length > 0);
 
   function reportWithdrawalBlock(): boolean {
@@ -247,13 +257,13 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     setAccountSwitchVerifying(false);
   }
 
-  function switchTo(session: AccountSession) {
-    if (!switchAccountSession(session)) {
-      settle();
-      if (!reportWithdrawalBlock()) {
-        reportSwitchFailure();
-      }
+  function switchTo(session: AccountSession): boolean {
+    if (switchAccountSession(session)) return true;
+    settle();
+    if (!reportWithdrawalBlock()) {
+      reportSwitchFailure();
     }
+    return false;
   }
 
   function signIn(session: AccountSession) {
@@ -269,7 +279,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   }
 
   function choose(value: RowValue, address: string | undefined) {
-    if (value === activeValue || accountSwitchPending() || reportWithdrawalBlock()) {
+    if (value === activeValue || accountSwitchPending() || walletEndPending() || reportWithdrawalBlock()) {
       return;
     }
     if (value === "privy" || value === liveValue) {
@@ -306,27 +316,28 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     setPendingValue(value);
     setAccountSwitchVerifying(true);
     const connected = await connectLinkedWallet(address);
-    if (connected.status !== "ok") {
+    // A withdrawal may have started during the connect popup: check again before the server replaces the cookie.
+    if (connected.status !== "ok" || reportWithdrawalBlock()) {
       settle();
       if (connected.status === "failed") notifyError(connected.message, "wallet_connect_failed");
       return;
     }
     const opened = await openLinkedSession(() => requirePrivyAccessToken(privy.getAccessToken), address);
-    if (opened.ok) {
-      switchTo("wallet");
-      return;
-    }
-    settle();
-    // A timeout can land after the cookie was set: re-read the hint so a live session shows its row.
+    if (opened.ok && switchTo("wallet")) return;
+    // The cookie may already be the new wallet's (a refused reload, or a timeout after the server set it):
+    // re-read the hint and the identity, so the menu shows the session this browser now holds.
     wallet.refresh();
+    void walletRead.refetch();
+    if (opened.ok) return;
+    settle();
     if (opened.refusal === "wallet_unlink_changed") refresh();
-    const [message, code] = OPEN_REFUSAL_NOTICE[opened.refusal ?? ""] ?? [SWITCH_FAILED, "account_switch_failed"];
+    const [message, code] = OPEN_REFUSAL_NOTICE.get(opened.refusal ?? "") ?? [SWITCH_FAILED, "account_switch_failed"];
     notifyError(message, code);
   }
 
   /** Ends this browser's wallet session; a link on the account stays, so a linked row stays too. */
   async function disconnect() {
-    if (privyLoading || ending || accountSwitchPending() || reportWithdrawalBlock()) {
+    if (privyLoading || walletEndPending() || accountSwitchPending() || reportWithdrawalBlock()) {
       return;
     }
     if (active === "wallet" && !privy.authenticated) {
@@ -335,9 +346,9 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
       return;
     }
     if (active !== "wallet") {
-      setEnding(true);
+      setWalletEnding(true);
       const ended = await endSession(wallet.end);
-      setEnding(false);
+      setWalletEnding(false);
       if (!ended) notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
       return;
     }

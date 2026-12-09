@@ -85,6 +85,10 @@
   align-items: stretch;
 }
 .row > .choice { min-inline-size: 0; }
+/* A long SuiNS name gives way to the short address: it truncates inside the text column, clear of the status. */
+.detail { min-inline-size: 0; }
+.detail > :first-child:not(:last-child) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.detail > :last-child { flex-shrink: 0; }
 /* When one row can disconnect, every row keeps that column, so the checks and copy controls line up. */
 .slotted { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
 .row > .copy { grid-column: 2; }

@@ -318,3 +318,22 @@ test("a refused storage write keeps the latest wallet choice for this page", asy
   assert.equal(f.kit.stores.$connection.get().wallet?.name, "Nightly");
   assert.deepEqual(f.signed, [ADDRESS]);
 });
+
+test("a wallet linked in another browser signs with the installed wallet that authorized it, then keeps that choice", async (t) => {
+  const stored = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value); },
+    removeItem: (key: string) => { stored.delete(key); },
+  } });
+  t.after(() => { Reflect.deleteProperty(globalThis, "localStorage"); });
+  const f = walletFixture("Nightly");
+  t.after(async () => { await f.kit.disconnectWallet(); f.cleanup(); });
+  // Nothing saved for the address here: before, only Slush was tried, and Slush is not installed.
+  const address = normalizeSuiAddress("0xd1");
+  const { chains, features, publicKey } = f.primary;
+  f.change([new ReadonlyWalletAccount({ address, chains, features, publicKey })]);
+  await walletCommitSigner(address).signTransaction(bytes);
+  assert.deepEqual(f.signed, [address]);
+  assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${address}`), getWalletUniqueIdentifier(f.uiWallet));
+});

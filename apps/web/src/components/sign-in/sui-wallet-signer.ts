@@ -143,26 +143,38 @@ export async function suiSigningAccount(address: string) {
   const expected = normalizeSuiAddress(address);
   const matches = (account: { address: string }) => normalizeSuiAddress(account.address) === expected;
   const connection = kit.stores.$connection.get();
-  const id = rememberedWalletId(expected);
-  const legacyName = id === null ? (rememberedWalletName(expected) ?? SLUSH_WALLET_NAME) : null;
+  const wallets = kit.stores.$wallets.get();
+  const savedId = rememberedWalletId(expected);
+  const savedName = savedId === null ? rememberedWalletName(expected) : null;
+  // No saved choice in this browser (linked elsewhere, or in Settings): the installed wallet that already
+  // authorized this address for the site, listed without a popup; Slush when none has.
+  const discovered = savedId === null && savedName === null ? authorizingWalletId(wallets, matches) : null;
+  const id = savedId ?? discovered;
+  const legacyName = id === null ? (savedName ?? SLUSH_WALLET_NAME) : null;
   const matchesWallet = (wallet: UiWallet) => id === null ? wallet.name === legacyName : getWalletUniqueIdentifier(wallet) === id;
   const authorized = connection.wallet && matchesWallet(connection.wallet)
     ? connection.wallet.accounts.find(matches)
     : undefined;
   if (connection.isConnected && authorized) return authorized;
 
-  const wallet = kit.stores.$wallets.get().find(matchesWallet);
+  const wallet = wallets.find(matchesWallet);
   if (!wallet) throw new WalletAccountError(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
   // answer with no accounts would clear its selected account.
   const silent = connection.isConnected ? null : await silentConnect(kit, wallet);
   const restored = silent?.accounts.find(matches);
-  if (restored) return restored;
-  const { accounts } = await kit.connectWallet({ wallet });
-  const account = accounts.find(matches);
+  const account = restored ?? (await kit.connectWallet({ wallet })).accounts.find(matches);
   if (!account) throw new WalletAccountError(`${wallet.name} has not authorized this wallet address. Connect the address shown in Blast, then try again.`);
+  // A discovered wallet becomes this browser's choice for the address, so later signs skip the search.
+  if (discovered) rememberWallet(expected, wallet);
   return account;
+}
+
+/** The installed wallet that lists this address among the accounts it already authorized for the site, if any. */
+function authorizingWalletId(wallets: readonly UiWallet[], matches: (account: { address: string }) => boolean): string | null {
+  const wallet = wallets.find((candidate) => candidate.features.includes("sui:signPersonalMessage") && candidate.accounts.some(matches));
+  return wallet ? getWalletUniqueIdentifier(wallet) : null;
 }
 
 /**
