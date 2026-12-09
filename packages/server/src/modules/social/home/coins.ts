@@ -47,7 +47,7 @@ import { readPriceHistories } from "@blast/server/modules/social/prices/history.
 import { latestWindowPriceSql, rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/contracts/prices.ts";
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
 import type { SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
@@ -65,7 +65,7 @@ import {
   type IdentityRow,
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
-import { readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
+import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -889,6 +889,11 @@ export type HomeReadContext = Readonly<{
   includeDexSides?: boolean;
   /** With `includeDexSwaps`, a 24h read also returns `dex_swaps_1h`. */
   includeDexHour?: boolean;
+  /**
+   * Runs the hour count with the database cancelling it past `HOUR_COUNT_STATEMENT_TIMEOUT_MS`, so a count the
+   * page stopped waiting for frees its replica connection. Without it the hour count is not read.
+   */
+  boundedRead?: BoundedRead;
   /** Carry `HomeCoin.curve` and `graduated_ms` (`HOME_CURVE_PARAM`). */
   includeCurve?: boolean;
   includeRecentBuys?: boolean;
@@ -976,9 +981,10 @@ export async function assembleCoins(
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
       : null),
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
-    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && span.window === "24h"
-      // Optional: a failed hour count drops the field (the hour then says nothing), never the page.
-      ? optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => readDexVolumes(db, onDex(trading), "1h", bounds, kinds)), undefined)
+    context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
+      && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
+      // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
+      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1030,6 +1036,24 @@ export async function assembleCoins(
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)) };
   });
 }
+
+/**
+ * Ours, not the database's: how long a Discover page (an autocommit read, one connection per query) waits for the
+ * optional hour count, which runs beside its other reads. Never set inside one transaction, where queries run in
+ * turn and a late count would still hold the rest. The
+ * count is an aggregate over the page's pools; when it is slow, the day page ships without it (the hour
+ * column then shows nothing for those coins) rather than holding Trending back.
+ */
+export const HOUR_COUNT_BUDGET_MS = 250;
+
+/** Ours: the database cancels a running hour count here, a little after the page stops waiting; its connection returns to the pool. */
+export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
+
+/**
+ * One read in its own short transaction whose statements the database cancels past `statementTimeoutMs`. A read
+ * still waiting for a connection when `startBy` aborts never starts, so a page's late work does not take one.
+ */
+export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale: its row counts the sale, not the pool). */
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {

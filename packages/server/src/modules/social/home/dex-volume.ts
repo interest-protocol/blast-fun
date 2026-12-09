@@ -136,6 +136,11 @@ function swapsOf(row: VolumeRow, marketCheckpoint: number, toMs: number): HomeDe
   return { scope: "cetus_bluefin", count, market_checkpoint: marketCheckpoint, to_ms: toMs, ...(sides && { sides }) };
 }
 
+/** Whether `readDexVolumes` would query at all (some coins, a DEX clock), so a caller can skip opening a connection for nothing. */
+export function hasDexVolumeRead(coins: readonly DexCoin[], window: HomeWindow, bounds: HomeBounds, kinds: readonly string[]): boolean {
+  return dexReadArgs(coins, window, bounds, kinds) !== null;
+}
+
 /** Tracked coins can show priced swaps while their coverage fills the requested window. */
 export async function readDexVolumes(
   db: ReadableDatabase,

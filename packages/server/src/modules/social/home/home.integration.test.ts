@@ -36,9 +36,10 @@ import { APP_HOME_COLUMN_ROWS, appHomeSchema, type AppHome } from "@blast/core/m
 import type { HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { BLAST_V1_COINS, INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { readCoinFacts, type HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
+import { HOUR_COUNT_STATEMENT_TIMEOUT_MS, readCoinFacts, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { boundedTransactionRead } from "./bounded-read.ts";
 import { createHomeRankPublisher } from "./rank-publisher.ts";
 import { readDiscoverRankSource, readDiscoverShadow, encodeDiscoverShadow } from "./discover-shadow.ts";
 import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.ts";
@@ -49,6 +50,12 @@ import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
+
+/** The statement timeout each bounded read ran under (the optional hour count's), and the reads it ran. */
+const boundedTimeouts: string[] = [];
+const boundedReads = { count: 0 };
+const boundedStarts: boolean[] = [];
+const realBoundedReadFor = (pool: Pool) => boundedTransactionRead(() => pool, "test.home.bounded_read");
 
 /**
  * The coin-centred Home over a disposable database with the fixture
@@ -319,7 +326,16 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     } : undefined;
     const { trackedPoolMarket, trackedPoolLaunches } = options;
     const shared = options.cached ? createPublicPresaleReader(readNow) : undefined;
-    const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
+    // The production wiring, with the reads it runs recorded: the timeout it ran under, and the reads on its connection.
+    const realBoundedRead = boundedTransactionRead(() => replicaPool, "test.home.bounded_read");
+    const boundedRead: HomeReadContext["boundedRead"] = (statementTimeoutMs, read, startBy) => {
+      boundedStarts.push(startBy !== undefined);
+      return realBoundedRead(statementTimeoutMs, async (db) => {
+        boundedTimeouts.push((await db.read<{ statement_timeout: string }>("SHOW statement_timeout")).rows[0]!.statement_timeout);
+        return read({ read: (...args: Parameters<typeof db.read>) => { boundedReads.count += 1; return db.read(...args); } });
+      }, startBy);
+    };
+    const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
@@ -925,7 +941,17 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.deepEqual(dayWithCounts.coins.map((coin) => coin.dex_swaps), [expectedCount(1), expectedCount(3)],
       "unpriced Bluefin swaps count once while uncommitted and out-of-window swaps are excluded");
     assert.ok(dayWithCounts.coins.every((coin) => coin.dex_swaps_1h === undefined), "a tab that did not ask keeps its strict shape");
+    boundedTimeouts.length = 0;
+    boundedReads.count = 0;
+    boundedStarts.length = 0;
     const dayWithHour = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2"), "home-coins-page");
+    assert.deepEqual([...new Set(boundedTimeouts)], [`${HOUR_COUNT_STATEMENT_TIMEOUT_MS}ms`], "the hour count runs under the database's statement timeout");
+    assert.deepEqual(boundedStarts, [true], "a queued hour count gives up at the page's budget");
+    assert.ok(boundedReads.count >= 1, "the hour count ran on the bounded transaction's connection");
+    // A read whose start budget has lapsed never takes a connection or runs.
+    let started = false;
+    await assert.rejects(realBoundedReadFor(replicaPool)(HOUR_COUNT_STATEMENT_TIMEOUT_MS, async () => { started = true; }, AbortSignal.abort()));
+    assert.equal(started, false, "a count past its budget never starts");
     assert.deepEqual(dayWithHour.coins.map((coin) => coin.dex_swaps_1h), [expectedCount(0), expectedCount(3)],
       "a day read counts the last hour too: BCAT's only swap was two hours ago");
     const hourWithCounts = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_hour=1&limit=2&window=1h"), "home-coins-page");
