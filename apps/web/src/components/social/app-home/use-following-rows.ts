@@ -16,7 +16,7 @@ import { withoutTestCoins } from "#web/lib/test-launches.ts";
 import { followingCoinPagesQuery } from "../coin-home/home-client";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { boughtByFollows, followingHasMore, followingNeedsMore, followingRows } from "./app-home-following";
+import { boughtByFollows, followingHasMore, followingNeedsMore, followingRows, followingSettled } from "./app-home-following";
 import type { TrendingWindow } from "./app-home-model";
 
 /** The Following read's page size. */
@@ -58,7 +58,7 @@ function useFollowingPages(window: TrendingWindow) {
   const fetchMore = data !== undefined && followingNeedsMore(data.pages, enabled && !read.isFetching && !read.isError);
   const { fetchNextPage } = read;
   useEffect(() => { if (fetchMore) void fetchNextPage(); }, [fetchMore, fetchNextPage]);
-  return { viewer, enabled, read, data, done: data !== undefined && !fetchMore && !read.isFetchingNextPage };
+  return { viewer, enabled, read, data };
 }
 
 /**
@@ -86,9 +86,9 @@ function useAccountRetry(signedIn: boolean, pending: boolean, enabled: boolean) 
  * in the browser, so it shows them once the whole set is in.
  */
 export function useFollowingRows(window: TrendingWindow) {
-  const { viewer, enabled, read, data, done } = useFollowingPages(window);
+  const { viewer, enabled, read, data } = useFollowingPages(window);
   const account = useAccountRetry(viewer.signedIn, viewer.sessionPending ?? false, enabled);
-  const swept = useSwept(`${viewer.callsign}:${window}`, done || read.isError);
+  const swept = useSwept(`${viewer.callsign}:${window}`, followingSettled(data?.pages, read.isError));
   // A followed account that only sold a coin is no reason to show it under "bought".
   const bought = useMemo(() => followingRows(data ? data.pages.flatMap((one) => withoutTestCoins(one).coins) : []).filter(boughtByFollows), [data]);
   const all = swept ? bought : NO_ROWS;

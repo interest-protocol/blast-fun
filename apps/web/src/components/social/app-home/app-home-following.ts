@@ -130,6 +130,15 @@ export function followingNeedsMore(read: readonly FollowingPageNumber[], idle: b
 
 type FollowingPageNumber = Readonly<{ page: number; pages: number }>;
 
+/**
+ * Whether a Following list's first read is settled, so its rows may show: every page (to the cap) is in,
+ * or a later page failed with rows already read. A failed first read has none, so its retry loads afresh.
+ */
+export function followingSettled(read: readonly FollowingPageNumber[] | undefined, failed: boolean): boolean {
+  if (read === undefined) return false;
+  return failed || !followingHasMore(read);
+}
+
 export function followingHasMore(read: readonly FollowingPageNumber[]): boolean {
   const last = read.at(-1);
   return last !== undefined && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;
