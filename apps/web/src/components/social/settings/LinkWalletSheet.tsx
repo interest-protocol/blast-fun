@@ -56,11 +56,19 @@ export type LinkWalletSheetProps = Readonly<{
  * "Sign in <wallet>" with a spinner and every choice is disabled.
  */
 export function WalletChoices({
+  emptyTitle = "Install a Sui wallet to link it",
   wallets,
   onPick,
   onRetry,
   signing,
-}: Readonly<{ wallets: LinkWallets; onPick(choice: LinkWalletChoice): void; onRetry(): void; signing: string | null }>) {
+}: Readonly<{
+  /** The install prompt's title when no Sui wallet is installed. */
+  emptyTitle?: string;
+  wallets: LinkWallets;
+  onPick(choice: LinkWalletChoice): void;
+  onRetry(): void;
+  signing: string | null;
+}>) {
   if (wallets === null) {
     return (
       <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
@@ -86,7 +94,7 @@ export function WalletChoices({
     );
   }
   if (wallets.length === 0) {
-    return <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title="Install a Sui wallet to link it" />;
+    return <EmptyState action={<ButtonLink href="https://slush.app" rel="noopener noreferrer" size="sm" target="_blank" variant="secondary">Get Slush</ButtonLink>} compact role="status" title={emptyTitle} />;
   }
   return (
     <div className={styles.wallets}>

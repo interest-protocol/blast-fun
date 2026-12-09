@@ -46,8 +46,14 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Once shown, the picker stays (a reload shows its skeleton), so the sheet never flips back to the button.
+  const [picking, setPicking] = useState(false);
   // No known app, or it is not installed here (or the wallet list failed): any wallet that holds the address signs.
-  const pickApp = !app || (wallets !== null && !known);
+  // A wallet that registers mid-signature leaves the sheet as it is.
+  const wantsPicker = !app || (!pending && wallets !== null && !known);
+  if (wantsPicker && !picking) setPicking(true);
+  const pickApp = picking || wantsPicker;
+  const hasChoices = wallets === null || (wallets !== "unavailable" && wallets.length > 0);
   const close = () => {
     if (attempt.current?.sending) return;
     if (attempt.current) attempt.current.cancelled = true;
@@ -73,8 +79,13 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
         setPicked(null);
       });
     if (mine.cancelled) return;
-    if (failure) setError(failure);
-    else setOpen(false);
+    if (!failure) {
+      setOpen(false);
+      return;
+    }
+    setError(failure);
+    // The known app may no longer hold the address: offer every wallet.
+    if (!choice) setPicking(true);
   }
 
   return (
@@ -85,11 +96,9 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
         title={deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`}
         lead={`${deleteAccount
           ? `${name} ${shortWallet(address)} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
-          : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`} ${pickApp
-          ? "Pick the app that holds it."
-          : `${name} asks for one signature, with no gas.`}`}
+          : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`} ${leadAction(pickApp, hasChoices, name)}`.trimEnd()}
       />
-      {pickApp ? <WalletChoices onPick={(choice) => void confirm(choice)} onRetry={onRetry} signing={picked} wallets={wallets} /> : null}
+      {pickApp ? <WalletChoices emptyTitle="Install the app that holds it" onPick={(choice) => void confirm(choice)} onRetry={onRetry} signing={picked} wallets={wallets} /> : null}
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
         <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
@@ -108,4 +117,10 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       </SheetCta>
     </Sheet>
   );
+}
+
+/** The lead's last sentence: what the trader does next, or nothing when the picker shows an alert or install link. */
+function leadAction(pickApp: boolean, hasChoices: boolean, name: string): string {
+  if (!pickApp) return `${name} asks for one signature, with no gas.`;
+  return hasChoices ? "Pick the app that holds it." : "";
 }

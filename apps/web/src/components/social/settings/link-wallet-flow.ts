@@ -4,7 +4,7 @@ import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import type { SocialLinkedWalletKind } from "@blast/core/web/contracts/wallets.ts";
 
 import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
-import { SLUSH_WEB_WALLET_ID, isSlushWalletId, suiWalletDisplayName } from "#web/components/sign-in/wallet-sign-in-client.ts";
+import { SLUSH_WEB_NAME, isSlushWalletId } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { linkWallet, requestWalletChallenge } from "./settings-client";
 
 /**
@@ -38,7 +38,7 @@ export function matchLinkedWallet(wallets: readonly LinkWalletChoice[], app: str
 }
 
 function isSlushApp(app: string): boolean {
-  return isSlushWalletId(app) || app === suiWalletDisplayName(SLUSH_WEB_WALLET_ID, app);
+  return isSlushWalletId(app) || app === SLUSH_WEB_NAME;
 }
 
 /**

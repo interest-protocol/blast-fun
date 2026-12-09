@@ -13,19 +13,24 @@ type Props = Parameters<typeof UnlinkWalletSheet>[0];
 
 const SUIET: LinkWalletChoice = { id: "suiet", name: "Suiet", kind: "external" };
 
-async function mount(t: TestContext, props: Pick<Props, "app" | "known" | "name" | "wallets">): Promise<void> {
+type Shown = Pick<Props, "app" | "known" | "name" | "wallets"> & Partial<Pick<Props, "onConfirm">>;
+
+async function mount(t: TestContext, props: Shown): Promise<(next: Shown) => Promise<void>> {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
   const base = { address: `0x${"88".repeat(32)}`, callsign: "trader", closesAccount: false, deleteAccount: false };
-  await act(async () =>
-    root.render(<UnlinkWalletSheet {...base} {...props} onClose={() => undefined} onConfirm={async () => null} onRetry={() => undefined} />),
-  );
+  const render = (next: Shown) =>
+    act(async () =>
+      root.render(<UnlinkWalletSheet {...base} onConfirm={async () => null} {...next} onClose={() => undefined} onRetry={() => undefined} />),
+    );
+  await render(props);
   t.after(async () => {
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
   });
+  return render;
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
@@ -53,4 +58,19 @@ test("unlink when the wallet list failed: retry instead of a button that cannot 
   await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: "unavailable" });
   assert.equal(button("Unlink wallet"), undefined);
   assert.ok(button("Try again"));
+});
+
+test("unlink when the picker reloads: it keeps its place instead of flipping back to the button", async (t) => {
+  const render = await mount(t, { app: "Phantom", known: undefined, name: "Phantom", wallets: [SUIET] });
+  await render({ app: "Phantom", known: undefined, name: "Phantom", wallets: null });
+  assert.equal(button("Unlink wallet"), undefined);
+  assert.ok(document.querySelector('[aria-label="Finding Sui wallets"]'));
+});
+
+test("unlink when the linked app no longer holds the address: every wallet is offered", async (t) => {
+  await mount(t, { app: "Suiet", known: SUIET, name: "Suiet", onConfirm: async () => "Switch Suiet to 0x8888…8888", wallets: [SUIET] });
+  await act(async () => button("Unlink wallet")?.click());
+  assert.ok(dialog()?.textContent.includes("Switch Suiet"));
+  assert.equal(button("Unlink wallet"), undefined);
+  assert.ok(button("Suiet"));
 });
