@@ -14,12 +14,11 @@ import {
   isHomeAge,
   isHomeSort,
   isHomeStage,
-  isHomeV1Window,
+  isHomeTrendingWindow,
   type HomeActivity,
   type HomeQuery,
   type HomeSort,
-  type HomeV1Query,
-  type HomeWindow,
+  type HomeTrendingWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules/social/home/codec.ts";
 
@@ -123,7 +122,7 @@ export function volumeOf(activity: Pick<HomeActivity, "bought" | "sold" | "commi
 }
 
 /** How much of the window had passed since the latest event, as the recency step. */
-export function recencyOf(latestMs: number | null, window: HomeWindow, toMs: number): number {
+export function recencyOf(latestMs: number | null, window: HomeTrendingWindow, toMs: number): number {
   if (latestMs === null) return 0;
   const age = toMs - latestMs;
   const span = HOME_WINDOW_MS[window];
@@ -133,7 +132,7 @@ export function recencyOf(latestMs: number | null, window: HomeWindow, toMs: num
 }
 
 /** The rank's inputs of a window (`volume` from the counts row's sum, or the activity's totals). */
-export function rankInputs(activity: Pick<HomeActivity, "participants" | "events" | "latest_ms" | "to_ms"> & Readonly<{ window: HomeWindow; volume_usd?: string | number | null }>): RankInputs {
+export function rankInputs(activity: Pick<HomeActivity, "participants" | "events" | "latest_ms" | "to_ms"> & Readonly<{ window: HomeTrendingWindow; volume_usd?: string | number | null }>): RankInputs {
   const breadth = Math.max(0, activity.participants);
   return {
     breadth,
@@ -150,18 +149,21 @@ export const HOME_DUST_USD = 1_000;
 export const RELEVANCE_WEIGHTS = { breadth: 30, netInflow: 20, volume: 15, newHolders: 15, freshness: 15, holders: 5 } as const;
 /** Where each input stops adding: past these, more of the same no longer lifts a coin. */
 /**
- * The `1h` and `24h` caps are the documented ones. The `5m` and `6h` caps are
+ * The `1h` and `24h` caps are the documented ones. The `1m`, `5m` and `6h` caps are
  * ours: each lies on the log line through its `1h` and `24h` caps
  * (`cap1h × (cap24h / cap1h) ^ (ln(span / 1h) / ln 24)`, rounded), so a
  * shorter window saturates sooner without one rule per window.
  */
 export const RELEVANCE_CAPS = {
-  breadth: { "5m": 3, "1h": 10, "6h": 25, "24h": 50 },
-  netInflow: { "5m": 165, "1h": 1_000, "6h": 3_660, "24h": 10_000 },
-  volume: { "5m": 330, "1h": 2_000, "6h": 7_330, "24h": 20_000 },
-  newHolders: { "5m": 3, "1h": 10, "6h": 25, "24h": 50 },
+  breadth: { "1m": 1, "5m": 3, "1h": 10, "6h": 25, "24h": 50 },
+  netInflow: { "1m": 51, "5m": 165, "1h": 1_000, "6h": 3_660, "24h": 10_000 },
+  volume: { "1m": 103, "5m": 330, "1h": 2_000, "6h": 7_330, "24h": 20_000 },
+  newHolders: { "1m": 1, "5m": 3, "1h": 10, "6h": 25, "24h": 50 },
   holders: 1_000,
-} as const satisfies Readonly<{ breadth: Record<HomeWindow, number>; netInflow: Record<HomeWindow, number>; volume: Record<HomeWindow, number>; newHolders: Record<HomeWindow, number>; holders: number }>;
+} as const satisfies Readonly<{
+  breadth: Record<HomeTrendingWindow, number>; netInflow: Record<HomeTrendingWindow, number>; volume: Record<HomeTrendingWindow, number>;
+  newHolders: Record<HomeTrendingWindow, number>; holders: number;
+}>;
 
 const MINUTE_MS = 60_000;
 const saturating = (value: number, cap: number) => Math.log1p(Math.min(cap, Math.max(0, value))) / Math.log1p(cap);
@@ -177,7 +179,7 @@ const minuteClock = (toMs: number) => Math.ceil(toMs / MINUTE_MS) * MINUTE_MS;
 /** The Relevant inputs of a candidate, each scaled 0–1 on its capped log curve. */
 export function relevanceSlots(
   candidate: Readonly<{ inputs: Pick<RankInputs, "breadth" | "volume">; latestMs: number | null; holders?: number | null; netInflow?: number | null; newHolders?: number | null }>,
-  window: HomeWindow,
+  window: HomeTrendingWindow,
   toMs: number,
 ): RelevanceSlots {
   const { inputs, latestMs, holders, netInflow, newHolders } = candidate;
@@ -199,7 +201,7 @@ export const scoreOfSlots = (slots: RelevanceSlots) => Math.round(SLOTS.reduce((
 /** The Relevant score (see the ranking notes above), ×100 and rounded so cursors carry an integer. */
 export function relevanceScore(
   candidate: Parameters<typeof relevanceSlots>[0],
-  window: HomeWindow,
+  window: HomeTrendingWindow,
   toMs: number,
 ): number {
   return scoreOfSlots(relevanceSlots(candidate, window, toMs));
@@ -235,7 +237,7 @@ export const SALE_RAMP_MS = 24 * HOUR_MS;
  * The ramp needs a saver, so an unsaved spam sale stays idle. No save-based
  * freshness: unsaving and saving again would keep a sale fresh forever.
  */
-function upcomingSlots(sale: Pick<SaleTraction, "savers" | "saversGained">, opensInMs: number | null, window: HomeWindow): RelevanceSlots {
+function upcomingSlots(sale: Pick<SaleTraction, "savers" | "saversGained">, opensInMs: number | null, window: HomeTrendingWindow): RelevanceSlots {
   const ramp = sale.savers > 0 && opensInMs !== null ? Math.min(1, Math.max(0, 1 - opensInMs / SALE_RAMP_MS)) : 0;
   const gained = { breadth: saturating(sale.saversGained, RELEVANCE_CAPS.breadth[window]), newHolders: saturating(sale.saversGained, RELEVANCE_CAPS.newHolders[window]) };
   if (ramp === 0) return { ...gained, netInflow: 0, volume: 0, freshness: 0, holders: 0 };
@@ -265,7 +267,7 @@ function upcomingSlots(sale: Pick<SaleTraction, "savers" | "saversGained">, open
  * live value and its value just before the opening, faded linearly to 0, so
  * nobody counts twice and the score just after equals the score just before.
  */
-export function saleSlots(sale: SaleTraction, window: HomeWindow, toMs: number): RelevanceSlots {
+export function saleSlots(sale: SaleTraction, window: HomeTrendingWindow, toMs: number): RelevanceSlots {
   const nowMs = minuteClock(toMs);
   if (sale.startMs === null || sale.startMs > nowMs) return upcomingSlots(sale, sale.startMs === null ? null : sale.startMs - nowMs, window);
   // The opening is fresh only for a sale someone saved or backed, so a sale nobody wants stays idle when it opens.
@@ -296,7 +298,7 @@ export function upcomingSaleWhy(savers: number, startMs: number | null, toMs: nu
   return `${savers.toLocaleString("en-US")} saved · ${opens}`;
 }
 
-const WINDOW_WORDS: Readonly<Record<HomeWindow, string>> = { "5m": "last 5m", "1h": "last hour", "6h": "last 6h", "24h": "last 24h" };
+const WINDOW_WORDS: Readonly<Record<HomeTrendingWindow, string>> = { "1m": "last minute", "5m": "last 5m", "1h": "last hour", "6h": "last 6h", "24h": "last 24h" };
 
 /**
  * "4 participants · 8 trades in the last 24h", or the honest empty line. A
@@ -583,12 +585,13 @@ function parseChoice<Value extends string>(raw: string | null, fallback: Value, 
  * naming it. Numeric ranges are validated as integers in their bounds; a
  * malformed range is refused, never clamped.
  */
-export function parseHomeQuery(params: URLSearchParams): HomeV1Query {
+export function parseHomeQuery(params: URLSearchParams): HomeQuery {
   const cursor = single(params, "cursor");
   if (cursor !== null && cursor.length === 0) throw invalid("cursor");
   const page = parsePage(single(params, "page"));
   if (cursor !== null && page > 1) throw invalid("page");
-  const window = parseChoice(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeV1Window, "window");
+  // Every order takes Trending's windows: its tab sorts by market cap and age too, and one window's read is shared by every sort.
+  const window = parseChoice<HomeTrendingWindow>(single(params, "window"), HOME_DEFAULT_QUERY.window, isHomeTrendingWindow, "window");
   const sort = parseChoice(single(params, "sort"), HOME_DEFAULT_QUERY.sort, isHomeSort, "sort");
   return {
     window,

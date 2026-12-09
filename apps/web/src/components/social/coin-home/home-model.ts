@@ -4,7 +4,7 @@ import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDeci
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
-import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
+import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeTrendingWindow } from "@blast/core/web/contracts/home.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { numberDecimal, readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
@@ -326,7 +326,7 @@ export function compactUsdText(usd: string): string {
   return dollars(Number(usd));
 }
 
-export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"]): string {
+export function volumeLabel(window: HomeTrendingWindow, text: string | null, scope?: HomeActivity["scope"]): string {
   if (text === null) return `${window} volume unavailable`;
   const partial = text.endsWith("+");
   const coverage = scope === "followed" ? "followed trades" : scope ? "tracked trades" : null;
@@ -433,8 +433,12 @@ export function followersText(count: number | null): string | null {
   return `${count.toLocaleString("en-US")} followers on Blast`;
 }
 
-export function windowWord(window: HomeWindow): string {
-  return window === "1h" ? "the last hour" : "the last 24h";
+const SPOKEN_WINDOW: Readonly<Record<HomeTrendingWindow, string>> = {
+  "1m": "the last minute", "5m": "the last 5m", "1h": "the last hour", "6h": "the last 6h", "24h": "the last 24h",
+};
+
+export function windowWord(window: HomeTrendingWindow): string {
+  return SPOKEN_WINDOW[window];
 }
 
 function people(count: number, word: string): string {

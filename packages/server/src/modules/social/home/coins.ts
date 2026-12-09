@@ -36,8 +36,7 @@ import {
   type HomeStage,
   type HomeRecentBuy,
   type HomeV1Window,
-  type HomeV1Query,
-  type HomeWindow,
+  type HomeTrendingWindow,
   isHomeV1Window,
 } from "@blast/core/modules/social/contracts/home.ts";
 import { tradesInApp } from "@blast/core/modules/social/contracts/trades.ts";
@@ -790,7 +789,7 @@ function quoteUsd(atoms: string, facts: Pick<FactsRow, "quote_decimals" | "quote
 }
 
 /** A sale's traction (`rank.ts`): its commits in the window (never its claims), its schedule and its savers. */
-function saleTractionOf(facts: FactsRow, commits: WindowCountsRow | undefined, window: HomeWindow): SaleTraction {
+function saleTractionOf(facts: FactsRow, commits: WindowCountsRow | undefined, window: HomeTrendingWindow): SaleTraction {
   const start = Number(facts.start_ms);
   return {
     // A start of 0 is no schedule (the view reads 0 until the sale opens).
@@ -800,8 +799,23 @@ function saleTractionOf(facts: FactsRow, commits: WindowCountsRow | undefined, w
     latestCommitMs: commits?.latest_ms == null ? null : Number(commits.latest_ms),
     allCommitters: Number(facts.participants) || 0,
     savers: facts.savers ?? 0,
-    saversGained: (window === "1h" ? facts.savers_1h : facts.savers_24h) ?? 0,
+    saversGained: saversGainedIn(facts, window),
   };
+}
+
+/**
+ * A presale's saver gain over `window`, from the spans the savers view counts (1h, 24h): the widest one
+ * inside the window, so a short window never scores a day's saves. 6h counts the last hour's (a floor);
+ * 1m and 5m have no span inside them and score none.
+ */
+export function saversGainedIn(facts: Pick<FactsRow, "savers_1h" | "savers_24h">, window: HomeTrendingWindow): number {
+  switch (window) {
+    case "24h": return facts.savers_24h ?? 0;
+    case "1h":
+    case "6h": return facts.savers_1h ?? 0;
+    case "1m":
+    case "5m": return 0;
+  }
 }
 
 /**
@@ -1221,7 +1235,7 @@ export type HomeBaseStage = HomeStage | typeof APP_GRADUATING_BASE;
 const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSetOf(stage) === "all" && Boolean(context.includePresales);
 
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
-export function homeDiscoverBaseKey(window: HomeWindow, stage: HomeBaseStage, context: HomeReadContext): string {
+export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext): string {
   return JSON.stringify([window, baseSetOf(stage), context.hiddenKinds, Boolean(context.includeDexVolume), Boolean(context.includeRecentBuys),
     // The facts read's prices change with these (`factsSql`).
     Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), basePresales(stage, context)]);
@@ -1234,7 +1248,7 @@ async function readBoundsAndAsOf(db: ReadableDatabase, nowMs: number): Promise<r
   return [bounds, asOf];
 }
 
-function discoverScope(window: HomeWindow, stage: HomeBaseStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
+function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext, kinds: readonly string[], bounds: HomeBounds) {
   const span = homeSpan(window, bounds);
   const tradeKinds = kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
   const scope: SaleScope = {
@@ -1256,7 +1270,7 @@ function discoverScope(window: HomeWindow, stage: HomeBaseStage, context: HomeRe
 
 export async function readHomeDiscoverBase(
   db: ReadableDatabase,
-  window: HomeWindow,
+  window: HomeTrendingWindow,
   stage: HomeBaseStage,
   context: HomeReadContext,
   cache?: Readonly<{ shared: SharedPublicRead; now: () => number; readAt: (ms: number) => void }>,
@@ -1341,7 +1355,7 @@ export function selectHomeDiscoverPage(
  * One Discover page (contract in `contracts/home.ts`), from a shared window
  * read when one is given. A bad cursor fails before any read starts.
  */
-export async function readHomeDiscover(db: ReadableDatabase, query: HomeV1Query, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
+export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
   const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
   const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
   const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds }, query, cursor);

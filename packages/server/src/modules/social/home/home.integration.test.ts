@@ -1009,6 +1009,17 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     ]);
     // A swap-sided net is counted to the DEX clock; an unknown one has no time.
     assert.deepEqual(stats.coins.map((coin) => coin.trader_stats?.net_as_of_ms), [stats.coins[0]?.dex_swaps?.to_ms, null]);
+    // Trending's other windows read the same figures over their own span. JOEY's swaps are at the clock, in every window;
+    // BCAT's one sell was two hours ago, so 6h counts and nets it while 1m and 5m count no trade and net a known zero.
+    const flags = "sort=trending&dex_volume=1&dex_swaps=1&dex_sides=1&trader_stats=1&limit=50";
+    for (const [window, bcatCount, bcatNet, bcatUsd] of [["1m", 0, "0.00", "0"], ["5m", 0, "0.00", "0"], ["6h", 1, "-0.77", "0.773101637"]] as const) {
+      const page = await ok<HomeCoinsPage>(await discover(`?window=${window}&${flags}`), "home-coins-page");
+      assert.equal(page.window, window);
+      const bySymbol = (symbol: string) => page.coins.find((coin) => coin.symbol === symbol);
+      assert.equal(page.coins.every((coin) => coin.activity.window === window), true, window);
+      assert.deepEqual([bySymbol("JOEY")?.dex_volume, bySymbol("JOEY")?.dex_swaps?.count, bySymbol("JOEY")?.trader_stats?.net_usd], [joeyVolume, 3, null], window);
+      assert.deepEqual([bySymbol("BCAT")?.dex_volume?.usd, bySymbol("BCAT")?.dex_swaps?.count, bySymbol("BCAT")?.trader_stats?.net_usd], [bcatUsd, bcatCount, bcatNet], window);
+    }
     // Read by id with the same flags (the Following filter's rows), a coin carries the figures of its Trending row.
     const byIds = await ok<HomeCoinsByIds>(await coins(`?${stats.coins.map((coin) => `presale=${encodeURIComponent(coin.presale_id ?? coin.coin_type)}`).join("&")}&dex_swaps=1&dex_sides=1&trader_stats=1`), "home-coins-page");
     assert.deepEqual(byIds.coins.map((coin) => [coin.symbol, coin.dex_swaps, coin.trader_stats]), stats.coins.map((coin) => [coin.symbol, coin.dex_swaps, coin.trader_stats]));

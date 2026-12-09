@@ -1,4 +1,4 @@
-import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { AsOf } from "@blast/core/modules/social/contracts/items.ts";
 
 import { SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
@@ -6,7 +6,7 @@ import type { FactsRow } from "./coins.ts";
 import type { HomeBounds, SideRow } from "./sql.ts";
 
 export type DiscoverSnapshot = Readonly<{
-  window: HomeWindow;
+  window: HomeTrendingWindow;
   asOf: AsOf;
   bounds: HomeBounds;
   requestMs: number;

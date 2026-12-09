@@ -14,7 +14,7 @@ import {
 import { socialSaleMetadataSchema } from "./sales.ts";
 import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
-import { HOME_V1_WINDOWS } from "./home.ts";
+import { HOME_TRENDING_WINDOWS, HOME_V1_WINDOWS } from "./home.ts";
 
 const homeIntegerSchema = z
   .number()
@@ -109,7 +109,7 @@ export const homeParticipantSchema = z.strictObject({
 
 export const homeActivitySchema = z.strictObject({
   scope: z.enum(["pool", "followed"]),
-  window: z.enum(HOME_V1_WINDOWS),
+  window: z.enum(HOME_TRENDING_WINDOWS),
   from_ms: feedItemDefinitions.millis,
   to_ms: feedItemDefinitions.millis,
   participants: homeIntegerSchema.min(0),
@@ -542,7 +542,7 @@ export const homeCoinsPageContractSchema = z
     coins: z.array(homeCoinSchema).max(50),
     missing: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).optional(),
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
-    window: z.enum(HOME_V1_WINDOWS),
+    window: z.enum(HOME_TRENDING_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
     as_of: socialAsOfSchema,
     page: homeIntegerSchema.min(1).optional(),
@@ -1041,25 +1041,25 @@ export const homeFollowingResponseSchema = z.discriminatedUnion("mode", [
 export const homeFollowingRequestSchema = z.discriminatedUnion("mode", [
   z.strictObject({
     mode: z.literal("coins"),
-    window: homeCoinsPageSchema.shape.window,
+    window: z.enum(HOME_V1_WINDOWS),
     cursor: homeFollowingRequestContractSchema.shape.cursor,
     limit: homeIntegerSchema.min(1).max(50).optional(),
     page: homeIntegerSchema.min(1).max(9999).optional(),
   }),
   z.strictObject({
     mode: z.literal("preview"),
-    window: homeCoinsPageSchema.shape.window,
+    window: z.enum(HOME_V1_WINDOWS),
     presale_ids: homeFollowingRequestContractSchema.shape.presale_ids.unwrap(),
   }),
   z.strictObject({
     mode: z.literal("thread"),
-    window: homeCoinsPageSchema.shape.window,
+    window: z.enum(HOME_V1_WINDOWS),
     presale_id: homeFollowingRequestContractSchema.shape.presale_id.unwrap(),
     cursor: homeFollowingRequestContractSchema.shape.cursor,
   }),
   z.strictObject({
     mode: z.literal("tape"),
-    window: homeCoinsPageSchema.shape.window,
+    window: z.enum(HOME_V1_WINDOWS),
   }),
 ]);
 
