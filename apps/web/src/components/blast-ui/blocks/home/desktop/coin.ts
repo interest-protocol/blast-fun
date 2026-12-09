@@ -1,9 +1,11 @@
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { bondingPercent } from "../../../kit/Tile.tsx";
 import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
+import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
 /** The row figures that can stand out in their lane; each one true is drawn pink. */
 export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
@@ -91,12 +93,30 @@ export type TradePop = Readonly<{
  * wallet holds: "not enough" on its own leaves a reader to go and look the figure up.
  */
 export function quickBuyLabel(setting: QuickBuySetting, name: string): string {
+  if (!setting.signs) return presaleQuickBuyText(setting, name);
   if (!setting.amount) return "Quick buy: set an amount first";
   const amount = `${setting.amount} ${setting.coin}`;
   if (setting.enough) return `Quick buy ${amount} of ${name}`;
   return setting.held
     ? `You have ${setting.held} ${setting.coin}, this buy needs ${setting.amount}`
     : `Not enough ${setting.coin} to quick buy ${amount} of ${name}`;
+}
+
+/** The tip's quiet line where Shift opens the buy dialog: the trader picks any amount there. */
+export const QUICK_BUY_SHIFT_HINT = "Shift-click to set the amount";
+
+/**
+ * The ⚡'s hover and focus tip: one tap and what it spends ("Buy 5 SUI in one tap"), or the next move
+ * when it cannot buy. On an open presale (`signs` false) the press opens the join sheet with that
+ * amount, so the tip says join, and Shift does the same, so it has no Shift line. `shift` adds that
+ * line where a Shift press opens the buy dialog.
+ */
+export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough" | "signs">, shift: boolean): QuickBuyTip {
+  if (!setting.signs) return { say: presaleQuickBuyText(setting) };
+  if (!setting.amount) return { say: "Set an amount to buy in one tap" };
+  const amount = `${setting.amount} ${setting.coin}`;
+  const say = setting.enough ? `Buy ${amount} in one tap` : `Top up ${setting.coin} to buy ${amount}`;
+  return shift ? { say, hint: QUICK_BUY_SHIFT_HINT } : { say };
 }
 
 /** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */

@@ -49,7 +49,8 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark, ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
 import { HolderLine } from "./HolderLine.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";

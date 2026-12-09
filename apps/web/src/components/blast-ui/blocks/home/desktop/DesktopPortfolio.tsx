@@ -15,7 +15,7 @@ import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { PORTFOLIO_PATH } from "../../../nav.ts";
-import { QuickBuy } from "../../../kit/QuickBuy.tsx";
+import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
@@ -69,7 +69,7 @@ export type DesktopPortfolioCoin = Readonly<{
    * funds). `amount` and `coin` put what it spends on the button, as the board does ("⚡ 5 ⬡").
    * Left out for the wallet's own SUI and USDC: they are cash, so that row swaps instead.
    */
-  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean; signs?: boolean }>;
+  buy?: Readonly<{ label: string; amount?: string; coin?: PayCoin; busy?: boolean; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }>;
   sellBusy?: boolean;
   sellOut?: PayCoin;
   sellDisabled?: boolean;
@@ -493,7 +493,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
     <span className={`pf-a ${styles.actions}`}>
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
-        onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} />
+        onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
     </span>
   );
 }

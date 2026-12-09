@@ -3,7 +3,7 @@
 import clsx from "clsx";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sparkline } from "#web/components/charts/Sparkline.tsx";
 
 import { sparkOf, usePrice } from "../prices/price-client";

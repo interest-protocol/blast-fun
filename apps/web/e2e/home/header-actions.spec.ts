@@ -288,6 +288,24 @@ for (const frame of ["desktop", "phone"] as const) {
       await me.waiting();
       await page.locator('[data-header-account="guest-pending"]:visible').waitFor();
       assert.equal(await guest.isEnabled(), false);
+      if (frame === "phone") {
+        const bounds = await guest.boundingBox();
+        assert.ok(bounds);
+        const appearance = () => guest.evaluate((control) => {
+          const { backgroundColor, opacity, transform } = getComputedStyle(control);
+          return { backgroundColor, opacity, transform };
+        });
+        const rest = await appearance();
+        await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        await page.mouse.down();
+        try {
+          await nextPaint(page);
+          assert.ok(await guest.evaluate((control) => control.matches(":active")), "Sign in receives the press while pending");
+          assert.deepEqual(await appearance(), rest, "the pending Sign in control does not respond to a press");
+        } finally {
+          await page.mouse.up();
+        }
+      }
       assert.equal(await page.locator("[data-header-profile]:visible img").count(), 0, "private identity is absent while the read is pending");
       await nextPaint(page);
     } finally {

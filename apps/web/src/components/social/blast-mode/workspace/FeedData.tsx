@@ -36,7 +36,7 @@ import { fetchHomeCoins } from "../../coin-home/home-client";
 import { PostCard } from "../../post/PostCard";
 import { postView } from "../../post/post-model";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useWorkspace } from "./workspace-context";
 import { PanelAddButton, RefreshButton } from "./CoinsRows";
 import { assetOnScreen, canonicalCoinType } from "./coin-row-model";

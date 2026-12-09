@@ -22,7 +22,7 @@ import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
-import { missingChange, missingMarketCap, popView, quickBuyLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
@@ -77,7 +77,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
           <span className={styles.heading}>
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
-              {coin.verified ? <VerifiedMark size="s" /> : null}
+              {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
             </span>
             <span className={styles.tickerLine}>
@@ -174,7 +174,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
           disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
-          onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
+          tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
       {quickSell ? <PortfolioSell card compact name={coin.name} {...quickSell} /> : null}
     </span>

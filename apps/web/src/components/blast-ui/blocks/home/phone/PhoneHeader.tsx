@@ -12,6 +12,7 @@ import { Glass } from "../../../kit/Glass.tsx";
 import { IconButtonLink } from "../../../kit/IconButton.tsx";
 import { BellIcon } from "../../../kit/icons.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
+import { touchPress } from "./touch-press.ts";
 import styles from "./PhoneHeader.module.css";
 
 /** The signed-in wallet pill's figures, as shown. */
@@ -67,22 +68,22 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
         ) : wallet ? (
           <>
             {walletSwitcher}
-            <Button disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
+            <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
               <span className="mp-v">{wallet.value ?? "Wallet"}</span>
               {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
             </Button>
           </>
         ) : (
-          <Button className={`mp press ${styles.signIn}`} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
+          <Button {...touchPress} className={`mp press ${styles.signIn}`} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
             <span className="mp-v">Sign in</span>
           </Button>
         )}
       </div>
-      <Glass className={styles.dock} dock="md">
-        <IconButtonLink aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} hit href={notificationsHref} size="sm">
+      <Glass className="hm-bell" dock="md" render={
+        <IconButtonLink {...touchPress} aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} href={notificationsHref} size="sm">
           <BellIcon />
         </IconButtonLink>
-      </Glass>
+      } />
     </header>
   );
 }

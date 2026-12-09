@@ -244,6 +244,33 @@ test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
   assert.ok(rows[1]?.querySelector(".tr-bolt"), "and without one");
 });
 
+/*
+ * A Trending name mark sits above the row's stretched link to show its tip, so it is itself a link
+ * to its own row's coin: a press, a middle click or "Open in new tab" on it opens that coin. The
+ * coin name and marks are reachable from the keyboard, so focus can open a mark's tip.
+ */
+test("Trending name marks are focusable links to their own row's coin", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const [first, second] = BOARD_TRENDING;
+  assert.ok(first && second);
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" liquidity={false} other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[{ ...first, blast: true, coin: { ...first.coin, verified: true } }, { ...second, blast: true }]} />,
+  ));
+  const rows = [...container.querySelectorAll("[data-tr]")];
+  const marks = [rows[0]?.querySelector(".tr-bolt"), rows[0]?.querySelector(".k-vb"), rows[1]?.querySelector(".tr-bolt")];
+  assert.deepEqual(marks.map((mark) => mark?.tagName), ["A", "A", "A"]);
+  assert.deepEqual(marks.map((mark) => mark?.getAttribute("href")), [first.coin.href, first.coin.href, second.coin.href], "each mark opens its own row's coin");
+  for (const mark of marks) {
+    assert.ok(mark instanceof window.HTMLAnchorElement);
+    assert.equal(mark.tabIndex, 0, "Tab reaches the mark");
+    assert.ok(mark.hasAttribute("data-base-ui-tooltip-trigger"), "focus can open the tip");
+  }
+});
+
 // Every desktop card draws every stat row (board 2026-12-09). A figure nobody knows leaves its cell
 // empty with the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
 test("every desktop card draws the same stat rows, an empty cell where a figure is unknown", async (t) => {

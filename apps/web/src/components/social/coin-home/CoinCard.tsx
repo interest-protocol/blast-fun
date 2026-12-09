@@ -11,7 +11,8 @@ import { usePriceTick, useTradeTick } from "./use-price-tick";
 import { coinAtPrice } from "./live-market";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { CoinVerifiedMark, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { bxAgo, NO_VALUE, signPct, utc } from "@blast/core/web/format.ts";
 import type { HomeCoin, HomeWindow } from "@blast/core/web/contracts/home.ts";
