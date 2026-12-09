@@ -14,10 +14,10 @@ test("a filling curve's net is its priced buys less its sells, and unknown with 
 
 test("trader stats: shares of the live supply; no launcher is no dev; no holder row is untracked", () => {
   const row = (over: Partial<HolderHealthRow>): HolderHealthRow => ({ coin_type: "0x1::c::C", top10: "400", launcher: "0xdev", dev_balance: "25", dev_sold: false, ...over });
-  assert.deepEqual(traderStatsOf(row({}), "1000", "3.00"), { top10_bps: 4_000, dev: { bps: 250, sold: false }, net_usd: "3.00" });
-  assert.deepEqual(traderStatsOf(row({ dev_balance: null, dev_sold: true }), "1000", null).dev, { bps: 0, sold: true }, "a dev who sold everything holds none");
-  assert.equal(traderStatsOf(row({ launcher: null }), "1000", null).dev, null);
-  assert.equal(traderStatsOf(row({ top10: null }), "1000", null).top10_bps, null);
-  assert.equal(traderStatsOf(undefined, "1000", null).top10_bps, null);
-  assert.deepEqual(traderStatsOf(row({}), null, null), { top10_bps: null, dev: { bps: null, sold: false }, net_usd: null }, "no supply, no shares");
+  assert.deepEqual(traderStatsOf(row({}), "1000", "3.00", 7), { top10_bps: 4_000, dev: { bps: 250, sold: false }, net_usd: "3.00", net_as_of_ms: 7 });
+  assert.deepEqual(traderStatsOf(row({ dev_balance: null, dev_sold: true }), "1000", null, 7).dev, { bps: 0, sold: true }, "a dev who sold everything holds none");
+  assert.equal(traderStatsOf(row({ launcher: null }), "1000", null, 7).dev, null);
+  assert.equal(traderStatsOf(row({ top10: null }), "1000", null, 7).top10_bps, null);
+  assert.equal(traderStatsOf(undefined, "1000", null, 7).top10_bps, null);
+  assert.deepEqual(traderStatsOf(row({}), null, null, 7), { top10_bps: null, dev: { bps: null, sold: false }, net_usd: null, net_as_of_ms: null }, "no supply, no shares; no net, no time");
 });

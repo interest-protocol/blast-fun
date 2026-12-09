@@ -977,10 +977,12 @@ export async function assembleCoins(
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
-    // Trader stats need the DEX read for a net past the curve even when the page shows no DEX volume.
-    input.dexVolumes ?? (context.includeDexVolume || withTraderStats
+    input.dexVolumes ?? (context.includeDexVolume
       ? step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds))
-      : null),
+      // Trader stats alone read the DEX for a net past the curve: a failure drops that net, never the page.
+      : withTraderStats
+        ? optionalSource("home_trader_dex", () => step("dex_volumes", () => readDexVolumes(db, onDex(trading), span.window, bounds, kinds)), null)
+        : null),
     // A day read also counts the last hour's swaps, so Trending's hour column can tell a traded hour from a quiet one.
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
       && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
@@ -1038,7 +1040,7 @@ export async function assembleCoins(
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
     const hour = hourSwaps?.get(candidate.coinType);
-    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex);
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex, span.toMs);
     if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
@@ -1074,9 +1076,13 @@ export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 450;
  * A filling curve's net is its own trades. Past the curve it is the curve's part of the window plus every
  * Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades in the window.
  */
-function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined): HomeTraderStats | undefined {
+function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined, toMs: number): HomeTraderStats | undefined {
   if (!health || facts.lifecycle !== "migrated") return undefined;
-  return traderStatsOf(health.get(facts.coin_type), supply, isFillingCurve(facts) ? sidesNetUsd(sides) : dex?.netUsd ?? classifiedNetUsd(sides, dex));
+  const row = health.get(facts.coin_type);
+  if (isFillingCurve(facts)) return traderStatsOf(row, supply, sidesNetUsd(sides), toMs);
+  // A swap-sided net stands, unknown included: the classified trades stand in only where the swaps carry no side.
+  if (dex?.netUsd !== undefined) return traderStatsOf(row, supply, dex.netUsd, dex.swaps.to_ms);
+  return traderStatsOf(row, supply, classifiedNetUsd(sides, dex), toMs);
 }
 
 /**

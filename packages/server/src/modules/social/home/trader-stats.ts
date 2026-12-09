@@ -87,12 +87,13 @@ export function sidesNetUsd(sides: readonly Pick<SideRow, "kind" | "usd" | "unpr
   return centsText(net);
 }
 
-/** The row's `trader_stats`: the holder health over the coin's live supply, and the window's net. */
-export function traderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null): HomeTraderStats {
+/** The row's `trader_stats`: the holder health over the coin's live supply, and the window's net with the time it was counted to. */
+export function traderStatsOf(health: HolderHealthRow | undefined, supply: string | null, netUsd: string | null, netAsOfMs: number): HomeTraderStats {
   const top10 = health?.top10 ?? null;
   return {
     top10_bps: top10 === null ? null : shareBps(top10, supply),
     dev: health?.launcher ? { bps: shareBps(health.dev_balance ?? "0", supply), sold: health.dev_sold } : null,
     net_usd: netUsd,
+    net_as_of_ms: netUsd === null ? null : netAsOfMs,
   };
 }

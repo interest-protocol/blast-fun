@@ -132,8 +132,11 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: Home
 export type HomeDexRead = Readonly<{
   volume: HomeDexVolume;
   swaps: NonNullable<HomeCoin["dex_swaps"]>;
-  /** The window's curve and DEX dollars bought less sold, cents; null when unknown or not read (no trade sides). Never on the wire as is. */
-  netUsd: string | null;
+  /**
+   * The window's curve and DEX dollars bought less sold, cents; null when unknown (unpriced, unsided or short
+   * coverage). Absent when the swaps carry no trade side, so the net was never read. Never on the wire as is.
+   */
+  netUsd?: string | null;
 }>;
 
 /** The covered count, with its buy/sell split only when every counted swap has a known direction. */
@@ -172,6 +175,6 @@ export async function readDexVolumes(
       },
     },
     swaps: swapsOf(row, bounds.marketCheckpoint, args.toMs),
-    netUsd: row.net_usd ?? null,
+    ...(row.net_usd !== undefined && { netUsd: row.net_usd }),
   }]));
 }

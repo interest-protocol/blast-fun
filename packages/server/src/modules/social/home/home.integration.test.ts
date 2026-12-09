@@ -1002,10 +1002,12 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     assert.ok(sides.coins.every((coin) => coin.trader_stats === undefined), "a tab that did not ask keeps its strict shape");
     const stats = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_sides=1&trader_stats=1&limit=2"), "home-coins-page");
     // No launcher and no indexed holders: no dev, Top 10 untracked. BCAT's one priced Bluefin sell is its net; JOEY's unsided swap leaves its net unknown.
-    assert.deepEqual(stats.coins.map((coin) => [coin.symbol, coin.trader_stats]), [
-      ["BCAT", { top10_bps: null, dev: null, net_usd: "-0.77" }],
-      ["JOEY", { top10_bps: null, dev: null, net_usd: null }],
+    assert.deepEqual(stats.coins.map((coin) => [coin.symbol, coin.trader_stats && { ...coin.trader_stats, net_as_of_ms: undefined }]), [
+      ["BCAT", { top10_bps: null, dev: null, net_usd: "-0.77", net_as_of_ms: undefined }],
+      ["JOEY", { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: undefined }],
     ]);
+    // A swap-sided net is counted to the DEX clock; an unknown one has no time.
+    assert.deepEqual(stats.coins.map((coin) => coin.trader_stats?.net_as_of_ms), [stats.coins[0]?.dex_swaps?.to_ms, null]);
     assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
       [expectedCount(1), expectedCount(3)], "a reader without dex_sides keeps the count alone");
     const legacyLanes = await ok<AppHome>(await appHome("?window=24h"), "app-home");
@@ -2045,15 +2047,17 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
       activity: junk.map((coin_type, i) => activity("trade_buy", W.anon, null, now - 4 * MINUTE, { checkpoint: 49_000 + i, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" })),
     });
     const almost = await ok<HomeCoinsPage>(await discover("?stage=almost&sort=progress&curve=1&limit=50"), "home-coins-page");
-    const statsOf = async (query: string) => (await ok<HomeCoinsPage>(await discover(`?stage=almost&sort=progress&curve=1&trader_stats=1&${query}`), "home-coins-page"))
-      .coins.find((coin) => coin.symbol === "SEVENTY")?.trader_stats;
+    const statsAt = async (query: string) => (await ok<HomeCoinsPage>(await discover(`?stage=almost&sort=progress&curve=1&trader_stats=1&${query}`), "home-coins-page"))
+      .coins.find((coin) => coin.symbol === "SEVENTY");
     // A filling curve: jules's 4 of the 1,000 live supply (the curve's own balance is no holder), a launcher holding none who never sold, its $5 buy.
-    assert.deepEqual(await statsOf("limit=50"), { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00" });
+    const seventyRow = await statsAt("limit=50");
+    assert.deepEqual(seventyRow?.trader_stats, { top10_bps: 40, dev: { bps: 0, sold: false }, net_usd: "5.00", net_as_of_ms: seventyRow?.activity.to_ms }, "a curve's net is counted to the activity window's end");
     await seedChainRead(admin, {
       activity: [activity("trade_sell", W.anon, null, now - MINUTE, { checkpoint: 49999, tx_slot: 1, coin_type: seventy, coin_amount: "1000000000", quote_amount: "2000000", usd_value: "2" })],
       coin_balances: [{ coin_type: seventy, owner: W.anon, balance: "10000000000", updated_checkpoint: 45_000 }],
     });
-    assert.deepEqual(await statsOf("limit=49"), { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00" }, "the launcher's own sell marks the dev sold");
+    const sold = await statsAt("limit=49");
+    assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");
     const seventyCoin = almost.coins[0];
