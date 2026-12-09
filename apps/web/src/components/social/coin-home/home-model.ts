@@ -369,7 +369,7 @@ export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string 
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
   const partial = text !== null && amount?.usd_complete === false;
   // A partial sum under a dollar shows no figure, since its unpriced trades may take it past one: its cell says why.
-  const pricing = text === null && amount?.usd_complete === false && Number(amount.usd) > 0;
+  const pricing = text === null && amount?.usd_complete === false && amount.usd !== null && Number(amount.usd) >= 0;
   const label = pricing ? `${window} volume: trades still being priced` : volumeLabel(window, text, scope, partial);
   return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial };
 }

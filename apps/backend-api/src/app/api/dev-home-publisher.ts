@@ -159,6 +159,8 @@ export function onePassAtATime(
     pass: string,
     run: () => Promise<Value>,
     signal?: AbortSignal,
+    /** After a pass that succeeds, a wait the gate still owes (a step inside it that aborted). */
+    hold?: () => Promise<void> | undefined,
   ): Promise<Value> => {
     if (running !== null) {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -179,7 +181,10 @@ export function onePassAtATime(
     const current: Running = {
       pass,
       done: done.then(
-        () => release(current),
+        async () => {
+          await hold?.();
+          release(current);
+        },
         async () => {
           await settled(signal);
           release(current);
@@ -238,11 +243,19 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
     ]);
   let nextTrendingSeedAt = 0;
+  // An aborted Trending seed's statement may still run: the rank pass returns its rank at once, and the gate
+  // waits this out before the next pass may open the connection.
+  let seedSettling: Promise<void> | undefined;
+  const takeSeedSettling = () => {
+    const settling = seedSettling;
+    seedSettling = undefined;
+    return settling;
+  };
   const onePass = onePassAtATime();
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
-      return onePass("rank", () => readRankPass(signal, window), signal);
+      return onePass("rank", () => readRankPass(signal, window), signal, takeSeedSettling);
     },
     readLanes: async (window: HomeWindow) => {
       await warmTrackedMarket();
@@ -302,12 +315,11 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         signal: seedSignal,
         timeouts: { statementTimeoutMs: TRENDING_SEED_BUDGET_MS },
       },
-    ).catch(async (error: unknown) => {
+    ).catch((error: unknown) => {
       observeMetric("social.home.trending_seed", { outcome: "failed", error: errorLabel(error) });
-      // An aborted seed destroyed its client while its statement may still run: the rank pass holds the
-      // connection's gate until that statement's own timeout has passed, as an aborted pass does.
+      // An aborted seed destroyed its client while its statement may still run until its own timeout.
       if (seedSignal.aborted) {
-        await new Promise((resolve) =>
+        seedSettling = new Promise((resolve) =>
           setTimeout(resolve, TRENDING_SEED_BUDGET_MS + PUBLISHER_TEARDOWN_MS).unref(),
         );
       }

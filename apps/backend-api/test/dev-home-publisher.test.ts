@@ -91,3 +91,27 @@ test("an aborted pass keeps the connection shut until its server statement must 
     "the gate opens once the statement timeout has passed",
   );
 });
+
+test("a pass that succeeds but owes a wait (an aborted step inside it) returns at once and keeps the gate shut", async () => {
+  const onePass = onePassAtATime(10, 80);
+  let owed: Promise<void> | undefined = new Promise((resolve) => setTimeout(resolve, 80));
+  const startedAt = performance.now();
+  assert.equal(
+    await onePass(
+      "rank",
+      async () => "rank",
+      undefined,
+      () => owed,
+    ),
+    "rank",
+  );
+  assert.ok(performance.now() - startedAt < 60, "the rank already read is not held back");
+  owed = undefined;
+  await assert.rejects(
+    onePass("lanes", async () => "lanes"),
+    PublisherBusyError,
+    "the step's statement may still run",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
+});

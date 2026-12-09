@@ -350,7 +350,7 @@ test("a Trending volume Home cannot state yet keeps an empty cell that says why,
   ));
   const cell = container.querySelector('[data-tr] [role="cell"].tr-vol')!;
   assert.equal(cell.textContent?.includes("\u2014"), false, "no dash for a volume still being priced");
-  assert.equal(cell.querySelector(`[title="${reason}"]`) !== null, true, "the empty cell's title gives the reason");
+  assert.equal(cell.getAttribute("title"), reason, "the empty cell itself gives the reason on hover");
   assert.equal(cell.querySelector(".vh")?.textContent, reason, "and a screen reader hears it");
 });
 

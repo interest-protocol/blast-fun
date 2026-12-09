@@ -360,7 +360,8 @@ function missingReason(text: string | null | undefined, reason: string | undefin
 
 function Figure({ text, say, className, note, pending, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note?: string; pending?: boolean; children?: ReactNode }>): ReactNode {
   return (
-    <span className={clsx("tr-n", className)} role="cell">
+    // An empty cell carries its reason itself: the note inside it has no area for a pointer to rest on.
+    <span className={clsx("tr-n", className)} role="cell" title={text ? undefined : note}>
       {text ? (
         <>
           <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>
