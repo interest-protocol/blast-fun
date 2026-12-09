@@ -16,7 +16,7 @@ import { HOME_DEFAULT_QUERY, HOME_WINDOW_MS, type HomeCoin, type HomeWindow } fr
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { optionalSource, optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import {
   assembleCoins,
@@ -183,6 +183,9 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  * private, so the role stays as it is. The drafts are optional: if the
  * primary fails, the rows keep their sale and on-chain links.
  */
+/** The drafts are optional: a slow primary must not hold the details (or a publisher transaction) open. */
+const DRAFTS_BUDGET_MS = 1_000;
+
 export async function readAppHomeDetails(
   db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
@@ -197,9 +200,9 @@ export async function readAppHomeDetails(
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 || !primary ? [] : optionalSource("app_home_launch_drafts", async () => (await primary.read<DraftRow>(`
+    launchIds.length === 0 || !primary ? [] : optionalWithinBudget("app_home_launch_drafts", async () => (await primary.read<DraftRow>(`
     SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
-    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, [] as DraftRow[]),
+    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
   ]);
   const draftOf = new Map(drafts.map((row) => [row.launch_id, row]));
   return new Map(rows.map((row) => {

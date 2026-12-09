@@ -23,6 +23,7 @@ import {
 } from "./app-home-model.ts";
 import type { LiveStat } from "./app-home-live.ts";
 import { windowMove } from "./desktop/trending-rows.ts";
+import { rankVolume } from "../coin-home/home-model.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -408,7 +409,7 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   assert.equal(zero.volume.text, "$0");
   assert.equal(zero.liveTradeWindow, null);
   const belowCent = liveFigures(row, { window: "24h", stat: { ...flow, dayVolume: { ...dayVolume, usd: "0.004", complete: true } } });
-  assert.equal(belowCent.volume.text, "<$0.01");
+  assert.equal(belowCent.volume.text, "<$1");
   assert.equal(belowCent.liveTradeWindow, "24h");
   const curve = coin("a", { activity: { ...coin("a").activity, window: "24h", to_ms: NOW - 100 },
     live_inputs: { price_checkpoint: 52 } });
@@ -427,6 +428,10 @@ test("HTTP can advance the presale clock without wiping the socket's confirmed D
   const sameMarket = liveFigures(row, { window: "1h", rank });
   assert.equal(sameMarket.volume.text, "$600");
   assert.equal(sameMarket.dexTrades, 12);
+  const belowCent = liveFigures(row, { window: "1h", rank: { ...rank, metrics: { ...rank.metrics, volume_usd: "0.004", volume_below_cent: true } } });
+  assert.equal(belowCent.volume.text, "<$1", "a ranked volume under a cent reads as every volume under a dollar does");
+  const unread = rankVolume({ ...rank.metrics, volume_source: "activity", volume_usd: null, volume_complete: false }, "1h");
+  assert.deepEqual([unread.text, unread.label], [null, "1h volume unavailable"], "a null volume is unknown, never 'still being priced'");
   const olderRank = liveFigures(row, { window: "1h", rank: { ...rank, marketCheckpoint: 49 } });
   assert.equal(olderRank.volume.text, "$500");
   assert.equal(olderRank.dexTrades, 12);

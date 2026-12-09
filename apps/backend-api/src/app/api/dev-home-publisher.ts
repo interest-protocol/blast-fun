@@ -18,6 +18,7 @@ import {
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
+import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import {
   readTrackedPoolLaunches,
   readTrackedPoolMarket,
@@ -123,13 +124,26 @@ export class PublisherBusyError extends Error {
 /** How long a pass waits for the running one before it is skipped: a short pass ahead never costs a whole tick. */
 export const PUBLISHER_PASS_WAIT_MS = 500;
 
+/** The publisher connection's statement timeout: the longest an aborted pass's statement can still run. */
+export const PUBLISHER_STATEMENT_TIMEOUT_MS = 2_500;
+
+/** Room for the server to cancel the statement and tear down its socket once the statement timeout fires. */
+const PUBLISHER_TEARDOWN_MS = 250;
+
 /**
  * Runs one pass at a time on the single publisher connection. A pass that finds it busy waits briefly for the
  * running one, then is skipped and counted, instead of queueing on the pool, timing out, and making the pass
  * behind it late as well. The wait also shifts a skipped pass's next tick, so a slow pass cannot keep landing
  * on the same busy half of the other's period.
+ *
+ * An aborted pass destroys its client at once, but the server may run its statement on until the statement
+ * timeout. The gate stays shut for that long, so the next pass never opens a second server connection on the
+ * pool of one while the first still works.
  */
-export function onePassAtATime(waitMs = PUBLISHER_PASS_WAIT_MS) {
+export function onePassAtATime(
+  waitMs = PUBLISHER_PASS_WAIT_MS,
+  settleMs = PUBLISHER_STATEMENT_TIMEOUT_MS + PUBLISHER_TEARDOWN_MS,
+) {
   type Running = { pass: string; done: Promise<void> };
   let running: Running | null = null;
   const release = (pass: Running) => {
@@ -137,7 +151,17 @@ export function onePassAtATime(waitMs = PUBLISHER_PASS_WAIT_MS) {
       running = null;
     }
   };
-  return async <Value>(pass: string, run: () => Promise<Value>): Promise<Value> => {
+  const settled = (signal: AbortSignal | undefined) =>
+    signal?.aborted
+      ? new Promise<void>((resolve) => setTimeout(resolve, settleMs).unref())
+      : undefined;
+  return async <Value>(
+    pass: string,
+    run: () => Promise<Value>,
+    signal?: AbortSignal,
+    /** After a pass that succeeds, a wait the gate still owes (a step inside it that aborted). */
+    hold?: () => Promise<void> | undefined,
+  ): Promise<Value> => {
     if (running !== null) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
@@ -157,8 +181,17 @@ export function onePassAtATime(waitMs = PUBLISHER_PASS_WAIT_MS) {
     const current: Running = {
       pass,
       done: done.then(
-        () => release(current),
-        () => release(current),
+        async () => {
+          // The gate's promise never rejects: a pass waiting on it must not fail for this one's hold.
+          await Promise.resolve()
+            .then(() => hold?.())
+            .catch(() => undefined);
+          release(current);
+        },
+        async () => {
+          await settled(signal);
+          release(current);
+        },
       ),
     };
     running = current;
@@ -179,7 +212,7 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       idleTimeoutMs: 8_000,
       idleInTransactionMs: 4_000,
       lockTimeoutMs: 300,
-      statementTimeoutMs: 2_500,
+      statementTimeoutMs: PUBLISHER_STATEMENT_TIMEOUT_MS,
     },
     "blast-dev-home-publisher",
   );
@@ -213,16 +246,24 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
     ]);
   let nextTrendingSeedAt = 0;
+  // An aborted Trending seed's statement may still run: the rank pass returns its rank at once, and the gate
+  // waits this out before the next pass may open the connection.
+  let seedSettling: Promise<void> | undefined;
+  const takeSeedSettling = () => {
+    const settling = seedSettling;
+    seedSettling = undefined;
+    return settling;
+  };
   const onePass = onePassAtATime();
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
-      return onePass("rank", () => readRankPass(signal, window));
+      return onePass("rank", () => readRankPass(signal, window), signal, takeSeedSettling);
     },
     readLanes: async (window: HomeWindow) => {
       await warmTrackedMarket();
       const signal = AbortSignal.timeout(6_000);
-      return onePass("lanes", () => readLanesPass(signal, window));
+      return onePass("lanes", () => readLanesPass(signal, window), signal);
     },
     close: () => pool.end(),
   };
@@ -279,6 +320,12 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       },
     ).catch((error: unknown) => {
       observeMetric("social.home.trending_seed", { outcome: "failed", error: errorLabel(error) });
+      // An aborted seed destroyed its client while its statement may still run until its own timeout.
+      if (seedSignal.aborted) {
+        seedSettling = new Promise((resolve) =>
+          setTimeout(resolve, TRENDING_SEED_BUDGET_MS + PUBLISHER_TEARDOWN_MS).unref(),
+        );
+      }
       return null;
     });
     return trendingSeed ? { ...source, trendingSeed } : source;
@@ -293,7 +340,13 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         const fresh = await readHomeDiscoverBase(replica, window, "new", read);
         const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
         const all = await readHomeDiscoverBase(replica, window, "all", read);
-        return readAppHome({ replica }, window, read, { new: fresh, graduating, all });
+        // The creators' own links come from their launch drafts, which only the primary role reads (as the public
+        // route does): without it the board's curves had no links until the browser's own read replaced it.
+        return readAppHome({ replica, primary: socialPortfolioDatabase() }, window, read, {
+          new: fresh,
+          graduating,
+          all,
+        });
       },
       { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },
     );
