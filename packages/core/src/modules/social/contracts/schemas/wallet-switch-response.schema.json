@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "expires_at_ms": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "expires_at_ms"
+  ],
+  "additionalProperties": false,
+  "title": "Linked wallet session",
+  "description": "POST /api/social/me/wallets/session 201: the wallet session's expiry; the response sets the wallet session cookies.",
+  "$id": "https://blast-v2.invalid/social/contracts/wallet-switch-response.schema.json"
+}

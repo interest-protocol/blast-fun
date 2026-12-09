@@ -47,6 +47,8 @@ import {
   socialWalletChallengeSchema,
   socialWalletLinkRequestSchema,
   socialWalletLinkedSchema,
+  socialWalletSwitchRequestSchema,
+  socialWalletSwitchedSchema,
   socialWalletUnlinkRequestSchema,
   socialWalletUnlinkedSchema,
 } from "../src/modules/social/contracts/wallets.ts";
@@ -474,6 +476,8 @@ const socialContracts = {
   "wallet-link-response": socialWalletLinkedSchema,
   "wallet-unlink-request": socialWalletUnlinkRequestSchema,
   "wallet-unlink-response": socialWalletUnlinkedSchema,
+  "wallet-switch-request": socialWalletSwitchRequestSchema,
+  "wallet-switch-response": socialWalletSwitchedSchema,
   "wallet-session-request": socialWalletSessionRequestSchema,
   "wallet-session-response": socialWalletSessionSchema,
   "wallet-sign-in-challenge-request": socialWalletSignInChallengeRequestSchema,

@@ -483,3 +483,72 @@ test("T-017: closed bodies, sign-in and an account are required", { skip }, () =
     await refusal(await routes.link.POST(...post(link, KAI.did, base)), 400, "invalid_signature");
     assert.deepEqual(await proven(admin), []);
   }));
+
+function switchRequest(address: string, headers: Record<string, string>): readonly [Request, ReturnType<typeof testClient>] {
+  return [new Request(`${ORIGIN}/api/social/me/wallets/session`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGIN, "sec-fetch-site": "same-origin", ...headers },
+    body: JSON.stringify({ address }),
+  }), testClient()] as const;
+}
+
+function sessionToken(response: Response): string {
+  const cookie = response.headers.getSetCookie().find((value) => value.startsWith(`${SOCIAL_WALLET_SESSION_COOKIE}=`));
+  assert.ok(cookie, "the wallet session cookie is set");
+  return cookie.slice(SOCIAL_WALLET_SESSION_COOKIE.length + 1).split(";", 1)[0]!;
+}
+
+test("a Privy caller opens a linked wallet with no signature; the session resolves to the same account and ends on unlink", { skip }, () =>
+  withDatabase(async ({ admin, web, routes }) => {
+    const slush = wallet("5a1");
+    const backup = wallet("5a2");
+    await admin.query(
+      `INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
+       VALUES ($1, $3, 'slush', now()), ($2, $3, 'external', now())`,
+      [slush, backup, KAI.id],
+    );
+    const bearer = { authorization: `Bearer ${token(KAI.did)}` };
+    const response = await routes.session.POST(...switchRequest(slush, bearer));
+    const walletToken = sessionToken(response);
+    assert.ok((await json<{ expires_at_ms: number }>(response, 201, "wallet-switch-response")).expires_at_ms > Date.now());
+    assert.equal(response.headers.getSetCookie().length, 2);
+    const live = await liveWalletSession(web, walletToken, new Date());
+    assert.equal(live?.address, slush);
+    const accounts = new PostgresSocialAccounts(() => web);
+    assert.equal((await accounts.resolveWallet(slush, live!.sessionId))?.account_id, KAI.id);
+
+    // Unlinking the wallet ends the session it opened.
+    const unlinked = await routes.unlink.DELETE(unlinkRequest({ account_id: KAI.id, address: slush, confirm_account_deletion: false }, bearer), testClient());
+    await json(unlinked, 200, "wallet-unlink-response");
+    assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
+    await refusal(await routes.session.POST(...switchRequest(slush, bearer)), 409, "wallet_unlink_changed");
+  }));
+
+test("opening a wallet refuses unlisted, embedded and other accounts' wallets, wallet-session callers and other sites", { skip }, () =>
+  withDatabase(async ({ admin, routes }) => {
+    const mine = wallet("5b1");
+    const theirs = wallet("5b2");
+    const embedded = wallet("5b3");
+    await admin.query(
+      `INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
+       VALUES ($1, $3, 'external', now()), ($2, $4, 'slush', now())`,
+      [mine, theirs, KAI.id, NOVA.id],
+    );
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) VALUES ($1, $2)", [KAI.did, embedded]);
+    const bearer = { authorization: `Bearer ${token(KAI.did)}` };
+    await refusal(await routes.session.POST(...switchRequest(wallet("5b4"), bearer)), 409, "wallet_unlink_changed");
+    await refusal(await routes.session.POST(...switchRequest(theirs, bearer)), 409, "wallet_unlink_changed");
+    await refusal(await routes.session.POST(...switchRequest(embedded, bearer)), 409, "wallet_unlink_changed");
+    await refusal(await routes.session.POST(...switchRequest(mine, { ...bearer, "sec-fetch-site": "cross-site" })), 403, "origin_invalid");
+    const [noOrigin, client] = switchRequest(mine, bearer);
+    const headers = new Headers(noOrigin.headers);
+    headers.delete("origin");
+    await refusal(await routes.session.POST(new Request(noOrigin.url, { method: "POST", headers, body: JSON.stringify({ address: mine }) }), client), 403, "origin_invalid");
+
+    // A wallet session (opened from Privy) cannot open another wallet.
+    const walletToken = sessionToken(await routes.session.POST(...switchRequest(mine, bearer)));
+    const other = wallet("5b5");
+    await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'external', now())", [other, KAI.id]);
+    await refusal(await routes.session.POST(...switchRequest(other, { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` })), 400, "invalid_request");
+    assert.equal((await admin.query("SELECT 1 FROM social_wallet_sessions WHERE wallet_address = $1", [other])).rowCount, 0);
+  }));
