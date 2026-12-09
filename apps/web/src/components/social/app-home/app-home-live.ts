@@ -199,20 +199,26 @@ function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinS
   const windows: Partial<Record<HomeTrendingWindow, LiveWindow>> = { ...current };
   for (const window of HOME_TRENDING_WINDOWS) {
     const flow = frame.windows?.[window];
-    if (!flow) continue;
-    const held = isRolling(window) ? buckets.w[window] : undefined;
-    const untilMs = isRolling(window) ? stat.wu?.[window] : undefined;
-    const before = windows[window];
-    // A block with only the price change says nothing of trades: the volume, its time and its roll stand.
-    if (before && !held && flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null) {
-      windows[window] = { ...before, changeBps: bpsOrNull(flow.change_bps), changeAtMs: frame.timestamp_ms };
-      continue;
-    }
-    windows[window] = held
-      ? { volumeUsd: stat.w[window]?.[0] ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms, buckets: held, rolled: true, ...(untilMs !== undefined && { untilMs }) }
-      : { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms };
+    if (flow) windows[window] = liveWindowOf(windows[window], window, flow, frame.timestamp_ms, stat, buckets);
   }
   return windows;
+}
+
+type FrameFlow = NonNullable<NonNullable<CoinStatsFrame["windows"]>[HomeTrendingWindow]>;
+
+function liveWindowOf(before: LiveWindow | undefined, window: HomeTrendingWindow, flow: FrameFlow, atMs: number, stat: HomeLaneStat, buckets: HomeLaneBuckets): LiveWindow {
+  const changeBps = bpsOrNull(flow.change_bps);
+  // Only a frame that lists its buckets (or counts no trade) rolls by the clock; a bare total is a snapshot.
+  const listed = window === "5m" ? flow.minutes : window === "1m" ? flow.slices : undefined;
+  const held = isRolling(window) && (listed !== undefined || flow.trades === 0) ? buckets.w[window] : undefined;
+  if (held) {
+    const untilMs = isRolling(window) ? stat.wu?.[window] : undefined;
+    return { volumeUsd: stat.w[window]?.[0] ?? null, changeBps, atMs, buckets: held, rolled: true, ...(untilMs !== undefined && { untilMs }) };
+  }
+  // A block with only the price change says nothing of trades: the volume, its time and its roll stand.
+  const changeOnly = flow.volume_usd == null && flow.trades == null && flow.buys == null && flow.sells == null;
+  if (before && changeOnly) return { ...before, changeBps, changeAtMs: atMs };
+  return { volumeUsd: flow.volume_usd ?? null, changeBps, atMs };
 }
 
 function newerRecentVolume(current: LiveStat["recentVolume"], frame: CoinStatsFrame): LiveStat["recentVolume"] {

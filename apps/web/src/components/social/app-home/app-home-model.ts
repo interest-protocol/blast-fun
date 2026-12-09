@@ -655,7 +655,8 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeTrendingWindow, sour
   if (!rolling && hasDexRead) return marketVolume(row);
   if (!rolling && rank) return rankVolume(rank, window);
   const streamed = feedLive ? streamedVolume(window, currentFlow, nowMs) : undefined;
-  if (streamed) return streamed;
+  // Only an exact roll displaces the indexed read; a bare frame total is a snapshot and ranks below it.
+  if (streamed && (currentFlow?.rolled || !hasDexRead)) return streamed;
   if (hasDexRead) return marketVolume(row);
   if (rank) return rankVolume(rank, window);
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);

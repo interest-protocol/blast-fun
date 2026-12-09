@@ -487,4 +487,7 @@ test("a coin's own frame hands its rolling windows their buckets, so the tab rol
   // A newer block with only the price change keeps the roll, so a read's expired trades cannot come back.
   const changed = mergeStat(live, frame(2, { windows: { "1m": { change_bps: "25" } } } as Partial<CoinStatsFrame>)).windows["1m"]!;
   assert.deepEqual(changed, { ...minute, changeBps: 25, changeAtMs: frame(2, {}).timestamp_ms });
+  // A bare total (an indexer without the lists) is a snapshot: no buckets, no deadline, no exact roll.
+  const bare = mergeStat(undefined, frame(3, { windows: { "5m": { volume_usd: "9.00", change_bps: "5", trades: 3 } } } as Partial<CoinStatsFrame>)).windows["5m"]!;
+  assert.deepEqual([bare.volumeUsd, bare.buckets, bare.untilMs, bare.rolled], ["9.00", undefined, undefined, undefined]);
 });
