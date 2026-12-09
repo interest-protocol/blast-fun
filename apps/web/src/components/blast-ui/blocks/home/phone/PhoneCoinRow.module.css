@@ -47,7 +47,7 @@
   inset-inline-end: 12px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 /* Relative, not static: the pill still anchors its own busy spinner. */
@@ -65,14 +65,15 @@
   min-inline-size: 40px;
 }
 
-/* Bolt reserve (88) + gap (6) + Sell (40); a row still loading its figures keeps the narrow pad. */
-[data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 134px; }
+/* Bolt reserve (88) + gap (8) + Sell (40); a row still loading its figures keeps the narrow pad.
+   These lengths stay px to line up with the kit's px quick-buy pill (see the px ledger). */
+[data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 136px; }
 
 /* PortfolioSell hides a disabled Sell on touch; drop its wrapper too, so the bolt keeps its place. */
 @media (hover: none) and (pointer: coarse) {
   [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
-  /* Touch Sell grows to a 44px target: 88 + 6 + 44. */
-  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 138px; }
+  /* Touch Sell grows to a 44px target: 88 + 8 + 44, rounded up to the 8px grid. */
+  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 144px; }
   [data-blast-ui] .wrap[data-sell]:not([data-details-pending]):has(.sell > [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) > .row { padding-inline-end: 88px; }
 }
 

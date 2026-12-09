@@ -93,7 +93,7 @@ export function RowsExample({ rows, heading = "New", view = "list" }: Readonly<{
         rows: rows.map((row) => {
           const quickBuy = row.quickBuy === undefined ? TEN_SUI : row.quickBuy;
           const shared = { bought: bought[row.coin.key], busy: row.busy || busy.has(row.coin.key), coin: row.coin, onQuickBuy, pop: row.pop, quickBuy };
-          const quickSell = row.held ? { onSell: () => {}, out: "SUI" as const, slippagePct: 5, disabled: row.held === "disabled" } : undefined;
+          const quickSell = row.held ? { onSell: () => {}, out: "SUI" as const, slippagePct: 5, held: true, disabled: row.held === "disabled" } : undefined;
           return view === "grid"
             ? <PhoneCoinCard key={row.coin.key} quickSell={quickSell} {...shared} />
             : <PhoneCoinRow key={row.coin.key} lane={row.lane} quickSell={quickSell} {...shared} />;
