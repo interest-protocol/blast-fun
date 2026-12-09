@@ -14,15 +14,12 @@ import { linkWallet, requestWalletChallenge } from "./settings-client";
  * browser wallet.
  */
 
-/** The design's wallet buttons, in order, with the mark each shows. */
-export const LINK_WALLETS = [
-  { id: "slush", name: "Slush", kind: "slush" },
-  { id: "suiet", name: "Suiet", kind: "external" },
-  { id: "phantom", name: "Phantom", kind: "external" },
-  { id: "nightly", name: "Nightly", kind: "external" },
-  { id: "scallop", name: "Scallop", kind: "external" },
-  { id: "mahalo", name: "Mahalo", kind: "external" },
-] as const satisfies readonly Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind }>[];
+/**
+ * A wallet the link sheet offers: every Sui wallet this browser has that can
+ * sign a message (the same list homepage sign-in shows), Slush web last.
+ * `id` is dApp Kit's unique wallet id, `icon` the wallet's own mark.
+ */
+export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string }>;
 
 /**
  * A wallet's mark in the link sheet (OA-24): a neutral monogram, its name's
@@ -32,9 +29,6 @@ export const LINK_WALLETS = [
 export function walletMonogram(name: string): string {
   return name.charAt(0).toUpperCase();
 }
-
-export type LinkWalletChoice = (typeof LINK_WALLETS)[number];
-export type LinkWalletId = LinkWalletChoice["id"];
 
 export const LINK_COPY = {
   title: "Link a Sui wallet",
@@ -46,8 +40,8 @@ export const LINK_COPY = {
 export type ConnectedWallet = Readonly<{ address: string; sign(message: Uint8Array): Promise<string> }>;
 
 export interface WalletAdapter {
-  /** Connects the named wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it. */
-  connect(name: string): Promise<ConnectedWallet>;
+  /** Connects the chosen wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it. */
+  connect(choice: LinkWalletChoice): Promise<ConnectedWallet>;
   /** Forgets the connection after the link (best effort). */
   release?(): Promise<void>;
 }
@@ -97,7 +91,7 @@ export async function runWalletLink(
   try {
     let connected: ConnectedWallet;
     try {
-      connected = await adapter.connect(choice.name);
+      connected = await adapter.connect(choice);
     } catch (error) {
       if (error instanceof WalletNotInstalledError) return { status: "failed", message: diagnosticMessage(LINK_MESSAGES.notInstalled(choice.name), { code: "request_failed" }) };
       return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };

@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { useState } from "react";
 
 import { installTestDom, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
-import type { LinkOutcome } from "./link-wallet-flow";
+import type { LinkOutcome, LinkWalletChoice } from "./link-wallet-flow";
 
 /**
  * OA-31: "Link a Sui wallet" closed twice. Escape while the wallet was
@@ -29,6 +29,13 @@ const LINKED: Linked = {
   name: "Slush",
   wallet: { address: `0x${"88".repeat(32)}`, kind: "slush", linked_at_ms: Date.UTC(2026, 9, 6, 12) },
 };
+
+/** Whatever Sui wallets the browser offers (Wallet Standard), not a fixed list. */
+const WALLETS: readonly LinkWalletChoice[] = [
+  { id: "slush-extension", name: "Slush", kind: "slush" },
+  { id: "suiet", name: "Suiet", kind: "external" },
+  { id: "phantom", name: "Phantom", kind: "external" },
+];
 
 type Calls = Readonly<{ picks: ((outcome: LinkOutcome) => void)[]; closes: number[]; linked: Linked[] }>;
 
@@ -59,6 +66,7 @@ function Settings({ calls }: Readonly<{ calls: Calls }>) {
             link.closed(link.session);
           }}
           onLinked={(outcome) => void linked.push(outcome)}
+          wallets={WALLETS}
           onPick={() => new Promise<LinkOutcome>((resolve) => void picks.push(resolve))}
         />
       ) : null}
@@ -106,7 +114,7 @@ test("OA-31: Escape while signing, then the wallet links mid-close: the sheet le
   await settle();
   await click(linkSheet()!.querySelector<HTMLElement>("button.wallet"));
   assert.equal(calls.picks.length, 1, "signing in Slush");
-  assert.equal(linkSheet()!.querySelectorAll("button.wallet:disabled").length, 6);
+  assert.equal(linkSheet()!.querySelectorAll("button.wallet:disabled").length, WALLETS.length);
   assert.ok(linkSheet()!.querySelector("button[aria-busy=true]"));
 
   await escape();

@@ -1,18 +1,28 @@
 "use client";
 
-import { createDAppKit } from "@mysten/dapp-kit-react";
+import { createDAppKit, getWalletUniqueIdentifier } from "@mysten/dapp-kit-react";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
+import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
-import { WalletNotInstalledError, type ConnectedWallet, type WalletAdapter } from "./link-wallet-flow";
+import { SLUSH_METADATA_PATH } from "#web/components/sign-in/sui-wallet-signer.ts";
+import { SLUSH_WEB_WALLET_ID } from "#web/components/sign-in/wallet-sign-in-client.ts";
+
+import {
+  WalletNotInstalledError,
+  type ConnectedWallet,
+  type LinkWalletChoice,
+  type WalletAdapter,
+} from "./link-wallet-flow";
 
 /**
  * The browser wallets behind "Link a Sui wallet": a dApp Kit instance of its
- * own (mainnet only, no auto-connect, its own storage key), apart from
- * Mission Control's and the launchpad's. Slush is always offered through
- * its web wallet; the other choices must be installed as extensions. Loaded
- * only when the sheet opens.
+ * own (mainnet only, no auto-connect, its own storage key), apart from the
+ * sign-in kit, because linking disconnects when it is done. It offers every
+ * Wallet Standard wallet that can sign a personal message, the same set
+ * homepage sign-in offers, with Slush's web wallet last. Loaded only when the
+ * sheet opens.
  */
 let kit: ReturnType<typeof createSocialLinkDAppKit> | null = null;
 
@@ -22,7 +32,7 @@ function createSocialLinkDAppKit() {
     defaultNetwork: "mainnet",
     autoConnect: false,
     createClient: (network) => new SuiGrpcClient({ network, baseUrl: SUI_MAINNET_GRPC_URL }),
-    slushWalletConfig: { appName: "BLAST.FUN" },
+    slushWalletConfig: { appName: "Blast", metadataApiUrl: SLUSH_METADATA_PATH },
     storageKey: "blast:social:link-wallet:v1",
   });
 }
@@ -32,15 +42,35 @@ function instance() {
   return kit;
 }
 
+/** Calls back with the wallets this browser can link now, and again whenever one is added or removed. */
+export function subscribeLinkWallets(onWallets: (wallets: readonly LinkWalletChoice[]) => void): () => void {
+  return instance().stores.$wallets.subscribe((wallets) => {
+    const choices: LinkWalletChoice[] = [];
+    let slushWeb: LinkWalletChoice | undefined;
+    for (const wallet of wallets) {
+      if (!wallet.features.includes("sui:signPersonalMessage")) continue;
+      const choice: LinkWalletChoice = {
+        id: getWalletUniqueIdentifier(wallet),
+        name: wallet.name,
+        kind: wallet.name === SLUSH_WALLET_NAME ? "slush" : "external",
+        icon: wallet.icon,
+      };
+      if (choice.id === SLUSH_WEB_WALLET_ID) slushWeb = choice;
+      else choices.push(choice);
+    }
+    if (slushWeb) choices.push(slushWeb);
+    onWallets(choices);
+  });
+}
+
 export const dappKitWalletAdapter: WalletAdapter = {
-  async connect(name: string): Promise<ConnectedWallet> {
+  async connect(choice: LinkWalletChoice): Promise<ConnectedWallet> {
     const dAppKit = instance();
-    const wanted = name.toLowerCase();
-    const wallet = dAppKit.stores.$wallets.get().find((candidate) => candidate.name.toLowerCase().startsWith(wanted));
-    if (!wallet) throw new WalletNotInstalledError(name);
+    const wallet = dAppKit.stores.$wallets.get().find((candidate) => getWalletUniqueIdentifier(candidate) === choice.id);
+    if (!wallet) throw new WalletNotInstalledError(choice.name);
     const { accounts } = await dAppKit.connectWallet({ wallet });
     const account = accounts[0];
-    if (!account) throw new Error(`${name} returned no account.`);
+    if (!account) throw new Error(`${choice.name} returned no account.`);
     return {
       address: account.address,
       async sign(message) {

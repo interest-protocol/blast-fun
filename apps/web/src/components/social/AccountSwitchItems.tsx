@@ -427,7 +427,7 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
       )}
       {active === "privy" && !walletSignedIn && (
-        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Sign in with Slush</BlastMenuItem>
+        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Sign in with a Sui wallet</BlastMenuItem>
       )}
     </>
   );

@@ -162,7 +162,7 @@ export function SignInContent({
 
 function signInTitle(additionalAccount?: AccountSession): string {
   if (additionalAccount === "wallet") {
-    return "Sign in with Slush";
+    return "Sign in with a Sui wallet";
   }
   if (additionalAccount === "privy") {
     return "Add sign-in account";
@@ -423,9 +423,7 @@ function PrivySignInSheet() {
   const flow = useSignInFlow((outcome) => setMode(outcome.signedIn ? null : (outcome.additionalAccount ?? "default")), additionalAccount);
   const showWallets = flow.walletAvailable && mode !== "privy";
   const suiWallets = useSuiSignInWallets(open && showWallets);
-  const choices = mode === "wallet" && suiWallets.wallets !== null && suiWallets.wallets !== "unavailable"
-    ? suiWallets.wallets.filter((choice) => choice.slush)
-    : suiWallets.wallets;
+  const choices = suiWallets.wallets;
   const { reset } = flow;
 
   useShellAction("openSignIn", () => {

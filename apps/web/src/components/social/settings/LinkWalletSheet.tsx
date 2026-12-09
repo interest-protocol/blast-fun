@@ -3,22 +3,22 @@
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { MahaloLogo, NightlyLogo, ScallopLogo, SlushLogo } from "#web/components/blast-ui/Icons.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 
 import styles from "./LinkWalletSheet.module.css";
 import {
   LINK_COPY,
-  LINK_WALLETS,
   walletMonogram,
   type LinkOutcome,
   type LinkWalletChoice,
-  type LinkWalletId,
 } from "./link-wallet-flow";
 
 /**
  * "Link a Sui wallet" (FEATURE-MAP §14.3): a modal sheet over the page
- * (bottom sheet on phones) with Sui wallet choices. Choosing one
+ * (bottom sheet on phones) with every Sui wallet the browser offers, the same
+ * list sign-in shows (`wallets`: null while they load, then the list). Choosing one
  * disables the others and shows "Sign in <wallet>" with a spinner while
  * `onPick` connects, signs and links; a cancel or a failure says what
  * happened and lets the person try again. A success closes the sheet, then
@@ -33,12 +33,13 @@ import {
  * wallet linked after Escape is still toasted; the gate's `scrim._closing`).
  */
 export type LinkWalletSheetProps = Readonly<{
+  wallets: readonly LinkWalletChoice[] | null;
   onClose(): void;
   onPick(choice: LinkWalletChoice): Promise<LinkOutcome>;
   onLinked(outcome: Extract<LinkOutcome, { status: "linked" }>): void;
 }>;
 
-export function LinkWalletSheet({ onClose, onPick, onLinked }: LinkWalletSheetProps) {
+export function LinkWalletSheet({ wallets, onClose, onPick, onLinked }: LinkWalletSheetProps) {
   const titleId = useId();
   const [open, setOpen] = useState(true);
   // The closing motion's callbacks: null while open. Closing again joins them.
@@ -46,7 +47,7 @@ export function LinkWalletSheet({ onClose, onPick, onLinked }: LinkWalletSheetPr
   // They ran (the exit ended); a sheet replaced before then still runs them as it leaves.
   const delivered = useRef(false);
   const mounted = useRef(true);
-  const [signing, setSigning] = useState<LinkWalletId | null>(null);
+  const [signing, setSigning] = useState<string | null>(null);
   const [message, setMessage] = useState<Readonly<{ tone: "status" | "error"; text: string }> | null>(null);
 
   useEffect(() => {
@@ -97,40 +98,59 @@ export function LinkWalletSheet({ onClose, onPick, onLinked }: LinkWalletSheetPr
     <Sheet labelledBy={titleId} onClosed={closed} onRequestClose={() => close()} open={open}>
       <SheetClose onClick={() => close()} />
       <SheetHeading id={titleId} lead={LINK_COPY.lead} title={LINK_COPY.title} />
-      <div className={styles.wallets}>
-        {LINK_WALLETS.map((choice) => (
-          <button
-            aria-busy={signing === choice.id || undefined}
-            className={clsx("btn btn-line", styles.wallet)}
-            disabled={signing !== null}
-            key={choice.id}
-            onClick={() => void pick(choice)}
-            type="button"
-          >
-            {signing === choice.id ? (
-              <>
-                <span aria-hidden="true" className={styles.spin} />
-                {LINK_COPY.signing(choice.name)}
-              </>
-            ) : (
-              <>
-                {choice.id === "slush" ? <SlushLogo /> : choice.id === "nightly" ? <NightlyLogo /> : choice.id === "scallop" ? <ScallopLogo /> : choice.id === "mahalo" ? <MahaloLogo /> : (
-                  <span aria-hidden="true" className={styles.mono}>
-                    {walletMonogram(choice.name)}
-                  </span>
-                )}
-                {choice.name}
-              </>
-            )}
-          </button>
-        ))}
-      </div>
+      {wallets === null ? (
+        <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
+          <SkeletonBox className={styles.skeleton} />
+          <SkeletonBox className={styles.skeleton} />
+        </SkeletonRegion>
+      ) : wallets.length === 0 ? (
+        <EmptyState compact role="status" title="No compatible Sui wallets detected" />
+      ) : (
+        <div className={styles.wallets}>
+          {wallets.map((choice) => (
+            <button
+              aria-busy={signing === choice.id || undefined}
+              className={clsx("btn btn-line", styles.wallet)}
+              disabled={signing !== null}
+              key={choice.id}
+              onClick={() => void pick(choice)}
+              type="button"
+            >
+              {signing === choice.id ? (
+                <>
+                  <span aria-hidden="true" className={styles.spin} />
+                  {LINK_COPY.signing(choice.name)}
+                </>
+              ) : (
+                <>
+                  <WalletMark choice={choice} />
+                  {choice.name}
+                </>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
       {message ? (
         <p className={styles.message} data-tone={message.tone} role={message.tone === "error" ? "alert" : "status"}>
           {message.text}
         </p>
       ) : null}
     </Sheet>
+  );
+}
+
+/** The wallet's own Wallet Standard icon (an inline image), else its monogram. */
+function WalletMark({ choice }: Readonly<{ choice: LinkWalletChoice }>) {
+  if (choice.icon?.startsWith("data:image/")) {
+    // Wallet Standard provides an inline image with no optimizable source URL.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img alt="" aria-hidden="true" className={styles.icon} draggable={false} height={24} src={choice.icon} width={24} />;
+  }
+  return (
+    <span aria-hidden="true" className={styles.mono}>
+      {walletMonogram(choice.name)}
+    </span>
   );
 }
 

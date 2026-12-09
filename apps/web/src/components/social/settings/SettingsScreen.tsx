@@ -5,7 +5,7 @@ import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { setDevicePref, useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -32,6 +32,29 @@ import { useUnlinkWallet } from "./use-unlink-wallet";
 
 const zeroAtoms = 0n;
 const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
+
+/** Every Sui wallet the browser offers, read while the link sheet is open; null until the first list. */
+function useLinkWallets(active: boolean): readonly LinkWalletChoice[] | null {
+  const [wallets, setWallets] = useState<readonly LinkWalletChoice[] | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let unsubscribe: (() => void) | undefined;
+    let live = true;
+    void loadLinkWalletDappKit().then(
+      ({ subscribeLinkWallets }) => {
+        if (live) unsubscribe = subscribeLinkWallets(setWallets);
+      },
+      () => {
+        if (live) setWallets([]);
+      },
+    );
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [active]);
+  return wallets;
+}
 
 function useWalletHoldCoins(client: QueryClient, source: TokenSource | undefined, hasAccountSettings: boolean) {
   const wallet = useQuery({ ...walletQuery(source ?? (async () => null)), enabled: hasAccountSettings && !!source }, client);
@@ -93,6 +116,8 @@ export function SettingsScreen() {
       return false;
     }
   };
+
+  const linkWallets = useLinkWallets(link.session !== null);
 
   const pickWallet = async (choice: LinkWalletChoice): Promise<LinkOutcome> => {
     const source = tokens.current;
@@ -169,6 +194,7 @@ export function SettingsScreen() {
             refresh();
           }}
           onPick={pickWallet}
+          wallets={linkWallets}
         />
       ) : null}
     </>

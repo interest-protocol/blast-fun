@@ -16,6 +16,9 @@
 /* OA-24 (`.wmono`): each wallet as a neutral monogram on a chip square, not another project's coin mark. */
 .mono { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r-inner); background: var(--chip); color: var(--ink-2); display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; }
 
+.icon { flex: none; width: 1.5rem; height: 1.5rem; border-radius: var(--r-inner); }
+.skeleton { height: 3.4375rem; border-radius: var(--r-sm); }
+
 .spin {
   width: 1.0625rem;
   height: 1.0625rem;

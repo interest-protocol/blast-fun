@@ -8,10 +8,10 @@ import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import {
   LINK_COPY,
   LINK_MESSAGES,
-  LINK_WALLETS,
   walletMonogram,
   runWalletLink,
   WalletNotInstalledError,
+  type LinkWalletChoice,
   type WalletAdapter,
 } from "./link-wallet-flow.ts";
 
@@ -23,8 +23,8 @@ function linkWallet({ fetch, ...input }: Parameters<typeof runWalletLink>[0] & R
 const keypair = Ed25519Keypair.fromSecretKey(Uint8Array.from({ length: 32 }, (_, index) => index + 9));
 const ADDRESS = keypair.toSuiAddress();
 const CHALLENGE = { challenge_id: "11111111-1111-4111-8111-111111111111", address: ADDRESS, message: "BLAST.FUN wallet verification\nNonce: x", expires_at_ms: 1 };
-const SLUSH = LINK_WALLETS[0];
-const SUIET = LINK_WALLETS[1];
+const SLUSH: LinkWalletChoice = { id: "com.mystenlabs.suiwallet.web", name: "Slush", kind: "slush" };
+const SUIET: LinkWalletChoice = { id: "suiet", name: "Suiet", kind: "external" };
 const token = async () => "tok";
 
 type Reply = Readonly<{ status: number; body: unknown; headers?: HeadersInit }>;
@@ -42,9 +42,9 @@ function server(challenge: Reply, link: Reply = { status: 201, body: { wallet: {
 function adapter(overrides: Partial<{ connect: WalletAdapter["connect"]; sign: (message: Uint8Array) => Promise<string> }> = {}) {
   const calls = { connect: [] as string[], released: 0 };
   const value: WalletAdapter = {
-    async connect(name) {
-      calls.connect.push(name);
-      if (overrides.connect) return overrides.connect(name);
+    async connect(choice) {
+      calls.connect.push(choice.name);
+      if (overrides.connect) return overrides.connect(choice);
       return {
         address: ADDRESS,
         sign: overrides.sign ?? (async (message) => (await keypair.signPersonalMessage(message)).signature),
@@ -57,15 +57,8 @@ function adapter(overrides: Partial<{ connect: WalletAdapter["connect"]; sign: (
   return { calls, value };
 }
 
-test("UI-07 (§14.3): the supported Sui wallets and words", () => {
-  assert.deepEqual(LINK_WALLETS.map((wallet) => [wallet.name, walletMonogram(wallet.name), wallet.kind]), [
-    ["Slush", "S", "slush"],
-    ["Suiet", "S", "external"],
-    ["Phantom", "P", "external"],
-    ["Nightly", "N", "external"],
-    ["Scallop", "S", "external"],
-    ["Mahalo", "M", "external"],
-  ]);
+test("UI-07 (§14.3): the link sheet's words and a wallet's fallback mark", () => {
+  assert.equal(walletMonogram("Phantom"), "P");
   assert.equal(LINK_COPY.title, "Link a Sui wallet");
   assert.equal(LINK_COPY.lead, "You'll sign one message. Nothing is sent and it costs no gas.");
   assert.equal(LINK_COPY.signing("Slush"), "Sign in Slush");
@@ -94,7 +87,7 @@ test("T-017 (UI): connect, challenge, sign the challenge's exact text as a perso
 
 test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, bad signature, limited, session, failure", async () => {
   const ok = server({ status: 201, body: CHALLENGE });
-  const missing = adapter({ connect: async (name) => Promise.reject(new WalletNotInstalledError(name)) });
+  const missing = adapter({ connect: async (choice) => Promise.reject(new WalletNotInstalledError(choice.name)) });
   assert.deepEqual(await linkWallet({ choice: SUIET, adapter: missing.value, getAccessToken: token, fetch: ok.fetch }), {
     status: "failed",
     message: "Suiet isn't installed in this browser. Install it, then try again. Code: request_failed.",
