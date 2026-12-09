@@ -4,6 +4,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CoinSheet, type CoinSheetTrading, type CoinSheetWallet } from "./CoinSheet";
+import { sheetWalletFee } from "./swap-model";
 import type { CoinScreen } from "./coin-model";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
@@ -209,6 +210,13 @@ test("until the wallet read lands the swap says nothing about the fee, so it nev
   }
   assert.match(swap({ ...READY, fee: "wallet" }), /Network fee Paid from your SUI/, "a wallet that pays its own fee still says so once its read lands");
   assert.doesNotMatch(swap(READY), /Paid from your SUI/);
+  // The swap's fee payer comes from the wallet read: a placeholder while it is out, nothing without a wallet.
+  assert.equal(sheetWalletFee({ status: "loading" }), "reading");
+  assert.equal(sheetWalletFee({ status: "creating" }), "reading");
+  assert.equal(sheetWalletFee({ status: "visitor" }), null);
+  assert.equal(sheetWalletFee({ status: "error", message: "x" } as CoinSheetWallet), null);
+  assert.equal(sheetWalletFee(READY), READY.fee);
+  assert.equal(sheetWalletFee({ ...READY, fee: "wallet" }), "wallet");
   // Withdraw promises no payer before the read: a placeholder while it loads, no fee line without a wallet to read.
   const fee = (wallet: CoinSheetWallet) => render([{ kind: "wd", key: "sui" }], { wallet }).match(/<dt>Network fee<\/dt><dd>(.*?)<\/dd>/)?.[1] ?? "";
   assert.match(fee({ status: "loading" }), /^<span aria-hidden="true"/, "loading shows a placeholder");

@@ -209,31 +209,37 @@ export type HomeCoinViewContext = Readonly<{
 /**
  * Which values stand out in one lane: at least twice the median of the lane's positive values. The
  * median, not the mean, so one whale coin does not make every other coin look ordinary. Two values
- * cannot clear twice their own median, so a lane needs three to compare. Pink stays rare, so it
- * keeps meaning something.
+ * cannot clear twice their own median, so a lane needs three to compare. A value below `floor`
+ * never stands out, so a quiet lane does not paint 2 holders pink beside coins with 1. Pink stays
+ * rare, so it keeps meaning something.
  */
-export function standoutValues(values: readonly (number | string | null | undefined)[]): boolean[] {
+export function standoutValues(values: readonly (number | string | null | undefined)[], floor = 0): boolean[] {
   const numbers = values.map(Number);
   const positive = numbers.filter((value) => value > 0).sort((a, b) => a - b);
   if (positive.length < 2) return values.map(() => false);
   const middle = positive.length >> 1;
   const median = positive.length % 2 ? positive[middle]! : (positive[middle - 1]! + positive[middle]!) / 2;
-  return numbers.map((value) => value >= 2 * median);
+  const bar = Math.max(2 * median, floor);
+  return numbers.map((value) => value > 0 && value >= bar);
 }
 
 /**
  * Jose, 2026-12-08: colour is signal. Every figure a lane row shows turns pink when it is at the top
  * of its lane: market cap, a rise (a fall never does), holders, volume, buys and pool liquidity.
+ * Each needs a minimum first (Jose, 2026-12-09), so tiny figures in a quiet lane stay white.
  */
+const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 100, buys: 3, liquidity: 1_000 } as const;
+
 export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[]): Standouts[] {
-  const of = (pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
-    standoutValues(rows.map((row, index) => pick(row, figures[index]!)));
-  const marketCap = of((row, figure) => marketCapOf(row, figure));
-  const change = of((_, figure) => figure.changeBps);
-  const holders = of((_, figure) => figure.holders);
-  const volume = of((_, figure) => figure.volume.usd);
-  const buys = of((_, figure) => (figure.dexTradeSides ?? figure.tapeTrades)?.buys);
-  const liquidity = of((row) => currentPoolLiquidity(row)?.usd);
+  const of = (key: keyof typeof STANDOUT_FLOOR, pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
+    standoutValues(rows.map((row, index) => pick(row, figures[index]!)), STANDOUT_FLOOR[key]);
+  const marketCap = of("marketCap", (row, figure) => marketCapOf(row, figure));
+  // Basis points: a rise of at least 10%.
+  const change = of("change", (_, figure) => figure.changeBps);
+  const holders = of("holders", (_, figure) => figure.holders);
+  const volume = of("volume", (_, figure) => figure.volume.usd);
+  const buys = of("buys", (_, figure) => (figure.dexTradeSides ?? figure.tapeTrades)?.buys);
+  const liquidity = of("liquidity", (row) => currentPoolLiquidity(row)?.usd);
   return rows.map((_, index) => ({
     marketCap: marketCap[index], change: change[index], holders: holders[index],
     volume: volume[index], buys: buys[index], liquidity: liquidity[index],

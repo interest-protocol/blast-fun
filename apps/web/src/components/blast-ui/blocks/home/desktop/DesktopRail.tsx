@@ -33,11 +33,11 @@ export type DesktopRailItem = RailItemBase & (Readonly<{ href: string }> | Reado
 export type DesktopRailMoreItem = Readonly<{ label: string; href: string; icon: ReactNode; external?: boolean }>;
 
 export type DesktopRailProps = Readonly<{
-  /** Launch: the rail's one pink action, under the helmet. Null leaves it out. */
+  /** Launch: the rail's one action, a quiet pill with a pink plus under the helmet. Null leaves it out. */
   launch: Readonly<{ href: string; hotkey?: string }> | null;
   /** The top group, in display order. */
   items: readonly DesktopRailItem[];
-  /** The item for the current page: filled, pink icon, `aria-current="page"`. */
+  /** The item for the current page: a grey tint, ink icon, `aria-current="page"`. */
   active?: string;
   /** The More menu's groups, a line between each; empty hides More. */
   more: readonly (readonly DesktopRailMoreItem[])[];
@@ -61,7 +61,7 @@ export type DesktopRailProps = Readonly<{
 }>;
 
 /**
- * The pink Launch under the helmet, then the primary actions, with notifications and optional
+ * Launch under the helmet, then the primary actions, with notifications and optional
  * utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key
  * (`useRailOpen`, the shell rail's behaviour).
  */

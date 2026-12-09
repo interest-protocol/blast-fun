@@ -1,3 +1,17 @@
+/*
+ * Design-system rule 20: a skeleton waits the loading delay (--t4, 300 ms) before it is drawn, so a
+ * fast answer never flashes one. Only its fill waits: the shape holds the content's space from the first
+ * frame, and its accessible name is there at once.
+ */
+.text,
+.box {
+  animation: skeleton-wait 0s var(--loading-delay, 300ms) both;
+}
+
+@keyframes skeleton-wait {
+  from { background-color: transparent; }
+}
+
 .text {
   display: inline-block;
   max-width: 100%;

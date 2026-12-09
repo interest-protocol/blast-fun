@@ -9,7 +9,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
-import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -17,7 +16,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import type { CoinSheetTrading, TradeAsk, TradeOutcome } from "../../coins/SwapForm.tsx";
 import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
-import { tradableCoinView } from "../../coins/swap-model.ts";
+import { swapWalletFeeOf, tradableCoinView, type SwapWalletFee } from "../../coins/swap-model.ts";
 import { useTradeKit } from "../../feed-ui/shell-bridge.tsx";
 import { walletIdentityQuery, walletIdentityScope } from "../../queries.ts";
 import { useCaptureViewerScope, useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
@@ -31,7 +30,7 @@ const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again."
 /** A trade the dialog sent: its coins, and the swap's ask when it went through the swap (a curve trade has none). */
 export type SwapTradeEnd = Readonly<{ status: "traded" | "pending"; inCoin: WalletCoinView; outCoin: WalletCoinView; ask?: TradeAsk }>;
 
-export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SocialTransferFee }> {
+export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => void): Readonly<{ trading: CoinSheetTrading; walletFee: SwapWalletFee }> {
   const viewer = useSocialViewer();
   const signIn = useOpenSignIn();
   const captureViewer = useCaptureViewerScope();
@@ -92,5 +91,6 @@ export function useSwapTrading(active: boolean, onEnd: (end: SwapTradeEnd) => vo
     listCoins,
     trade,
   };
-  return { trading, walletFee: wallet?.fee ?? "sponsored" };
+  // Who pays is promised only once the wallet read says so: a placeholder while it is out, nothing without a wallet.
+  return { trading, walletFee: swapWalletFeeOf(wallet?.fee ?? null, trading.sessionPending === true) };
 }

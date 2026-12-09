@@ -24,14 +24,14 @@ function frozen(state: ActionState<CurveTradeInput>): ActionController<CurveTrad
   };
 }
 
-function render(state = editing, options: { reading?: boolean; problem?: string; asset?: (typeof asset & { coinType?: string; iconUrl?: string | null }) | null; coin?: KnownCoin; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
+function render(state = editing, options: { reading?: boolean; problem?: string; asset?: (typeof asset & { coinType?: string; iconUrl?: string | null }) | null; coin?: KnownCoin; direction?: "buy" | "sell"; price?: string; paymentControl?: ReactNode; paymentHeld?: ReactNode; payBalance?: WalletCoinBalance; estimate?: { receive: string; minimum: string; detail: string; minimumAtomic?: bigint } } = {}) {
   let bridges = 0;
   const session = {
     controllers: { buy: frozen(state), sell: frozen({ ...editing, input: { ...input, direction: "sell" } }) },
     direction: options.direction ?? "buy", setDirection() {}, balances: { quote: 20_000_000_000n, meme: 15_000_000n }, refresh() {},
   };
   const html = renderToStaticMarkup(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => void (bridges += 1)}>
-    <TradeRail session={session} asset={options.asset === undefined ? asset : options.asset} coin={options.coin} ready={!options.reading && !options.problem} reading={!!options.reading} problem={options.problem ?? null} price={options.price} estimate={() => options.estimate ?? null} paymentControl={options.paymentControl} payBalance={options.payBalance} receipt={() => null} />
+    <TradeRail session={session} asset={options.asset === undefined ? asset : options.asset} coin={options.coin} ready={!options.reading && !options.problem} reading={!!options.reading} problem={options.problem ?? null} price={options.price} estimate={() => options.estimate ?? null} paymentControl={options.paymentControl} paymentHeld={options.paymentHeld} payBalance={options.payBalance} receipt={() => null} />
   </LaunchpadSignerProvider>);
   return { html, text: html.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " "), bridges };
 }
@@ -209,4 +209,14 @@ test("on desktop Buy keeps the curve sell note's line, blank, so switching sides
   assert.ok(shown && !/\bheld\b/.test(shown), "Sell's note is visible");
   assert.match(render(editing, { direction: "sell" }).text, /Receive TSUI/, "the receive label names the quote as the rail does");
   assert.match(render(editing, { asset: null, reading: true }).html, /<p aria-hidden="true" class="[^"]*\bheld\b[^"]*">\u00a0<\/p>/, "before the route read the slot is held");
+});
+
+test("on desktop Sell holds the Buy side's payment notice, unseen and unreachable, so the button stays put", () => {
+  const notice = <p role="status">No route from USDC to SUI for this amount.</p>;
+  const { html, text } = render(editing, { direction: "sell", paymentHeld: notice });
+  const held = html.match(/<div aria-hidden="true" class="[^"]*\bheld\b[^"]*" inert="">(.*?)<\/div>/)?.[1];
+  assert.equal(held, '<p role="status">No route from USDC to SUI for this amount.</p>', "held in the rail, hidden and inert");
+  assert.ok(html.indexOf("No route from USDC") < html.lastIndexOf("<button"), "above the action, where Buy shows it");
+  assert.match(text, /No route from USDC/, "static markup keeps its words; CSS hides them and inert keeps them out of reach");
+  assert.doesNotMatch(render(editing, { direction: "sell" }).html, /class="[^"]*\bheld\b[^"]*" inert/, "nothing to hold, no slot");
 });

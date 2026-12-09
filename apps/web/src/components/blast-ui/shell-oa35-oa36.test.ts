@@ -81,7 +81,7 @@ test("boards: the page column ends 40px inside 1180px beside the right column, a
 });
 
 test("the flush rail sits on the page's background, scrolls with no visible scrollbar and keeps 40px rows (48px on touch), its quiet tools at the foot", () => {
-  for (const declaration of ["width: var(--rail);", "height: 100dvh;", "gap: 2px;", "background: var(--bg);", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
+  for (const declaration of ["width: var(--rail);", "height: 100dvh;", "gap: 4px;", "background: var(--bg);", "overflow-y: auto;", "scrollbar-width: none;"]) has(find(shell, ".rail"), declaration);
   for (const gone of ["backdrop-filter", "border-radius", "var(--float"]) assert.ok(!find(shell, ".rail").includes(gone), gone);
   assert.equal(find(shell, ".rail::-webkit-scrollbar"), "display: none;");
   has(find(shell, ".rail > *"), "flex-shrink: 0;");
