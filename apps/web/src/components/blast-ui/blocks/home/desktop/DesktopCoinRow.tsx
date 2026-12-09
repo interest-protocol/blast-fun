@@ -19,6 +19,7 @@ import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell
 import tradeStyles from "./DesktopQuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import styles from "./DesktopCoinRow.module.css";
+import standout from "../Standout.module.css";
 
 /** How long the bought row shakes, as the board's `hm-shake`. */
 const SHAKE_MS = 650;
@@ -111,8 +112,8 @@ function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Rea
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
       <span aria-hidden="true" className="num lr-end">
         {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-        {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && styles.pink)}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
-        {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && styles.pink)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
+        {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.pink)}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
+        {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.pink)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
       </span>
     </div>
   );

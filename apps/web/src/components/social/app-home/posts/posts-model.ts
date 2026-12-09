@@ -7,6 +7,7 @@
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
+import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostAuthor, PostCoin, PostHeadKind, PostView, RailCall, RailTalk } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 import { postsWords } from "#web/components/blast-ui/blocks/home/posts/PostsRail.tsx";
 
@@ -23,6 +24,8 @@ export type LiveCoin = Readonly<{
   /** The curve's fill, 0–100, while it fills. */
   curve: number | null;
   tick?: number;
+  /** Figures at the top of the coins on screen: pink. */
+  standout?: Standouts | undefined;
   /** Null: nothing to buy now (trading off, sale closed, or a pay coin other than SUI or USDC). */
   buy: PostView["quickBuy"];
 }>;
@@ -109,7 +112,7 @@ function readCoin(): Omit<LiveCoin, "buy"> {
 }
 
 function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined): PostCoin {
-  const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }) } : readCoin();
+  const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }), ...(live.standout ? { standout: live.standout } : {}) } : readCoin();
   return {
     symbol: sale.symbol,
     name: sale.name,
@@ -203,6 +206,7 @@ export function railTalk(posts: readonly HomePost[]): readonly RailTalk[] {
       posts: count,
       marketCap: coin.marketCap,
       change: coin.change,
+      ...(coin.standout ? { standout: coin.standout } : {}),
       label: [coin.symbol, postsWords(count), coin.marketCap ? `market cap ${coin.marketCap}` : null, coin.change?.text ?? null].filter(Boolean).join(", "),
     }));
 }

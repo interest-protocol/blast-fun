@@ -45,7 +45,7 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
-import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows,
@@ -62,7 +62,7 @@ import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import type { QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
-import { followedFigure } from "./desktop/trending-rows";
+import { followedFigure, windowMove } from "./desktop/trending-rows";
 import { FollowingEmpty, FollowingFailed } from "./FollowingEmpty";
 import { useFollowingRows, useSignedOut } from "./use-following-rows";
 import { SwapHost, useSwap } from "./swap";
@@ -383,7 +383,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
-    const figures = rows?.map(figuresOf) ?? [];
+    const figures = rows?.map((row) => figuresOf(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,
@@ -519,7 +519,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
-      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} balances={balances}
+      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={page.more}
@@ -554,7 +554,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
-      rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} balances={balances}
+      rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={read.all.length > want || read.unread}
@@ -569,10 +569,12 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
+function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
   heading: string;
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
+  /** The timeframe whose move pink ranks; a fallback from the other window never turns pink. */
+  window: TrendingWindow;
   pops: ReadonlyMap<string, TradePop>;
   home: HomeController;
   nowMs: number;
@@ -587,6 +589,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
 }>) {
   const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
   const shown = rankGroup ? held : rows;
+  const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
@@ -595,7 +598,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
     return coinNode(row, {
       column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy,
+      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
     });
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{

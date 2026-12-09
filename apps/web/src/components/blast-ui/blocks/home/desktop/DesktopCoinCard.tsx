@@ -203,13 +203,15 @@ function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
 function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly<{ marketCap?: string; change?: string }> }>) {
   const tick = coin.tick ?? 0;
   const missing = missingChange(coin);
+  // A figure at the top of its Home list is pink (`laneStandouts`); a change only when it is up.
+  const pinkChange = Boolean(coin.standout?.change && coin.change?.dir === "up");
   return (
     <span className={clsx("gc-mc num", styles.cap)}>
       {coin.marketCap
-        ? <b aria-hidden="true" className={styles.capValue}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></b>
+        ? <b aria-hidden="true" className={styles.capValue} data-pink={coin.standout?.marketCap || undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></b>
         : <NoFigure className={styles.capValue} explain text={DASH} {...missingMarketCap(coin)} />}
       {coin.change ? (
-        <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir}>
+        <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir} data-pink={pinkChange || undefined}>
           <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={tick} />
           <span>{shortPeriod(coin.changePeriod)}</span>
         </span>
@@ -218,7 +220,7 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
   );
 }
 
-type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean }>;
+type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean; pink?: boolean }>;
 
 /**
  * One labelled figure: the word above, the value below. A missing one leaves the value empty with its
@@ -230,7 +232,7 @@ function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boole
       {cells.map((cell) => (
         <span className={styles.cell} data-old={cell.old || undefined} key={cell.key} title={cell.say}>
           <span aria-hidden="true" className={styles.label}>{cell.label}</span>
-          <span className={styles.value} data-tone={cell.tone}>{cell.value}</span>
+          <span className={styles.value} data-pink={cell.pink || undefined} data-tone={cell.tone}>{cell.value}</span>
         </span>
       ))}
       {old ? <span aria-hidden="true" className={styles.old}>old</span> : null}
@@ -320,11 +322,11 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   // is unknown unless the coin has never traded (`firstBuy`), so only that case says "No trades yet".
   const noTrades = activity?.firstBuy ? `No ${window} trades yet` : `${window} trades: no reading yet`;
   const cells: Cell[] = [
-    { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
+    { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy), pink: coin.standout?.volume },
     // The 5m view is dropped when zero, stale or unpriced alike, so only a never-traded coin is a known zero.
     { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") },
     { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
-    { key: "holders", label: "Holders", ...holdersFigure(coin) },
+    { key: "holders", label: "Holders", ...holdersFigure(coin), pink: coin.standout?.holders },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending, "Top 10 share: no reading yet") },
     { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending, "Dev holdings: no reading yet") },
   ];
@@ -336,8 +338,8 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
 function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
   const { activity, stats, statsPending } = coin;
   const cells: Cell[] = [
-    { key: "holders", label: "Holders", ...holdersFigure(coin) },
-    { key: "vol", label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
+    { key: "holders", label: "Holders", ...holdersFigure(coin), pink: coin.standout?.holders },
+    { key: "vol", label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, statsPending, onFirstBuy), pink: coin.standout?.volume },
     { key: "dev", label: "Dev holds", ...statFigure(stats?.dev, statsPending, "Dev holdings: no reading yet") },
   ];
   return (

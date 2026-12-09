@@ -1,6 +1,7 @@
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
+import type { Standouts } from "../desktop/coin.ts";
 
 /**
  * One post as the Posts tab draws it (the board's `hp` card), every string already in the board's
@@ -37,6 +38,8 @@ export type PostCoin = Readonly<{
   spark: readonly number[] | null;
   /** The bonding curve while it fills, 0–100; null hides the bar. */
   curve: number | null;
+  /** Figures at the top of the posts' coins: pink (`laneStandouts`). */
+  standout?: Standouts | undefined;
 }>;
 
 /** A reply under an open post. */
@@ -90,7 +93,7 @@ export type PostHandlers = Readonly<{
 }>;
 
 /** The rail's "Talked about" row: a coin several posts on screen are about. */
-export type RailTalk = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; posts: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; label: string }>;
+export type RailTalk = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; posts: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
 
 /** The rail's "Calls" row: a call on screen and how far it went. */
 export type RailCall = Readonly<{ id: string; who: string; avatar: string | null; toneKey: string; tone?: AvatarTone; symbol: string; from: string | null; multiple: string; label: string }>;

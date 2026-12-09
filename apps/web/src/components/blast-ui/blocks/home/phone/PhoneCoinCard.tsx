@@ -59,8 +59,8 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
   // out later (a reading went missing) just appear.
   const [explainedAtEntry] = useState(explained);
   const figures = <>
-    <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-    <CardActivity activity={coin.activity} firstBuyCue={false} />
+    <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} standout={coin.standout} tick={coin.tick ?? 0} />
+    <CardActivity activity={coin.activity} firstBuyCue={false} pinkVolume={coin.standout?.volume} />
   </>;
   return (
     <div className={`lg-cw ${styles.card}`} ref={wrap}>
@@ -73,7 +73,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
         </span>
-        <CardSub age={coin.age} holderChange={coin.holderChange} holders={coin.holders} />
+        <CardSub age={coin.age} holderChange={coin.holderChange} holders={coin.holders} pinkHolders={coin.standout?.holders} />
         {explained ? null : figures}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>

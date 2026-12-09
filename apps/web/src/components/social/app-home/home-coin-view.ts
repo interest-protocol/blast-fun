@@ -226,18 +226,25 @@ export function standoutValues(values: readonly (number | string | null | undefi
 }
 
 /**
- * Jose, 2026-12-08: colour is signal. Every figure a lane row shows turns pink when it is at the top
- * of its lane: market cap, a rise (a fall never does), holders, volume, buys and pool liquidity.
+ * Jose, 2026-12-08: colour is signal, on every Home list (a lane, Trending, Following). Every figure
+ * a row shows turns pink when it is at the top of its list: market cap, a rise (a fall never does),
+ * holders, volume, buys and pool liquidity.
  * Each needs a minimum first (Jose, 2026-12-09), so tiny figures in a quiet lane stay white.
  */
+type ChangeOf = (row: AppHomeCoin, figure: LiveFigures) => number | null | undefined;
+
 const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 100, buys: 3, liquidity: 1_000 } as const;
 
-export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[]): Standouts[] {
+/**
+ * `changeOf` picks the move a row's change cell shows, when that is not the figure's own (Trending
+ * shows the selected timeframe's move, or nothing), so pink never ranks a hidden figure.
+ */
+export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[], changeOf: ChangeOf = (_, figure) => figure.changeBps): Standouts[] {
   const of = (key: keyof typeof STANDOUT_FLOOR, pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>
     standoutValues(rows.map((row, index) => pick(row, figures[index]!)), STANDOUT_FLOOR[key]);
   const marketCap = of("marketCap", (row, figure) => marketCapOf(row, figure));
   // Basis points: a rise of at least 10%.
-  const change = of("change", (_, figure) => figure.changeBps);
+  const change = of("change", changeOf);
   const holders = of("holders", (_, figure) => figure.holders);
   const volume = of("volume", (_, figure) => figure.volume.usd);
   // The buys the activity line draws: from the trade count's own reading, so the standout never lands on a hidden figure.
@@ -247,6 +254,17 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
     marketCap: marketCap[index], change: change[index], holders: holders[index],
     volume: volume[index], buys: buys[index], liquidity: liquidity[index],
   }));
+}
+
+/**
+ * The standouts of a mixed Home list (Trending, Following), keyed by `homeCoinKey`, so a reordered
+ * view still finds each row's own. A ranked-only row has no figures yet, so it stays out of the
+ * comparison and gets none.
+ */
+export function listStandouts(rows: readonly (AppHomeCoin | RankedTrendingCoin)[], figuresOf: (row: AppHomeCoin) => LiveFigures, changeOf?: ChangeOf): Map<string, Standouts> {
+  const full = rows.filter((row): row is AppHomeCoin => "activity" in row);
+  const standouts = laneStandouts(full, full.map((row) => figuresOf(row)), changeOf);
+  return new Map(full.map((row, index) => [homeCoinKey(row), standouts[index]!]));
 }
 
 /**
