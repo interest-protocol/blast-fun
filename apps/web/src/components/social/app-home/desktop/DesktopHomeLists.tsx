@@ -378,7 +378,10 @@ export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onA
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={shown}
-        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_WINDOW[frame], disabled: following && FOLLOWING_UNAVAILABLE.includes(frame) }))} />
+        items={TRENDING_WINDOWS.map((frame) => {
+          const off = following && FOLLOWING_UNAVAILABLE.includes(frame);
+          return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with Following` : SPOKEN_WINDOW[frame], disabled: off };
+        })} />
       <FollowingChip on={following} onPress={onFollowing} signedOut={signedOut} />
     </div>
     {following ? <FollowedCoins {...props} window={shown} onAll={onAll} /> : <AllTrending {...props} live={live} />}

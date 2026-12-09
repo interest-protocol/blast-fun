@@ -38,7 +38,9 @@ const SCOPES: readonly SegItem<TrendingScope>[] = [
 /** Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter. */
 export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = [], scope = "all", onScope, following }: TrendingBarProps) {
   const offered = timeframes ? TIMEFRAMES.filter((item) => timeframes.includes(item.value)) : TIMEFRAMES;
-  const items = offered.map((item) => (unavailable.includes(item.value) ? { ...item, disabled: true } : item));
+  const items = offered.map((item) => (unavailable.includes(item.value)
+    ? { ...item, disabled: true, "aria-label": `${item["aria-label"]}, not with Following` }
+    : item));
   const bar = (
     <div className="tr-bar">
       <Seg aria-label="Timeframe" className="tr-tf" items={items} onValueChange={onTimeframe} value={timeframe} />

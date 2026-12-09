@@ -45,7 +45,7 @@ import { WarmAccountSettingsContext } from "../../settings/use-account-settings-
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { useSignInGate, useSocialViewer } from "../../SignInGate";
-import { LANE_WORD, NO_TAB_FILTER, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { followingWindow, LANE_WORD, NO_TAB_FILTER, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { quickPercentPresets, tickerTrade } from "../phone-home-model";
 import { usePortfolio, type Portfolio } from "../portfolio";
@@ -218,7 +218,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
    */
   const tabsRowFilters = () => {
     if (tab === "trending") {
-      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={timeframe} />;
+      return <TabFilters filter={filters[tab]} key={tab} home={home} onChange={(next) => setFilter(tab, next)} onOpenChange={setFiltersOpen} open={filtersOpen} timeframe={following ? followingWindow(timeframe) : timeframe} />;
     }
     if (tab !== "launches" || home.view !== "grid") return undefined;
     const lane = home.lane;
