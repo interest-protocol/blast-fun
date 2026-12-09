@@ -680,7 +680,7 @@ export function CompactChartLoading({ controls }: Readonly<{ controls: ChartCont
 
 function CompactPlotLoading() {
   return <SkeletonRegion label="Loading price history">
-    <SkeletonBox className={`${klineStyles.loading} ${styles.chartSkeleton}`} />
+    <SkeletonBox className={klineStyles.loading} />
   </SkeletonRegion>;
 }
 

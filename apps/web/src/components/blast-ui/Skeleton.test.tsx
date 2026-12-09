@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -25,4 +26,18 @@ test("a pending line reads exactly its operation's name; a pending status draws 
   assert.equal(renderToStaticMarkup(<SkeletonLine label="Checking your sign-in…" />), '<span aria-busy="true" aria-label="Checking your sign-in…" class="text" role="status">Checking your sign-in…</span>');
   assert.equal(renderToStaticMarkup(<SkeletonLine label="Finding coins" status={false} />), '<span class="text">Finding coins</span>');
   assert.equal(renderToStaticMarkup(<PendingStatus label="Loading activity page 2" />), '<span aria-busy="true" aria-label="Loading activity page 2" class="sr-only" role="status">Loading activity page 2</span>');
+});
+
+test("a skeleton's fill waits the loading delay, so a fast answer never flashes one, while its shape holds the space at once", () => {
+  const css = readFileSync(new URL("./Skeleton.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.text,\s*\.box\s*\{\s*animation: skeleton-wait 0s var\(--loading-delay, 300ms\) both;/);
+  assert.match(css, /@keyframes skeleton-wait \{\s*from \{ background-color: transparent; \}\s*\}/, "only the fill waits: never visibility, which would hide a status line's name");
+});
+
+test("reduced motion keeps the skeleton's wait: no theme cancels every animation outright", () => {
+  for (const sheet of ["./blast-ui.css", "../launchpad/primitives/LaunchpadTheme.module.css"]) {
+    const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
+    const reduced = css.slice(css.indexOf("prefers-reduced-motion: reduce"));
+    assert.doesNotMatch(reduced.slice(0, 600), /animation:\s*none\s*!important/, `${sheet}: a delay must survive reduced motion`);
+  }
 });
