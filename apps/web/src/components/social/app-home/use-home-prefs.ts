@@ -13,10 +13,10 @@ import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isF
 let mounted = false;
 
 /**
- * A press could not take the old Following link out of the URL (the browser refused): the link has
- * still done its job, so a later mount in this tab reads the saved choice, not the link.
+ * The URL a press could not take the old Following link out of (the browser refused): that link has
+ * still done its job, so a later mount on that same URL reads the saved choice. Other links still open.
  */
-let linkSpent = false;
+let spentLink: string | null = null;
 
 /** The Home cookie's prefs; `fallback` when the cookie cannot be read. */
 function cookiePrefs(fallback: AppHomePrefs): AppHomePrefs {
@@ -36,7 +36,7 @@ function remountPrefs(fallback: AppHomePrefs): AppHomePrefs {
   const prefs = cookiePrefs(fallback);
   try {
     const query = new URLSearchParams(window.location.search);
-    return !linkSpent && isFollowingLink((key) => query.get(key)) ? withFollowingLink(prefs) : prefs;
+    return window.location.href !== spentLink && isFollowingLink((key) => query.get(key)) ? withFollowingLink(prefs) : prefs;
   } catch {
     return prefs;
   }
@@ -58,7 +58,7 @@ function dropFollowingLink(): void {
     const state = Object.entries((window.history.state ?? {}) as Record<string, unknown>).filter(([key]) => !NEXT_HISTORY_KEYS.has(key));
     window.history.replaceState(Object.fromEntries(state), "", url);
   } catch {
-    linkSpent = true;
+    spentLink = window.location.href;
   }
 }
 
