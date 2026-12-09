@@ -180,7 +180,7 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
 }>) {
-  const name = walletName(wallet.kind);
+  const name = walletName(wallet);
   return (
     <div className={clsx(styles.row, styles.tall, styles.wallet)}>
       <span aria-hidden="true" className={styles.walletIcon}>
@@ -193,7 +193,7 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
       <div className={styles.walletActions}>
         <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
         {wallet.kind === "slush" && onUnlink ? (
-          <Button aria-label={`Unlink Slush wallet ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
+          <Button aria-label={`Unlink ${name} wallet ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
             Unlink
           </Button>
         ) : null}
@@ -384,7 +384,7 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
             <WalletIcon />
           </span>
           <span className={styles.text}>
-            <b>{walletName("embedded")}</b>
+            <b>{walletName({ kind: "embedded" })}</b>
             <span aria-hidden="true" className={clsx(styles.skeleton, styles.line)} />
           </span>
         </div>

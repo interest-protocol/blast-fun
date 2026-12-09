@@ -200,10 +200,10 @@ async function seed(admin: Pool): Promise<{ memberProfileId: string; newAccountI
     [newAccountId, NEW_DID, NEW_X_SUBJECT],
   );
   await admin.query(
-    `INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
-     VALUES ($1, $3, 'slush', '2026-02-02T00:00:00Z'),
+    `INSERT INTO social_account_wallets (address, account_id, kind, wallet_app, verified_at)
+     VALUES ($1, $3, 'slush', 'Slush', '2026-02-02T00:00:00Z'),
             -- The member's Mission Control slush wallet, also proven by the new account: two owners, so neither lists it.
-            ($2, $3, 'external', '2026-02-04T00:00:00Z')`,
+            ($2, $3, 'external', NULL, '2026-02-04T00:00:00Z')`,
     [W.newSlush, W.memberSlush, newAccountId],
   );
   return { memberProfileId, newAccountId };
@@ -336,9 +336,14 @@ test("T-002-AC-1, AC-2, AC-4, AC-5, AC-6: member, new account and no account res
           { address: W.newEmbedded, kind: "embedded", linked_at_ms: ms("2026-02-01T00:00:00Z") },
           { address: W.newSlush, kind: "slush", linked_at_ms: ms("2026-02-02T00:00:00Z") },
         ],
-        // No x_or_google_sign_in: this read did not ask, as an older strict tab would not.
+        // No x_or_google_sign_in and no wallet app: this read did not ask, as an older strict tab would not.
       },
     });
+    // A client that asks also gets the app that signed each link, when it is known.
+    assert.deepEqual((await meBody(await route.GET(get(bearer(NEW_DID), true), testClient()))).account?.wallets, [
+      { address: W.newEmbedded, kind: "embedded", linked_at_ms: ms("2026-02-01T00:00:00Z") },
+      { address: W.newSlush, kind: "slush", linked_at_ms: ms("2026-02-02T00:00:00Z"), app: "Slush" },
+    ]);
 
     // AC-2: a Privy user with neither gets account null, and nothing is created.
     assert.deepEqual(await meBody(await route.GET(get(bearer(NOBODY_DID)), testClient())), { account: null });

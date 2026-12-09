@@ -12,15 +12,32 @@
     },
     "confirm_account_deletion": {
       "type": "boolean"
+    },
+    "challenge_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048
+    },
+    "signature": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
     }
   },
   "required": [
     "account_id",
     "address",
-    "confirm_account_deletion"
+    "confirm_account_deletion",
+    "challenge_id",
+    "message",
+    "signature"
   ],
   "additionalProperties": false,
   "title": "Linked wallet unlink request",
-  "description": "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
+  "description": "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The wallet being removed must sign: the challenge from POST /api/social/me/wallets/challenge with purpose \"unlink\", its message as issued and the wallet's signature; a wrong, reused or expired signature is 400 invalid_signature and unlinks nothing. A wallet that cannot sign stays linked. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
   "$id": "https://blast-v2.invalid/social/contracts/wallet-unlink-request.schema.json"
 }
