@@ -66,6 +66,8 @@ import {
   type WindowCountsRow,
 } from "@blast/server/modules/social/home/aggregate.ts";
 import { hasDexVolumeRead, readDexVolumes, type HomeDexRead } from "@blast/server/modules/social/home/dex-volume.ts";
+import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { HOLDER_BALANCE_SQL, readHolderHealth, sidesNetUsd, traderStatsOf, type HolderHealthRow } from "@blast/server/modules/social/home/trader-stats.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, readSupplies, supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import {
   decodeHomeCursor,
@@ -398,11 +400,6 @@ const HOLDER_HEADROOM = 50;
  * for a tracked coin.
  */
 const ONE_COIN_HOLDER_ROWS = 1000;
-
-/** A holder balance from `chain_read_v1.coin_balances`, where the view's own rows are not a position. */
-const HOLDER_BALANCE_SQL = `cb.balance > 0 AND NOT (cb.owner = ANY($2::text[]))
-        AND cb.owner <> ('0x' || repeat('0', 64))
-        AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools pl WHERE pl.pool_key = cb.owner)`;
 
 /**
  * The biggest holders of each coin now, from `chain_read_v1.coin_balances`:
@@ -900,6 +897,8 @@ export type HomeReadContext = Readonly<{
   includeRecentBuyUsd?: boolean;
   /** Trending lists presales not trading yet and live curves traded in the window (`HOME_PRESALES_PARAM`, Trending orders only: `isTrendingSort`). */
   includePresales?: boolean;
+  /** Carry `HomeCoin.trader_stats` on trading coins (`HOME_TRADER_STATS_PARAM`); never while trades are hidden. */
+  includeTraderStats?: boolean;
 }>;
 
 function trackedPoolPrice(coinType: string, market: TrackedPoolMarket | undefined) {
@@ -973,7 +972,8 @@ export async function assembleCoins(
     ? optionalSource("tracked_pool_market", () => step("tracked_market", trackedPoolMarket), {})
     : null);
   const sales = input.read === "home_discover" ? selectedScope(candidates.map(({ facts }) => facts), false) : idsScope(ids);
-  const [grouped, holders, dexVolumes, hourSwaps] = await Promise.all([
+  const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
+  const [grouped, holders, dexVolumes, hourSwaps, holderHealth] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),
     step("holders", () => readTopHolders(db, trading, bounds.clockMs, context.holderLimit)),
@@ -985,6 +985,11 @@ export async function assembleCoins(
       && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
       ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
+      : null,
+    // Optional and bounded, on its own connection: a slow or failed read drops the rows' trader stats (Trending then
+    // waits for the live frames as before), never the page or the transaction the rest of it reads in.
+    withTraderStats && context.boundedRead && trading.length > 0
+      ? withinBudget("home_holder_health", (lapsed) => optionalSource("home_holder_health", () => step("holder_health", () => context.boundedRead!(HOLDER_HEALTH_STATEMENT_TIMEOUT_MS, (healthDb) => readHolderHealth(healthDb, trading, bounds.marketCheckpoint), lapsed)), null), HOLDER_HEALTH_BUDGET_MS, null)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1032,8 +1037,9 @@ export async function assembleCoins(
       : indexed;
     const dex = dexVolumes?.get(candidate.coinType);
     const hour = hourSwaps?.get(candidate.coinType);
-    if (!dex && !hour) return coin;
-    return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)) };
+    const traderStats = rowTraderStats(holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null, sides.filter((row) => row.sale === id), dex);
+    if (!dex && !hour) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
+    return { ...coin, ...dexFieldsOf(dex, hour, context, Boolean(candidate.sale)), ...(traderStats && { trader_stats: traderStats }) };
   });
 }
 
@@ -1054,6 +1060,32 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
  * still waiting for a connection when `startBy` aborts never starts, so a page's late work does not take one.
  */
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
+
+/**
+ * Ours, like the hour count's: how long a Discover read waits for the holder health beside its other reads, and
+ * when the database cancels it. Past the budget the page ships without `trader_stats`.
+ */
+export const HOLDER_HEALTH_BUDGET_MS = 400;
+export const HOLDER_HEALTH_STATEMENT_TIMEOUT_MS = 450;
+
+/**
+ * A trading row's `trader_stats` when the read asked for them and the holder health read answered.
+ * A filling curve's net is its own trades. Past the curve it is the curve's part of the window plus every
+ * Cetus and Bluefin swap when the swaps carry their direction, else the coin's classified trades in the window.
+ */
+function rowTraderStats(health: ReadonlyMap<string, HolderHealthRow> | null, facts: FactsRow, supply: string | null, sides: readonly SideRow[], dex: HomeDexRead | undefined): HomeTraderStats | undefined {
+  if (!health || facts.lifecycle !== "migrated") return undefined;
+  return traderStatsOf(health.get(facts.coin_type), supply, isFillingCurve(facts) ? sidesNetUsd(sides) : dex?.netUsd ?? classifiedNetUsd(sides, dex));
+}
+
+/**
+ * A coin past its curve whose swaps carry no direction: its net from its classified trades. With no classified
+ * trade while the DEX counted swaps, or did not cover the window, the zero would claim a quiet window: unknown.
+ */
+function classifiedNetUsd(sides: readonly SideRow[], dex: HomeDexRead | undefined): string | null {
+  const traded = sides.some((row) => (row.kind === "trade_buy" || row.kind === "trade_sell") && Number(row.n) > 0);
+  return traded || dex === undefined || dex.swaps.count === 0 ? sidesNetUsd(sides) : null;
+}
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale: its row counts the sale, not the pool). */
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {

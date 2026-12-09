@@ -19,6 +19,7 @@ import {
   HOME_DEX_SIDES_PARAM,
   HOME_DEX_HOUR_PARAM,
   HOME_DEX_SWAPS_PARAM,
+  HOME_TRADER_STATS_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
@@ -167,10 +168,11 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
       // Only a day read counts the hour, so only a day read keys on it.
       const includeDexHour = includeDexSwaps && query.window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
+      const includeTraderStats = params.get(HOME_TRADER_STATS_PARAM) === "1";
       const market = marketOptions(params);
       const ctxRead = {
-        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, boundedRead: includeDexHour ? dependencies.boundedRead : undefined,
-        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
+        ...context(ctx), ...market, includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
+        trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales, includeTraderStats,
       };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {
@@ -179,7 +181,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       };
       const key = JSON.stringify([query, ctxRead.hiddenKinds, ctxRead.includeMobileMarket, ctxRead.includeLiveInputs, ctxRead.includeRollingChange, ctxRead.includeDexVolume, ctxRead.includeCurve, ctxRead.includeRecentBuys, ctxRead.includeRecentBuyUsd, ctxRead.includePresales,
         // Only the new flags extend the key, so every existing URL keeps its cache entry.
-        ...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : [])]);
+        ...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []), ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])]);
       return cachedResponse(ctx, caches?.discover, key, sharedLoad(shared, `home.discover:v2:${key}`, load, now), { now });
     }),
     /**

@@ -1342,6 +1342,78 @@
             "to_ms"
           ],
           "additionalProperties": false
+        },
+        "trader_stats": {
+          "description": "Last-known holder health and the window's net flow, as of the read's market checkpoint, so Trending shows Net, Top 10 and Dev before the coin's next live frame. Only a Discover read that asks with trader_stats=1 returns it; live `coin_stats` frames replace it.",
+          "type": "object",
+          "properties": {
+            "top10_bps": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."
+            },
+            "dev": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bps": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The launcher wallet's share; null when the supply is unknown."
+                    },
+                    "sold": {
+                      "type": "boolean",
+                      "description": "The launcher wallet ever sold the coin (a curve or venue sell it signed)."
+                    }
+                  },
+                  "required": [
+                    "bps",
+                    "sold"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."
+            },
+            "net_usd": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                }
+              ],
+              "description": "Dollars bought minus dollars sold in the window: curve trades plus Cetus and Bluefin swaps. Null when a trade in the window is unpriced or the DEX coverage does not reach the window start."
+            }
+          },
+          "required": [
+            "top10_bps",
+            "dev",
+            "net_usd"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

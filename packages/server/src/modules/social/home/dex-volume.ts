@@ -46,7 +46,9 @@ function volumeSql(includeTracked: boolean, includePerCoin: boolean, includeSide
   trim_scale(d.cetus_usd)::text AS cetus_usd,
   trim_scale(d.bluefin_usd)::text AS bluefin_usd,
   CASE WHEN c.window_complete THEN d.swaps::text END AS swaps,
-  ${includeSides ? "d.buys::text AS buys, d.sells::text AS sells," : ""}
+  ${includeSides ? `d.buys::text AS buys, d.sells::text AS sells,
+  CASE WHEN c.window_complete AND d.unpriced = 0 AND d.unsided = 0 AND t.unpriced = 0
+    THEN round(coalesce(d.buy_usd, 0) - coalesce(d.sell_usd, 0) + coalesce(t.buy_usd, 0) - coalesce(t.sell_usd, 0), 2)::text END AS net_usd,` : ""}
   c.window_complete AND d.unpriced = 0 AND t.unpriced = 0 AS complete,
   c.window_complete AND d.cetus_unpriced = 0 AS cetus_complete,
   c.window_complete AND d.bluefin_unpriced = 0 AS bluefin_complete
@@ -54,7 +56,9 @@ FROM ${eligibleCoinsSql(includeTracked, includePerCoin)} c
 CROSS JOIN LATERAL (
   SELECT sum(s.usd_value) AS usd,
     count(*) AS swaps,
-    ${includeSides ? "count(*) FILTER (WHERE s.trade_side = 'buy') AS buys, count(*) FILTER (WHERE s.trade_side = 'sell') AS sells," : ""}
+    ${includeSides ? `count(*) FILTER (WHERE s.trade_side = 'buy') AS buys, count(*) FILTER (WHERE s.trade_side = 'sell') AS sells,
+    count(*) FILTER (WHERE s.trade_side IS DISTINCT FROM 'buy' AND s.trade_side IS DISTINCT FROM 'sell') AS unsided,
+    sum(s.usd_value) FILTER (WHERE s.trade_side = 'buy') AS buy_usd, sum(s.usd_value) FILTER (WHERE s.trade_side = 'sell') AS sell_usd,` : ""}
     sum(s.usd_value) FILTER (WHERE s.venue = 'cetus') AS cetus_usd,
     sum(s.usd_value) FILTER (WHERE s.venue = 'bluefin') AS bluefin_usd,
     count(*) FILTER (WHERE s.usd_value IS NULL) AS unpriced,
@@ -65,7 +69,8 @@ CROSS JOIN LATERAL (
     AND s.checkpoint <= $4::bigint AND s.venue IN ('cetus', 'bluefin')
 ) d
 CROSS JOIN LATERAL (
-  SELECT sum(a.usd_value) AS usd, count(*) FILTER (WHERE a.usd_value IS NULL) AS unpriced
+  SELECT sum(a.usd_value) AS usd, count(*) FILTER (WHERE a.usd_value IS NULL) AS unpriced${includeSides ? `,
+    sum(a.usd_value) FILTER (WHERE a.kind = 'trade_buy') AS buy_usd, sum(a.usd_value) FILTER (WHERE a.kind = 'trade_sell') AS sell_usd` : ""}
   FROM chain_read_v1.activity a
   WHERE a.coin_type = c.coin_type AND a.venue = 'blast_curve' AND a.kind IN ('trade_buy', 'trade_sell')
     AND a.timestamp_ms >= $2::bigint AND a.timestamp_ms <= $3::bigint AND a.checkpoint <= $4::bigint
@@ -81,6 +86,8 @@ type VolumeRow = Readonly<{
   swaps: string | null;
   buys?: string;
   sells?: string;
+  /** Sided reads only: curve and DEX dollars bought less sold in the window; null unless every row is priced and sided and the coverage is whole. */
+  net_usd?: string | null;
   cetus_complete: boolean;
   bluefin_complete: boolean;
 }>;
@@ -125,6 +132,8 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: Home
 export type HomeDexRead = Readonly<{
   volume: HomeDexVolume;
   swaps: NonNullable<HomeCoin["dex_swaps"]>;
+  /** The window's curve and DEX dollars bought less sold, cents; null when unknown or not read (no trade sides). Never on the wire as is. */
+  netUsd: string | null;
 }>;
 
 /** The covered count, with its buy/sell split only when every counted swap has a known direction. */
@@ -163,5 +172,6 @@ export async function readDexVolumes(
       },
     },
     swaps: swapsOf(row, bounds.marketCheckpoint, args.toMs),
+    netUsd: row.net_usd ?? null,
   }]));
 }
