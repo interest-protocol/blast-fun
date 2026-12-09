@@ -49,7 +49,7 @@ import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, isQuickAmount, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
-import { choiceOn, homeCoinView, laneStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   chipSort, filterLabel, phoneWallet, quickBuySheetView, rowBuy, tickerTrade, trendingRows,
@@ -525,6 +525,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
 }>) {
   const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
   const shown = rankGroup ? held : rows;
+  const standouts = listStandouts(rows, figuresOf);
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
@@ -533,7 +534,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
     return coinNode(row, {
       column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy,
+      pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
     });
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{

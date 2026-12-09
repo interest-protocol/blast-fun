@@ -9,8 +9,9 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
+import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -416,4 +417,15 @@ test("pink marks the top of a lane: twice the lane median, or holders arriving f
   assert.equal(fastHolderGrowth(3200, { count: 3, expiresAtMs: 0 }), false, "3 new holders on 3.2K is not fast");
   assert.equal(fastHolderGrowth(10, { count: 2, expiresAtMs: 0 }), false, "fewer than 3 is noise");
   assert.equal(fastHolderGrowth(2, { count: 3, expiresAtMs: 0 }), false, "under 10 holders stays white");
+});
+
+test("pink is a rule of every Home list: Trending and Following mark their own top rows", () => {
+  const caps = ["10000.00", "12000.00", "11000.00", "90000.00"];
+  const rows = caps.map((cap, index) => coin(`k${index}`, { market_cap_usd: cap }));
+  // A ranked-only row (details on the way) has no figures to compare, so it neither gets nor shifts a standout.
+  const ranked = { coin_type: "0xr::c::C", presale_id: null, symbol: "R", name: "r", market_cap_usd: "9000000.00" };
+  const standouts = listStandouts([ranked as unknown as AppHomeCoin, ...rows.toReversed()], (row) => liveFigures(row));
+  assert.equal(standouts.size, 4);
+  assert.equal(standouts.has(homeCoinKey(ranked as unknown as AppHomeCoin)), false);
+  assert.deepEqual(rows.map((row) => standouts.get(homeCoinKey(row))?.marketCap), [false, false, false, true]);
 });

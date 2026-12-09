@@ -34,7 +34,7 @@ import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -326,6 +326,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   const held = useRankHold(rows, homeCoinKey);
   const rankedGrid = view === "grid" && rankGroup !== undefined;
   const shown = rankedGrid ? held.rows : rows;
+  const standouts = listStandouts(rows, figuresOf);
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
     if (!("activity" in row)) {
@@ -335,7 +336,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
         : <DesktopCoinRow coin={coin} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
     return coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row),
-      inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null });
+      inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null, standout: standouts.get(key) });
   });
   if (shown.length === 0) {
     if (!loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
@@ -396,10 +397,11 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     return links ? { ...row, links } : row;
   }) : ordered;
   const buys = new Map<string, RowBuy>();
+  const standouts = view === "list" ? listStandouts(ordered, figuresOf) : null;
   const tableRows = view !== "list" ? [] : ordered.map((row, index) => {
     if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
     const figures = figuresOf(row);
-    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, standout: standouts?.get(homeCoinKey(row)), ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
     const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
     if (buy) buys.set(coin.key, buy);
     return {

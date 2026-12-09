@@ -307,3 +307,9 @@
 @container (width <= 1120px) {
   .withStats .otherMove { display: inline; }
 }
+
+/* Colour is signal: a figure at the top of the table is pink (`listStandouts`), as on every Home list. */
+[data-blast-ui] .pink,
+[data-blast-ui] .pink:global(.k-delta)[data-dir] {
+  color: var(--c-pink-text, #FF80B8);
+}
