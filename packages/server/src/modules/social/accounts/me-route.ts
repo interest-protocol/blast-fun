@@ -34,11 +34,10 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
       const body: SocialMeResponse = {
         account: context.request.headers.get(SOCIAL_ME_SIGN_IN_FIELD_HEADER) === "1" ? account : withoutSignInField(account),
       };
-      if (page && body.account && caller?.kind === "privy" && privyTokenExpiresAtMs !== undefined) {
-        const privy: PrivyAccountReadProof = { did: caller.did, expiresAtMs: privyTokenExpiresAtMs };
-        return context.json({ ...body, privy });
-      }
-      const answer = context.json(body);
+      const proof: PrivyAccountReadProof | null = page && body.account && caller?.kind === "privy" && privyTokenExpiresAtMs !== undefined
+        ? { did: caller.did, expiresAtMs: privyTokenExpiresAtMs }
+        : null;
+      const answer = context.json(proof ? { ...body, privy: proof } : body);
       answer.headers.append("Vary", SOCIAL_ME_SIGN_IN_FIELD_HEADER);
       return answer;
     },
