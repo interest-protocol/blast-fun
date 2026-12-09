@@ -24,6 +24,21 @@ function DiscoveryRowFact({ view, row }: Readonly<{ view: DiscoveryViewName; row
   return orderFact(view, row);
 }
 
+function DiscoveryTicker({ row, id, launch }: Readonly<{ row: DiscoveryRow; id: string; launch: string }>) {
+  const ticker = row.symbol ?? "No ticker";
+  return (
+    <span className={styles.symbol} data-missing={row.symbol === null || undefined}>
+      {row.verifiedTeam || row.postQuantum ? (
+        <span className="coinNamed sm">
+          <span className="nm" id={`${id}-ticker`}>{ticker}</span>
+          {row.verifiedTeam ? <span id={`${id}-verified`}><CoinVerifiedMark size="sm" /></span> : null}
+          {row.postQuantum ? <CoinPostQuantumLink coinName={row.name ?? row.symbol ?? launch} digest={row.postQuantum} size="sm" /> : null}
+        </span>
+      ) : ticker}
+    </span>
+  );
+}
+
 function DiscoveryRowLink({
   view,
   row,
@@ -46,15 +61,7 @@ function DiscoveryRowLink({
         <span className={styles.icon}>
           <MetadataIcon src={row.iconUrl} identity={row.coinType} size={32} />
         </span>
-        <span className={styles.symbol} data-missing={row.symbol === null || undefined}>
-          {row.verifiedTeam || row.postQuantum ? (
-            <span className="coinNamed sm">
-              <span className="nm" id={`${id}-ticker`}>{row.symbol ?? "No ticker"}</span>
-              {row.verifiedTeam ? <span id={`${id}-verified`}><CoinVerifiedMark size="sm" /></span> : null}
-              {row.postQuantum ? <CoinPostQuantumLink coinName={row.name ?? row.symbol ?? launch} digest={row.postQuantum} size="sm" /> : null}
-            </span>
-          ) : row.symbol ?? "No ticker"}
-        </span>
+        <DiscoveryTicker row={row} id={id} launch={launch} />
         <span className={styles.name} data-missing={row.name === null || undefined} id={`${id}-name`}>
           {row.name ?? "Unnamed coin"}
         </span>
