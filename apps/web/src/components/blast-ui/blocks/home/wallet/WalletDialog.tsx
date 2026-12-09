@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import type { HomeWallet } from "../../../portfolio.ts";
@@ -39,9 +39,10 @@ export type WalletDialogProps = Readonly<{
  */
 export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, children }: WalletDialogProps) {
   const panel = useHeightSettle<HTMLDivElement>(tab, { pick: dialogOf });
+  const finalFocus = useReturnFocus(open);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup className="wsd" id="wal-sheet" initialFocus={focusTab}>
+      <KitDialogPopup className="wsd" finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
         <KitDialogTitle hidden>{WALLET_TAB_LABEL[tab]}</KitDialogTitle>
         <KitDialogHeader className="ws-hd">
           <SegTabs aria-label="Wallet" className="ws-tabs" items={TABS} onValueChange={onTab} value={tab} />
@@ -53,4 +54,22 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
       </KitDialogPopup>
     </KitDialog>
   );
+}
+
+/**
+ * Where focus goes when the wallet closes: back to what opened it while that is still on the page. A
+ * portfolio drawer hands off to the wallet and closes, so its Deposit, Withdraw or Bridge button is gone by
+ * then; focus lands on the header balance pill that opened the drawer, never on the page body.
+ */
+function useReturnFocus(open: boolean): () => HTMLElement | true {
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    opener.current = active instanceof HTMLElement && !active.closest("#wal-sheet") ? active : null;
+  }, [open]);
+  return () => {
+    if (opener.current?.isConnected) return opener.current;
+    return document.querySelector<HTMLElement>("[data-header-balance]") ?? true;
+  };
 }

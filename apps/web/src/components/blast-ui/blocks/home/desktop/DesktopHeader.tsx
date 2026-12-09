@@ -205,8 +205,10 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
       }
     };
     check();
+    // The room, and each pill: a pill that widens in a room that does not (a late font) can wrap too.
     const observer = new ResizeObserver(check);
     observer.observe(room);
+    for (const item of room.querySelectorAll("[data-home-live-trade]")) observer.observe(item);
     return () => observer.disconnect();
   }, [box, pill]);
 }

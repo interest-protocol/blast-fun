@@ -40,10 +40,14 @@ export type DesktopPresetProps = Readonly<{
 
 const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
-/** Keeps only digits and one run of dots, at most 10 characters, as the board's field does. */
-/** Digits and one point, at most 9 whole and 6 decimal places: the amounts a saved Preset can hold. */
+/**
+ * Digits and one point, at most 9 whole and 6 decimal places: the amounts a saved Preset can hold. A lone
+ * comma is a decimal comma ("2,5"); with a point or several commas they are thousands separators ("1,000").
+ */
 function cleanAmount(text: string): string {
-  const [whole = "", ...rest] = text.replace(",", ".").replace(/[^0-9.]/g, "").split(".");
+  const decimalComma = !text.includes(".") && text.split(",").length === 2;
+  const pointed = decimalComma ? text.replace(",", ".") : text.replaceAll(",", "");
+  const [whole = "", ...rest] = pointed.replace(/[^0-9.]/g, "").split(".");
   return rest.length === 0 ? whole.slice(0, 9) : `${whole.slice(0, 9)}.${rest.join("").slice(0, 6)}`;
 }
 
@@ -53,6 +57,7 @@ function cleanAmount(text: string): string {
  */
 function usePayKey(shown: boolean, popId: string, key: string, toggle: () => void): void {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.repeat || event.isComposing || event.defaultPrevented) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== key.toUpperCase()) return;
     if (!(event.target instanceof Node) || !document.getElementById(popId)?.contains(event.target)) return;
     event.preventDefault();
@@ -91,7 +96,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   const custom = picked || amount === null || amountsHidden ? "Custom" : amount;
   const apply = () => {
     // The typed text, never String(parseFloat()): that turns 0.0000001 into "1e-7".
-    const typed = draft.replace(/\.$/, "").replace(/^\./, "0.");
+    const typed = draft.replace(/\.$/, "").replace(/^\./, "0.").replace(/^0+(?=\d)/, "");
     if (parseFloat(typed) > 0) onAmount(typed);
     setOpen(false);
   };

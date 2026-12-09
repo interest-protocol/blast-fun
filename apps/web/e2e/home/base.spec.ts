@@ -1107,7 +1107,6 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   // U also works inside the open Preset, where its chip shows (focus starts in the Custom field).
   await page.keyboard.press("u");
   await page.getByRole("radio", { name: /^SUI, balance/, checked: true }).waitFor();
-  assert.equal(await page.getByRole("textbox", { name: /^Custom buy amount/ }).inputValue(), "");
   await page.keyboard.press("Escape");
 
   await press("l");

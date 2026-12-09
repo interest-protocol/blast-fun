@@ -343,10 +343,10 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
 });
 
-test("desktop: a sale from the drawer lands its toast above the drawer and its scrim at every desktop width", async (t) => {
+test("desktop: a sale from the drawer lands its toast above the drawer and its scrim at every desktop width", { timeout: 300_000 }, async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.live();
-  for (const width of [1024, 1280, 1440]) {
+  for (const width of [800, 1024, 1280, 1440]) {
     await home.page.setViewportSize({ width, height: 900 });
     if (!(await sheet(home.page).isVisible())) await openSheet(home.page);
     await holding(home.page, "AUG").getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
@@ -357,11 +357,12 @@ test("desktop: a sale from the drawer lands its toast above the drawer and its s
     if (process.env.E2E_SHOTS) await home.page.screenshot({ path: `${process.env.E2E_SHOTS}/${width}-6-drawer-sale-toast.png` });
     // The receipt is the trader's result: it paints over the scrim, clear of the drawer, and its link takes a click.
     const toast = await expectTradeReceipt(home.page, /Sold AUG/, request);
+    await sheet(home.page).waitFor({ state: "visible" });
     const placement = await toast.evaluate((card) => {
       const box = card.getBoundingClientRect();
-      const drawer = document.querySelector("#pf-sheet")?.getBoundingClientRect();
+      const drawer = document.querySelector("#pf-sheet")!.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-      return { onTop: Boolean(hit && card.contains(hit)), clear: !drawer || box.right <= drawer.left || box.left >= drawer.right || box.bottom <= drawer.top };
+      return { onTop: Boolean(hit && card.contains(hit)), clear: box.right <= drawer.left };
     });
     assert.ok(placement.onTop, `at ${width}px the toast paints above the scrim`);
     assert.ok(placement.clear, `at ${width}px the drawer does not cover the toast`);

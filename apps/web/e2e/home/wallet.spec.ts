@@ -44,6 +44,15 @@ async function pick(page: Page, frame: Frame, query: string) {
   await root.locator("#ws-wd-amt").waitFor();
 }
 
+test("desktop: closing the wallet after a drawer hand-off returns focus to the balance pill", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await openWallet(home, "desktop", "Deposit");
+  await home.page.keyboard.press("Escape");
+  await dialog(home.page).waitFor({ state: "hidden" });
+  // The drawer's Deposit button that opened the wallet is gone; focus lands on the pill that opened the drawer.
+  await home.page.waitForFunction(() => document.activeElement?.matches("[data-header-balance]") ?? false, undefined, { timeout: 5_000 });
+});
+
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Deposit shows the wallet's address and its QR, and Copy copies it`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: true });

@@ -402,7 +402,11 @@ test("desktop: the rail holds the places, Sound and More (X, Telegram, Docs); Sh
   }
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
-  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  // A guest ends on Sign in in the header, never on the account skeleton.
+  const account = page.locator("[data-header-account]");
+  await account.getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
+  assert.equal(await account.getAttribute("data-header-account"), "guest");
+  assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
 
   const trigger = page.getByRole("button", { name: "Preferences", exact: true });
   const preferences = page.getByRole("menu", { name: "Preferences" });
