@@ -44,6 +44,7 @@ test("a pending Slush unlink cannot sign out an account that took over the sessi
       getTokenSource: () => async () => "viewer-token",
       refresh: () => undefined,
       signOut: async () => { signOuts += 1; },
+      privyViewer: false,
     });
     return null;
   }
@@ -66,4 +67,21 @@ test("a pending Slush unlink cannot sign out an account that took over the sessi
     assert.equal(await confirmed, null);
   });
   assert.equal(signOuts, 0);
+});
+
+test("unlinking the only listed wallet confirms the close only for a wallet viewer", async (t) => {
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  const seen: Record<string, boolean | undefined> = {};
+  for (const privyViewer of [false, true]) {
+    let unlink!: ReturnType<typeof useUnlinkWallet>;
+    function Probe() {
+      unlink = useUnlinkWallet({ account, getTokenSource: () => undefined, refresh: () => undefined, privyViewer });
+      return null;
+    }
+    await act(async () => { root.render(<Probe key={String(privyViewer)} />); });
+    await act(async () => { unlink.open(wallet); });
+    seen[String(privyViewer)] = unlink.target?.deleteAccount;
+  }
+  assert.deepEqual(seen, { false: true, true: false });
 });

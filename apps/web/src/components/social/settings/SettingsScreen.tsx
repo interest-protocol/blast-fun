@@ -69,7 +69,13 @@ export function SettingsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, signOut: viewer.signOut });
+  const unlink = useUnlinkWallet({
+    account,
+    getTokenSource: () => tokens.current,
+    refresh,
+    signOut: viewer.signOut,
+    privyViewer: viewer.sessionIdentity !== "wallet",
+  });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,
