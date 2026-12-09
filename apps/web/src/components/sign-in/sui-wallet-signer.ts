@@ -10,7 +10,7 @@ import type { SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 
-import { rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
+import { isSlushWalletId, rememberedWalletName, SLUSH_WEB_WALLET_ID, WALLET_SIGN_IN_STORAGE_KEY as STORAGE_KEY, type WalletSigner } from "./wallet-sign-in-client.ts";
 import type { SuiSignInMethod } from "./sign-in-flow";
 
 /** The Slush web wallet's metadata, served by this app (`/api/social/sign-in/slush-metadata`). */
@@ -157,17 +157,14 @@ export async function suiSigningAccount(address: string, kind?: SocialWalletKind
   // A linked outside wallet this browser cannot name: asking Slush for it would only fail.
   if (id === null && savedName === null && kind === "external") throw new WalletAccountError(UNKNOWN_WALLET_APP);
   const legacyName = id === null ? (savedName ?? SLUSH_WALLET_NAME) : null;
-  const matchesWallet = (wallet: UiWallet) => id === null ? wallet.name === legacyName : getWalletUniqueIdentifier(wallet) === id;
-  const authorized = connection.wallet && matchesWallet(connection.wallet)
-    ? connection.wallet.accounts.find(matches)
-    : undefined;
-  if (connection.isConnected && authorized) {
+  const matchesWallet = walletChoice(id, legacyName);
+  const authorized = connectedAccount(connection, matchesWallet, matches);
+  if (authorized) {
     if (discovered && connection.wallet) rememberWallet(expected, connection.wallet);
     return authorized;
   }
 
-  const wallet = wallets.find(matchesWallet);
-  if (!wallet) throw new WalletAccountError(`${legacyName ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
+  const wallet = installedWallet(wallets, id, matchesWallet, legacyName ?? rememberedWalletName(expected));
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
   // answer with no accounts would clear its selected account.
@@ -178,6 +175,31 @@ export async function suiSigningAccount(address: string, kind?: SocialWalletKind
   // A discovered wallet becomes this browser's choice for the address, so later signs skip the search.
   if (discovered) rememberWallet(expected, wallet);
   return account;
+}
+
+/** The connected wallet's account for this address, when that wallet is the saved choice. */
+function connectedAccount(
+  connection: ReturnType<SocialKit["stores"]["$connection"]["get"]>,
+  matchesWallet: (wallet: UiWallet) => boolean,
+  matches: (account: { address: string }) => boolean,
+) {
+  if (!connection.isConnected || !connection.wallet || !matchesWallet(connection.wallet)) return undefined;
+  return connection.wallet.accounts.find(matches);
+}
+
+/** The installed wallet for a saved choice: that exact app first, then any app the choice accepts. */
+function installedWallet(wallets: readonly UiWallet[], id: string | null, matchesWallet: (wallet: UiWallet) => boolean, name: string | null): UiWallet {
+  const wallet = wallets.find((candidate) => id !== null && getWalletUniqueIdentifier(candidate) === id) ?? wallets.find(matchesWallet);
+  if (!wallet) throw new WalletAccountError(`${name ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
+  return wallet;
+}
+
+/** The wallet app a saved choice names: by its ID, or by name for a choice saved before IDs. */
+function walletChoice(id: string | null, legacyName: string | null): (wallet: UiWallet) => boolean {
+  if (id === null) return (wallet) => wallet.name === legacyName;
+  // A Slush choice is either Slush (the extension or the web wallet): installing the extension retires the web one.
+  if (isSlushWalletId(id)) return (wallet) => isSlushWalletId(getWalletUniqueIdentifier(wallet));
+  return (wallet) => getWalletUniqueIdentifier(wallet) === id;
 }
 
 /**

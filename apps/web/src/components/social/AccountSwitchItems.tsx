@@ -2,6 +2,7 @@
 
 import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
+import { getWallets } from "@wallet-standard/app";
 import clsx from "clsx";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -193,11 +194,40 @@ const providerMarks: Readonly<Record<string, React.ReactNode>> = {
   mahalo: <MahaloLogo />,
 };
 
+function subscribeWallets(onChange: () => void): () => void {
+  const wallets = getWallets();
+  const off = [wallets.on("register", onChange), wallets.on("unregister", onChange)];
+  return () => { for (const stop of off) stop(); };
+}
+
+/** The registered icon of the installed wallet app with this name (or first word), read after hydration. */
+function useInstalledWalletIcon(name: string | null): string | null {
+  return useSyncExternalStore(
+    subscribeWallets,
+    () => {
+      if (!name) return null;
+      const wallet = getWallets().get().find((candidate) => {
+        const own = candidate.name.toLowerCase();
+        return own === name || own.split(" ", 1)[0] === name;
+      });
+      return wallet?.icon ?? null;
+    },
+    () => null,
+  );
+}
+
 export function ProviderMark({ name }: Readonly<{ name: string }>) {
   const key = name.toLowerCase();
   const provider = Object.hasOwn(providerMarks, key) ? key : key.split(" ", 1)[0] ?? "";
   const mark = Object.hasOwn(providerMarks, provider) ? providerMarks[provider] : null;
-  return <span aria-hidden="true" className={walletStyles.mark}>{mark ?? <WalletIcon />}</span>;
+  // Any other wallet app (Phantom, Suiet, …) shows the icon its own extension registers, when installed here.
+  const icon = useInstalledWalletIcon(mark ? null : key);
+  return (
+    <span aria-hidden="true" className={walletStyles.mark}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the extension's own data-URI icon; next/image adds nothing for it */}
+      {mark ?? (icon ? <img alt="" src={icon} /> : <WalletIcon />)}
+    </span>
+  );
 }
 
 function AccountChoices({ active, closeMenu, home = false, privyAvailable, walletScope }: Readonly<{
@@ -384,7 +414,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
         )}
       </BlastMenuRadioGroup>
       <AccountActions active={active} home={home} pending={pending || ending} privyReady={privyAvailable && privy.ready}
-        privySignedIn={privy.authenticated} walletSignedIn={wallet.active} onSignIn={signIn} />
+        privySignedIn={privy.authenticated} onSignIn={signIn} />
     </>
   );
 
@@ -400,13 +430,12 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   );
 }
 
-function AccountActions({ active, home, pending, privyReady, privySignedIn, walletSignedIn, onSignIn }: Readonly<{
+function AccountActions({ active, home, pending, privyReady, privySignedIn, onSignIn }: Readonly<{
   active: AccountSession;
   home: boolean;
   pending: boolean;
   privyReady: boolean;
   privySignedIn: boolean;
-  walletSignedIn: boolean;
   onSignIn: (session: AccountSession) => void;
 }>) {
   const choice = home ? "mm-i" : clsx(styles.mitem, styles.accountChoice);
@@ -428,9 +457,8 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
       {addAccount && (
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
       )}
-      {active === "privy" && !walletSignedIn && (
-        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Connect wallet</BlastMenuItem>
-      )}
+      {/* Always offered, as on Home: it is also how a linked wallet this browser cannot name gets its app. */}
+      <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Connect wallet</BlastMenuItem>
     </>
   );
 }

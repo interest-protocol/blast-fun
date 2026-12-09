@@ -295,6 +295,39 @@ test("a linked outside wallet this browser cannot name is never asked of Slush; 
   assert.equal(slush.connects(), 0);
 });
 
+test("a Slush address remembered on the web wallet signs with the Slush extension once that replaces it", async (t) => {
+  const address = normalizeSuiAddress("0xe");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => key === `blast:social:sign-in:v1:wallet-id:${address}` ? "com.mystenlabs.suiwallet.web" : null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  } });
+  const slush = walletFixture(SLUSH_WALLET_NAME);
+  t.after(async () => { await socialDAppKit().disconnectWallet().catch(() => undefined); slush.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
+  const { chains, features, publicKey } = slush.primary;
+  slush.change([], [new ReadonlyWalletAccount({ address, chains, features, publicKey })]);
+
+  assert.equal(normalizeSuiAddress((await suiSigningAccount(address)).address), address);
+  assert.equal(socialDAppKit().stores.$connection.get().wallet?.name, SLUSH_WALLET_NAME);
+});
+
+test("linking in Settings remembers the app that signed, so the Wallets menu names it and signing asks it", async (t) => {
+  const stored = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value); },
+    removeItem: (key: string) => { stored.delete(key); },
+  } });
+  const nightly = walletFixture("Nightly", true, "test:nightly-link");
+  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  t.after(async () => { await dappKitWalletAdapter.release?.(); nightly.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
+
+  const linked = await dappKitWalletAdapter.connect("Nightly");
+  assert.equal(linked.address, ADDRESS);
+  assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), "test:nightly-link");
+  assert.equal(stored.get(`blast:social:sign-in:v1:wallet:${ADDRESS}`), "Nightly");
+});
+
 test("wallets with the same name reconnect by the saved wallet ID", async (t) => {
   const first = walletFixture("Shared Wallet", true, "test:first");
   const chosen = walletFixture("Shared Wallet", true, "test:chosen");
