@@ -17,6 +17,7 @@ import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { HomeIcon, MoonIcon, SearchIcon, SunIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
+import { DesktopCorner } from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx";
 import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
@@ -292,7 +293,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
           account={dockAccount}
           announce={announce}
           hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }}
-          links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
           onSwap={() => swap.open()}
           onWallet={() => openWallet("deposit")}
@@ -302,8 +302,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             slippage: slippageText(quick.slippageBps), slippages: SLIPPAGE_CHOICES.map(slippageText),
             onSlippage: (text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) }), ...popover("quick-buy"),
           }}
-          sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }}
         />
+        <DesktopCorner helpKey={keys.actions.help} links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }} onHotkeys={openHotkeys}
+          sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }} soundKey={keys.actions.sound} />
       </div>
     </div>
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
