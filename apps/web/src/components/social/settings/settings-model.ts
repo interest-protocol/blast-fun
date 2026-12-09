@@ -56,18 +56,27 @@ export const COPY = {
 
 export const TOASTS = {
   copied: "Address copied",
-  linked: (wallet: string) => `${wallet} wallet linked`,
+  linked: (wallet: string) => `${walletNoun(wallet)} linked`,
   logOutFailed: "Sign-out did not finish. You are still signed in. Try again.",
 } as const;
 
 export const LINK_WALLET_BUTTON_ID = "settings-link-wallet";
-export const UNLINK_FAILED = "Couldn’t finish unlinking the wallet. Check your wallets and try again.";
+export const UNLINK_FAILED = "Couldn’t finish unlinking that wallet. Check your wallets and try again.";
 
-/** What a wallet is called in the list: "Blast wallet", "Slush", or an external wallet. */
-export function walletName(kind: SocialWalletKind): string {
-  if (kind === "embedded") return "Blast wallet";
-  if (kind === "slush") return "Slush";
+/**
+ * A wallet's display name: a linked wallet is named by the app it was linked with. Before that was recorded, a Slush
+ * wallet is "Slush" and any other is "External wallet".
+ */
+export function walletName(wallet: Readonly<{ kind: SocialWalletKind; app?: string }>): string {
+  if (wallet.kind === "embedded") return "Blast wallet";
+  if (wallet.app) return wallet.app;
+  if (wallet.kind === "slush") return "Slush";
   return "External wallet";
+}
+
+/** "Slush wallet", but "External wallet" and "OKX Wallet" stay as they are, so copy never says "wallet wallet". */
+export function walletNoun(name: string): string {
+  return /\bwallet$/i.test(name) ? name : `${name} wallet`;
 }
 
 /**

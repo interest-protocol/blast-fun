@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { holders, linkProvenWallet, listedWalletKind, lockActiveWalletAccount } from "./store.ts";
-import { unlinkLinkedWallet } from "./unlink.ts";
+import { listsLinkedWallet, unlinkLinkedWallet } from "./unlink.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import type { WalletRateSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import {
@@ -32,7 +32,7 @@ import {
   walletSessionCookies,
 } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { readSocialJsonWithSchema, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { readSocialJsonWithSchema, withClearedWalletCookies, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 /** Mission Control's wallet-challenge service (`WalletChallengeService`), as the link routes use it. */
 export interface SocialWalletChallenges {
@@ -74,17 +74,23 @@ function fromChallengeError(error: unknown): never {
 }
 
 /**
- * `POST /api/social/me/wallets/challenge` and `POST /api/social/me/wallets`
- * (T-017; contract in `contracts/wallets.ts`). Both: account required, bucket
- * `social_wallet_link`, `private, no-store`. The challenge service also
- * applies Mission Control's per-IP-and-address `wallet` limit. Every read
- * and the write run on the primary in the kit's transactions.
+ * `POST /api/social/me/wallets/challenge`, `POST /api/social/me/wallets` and
+ * `DELETE /api/social/me/wallets` (T-017; contract in `contracts/wallets.ts`).
+ * All: account required, bucket `social_wallet_link`, `private, no-store`.
+ * The challenge service also applies Mission Control's per-IP-and-address
+ * `wallet` limit. Every read and the write run on the primary in the kit's
+ * transactions.
  *
  * Linking order: closed body, ownership (`wallet_taken` before the
  * signature is checked), the signature (which consumes the challenge, so a
  * signature never links twice), then one transaction that inserts the proven
  * wallet and re-checks every source, so a concurrent link of the same
  * address by another account is `wallet_taken` and writes nothing.
+ *
+ * Unlinking order: closed body, the account, the removed wallet's signature
+ * over an `unlink_wallet` challenge (consumed, so it never unlinks twice),
+ * then the unlink transaction, which re-checks that the account still lists
+ * the wallet.
  */
 export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDependencies) {
   const { kit, challenges, origin } = dependencies;
@@ -99,23 +105,36 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
         const body = await readSocialJsonWithSchema(context.request, socialWalletChallengeRequestSchema);
         const address = addressOf(body.address);
         const accountId = context.account!.account_id;
-        const owners = await context.transaction((social) => holders(social, address, accountId), {
-          label: "social.wallet_holders",
-        });
-        if (owners.taken) {
-          recordMetric("social.wallet_link", { step: "challenge", outcome: "taken" });
-          throw new SocialRouteError("wallet_taken");
+        const unlink = body.purpose === "unlink";
+        const metric = unlink ? "social.wallet_unlink" : "social.wallet_link";
+        if (unlink) {
+          // Only a wallet this account lists as linked can sign its own removal.
+          const listed = await context.transaction((social) => listsLinkedWallet(social, accountId, address), {
+            label: "social.wallet_listed",
+          });
+          if (!listed) {
+            recordMetric(metric, { step: "challenge", outcome: "not_linked" });
+            throw new SocialRouteError("wallet_unlink_changed");
+          }
+        } else {
+          const owners = await context.transaction((social) => holders(social, address, accountId), {
+            label: "social.wallet_holders",
+          });
+          if (owners.taken) {
+            recordMetric(metric, { step: "challenge", outcome: "taken" });
+            throw new SocialRouteError("wallet_taken");
+          }
         }
         let issued: IssuedWalletChallenge;
         try {
           issued = await challenges().issue(
-            { action: "link_wallet", address, origin, context: contextFor(accountId) },
+            { action: unlink ? "unlink_wallet" : "link_wallet", address, origin, context: contextFor(accountId) },
             { ip: context.client.rateKey, address },
           );
         } catch (error) {
           fromChallengeError(error);
         }
-        recordMetric("social.wallet_link", { step: "challenge", outcome: "issued" });
+        recordMetric(metric, { step: "challenge", outcome: "issued" });
         const answer: SocialWalletChallenge = {
           challenge_id: issued.challengeId,
           address: issued.address,
@@ -132,12 +151,33 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
           throw new SocialRouteError("wallet_unlink_changed");
         }
         const address = addressOf(body.address);
+        const accountId = context.account!.account_id;
+        // The wallet being removed signs, as it did to link; the proof is consumed, so it never unlinks twice.
+        try {
+          await challenges().verify(
+            {
+              action: "unlink_wallet",
+              address,
+              origin,
+              context: contextFor(accountId),
+              challengeId: body.challenge_id,
+              message: body.message,
+              signature: body.signature,
+            },
+            { ip: context.client.rateKey, address },
+          );
+        } catch (error) {
+          fromChallengeError(error);
+        }
         const result = await context.transaction(
           (_social, transaction) =>
-            unlinkLinkedWallet(transaction, context.account!.account_id, context.caller!, address, body.confirm_account_deletion),
+            unlinkLinkedWallet(transaction, accountId, context.caller!, address, body.confirm_account_deletion),
           { label: "social.wallet_unlink" },
         );
-        return context.json(result);
+        const answer = context.json(result);
+        // This wallet session just ended: clear its cookie and hint here, so the page the trader reloads into
+        // never treats the dead session as live.
+        return result.signed_out && context.caller?.kind === "wallet" ? withClearedWalletCookies(answer) : answer;
       }),
     }),
     session: Object.freeze({
@@ -182,7 +222,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
     link: Object.freeze({
       POST: kit.route(spec(SOCIAL_WALLET_LINK_ROUTE), async (context) => {
         const body = await readSocialJsonWithSchema(context.request, socialWalletLinkRequestSchema);
-        const { challenge_id: challengeId, message, signature, wallet: kind = "external" } = body;
+        const { challenge_id: challengeId, message, signature, wallet: kind = "external", wallet_app: walletApp } = body;
         const address = addressOf(body.address);
         const accountId = context.account!.account_id;
 
@@ -201,7 +241,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
           }
           const linked = await context.transaction(
             async (social) => {
-              return linkProvenWallet(social, address, accountId, kind, context.caller!);
+              return linkProvenWallet(social, address, accountId, kind, walletApp, context.caller!);
             },
             { label: "social.wallet_link" },
           );

@@ -28,7 +28,8 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
 import { AddIcon, ChevronIcon, WalletIcon } from "./settings-icons";
-import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletRows, walletSince } from "./settings-model";
+import { recordedWalletApp, walletApp } from "./wallet-app";
+import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
  * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme), Notifications (eight switches), Transactions, Privacy with its
@@ -177,12 +178,18 @@ function ExplorerControl({ value, onChange }: Readonly<{ value: SocialExplorer; 
   );
 }
 
+/** The remembered app name lives in localStorage, which only the browser has and nothing announces changes to. */
+function noopSubscribe(): () => void {
+  return () => {};
+}
+
 function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
   wallet: SocialAccountWallet;
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
 }>) {
-  const name = walletName(wallet.kind);
+  const app = useSyncExternalStore(noopSubscribe, () => walletApp(wallet), () => recordedWalletApp(wallet));
+  const name = walletName({ kind: wallet.kind, app: app ?? undefined });
   return (
     <div className={clsx(styles.row, styles.tall, styles.wallet)}>
       <span aria-hidden="true" className={styles.walletIcon}>
@@ -195,7 +202,7 @@ function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
       <div className={styles.walletActions}>
         <CopyButton label={`Copy ${name} address`} onCopy={() => onCopy(wallet)} size="md" />
         {wallet.kind !== "embedded" && onUnlink ? (
-          <Button aria-label={`Unlink ${name} ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
+          <Button aria-label={`Unlink ${walletNoun(name)} ${shortWallet(wallet.address)}`} size="md" variant="ghost" onClick={() => onUnlink(wallet)}>
             Unlink
           </Button>
         ) : null}
@@ -387,7 +394,7 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
             <WalletIcon />
           </span>
           <span className={styles.text}>
-            <b>{walletName("embedded")}</b>
+            <b>{walletName({ kind: "embedded" })}</b>
             <span aria-hidden="true" className={clsx(styles.skeleton, styles.line)} />
           </span>
         </div>

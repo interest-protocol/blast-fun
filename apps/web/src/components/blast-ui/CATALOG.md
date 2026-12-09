@@ -410,12 +410,13 @@ The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and 
 
 [blocks/home/desktop/DesktopCoinCard.tsx](blocks/home/desktop/DesktopCoinCard.tsx) · examples [blocks/home/desktop/DesktopCoinCard.example.tsx](blocks/home/desktop/DesktopCoinCard.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCoinCard`
 
-A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, who launched it, the live market cap with its change, the activity line and the four trader stats.
+A coin in the desktop grid: the square picture (the whole logo, its price line over a dark fade, HOT top left and the ⚡ quick buy top right), the name with its age, `TICKER ⧉ links`, who launched it, the live market cap with its change pill, then the variant's stats under a hairline.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `desktop-coin-card-states` | Picture cards: hot, gold, graduated, falling, no trades, held, long name, broken picture | desktop |
 | `desktop-coin-card-grid` | Grid cards, New lane (board) | desktop |
+| `desktop-coin-card-graduating` | Grid cards, Graduating lane | desktop |
 | `desktop-coin-card-edges` | Cards: unpriced, long name, no links | desktop |
 | `desktop-coin-card-no-amount` | Card quick buy before an amount is set | desktop |
 | `desktop-coin-card-short` | Card quick buy without enough SUI | desktop |
@@ -608,7 +609,7 @@ A phone Home row.
 | `phone-coin-row` | Launches, New lane, as on the board | phone |
 | `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
-| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, not enough, trade bubble, pay coin, graduated without a price | phone |
+| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
 | `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
@@ -729,6 +730,7 @@ Trending's controls on the phone, above its list: the timeframe, which coins ran
 | --- | --- | --- |
 | `trending-bar` | Trending bar, 1h, all coins | phone |
 | `trending-bar-24h-blast` | Trending bar, 24h, Blast only | phone |
+| `trending-bar-1m` | Trending bar, 1m, all coins | phone |
 | `trending-following-off` | Trending, Following chip off | phone |
 | `trending-following-on` | Trending, Following on: only coins your traders bought | phone |
 | `trending-following-none` | Trending, Following on, follows nobody | phone |

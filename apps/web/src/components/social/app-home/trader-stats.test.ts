@@ -278,6 +278,28 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(shownTrendingSort([], "net", () => null), "net", "no rows yet: the choice holds");
 });
 
+test("trader stats: a row the read sent without trader_stats leaves Top 10, Dev and Net plain empty, with no reason", () => {
+  // The Discover read drops the field when its holder health read misses its budget: that says nothing about the coin.
+  const absent = coin("cold", { venue: "cetus" });
+  const flowless = laneStat(homeLaneStatSchema.parse({ k: 9, t: NOW, l: "live", m: "1", c: 0, h: 1, p: 1, w: {} }));
+  assert.ok(flowless);
+  const lapsedHold = { ...coin("lapsed", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: null } }), traderStatsAsOfMs: NOW - TRADER_STATS_HOLD_MS - 1 };
+  for (const [label, health] of [
+    ["no frame", traderHealthOf(undefined, "24h", NOW, false, absent)],
+    ["a frame without holder figures", traderHealthOf(flowless, "24h", NOW, false, absent)],
+    ["the board's model", liveFigures(absent, { window: "24h", nowMs: NOW }).health],
+    ["a held read past its hold", traderHealthOf(undefined, "24h", NOW, false, lapsedHold)],
+  ] as const) {
+    const stats = coinStatsOf({}, { window: "24h", trades: { total: 3 }, health });
+    assert.deepEqual([stats.top10, stats.dev, stats.net], [undefined, undefined, undefined], `${label}: no cell, so no title and nothing spoken`);
+  }
+  // The reason shows only when the read carries the field and it says the value is missing.
+  const missing = coin("missing", { venue: "cetus", trader_stats: { top10_bps: null, dev: null, net_usd: "0.00", net_as_of_ms: NOW } });
+  const said = coinStatsOf({}, { window: "24h", trades: { total: 3 }, health: traderHealthOf(undefined, "24h", NOW, false, missing) });
+  assert.equal(said.top10?.say, "No Top 10 share for this coin yet");
+  assert.equal(said.dev?.say, "No dev wallet: this coin was not launched on a Blast curve");
+});
+
 test("trader stats: a newer read beats an older frame's net, a lapsed frame gives way to it, and read figures are never old", () => {
   const toMs = coin("clock").activity.to_ms;
   const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "100.00", net_as_of_ms: toMs };
@@ -315,4 +337,17 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
   const nobody = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("nobody", { trader_stats: { ...stats, top10_bps: 0 } })) });
   assert.equal(nobody.top10?.text, "", "Top 10 of 0 stays empty");
   assert.equal(nobody.top10?.say, "Top 10 holders own less than 0.01%");
+});
+
+test("trader stats: a 1m net is unknown once a slice it counted leaves, until a count made after", () => {
+  // At NOW the frame's 1m net is +$80: a $100 buy leaving at NOW + 10 s and a $20 sell leaving at NOW + 59 s.
+  const stat = { ...laneStat(homeLaneStatSchema.parse({ k: 5, t: NOW, l: "live", m: "1000", c: 0, h: 20, p: 100, w: {}, dw: [0, true], fl: { "1m": [1, 1, "80.00"] }, flt: NOW }))!,
+    windows: { "1m": { volumeUsd: "120.00", changeBps: null, buckets: [[NOW + 10_000, "100.00"], [NOW + 59_000, "20.00"]] as const } } };
+  assert.equal(traderHealthOf(stat, "1m", NOW + 5_000).netUsd, 80);
+  assert.equal(traderHealthOf(stat, "1m", NOW + 11_000).netUsd ?? null, null, "the buy left: +$80 would be the wrong sign");
+  const rolled = coinStatsOf({}, { window: "1m", health: traderHealthOf(stat, "1m", NOW + 11_000) });
+  assert.deepEqual([rolled.net?.none, rolled.net?.say], [true, "Net flow for the last 1 minute updates with the next trade"], "the empty cell says why");
+  const read = (asOf: number) => ({ trader_stats: { top10_bps: null, dev: null, net_usd: "-20.00", net_as_of_ms: asOf }, sale: null, lifecycle: "bonding", activity: { window: "1m", to_ms: asOf } }) as const;
+  assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 12_000) as never).netUsd, -20, "a count made after it left");
+  assert.equal(traderHealthOf(stat, "1m", NOW + 13_000, false, read(NOW + 9_000) as never).netUsd ?? null, null, "a count from before it left still holds it");
 });

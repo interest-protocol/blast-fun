@@ -100,7 +100,8 @@ export function isSameOriginRequest(request: Request, expectedOrigin: string): b
   return (request.method === "GET" || request.method === "HEAD") && site === "same-origin";
 }
 
-function withClearedWalletCookies(response: Response): Response {
+/** The response with the wallet session cookie and hint cleared, and kept out of every cache. */
+export function withClearedWalletCookies(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", PRIVATE_NO_STORE);
   headers.set("CDN-Cache-Control", "no-store");

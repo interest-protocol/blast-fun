@@ -4,7 +4,7 @@ import { amtExact, atLeastPow10, bxUsdExact, compareExact, exactAtoms, exactDeci
 import type { FeedItemActor } from "@blast/core/web/contracts/items.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { HomeRankSnapshot } from "@blast/core/web/contracts/home-rank.ts";
-import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeWindow } from "@blast/core/web/contracts/home.ts";
+import { HOME_RECENT_BUY_MIN_USD, type HomeTapeEvent, type HomeActivity, type HomeAmount, type HomeCoin, type HomeEvent, type HomeKind, type HomeParticipant, type HomeRecentBuy, type HomeSide, type HomeTrendingWindow } from "@blast/core/web/contracts/home.ts";
 import { explorerTxUrl } from "../post/post-format";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { numberDecimal, readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
@@ -333,7 +333,7 @@ export function compactUsdText(usd: string): string {
  * subtotal and that some trades are left out: unpriced swaps, or coverage short of the window (design system,
  * "Missing optional metrics").
  */
-export function volumeLabel(window: HomeWindow, text: string | null, scope?: HomeActivity["scope"], partial = false): string {
+export function volumeLabel(window: HomeTrendingWindow, text: string | null, scope?: HomeActivity["scope"], partial = false): string {
   if (text === null) return `${window} volume unavailable`;
   // Short enough to speak in six words: "24h volume: $1.2K (priced tracked trades)".
   const coverage = scope === "followed" ? "followed trades" : scope ? "tracked trades" : null;
@@ -357,7 +357,7 @@ export function usdVolumeText(volume: Readonly<{ usd: string; usd_complete: bool
 }
 
 export type MarketVolume = Readonly<{
-  window: HomeWindow;
+  window: HomeTrendingWindow;
   usd: string | null;
   text: string | null;
   label: string;
@@ -365,7 +365,7 @@ export type MarketVolume = Readonly<{
   partial?: boolean;
 }>;
 
-export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
+export function volumeFigure(window: HomeTrendingWindow, amount: Readonly<{ usd: string | null; usd_complete: boolean }> | null, scope?: HomeActivity["scope"]): MarketVolume {
   const text = amount?.usd == null ? null : usdVolumeText({ usd: amount.usd, usd_complete: amount.usd_complete });
   const partial = text !== null && amount?.usd_complete === false;
   // A partial sum under a dollar shows no figure, since its unpriced trades may take it past one: its cell says why.
@@ -376,7 +376,18 @@ export function volumeFigure(window: HomeWindow, amount: Readonly<{ usd: string 
   return { window, usd: text === null ? null : amount?.usd ?? null, text, label, partial };
 }
 
-export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWindow): MarketVolume {
+/** Each window as said aloud: "Trending coins, 5 minutes", "No trades in the last 1 minute". */
+export const SPOKEN_WINDOW: Readonly<Record<HomeTrendingWindow, string>> = { "1m": "1 minute", "5m": "5 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours" };
+
+/**
+ * A window the stream counted no trade in (its exact roll emptied it): a known zero, so no figure and no
+ * "being priced"; the cell stays empty and says why (design system, "Missing optional metrics": no `$0`, no dash).
+ */
+export function noTradesVolume(window: HomeTrendingWindow): MarketVolume {
+  return { window, usd: "0", text: null, label: `No trades in the last ${SPOKEN_WINDOW[window]}` };
+}
+
+export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeTrendingWindow): MarketVolume {
   const scope = row.volume_source === "activity" ? "pool" : undefined;
   if (row.volume_below_cent && row.volume_complete && row.volume_usd !== null) {
     const text = "<$1";
@@ -390,7 +401,7 @@ export function rankVolume(row: HomeRankSnapshot["rows"][number], window: HomeWi
  * Label the narrower fallback from tracked trades.
  */
 export function marketVolume(coin: Readonly<{
-  activity: Omit<Pick<HomeActivity, "bought" | "sold" | "committed" | "scope" | "window">, "window"> & Readonly<{ window: HomeWindow }>;
+  activity: Omit<Pick<HomeActivity, "bought" | "sold" | "committed" | "scope" | "window">, "window"> & Readonly<{ window: HomeTrendingWindow }>;
   dex_volume?: Readonly<{ usd: string | null; usd_complete: boolean }> | null;
 }>): MarketVolume {
   const { activity, dex_volume: volume } = coin;
@@ -460,8 +471,10 @@ export function followersText(count: number | null): string | null {
   return `${count.toLocaleString("en-US")} followers on Blast`;
 }
 
-export function windowWord(window: HomeWindow): string {
-  return window === "1h" ? "the last hour" : "the last 24h";
+export function windowWord(window: HomeTrendingWindow): string {
+  if (window === "1h") return "the last hour";
+  if (window === "24h") return "the last 24h";
+  return `the last ${SPOKEN_WINDOW[window]}`;
 }
 
 function people(count: number, word: string): string {

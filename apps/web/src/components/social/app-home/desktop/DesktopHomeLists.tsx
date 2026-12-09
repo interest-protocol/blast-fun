@@ -28,8 +28,8 @@ import { followedOrder, followingColumn } from "../app-home-following";
 import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
-import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts } from "../home-coin-view";
+import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
@@ -102,6 +102,8 @@ type CoinContext = DesktopListContext & Readonly<{
   inactive?: boolean;
   observe?: Board["observe"];
   standout?: Standouts;
+  /** Drawn in its Launches lane, where a Graduating card shows its bonding curve (Trending's cards never do). */
+  inLane?: boolean;
 }>;
 
 function sellable(buy: RowBuy | null): boolean {
@@ -109,7 +111,7 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe, standout }: CoinContext): ReactNode {
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe, standout, inLane = false }: CoinContext): ReactNode {
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
@@ -120,7 +122,7 @@ function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, b
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
   return view === "grid"
-    ? <DesktopCoinCard arrival={arrival} inactive={inactive} key={coin.key} pop={pop}
+    ? <DesktopCoinCard arrival={arrival} inactive={inactive} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={observe && !inactive ? { key: statKey(row.coin_type), ref: observe } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
 }
@@ -224,7 +226,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
       return coinNode(row, as, {
         ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
         pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat), observe,
-        standout: standout[index],
+        standout: standout[index], inLane: true,
       });
     });
   };
@@ -348,9 +350,6 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
     : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
 }
 
-/** Trending's table name: "Trending coins, 1 hour". */
-const SPOKEN_TIMEFRAME: Readonly<Record<TrendingWindow, string>> = { "1h": "1 hour", "24h": "24 hours" };
-
 /** The headers that pick a sort, in the table's terms. */
 const HEADER_KEYS = Object.keys(HEADER_SORTS) as HeaderSortColumn[];
 
@@ -376,18 +375,24 @@ export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onA
   /** Back to every coin (the empty Following list's action). */
   onAll: () => void;
 }>) {
+  // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
+  const shown = following ? followingWindow(props.window) : props.window;
+  const unavailable = new Set<TrendingWindow>(following ? FOLLOWING_UNAVAILABLE : []);
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
-      <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={props.window}
-        items={TRENDING_WINDOWS.map((frame) => ({ value: frame, label: frame, "aria-label": SPOKEN_TIMEFRAME[frame] }))} />
+      <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={shown}
+        items={TRENDING_WINDOWS.map((frame) => {
+          const off = unavailable.has(frame);
+          return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with Following` : SPOKEN_WINDOW[frame], disabled: off };
+        })} />
       <FollowingChip on={following} onPress={onFollowing} signedOut={signedOut} />
     </div>
-    {following ? <FollowedCoins {...props} onAll={onAll} /> : <AllTrending {...props} live={live} />}
+    {following ? <FollowedCoins {...props} window={shown} onAll={onAll} /> : <AllTrending {...props} live={live} />}
   </div>;
 }
 
 /**
- * Every trending coin over 1 h or 24 h in the chosen order, live. The list view is the board's table,
+ * Every trending coin over the picked window (1m to 24h) in the chosen order, live. The list view is the board's table,
  * whose change, Volume and Market cap headers pick the same sort as Filters' chips; reaching the end
  * reads a longer page, up to 50.
  */
@@ -406,7 +411,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   return <>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     <TrendingList board={board} ctx={ctx} empty={trendingEmpty(entries.length > 0, page.failed && !page.shownRank)} figuresOf={figuresOf}
-      label={`Trending coins, ${SPOKEN_TIMEFRAME[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
+      label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
       rankGroup={`${window}:${sort}:${page.motionVersion}`} showEmptyDance={!page.retry && !page.pending} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
@@ -425,7 +430,7 @@ function sortableHeaders<T>(rows: readonly T[], figure: (row: T, by: string) => 
 function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onMore, onAll, ...ctx }: Omit<TrendingProps, "live"> & Readonly<{ onAll: () => void }>) {
   const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const want = shownRows("trending", presses);
-  const read = useFollowingRows(window);
+  const read = useFollowingRows(followingWindow(window));
   const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs: ctx.nowMs, tradeHistory });
   const kept = read.all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
   const figure = (row: (typeof kept)[number], by: string) => followedFigure(row, figuresOf(row), by, window, ctx.nowMs);
@@ -435,7 +440,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   return <>
     {empty ? <FollowingEmpty onAll={onAll} why={empty} />
       : <TrendingList board={board} ctx={ctx} empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : "No match"} figuresOf={figuresOf}
-        label={`Coins your traders bought, ${SPOKEN_TIMEFRAME[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
+        label={`Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
         rankGroup={`following:${window}:${sort}`} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
       pending={read.pending} retry={read.retryMore} shown={want} />

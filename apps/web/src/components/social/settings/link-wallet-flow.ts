@@ -110,7 +110,7 @@ export async function runWalletLink(
     } catch (error) {
       return isWalletRejection(error) ? { status: "cancelled", message: LINK_MESSAGES.cancelled } : { status: "failed", message: diagnosticMessage(LINK_MESSAGES.failed, { code: "request_failed" }) };
     }
-    const linked = await linkWallet(api, challenge.body, signature, choice.kind);
+    const linked = await linkWallet(api, challenge.body, signature, choice.kind, choice.name);
     if (linked.status !== "ok") return refusal(linked);
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {

@@ -25,7 +25,7 @@ const FOLLOWED: readonly RowsExampleRow[] = [ALL[1]!, ALL[3]!, ALL[5]!];
 
 type Following = Readonly<{ on: boolean; signedOut?: boolean }>;
 
-/** Home's phone Trending: 1h/24h and the Following chip, over the list or its empty state. */
+/** Home's phone Trending: the five windows and the Following chip (on, 1h or 24h only), over the list or its empty state. */
 const following = (state: Following, body: "all" | "followed" | "none" | "quiet") => (
   <PhoneStage>
     <StageSection>
@@ -42,6 +42,8 @@ const examples: KitExample[] = [
   // The board's Trending tab as it opens: 1 hour, all coins.
   { id: "trending-bar", title: "Trending bar, 1h, all coins", frame: "phone", height: 844, render: () => bar("1h", "all") },
   { id: "trending-bar-24h-blast", title: "Trending bar, 24h, Blast only", frame: "phone", height: 844, render: () => bar("24h", "blast") },
+  // The shortest window, picked: all five fit one row at 360.
+  { id: "trending-bar-1m", title: "Trending bar, 1m, all coins", frame: "phone", height: 844, render: () => bar("1m", "all") },
   { id: "trending-following-off", title: "Trending, Following chip off", frame: "phone", height: 844, render: () => following({ on: false }, "all") },
   { id: "trending-following-on", title: "Trending, Following on: only coins your traders bought", frame: "phone", height: 844, render: () => following({ on: true }, "followed") },
   { id: "trending-following-none", title: "Trending, Following on, follows nobody", frame: "phone", height: 844, render: () => following({ on: true }, "none") },

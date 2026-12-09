@@ -6,26 +6,34 @@ import type { HTMLAttributes, ReactNode, RefCallback } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { Delta, RollText } from "../../../kit/Delta.tsx";
+import { FigurePlaceholder, NoFigure } from "../../../kit/Figures.tsx";
 import { LiveRollText } from "../../../kit/LiveRollText.tsx";
-import { FigurePlaceholder } from "../../../kit/Figures.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { Ticker } from "../../../Ticker.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
-import { CardActivity, CardBonding, CardHeadline, CardSub } from "../CardFigures.tsx";
+import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
 import { changeTrend, holderSell, shownVolume } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { holdersLabel } from "../holder-count-text.ts";
+import { HolderChange } from "../HolderCount.tsx";
+import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
-import { CreatorLaunches, CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
-import { CARD_STAT_KEYS, STAT_WORD, type CoinStat, type StatKey } from "../coin-stats.ts";
-import { StatIcon } from "../StatIcon.tsx";
+import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
+import type { CoinStat } from "../coin-stats.ts";
+
+/**
+ * `trending` (the default): the 3 × 2 trader stats. `graduating`: the bonding curve's fill, then
+ * holders, volume and the dev's share (Launches › Graduating).
+ */
+export type DesktopCoinCardVariant = "trending" | "graduating";
 
 export type DesktopCoinCardProps = Readonly<{
   /** The trader's quick sell for this coin; shown only while they hold it. */
@@ -41,44 +49,53 @@ export type DesktopCoinCardProps = Readonly<{
   pop?: TradePop | null;
   inactive?: boolean;
   watch?: Readonly<{ key: string; ref: RefCallback<HTMLLIElement> }>;
+  variant?: DesktopCoinCardVariant;
 }>;
 
+/** What a stat cell shows when its figure is unknown: every card keeps the same rows. */
+const DASH = "—";
+
 /**
- * A coin in the desktop grid, as a picture card: the 16:10 picture with its HOT pill, price line
- * and trade bubble, the bonding bar, the name with its copy control, `SYMBOL · holders · age`, who
- * launched it, the live market cap with its change, the activity line and the four trader stats.
- * The stretched coin link sits beneath the copy, buy and sell controls; buy and Sell ride the
- * picture's corner on hover or focus.
+ * A coin in the desktop grid: the square picture (the whole logo, its price line over a dark fade,
+ * HOT top left and the ⚡ quick buy top right), the name with its age, `TICKER ⧉ links`, who launched
+ * it, the live market cap with its change pill, then the variant's stats under a hairline. The
+ * stretched coin link sits beneath the copy, link, buy and sell controls.
  */
-export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false, watch }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false, watch, variant = "trending" }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
   const before = useBefore(coin);
+  const firstBuy: FirstBuyPress | undefined = quickBuy
+    ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
+    : undefined;
   return (
-    <li className={clsx("gc", arrived)} data-list-row={coin.key} data-stat={watch?.key} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
-        {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
-        <span className="gc-n">
-          <span aria-hidden="true"><span>{coin.name}</span></span>
-          {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
-          <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
+        <span className={styles.info}>
+          <span className={styles.heading}>
+            <span className={styles.title}>
+              <span aria-hidden="true" className={styles.name}>{coin.name}</span>
+              {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
+              {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
+            </span>
+            <span className={styles.tickerLine}>
+              <span aria-hidden="true" className={clsx("mono", styles.symbol)}><Ticker bare symbol={coin.symbol} /></span>
+              <CopyControl aria-label={`Copy ${coin.name} address`} className={styles.copy} value={coin.address} />
+              <CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />
+            </span>
+          </span>
+          <CardCreator coin={coin} />
+          <CapRow before={before} coin={coin} />
+          {variant === "graduating" ? <GraduatingFigures coin={coin} onFirstBuy={firstBuy} /> : <TrendingStats coin={coin} onFirstBuy={firstBuy} />}
         </span>
-        <CardSub age={coin.age} end={<CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />}
-          holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
-        <CardCreator coin={coin} />
-        <CardHeadline before={before} change={coin.change} className={clsx("gc-mc", styles.headline)} explain marketCap={coin.marketCap}
-          missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-        <CardActivity activity={coin.activity} className={styles.activity} counts={false}
-          onFirstBuy={quickBuy ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) } : undefined} />
-        <CardStats coin={coin} />
       </span>
     </li>
   );
 }
 
-/** The grid of cards (`gc-grid`): as many columns as fit at the card's own width (kit.css). */
+/** The grid of cards (`gc-grid`): as many 240 px-or-wider columns as fit, two on a phone. */
 export function DesktopCoinGrid({ label, children, ranking }: Readonly<{
   label: string; children: ReactNode;
   ranking?: Readonly<{ group: string; order: string; paused: boolean; controls: HTMLAttributes<HTMLUListElement> }>;
@@ -103,6 +120,11 @@ export function cardLabel(coin: DesktopCoin): string {
   return parts.join(", ");
 }
 
+/** "24 hours" → "24h", "5 minutes" → "5m": the change's window inside its pill. */
+function shortPeriod(period: string | undefined): string {
+  return (period ?? "24 hours").replace(/ minutes?$/, "m").replace(/ hours?$/, "h").replace(/ days?$/, "d");
+}
+
 function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
   pop: TradePop | null;
@@ -115,10 +137,13 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   const url = coinLogoUrl(coin.logo, undefined, images.failed);
   const face = tileFace(coin.key);
   const bubble = pop ? popView(pop) : null;
+  // Enough samples draw the line. Its colour is the producer's (neutral when the line covers another
+  // window than the change), else the change's, else the line's own direction.
+  const spark = hasSpark(coin.spark) ? coin.spark : null;
   return (
     <span className={clsx("gc-img", styles.art, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
       {url ? (
-        // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
+        // Public metadata can use any HTTPS host; the square picture reserves the size.
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
@@ -126,7 +151,8 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       ) : (
         <span aria-hidden="true">{[...coin.symbol][0] ?? ""}</span>
       )}
-      {hasSpark(coin.spark) ? <Sparkline form="card" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
+      {spark ? <span aria-hidden="true" className={styles.fade} /> : null}
+      {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" /> : null}
       {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
@@ -134,7 +160,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   );
 }
 
-/** Buy and (for a holder) Sell on the picture's foot; kit.css shows them on hover, focus or touch. */
+/** The ⚡ quick buy and (for a holder) Sell, always showing on the picture's top right corner. */
 function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
   quickBuy: QuickBuySetting | null;
@@ -144,7 +170,6 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }>) {
   if (!quickBuy && !quickSell) return null;
   return (
-    // The kit's dock (`k-qbo`) places a row's buy; a card's rides the picture's foot (`gc-qb`).
     <span className={clsx("gc-qb", tradeStyles.pair, quickSell && tradeStyles.card, styles.actions)} data-long-preset={(quickBuy?.amount?.length ?? 0) > 8 || undefined}>
       {quickBuy ? (
         <QuickBuy amount={quickBuy.amount ?? ""} busy={busy} coin={quickBuy.amount ? quickBuy.coin : undefined}
@@ -157,53 +182,141 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
 }
 
 /**
- * Who launched it, under the byline: the creator line (the copy control for a wallet) and their
- * earlier launches. Both rows always hold their place, empty when there is nothing to say and a
- * placeholder while the read is on the way, so the card never changes size.
+ * Who launched it, when the read names someone: the creator line and their earlier launches. No
+ * placeholder while the read loads: most Trending coins have no creator, and a placeholder that then
+ * left would shrink the row. A card that gains the line takes it from its row's foot space.
  */
 function CardCreator({ coin }: Readonly<{ coin: DesktopCoin }>) {
-  if (coin.statsPending) return <span className={styles.creator}><CreatorPlaceholder /><span className={styles.launches} /></span>;
+  if (!coin.creator) return null;
   return (
     <span className={styles.creator}>
-      {coin.creator ? <CreatorLine creator={coin.creator} followers /> : <span className={styles.creatorRow} />}
-      <span className={styles.launches}>{coin.creator ? <CreatorLaunches creator={coin.creator} /> : null}</span>
-    </span>
-  );
-}
-
-/** One stat cell: icon, word and figure; "Dev sold" in red. A held figure is muted (the block says "old" once). */
-function StatCell({ name, stat }: Readonly<{ name: StatKey; stat: CoinStat }>) {
-  return (
-    <span className={styles.stat} data-old={stat.old || undefined} data-sold={stat.sold || undefined}>
-      <StatIcon kind={name} />
-      <span aria-hidden="true">
-        {stat.sold ? stat.text : <>{STAT_WORD[name]} <b data-tone={stat.tone}><LiveRollText text={stat.text} /></b></>}
-      </span>
-      <span className="vh">{stat.say}</span>
+      <CreatorLine creator={coin.creator} followers />
+      <CreatorLaunches className={styles.launches} creator={coin.creator} />
     </span>
   );
 }
 
 /**
- * The card's four trader stats, two by two, each in its own fixed cell: TX, Net, Top 10 and Dev.
- * A stat with nothing to say leaves its cell empty (the others never move up into it), and while
- * the read is on the way each missing one holds a placeholder.
+ * The market cap at 20 px with the change beside it in a green or red pill. A missing reading is a
+ * grey pill ("—", or "New" for a coin younger than the window) that opens its reason on a press.
  */
-function CardStats({ coin }: Readonly<{ coin: DesktopCoin }>) {
-  // Held figures from a stalled feed: the block says "old" once, beside the cells.
-  const old = CARD_STAT_KEYS.some((key) => coin.stats?.[key]?.old);
+function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly<{ marketCap?: string; change?: string }> }>) {
+  const tick = coin.tick ?? 0;
+  const missing = missingChange(coin);
   return (
-    <span className={clsx("num", styles.statGrid)} data-old={old || undefined}>
-      {CARD_STAT_KEYS.map((key) => {
-        // A stat the read already has shows at once (a ranked row carries its TX); only a missing one waits.
-        const stat = coin.stats?.[key];
-        // No figure for a known reason: the cell stays empty, the reason spoken and in a hover title.
-        if (stat?.none) return <span className={styles.stat} key={key} title={stat.say}><span className="vh">{stat.say}</span></span>;
-        if (stat) return <StatCell key={key} name={key} stat={stat} />;
-        return coin.statsPending ? <span className={styles.stat} key={key}><StatIcon kind={key} /><FigurePlaceholder /></span>
-          : <span aria-hidden="true" className={styles.stat} key={key} />;
-      })}
+    <span className={clsx("gc-mc num", styles.cap)}>
+      {coin.marketCap
+        ? <b aria-hidden="true" className={styles.capValue}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></b>
+        : <NoFigure className={styles.capValue} explain text={DASH} {...missingMarketCap(coin)} />}
+      {coin.change ? (
+        <span aria-hidden="true" className={styles.pill} data-dir={coin.change.dir}>
+          <Delta before={before.change} digits dir={coin.change.dir} text={coin.change.text} tick={tick} />
+          <span>{shortPeriod(coin.changePeriod)}</span>
+        </span>
+      ) : <NoFigure className={styles.pill} explain note={missing.note} text={missing.text ?? DASH} />}
+    </span>
+  );
+}
+
+type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean }>;
+
+/** One labelled figure: the word above, the value below; a missing one is a dash, a pending one a placeholder. */
+function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boolean }>) {
+  return (
+    <span className={clsx("num", styles.stats)} data-old={old || undefined}>
+      {cells.map((cell) => (
+        <span className={styles.cell} data-old={cell.old || undefined} key={cell.key} title={cell.say}>
+          <span aria-hidden="true" className={styles.label}>{cell.label}</span>
+          <span className={styles.value} data-tone={cell.tone}>{cell.value}</span>
+        </span>
+      ))}
       {old ? <span aria-hidden="true" className={styles.old}>old</span> : null}
+    </span>
+  );
+}
+
+/**
+ * A figure that may be missing: its text live, else a placeholder while the read is on the way, else
+ * a dash. The drawn text is hidden; `say` is spoken in its place. Leave `say` out for a fact the
+ * card's link label already speaks, so it is heard once.
+ */
+function figure(text: string | null | undefined, pending: boolean | undefined, say?: string): ReactNode {
+  const spoken = say ? <span className="vh">{say}</span> : null;
+  if (text) return <><span aria-hidden="true"><LiveRollText text={text} /></span>{spoken}</>;
+  if (pending) return <FigurePlaceholder />;
+  return <><span aria-hidden="true">{DASH}</span>{spoken}</>;
+}
+
+/** A trader stat from the read (`coin.stats`), with its reason when it has no figure. */
+function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, soldWord = "Sold"): Pick<Cell, "value" | "say" | "tone" | "old"> {
+  if (!stat || stat.none) return { value: figure(null, pending && !stat, stat?.say), say: stat?.say };
+  if (stat.sold) return { value: figure(soldWord, false, stat.say), say: stat.say, tone: "sold" };
+  return { value: figure(stat.text, false, stat.say), say: stat.say, tone: stat.tone, old: stat.old };
+}
+
+/** The volume cell: the window's volume, or the `First buy` press for a coin nobody has traded. */
+function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say"> {
+  if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
+  // A "$0" volume says nothing: the cell shows the dash, as for an unknown one. A shown volume is in
+  // the card's link label already; a missing one says why here.
+  const volume = shownVolume(activity);
+  const label = activity?.volume.label;
+  return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
+}
+
+function holdersFigure(coin: DesktopCoin): ReactNode {
+  const counted = coin.holders != null && coin.holders > 0 ? coin.holders : null;
+  return (
+    <span className={styles.holders} data-holder-count={counted ?? undefined}>
+      {counted === null ? figure(null, coin.statsPending && coin.holders == null) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
+      <HolderChange change={coin.holderChange} />
+    </span>
+  );
+}
+
+/** Trending's 3 × 2: the window's volume, the last 5 minutes, trades, holders, the top 10's share and the dev. */
+function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
+  const { activity, stats, statsPending } = coin;
+  const window = activity?.volume.window ?? "24h";
+  const trades = activity?.trades ?? (stats?.tx && !stats.tx.none ? { text: stats.tx.text, label: stats.tx.say } : undefined);
+  // The card's link label speaks `activity.trades`; only the stats' fallback count is spoken here.
+  const tradesSaid = activity?.trades ? undefined : trades?.label;
+  const cells: Cell[] = [
+    { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
+    { key: "vol5", label: "Vol 5m", value: figure(activity?.recentVolume?.text, statsPending && !activity, activity?.recentVolume?.label), say: activity?.recentVolume?.label },
+    { key: "txns", label: `Txns ${window}`, value: figure(trades?.text, statsPending && !trades, tradesSaid), say: trades?.label },
+    { key: "holders", label: "Holders", value: holdersFigure(coin) },
+    { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending) },
+    { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending) },
+  ];
+  const old = Boolean(stats?.top10?.old || stats?.dev?.old);
+  return <StatCells cells={cells} old={old} />;
+}
+
+/** Graduating: the curve's fill in pink, then holders, volume and how much the dev still holds. */
+function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
+  const { activity, stats, statsPending } = coin;
+  const cells: Cell[] = [
+    { key: "holders", label: "Holders", value: holdersFigure(coin) },
+    { key: "vol", label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
+    { key: "dev", label: "Dev holds", ...statFigure(stats?.dev, statsPending) },
+  ];
+  return (
+    <>
+      {coin.progress === null ? null : <BondingCurve progress={coin.progress} />}
+      <StatCells cells={cells} old={Boolean(stats?.dev?.old)} />
+    </>
+  );
+}
+
+/** "Bonding curve 42%" over a 6 px pink bar, gold from 90% as the graduation ring is. */
+function BondingCurve({ progress }: Readonly<{ progress: number }>) {
+  const percent = bondingPercent(progress);
+  return (
+    <span aria-hidden="true" className={styles.bonding} data-gold={percent >= 90 || undefined}>
+      <span className={styles.bondingWord}>Bonding curve</span>
+      <progress className={styles.track} max={100} value={percent} />
+      <span className={clsx("num", styles.bondingPercent)}>{percent}%</span>
     </span>
   );
 }

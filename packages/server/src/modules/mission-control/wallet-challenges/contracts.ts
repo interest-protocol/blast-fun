@@ -8,6 +8,8 @@ export const WALLET_CHALLENGE_ACTIONS = [
   "link_wallet",
   // Social feed UI-08: signing in to the social feed with a Sui wallet (Slush).
   "sign_in",
+  // Unlinking a wallet from a Blast account: the wallet being removed signs, as it did to link.
+  "unlink_wallet",
 ] as const;
 
 export type WalletChallengeAction =
@@ -172,7 +174,7 @@ export function parseIssueWalletChallengeRequest(
   if (
     (action === "onboarding" && context.kind !== "attempt") ||
     (action === "restore_crew_access" && context.kind !== "recovery") ||
-    (action === "link_wallet" && context.kind !== "account") ||
+    ((action === "link_wallet" || action === "unlink_wallet") && context.kind !== "account") ||
     (action === "sign_in" && context.kind !== "attempt")
   ) {
     throw new TypeError("Action and context do not match.");

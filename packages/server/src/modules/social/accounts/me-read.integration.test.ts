@@ -6,7 +6,7 @@ import type { Pool } from "pg";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { PostgresSocialAccounts } from "./repository.ts";
+import { PostgresSocialAccounts, PRIVY_SIGN_IN } from "./repository.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const skip = databaseUrl ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
@@ -63,14 +63,19 @@ async function member(db: Pool, n: number): Promise<string> {
   return did;
 }
 
-async function oldPrivy(accounts: PostgresSocialAccounts, did: string) {
-  const account = await accounts.resolve(did);
-  return account ? { ...account, wallets: await accounts.wallets(account.account_id) } : null;
+/** The old two-step read plus the sign-in flag, read on the unobserved admin pool so statement counts stay the old ones. */
+async function withSignIn(admin: Pool, account: Awaited<ReturnType<PostgresSocialAccounts["resolve"]>>, accounts: PostgresSocialAccounts) {
+  if (!account) return null;
+  const { rows } = await admin.query<{ privy: boolean }>(PRIVY_SIGN_IN, [account.account_id]);
+  return { ...account, wallets: await accounts.wallets(account.account_id), x_or_google_sign_in: rows[0]?.privy === true };
 }
 
-async function oldWallet(accounts: PostgresSocialAccounts, address: string) {
-  const account = await accounts.resolveWallet(address);
-  return account ? { ...account, wallets: await accounts.wallets(account.account_id) } : null;
+async function oldPrivy(accounts: PostgresSocialAccounts, admin: Pool, did: string) {
+  return withSignIn(admin, await accounts.resolve(did), accounts);
+}
+
+async function oldWallet(accounts: PostgresSocialAccounts, admin: Pool, address: string) {
+  return withSignIn(admin, await accounts.resolveWallet(address), accounts);
 }
 
 test("compound Me readers preserve real PostgreSQL resolution and wallet semantics with fewer round trips", { skip }, async (t) => {
@@ -98,7 +103,7 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
 
     await t.test("Privy account and ordered wallets use one statement rather than two", async () => {
       observed.reset();
-      const expected = await oldPrivy(accounts, "did:privy:compound-new");
+      const expected = await oldPrivy(accounts, admin, "did:privy:compound-new");
       assert.equal(observed.count(), 2);
       observed.reset();
       const actual = await accounts.resolveWithWallets("did:privy:compound-new");
@@ -114,7 +119,7 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
 
     await t.test("no wallets remains an empty array and unknown DID remains null in one statement", async () => {
       for (const did of ["did:privy:compound-empty", "did:privy:compound-missing"]) {
-        const expected = await oldPrivy(accounts, did);
+        const expected = await oldPrivy(accounts, admin, did);
         observed.reset();
         const actual = await accounts.resolveWithWallets(did);
         assert.equal(observed.count(), 1);
@@ -125,7 +130,7 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
 
     await t.test("wallet caller preserves its existing projection and repeated same-owner sources", async () => {
       observed.reset();
-      const expected = await oldWallet(accounts, wallet(1));
+      const expected = await oldWallet(accounts, admin, wallet(1));
       assert.equal(observed.count(), 3);
       observed.reset();
       const actual = await accounts.resolveWalletWithWallets(wallet(1));
@@ -148,7 +153,7 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
       assert.equal(created?.callsign, "member_200");
       assert.deepEqual(created?.wallets, []);
       await admin.query(`UPDATE social_accounts SET display_name='Member override',picture='upload',picture_url='https://example.test/member.png' WHERE profile_id=$1`, [id(200)]);
-      assert.deepEqual(await accounts.resolveWithWallets(did), await oldPrivy(accounts, did));
+      assert.deepEqual(await accounts.resolveWithWallets(did), await oldPrivy(accounts, admin, did));
       assert.equal((await accounts.resolveWithWallets(did))?.display_name, "Member override");
     });
 
@@ -161,7 +166,7 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
       const actual = await accounts.resolveWalletWithWallets(wallet(300));
       assert.equal(observed.count(), 4);
       assert.equal(actual?.kind, "member");
-      assert.deepEqual(actual, await oldWallet(accounts, wallet(300)));
+      assert.deepEqual(actual, await oldWallet(accounts, admin, wallet(300)));
     });
 
     await t.test("a competing wallet owner appearing during member creation is refused on the fresh ownership read", async () => {
@@ -189,7 +194,7 @@ test("compound Me readers preserve real PostgreSQL resolution and wallet semanti
       await assert.rejects(accounts.resolveWalletWithWallets(wallet(2)), { code: "wallet_ambiguous" });
       assert.equal(observed.count(), 1);
       const actual = await accounts.resolveWithWallets("did:privy:compound-new");
-      assert.deepEqual(actual, await oldPrivy(accounts, "did:privy:compound-new"));
+      assert.deepEqual(actual, await oldPrivy(accounts, admin, "did:privy:compound-new"));
       assert.equal(actual?.wallets.some((entry) => entry.address === wallet(2)), false);
     });
   } finally {
