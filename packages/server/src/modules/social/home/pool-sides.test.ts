@@ -127,6 +127,30 @@ test("a page that finds its window and coins still being read starts no second r
   assert.deepEqual([reads, next.answered, hold.held("24h", ["0x1::a::A"], 400).get("0x1::a::A")?.netUsd], [3, true, "5.00"], "once it lands, the next page reads again");
 });
 
+test("a late sides read keeps the process slot across different windows and coin sets until it settles", async () => {
+  const hold = createPoolNetHold({ maxReads: 1 });
+  const coin = "0x1::b::B";
+  hold.remember("1h", new Map([[coin, "3.00"]]), 100);
+  const late = Promise.withResolvers<ReadonlyMap<string, string | null>>();
+  const first = await poolNetsWithin(hold, "24h", ["0x1::a::A"], 200, () => late.promise, 1);
+  assert.equal(first.answered, false);
+
+  let reads = 0;
+  const read = async () => {
+    reads += 1;
+    return new Map([[coin, "4.00"]]);
+  };
+  const busy = await poolNetsWithin(hold, "1h", [coin], 300, read, 50);
+  assert.deepEqual(busy, { answered: false, nets: new Map([[coin, { netUsd: "3.00", asOfMs: 100 }]]) });
+  assert.equal(reads, 0, "at capacity the next request never starts its read");
+
+  late.reject(new Error("replica unavailable"));
+  await new Promise<void>((resolve) => { setImmediate(resolve); });
+  const next = await poolNetsWithin(hold, "1h", [coin], 400, read, 50);
+  assert.deepEqual(next, { answered: true, nets: new Map([[coin, { netUsd: "4.00", asOfMs: 400 }]]) });
+  assert.equal(reads, 1, "a failed read also releases the slot when it settles");
+});
+
 test("a quote the indexer has no metadata for takes its curated decimals", () => {
   const tracked = INDEXED_POOL_COINS[0]!;
   const atoms = (10n ** BigInt(tracked.quote.decimals)).toString();

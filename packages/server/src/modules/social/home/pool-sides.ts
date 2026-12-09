@@ -92,6 +92,9 @@ export const POOL_SIDES_BUDGET_MS = HOLDER_HEALTH_BUDGET_MS;
  */
 export const POOL_SIDES_STATEMENT_TIMEOUT_MS = 2_000;
 
+/** Ours: `BLAST_HOME_POOL_SIDES_READS` caps outstanding replica reads in each process. */
+export const POOL_SIDES_READS_DEFAULT = 2;
+
 const SOURCE = "home_pool_sides";
 
 /** A coin's net and the time it was counted to. */
@@ -100,9 +103,8 @@ export type CoinNet = Readonly<{ netUsd: string | null; asOfMs: number }>;
 /** Each coin's last good net per window, for a page whose pool sides read missed its budget. */
 export type PoolNetHold = Readonly<{
   /**
-   * Ours: runs `read` unless a read of the same window and coins is still running, then undefined. A page whose
-   * read misses its budget leaves it running to fill the hold, so this keeps late reads from piling up on a busy
-   * replica: at most one per window and coin set.
+   * Starts `read` only if its window and coin set have no active read and the process has room.
+   * A read occupies its slot from before checkout until it settles, even if its page stops waiting.
    */
   startRead(window: HomeTrendingWindow, coinTypes: readonly string[], read: () => Promise<PoolNets>): Promise<PoolNets> | undefined;
   remember(window: HomeTrendingWindow, nets: PoolNets, asOfMs: number): void;
@@ -115,7 +117,7 @@ export type PoolNetHold = Readonly<{
  * `HOLDER_HEALTH_HOLD_MS` (30 s) when a page's read misses; the web's own hold and the live frames correct it after.
  * Only a known net is held: an unknown one never replaces it.
  */
-export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => number }> = {}): PoolNetHold {
+export function createPoolNetHold({ maxReads = POOL_SIDES_READS_DEFAULT, now = Date.now }: Readonly<{ maxReads?: number; now?: () => number }> = {}): PoolNetHold {
   // One entry per coin for each window this read serves: 5m, 1h, 6h and 24h (1m takes its net per trade, `coins.ts`).
   const nets = new LRUCache<string, CoinNet>({ max: 4 * HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } });
   const key = (window: HomeTrendingWindow, coinType: string) => `${window} ${coinType}`;
@@ -123,9 +125,9 @@ export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => num
   return {
     startRead(window, coinTypes, read) {
       const running = `${window} ${[...coinTypes].sort().join(" ")}`;
-      if (reading.has(running)) return undefined;
+      if (reading.size >= maxReads || reading.has(running)) return undefined;
       reading.add(running);
-      return read().finally(() => reading.delete(running));
+      return Promise.resolve().then(read).finally(() => reading.delete(running));
     },
     remember(window, read, asOfMs) {
       for (const [coinType, netUsd] of read) {
@@ -146,9 +148,9 @@ export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => num
 
 /**
  * The page's nets: `answered` when this page's read landed within `budgetMs` (a coin it left out has no written
- * pool), else each coin's held net (a coin with none is unknown). The read always starts, even when it waits past
- * the budget for a connection, and fills the hold when it lands; its failure is the lapse's, counted once as late.
- * While the same window and coins are still being read, the page serves the hold and starts nothing (`busy`).
+ * pool), else each coin's held net (a coin with none is unknown). An admitted read can wait for a connection past
+ * the page budget and fill the hold when it lands. A duplicate read or a full process serves the hold immediately
+ * (`busy`), with no new replica work.
  */
 export async function poolNetsWithin(
   hold: PoolNetHold | undefined,
