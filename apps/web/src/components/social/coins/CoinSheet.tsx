@@ -771,12 +771,14 @@ function withdrawLabel(check: ReturnType<typeof withdrawCheck>, funded: boolean,
   return funded ? check.label : "Withdraw";
 }
 
-function WithdrawTerms({ coinType, fee }: Readonly<{ coinType: string; fee: SocialTransferFee }>) {
+/** `fee` is null until the wallet read lands: who pays is not promised before it is known, and the line keeps its height. */
+function WithdrawTerms({ coinType, fee, pending }: Readonly<{ coinType: string; fee: SocialTransferFee | null; pending: boolean }>) {
+  const payer = fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI";
   return (
     <dl className={styles.terms}>
       <div>
         <dt>Network fee</dt>
-        <dd>{coinType === USDC_COIN_TYPE ? "Free" : fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI"}</dd>
+        <dd>{coinType === USDC_COIN_TYPE ? "Free" : fee !== null ? payer : pending ? <SkeletonText>Paid by Blast</SkeletonText> : "\u00a0"}</dd>
       </div>
       <div>
         <dt>Arrives</dt>
@@ -988,7 +990,7 @@ function WithdrawForm({
           setTouched(true);
         }}
       />
-      <WithdrawTerms coinType={coin.coinType} fee={fee} />
+      <WithdrawTerms coinType={coin.coinType} fee={address === null ? null : fee} pending={listingPending} />
       <WalletFundingSwitch draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
         funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
     </>

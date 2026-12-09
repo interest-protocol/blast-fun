@@ -205,5 +205,8 @@ test("on desktop Buy keeps the curve sell note's line, blank, so switching sides
   const held = note(render(editing).html);
   const shown = note(render(editing, { direction: "sell" }).html);
   assert.ok(shown && !/aria-hidden/.test(shown), "Sell reads the note");
-  assert.ok(held && /aria-hidden="true"/.test(held), "Buy holds the same sentence, hidden, so its slot is exactly as tall");
+  assert.ok(held && /aria-hidden="true"/.test(held) && /class="[^"]*\bheld\b/.test(held), "Buy holds the same sentence, hidden, so its slot is exactly as tall");
+  assert.ok(shown && !/\bheld\b/.test(shown), "Sell's note is visible");
+  assert.match(render(editing, { direction: "sell" }).text, /Receive TSUI/, "the receive label names the quote as the rail does");
+  assert.match(render(editing, { asset: null, reading: true }).html, /<p aria-hidden="true" class="[^"]*\bheld\b[^"]*">\u00a0<\/p>/, "before the route read the slot is held");
 });

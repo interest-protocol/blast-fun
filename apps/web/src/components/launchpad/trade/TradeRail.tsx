@@ -437,7 +437,9 @@ function RouteStatus({
  * the phone sheet holds its height on its own.
  */
 function CurveSellNote({ direction, hold, venue, asset }: Readonly<{ direction: TradeDirection; hold: boolean; venue?: MigratorVenue; asset: Asset | null }>) {
-  if (venue || !asset) return null;
+  if (venue) return null;
+  // Before the route read names the quote, a held blank keeps the slot, so its arrival moves nothing.
+  if (!asset) return hold ? <p aria-hidden="true" className={clsx(styles.note, styles.held)}>{"\u00a0"}</p> : null;
   const sell = direction === "sell";
   if (!sell && !hold) return null;
   return <p aria-hidden={sell ? undefined : true} className={clsx(styles.note, !sell && styles.held)}>Curve sells receive {quoteCoin(asset.quote).symbol} only.</p>;
@@ -500,7 +502,7 @@ function TradeAmount<Input extends TradeInput>({
 
 function receiveLabel(asset: Asset | null, buying: boolean, compactSell: boolean) {
   if (compactSell) return "Estimated receive";
-  if (!buying && asset) return `Receive ${asset.quote.symbol}`;
+  if (!buying && asset) return `Receive ${quoteCoin(asset.quote).symbol}`;
   return "You get";
 }
 
