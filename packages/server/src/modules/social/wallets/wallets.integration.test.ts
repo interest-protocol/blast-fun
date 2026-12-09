@@ -606,10 +606,11 @@ test("a wallet session whose wallet left the account while it waited on the lock
     const walletToken = sessionToken(await routes.session.POST(...switchRequest(raced, { authorization: `Bearer ${token(KAI.did)}` })));
     // The account resolves for the session; the unlink then waits on the account lock this connection holds.
     const holder = await admin.connect();
+    let pending: Promise<Response> | undefined;
     try {
       await holder.query("BEGIN");
       await holder.query("SELECT 1 FROM social_accounts WHERE account_id = $1 FOR UPDATE", [KAI.id]);
-      const pending = routes.unlink.DELETE(
+      pending = routes.unlink.DELETE(
         unlinkRequest({ account_id: KAI.id, address: backup, confirm_account_deletion: false }, { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` }),
         testClient(),
       );
@@ -624,9 +625,13 @@ test("a wallet session whose wallet left the account while it waited on the lock
       // A wallet sign-in that raced an unlink of this address: the wallet left the account, its session lives on.
       await holder.query("DELETE FROM social_account_wallets WHERE account_id = $1 AND address = $2", [KAI.id, raced]);
       await holder.query("COMMIT");
-      await refusal(await pending, 401, "unauthorized");
+      const response = await pending;
+      await refusal(response, 401, "unauthorized");
     } finally {
+      // A failure before COMMIT must not leave the lock held, or the waiting unlink (and the test) would hang.
+      await holder.query("ROLLBACK").catch(() => undefined);
       holder.release();
+      await pending?.catch(() => undefined);
     }
     assert.deepEqual((await meWallets(me, KAI.did)).map(({ address }) => address), [backup]);
   }));
