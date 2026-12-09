@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
@@ -155,7 +156,8 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
   };
 }
 
-function Panel({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
+/** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's. */
+export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
   const [query, setQuery] = useState("");
   if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} short={SHORT} />;
   if (tab === "withdraw") {
@@ -167,7 +169,7 @@ function Panel({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw:
       ...view, query, rows, onQuery: setQuery, note: rows.length ? null : "No coin matches. Try the ticker.",
     }} />;
   }
-  return <div data-bridge-panel="" />;
+  return <BridgeDemoExample frame="bare" start={{}} />;
 }
 
 /** The desktop wallet dialog over an empty page, on `tab`. */
@@ -175,7 +177,7 @@ export function WalletDialogExample({ tab: first, withdraw = "list" }: Readonly<
   const [tab, setTab] = useState(first);
   return (
     <WalletDialog onOpenChange={noop} onTab={setTab} open tab={tab}>
-      <Panel onBridge={() => setTab("bridge")} tab={tab} withdraw={withdraw} />
+      <WalletPanelExample onBridge={() => setTab("bridge")} tab={tab} withdraw={withdraw} />
     </WalletDialog>
   );
 }
@@ -198,7 +200,7 @@ export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {
     <>
       <PhoneWalletSheet onAction={setTab} onOpenChange={noop} open={tab === null} wallet={PHONE_WALLET} />
       <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) setTab(null); }} open={tab !== null} tab={tab ?? "deposit"}>
-        {tab === null ? null : <Panel onBridge={() => setTab("bridge")} tab={tab} withdraw="list" />}
+        {tab === null ? null : <WalletPanelExample onBridge={() => setTab("bridge")} tab={tab} withdraw="list" />}
       </PhoneWalletFlowSheet>
     </>
   );
@@ -208,7 +210,7 @@ export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {
 export function PhoneWalletFlowExample({ tab, withdraw = "list" }: Readonly<{ tab: WalletTab; withdraw?: WithdrawDemo }>) {
   return (
     <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={noop} open tab={tab}>
-      <Panel onBridge={noop} tab={tab} withdraw={withdraw} />
+      <WalletPanelExample onBridge={noop} tab={tab} withdraw={withdraw} />
     </PhoneWalletFlowSheet>
   );
 }

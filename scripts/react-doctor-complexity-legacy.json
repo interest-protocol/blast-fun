@@ -1,11 +1,4 @@
 {
-  "src/components/social/app-home/wallet/use-wallet-withdraw.ts": {
-    "useWalletWithdraw": {
-      "cyclomatic": 15,
-      "cognitive": 19,
-      "nesting": 3
-    }
-  },
   "src/components/social/bridge/BridgeForm.tsx": {
     "BridgeForm": {
       "cyclomatic": 16,

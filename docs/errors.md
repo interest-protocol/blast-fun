@@ -72,6 +72,12 @@ a lost execution reply checks that transaction instead of signing again.
 
 ## Local validation codes
 
+- `invalid_home_hotkey` means a key is unsupported for the selected Home
+  shortcut or conflicts with another shortcut that cannot take the old key.
+  The existing shortcuts stay in place.
+- `invalid_preset_amount` means a custom Home Preset amount is malformed,
+  nonpositive, or exceeds nine whole digits or six decimal places. The previous
+  preset stays in place so the trader can correct the draft.
 - `invalid_swap_slippage` means the Home Swap percentage is outside the allowed
   range or cannot be expressed as a whole number of basis points. The input
   shows the valid range. No quote or trade is submitted for that value.

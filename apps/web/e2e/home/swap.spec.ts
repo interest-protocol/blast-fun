@@ -1,5 +1,5 @@
 /**
- * The phone tab bar and the desktop dock, rail and key S open the same Home Swap dialog.
+ * The phone tab bar, and the desktop rail, a cash row's Swap and key S, open the same Home Swap dialog.
  * The desktop tests trade a graduated coin (AUG) through the loopback stub.
  */
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ test("phone: the tab bar's Swap opens the swap sheet on V2 Home", async (t) => {
 });
 
 const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
-const dock = (page: Page) => page.locator("footer[aria-label='Portfolio and quick buy']");
+const rail = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const swapDialog = (page: Page) => page.getByRole("dialog").filter({ visible: true }).first();
 const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(/^0x0*/, "");
 
@@ -37,11 +37,11 @@ async function aggregatorDown(home: Home): Promise<void> {
   await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
 }
 
-/** Opens Swap from the dock and picks `symbol` on the receive side by searching for it. */
+/** Opens Swap from the rail and picks `symbol` on the receive side by searching for it. */
 async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: ReturnType<typeof swapDialog>) => Promise<void>): Promise<Page> {
   const { page } = home;
   await home.row(symbol).waitFor();
-  const desktopSwap = dock(page).getByRole("button", { name: /^Swap/ });
+  const desktopSwap = rail(page).getByRole("button", { name: /^Swap/ });
   await (await desktopSwap.isVisible() ? desktopSwap : swapTab(page)).click();
   const dialog = swapDialog(page);
   await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
@@ -62,7 +62,7 @@ async function quotedOut(home: Home, symbol: string): Promise<number> {
   return Number(match![1]!.replace(/,/g, ""));
 }
 
-test("desktop: Swap opens from the dock, the rail and key S", async (t) => {
+test("desktop: Swap opens from the rail, a cash row in the portfolio and key S", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
   await aggregatorDown(home);
@@ -76,12 +76,17 @@ test("desktop: Swap opens from the dock, the rail and key S", async (t) => {
     await page.locator("[role=dialog]").filter({ visible: true }).first().waitFor({ state: "hidden" });
     await home.expectNoDialog();
   };
-  await dock(page).getByRole("button", { name: /^Swap/ }).click();
+  await rail(page).getByRole("button", { name: "Swap" }).click();
   await heading().waitFor({ timeout: 15_000 });
   await closed();
 
-  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap" }).click();
-  await heading().waitFor();
+  // The drawer's SUI row starts a swap from SUI.
+  await page.locator('[data-header-balance="ready"]').click();
+  const portfolio = page.getByRole("dialog", { name: "Portfolio" });
+  await portfolio.getByRole("button", { name: "Swap SUI", exact: true }).click();
+  // The drawer steps aside, so the swap is the only panel open.
+  await portfolio.waitFor({ state: "hidden" });
+  await swapDialog(page).getByRole("button", { name: /^Pay with SUI/ }).waitFor({ timeout: 15_000 });
   await closed();
 
   await page.locator("body").click({ position: { x: 5, y: 5 } });
@@ -417,7 +422,7 @@ test("desktop: a curve Swap receipt arrives after closing and reopening the dial
     ]);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    await dock(page).getByRole("button", { name: /^Swap/ }).click();
+    await rail(page).getByRole("button", { name: /^Swap/ }).click();
     await dialog.getByRole("heading", { name: "Swap" }).waitFor();
   } finally {
     resume.resolve();
@@ -443,7 +448,7 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
 test("desktop: signed out, Swap opens sign-in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("AUG").waitFor();
-  await dock(home.page).getByRole("button", { name: /^Swap/ }).click();
+  await rail(home.page).getByRole("button", { name: /^Swap/ }).click();
   // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
   await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();
   assert.deepEqual(home.wallet.requests(), []);

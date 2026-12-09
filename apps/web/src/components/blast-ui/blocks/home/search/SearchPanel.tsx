@@ -67,7 +67,7 @@ export const searchOptionId = (listId: string, index: number) => `${listId}-o-${
 /**
  * The contents of Home's Search dialog: topic tabs, the grouped results as a listbox
  * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
- * nothing matched, and the key legend with the Hotkeys button. Focus stays in the field (a
+ * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
 export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, helpKey, onHotkeys }: SearchPanelProps) {

@@ -7,6 +7,7 @@ import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
+import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { marketVolume, noTradesVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
@@ -149,7 +150,6 @@ export const PHONE_FILTER_KEYS: Readonly<Record<AppHomeColumn, readonly string[]
   graduating: ["prog", "mcMin", "mcMax", "hold"],
   graduated: ["mcMin", "mcMax", "hold", "last"],
 });
-const AMOUNT = /^(?=.*[1-9])\d{1,9}(\.\d{1,6})?$/;
 
 function pick<T>(value: unknown, choices: readonly T[], fallback: T): T {
   return choices.includes(value as T) ? value as T : fallback;
@@ -199,10 +199,6 @@ function tabFilterOf(tab: FilterTab, value: unknown): TabFilter {
     return kept.length ? [[id, Object.fromEntries(kept)]] : [];
   }));
   return Object.keys(ranges).length === 0 ? NO_TAB_FILTER : { ranges };
-}
-
-export function isQuickAmount(value: string): boolean {
-  return AMOUNT.test(value);
 }
 
 /** The amount as typed, with a comma decimal (`2,5`) read as a point. */

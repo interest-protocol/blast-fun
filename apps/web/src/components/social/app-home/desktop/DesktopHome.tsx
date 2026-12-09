@@ -3,8 +3,9 @@
 /*
  * Home on a desktop (761 px and wider): the board's page. The rail, the header with the latest buy,
  * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
- * Trending with its Following chip, or Posts), and the dock with your portfolio and the ⚡ amount. Every control
- * runs on what the phone Home and the shell already read; nothing here polls.
+ * Trending with its Following chip, or Posts). The header carries your money (balance and ⚡ Preset) and
+ * you; the portfolio slides in from the right. Every control runs on what the phone Home and the shell
+ * already read; nothing here polls.
  */
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
@@ -12,6 +13,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react"
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
@@ -19,9 +21,14 @@ import { HomeIcon, MoonIcon, SearchIcon, SunIcon, SwapIcon } from "#web/componen
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "#web/components/blast-ui/kit/icons-overlay.tsx";
 import { DesktopCorner } from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx";
-import { DesktopDock, type DesktopDockProps } from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
+import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
+import { DesktopBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
+import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
+import { KeyboardIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
+import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { useViewerAvatar } from "../use-viewer-avatar.ts";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -50,16 +57,17 @@ import { useSignInGate, useSocialViewer } from "../../SignInGate";
 import { followingWindow, LANE_WORD, NO_TAB_FILTER, SLIPPAGE_CHOICES, type FilterTab, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
 import { quickPercentPresets, tickerTrade } from "../phone-home-model";
-import { usePortfolio, type Portfolio } from "../portfolio";
+import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
+import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useSignedOut } from "../use-following-rows";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
-import { openWallet, WalletHost } from "../wallet";
+import { closeWallet, openWallet, useWallet, WalletHost } from "../wallet";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, moveTab, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -69,7 +77,7 @@ const PAY_COIN = { sui: "SUI", usdc: "USDC" } as const;
 const PAY_DECIMALS: Readonly<Record<QuickPay, number>> = { sui: 9, usdc: 6 };
 const slippageText = (bps: number) => String(bps / 100);
 
-type DockPopover = "quick-buy" | "sound" | "hotkeys";
+type HeaderPopover = "preset" | "hotkeys";
 /** Blast mode is out of this Home (desktop board only, not built yet): its hotkey row stays hidden. */
 const HIDDEN_ACTIONS: readonly HomeAction[] = ["blast"];
 
@@ -91,8 +99,56 @@ export type DesktopHomeProps = Readonly<{
 }>;
 
 /**
- * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters, Quick
- * buy): Home's keys stay quiet. A field in a dialog that is animating out (`data-closed`) keeps
+ * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
+ * open as pages inside it, drawn by a wallet host of their own), then the ⚡ Preset. A guest sees the Preset only.
+ */
+function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, walletReady, onCashSwap, preset }: Readonly<{
+  home: HomeController;
+  keys: HomeHotkeys;
+  balances: Readonly<Record<QuickPay, string>> | null;
+  desktop: ReturnType<typeof usePortfolio>["desktop"];
+  loading: boolean;
+  signedIn: boolean;
+  walletReady: boolean;
+  onCashSwap: (key: string) => void;
+  preset: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void }>;
+}>) {
+  const { amountsHidden } = useShellPrefs();
+  const payBalances = usePayBalanceText(walletReady, balances);
+  const pages = useDrawerPages(walletReady && desktop?.open === true);
+  const { quick } = home;
+  const presetPop = (
+    <DesktopPreset
+      amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
+      onAmount={(amount) => home.setQuick({ ...quick, amount })}
+      onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
+      onSlippage={(text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) })}
+      pay={PAY_COIN[quick.pay]} payKey={keys.actions.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
+      slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
+      {...preset}
+    />
+  );
+  if (!signedIn) return presetPop;
+  const portfolio = walletReady && desktop ? { ...desktop, hotkey: keys.actions.portfolio, onSwap: onCashSwap, ...pages } : null;
+  return <>
+    <DesktopBalance loading={!walletReady || loading} onWallet={() => openWallet("deposit")} portfolio={portfolio} />
+    {presetPop}
+  </>;
+}
+
+/** The portfolio drawer's money pages: the open one, and a wallet host of their own to draw its panel. */
+function useDrawerPages(open: boolean) {
+  const wallet = useWallet();
+  return {
+    page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
+    onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : closeWallet("drawer")),
+    pageBody: <WalletHost active={open} frame="desktop" place="drawer" />,
+  };
+}
+
+/**
+ * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters,
+ * Preset): Home's keys stay quiet. A field in a dialog that is animating out (`data-closed`) keeps
  * focus until the exit ends; a key then is not typing.
  */
 function keysQuiet(target: EventTarget | null): boolean {
@@ -112,13 +168,13 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending);
   const switchingWallet = useAccountSwitchPending();
+  const walletReady = accountState === "signed-in" && !switchingWallet;
   const gate = useSignInGate();
   const dark = useIsDark();
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
-  const { amountsHidden } = useShellPrefs();
   const swap = useSwap();
 
   const tab: DesktopHomeTab = home.tab;
@@ -133,9 +189,14 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
-  const [dockOpen, setDockOpen] = useState<DockPopover | undefined>(undefined);
+  const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
+
+  if (!walletReady && sheetOpen) setSheetOpen(false);
+  useEffect(() => {
+    if (walletReady) return () => closeWallet("drawer");
+  }, [walletReady]);
 
   const logOut = () => {
     setMenuOpen(false);
@@ -145,7 +206,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
-  const quick = home.quick;
   const signedOut = useSignedOut();
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
@@ -159,14 +219,13 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const portfolio = usePortfolio({
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading && tab !== "posts",
-    funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
-  const dockAccount = useDockAccount(viewer.signedIn && !viewer.sessionPending, portfolio.desktop, balances);
+  const signedIn = viewer.signedIn && !viewer.sessionPending;
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
-  const openHotkeys = () => setDockOpen("hotkeys");
+  const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
-    keys, home, sheet: portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
+    keys, home, sheet: walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
     onFollowing: () => {
       if (signedOut) {
         signIn();
@@ -181,7 +240,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       restartTrending();
       return "Following on";
     },
-    onHelp: () => setDockOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
+    onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
   const saveTabOrder = (next: readonly DesktopHomeTab[]) => {
@@ -196,8 +255,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
     { id: "vesting", label: "Vesting", icon: <VestingIcon />, href: CLAIMS_PATH },
   ];
-  const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true));
-  const popover = (name: DockPopover) => ({ open: dockOpen === name, onOpenChange: (open: boolean) => setDockOpen(open ? name : undefined) });
+  const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true), openHotkeys);
+  const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => setHeaderOpen(open ? name : undefined) });
+  const money = (
+    <HeaderMoney balances={walletReady ? balances : null} desktop={portfolio.desktop} home={home} keys={keys} loading={portfolio.state.status === "loading"}
+      onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} walletReady={walletReady} />
+  );
 
   const ctx: DesktopListContext = {
     home, nowMs, trading, balances, quickSell: portfolio.quickSell,
@@ -242,6 +305,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
         <DesktopHeader
+          money={money}
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
           buy={desktopBuyOf(tickerTrade(trades.latestTrade))} onSignIn={signIn}
           accountState={accountState}
@@ -292,22 +356,10 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         </section>
       </main>
       <div className={styles.kit} data-kit="">
-        <DesktopDock
-          account={dockAccount}
-          announce={announce}
-          hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }}
-          onPay={(coin) => home.setPay(coin === "SUI" ? "sui" : "usdc")}
-          onSwap={() => swap.open()}
-          onWallet={() => openWallet("deposit")}
-          pay={PAY_COIN[quick.pay]}
-          quickBuy={{
-            amount: quick.amount || null, presets: quickPercentPresets(quick.pay, balances?.[quick.pay]), amountsHidden, onAmount: (amount) => home.setQuick({ ...quick, amount }),
-            slippage: slippageText(quick.slippageBps), slippages: SLIPPAGE_CHOICES.map(slippageText),
-            onSlippage: (text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) }), ...popover("quick-buy"),
-          }}
-        />
+        <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }} />
         <DesktopCorner links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
-          sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
+          sound={{ on: soundOn, onChange: (on) => setSound(on) }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
+        <span className="vh" role="status">{announce}</span>
       </div>
     </div>
     <FeedbackSheet onClose={() => setFeedback(false)} open={feedback} />
@@ -317,10 +369,17 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   </div>;
 }
 
-function desktopAccountMenu(dark: boolean, callsign: string | null, openFeedback: () => void) {
+/** A cash row's coin (SUI or USDC by its type), as the Swap dialog takes it: the dialog fills in what you hold. */
+function cashTradeCoin(coinType: string): SocialTradeCoin {
+  const coin = coinType === USDC_COIN.coinType ? USDC_COIN : SUI_COIN;
+  return { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: null, usd_price: null, presale_id: null };
+}
+
+function desktopAccountMenu(dark: boolean, callsign: string | null, openFeedback: () => void, openHotkeys: () => void) {
   const preferences: readonly DesktopAccountItem[] = [
     { label: dark ? "Light theme" : "Dark theme", icon: dark ? <SunIcon /> : <MoonIcon />, onPress: () => applyTheme(dark ? "light" : "dark", document.activeElement) },
     { label: "Feedback", icon: <FeedbackIcon />, onPress: () => openFeedback() },
+    { label: "Hotkeys", icon: <KeyboardIcon />, onPress: openHotkeys },
   ];
   const account: readonly DesktopAccountItem[] = [
     ...(callsign ? [{ label: "Profile", href: profilePath(callsign), icon: <ProfileIcon /> }] : []),
@@ -356,7 +415,7 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
 /**
  * Home's keys anywhere on the page (the board's): the tabs and every action but Search (the field
  * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
- * Returns what the last key did, for the dock to read out.
+ * Returns what the last key did, for the page to read out.
  */
 function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowing }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
@@ -402,20 +461,16 @@ function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowi
   return said;
 }
 
-/** The signing wallet's pay balances, even when its portfolio total is unavailable. */
-function useDockAccount(
-  signedIn: boolean,
-  portfolio: Portfolio["desktop"],
-  balances: Readonly<Record<QuickPay, string>> | null,
-): DesktopDockProps["account"] {
+/** The signing wallet's pay balances as the Preset shows them, even when its portfolio total is unavailable; null signed out. */
+function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay, string>> | null): Readonly<Record<PayCoin, string>> | null {
   const { amountsHidden } = useShellPrefs();
   if (!signedIn) return null;
   const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
-  return { portfolio, balances: { SUI: balance("sui"), USDC: balance("usdc") } };
+  return { SUI: balance("sui"), USDC: balance("usdc") };
 }
 
 /**
- * A filled swap reads the portfolio once more, so the dock's total takes the trade. The trade path
+ * A filled swap reads the portfolio once more, so the header's total takes the trade. The trade path
  * already toasts the fill (as quick buy and Sell do), so there is no second toast here.
  */
 function useTradedRefresh(): () => void {

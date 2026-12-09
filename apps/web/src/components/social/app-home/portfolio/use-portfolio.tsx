@@ -32,7 +32,7 @@ import { shellPortfolioSummary } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickPay } from "../app-home-model";
-import { cashCoinOf, dockFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
+import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { NOT_SOLD, quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
@@ -50,7 +50,6 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
-  portfolioGrouping,
   portfolioPriceCoins,
   sellAtoms,
   spend,
@@ -78,9 +77,6 @@ function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): Readonl
 
 type Runner = typeof SellRunner;
 
-/** The wallet's own money actions (the wallet owns these flows). */
-export type PortfolioFunds = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge: () => void }>;
-
 export type PortfolioInput = Readonly<{
   home: HomeController;
   /** The shared one-tap buy (`useQuickBuy(home).tap`): a holding's ⚡ is that buy. */
@@ -96,14 +92,13 @@ export type PortfolioInput = Readonly<{
   /** The screen's own sheet state (its P key); the hook keeps one when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  funds: PortfolioFunds;
 }>;
 
 export type Portfolio = Readonly<{
-  /** The shell's summary at live prices: the one source for the dock's and the header's figures. */
+  /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
-  /** The dock's portfolio and its sheet; null signed out or before the read. */
-  desktop: Omit<DesktopPortfolioProps, "hotkey"> | null;
+  /** The header's balance and its drawer; null signed out or before the read. */
+  desktop: Omit<DesktopPortfolioProps, "hotkey" | "page" | "onPage" | "pageBody"> | null;
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
   /** The sell signer: render once, inside the shell (it reads the trade setup and wallet). */
@@ -168,7 +163,7 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
  * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
  */
 export function usePortfolio(input: PortfolioInput): Portfolio {
-  const { home, tap, board, balances, trading, nowMs, funds } = input;
+  const { home, tap, board, balances, trading, nowMs } = input;
   const viewer = useSocialViewer();
   const showReceipt = useTradeReceiptToast();
   const kit = useTradeKit();
@@ -198,8 +193,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange?.(next);
   }, [onOpenChange]);
 
-  // Which group of coins the sheet shows ("all", or one of `PORTFOLIO_GROUPS`).
-  const [group, setGroup] = useState("all");
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const active = useRef(new Set<string>());
@@ -428,19 +421,18 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     };
   };
 
-  const figures = signedIn ? dockFigures(state, hidden) : null;
+  const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
-    activeWallet,
     allWallets,
-    compactTotal: figures.compactTotal,
     pricedSubtotal: hasPricedSubtotal(state, hidden),
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
+    todayUsd: figures.todayUsd,
+    empty: figures.empty,
     presaleFunds: presaleFundsNote(state, hidden),
-    ...sheetCoins(coins ? coins.map(coinView) : null, state, hidden, group, setGroup),
-    ...funds,
+    coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
     onSell,
     onBuy,
     open,
@@ -491,11 +483,11 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof dockFigures>, activeWallet: HomeWallet | undefined, allWallets: boolean): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, allWallets: boolean): Portfolio["phone"] {
   if (state.status !== "ready") return null;
   const wallet = phoneWallet(state, hidden);
   return {
-    // The sheet shows cents, as the dock does; the header pill keeps whole dollars.
+    // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? wallet.value,
     activeWallet,
     allWallets,
@@ -529,17 +521,6 @@ function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly Desk
   return [["SUI", wallet.sui] as const, ["USDC", wallet.usdc] as const]
     .filter(([, coin]) => coin.units > 0)
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
-}
-
-/**
- * The sheet's coins and its group chips: the wallet's cash over the holdings, in the chips' order
- * and narrowed to the group picked. Null holdings (the full read is still out) keep its loading row.
- */
-function sheetCoins(rows: readonly DesktopPortfolioCoin[] | null, state: PortfolioSummaryState, hidden: boolean, group: string, onValue: (id: string) => void): Pick<DesktopPortfolioProps, "coins" | "tabs"> {
-  if (rows === null) return { coins: null };
-  const grouped = portfolioGrouping([...cashCoins(state, hidden), ...rows], group);
-  if (!grouped.chips) return { coins: grouped.rows };
-  return { coins: grouped.rows, tabs: { items: grouped.chips, value: grouped.group, onValue } };
 }
 
 function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {

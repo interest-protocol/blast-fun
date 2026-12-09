@@ -1031,14 +1031,53 @@ for (const frame of FRAMES) {
   });
 }
 
-test("desktop: the quick-buy amount sets the one-tap pill", async (t) => {
+test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const page = home.page;
+  const preset = page.locator("[data-header-preset]");
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Preset", exact: true }) });
+  const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
-  await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
-  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Quick buy", exact: true }) });
-  await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI" }).click();
-  if (await pop.isVisible()) await home.page.keyboard.press("Escape");
+  await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
+  await preset.click();
+  await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 70.05 SUI per buy", exact: true }).waitFor();
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
+
+  await preset.click();
+  await custom.pressSequentially("1,000");
+  assert.equal(await custom.inputValue(), "1,000");
+  await custom.press("Enter");
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 1000 SUI per buy", exact: true }).waitFor();
+
+  await preset.click();
+  await custom.pressSequentially("2,5");
+  await pop.getByRole("button", { name: "Done", exact: true }).click();
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 2.5 SUI per buy", exact: true }).waitFor();
+
+  await preset.click();
+  await custom.fill("1000000000");
+  await pop.getByRole("button", { name: "Done", exact: true }).click();
+  const error = pop.getByRole("alert");
+  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  assert.equal(await custom.getAttribute("aria-invalid"), "true");
+  assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
+  assert.equal(await custom.inputValue(), "1000000000");
+  assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
+
+  await custom.fill("1.2.3");
+  await error.waitFor({ state: "hidden" });
+  await custom.press("Enter");
+  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  assert.equal(await preset.getAttribute("aria-label"), "Preset: 2.5 SUI per buy");
+
+  await custom.fill("1,234.50");
+  await custom.press("Enter");
+  await pop.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Preset: 1234.50 SUI per buy", exact: true }).waitFor();
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
@@ -1055,10 +1094,18 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await home.row("MOON").waitFor();
   const press = (key: string) => page.locator("body").press(key);
 
-  for (const [key, name] of [["w", "Trending"], ["e", "Following"], ["r", "Posts"], ["q", "Launches"]] as const) {
+  for (const [key, name] of [["w", "Trending"], ["r", "Posts"], ["q", "Launches"]] as const) {
     await press(key);
     await eventually(async () => (await selectedTab(page)) === name, `${key.toUpperCase()} opens ${name}`);
   }
+  await press("e");
+  await eventually(async () => (await selectedTab(page)) === "Trending", "E opens Trending");
+  await page.getByRole("button", { name: "Following", pressed: true }).waitFor();
+  await press("e");
+  await page.getByRole("button", { name: "Following", pressed: false }).waitFor();
+  await press("q");
+  await eventually(async () => (await selectedTab(page)) === "Launches", "Q returns to Launches");
+
   await press("g");
   await page.getByRole("radio", { name: "Grid", checked: true }).waitFor();
   await press("g");
@@ -1075,10 +1122,12 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });
 
+  const sound = page.locator("[data-desktop-corner]").getByRole("button", { name: /^Sound, / });
+  const soundWas = await sound.getAttribute("aria-label");
   await press("m");
-  await page.getByRole("button", { name: "Sound, off" }).waitFor();
+  await eventually(async () => await sound.getAttribute("aria-label") !== soundWas, "M flips Sound");
   await press("m");
-  await page.getByRole("button", { name: "Sound, on" }).waitFor();
+  await eventually(async () => await sound.getAttribute("aria-label") === soundWas, "M flips it back");
 
   await press("s");
   const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();
@@ -1089,7 +1138,22 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await eventually(() => page.evaluate(() => !document.querySelector('dialog[open], [aria-modal="true"]')), "no modal over Home");
 
   await press("p");
-  await page.getByRole("dialog", { name: "Portfolio" }).waitFor();
+  const portfolio = page.getByRole("dialog", { name: "Portfolio" });
+  await portfolio.waitFor();
+  // The key that opened the drawer closes it, and focus lands back on the balance.
+  await page.keyboard.press("p");
+  await portfolio.waitFor({ state: "hidden" });
+  await eventually(() => page.evaluate(() => document.activeElement?.getAttribute("data-header-balance") === "ready"), "focus back on the balance pill");
+  await press("p");
+  await portfolio.waitFor();
+  await page.keyboard.press("Escape");
+  await portfolio.waitFor({ state: "hidden" });
+  await press("u");
+  await page.locator("[data-header-preset]").click();
+  await page.getByRole("radio", { name: /^USDC, balance/, checked: true }).waitFor();
+  // U also works inside the open Preset, where its chip shows (focus starts in the Custom field).
+  await page.keyboard.press("u");
+  await page.getByRole("radio", { name: /^SUI, balance/, checked: true }).waitFor();
   await page.keyboard.press("Escape");
 
   await press("l");

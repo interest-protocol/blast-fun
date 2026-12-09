@@ -98,6 +98,8 @@
   font-weight: 500;
 }
 [data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
+/* A Buy that cannot fire (unaffordable, disabled or in flight) keeps the chip face on press. */
+[data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt):is(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):active { background: rgba(10, 10, 13, .85); }
 
 /* Name, ticker, creator, market cap and stats, 10 px apart, inset 4 px from the card's edge. */
 .info {

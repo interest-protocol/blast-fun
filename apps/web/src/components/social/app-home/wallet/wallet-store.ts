@@ -1,7 +1,8 @@
 /**
  * Which part of the wallet is open, shared by every opener on Home (the footer's funds buttons, the
- * portfolio's Deposit/Withdraw/Bridge, the phone header's wallet pill) and the one `WalletHost`.
- * A module store, so an opener needs no provider: `openWallet` from anywhere, `useWalletOpen` for `aria-expanded`.
+ * portfolio's Deposit/Withdraw/Bridge, the phone header's wallet pill) and the `WalletHost` that draws it: the sheet, or a page in the desktop
+ * portfolio drawer.
+ * A module store, so an opener needs no provider: `openWallet` from anywhere, `useWalletSheetOpen` for `aria-expanded`.
  */
 import { useSyncExternalStore } from "react";
 
@@ -10,12 +11,17 @@ import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wall
 /** `wallet`: the phone wallet sheet (the desktop opens Deposit instead); a tab: that tab or flow sheet. */
 export type WalletView = "wallet" | WalletTab | null;
 
-let view: WalletView = null;
+/** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
+export type WalletPlace = "sheet" | "drawer";
+
+type WalletState = Readonly<{ view: WalletView; place: WalletPlace }>;
+
+let state: WalletState = { view: null, place: "sheet" };
 const listeners = new Set<() => void>();
 
-function set(next: WalletView) {
-  if (next === view) return;
-  view = next;
+function set(next: WalletState) {
+  if (next.view === state.view && next.place === state.place) return;
+  state = next;
   for (const listener of listeners) listener();
 }
 
@@ -24,25 +30,40 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-const read = () => view;
-const readServer = (): WalletView => null;
+const read = () => state;
+const CLOSED: WalletState = { view: null, place: "sheet" };
+const readServer = (): WalletState => CLOSED;
 
-/** Opens the wallet on `tab`, or the phone wallet sheet (the desktop's Deposit) when left out. Signed out, it opens sign-in. */
-export function openWallet(tab?: WalletTab): void {
-  set(tab ?? "wallet");
+/**
+ * Opens the wallet on `tab`, or the phone wallet sheet (the desktop's Deposit) when left out, in its own
+ * sheet or, with `place` "drawer", as a page inside the portfolio drawer. Signed out, it opens sign-in.
+ */
+export function openWallet(tab?: WalletTab, place: WalletPlace = "sheet"): void {
+  set({ view: tab ?? "wallet", place });
 }
 
-/** Shows another part of the open wallet, or closes it (`null`). */
+/** Shows another part of the open wallet, where it already is, or closes it (`null`). */
 export function showWallet(next: WalletView): void {
-  set(next);
+  set({ view: next, place: next === null ? "sheet" : state.place });
+}
+
+/** Close a wallet only if it still belongs to the surface that is closing. */
+export function closeWallet(place: WalletPlace): void {
+  if (state.place === place) set(CLOSED);
+}
+
+/** The open part of the wallet and where it shows. */
+export function useWallet(): WalletState {
+  return useSyncExternalStore(subscribe, read, readServer);
 }
 
 /** The open part of the wallet, or null. */
 export function useWalletView(): WalletView {
-  return useSyncExternalStore(subscribe, read, readServer);
+  return useWallet().view;
 }
 
-/** Whether any part of the wallet is open: the opener's `aria-expanded`. */
-export function useWalletOpen(): boolean {
-  return useWalletView() !== null;
+/** Whether the wallet sheet or one of its flows is open: the phone opener's `aria-expanded`. */
+export function useWalletSheetOpen(): boolean {
+  const { place, view } = useWallet();
+  return place === "sheet" && view !== null;
 }

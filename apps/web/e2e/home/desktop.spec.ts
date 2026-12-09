@@ -20,11 +20,13 @@ const SUI_TYPE = "0x000000000000000000000000000000000000000000000000000000000000
 const short = (type: string) => type.replace(/^0x0+/, "0x");
 
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
-const dockButton = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const corner = (page: Page) => page.getByRole("group", { name: "Sound and links" });
+const cornerSound = (page: Page) => corner(page).getByRole("button", { name: /^Sound, / });
+const presetPill = (page: Page) => page.locator("[data-header-preset]");
 
-/** Opens a dock or toolbar popover; its controls are then found on the page (one popover is open at a time). */
+/** Opens a header or toolbar popover; its controls are then found on the page (one popover is open at a time). */
 async function openPopover(page: Page, trigger: Locator, title: string): Promise<Page> {
-  // A click that lands before the dock hydrates is lost (the server's button has no handler yet): press again.
+  // A click that lands before the header hydrates is lost (the server's button has no handler yet): press again.
   const heading = page.getByRole("heading", { name: title, exact: true });
   for (let attempt = 0; attempt < 5; attempt += 1) {
     await trigger.click();
@@ -146,8 +148,6 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await home.row("MOON").waitFor();
   const page = home.page;
   const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
-  const footer = page.locator('footer[aria-label="Portfolio and quick buy"]');
-  assert.equal(await footer.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
   await page.locator("body").press("?");
   await pop.waitFor();
 
@@ -169,15 +169,20 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
-  assert.equal(await dockButton(page, /^Sound, /).getAttribute("aria-keyshortcuts"), "K");
+  assert.equal(await cornerSound(page).getAttribute("aria-keyshortcuts"), "K");
 
   // Every key fires.
+  const soundWas = await cornerSound(page).getAttribute("aria-label");
   await page.locator("body").press("k");
-  await dockButton(page, "Sound, off").waitFor();
+  await assertEventually(async () => await cornerSound(page).getAttribute("aria-label") !== soundWas, "K flips the corner's Sound");
   await page.locator("body").press("u");
   await page.getByRole("radio", { name: "Grid" }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.locator("body").press("g");
-  await page.getByRole("radio", { name: "Pay with USDC" }).and(page.locator('[aria-checked="true"]')).waitFor();
+  // The pay coin lives in the ⚡ Preset now: the key flips it without opening it.
+  const preset = await openPopover(page, presetPill(page), "Preset");
+  await preset.getByRole("radio", { name: /^USDC/ }).and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
   await page.locator("body").press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
   await page.locator("body").press("?");
@@ -233,15 +238,17 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   assert.equal(await field.inputValue(), "", "the w was not typed into Search");
 });
 
-test("desktop: pay coin and wallet balance stay on one line inside each footer option", async (t) => {
+test("desktop: the header's money fits at every desktop width, and the Preset's balances stay on one line", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
-  const footer = page.locator("footer[aria-label='Portfolio and quick buy']");
-  const pay = footer.getByRole("radiogroup", { name: "Pay with" });
-  const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
-  await assertEventually(async () => await options.count() === 2, "both currency balances");
-  // 1600 is the corner's tightest row; 1599 and 901/900 sit either side of its breakpoints.
-  for (const width of [1600, 1599, 1440, 960, 901, 900, 761]) {
+  const actions = page.locator("[data-header-actions]:has([data-header-money])");
+  await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
+  for (const width of [1600, 1599, 1440, 1280, 1024, 960, 800, 761]) {
     await page.setViewportSize({ width, height: 900 });
+    await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
+      && document.documentElement.scrollWidth <= window.innerWidth), `the header's right side fits at ${width}px`);
+    const pop = await openPopover(page, presetPill(page), "Preset");
+    const options = pop.getByRole("radio", { name: /^(SUI|USDC), balance / });
+    await assertEventually(async () => await options.count() === 2, "both currency balances");
     const boxes = await options.evaluateAll((buttons) => buttons.map((button) => {
       const label = button.querySelector(":scope > span");
       const balance = label?.querySelector("span");
@@ -258,52 +265,43 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
       assert.ok(digits.top < ticker.bottom && ticker.top < digits.bottom, `at ${width}px the text shares a line`);
       assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
     }
-    await assertEventually(() => footer.evaluate((dock) => dock.scrollWidth <= dock.clientWidth + 1), `footer fits at ${width}px`);
-    // The corner's icons sit in the right margin, clear of the lists and the dock, at every width.
-    const corner = page.getByRole("group", { name: "Sound and links" });
-    const docs = corner.getByRole("link", { name: "Docs, opens in a new tab" });
+    await page.keyboard.press("Escape");
+    await page.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
+    const docs = corner(page).getByRole("link", { name: "Docs, opens in a new tab" });
     await docs.focus();
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
-    assert.ok(await corner.evaluate((box) => {
+    assert.ok(await corner(page).evaluate((box) => {
       const mine = box.getBoundingClientRect();
-      return [...document.querySelectorAll("footer, [data-desktop-home] main section")].every((other) => {
-        const them = other.getBoundingClientRect();
-        return them.right <= mine.left || them.left >= mine.right || them.bottom <= mine.top || them.top >= mine.bottom;
-      });
-    }), `the corner clears the lists and the dock at ${width}px`);
+      const lists = document.querySelector("[data-desktop-home] main section")?.getBoundingClientRect();
+      return lists !== undefined && lists.right <= mine.left;
+    }), `the corner clears the lists at ${width}px`);
+  }
+  // As the header narrows the balance drops its cents first, then its 24-hour move; the total stays.
+  const balance = page.locator('[data-header-balance="ready"]');
+  for (const [width, cents, move] of [[1024, true, true], [900, false, true], [800, false, false]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await assertEventually(async () => await balance.locator("[data-total] small").isVisible() === cents
+      && await balance.locator(".k-delta").isVisible() === move, `at ${width}px cents ${cents ? "show" : "hide"}, the move ${move ? "shows" : "hides"}`);
+    assert.ok(await balance.locator("[data-total]").isVisible(), `at ${width}px the total shows`);
   }
 });
 
-test("desktop: long footer balances leave Swap reachable at the desktop breakpoint", async (t) => {
+test("desktop: a huge ⚡ amount keeps the header in the window at the desktop breakpoint", async (t) => {
   const { page } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amount: "999999999.999999", pay: "sui" })) },
   });
-  const footer = page.locator("footer[aria-label='Portfolio and quick buy']");
-  const pay = footer.getByRole("radiogroup", { name: "Pay with" });
-  const balances = ["0.000000001", "18,446.74B"];
-  const options = pay.getByRole("radio", { name: /^Pay with (SUI|USDC), balance / });
-  await assertEventually(async () => await options.count() === 2, "both currency balances");
-  await footer.getByRole("button", { name: /^Quick buy amount: 999999999\.999999/ }).waitFor();
-  // Exercise the layout with the longest displayed balances near the wallet's atom limits.
-  await options.evaluateAll((buttons, values) => buttons.forEach((button, index) => {
-    const balance = button.querySelector(":scope > span > span");
-    if (!balance) throw new Error("Missing balance");
-    balance.textContent = values[index]!;
-  }), balances);
+  await page.getByRole("button", { name: /^Preset: 999999999\.999999 SUI/ }).waitFor();
   await page.setViewportSize({ width: 761, height: 900 });
-  const swap = footer.getByRole("button", { name: "Swap", exact: true });
-  await assertEventually(() => swap.evaluate((button) => {
-    const dock = button.closest("footer")!;
-    return dock.scrollWidth <= dock.clientWidth + 1
-      && button.getBoundingClientRect().right <= dock.getBoundingClientRect().right;
-  }), "the narrow footer fits including Swap");
-  await swap.click();
+  const actions = page.locator("[data-header-actions]:has([data-header-money])");
+  await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
+    && document.documentElement.scrollWidth <= window.innerWidth), "the narrow header fits");
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap", exact: true }).click();
   await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
 });
 
-test("desktop: the dock's amount, pay coin and slippage reach the buy request", async (t) => {
+test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy request", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const quotes: Request[] = [];
   await home.page.route(/\/api\/social\/trades\/quote$/, (route) => {
@@ -311,14 +309,14 @@ test("desktop: the dock's amount, pay coin and slippage reach the buy request", 
     return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
   });
   await home.row("AUG").waitFor();
-  const pop = await openPopover(home.page, dockButton(home.page, /^Quick buy amount/), "Quick buy");
+  const pop = await openPopover(home.page, presetPill(home.page), "Preset");
   const slippages = await pop.getByRole("radio", { name: /^Slippage/ }).evaluateAll((radios) => radios.map((radio) => radio.getAttribute("aria-label")));
   assert.deepEqual(slippages, ["Slippage 0.5%", "Slippage 1%", "Slippage 3%", "Slippage 5%"], "the menu stops at the 5% a quote accepts");
   // Slippage first: a preset amount closes the popover.
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
   // Presets are shares of the pay balance: a quarter of the stub's 140.1 SUI.
   await pop.getByRole("radio", { name: "25% of your SUI, 35.025 SUI" }).click();
-  await pop.getByRole("heading", { name: "Quick buy", exact: true }).waitFor({ state: "hidden" });
+  await pop.getByRole("heading", { name: "Preset", exact: true }).waitFor({ state: "hidden" });
 
   const buy = home.buyButton("AUG");
   await assertEventually(async () => /35\.025 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 35.025 SUI pill");
@@ -352,7 +350,8 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
   ] as const) {
     const coin = row(symbol);
     await coin.hover();
-    const buy = coin.locator('button.k-qbuy[data-unavailable="true"]');
+    // The pill is also unavailable while the wallet loads; wait for the balance reason.
+    const buy = coin.locator('button.k-qbuy[data-unavailable="true"][title^="You have"]');
     await buy.waitFor({ timeout: 30_000 });
     assert.equal(await buy.getAttribute("title"), `You have ${balance} ${currency}, this buy needs ${amount}`);
     const mark = buy.getByRole("img", { name: currency });
@@ -371,18 +370,18 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
     await buy.click();
     await page.locator(".k-toast-text").filter({ hasText: `Not enough ${currency}.` }).waitFor();
   }
-  assert.equal(await page.getByRole("heading", { name: "Quick buy", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("heading", { name: "Preset", exact: true }).count(), 0);
   assert.deepEqual(tradeRequests, []);
 });
 
 test("desktop: Sound toggles in one click and stays off after a reload", async (t) => {
   const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
-  await dockButton(home.page, "Sound, on").click();
-  await dockButton(home.page, "Sound, off").waitFor();
+  await corner(home.page).getByRole("button", { name: "Sound, on" }).click();
+  await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
   assert.equal(await home.page.getByRole("heading", { name: "Sound", exact: true }).count(), 0);
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await dockButton(home.page, "Sound, off").waitFor();
+  await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
 });
 
 test("desktop: the left rail opens Hotkeys and the corner retains its utilities", async (t) => {
@@ -418,7 +417,7 @@ test("desktop: the left rail opens Hotkeys and the corner retains its utilities"
   await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
 });
 
-test("desktop: Home keeps primary actions on the rail", async (t) => {
+test("desktop: the rail holds primary actions and the account menu opens Hotkeys", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
@@ -432,7 +431,11 @@ test("desktop: Home keeps primary actions on the rail", async (t) => {
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
-  await page.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  // A guest ends on Sign in in the header, never on the account skeleton.
+  const account = page.locator("[data-desktop-home] [data-header-account]");
+  await account.getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
+  assert.equal(await account.getAttribute("data-header-account"), "guest");
+  assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
 
   const trigger = page.getByRole("button", { name: "Preferences", exact: true });
   const preferences = page.getByRole("menu", { name: "Preferences" });
@@ -443,6 +446,10 @@ test("desktop: Home keeps primary actions on the rail", async (t) => {
   await trigger.click();
   await theme.waitFor();
   assert.notEqual(await theme.innerText(), next);
+  await preferences.getByRole("menuitem", { name: /^Hotkeys/ }).click();
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await trigger.click();
   await preferences.getByRole("menuitem", { name: "Feedback" }).click();
   await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });
@@ -452,9 +459,9 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   await home.row("MOON").waitFor();
   const page = home.page;
   const pop = await openPopover(page, page.getByRole("button", { name: "Tabs", exact: true }), "Tabs");
-  await pop.getByRole("button", { name: "Move Launches, position 1 of 4" }).focus();
+  await pop.getByRole("button", { name: "Move Launches, position 1 of 3" }).focus();
   await page.keyboard.press("Alt+ArrowDown");
-  await pop.getByRole("button", { name: "Move Launches, position 2 of 4" }).waitFor();
+  await pop.getByRole("button", { name: "Move Launches, position 2 of 3" }).waitFor();
   await page.keyboard.press("Escape");
   const order = async () => (await page.getByRole("tab").allInnerTexts()).map((text) => text.replace(/\s+\S$/, "").trim()).join(" ");
   let last = "";
@@ -463,6 +470,20 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("tab").first().waitFor();
   await assertEventually(moved, () => `Trending first after a reload; tabs are ${last}`);
+
+  await page.locator("body").press("?");
+  const shortcuts = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  const reset = shortcuts.getByRole("button", { name: "Reset" });
+  const trending = shortcuts.getByRole("button", { name: "Trending hotkey, Q. Change" });
+  await trending.waitFor();
+  assert.equal(await reset.getAttribute("aria-disabled"), "true");
+  await trending.click();
+  await page.keyboard.press("a");
+  await shortcuts.getByRole("button", { name: "Trending hotkey, A. Change" }).waitFor();
+  await reset.click();
+  await trending.waitFor();
+  await shortcuts.getByRole("button", { name: "Launches hotkey, W. Change" }).waitFor();
+  assert.equal(await reset.getAttribute("aria-disabled"), "true");
 });
 
 test("desktop: List and Grid switch the view and the choice is kept", async (t) => {
@@ -927,6 +948,7 @@ test("desktop: Following lists the coins the people you follow traded", async (t
 test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
+  await home.page.locator('[data-desktop-home] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
   await home.page.getByRole("button", { name: "Account" }).click();
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();

@@ -30,8 +30,8 @@ export type PortfolioWalletBalance = Readonly<{
 }>;
 
 export type PortfolioWalletProps = Readonly<{
-  /** Everything you hold in dollars ("$14,251.38"): the cents show small and grey. */
-  total: string;
+  /** Everything you hold in dollars ("$14,251.38"), or null when no value is known. */
+  total: string | null;
   activeWallet?: HomeWallet;
   allWallets?: boolean;
   pricedSubtotal?: boolean;
@@ -48,14 +48,15 @@ export type PortfolioWalletProps = Readonly<{
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
 export function PortfolioWallet({ total, activeWallet, allWallets, pricedSubtotal, today, presaleFunds, balances, children }: PortfolioWalletProps) {
-  const [whole, cents] = splitCents(total);
+  const [whole, cents] = total === null ? ["—", ""] : splitCents(total);
   return (
     <>
       <div className="wl-tot">
         <h2 className="vh" id="wl-t">Wallet</h2>
-        <span className="wl-v num">
+        <span aria-hidden={total === null || undefined} className="wl-v num">
           {whole}{cents ? <span className="rf-c">{cents}</span> : null}
         </span>
+        {total === null ? <span className="vh">Balance unavailable</span> : null}
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
       {activeWallet || allWallets ? (

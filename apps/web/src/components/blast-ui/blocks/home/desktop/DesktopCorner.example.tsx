@@ -1,21 +1,21 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { DockExample } from "./example-bar.tsx";
+import { HomeFrameExample } from "./example-bar.tsx";
 
-// The corner is fixed to the frame's bottom-right; the dock example draws it with the dock, as Home does.
+// The corner is fixed to the frame's bottom-right, as it is on Home.
 const examples: KitExample[] = [
   {
     id: "desktop-corner",
     title: "Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px)",
     frame: "desktop",
     height: 260,
-    render: () => <DockExample />,
+    render: () => <HomeFrameExample cornerSound={{ on: true, volume: 70 }} />,
   },
   {
     id: "desktop-corner-sound-off",
     title: "Corner, sound off",
     frame: "desktop",
     height: 260,
-    render: () => <DockExample sound={{ on: false, volume: 70 }} />,
+    render: () => <HomeFrameExample cornerSound={{ on: false, volume: 70 }} />,
   },
 ];
 

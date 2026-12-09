@@ -584,6 +584,11 @@ for (const frame of ["desktop", "phone"] as const) {
           assert.equal(await page.locator(signIn).count(), 0);
           await page.getByLabel("Switching wallets", { exact: true }).or(page.getByText("Switching wallets", { exact: true })).first().waitFor({ state: "attached" });
           assertStable(await framesOf(page), initial, { signedInReload: true });
+          if (frame === "desktop" && path === "/") {
+            await page.locator('[data-header-balance="loading"]').waitFor();
+            await page.locator("body").press("p");
+            assert.equal(await page.locator("#pf-sheet, #wal-sheet").count(), 0);
+          }
           if (result === "fail") {
             release.resolve();
             await page.getByText(/Could not switch accounts\. Try again\./).first().waitFor();

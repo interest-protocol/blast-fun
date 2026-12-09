@@ -1,24 +1,33 @@
 "use client";
 
 /*
- * Client wrappers for the desktop Home bar examples (header, rail, dock): they hold the open
- * menus, popovers and settings and pass the callbacks a server-rendered example cannot, and
- * replay sample buys and moves.
+ * Client wrappers for the desktop Home bar examples (header with its money, rail, the portfolio
+ * drawer): they hold the open menus, popovers and settings, pass the callbacks a server-rendered
+ * example cannot, and replay sample buys and moves.
  */
 import { useEffect, useRef, useState } from "react";
 
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
+import { Chip } from "../../../kit/Chip.tsx";
+import { KitDefs } from "../../../kit/icons-coin.tsx";
+import { WalletIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "../../../kit/icons-overlay.tsx";
-import { DocsIcon } from "./desktop-icons.tsx";
+import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
-import { DesktopDock } from "./DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
-import type { DesktopMove, DesktopPortfolioCoin } from "./DesktopPortfolio.tsx";
+import { DesktopHotkeys } from "./DesktopHotkeys.tsx";
+import { DesktopBalance, type DesktopMove, type DesktopPortfolioCoin, type DesktopPortfolioProps } from "./DesktopPortfolio.tsx";
+import { DesktopPreset } from "./DesktopPreset.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./DesktopRail.tsx";
 import { DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
+import { DesktopTrending } from "./DesktopTrending.tsx";
 import styles from "./example-home.module.css";
+import { BOARD_CASH } from "./example-cash-data.ts";
+import { BOARD_TRENDING } from "./example-trending-data.ts";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
 import type { QuickPreset } from "../quick-preset.ts";
+import type { WalletTab } from "../wallet/wallet-icons.tsx";
+import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 
 /** The board's account menu, top to bottom; Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
@@ -28,6 +37,7 @@ export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Vesting", href: "#vesting", icon: <VestingIcon /> },
   { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
   { label: "Feedback", href: "#feedback", icon: <FeedbackIcon /> },
+  { label: "Hotkeys", icon: <KeyboardIcon />, onPress: () => undefined },
 ];
 
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
@@ -47,37 +57,7 @@ const LIVE_BUYS: readonly DesktopBuy[] = [
   BOARD_BUY,
 ];
 
-type HeaderStart = Readonly<{
-  buy?: DesktopBuy | null;
-  signedOut?: boolean;
-  menuOpen?: boolean;
-  /** Replays the sample buys, one every 3 s. */
-  live?: boolean;
-}>;
-
-export function HeaderExample({ buy = BOARD_BUY, signedOut = false, menuOpen = false, live = false }: HeaderStart) {
-  const [menu, setMenu] = useState(menuOpen);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 3000);
-    return () => clearInterval(timer);
-  }, [live]);
-  const shown = live && tick ? LIVE_BUYS[(tick - 1) % LIVE_BUYS.length]! : buy;
-  return (
-    <div className={styles.bar}>
-      <DesktopHeader buy={shown} onSignIn={() => undefined}
-        account={signedOut ? null : {
-          menu: ACCOUNT_MENU,
-          menuOpen: menu,
-          onMenuOpenChange: setMenu,
-          onLogOut: () => undefined,
-        }} />
-    </div>
-  );
-}
-
-/** The board's rail: Home (here), Swap S, Search; More holds Vesting and Docs. */
+/** The board's rail: Home (here), Swap S, Search; More holds Vesting, then X, Telegram and Docs. */
 const RAIL_ITEMS: readonly DesktopRailItem[] = [
   { id: "home", label: "Home", icon: <HomeIcon />, href: "#home" },
   { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: "S", onPress: () => undefined },
@@ -85,11 +65,16 @@ const RAIL_ITEMS: readonly DesktopRailItem[] = [
 ];
 const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
   [{ label: "Vesting", href: "#vesting", icon: <VestingIcon /> }],
-  [{ label: "Docs", href: "#docs", icon: <DocsIcon />, external: true }],
+  [
+    { label: "X", href: "#x", icon: <XIcon />, external: true },
+    { label: "Telegram", href: "#telegram", icon: <TelegramIcon />, external: true },
+    { label: "Docs", href: "#docs", icon: <DocsIcon />, external: true },
+  ],
 ];
 
 export function RailExample({ active = "home", moreOpen = false, signedOut = false, avatar }: Readonly<{ active?: string; moreOpen?: boolean; signedOut?: boolean; avatar?: string }>) {
   const [more, setMore] = useState(moreOpen);
+  const [sound, setSound] = useState(true);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const page = useRef<HTMLDivElement>(null);
   // The frame picks the theme; the button names the one showing, as the board does.
@@ -100,25 +85,44 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
     <div className={styles.railPage} ref={page}>
       <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active={active} avatar={avatar} blastMode={{ href: "#blast", hotkey: "B" }} feedbackHref="#feedback" items={RAIL_ITEMS} more={RAIL_MORE}
         moreOpen={more} notificationsHref="#notifications" onMoreOpenChange={setMore} profileHref={signedOut ? null : "#profile"}
+        sound={{ on: sound, onToggle: () => setSound((on) => !on), hotkey: "M" }}
         theme={{ current: theme, onToggle: () => setTheme((now) => (now === "dark" ? "light" : "dark")) }} />
     </div>
   );
 }
 
-type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string; gain: string; pct: string; dir: "up" | "down"; marketCap: string }>;
+type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string | null; gain: string; pct: string; dir: "up" | "down"; marketCap: string }>;
 
-/** The board's coins worth $1 or more, biggest first, as its portfolio sheet shows them. */
+/** The board's coins, biggest first, and one bought outside Blast (no cost: a dash). */
 const BOARD_HELD: readonly Held[] = [
-  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298", cost: "$3,014", gain: "$1,284", pct: "+42.6%", dir: "up", marketCap: "$148K" },
-  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,678", cost: "$2,265", gain: "$412.30", pct: "+18.2%", dir: "up", marketCap: "$48.2K" },
+  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298.00", cost: "$3,014.00", gain: "$1,284.00", pct: "+42.6%", dir: "up", marketCap: "$148K" },
+  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,677.60", cost: "$2,265.30", gain: "$412.30", pct: "+18.2%", dir: "up", marketCap: "$48.2K" },
   { symbol: "VELA", name: "Vela", tone: "cyan", value: "$982.01", cost: "$923.81", gain: "$58.20", pct: "+6.3%", dir: "up", marketCap: "$94K" },
-  { symbol: "SNOW", name: "Snowball", tone: "violet", value: "$945.92", cost: "$849.12", gain: "$96.80", pct: "+11.4%", dir: "up", marketCap: "$52.1K" },
-  { symbol: "SUN", name: "Sun", tone: "warn", value: "$572.19", cost: "$564.29", gain: "$7.90", pct: "+1.4%", dir: "up", marketCap: "$121K" },
   { symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down", marketCap: "$29K" },
-  { symbol: "CLOUD", name: "Cloudline", tone: "warn", value: "$378.12", cost: "$390.62", gain: "$12.50", pct: "−3.2%", dir: "down", marketCap: "$24.9K" },
+  { symbol: "SUN", name: "Sun", tone: "warn", value: "$372.19", cost: null, gain: "", pct: "", dir: "up", marketCap: "$121K" },
 ];
 
-function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortfolioCoin {
+
+/** A pending sample trade: which coin, and whether it is a buy or a sale. */
+type Pending = Readonly<{ key: string; side: "buy" | "sell" }> | null;
+
+/** Quick buy at the Preset's current amount and coin, pending while a sample buy of this coin runs. */
+function quickBuy(name: string, quick: string | null, busy: boolean): NonNullable<DesktopPortfolioCoin["buy"]> {
+  return quick
+    ? { label: `Quick buy ${quick} of ${name}`, amount: quick.split(" ")[0], coin: quick.endsWith("USDC") ? "USDC" : "SUI", busy }
+    : { label: "Quick buy: set an amount first", disabled: true };
+}
+
+/** Every held row follows the Preset and the pending trade; cash rows (no Quick buy) stay as they are. */
+function withPreset(rows: readonly DesktopPortfolioCoin[], quick: string | null, pending: Pending): readonly DesktopPortfolioCoin[] {
+  return rows.map((coin) => coin.buy ? {
+    ...coin,
+    buy: quickBuy(coin.name, quick, pending?.key === coin.key && pending.side === "buy"),
+    sellBusy: pending === null ? coin.sellBusy : pending.key === coin.key && pending.side === "sell",
+  } : coin);
+}
+
+function heldCoin(held: Held): DesktopPortfolioCoin {
   return {
     key: held.symbol,
     symbol: held.symbol,
@@ -128,17 +132,17 @@ function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortf
     marketCap: held.marketCap,
     value: held.value,
     cost: held.cost,
-    gain: { amount: held.gain, dir: held.dir, pct: held.pct },
-    buy: quick
-      ? { label: `Quick buy ${quick} of ${held.name}`, amount: quick.split(" ")[0], coin: quick.endsWith("USDC") ? "USDC" : "SUI", busy }
-      : { label: "Quick buy: set an amount first", disabled: true },
+    amount: held.cost ? null : `1.2M ${held.symbol}`,
+    gain: held.cost ? { amount: held.gain, dir: held.dir, pct: held.pct } : null,
+    gainMissing: held.cost ? undefined : { note: "Bought outside Blast, so there is no gain to show." },
+    buy: quickBuy(held.name, null, false),
   };
 }
 
-/** The board's total and today's change. */
+/** The board's total and its 24-hour move. */
 export const BOARD_TOTAL = "$14,251.95";
-const BOARD_TODAY: DesktopMove = { amount: "$96.40", dir: "up" };
-const TODAY_MOVES = ["$96.40", "$101.18", "$98.75", "$104.02"];
+const BOARD_TODAY: DesktopMove = { amount: "0.68%", dir: "up" };
+const TODAY_MOVES = ["0.68%", "0.71%", "0.69%", "0.74%"];
 
 type Pay = "SUI" | "USDC";
 /** The board wallet's shares, as Home builds them: 25, 50, 75, 100% of 140.1 SUI and 1,930 USDC, each with the amount it sets. */
@@ -146,70 +150,137 @@ const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
   SUI: [{ label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "100%", amount: "140.1" }],
   USDC: [{ label: "25%", amount: "482.5" }, { label: "50%", amount: "965" }, { label: "75%", amount: "1447.5" }, { label: "100%", amount: "1930" }],
 };
-type DockStart = Readonly<{
-  /** The coins in the sheet (the board's seven by default). */
-  held?: readonly Held[];
+
+export type HeaderStart = Readonly<{
+  buy?: DesktopBuy | null;
+  /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
+  who?: "ready" | "empty" | "loading" | "guest";
+  menuOpen?: boolean;
+  /** What starts open: the portfolio drawer, the Preset popover or Hotkeys. */
+  open?: "portfolio" | "preset" | "shortcuts";
+  /** The drawer's rows: the board's own by default; null while they load. */
+  coins?: readonly DesktopPortfolioCoin[] | null;
   total?: string;
-  compactTotal?: string;
   today?: DesktopMove | null;
-  /** Opens the portfolio sheet. */
-  sheet?: boolean;
-  signedOut?: boolean;
-  open?: "quick-buy" | "sound" | "hotkeys";
-  keys?: HomeHotkeys;
-  /** Leave `volume` out for the case the app is in today: nothing to set but the switch. */
-  sound?: Readonly<{ on: boolean; volume?: number }>;
-  /** Moves today's change every 2 s, so it flashes. */
+  /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
   live?: boolean;
+  /** The money page the drawer starts on (with `open` "portfolio"); null for your coins. */
+  initialPage?: WalletTab | null;
+  /** Initial corner sound. A volume also shows the volume control. */
+  cornerSound?: Readonly<{ on: boolean; volume?: number }>;
 }>;
 
-export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTotal, today = BOARD_TODAY, sheet = false, signedOut = false, open: start, keys: startKeys = DEFAULT_HOTKEYS, sound: startSound = { on: true, volume: 70 }, live = false }: DockStart) {
+/** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound }: HeaderStart) {
+  const [page, setPage] = useState(initialPage);
+  const [sound, setSound] = useState(initialSound);
+  const [menu, setMenu] = useState(menuOpen);
+  const [open, setOpen] = useState(initialOpen);
   const [pay, setPay] = useState<Pay>("SUI");
   const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
   const [slippage, setSlippage] = useState("1");
-  const [sound, setSound] = useState(startSound);
-  // A frame with no volume keeps none: that case is the button acting as the switch.
-  const changeSound = (on: boolean, volume: number | undefined) => {
-    const level = volume ?? sound.volume;
-    setSound(level === undefined ? { on } : { on, volume: level });
-  };
-  const [keys, setKeys] = useState(startKeys);
-  const [open, setOpen] = useState(start);
-  const [sheetOpen, setSheetOpen] = useState(sheet);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
+  const [pending, setPending] = useState<Pending>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!live) return;
-    const timer = setInterval(() => setTick((n) => n + 1), 2000);
+    const timer = setInterval(() => setTick((n) => n + 1), 3000);
     return () => clearInterval(timer);
   }, [live]);
-  const shownToday = live && tick ? { amount: TODAY_MOVES[tick % TODAY_MOVES.length]!, dir: "up" as const, tick } : today;
+  const shownBuy = live && tick ? LIVE_BUYS[(tick - 1) % LIVE_BUYS.length]! : buy;
+  const shownToday = live && tick && today ? { ...today, amount: TODAY_MOVES[tick % TODAY_MOVES.length]!, tick } : today;
   const quick = amounts[pay];
-  const popover = (name: NonNullable<DockStart["open"]>) => ({ open: open === name, onOpenChange: (next: boolean) => setOpen(next ? name : undefined) });
+  const signedIn = who !== "guest";
+  const popover = (name: NonNullable<HeaderStart["open"]>) => ({ open: open === name, onOpenChange: (next: boolean) => setOpen(next ? name : undefined) });
+  const supplied = coins === undefined ? [...BOARD_CASH, ...BOARD_HELD.map(heldCoin)] : coins;
+  const rows = supplied && withPreset(supplied, quick === null ? null : `${quick} ${pay}`, pending);
+  const preset = (
+    <DesktopPreset amount={quick} balances={presetBalances(who)}
+      onAmount={(amount) => setAmounts((now) => ({ ...now, [pay]: amount }))} onPay={setPay} onSlippage={setSlippage}
+      pay={pay} payKey={keys.actions.pay} presets={PRESETS[pay]} slippage={slippage} slippages={["0.5", "1", "3", "5"]} {...popover("preset")} />
+  );
+  const trade = (key: string, side: "buy" | "sell") => {
+    setPending({ key, side });
+    setTimeout(() => setPending(null), 1500);
+  };
+  const money = signedIn ? <>
+    <DesktopBalance loading={who === "loading"} onWallet={() => undefined}
+      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, ...popover("portfolio") })} />
+    {preset}
+  </> : preset;
   return (
-    <div className={styles.dockPage}>
-      <DesktopDock
-        account={signedOut ? null : {
-          portfolio: {
-            total, ...(compactTotal ? { compactTotal } : {}), today: shownToday, coins: held.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol)),
-            onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined,
-            onSell: () => undefined, onBuy: (key) => {
-              setBusy(key);
-              setTimeout(() => setBusy(null), 1500);
-            }, open: sheetOpen, onOpenChange: setSheetOpen,
-          },
-          balances: { SUI: "140.1", USDC: "1,930" },
-        }}
-        hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("hotkeys") }}
-        onPay={setPay} onSwap={() => undefined} pay={pay}
-        quickBuy={{
-          amount: amounts[pay], presets: PRESETS[pay], onAmount: (amount) => setAmounts((now) => ({ ...now, [pay]: amount })),
-          slippage, slippages: ["0.5", "1", "3", "5"], onSlippage: setSlippage, ...popover("quick-buy"),
-        }}
-      />
-      <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
-        sound={{ ...sound, onChange: changeSound, ...popover("sound") }} soundKey={keys.actions.sound}
-        status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} />
+    <>
+      <DesktopHeader buy={shownBuy} money={money} onSignIn={() => undefined}
+        walletSwitcher={signedIn ? <AddressPill /> : undefined}
+        account={signedIn ? {
+          menu: ACCOUNT_MENU.map((item) => item.label === "Hotkeys" ? { ...item, onPress: () => setOpen("shortcuts") } : item),
+          menuOpen: menu,
+          onMenuOpenChange: setMenu,
+          onLogOut: () => undefined,
+        } : null} />
+      {sound ? <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
+        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume }) }} soundKey={keys.actions.sound}
+        status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} /> : null}
+      <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
+    </>
+  );
+}
+
+function presetBalances(who: HeaderStart["who"]) {
+  if (who === "guest") return null;
+  return who === "empty" ? { SUI: "0", USDC: "0" } : { SUI: "140.1", USDC: "1,930" };
+}
+
+/** The drawer's props for the example: the board's money, or a read $0 that offers Deposit. */
+function examplePortfolio(empty: boolean, view: Readonly<{
+  total: string; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
+  trade: (key: string, side: "buy" | "sell") => void; open: boolean; onOpenChange: (open: boolean) => void;
+  page: WalletTab | null; onPage: (page: WalletTab | null) => void;
+}>): DesktopPortfolioProps {
+  const { trade, ...rest } = view;
+  return {
+    ...rest,
+    total: empty ? "$0.00" : view.total,
+    today: empty ? null : view.today,
+    todayUsd: empty || !view.today ? null : "$96.40",
+    empty,
+    coins: empty ? [] : view.coins,
+    pageBody: view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null,
+    onSwap: () => undefined,
+    onSell: (key) => trade(key, "sell"),
+    onBuy: (key) => trade(key, "buy"),
+  };
+}
+
+/** A stand-in for Home's address pill (`HomeWalletSwitcher`, which reads the signed-in session). */
+function AddressPill() {
+  return <Chip aria-label="Wallet 0x7a3f…c91e" num><WalletIcon />0x7a3f…c91e</Chip>;
+}
+
+/** The header alone at the board's bar width. */
+export function HeaderBarExample(props: HeaderStart) {
+  return <div className={styles.bar}><HeaderExample {...props} /></div>;
+}
+
+/**
+ * Desktop Home's frame as Home lays it out: the rail, then the header over the Trending list, at
+ * whatever width the frame is. For checking the header at 1440, 1280 and 1024.
+ */
+export function HomeFrameExample({ cornerSound = { on: true }, ...props }: HeaderStart) {
+  return (
+    <div className={styles.homePage}>
+      <KitDefs />
+      <DesktopRail launch={{ href: "#launch", hotkey: "L" }} active="home" blastMode={null} items={RAIL_ITEMS} more={[]}
+        notificationsHref="#notifications" profileHref={null} />
+      <div className={styles.homeColumn}>
+        <HeaderExample {...props} cornerSound={cornerSound} />
+        <main className={styles.homeGut}>
+          <div className="tr">
+            <DesktopTrending label="Trending coins, 1 hour" liquidity onQuickBuy={() => undefined} onSort={() => undefined} other="24h" sort={null} timeframe="1h"
+              rows={BOARD_TRENDING.map((entry, n) => ({ ...entry, rank: n + 1 }))} />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

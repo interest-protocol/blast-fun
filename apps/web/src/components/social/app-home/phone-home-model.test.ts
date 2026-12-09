@@ -27,7 +27,7 @@ test("wallet pill: the total and today's move in the board's words; hidden stays
   assert.deepEqual(phoneWallet(ready(3.42, -1.5), false), { value: "$3.42", today: { text: "−1.5%", dir: "down" } });
   assert.deepEqual(phoneWallet(ready(50, 0.001), false).today, { text: "0%", dir: "flat" });
   assert.deepEqual(phoneWallet(ready(50, null), false).today, null, "today shows only once known");
-  assert.deepEqual(phoneWallet({ status: "loading" }, false), { value: "Wallet", today: null });
+  assert.deepEqual(phoneWallet({ status: "loading" }, false), { value: null, today: null });
   assert.notEqual(phoneWallet(ready(14_251, 96), true).value, "$14,251", "hidden amounts stay hidden");
   assert.equal(phoneWallet(ready(14_251, 96), true).today, null);
 });

@@ -190,7 +190,7 @@ for (const frame of FRAMES) {
     });
     await posts.post(MOON_POST).getByRole("button", { name: /^Rocket, / }).click();
     // The shell's sign-in sheet mounts with a Privy session; the e2e app has none, so the gate falls back to the
-    // sign-in page on both frames, as the header's Sign in (and the desktop dock's Swap) does.
+    // sign-in page on both frames, as the header's Sign in (and the desktop rail's Swap) does.
     await posts.page.waitForURL(/\/sign-in/);
     await posts.page.getByRole("heading", { name: "Join Blast" }).waitFor();
     assert.equal(sent, 0);

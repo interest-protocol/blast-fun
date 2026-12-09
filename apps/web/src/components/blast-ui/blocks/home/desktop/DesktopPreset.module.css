@@ -1,0 +1,29 @@
+/* The header's ⚡ Preset pill and its popover (Jose, 2026-12-08). */
+.host { position: relative; display: flex; }
+/* Neutral, like the balance beside it: pink stays on the ⚡ buttons that spend. */
+.pill.pill { gap: 0.5rem; padding: 0 0.75rem; font-size: 0.9375rem; font-weight: 600; color: var(--c-ink, #F5F5F7); }
+.bolt { width: 0.9375rem; height: 0.9375rem; flex: none; color: var(--c-ink-2, #D1D1D6); }
+.coin { width: 1rem; height: 1rem; flex: none; object-fit: contain; }
+
+.pop.pop { width: 20rem; }
+.group { display: flex; flex-direction: column; gap: 0.5rem; }
+.label { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; line-height: 1rem; font-weight: 500; color: var(--c-muted, #98989F); }
+.labelBolt { width: 0.75rem; height: 0.75rem; color: var(--c-pink-text, #FF80B8); }
+
+.paySegment.paySegment { width: 100%; }
+.payIcon.payIcon { flex: 0 0 auto; width: 1rem; height: 1rem; object-fit: contain; }
+[data-blast-ui] .paySegment.paySegment > button[aria-checked="false"] { color: var(--c-muted, #98989F); }
+.paySegment > button[aria-checked="false"] .payIcon { filter: grayscale(1); opacity: 0.62; }
+.payLabel { display: inline-flex; align-items: baseline; gap: 0.25rem; white-space: nowrap; }
+.payLabel > span { font-size: 0.75rem; font-variant-numeric: tabular-nums; font-weight: 500; color: var(--c-muted, #98989F); }
+.paySegment > button[aria-checked="true"] .payLabel > span { color: var(--c-ink-2, #D1D1D6); }
+
+/* Four shares in the popover's width: equal columns, so "100%" never runs past the edge. */
+.shares.shares.shares { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.shares.shares.shares > * { min-width: 0; justify-content: center; padding-inline: 0; }
+/* blast-ui.css rings a focused input; the kit field already rings itself on focus-within. */
+.amount.amount input:focus-visible { box-shadow: none; }
+.error { margin: 0; color: var(--c-down, #FF6B7E); font-size: 0.75rem; line-height: 1rem; }
+/* The kit's ChipGroup holds no label, so the Slippage label sits beside it and the chips join its row. */
+.inline { display: contents; }
+.actions.actions.actions { margin-top: 0; }

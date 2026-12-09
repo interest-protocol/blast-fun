@@ -67,6 +67,33 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * The desktop portfolio drawer covers the window's right side (DesktopPortfolio.module.css `.drawer`,
+ * min(32.5rem, 100vw)). While it is open (`data-side-drawer` on the root), bottom receipts centre in the
+ * room left of it, so a sale made from the drawer shows its result beside it, never under it. The dock
+ * moves with the drawer's own timing, so a receipt glides back as the drawer slides out instead of jumping;
+ * in the narrow room beside it the receipt's words wrap rather than cut off.
+ */
+@media (min-width: 761px) {
+  [data-blast-ui] .dock[data-sonner-toaster]:not([data-y-position="top"]) {
+    transition: right 280ms cubic-bezier(.2, .8, .2, 1);
+  }
+  [data-blast-ui][data-side-drawer] .dock[data-sonner-toaster]:not([data-y-position="top"]) {
+    right: calc(min(32.5rem, 100vw) + 12px);
+  }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
+  [data-blast-ui][data-side-drawer] .dock[data-sonner-toaster] :global(.k-toast-text) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .dock[data-sonner-toaster]:not([data-y-position="top"]) {
+    transition: none;
+  }
+}
+
 /* Put top receipts in the desktop header space between the logo and the account actions. */
 [data-blast-ui] .dock[data-sonner-toaster][data-y-position="top"] {
   --header-gutter: max(var(--page-gutter), (100% - var(--rail) - var(--page-max)) / 2 + var(--page-gutter));

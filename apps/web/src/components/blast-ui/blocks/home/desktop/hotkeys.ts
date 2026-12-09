@@ -5,7 +5,7 @@
  */
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
-/** What a Home hotkey does, in the Hotkeys dialog's order. */
+/** What a Home hotkey does, in the Shortcuts dialog's order. */
 export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "following" | "help";
 
 export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "following", "help"];
@@ -20,7 +20,7 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   pay: "SUI / USDC",
   view: "List / Grid",
   following: "Following",
-  help: "Hotkeys",
+  help: "Shortcuts",
 };
 
 export type HomeHotkeys = Readonly<{
@@ -54,7 +54,7 @@ export function keysInOrder(
   return dealt;
 }
 
-/** A row in the Hotkeys dialog: `a:` an action, `t:` a tab. */
+/** A row in the Shortcuts dialog: `a:` an action, `t:` a tab. */
 export type HotkeyId = `a:${HomeAction}` | `t:${DesktopHomeTab}`;
 
 export function hotkeyName(id: HotkeyId): string {
@@ -88,10 +88,10 @@ export function hotkeyOf(keys: HomeHotkeys, id: HotkeyId): string {
   return flat(keys).get(id) ?? "";
 }
 
-/** True while any key differs from the board's (Reset is on). */
-export function hotkeysChanged(keys: HomeHotkeys): boolean {
+/** True while any key differs from the reset keys. */
+export function hotkeysChanged(keys: HomeHotkeys, resetKeys: HomeHotkeys): boolean {
   const now = flat(keys);
-  return [...flat(DEFAULT_HOTKEYS)].some(([id, key]) => now.get(id) !== key);
+  return [...flat(resetKeys)].some(([id, key]) => now.get(id) !== key);
 }
 
 const LETTER_OR_DIGIT = /^[A-Z0-9]$/;

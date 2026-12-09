@@ -454,41 +454,31 @@ Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, float
 | `desktop-corner` | Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px) | desktop |
 | `desktop-corner-sound-off` | Corner, sound off | desktop |
 
-### DesktopDock
-
-[blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
-
-The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, and Swap.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `desktop-dock` | Dock (board) | desktop |
-| `desktop-dock-hotkeys` | Dock, Hotkeys open (press a key chip, then a key; Escape cancels) | desktop |
-| `desktop-dock-hotkeys-changed` | Dock, Hotkeys changed (Swap on W swapped with Trending; Reset is on) | desktop |
-| `desktop-dock-quick-buy` | Dock, Quick buy open | desktop |
-| `desktop-dock-sound` | Dock, Sound open | desktop |
-| `desktop-dock-muted` | Dock, sound off | desktop |
-| `desktop-dock-sound-switch` | Dock, sound with no volume to set (the button is the switch) | desktop |
-| `desktop-dock-live` | Dock, live day (today's change moves every 2 s and flashes) | desktop |
-| `desktop-dock-portfolio` | Dock, portfolio sheet open (Sell and a one-tap Buy per coin) | desktop |
-| `desktop-dock-portfolio-one` | Dock, one coin, a down day | desktop |
-| `desktop-dock-signed-out` | Dock, signed out (no portfolio; the pay switch names the coins) | desktop |
-| `desktop-dock-worst` | Worst case: a nine-figure portfolio with a nine-figure day | desktop |
-| `desktop-dock-worst-no-day` | Worst case: no day read yet, and a zero portfolio | desktop |
-
 ### DesktopHeader
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill, then the account menu (Launch heads the rail).
+The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-header` | Header (board) | desktop |
+| `desktop-header` | Header: balance and ⚡ Preset, then address and you | desktop |
 | `desktop-header-menu` | Header, account menu open | desktop |
+| `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
+| `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
+| `desktop-header-preset` | Header, ⚡ Preset open | desktop |
+| `desktop-header-shortcuts` | Hotkeys (from the account menu or ?): press a key chip, then a key; Escape cancels | desktop |
+| `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
+| `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
+| `desktop-home-frame-guest` | Home frame, signed out | desktop |
+| `desktop-home-frame-portfolio` | Home frame, portfolio drawer open | desktop |
+| `desktop-home-frame-portfolio-deposit` | Home frame, portfolio drawer on its Deposit page | desktop |
+| `desktop-home-frame-portfolio-withdraw` | Home frame, portfolio drawer on its Withdraw page | desktop |
+| `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
+| `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
-| `desktop-header-signed-out` | Header, signed out (Sign in is ours, not on the board) | desktop |
+| `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
 
@@ -517,8 +507,6 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 ### DesktopPortfolio
 
 [blocks/home/desktop/DesktopPortfolio.tsx](blocks/home/desktop/DesktopPortfolio.tsx) · examples [blocks/home/desktop/DesktopPortfolio.example.tsx](blocks/home/desktop/DesktopPortfolio.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPortfolio`
-
-The dock's left side: the portfolio total with today's change (press it, or its key, to raise the portfolio sheet), then Wallet.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -834,7 +822,7 @@ The desktop Posts tab's right rail (`hp-rail`, hidden by kit.css under 960 px): 
 
 [blocks/home/search/SearchPanel.tsx](blocks/home/search/SearchPanel.tsx) · examples [blocks/home/search/SearchPanel.example.tsx](blocks/home/search/SearchPanel.example.tsx) · `/dev/ui#blocks/home/search/SearchPanel`
 
-The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Hotkeys button.
+The contents of Home's Search dialog: topic tabs, the grouped results as a listbox (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when nothing matched, and the key legend with the Shortcuts button.
 
 | Example | Title | Frame |
 | --- | --- | --- |

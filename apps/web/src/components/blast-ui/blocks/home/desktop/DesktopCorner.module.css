@@ -16,11 +16,6 @@
   gap: .125rem;
 }
 
-/* Up to 900 px the dock widens to 16 px from the edge (DesktopDock.module.css), so the column stands on it. */
-@media (max-width: 900px) {
-  .corner { bottom: 4.25rem; }
-}
-
 @media (min-width: 100rem) and (pointer: fine) {
   .corner { flex-direction: row; right: 1rem; bottom: 1rem; }
 }

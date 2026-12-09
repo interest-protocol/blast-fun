@@ -3,18 +3,20 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { PhoneWalletFlowSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
+import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
@@ -44,7 +46,7 @@ import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
 import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
 import { qrPath, shortAddress } from "./wallet-model.ts";
-import { showWallet, useWalletView } from "./wallet-store.ts";
+import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
@@ -61,16 +63,22 @@ export type WalletHostProps = Readonly<{
   frame: "desktop" | "phone";
   /** Phone: the wallet sheet's money (the portfolio's `phone` props); null while it loads. */
   portfolio?: PortfolioWalletProps | null;
+  /** Desktop: "drawer" renders just the open page's panel, for the portfolio drawer to show. */
+  place?: WalletPlace;
+  /** Whether the drawer is still open while its page animates out. */
+  active?: boolean;
 }>;
 
 /**
- * The V2 Home wallet, mounted once per screen and opened with `openWallet`: the desktop dialog
- * (Deposit, Withdraw, Bridge) or the phone wallet sheet and its flow sheets. It reads the Blast wallet
+ * The V2 Home wallet, opened with `openWallet`: the desktop dialog (Deposit, Withdraw, Bridge), the phone
+ * wallet sheet and its flow sheets, or (`place="drawer"`) a page inside the desktop portfolio drawer. It reads the Blast wallet
  * once per open (no polling), sends a withdrawal on the V1 path (`runWithdraw` with the wallet's own
  * signer and the per-request receipt) and opens sign-in instead for a visitor.
  */
-export function WalletHost({ frame, portfolio = null }: WalletHostProps) {
-  const view = useWalletView();
+export function WalletHost({ frame, portfolio = null, place = "sheet", active = true }: WalletHostProps) {
+  const wallet = useWallet();
+  // Each host shows only the wallet opened in its place.
+  const view = wallet.place === place ? wallet.view : null;
   const viewer = useSocialViewer();
   const gate = useSignInGate();
   const run = useShellActions();
@@ -94,7 +102,7 @@ export function WalletHost({ frame, portfolio = null }: WalletHostProps) {
   }
 
   if (!signedIn) return null;
-  return <OpenWallet frame={frame} key={session} portfolio={portfolio} view={view} />;
+  return <OpenWallet active={active} frame={frame} key={session} place={place} portfolio={portfolio} view={view} />;
 }
 
 type WalletCreation = "idle" | "created" | "failed";
@@ -153,11 +161,11 @@ function depositErrorCode(creation: WalletCreation, signer: SocialWallet["signer
   return null;
 }
 
-function needsWalletAddress(view: ReturnType<typeof useWalletView>, frame: WalletHostProps["frame"]) {
+function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
 
-function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProps["frame"]; portfolio: PortfolioWalletProps | null; view: ReturnType<typeof useWalletView> }>) {
+function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
   const viewer = useSocialViewer();
   const { refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
@@ -167,7 +175,6 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const [privy, setPrivy] = useState<PrivyCoinSigner | null>(null);
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const walletScope = walletIdentityScope(viewer);
-  const active = view !== null;
   const needsWallet = needsWalletAddress(view, frame);
   const bridgeWallet = useHomeWallet(view === "bridge");
 
@@ -234,15 +241,15 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   const onSent = (sent: WithdrawSent, closing: boolean) => {
     const href = explorerTransactionUrl(explorer, sent.digest);
     kitToast({ text: `Sent ${sent.amountText}`, num: true, ...(href ? { action: { label: "View", href } } : {}) });
-    if (closing) showWallet(null);
+    if (closing) closeWallet(place);
   };
 
-  const withdraw = useWalletWithdraw({ active: view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
+  const withdraw = useWalletWithdraw({ active: active && view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
 
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
 
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
-  const close = () => showWallet(null);
+  const close = () => closeWallet(place);
 
   const panel = (shown: WalletTab) => {
     if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
@@ -251,22 +258,44 @@ function OpenWallet({ frame, portfolio, view }: Readonly<{ frame: WalletHostProp
   };
 
   const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;
-
-  if (frame === "desktop") {
-    return (
-      <>
-        {bridge}
-        <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={active} tab={tab} activeWallet={activeWallet}>
-          {panel(tab)}
-        </WalletDialog>
-      </>
-    );
-  }
-
-  const flow = view !== null && view !== "wallet";
   return (
     <>
       {bridge}
+      <WalletFrame activeWallet={activeWallet} close={close} frame={frame} panel={panel} place={place} portfolio={portfolio} tab={tab} view={view} />
+    </>
+  );
+}
+
+/** Where the open wallet shows: the drawer's page, the desktop dialog, or the phone wallet sheet and its flow sheet. */
+function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, close }: Readonly<{
+  frame: WalletHostProps["frame"];
+  place: WalletPlace;
+  view: WalletView;
+  tab: WalletTab;
+  activeWallet: HomeWallet | undefined;
+  portfolio: PortfolioWalletProps | null;
+  panel: (shown: WalletTab) => ReactNode;
+  close: () => void;
+}>) {
+  if (place === "drawer") {
+    // The drawer draws the page's back arrow, name and tabs; the panel and its wallet line are the wallet's.
+    return (
+      <>
+        {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
+        {view === null ? null : panel(tab)}
+      </>
+    );
+  }
+  if (frame === "desktop") {
+    return (
+      <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={view !== null} tab={tab} activeWallet={activeWallet}>
+        {panel(tab)}
+      </WalletDialog>
+    );
+  }
+  const flow = view !== null && view !== "wallet";
+  return (
+    <>
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
       <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
         {flow ? panel(tab) : null}

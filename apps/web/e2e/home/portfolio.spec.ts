@@ -1,5 +1,5 @@
 /**
- * The Home portfolio: the desktop dock's total, today's change and portfolio sheet (Main.dc.html `.pf-*`), and the
+ * The Home portfolio: the desktop header's balance, today's change and portfolio drawer (Main.dc.html `.pf-*`), and the
  * phone wallet sheet's money (Mobile.dc.html `.wl-*`), against the stub's portfolio (MOON, SNOW and AUG with what
  * they cost, 140.1 SUI, 25 USDC, valued at the board's prices) and its trade routes. The stub wallet records each
  * signing request; nothing reaches a chain.
@@ -17,7 +17,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
-const totalButton = (page: Page) => page.locator("#pf-b");
+const totalButton = (page: Page) => page.locator('[data-header-balance="ready"]');
 const sheet = (page: Page) => page.locator("#pf-sheet");
 const holding = (page: Page, symbol: string) => page.locator(`#pf-sheet .pf-r[data-pt="${symbol}"]`);
 const MONEY = /^\$[\d,]+(\.\d\d)?$/;
@@ -57,7 +57,7 @@ test("desktop: the total and today's change show; the total button and P open th
   const total = totalButton(home.page);
   await total.waitFor({ timeout: 20_000 });
   assert.match((await total.getAttribute("aria-label")) ?? "", /^Portfolio \$[\d,]+\.\d\d/);
-  assert.match(await total.locator(".pf-v").innerText(), /^\$[\d,]+\.\d\d$/);
+  assert.match(await total.locator("[data-total]").innerText(), /^\$[\d,]+\.\d\d$/);
 
   await total.click();
   await sheet(home.page).waitFor();
@@ -67,12 +67,60 @@ test("desktop: the total and today's change show; the total button and P open th
 
   await home.page.keyboard.press("p");
   await sheet(home.page).waitFor();
+  // × and a click outside close it too, each handing focus back to the balance.
+  await sheet(home.page).getByRole("button", { name: "Close portfolio" }).click();
+  await sheet(home.page).waitFor({ state: "hidden" });
+  await total.click();
+  await sheet(home.page).waitFor();
+  await home.page.mouse.click(400, 450);
+  await sheet(home.page).waitFor({ state: "hidden" });
+  await eventuallyFocused(home.page, '[data-header-balance="ready"]');
 });
+
+test("desktop: wallet actions wait for a verified wallet identity", async (t) => {
+  const identity = Promise.withResolvers<void>();
+  t.after(() => identity.resolve());
+  const home = await openHome(t, { frame: "desktop", signedIn: true, holdWalletIdentity: identity.promise });
+  const { page } = home;
+  await home.live();
+
+  const balance = page.locator('[data-header-balance="loading"]');
+  await balance.waitFor();
+  assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
+  await page.keyboard.press("p");
+  assert.equal(await balance.count(), 1);
+  assert.equal(await sheet(page).count(), 0);
+
+  identity.resolve();
+  await totalButton(page).waitFor({ timeout: 25_000 });
+  await page.keyboard.press("p");
+  await sheet(page).getByRole("button", { name: "Deposit", exact: true }).click();
+  await sheet(page).getByRole("button", { name: "Copy your Sui address" }).click();
+  await sheet(page).getByRole("button", { name: "Address copied" }).waitFor();
+  assert.equal(await home.readClipboard(), home.wallet.address);
+});
+
+test("desktop: with reduced motion the drawer fades without sliding", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await totalButton(home.page).click({ timeout: 20_000 });
+  await sheet(home.page).waitFor();
+  const motion = await sheet(home.page).evaluate((drawer) => getComputedStyle(drawer).transitionProperty);
+  assert.doesNotMatch(motion, /transform|translate/, `the drawer animates only opacity: ${motion}`);
+  assert.match(motion, /opacity/);
+});
+
+async function eventuallyFocused(page: Page, selector: string) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (await page.evaluate((query) => document.activeElement?.matches(query) ?? false, selector)) return;
+    await page.waitForTimeout(50);
+  }
+  assert.fail(`focus never reached ${selector}`);
+}
 
 for (const theme of ["dark", "light"] as const) {
   test(`desktop: the Sui holding uses the shared transparent mark in ${theme} mode`, async (t) => {
     const { page } = await openHome(t, { frame: "desktop", theme, signedIn: true });
-    const quickBuyMark = page.getByRole("radio", { name: /Pay with SUI/ }).locator("img");
+    const quickBuyMark = page.locator("[data-header-preset] img");
     const quickBuySrc = await quickBuyMark.getAttribute("src");
     await openSheet(page);
     const suiTile = holding(page, "SUI").locator(".k-tile");
@@ -121,8 +169,17 @@ test("desktop: no coins yet shows the empty line", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await openSheet(home.page);
-  await home.page.locator("#pf-sheet .pf-list").getByText("No coins yet. Your first buy lands here.").waitFor({ timeout: 10_000 });
+  // A read $0 turns the balance into Deposit; P still opens the drawer, which invites the first buy.
+  const deposit = home.page.locator('[data-header-balance="empty"]');
+  await deposit.waitFor({ timeout: 20_000 });
+  assert.equal((await deposit.innerText()).trim(), "Deposit");
+  await home.page.keyboard.press("p");
+  await sheet(home.page).locator(".pf-list").getByText("Your first buy lands here.").waitFor({ timeout: 10_000 });
+  await home.page.keyboard.press("Escape");
+  // At $0 the pill opens the drawer straight on its Deposit page.
+  await deposit.click();
+  await sheet(home.page).getByRole("tab", { name: "Deposit", selected: true }).waitFor();
+  await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
 });
 
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
@@ -152,18 +209,19 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   await page.reload({ waitUntil: "domcontentloaded" });
 
   const wallet = page.getByRole("button", { name: /^Wallets, active:/ });
-  await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor();
+  await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor({ timeout: 30_000 });
   assert.equal(await wallet.getAttribute("title"), VIEWER.address);
   await wallet.click();
   const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
-  assert.equal(await wallets.getByRole("menuitem", { name: "Link wallet" }).getAttribute("href"), "/settings#settings-wallets");
-  assert.equal(await wallets.getByRole("menuitem", { name: "All wallets" }).getAttribute("href"), "/portfolio");
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
-  const pay = page.getByRole("radiogroup", { name: "Pay with" });
-  await pay.getByRole("radio", { name: "Pay with SUI, balance 140.1" }).waitFor();
-  await pay.getByRole("radio", { name: "Pay with USDC, balance 25" }).waitFor();
+  await page.locator("[data-header-preset]").click();
+  const pay = page.getByRole("radiogroup", { name: "Buy with, sell to" });
+  await pay.getByRole("radio", { name: "SUI, balance 140.1" }).waitFor();
+  await pay.getByRole("radio", { name: "USDC, balance 25" }).waitFor();
+  await page.keyboard.press("Escape");
+  await pay.waitFor({ state: "hidden" });
   await openSheet(page);
   await holding(page, "MOON").waitFor();
   assert.equal(await sheet(page).getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
@@ -175,13 +233,16 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
     route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  const dock = page.locator("footer[aria-label='Portfolio and quick buy']");
-  await dock.getByRole("button", { name: "Wallet", exact: true }).click();
+  // No total to show: the header's Wallet button still reaches Deposit.
+  await page.locator('[data-header-balance="wallet"]').click({ timeout: 20_000 });
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
-  assert.equal(await dock.getByRole("radio", { name: /balance/ }).count(), 0);
+  await page.keyboard.press("Escape");
+  await page.locator("#wal-sheet").waitFor({ state: "hidden" });
+  await page.locator("[data-header-preset]").click();
+  assert.equal(await page.getByRole("radio", { name: /balance/ }).count(), 0);
 });
 
-test("desktop: signed out, the dock has no portfolio and P opens nothing", async (t) => {
+test("desktop: signed out, the header has no balance and P opens nothing", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   assert.equal(await totalButton(home.page).count(), 0);
@@ -200,7 +261,6 @@ test("desktop: each holding shows its value, what went in and its gain", async (
     assert.match(await row.locator(".pf-g b").innerText(), /^[+−]\$[\d,]+(\.\d\d)?$/, `${symbol} gain`);
     assert.match(await row.locator(".pf-g span").innerText(), /^[+−][\d.]+%$/, `${symbol} gain %`);
   }
-  assert.equal(await home.page.locator("#pf-sheet .pf-n").innerText(), "5 coins");
 });
 
 test("desktop: tapping a holding opens its coin page", async (t) => {
@@ -301,9 +361,37 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal(body.amount_in, String(150_000n * 10n ** 9n), "half of the 300,000 AUG held, in atoms");
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
+  await home.page.locator(".k-toast").filter({ hasText: /Sold AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
   await expectTradeReceipt(home.page, /Sold AUG/, request);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
+});
+
+test("desktop: a sale from the drawer lands its toast above the drawer and its scrim at every desktop width", { timeout: 300_000 }, async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  await home.live();
+  for (const width of [800, 1024, 1280, 1440]) {
+    await home.page.setViewportSize({ width, height: 900 });
+    if (!(await sheet(home.page).isVisible())) await openSheet(home.page);
+    await holding(home.page, "AUG").getByRole("button", { name: "Sell August" }).click({ timeout: 10_000 });
+    await sellPreset(home.page, 25).click();
+    const request = await home.wallet.next(15_000);
+    await home.wallet.approve();
+    await home.page.locator(".k-toast").filter({ hasText: /Sold AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
+    if (process.env.E2E_SHOTS) await home.page.screenshot({ path: `${process.env.E2E_SHOTS}/${width}-6-drawer-sale-toast.png` });
+    // The receipt is the trader's result: it paints over the scrim, clear of the drawer, and its link takes a click.
+    const toast = await expectTradeReceipt(home.page, /Sold AUG/, request);
+    await sheet(home.page).waitFor({ state: "visible" });
+    const placement = await toast.evaluate((card) => {
+      const box = card.getBoundingClientRect();
+      const drawer = document.querySelector("#pf-sheet")!.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return { onTop: Boolean(hit && card.contains(hit)), clear: box.right <= drawer.left };
+    });
+    assert.ok(placement.onTop, `at ${width}px the toast paints above the scrim`);
+    assert.ok(placement.clear, `at ${width}px the drawer does not cover the toast`);
+    await toast.waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined);
+  }
 });
 
 for (const theme of ["dark", "light"] as const) {
@@ -332,10 +420,17 @@ for (const theme of ["dark", "light"] as const) {
     await assertEventually(() => sell.isEnabled(), "the active wallet's holdings", 30_000);
     await aligned(moon, 32);
 
+    const disabledSell = page.getByRole("button", { name: "Sell Pico", exact: true });
+    assert.equal(await disabledSell.isDisabled(), true);
+    const disabledIdle = await face(disabledSell);
+    // A disabled button takes no pointer events, so the row link is on top; move the pointer there anyway.
+    await disabledSell.hover({ force: true });
+    assert.deepEqual(await face(disabledSell), disabledIdle);
+
     await page.getByRole("radio", { name: "Grid" }).click();
     const card = page.locator(".gc").filter({ has: sell });
     await card.hover({ position: { x: 12, y: 12 } });
-    await aligned(moon, 32);
+    await aligned(moon, 28);
 
     const buy = buyOf(moon);
     const buyIdle = await face(buy);
@@ -358,15 +453,11 @@ for (const theme of ["dark", "light"] as const) {
     await sell.click();
     await page.getByRole("menu", { name: "Sell Paper Moon" }).waitFor();
     assert.notDeepEqual(await face(sell), sellHover);
-    await aligned(moon, 32);
+    await aligned(moon, 28);
     await page.keyboard.press("Escape");
 
-    const disabledSell = page.getByRole("button", { name: "Sell Pico", exact: true });
-    assert.equal(await disabledSell.isDisabled(), true);
-    await page.locator(".gc").filter({ has: disabledSell }).hover({ position: { x: 12, y: 12 } });
-    const disabledIdle = await face(disabledSell);
-    await disabledSell.hover();
-    assert.deepEqual(await face(disabledSell), disabledIdle);
+    // A grid card shows Sell only while the trader holds the coin.
+    assert.equal(await page.locator(".gc").getByRole("button", { name: "Sell Pico", exact: true }).count(), 0);
 
     await page.getByRole("tab", { name: "Trending", exact: true }).click();
     await page.getByRole("radio", { name: "List" }).click();
@@ -411,10 +502,10 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   const card = page.locator(".gc").filter({ has: sell });
   const buy = card.locator(".k-qbuy");
   const setAmount = async (value: string) => {
-    await page.getByRole("button", { name: /^Quick buy amount/ }).click();
-    await page.getByRole("textbox", { name: /^Custom quick buy amount/ }).fill(value);
+    await page.locator("[data-header-preset]").click();
+    await page.getByRole("textbox", { name: /^Custom buy amount/ }).fill(value);
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: new RegExp(`^Quick buy amount: ${value}\\b`) }).waitFor();
+    await page.getByRole("button", { name: new RegExp(`^Preset: ${value}\\b`) }).waitFor();
   };
   // Unaffordable: the amount is more SUI than the wallet holds.
   await setAmount("999999999");
@@ -540,7 +631,9 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
 
   await page.keyboard.press("Escape");
   await sheet(page).waitFor({ state: "hidden" });
-  await page.getByRole("radio", { name: /^Pay with SUI/ }).click();
+  await page.locator("[data-header-preset]").click();
+  await page.getByRole("radio", { name: /^SUI, balance/ }).click();
+  await page.keyboard.press("Escape");
   await openSheet(page);
   await moon.getByRole("button", { name: /^Quick buy [0-9.]+ SUI of Paper Moon$/ }).waitFor();
   await moon.getByRole("button", { name: "Sell Paper Moon" }).click();
@@ -695,9 +788,12 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   const picker = home.page.getByRole("menu", { name: "Wallets", exact: true });
   const bounds = await picker.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
-  await picker.getByRole("menuitem", { name: "Copy address" }).click();
-  await waitForToast(home.page, /Address copied/);
+  // Each wallet row has its own copy item, named for the wallet; the active wallet's row comes first.
+  await picker.getByRole("menuitem", { name: /^Copy .+ address$/ }).first().click();
+  await picker.getByRole("menuitem", { name: "Copied", exact: true }).waitFor();
   assert.equal(await home.readClipboard(), VIEWER.address);
+  await home.page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
   const pill = home.page.locator("header .mp");
   await pill.locator(".mp-d").waitFor();
   assert.ok(await pill.evaluate((button) => {

@@ -1,49 +1,93 @@
-/* The board's `div style="position: relative"` around the dock: the portfolio sheet rises from its top left corner. */
-.host { position: relative; }
-.dockExact { display: inline; }
-.dockCompact { display: none; }
-@media (max-width: 1219px) {
-  .dockExact { display: none; }
-  .dockCompact { display: inline; }
+/*
+ * The header's balance pill and the portfolio drawer (Jose, 2026-12-08). The rows keep the board's
+ * `.pf-*` classes from kit.css; the pill and the drawer's frame are ours.
+ */
+
+/* The pill: the total in white, cents small and grey, then the 24-hour move. */
+.pill.pill { position: relative; gap: 0.5rem; padding: 0 0.75rem; color: var(--c-ink, #F5F5F7); }
+.total { font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
+.cents { font-size: 0.8125rem; font-weight: 500; color: var(--c-muted, #98989F); }
+.move.move { margin: 0; padding: 0 0.125rem; font-size: 0.8125rem; }
+/* While the total loads: a stand-in at the pill's usual width, so nothing beside it moves. */
+.pillSkeleton { display: block; width: 9rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
+.deposit.deposit { height: 2.25rem; }
+
+/* Narrower headers: the live buy pill has gone (it clips itself away); then the cents, then the move. */
+@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 7.5rem; } }
+@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 5.5rem; } }
+
+/* The drawer: full height on the right, sliding in over the faded page. */
+.drawer.drawer {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(32.5rem, 100vw);
+  box-sizing: border-box;
+  padding: 1rem 0.75rem 1rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-radius: var(--rd-l, 1rem) 0 0 var(--rd-l, 1rem);
+  overflow: hidden;
+  transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out;
 }
+.drawer.drawer[data-starting-style],
+.drawer.drawer[data-ending-style] { transform: translateX(100%); }
+.drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .drawer.drawer { transition: opacity 150ms linear; }
+  .drawer.drawer[data-starting-style],
+  .drawer.drawer[data-ending-style] { transform: none; opacity: 0; }
+}
+
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 0.25rem 0.25rem 0.5rem 1rem; }
+.hero { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
+.big small { font-size: 1.25rem; font-weight: 600; color: var(--c-muted, #98989F); }
+.today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }
+.note { margin: 0; padding: 0 1rem; }
+
+/*
+ * A money page (Deposit, Withdraw, Bridge) slides in from the right inside the drawer, on the drawer's own
+ * curve; back to your coins slides them in from the left.
+ */
+.page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.coins { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.page[data-slide] { animation: pf-page-in var(--t3) var(--ease-drawer); }
+.coins[data-slide] { animation: pf-coins-in var(--t3) var(--ease-drawer); }
+@keyframes pf-page-in { from { transform: translateX(100%); } }
+@keyframes pf-coins-in { from { transform: translateX(-100%); } }
+@keyframes pf-page-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .page[data-slide], .coins[data-slide] { animation: pf-page-fade 150ms linear; } }
+.pageHead { display: flex; align-items: center; gap: 0.75rem; padding: 0.25rem 0.25rem 0 0.75rem; }
+.pageName { flex: 1; margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--c-ink, #F5F5F7); }
+.pageTabs { flex: none; margin: 0 0.25rem 0 0.75rem; }
+.pageBody { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 0.25rem 0.25rem 0.75rem; }
+
+/* Deposit, Withdraw and Bridge: three equal labelled buttons under the total. */
+.io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.5rem 0.25rem 0.75rem 0.75rem; }
+.io > * { min-width: 0; }
+
+.walletScope { display: flex; justify-content: flex-end; padding: 0 0.25rem 0.25rem 1rem; }
+
+/* One grid for the header and every row, so Value and Gain line up and never touch. */
+.th.th, .row.row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 8rem; column-gap: 0.75rem; }
+.th.th { padding-inline: 0.5rem; }
+.list.list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; }
+/* Space, not a line, between cash and your coins. */
+.gap { margin-top: 0.75rem; }
+
 .actions {
   composes: pair from "./DesktopQuickTrade.module.css";
   --quick-trade-height: 2.25rem;
+  min-width: 7.5rem;
+  justify-content: flex-end;
 }
 /* Keep the same padding when the no-amount Buy would use the Posts margins. */
-.actions.actions :global(.k-qbuy.ct-bolt) { padding: 0 12px; margin: 0; }
-/* The sheet's loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
-.state { min-height: 60px; display: flex; align-items: center; justify-content: center; padding: 8px 16px; }
-/*
- * What you are worth, beside the sheet's title: the dock's own total and today's move, so an open
- * sheet never sends you back to the dock to read them.
- */
-.sum { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.sum > :global(.num) { font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
-.sum > :global(.num) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }
-.today { font-size: 13px; line-height: 20px; font-weight: 600; }
-/* The group chips over the list, lined up with the Coin column. */
-.tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px 8px 16px; }
-.tabs :global(.k-chip) small { font-size: 13px; font-weight: 600; color: var(--c-muted, #98989F); }
-.tabs :global(.k-chip[aria-checked="true"]) small { color: var(--c-ink-2, #D1D1D6); }
-/* A gain the read cannot give yet: the dash stands in, muted, and the cell's title says why. */
+.actions.actions :global(.k-qbuy.ct-bolt) { padding: 0 0.75rem; margin: 0; }
+/* The loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
+.state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }
+/* A gain we cannot measure (bought outside Blast): a muted dash, and the cell's title says why. */
 .none { color: var(--c-muted, #98989F); }
-/* The chips already count each group, so the header's count goes before the title's figures do. */
-@media (max-width: 860px) { .count { display: none; } }
-
-.sheet.sheet { block-size: min(35rem, calc(100dvh - 4rem)); }
-.list.list { flex: 1; min-block-size: 0; }
-.walletScope {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-inline: 1rem;
-  min-block-size: 1.75rem;
-}
-
-.walletScope > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}

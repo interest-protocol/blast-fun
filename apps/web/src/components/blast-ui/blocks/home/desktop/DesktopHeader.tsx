@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
@@ -47,7 +47,9 @@ export type DesktopBuy = Readonly<{
   big?: boolean;
 }>;
 
-/** An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback). */
+/**
+ * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
+ */
 export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
@@ -63,6 +65,11 @@ export type DesktopHeaderProps = Readonly<{
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
+  /**
+   * Money, at the right before the address: the balance pill and the ⚡ Preset (signed out, the
+   * Preset alone, beside Sign in).
+   */
+  money?: ReactNode;
   walletSwitcher?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
@@ -71,12 +78,14 @@ export type DesktopHeaderProps = Readonly<{
 }>;
 
 /**
- * The desktop Home bar: the live buy pill, then the account menu (Launch heads the rail). Signed
- * out, the header shows Sign in and optional preferences. The portfolio lives in the dock.
+ * The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset),
+ * then you (the address pill and the account menu). Signed out, Sign in and optional preferences
+ * stand in for you. When the bar narrows, the buy pill steps out first.
  */
 export function DesktopHeader({
   buy,
   account,
+  money,
   walletSwitcher,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
@@ -84,13 +93,21 @@ export function DesktopHeader({
   onSignIn,
 }: DesktopHeaderProps) {
   const ticker = useFocusedBuy(buy);
+  const live = useRef<HTMLDivElement>(null);
+  useInertWhenWrapped(live, ticker.current?.id);
   return (
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
-        {/* The helmet heads the rail now (Jose, 2026-12-08); this keeps the ticker centred. */}
-        <span aria-hidden="true" />
-        {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
+        {/*
+          * The live buy pill, on the left. The zero-width first item keeps the line, so a pill too
+          * wide for the room left wraps to the hidden second line instead of squeezing the money.
+          */}
+        <div className={styles.live} ref={live}>
+          <span aria-hidden="true" className={styles.liveLine} />
+          {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
+        </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
+          {money ? <div className={styles.money} data-header-money="">{money}</div> : null}
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
               <>
@@ -167,6 +184,29 @@ function useArrivals(id: string): number {
     return next.count;
   }
   return seen.count;
+}
+
+/**
+ * A pill that wrapped to the clipped second line is out of sight: take it out of the tab order and the
+ * accessibility tree too, so a Tab never lands on it and scrolls the clip box.
+ */
+function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string | undefined): void {
+  useLayoutEffect(() => {
+    const room = box.current;
+    if (!room || pill === undefined) return undefined;
+    const check = () => {
+      const top = room.getBoundingClientRect().top;
+      for (const item of room.querySelectorAll<HTMLElement>("[data-home-live-trade]")) {
+        item.inert = item.getBoundingClientRect().top - top > room.clientHeight / 2;
+      }
+    };
+    check();
+    // The room, and each pill: a pill that widens in a room that does not (a late font) can wrap too.
+    const observer = new ResizeObserver(check);
+    observer.observe(room);
+    for (const item of room.querySelectorAll("[data-home-live-trade]")) observer.observe(item);
+    return () => observer.disconnect();
+  }, [box, pill]);
 }
 
 function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {

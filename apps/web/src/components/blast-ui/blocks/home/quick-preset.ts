@@ -9,3 +9,19 @@ export type QuickPreset = Readonly<{ label: string; amount: string | null }>;
 export function presetSaid(preset: QuickPreset, coin: string, amountsHidden = false): string {
   return preset.amount === null || amountsHidden ? `${preset.label} of your ${coin}` : `${preset.label} of your ${coin}, ${preset.amount} ${coin}`;
 }
+
+const QUICK_AMOUNT = /^(?=.*[1-9])\d{1,9}(\.\d{1,6})?$/;
+const GROUPED_AMOUNT = /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d*)?$/;
+
+/** A positive amount that can be saved as a Quick buy preset. */
+export function isQuickAmount(value: string): boolean {
+  return QUICK_AMOUNT.test(value);
+}
+
+/** Read whole groups such as `1,000` and decimal commas such as `2,5` without rounding or truncating. */
+export function customPresetAmount(draft: string): string | null {
+  const text = draft.trim();
+  const pointed = GROUPED_AMOUNT.test(text) ? text.replaceAll(",", "") : text.replace(/^(\d*),(\d+)$/, "$1.$2");
+  const amount = pointed.replace(/^\./, "0.").replace(/^(\d+)\.$/, "$1");
+  return isQuickAmount(amount) ? amount.replace(/^0+(?=\d)/, "") : null;
+}

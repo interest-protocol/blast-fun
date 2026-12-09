@@ -15,13 +15,13 @@ import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/coin.ts";
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
-import type { QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
 import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
-import { isQuickAmount, LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
+import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { PRESETS, presetText } from "./wallet/wallet-model";
 import { portfolioMove } from "./desktop/desktop-home-model";
 import type { HomeTickerTrade } from "./use-home-board";
@@ -49,7 +49,7 @@ function dollars(usd: number): string {
 
 /**
  * The header's wallet pill for a signed-in reader: the total and today's move. Before the read lands
- * (or with an unpriced holding and no known part) the pill says "Wallet"; today's move shows only
+ * (or with an unpriced holding and no known part) the value is null and the pill says "Wallet"; today's move shows only
  * once known. Hidden amounts stay hidden.
  */
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): PhoneWallet {
@@ -59,7 +59,7 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   const move = portfolioMove(summary?.today?.pct ?? null);
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
   return {
-    value: total === null ? "Wallet" : dollars(total),
+    value: total === null ? null : dollars(total),
     ...(total !== null && summary?.total_usd === null && summary.unpriced_assets ? { pricedSubtotal: true } : {}),
     today: total === null || move === null ? null : { text: `${sign}${move.amount}`, dir: move.dir },
   };

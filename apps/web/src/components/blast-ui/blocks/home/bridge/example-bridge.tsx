@@ -316,9 +316,9 @@ function bridgeDemoActions(s: BridgeDemo, set: (next: BridgeDemo) => void): Brid
 
 const noop = () => {};
 
-/** The Bridge tab in the desktop wallet dialog or the phone flow sheet, driven by the demo state. */
+/** The Bridge tab in the desktop wallet dialog, the phone flow sheet or bare (the drawer page), driven by the demo state. */
 export function BridgeDemoExample({ frame, start, job }: Readonly<{
-  frame: "desktop" | "phone";
+  frame: "desktop" | "phone" | "bare";
   start: Partial<Omit<BridgeDemo, "job">>;
   /** A bridge already sent with the start's amount: seconds left, or arrived. */
   job?: Readonly<{ left: number; done: boolean }>;
@@ -328,6 +328,7 @@ export function BridgeDemoExample({ frame, start, job }: Readonly<{
     return job ? { ...first, amount: "", job: bridgeDemoJob(first, job.left, job.done) } : first;
   });
   const body = <BridgeView on={bridgeDemoActions(state, setState)} view={bridgeDemoView(state)} />;
+  if (frame === "bare") return body;
   return frame === "desktop"
     ? <WalletDialog onOpenChange={noop} onTab={noop} open tab="bridge">{body}</WalletDialog>
     : <PhoneWalletFlowSheet onOpenChange={noop} open tab="bridge">{body}</PhoneWalletFlowSheet>;
