@@ -284,7 +284,7 @@ test("305: amounts one account set on a shared device are never handed to the ne
   // Account B signs in here and has set none of its own.
   adoptAccountSettings(adopted("suiscan", null), marks(), token, "account-b", false);
   await settled();
-  assert.deepEqual(sent, [], "B is not given A's amounts");
+  assert.equal(sent.length, 0, "B is not given A's amounts");
   // A signs in again: they are still A's to keep.
   adoptAccountSettings(adopted("suiscan", null), marks(), token, ACCOUNT, false);
   await settled();
