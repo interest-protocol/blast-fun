@@ -833,3 +833,6 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   pointer-events: auto;
 }
 [data-blast-ui] .coinPostQuantumLink > span { display: grid; }
+@media (any-pointer: coarse) {
+  [data-blast-ui] .coinPostQuantumLink[data-ui-icon] { --control-height: 44px; }
+}
