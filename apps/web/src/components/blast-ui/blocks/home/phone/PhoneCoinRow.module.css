@@ -61,34 +61,55 @@
   margin: 0;
 }
 
+/* Keep Buy's hit area the same width as the button when Sell is beside it. */
+[data-blast-ui] .wrap[data-sell] .actions > :global(.k-qbuy.m-qb)::after {
+  inset: 50% 0 auto;
+  width: auto;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
+}
+
 [data-blast-ui] .sell { display: inline-flex; }
 
 [data-blast-ui] .wrap .sell :global(.k-btn) {
   height: 1.75rem;
   min-block-size: 1.75rem;
-  min-inline-size: 2.5rem;
+  min-inline-size: max(44px, 2.75rem);
 }
 
-/* Bolt reserve (5.5rem) + gap (.5rem) + Sell (2.5rem), less the .25rem the row's own gap already gives; a row still loading its figures keeps the
-   narrow pad. On touch the bolt is 3rem wide, so the same 8.5rem leaves room for both hit areas. */
+/* Bolt reserve (5.5rem), Sell (2.75rem) and the .5rem action gap, less the row's own .25rem gap. */
 [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 8.5rem; }
 
 /* A held row gives its first line to the ticker: the HOT pill steps aside for Sell. */
 [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-hot) { display: none; }
 
-/* On a phone a held row is tighter, so a ticker such as MERIDIAN stays whole on one line beside
-   Sell: the pair sits .25rem apart (the pad drops by the same .25rem) and the ticker steps to 13px. */
+/* Keep more room for the ticker while Buy and Sell sit side by side. */
 @media (max-width: 25rem) {
-  [data-blast-ui] .wrap[data-sell] .actions { gap: .25rem; }
   [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 8rem; }
   [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 13px; }
 }
 
-/* At 360px and below the row is too narrow for Sell beside the bolt, so the pair stacks: Buy on
-   top, Sell under it, both the bolt's width. Two 28px buttons and the .25rem gap fit the 64px
-   row, and the held row needs only the bolt's reserve. */
+/* Let the stacked buttons grow the row so their 44px hit areas stay inside it, with 8px between them. */
 @media (max-width: 22.5rem) {
-  [data-blast-ui] .wrap[data-sell] .actions { flex-direction: column-reverse; align-items: stretch; justify-content: center; }
+  [data-blast-ui] .wrap[data-sell] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-blast-ui] .wrap[data-sell] > :is(.row, .actions) { grid-area: 1 / 1; }
+
+  [data-blast-ui] .wrap[data-sell] .actions {
+    position: relative;
+    inset: auto;
+    justify-self: end;
+    margin-inline-end: .75rem;
+    padding-block: .5rem;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    justify-content: center;
+    gap: 1.5rem;
+  }
+
   [data-blast-ui] .wrap[data-sell] .sell :global(.k-btn) { inline-size: 100%; }
   [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 5.5rem; }
 }
