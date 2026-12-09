@@ -243,7 +243,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
       <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
         <span className={`k-row-title k-name ${styles.coinTitle}`}>
-          <Link className="tr-a" href={coin.href}>{coin.name}</Link>
+          <Link className="tr-a" data-row-link href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag tip /> : null}
           {coin.verified ? <VerifiedMark tip /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />

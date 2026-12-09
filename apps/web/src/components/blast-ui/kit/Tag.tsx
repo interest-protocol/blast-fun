@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { HelmetMark } from "../Icons.tsx";
-import { HoverTip, hoverTipTrigger } from "./HoverTip.tsx";
-import { Flame } from "./icons-coin.tsx";
+import { HoverTip, hoverTipTrigger, passClickToRowLink } from "./HoverTip.tsx";
+import { Flame, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
 
 /** What the Blast bolt and the verified helmet say on desktop hover and focus. */
 export const BLAST_TAG_TIP = "Launched on Blast";
@@ -24,7 +24,7 @@ export function Tag({ variant = "default", children }: Readonly<{ variant?: "def
 export function BlastTag({ tip = false }: Readonly<{ tip?: boolean }>) {
   // A tip's trigger takes focus so keyboard readers reach the tip too.
   const tag = (
-    <span aria-label={BLAST_TAG_TIP} className={tip ? `k-tag live tr-bolt ${hoverTipTrigger}` : "k-tag live tr-bolt"} role="img" tabIndex={tip ? 0 : undefined}>
+    <span aria-label={BLAST_TAG_TIP} className={tip ? `k-tag live tr-bolt ${hoverTipTrigger}` : "k-tag live tr-bolt"} onClick={tip ? passClickToRowLink : undefined} role="img" tabIndex={tip ? 0 : undefined}>
       <HelmetMark />
     </span>
   );
@@ -90,17 +90,15 @@ export function VerifiedMark({ size = "default", labelled = true, tip = false }:
     return (
       // A tip's trigger takes focus so keyboard readers reach the tip too.
       <HoverTip say={VERIFIED_MARK_LABEL}>
-        <svg aria-label={VERIFIED_MARK_LABEL} className={`${className} ${hoverTipTrigger}`} role="img" tabIndex={0} viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="11" />
-          <path d="m7.4 12.3 3 3 6.2-6.3" />
+        <svg aria-label={VERIFIED_MARK_LABEL} className={`${className} ${hoverTipTrigger}`} onClick={passClickToRowLink} role="img" tabIndex={0} viewBox="0 0 24 24">
+          <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
         </svg>
       </HoverTip>
     );
   }
   return labelled ? (
     <svg aria-label={VERIFIED_MARK_LABEL} className={className} role="img" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="11" />
-      <path d="m7.4 12.3 3 3 6.2-6.3" />
+      <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
     </svg>
   ) : (
     <svg aria-hidden="true" className={className} viewBox="0 0 24 24">

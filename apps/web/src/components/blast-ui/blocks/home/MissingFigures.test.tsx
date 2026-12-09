@@ -245,6 +245,31 @@ test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
   assert.ok(rows[1]?.querySelector(".tr-bolt"), "and without one");
 });
 
+test("a press on a Trending name mark opens the coin, as a press on the name does", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const [first, second] = BOARD_TRENDING;
+  assert.ok(first && second);
+  await act(async () => root.render(
+    <DesktopTrending label="Trending coins" liquidity={false} other="24h" timeframe="1h" sort={null} onSort={() => {}} onQuickBuy={() => {}}
+      rows={[{ ...first, blast: true, coin: { ...first.coin, verified: true } }, { ...second, blast: true }]} />,
+  ));
+  const rows = [...container.querySelectorAll("[data-tr]")];
+  const opened: string[] = [];
+  for (const link of container.querySelectorAll<HTMLAnchorElement>("a.tr-a")) {
+    // Stands in for the router: records which coin the click opens, and stops the test page leaving.
+    link.addEventListener("click", (event) => { event.preventDefault(); event.stopImmediatePropagation(); opened.push(link.getAttribute("href")!); });
+  }
+  const marks = [rows[0]?.querySelector(".tr-bolt"), rows[0]?.querySelector(".k-vb"), rows[1]?.querySelector(".tr-bolt")];
+  for (const mark of marks) {
+    assert.ok(mark);
+    await act(async () => mark.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true })));
+  }
+  assert.deepEqual(opened, [first.coin.href, first.coin.href, second.coin.href], "each mark opens its own row's coin");
+});
+
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");

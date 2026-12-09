@@ -38,6 +38,12 @@ export function KitDefs() {
 }
 
 /** The board's bolt path (the quick buy ⚡; never the Blast coin mark, which is the helmet), in a 24 box filled with the text colour. */
+/**
+ * The verified check badge: a filled circle with the check cut out, in a 24 box. The kit's `k-vb`
+ * mask (from the Home V2 boards) draws this same path; Tag.test.tsx keeps the two in step.
+ */
+export const VERIFIED_CHECK_PATH = "M12 0a12 12 0 1 0 0 24a12 12 0 1 0 0-24ZM10.2 17.1 5.4 12.3l1.8-1.8 3 3 6.6-6.7 1.8 1.8z";
+
 export const BOLT_PATH = "M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z";
 
 /**

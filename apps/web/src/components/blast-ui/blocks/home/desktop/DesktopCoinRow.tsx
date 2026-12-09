@@ -94,7 +94,7 @@ function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Rea
   const graduated = lane === "graduated";
   return (
     <div className={clsx("k-row lr2", arrived)}>
-      <Link aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
+      <Link aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" data-row-link href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark size="s" tip /></span> : null}

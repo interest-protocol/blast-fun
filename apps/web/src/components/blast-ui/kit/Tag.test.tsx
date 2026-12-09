@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { BOLT_PATH } from "./icons-coin.tsx";
+import { CoinVerifiedMark } from "../Icons.tsx";
+import { BOLT_PATH, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
 import { BlastTag, HotTag, VerifiedMark } from "./Tag.tsx";
 
 /**
@@ -56,4 +58,19 @@ test("an unlabelled verified mark stays silent even when asked for a tip", () =>
   const silent = renderToStaticMarkup(<VerifiedMark labelled={false} tip />);
   assert.match(silent, /aria-hidden="true"/);
   assert.doesNotMatch(silent, /tabindex|aria-label/);
+});
+
+
+/*
+ * One check means verified everywhere: the kit mark's mask (generated from the Home V2 boards) and
+ * the older screens' Known deployer mark draw the same path, and neither draws the helmet.
+ */
+test("the verified mask and the Known deployer mark draw the same check", () => {
+  const css = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
+  const masks = css.match(/\.k-vb\{width:18px;height:12px;[^}]*\}/g) ?? [];
+  assert.ok(masks.length > 0);
+  for (const mask of masks) assert.ok(mask.includes(`d='${VERIFIED_CHECK_PATH}'`), "the kit mask is the shared check");
+  const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
+  assert.match(deployer, /aria-label="Known deployer"/);
+  assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
 });
