@@ -58,19 +58,26 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
     async expiredWithoutExecution(saved: PublisherTransaction, signal: AbortSignal): Promise<boolean> {
       const expiration = Transaction.from(saved.transaction).getData().expiration;
       if (expiration?.$kind !== "ValidDuring") return false;
-      const { minEpoch, maxEpoch } = expiration.ValidDuring;
+      const { minEpoch, maxEpoch, chain } = expiration.ValidDuring;
       if (minEpoch == null || maxEpoch == null) return false;
       try {
-        const { response: { epoch, lowestAvailableCheckpoint } } = await client.ledgerService.getServiceInfo({}, { abort: signal });
-        // Allow a full epoch for a load-balanced node to catch up. Require the
-        // full validity window to be retained before trusting a digest miss.
-        if (epoch === undefined || epoch <= BigInt(maxEpoch) + 1n || lowestAvailableCheckpoint === undefined) return false;
+        const lookup = client.ledgerService.batchGetTransactions({
+          digests: [saved.digest], readMask: { paths: ["digest"] },
+        }, { abort: signal });
+        const [headers, transactions] = await Promise.all([lookup.headers, lookup.response]);
+        const result = transactions.transactions[0]?.result;
+        // gRPC status 5 is NOT_FOUND. The same node must report the digest
+        // missing and serve the full window. A service-info call can hit a different node.
+        if (result?.oneofKind !== "error" || result.error.code !== 5 || headers["x-sui-chain-id"] !== chain) return false;
+        const epoch = headers["x-sui-epoch"];
+        const floor = headers["x-sui-lowest-available-checkpoint"];
+        if (typeof epoch !== "string" || typeof floor !== "string" || !/^\d+$/.test(epoch) || !/^\d+$/.test(floor) ||
+          BigInt(epoch) <= BigInt(maxEpoch) + 1n) return false;
         const { response } = await client.ledgerService.getEpoch({
           epoch: BigInt(minEpoch), readMask: { paths: ["epoch", "first_checkpoint"] },
         }, { abort: signal });
         const first = response.epoch?.firstCheckpoint;
-        return response.epoch?.epoch === BigInt(minEpoch) && first !== undefined &&
-          lowestAvailableCheckpoint <= first && (await read(saved.digest, signal)) === null;
+        return response.epoch?.epoch === BigInt(minEpoch) && first !== undefined && BigInt(floor) <= first;
       } catch (error) {
         if (error instanceof RpcError && error.code === "NOT_FOUND") return false;
         throw error;
