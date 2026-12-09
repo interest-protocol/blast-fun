@@ -74,6 +74,11 @@ export function walletName(wallet: Readonly<{ kind: SocialWalletKind; app?: stri
   return "External wallet";
 }
 
+/** "Slush wallet", but "External wallet" stays as it is, so copy never says "wallet wallet". */
+export function walletNoun(name: string): string {
+  return name.endsWith(" wallet") ? name : `${name} wallet`;
+}
+
 /**
  * `0x3f9a8c21…e7b1c21d`: the reference's `addrShort`, now the one rule for a
  * wallet address of your own wherever it is shown — the settings rows, the
