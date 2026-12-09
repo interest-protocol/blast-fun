@@ -476,6 +476,7 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
   return {
     ...(newer && {
       checkpoint: pool.checkpoint, atMs: pool.atMs,
+      progressAtMs: lane.progressAtMs ?? lane.atMs,
       marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
       windows: pool.windows,
     }),

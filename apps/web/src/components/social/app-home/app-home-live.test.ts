@@ -253,6 +253,16 @@ test("legacy lanes use committed pool observations for holders and volume while 
   assert.equal(seededFigures.holders, 7);
 });
 
+test("a newer pool price does not make older curve progress outrank indexed progress", () => {
+  const row = coin(1, { price_as_of_ms: NOW + 500, progress_bps: 500 });
+  const lanes = laneStats({ new: view([laneCoin(1, 0, { s: stat({ p: 0 }) })]) });
+  const olderProgress = mergeStat(undefined, frame(1, { checkpoint: 99, timestamp_ms: NOW - 1_000, progress_bps: 100 }));
+  const pool = mergeStat(olderProgress, frame(1, { checkpoint: 102, timestamp_ms: NOW + 1_000, progress_bps: undefined }));
+  const merged = withLegacyPoolMetrics(lanes, new Map([[statKey(row.coin_type), pool]]), true);
+
+  assert.deepEqual(liveBoard({ new: [], graduating: [row], graduated: [] }, [], merged).graduating, [row]);
+});
+
 test("arrivals: a migration is announced; a change in fill is silent", () => {
   const live = { lifecycle: "live", progressBps: 3_900 };
   assert.equal(statArrival(live, { lifecycle: "live", progressBps: 4_000 }), null);
