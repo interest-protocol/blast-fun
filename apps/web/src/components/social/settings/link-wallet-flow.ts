@@ -17,9 +17,11 @@ import { linkWallet, requestWalletChallenge } from "./settings-client";
 /**
  * A wallet the link sheet offers: every Sui wallet this browser has that can
  * sign a message (the same list homepage sign-in shows), Slush web last.
- * `id` is dApp Kit's unique wallet id, `icon` the wallet's own mark.
+ * `id` is dApp Kit's unique wallet id, `icon` the wallet's own mark, and
+ * `wallet` the registration the row was made from: two wallets may share an
+ * id, so the adapter connects that exact one, never another with its id.
  */
-export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string }>;
+export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string; wallet?: unknown }>;
 
 /**
  * A wallet's mark in the link sheet (OA-24): a neutral monogram, its name's

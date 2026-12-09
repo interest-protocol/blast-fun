@@ -1,6 +1,6 @@
 "use client";
 
-import { createDAppKit, getWalletUniqueIdentifier } from "@mysten/dapp-kit-react";
+import { createDAppKit } from "@mysten/dapp-kit-react";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 
@@ -52,6 +52,7 @@ export function subscribeLinkWallets(onWallets: (wallets: readonly LinkWalletCho
       name: suiWalletDisplayName(id, wallet.name),
       kind: wallet.name === SLUSH_WALLET_NAME ? ("slush" as const) : ("external" as const),
       icon: wallet.icon,
+      wallet,
     }),
     onWallets,
   );
@@ -60,7 +61,8 @@ export function subscribeLinkWallets(onWallets: (wallets: readonly LinkWalletCho
 export const dappKitWalletAdapter: WalletAdapter = {
   async connect(choice: LinkWalletChoice): Promise<ConnectedWallet> {
     const dAppKit = instance();
-    const wallet = dAppKit.stores.$wallets.get().find((candidate) => getWalletUniqueIdentifier(candidate) === choice.id);
+    // The exact registration the row showed, and only while it is still installed: never another wallet with its id.
+    const wallet = dAppKit.stores.$wallets.get().find((candidate) => candidate === choice.wallet);
     if (!wallet) throw new WalletNotInstalledError(choice.name);
     const { accounts } = await dAppKit.connectWallet({ wallet });
     const account = accounts[0];
