@@ -266,6 +266,11 @@ function creationFundingRefusal(balance: bigint | null, fee: "wallet" | "sponsor
     : fundingRefusal(balance, null, launch, "creation_fee");
 }
 
+/** Registration spends none of the launch's own SUI, so it reserves only gas. */
+function stepOwnSui(step: (typeof LAUNCH_PUBLISH_STEPS)[number], draft: LaunchDraft, rules: LaunchRules): bigint {
+  return step === "register_currency" ? 0n : launchOwnSui(draft, rules);
+}
+
 /**
  * Refuses a wallet-funded step whose own network fee would leave the steps
  * after it short. Without this a wallet holding just the launch's amounts
@@ -281,7 +286,7 @@ function assertGasReserved(step: (typeof LAUNCH_PUBLISH_STEPS)[number], pinned: 
   const budget = Transaction.from(pinned).getData().gasData.budget;
   if (balance === null || !budget) return;
   const gas = launchGasReserve(step, BigInt(budget));
-  const launch = launchOwnSui(draft, rules);
+  const launch = stepOwnSui(step, draft, rules);
   if (balance >= launch + gas) return;
   // Its own outcome, because this one is the deliberate overestimate: an
   // operator can see how often it fires without reading it as the fee check.
@@ -576,9 +581,11 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   /**
    * Refuses a step when the creating wallet cannot cover what the launch
-   * spends, naming the coin that is short. Checked before every step, the
-   * first one above all: a creator who learns of this at `create_launch` has
-   * already paid to publish a coin they cannot launch.
+   * spends, naming the coin that is short. Checked at `publish_coin`, so a
+   * creator never pays to publish a coin they cannot launch, and again at
+   * `create_launch`, the step that spends it. `register_currency` spends only
+   * its own gas, so it weighs nothing else: a coin already published can
+   * always be registered, even after the wallet has moved its other funds.
    *
    * One balance read per coin per committed step, the discipline the commit
    * and curve-buy routes use. A balance that cannot be read never blocks a
@@ -589,7 +596,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function assertLaunchAffordable(context: Context, draft: LaunchDraft, rules: LaunchRules, creator: string, fee: "wallet" | "sponsored", step: LaunchPublishStep["kind"]): Promise<ReadonlyMap<string, bigint | null>> {
     const read = dependencies.ownedBalance;
     if (!read) return new Map();
-    const needs = launchOwnNeeds(draft, rules).filter(({ amount }) => amount > 0n);
+    const needs = step === "register_currency" ? [] : launchOwnNeeds(draft, rules).filter(({ amount }) => amount > 0n);
     // SUI is read for a creator-paid step whatever the launch's own amounts
     // are, because the network fee is SUI and `assertGasReserved` weighs the
     // step's own budget against this balance. With no creation fee — the rule
@@ -747,7 +754,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
 
   async function executablePlan(context: Context, transaction: Transaction, step: (typeof LAUNCH_PUBLISH_STEPS)[number], fee: "wallet" | "sponsored", creator: string, draft: LaunchDraft, rules: LaunchRules, held: ReadonlyMap<string, bigint | null>): Promise<Readonly<{ step: LaunchPublishStep; digest: string }>> {
     const refusal = (error: unknown): never => stepBuildRefusal(draft, rules, creator, fee, error, (budget) =>
-      fundingRefusal(held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null, budget === null && step !== "publish_coin" ? null : launchGasReserve(step, budget ?? 0n), launchOwnSui(draft, rules)));
+      fundingRefusal(held.get(normalizeStructTag(SUI_COIN_TYPE)) ?? null, budget === null && step !== "publish_coin" ? null : launchGasReserve(step, budget ?? 0n), stepOwnSui(step, draft, rules)));
     if (fee === "wallet") {
       const pinned = await dependencies.preparePublication(transaction).catch(refusal);
       assertGasReserved(step, pinned.transaction, held, draft, rules);
