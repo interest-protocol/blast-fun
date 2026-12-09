@@ -63,6 +63,7 @@ import {
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
 import { parseHoldersLimit, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
+import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 
 export type SocialHomeRouteDependencies = Readonly<{
   kit: SocialRouteKit;
@@ -97,6 +98,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
     trades?: ReadCache<HomeChartTradesPage>;
+    /** Each coin's last good holder health, for a Discover page whose read misses its budget. */
+    holderHealth?: HolderHealthHold;
   }>;
 }>;
 
@@ -135,6 +138,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       options: {
         includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeLiveMetrics, includeTraderStats,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
+        holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
       },
       key: [...(includeDexSwaps ? [true] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
         ...(includeLiveMetrics ? [HOME_LIVE_METRICS_PARAM] : []), ...(includeTraderStats ? [HOME_TRADER_STATS_PARAM] : [])],
