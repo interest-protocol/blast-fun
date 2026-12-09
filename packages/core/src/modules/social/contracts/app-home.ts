@@ -91,6 +91,19 @@ export const appHomeCreatorSchema = z.looseObject({
 });
 export type AppHomeCreator = z.infer<typeof appHomeCreatorSchema>;
 
+/**
+ * The X account a coin was launched for, before that account claims it (no
+ * creator wallet yet). `launches` and `graduated` count the account's earlier
+ * Blast launches; `x_followers` is null until read.
+ */
+export const appHomeMadeForSchema = z.looseObject({
+  x_handle: z.string().regex(/^[A-Za-z0-9_]{1,15}$/),
+  x_followers: z.xor([z.null(), z.number().int().min(0)]),
+  launches: z.number().int().min(0),
+  graduated: z.number().int().min(0),
+});
+export type AppHomeMadeFor = z.infer<typeof appHomeMadeForSchema>;
+
 /** A row's window counts: the app Home's windows, which the old Home's `activity` does not take. */
 export const appHomeActivitySchema = homeActivitySchema.extend({ window: z.enum(HOME_WINDOWS) });
 
@@ -105,6 +118,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
   creator: z.xor([z.null(), appHomeCreatorSchema]).optional().describe("Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers."),
+  made_for: appHomeMadeForSchema.optional().describe("The X account a coin was launched for, while `creator` is null because that account has not claimed it yet. Absent otherwise and from older servers."),
   pro_traders: z.number().int().min(0).optional().describe("Holders among the public leaderboard's top 1,000 traders in profit, from its daily set. Absent when the set is not loaded yet or on older servers."),
   pool_key: z.xor([z.null(), z.string().regex(POOL_KEY)]).optional().describe("The market pool whose stream carries the coin's live `coin_stats`: the curve while it fills, then its DEX pool; null when unknown. Absent from older servers."),
 });
