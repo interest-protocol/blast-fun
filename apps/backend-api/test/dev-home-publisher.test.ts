@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { onePassAtATime, PublisherBusyError } from "../src/app/api/dev-home-publisher.ts";
+import {
+  APP_HOME_LAUNCHES_WINDOW,
+  appHomeReadPaths,
+} from "@blast/core/modules/social/contracts/app-home.ts";
+import {
+  socialHomePath,
+  withHomeDiscoverDetails,
+} from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import {
+  onePassAtATime,
+  PublisherBusyError,
+  servesDevHomeSnapshot,
+} from "../src/app/api/dev-home-publisher.ts";
 
 test("a pass that finds the publisher connection busy waits briefly, then is skipped and counted", async (t) => {
   const info = console.info;
@@ -128,4 +141,37 @@ test("a pass that succeeds but owes a wait (an aborted step inside it) returns a
   );
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
+});
+
+test("Dev's browser Launches reads take the published board, as the first frame and the lanes do", () => {
+  const board = new URL(
+    `https://dev.blast.fun${appHomeReadPaths(APP_HOME_LAUNCHES_WINDOW).preferred}`,
+  );
+  const trending = new URL(
+    `https://dev.blast.fun${withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY))}`,
+  );
+  const proof = (purpose: "browser" | "ssr-read", siteOrigin = "https://dev.blast.fun") => ({
+    purpose,
+    namespace: "dev",
+    siteOrigin,
+  });
+
+  assert.equal(servesDevHomeSnapshot("launches", board, proof("ssr-read"), "dev"), true);
+  assert.equal(
+    servesDevHomeSnapshot("launches", board, proof("browser"), "dev"),
+    true,
+    "a browser refresh reads the same board, so Graduating never empties between lane frames",
+  );
+  // Only the exact live board, on Dev, in its own namespace.
+  const filtered = new URL(board);
+  filtered.searchParams.set("graduating_progress_bps", "5000");
+  assert.equal(servesDevHomeSnapshot("launches", filtered, proof("browser"), "dev"), false);
+  assert.equal(
+    servesDevHomeSnapshot("launches", board, proof("browser", "https://blast.fun"), "dev"),
+    false,
+  );
+  assert.equal(servesDevHomeSnapshot("launches", board, proof("browser"), "prod"), false);
+  // Trending's browser reads keep Dev's own read; only its server render takes the seed.
+  assert.equal(servesDevHomeSnapshot("trending", trending, proof("ssr-read"), "dev"), true);
+  assert.equal(servesDevHomeSnapshot("trending", trending, proof("browser"), "dev"), false);
 });
