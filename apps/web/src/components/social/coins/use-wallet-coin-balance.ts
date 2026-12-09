@@ -64,11 +64,17 @@ export async function refreshWalletCoinBalance(queries: QueryClient, address: st
   await queries.invalidateQueries({ queryKey });
 }
 
-/** An on-demand read can be shared with a second step, such as a held press and its release. */
-export function walletCoinBalanceReader(queries: QueryClient, getAccessToken: SocialApiOptions["getAccessToken"]) {
+/**
+ * An on-demand read can be shared with a second step, such as a held press and its release. With
+ * `captureViewer` (`useCaptureViewerScope`), a read belongs to the viewer of the moment it starts: a sign-out
+ * or switch meanwhile, switching back included, fails it and is not read again.
+ */
+export function walletCoinBalanceReader(queries: QueryClient, getAccessToken: SocialApiOptions["getAccessToken"], captureViewer: () => () => boolean = () => () => true) {
   return {
     async read(address: string, coinType: string) {
-      const result = await rereadCancelled(() => queries.fetchQuery({ ...walletCoinBalanceQuery(address, coinType, getAccessToken), gcTime: BALANCE_STALE_MS }));
+      const sameViewer = captureViewer();
+      const result = await rereadCancelled(() => queries.fetchQuery({ ...walletCoinBalanceQuery(address, coinType, getAccessToken), gcTime: BALANCE_STALE_MS }), undefined, sameViewer);
+      if (!sameViewer()) throw new QueryTransientError("The account changed while its balance was read.");
       return result.atoms;
     },
     peek(address: string, coinType: string) {

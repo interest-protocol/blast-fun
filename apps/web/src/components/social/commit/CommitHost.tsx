@@ -331,7 +331,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
       signIn: () => run("openSignIn"),
       deposit: () => run("openDeposit"),
       quotes,
-      inputBalance: walletCoinBalanceReader(queries, api.getAccessToken),
+      inputBalance: walletCoinBalanceReader(queries, api.getAccessToken, captureViewer),
       paymentCoin: {
         peek: (type) => {
           const state = queries.getQueryState<Awaited<ReturnType<typeof fetchTradeCoins>>>(queryKeys.tradeCoins(type, null));
@@ -363,7 +363,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
         return sent.pending ? { status: "pending", digest: sent.digest, message: sent.pending } : { status: "sent", digest: sent.digest };
       },
     }),
-    [accountId, api, queries, quotes, run, viewer.signedIn, viewer.sessionPending],
+    [accountId, api, captureViewer, queries, quotes, run, viewer.signedIn, viewer.sessionPending],
   );
 
   const overlays = useMemo<FeedOverlays>(

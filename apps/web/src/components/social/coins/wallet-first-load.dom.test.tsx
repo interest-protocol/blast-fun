@@ -11,7 +11,7 @@ const { createRoot } = await import("react-dom/client");
 const { onlineManager } = await import("@tanstack/react-query");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider, useCaptureViewerScope } = await import("../SignInGate");
-const { useWalletCoinBalance, walletCoinBalanceQuery } = await import("./use-wallet-coin-balance");
+const { useWalletCoinBalance, walletCoinBalanceQuery, walletCoinBalanceReader } = await import("./use-wallet-coin-balance");
 const { readViewerWallet } = await import("./wallet-read");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 
@@ -68,7 +68,8 @@ async function switchingViewer(t: TestContext) {
   const show = (owner: string) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn sessionIdentity="did:privy:a" accountId={owner} getAccessToken={token}><Grab /></SocialViewerProvider>)));
   t.after(() => act(async () => root.unmount()));
   await show("account-a");
-  const press = await waitFor(() => held.capture, "the viewer scope is captured");
+  const capture = await waitFor(() => held.capture, "the viewer scope is captured");
+  const press = () => capture();
   let reads = 0;
   const read = () => client.fetchQuery({
     queryKey: queryKeys.me.wallet(),
@@ -77,7 +78,7 @@ async function switchingViewer(t: TestContext) {
       return reads === 1 ? new Promise<{ address: string }>(() => undefined) : Promise.resolve({ address: "account-b" });
     },
   });
-  return { client, show, read, press, reads: () => reads };
+  return { client, show, read, press, capture, reads: () => reads };
 }
 
 test("an account switch during a press's wallet read answers null and never reads again for the ended viewer", async (t) => {
@@ -98,4 +99,24 @@ test("switching away and back during a press still answers null: the press belon
   await viewer.show("account-b");
   await viewer.show("account-a");
   assert.equal(await answer, null);
+});
+
+test("a held commit's balance read fails when the account switches away and back before it answers", async (t) => {
+  const viewer = await switchingViewer(t);
+  let reads = 0;
+  let answer: ((value: Response) => void) | undefined;
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL) => {
+    if (!String(input).includes("balance_coin")) return Promise.resolve(Response.json({ error: { code: "not_found" } }, { status: 404 }));
+    reads += 1;
+    return new Promise<Response>((resolve) => { answer = resolve; });
+  });
+  const reader = walletCoinBalanceReader(viewer.client, token, viewer.capture);
+  // Settled into a value at once: the switch rejects it before the assertion below runs.
+  const release = reader.read(ADDRESS, USDC).then(() => "answered", (error: unknown) => error);
+  await waitFor(() => reads === 1, "the release's balance read is out");
+  await viewer.show("account-b");
+  await viewer.show("account-a");
+  answer?.(Response.json({ address: ADDRESS, coin_type: USDC, atoms: "580000", as_of_ms: 1 }));
+  assert.ok(await release instanceof Error, "the release's balance read fails instead of answering for the account of the moment");
+  assert.equal(reads, 1, "the switch's cancel is not read again");
 });
