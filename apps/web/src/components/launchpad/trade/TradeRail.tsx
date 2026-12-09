@@ -432,13 +432,15 @@ function RouteStatus({
 }
 
 /**
- * A curve sell's payout coin. Where Buy and Sell share one layout (desktop), Buy keeps the line's slot,
- * blank, so switching sides never moves the button; the phone sheet holds its height on its own.
+ * A curve sell's payout coin. Where Buy and Sell share one layout (desktop), Buy keeps the same sentence,
+ * hidden, so the slot is exactly as tall even when it wraps and switching sides never moves the button;
+ * the phone sheet holds its height on its own.
  */
 function CurveSellNote({ direction, hold, venue, asset }: Readonly<{ direction: TradeDirection; hold: boolean; venue?: MigratorVenue; asset: Asset | null }>) {
   if (venue || !asset) return null;
-  if (direction !== "sell") return hold ? <p aria-hidden="true" className={styles.note}>{"\u00a0"}</p> : null;
-  return <p className={styles.note}>Curve sells receive {asset.quote.symbol} only.</p>;
+  const sell = direction === "sell";
+  if (!sell && !hold) return null;
+  return <p aria-hidden={sell ? undefined : true} className={clsx(styles.note, !sell && styles.held)}>Curve sells receive {quoteCoin(asset.quote).symbol} only.</p>;
 }
 
 /** A field's fixed coin, sized and inset like the pay picker beside it. */

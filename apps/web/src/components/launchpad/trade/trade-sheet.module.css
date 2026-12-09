@@ -10,8 +10,8 @@
  * the tabs, and the action sits on its bottom edge, so it never moves either (Jose, 2026-11-28: no layout
  * shift on state changes). The height is the sheet's full one, capped near Buy's own on a tall phone, so
  * no screen opens on a wide gap; a side taller than that scrolls inside it. Every box from the sheet down
- * to the rail fills it, and the free space goes above the action, which keeps its own margins (the sell
- * dock's overlap). Without `:has()` none of this applies and the sheet sizes to its content, as before.
+ * to the rail fills it, and the free space goes above the action and any status line that belongs to it
+ * (a payment route, an unresolved trade), which keep their own margins (the sell dock's overlap). Without `:has()` none of this applies and the sheet sizes to its content, as before.
  */
 @supports selector(:has(*)) {
   @media (max-width: 760px) {
@@ -20,6 +20,6 @@
     .sheet:has([data-coin-trade]) [data-coin-trade] { display: flex; flex-direction: column; flex: 1 0 auto; }
     .sheet:has([data-coin-trade]) [data-coin-trade] > * { min-width: 0; }
     .sheet:has([data-coin-trade]) [data-coin-trade] > [role="tabpanel"] { flex: 1 0 auto; }
-    .sheet:has([data-coin-trade]) [data-coin-trade] > [role="tabpanel"] > :nth-last-child(2) { margin-block-end: auto; }
+    .sheet:has([data-coin-trade]) [data-coin-trade] > [role="tabpanel"] > :not([role="status"], [role="alert"]):has(+ :is([role="status"], [role="alert"], :last-child)) { margin-block-end: auto; }
   }
 }

@@ -332,7 +332,9 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
 
   const balanceKnown = props.wallet.status === "ready";
   const balancePending = walletPending(props.wallet.status);
-  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "wallet" as const, coins: PUBLIC_PREFERRED_COINS };
+  // Until the wallet read lands the fee is taken as sponsored, as Home's Swap does: most wallets are, so the
+  // "Paid from your SUI" line never shows and then drops, moving the button, when the read says otherwise.
+  const wallet = props.wallet.status === "ready" ? props.wallet : { address: null, fee: "sponsored" as const, coins: PUBLIC_PREFERRED_COINS };
   const bridge = useBridge();
   // Favourite shortcuts keep their saved order; the browser ranks holdings by USD value.
   const pins = storedPins;

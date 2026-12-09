@@ -200,10 +200,10 @@ test("before the route read lands, the page's own coin names the field and the a
 });
 
 test("on desktop Buy keeps the curve sell note's line, blank, so switching sides never moves the button", () => {
-  const lines = (html: string) => html.match(/<p\b/g)?.length ?? 0;
-  const buy = render(editing).html;
-  const sell = render(editing, { direction: "sell" }).html;
-  assert.match(sell, /Curve sells receive TEST_SUI only\./);
-  assert.doesNotMatch(buy, /Curve sells receive/);
-  assert.equal(lines(buy), lines(sell), "Buy holds the note's slot");
+  // The note names the quote as the rail shows it everywhere else (TSUI), never its raw symbol.
+  const note = (html: string) => html.match(/<p[^>]*>Curve sells receive TSUI only\.<\/p>/)?.[0];
+  const held = note(render(editing).html);
+  const shown = note(render(editing, { direction: "sell" }).html);
+  assert.ok(shown && !/aria-hidden/.test(shown), "Sell reads the note");
+  assert.ok(held && /aria-hidden="true"/.test(held), "Buy holds the same sentence, hidden, so its slot is exactly as tall");
 });
