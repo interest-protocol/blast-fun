@@ -683,6 +683,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --action:var(--pink-ink);
   --action-fill:linear-gradient(180deg,#dc2275,var(--pink-ink));
   --action-press:var(--pink-press);
+  /* The rail's Launch pill: a quiet tint whose plus carries the pink; hover adds a faint pink ring. */
+  --rail-action-bg:rgba(var(--tint-rgb),.07);
+  --rail-action-bg-hover:rgba(var(--tint-rgb),.11);
+  --rail-action-bg-press:rgba(var(--tint-rgb),.05);
+  --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.09),inset 0 1px 0 rgba(var(--tint-rgb),.06);
+  --rail-action-ring:inset 0 0 0 1px color-mix(in srgb,var(--pink-accent) 35%,transparent);
   --on-action:var(--on-pink);
   --focus-color:var(--ink);
   --control-surface:var(--card);

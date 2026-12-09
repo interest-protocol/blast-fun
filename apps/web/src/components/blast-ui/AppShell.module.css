@@ -161,7 +161,7 @@
   --rail-footer-label-visibility: hidden;
   --rail-footer-label-delay: 0s;
   --rail-footer-label-hide-delay: 160ms;
-  /* The current place is a flat tint with its pink icon; the raised chip stays the phone tab bar's. */
+  /* The current place is a flat tint with its icon in ink (pink is for Launch); the raised chip stays the phone tab bar's. */
   --nav-on: color-mix(in srgb, var(--ink) 10%, transparent);
   --nav-on-edge: none;
   grid-column: 1;
@@ -176,7 +176,8 @@
   padding: calc(env(safe-area-inset-top, 0px) + 0.625rem) 0.5rem 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  /* 4px between the places, as Home's rail (`.navs`); the foot keeps its own 2px. */
+  gap: 0.25rem;
   background: var(--bg);
   color: var(--ink);
   overflow-x: clip;
@@ -212,7 +213,7 @@
   align-items: center;
   gap: 0.625rem;
   height: 2.75rem;
-  margin-bottom: 0.625rem;
+  margin-bottom: 0.5rem;
   padding: 0 0.4375rem;
   border-radius: var(--r-sm);
   color: var(--ink);
@@ -246,6 +247,7 @@
 .navItem svg { width: 1.125rem; height: 1.125rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 .navItem[aria-current="page"] { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
 .navItem[aria-current="page"] > svg { color: var(--pink); stroke-width: 2.2; }
+.rail .navItem[aria-current="page"] > svg { color: var(--ink); }
 /* The rail's actions are the shared nav Button, drawn as the places' rows. */
 .rail .navItem.navItem[data-ui-button] { --control-height: var(--rail-row); --control-radius: var(--r-sm); --control-pad: 0.9375rem; --control-gap: 0.75rem; --control-icon: 1.125rem; color: inherit; font-size: 0.875rem; font-weight: 500; }
 /* The foot's tools are quieter than the places. */
@@ -282,19 +284,19 @@
 .rail:has([data-pending]) .navItem[aria-current="page"]:not(:has([data-pending])) > svg,
 .shell:has([data-missing-page]) .navItem[aria-current="page"] > svg { color: inherit; stroke-width: inherit; }
 .rail .navItem:has([data-pending]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); }
-.rail .navItem:has([data-pending]) > svg { color: var(--pink); }
+.rail .navItem:has([data-pending]) > svg { color: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
 /*
- * Launch (Jose, 2026-12-08): the rail's one pink action, under the helmet, in the primary button's
- * pink so it calls for attention on every desktop page. Flat, with no glow, so it reads as a row and
- * not a slab once the rail opens. The pink is a layer behind the row, so the current and pending row
- * fills cannot wash it out; its margin puts Home's row where Home's rail does (116px, 124px on touch).
- * Home's rail (`DesktopRail.module.css`) draws the same tile.
+ * Launch (Jose, 2026-12-08): a quiet outlined pill under the helmet whose plus is the rail's one pink,
+ * so pink means an action. Hover lifts it and fades in a faint pink ring instead of looking pressed.
+ * The tokens (`--rail-action-*`, blast-ui.css) follow the theme. The pill is a layer behind the row,
+ * so the current and pending row fills cannot wash it out; its margin puts Home's row where Home's
+ * rail does (122px, 130px on touch). Home's rail (`DesktopRail.module.css`) draws the same pill.
  */
 .rail .railLaunch {
   isolation: isolate;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
   font-weight: 600;
 }
 .rail .railLaunch::before {
@@ -303,21 +305,22 @@
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--action-fill);
-  box-shadow: var(--control-action-inset);
+  background: var(--rail-action-bg);
+  box-shadow: var(--rail-action-edge);
   transition: background var(--t1) var(--ease-std), box-shadow var(--t1) var(--ease-std);
 }
-.rail .navItem.railLaunch.railLaunch { color: var(--on-action, #fff); background: none; box-shadow: none; }
-/* The shared ring (`--focus`, blast-ui.css) is a box-shadow, which the row's reset above would drop. */
+.rail .navItem.railLaunch.railLaunch { color: var(--ink); background: none; box-shadow: none; }
+/* A press settles below rest; two classes beat the hover rule below. */
+.rail .railLaunch.railLaunch:active::before { background: var(--rail-action-bg-press); }
+/* Keyboard focus: the shared ring (`--focus`, blast-ui.css) draws the shell's focus as a box-shadow, which the row's reset above would drop. */
 .rail .navItem.railLaunch.railLaunch:focus-visible { box-shadow: var(--focus); }
-/* Three classes: the plus keeps its weight even while another row's "let go" rule (above) applies. */
-.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--on-action, #fff); stroke-width: 2.4; }
-/* On Launch, or while Launch loads, a white ring marks it as the current place (not on a missing page). */
+/* Three classes: the plus keeps its pink and weight even while another row's "let go" rule (above) applies. */
+.rail .navItem.railLaunch.railLaunch.railLaunch > svg { color: var(--pink-accent); stroke-width: 2.4; }
+/* On Launch, or while Launch loads, a stronger edge marks it as the current place (not on a missing page). */
 .shell:not(:has([data-missing-page])) .rail:not(:has([data-pending])) .railLaunch[aria-current="page"]::before,
 .rail .railLaunch:has([data-pending])::before {
-  box-shadow: var(--control-action-inset), inset 0 0 0 0.125rem rgba(255, 255, 255, .6);
+  box-shadow: var(--rail-action-edge), inset 0 0 0 0.125rem rgba(var(--tint-rgb), .6);
 }
-
 .railFooter { display: flex; flex-direction: column; gap: 0.125rem; margin-top: auto; }
 /* The count sits on the bell's top-right corner, in 40px and 48px rows alike. */
 .rail .badgeDot { top: calc((var(--rail-row) - 1.125rem) / 2 - 0.5rem); right: auto; left: 1.5625rem; }
@@ -344,7 +347,7 @@
 :global([data-blast-ui][data-theme="dark"]) .themeSeg > .segMoon { background: var(--card); box-shadow: var(--sh-1); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail, .navLabel, .navEnd { transition: none !important; }
+  .rail, .navLabel, .navEnd, .rail .railLaunch::before { transition: none !important; }
   .navLabel, .navEnd { transform: none; }
 }
 
@@ -727,8 +730,10 @@
 @media (hover: hover) {
   .navItem:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .railBrand:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
-  .rail .railLaunch:hover::before { background: var(--action-press); }
+  /* Hover lifts the pill a step and fades in a faint pink ring; it never darkens, so it does not read as pressed. */
+  .rail .railLaunch:hover::before { background: var(--rail-action-bg-hover); }
+  /* The pink ring yields to the stronger loading edge (a click leaves the pointer on Launch). */
+  .rail .railLaunch:not(:has([data-pending])):hover::before { box-shadow: var(--rail-action-ring); }
   .rail .navItem.navItem[data-ui-button]:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
   .accountBalance:not([role="status"]):hover { background: var(--chip); }
   .topbarAvatar:not([role="status"]):hover { box-shadow: var(--ball-edge), 0 0 0 0.1875rem color-mix(in srgb, var(--ink) 8%, transparent); }
