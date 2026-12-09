@@ -112,7 +112,7 @@ export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" |
 export function VerifiedMark({ size = "default", labelled = true, tip = false, href }: MarkTip & Readonly<{ size?: "default" | "s" | "l"; labelled?: boolean }>) {
   const className = size === "default" ? "k-vb" : `k-vb ${size}`;
   if (labelled && tip) {
-    // kit.css draws the check as the element's mask and hides its children, so the face can be a link.
+    // The kit draws the check mask. Keyboard focus shows the same SVG without clipping the outline.
     return (
       <HoverTip say={VERIFIED_MARK_LABEL}>
         <MarkFace className={`${className} ${hoverTipStyles.trigger}`} href={href} label={VERIFIED_MARK_LABEL}><CheckShape /></MarkFace>

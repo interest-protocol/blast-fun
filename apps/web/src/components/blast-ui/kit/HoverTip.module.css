@@ -84,3 +84,16 @@
   outline-offset: 0.125rem;
   border-radius: var(--rd-xs, 0.25rem);
 }
+
+/* The badge's mask would clip its focus outline. Its SVG draws the same check in this state. */
+:global([data-blast-ui]) .trigger:global(.k-vb):focus-visible {
+  background: none;
+  mask: none;
+}
+
+:global([data-blast-ui]) .trigger:global(.k-vb):focus-visible > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--c-pink-ink);
+}
