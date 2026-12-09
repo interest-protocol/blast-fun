@@ -29,9 +29,12 @@ export function parseAtoms(text: string, decimals: number): bigint | null {
   return BigInt(parsed[1] || "0") * 10n ** BigInt(decimals) + BigInt(fraction || "0");
 }
 
+/** The field reads at typing precision; dust below it keeps every place, so a positive balance never reads "0". */
 export function atomsToField(atoms: bigint, decimals: number): string {
   const places = typedPlaces(decimals);
-  return fmtLive(exactText({ n: unitsAt({ n: atoms, scale: decimals }, places, "floor"), scale: places }), places);
+  const floored = unitsAt({ n: atoms, scale: decimals }, places, "floor");
+  if (floored === 0n && atoms > 0n) return fmtLive(exactText({ n: atoms, scale: decimals }), decimals);
+  return fmtLive(exactText({ n: floored, scale: places }), places);
 }
 
 export function typedAmount(raw: string, decimals: number): TradeAmount {

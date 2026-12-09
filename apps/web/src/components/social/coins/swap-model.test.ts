@@ -125,6 +125,11 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
   assert.equal(exactMax.typed, "4,583.904703", "never the full 4,583.904703412, which ran past a narrow field");
   assert.equal(tokenAmountAtoms(exactMax, nogas), 4_583_904_703_412n);
   assert.equal(selectedSellPreset(exactMax, nogas), "max");
+  // Dust below the field's six places keeps every place: a positive balance never reads "0".
+  const dust = { ...SUI, decimals: 9, atoms: 5n };
+  assert.equal(exactMaxAmount(dust).typed, "0.000000005");
+  assert.equal(tokenAmountAtoms(exactMaxAmount(dust), dust), 5n);
+  assert.equal(exactMaxAmount({ ...dust, atoms: 0n }).typed, "0");
   // Typing replaces the mode: the field is what was typed, nothing is re-read from the balance.
   const typed = typedAmount("412.385", SUI.decimals);
   assert.deepEqual(typed, { typed: "412.385", mode: "typed", unit: "token" });
