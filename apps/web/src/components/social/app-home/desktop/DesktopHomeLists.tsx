@@ -413,12 +413,12 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
 
 /**
  * Trending with the Following chip on: the coins the traders you follow bought over 1 h or 24 h, live,
- * in the chosen order (Trending keeps the newest buys first); reaching the end reads the next page.
+ * in the chosen order (Trending: the most traded first, as the Volume header says); the end shows more.
  */
 function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onMore, onAll, ...ctx }: Omit<TrendingProps, "live"> & Readonly<{ onAll: () => void }>) {
   const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const want = shownRows("trending", presses);
-  const read = useFollowingRows(window, want);
+  const read = useFollowingRows(window);
   const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs: ctx.nowMs, tradeHistory });
   const kept = read.all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
   const ordered = followedOrder(kept, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, ctx.nowMs));

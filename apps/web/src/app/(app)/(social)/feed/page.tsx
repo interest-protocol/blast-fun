@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { AppHomeScreen } from "#web/components/social/app-home/AppHomeScreen.tsx";
-import { APP_HOME_PREFS_COOKIE, LAUNCHES_WINDOW, parseAppHomePrefs } from "#web/components/social/app-home/app-home-model.ts";
+import { APP_HOME_PREFS_COOKIE, isFollowingLink, LAUNCHES_WINDOW, parseAppHomePrefs, withFollowingLink } from "#web/components/social/app-home/app-home-model.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { readAppHomeFromBackend, readHomePostsFromBackend, readTrendingFromBackend } from "#web/lib/backend-api/social-reads.ts";
@@ -35,7 +35,8 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   const saved = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
   // overwrites the saved choice (the next press saves the screen as it then is).
-  const prefs = followingLink(await searchParams) ? { ...saved, tab: "trending" as const, following: true } : saved;
+  const params = await searchParams;
+  const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // Only the opening tab is seeded. The browser reads the other tabs on demand.
   const trendingRead = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
   const [{ trading }, initial, trending, posts] = await Promise.all([
@@ -47,11 +48,6 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   const at = requestNow();
   const seeds = homeSeedState({ trending: trending && { query: trendingRead, page: trending }, posts }, at);
   return <AppHomeScreen initial={initial} initialPrefs={prefs} nowMs={at} seeds={seeds} trading={trading} />;
-}
-
-/** `/?tab=following` (the Following tab's link) or V1's `/?src=following`. */
-function followingLink(params: Awaited<ReferralSearchParams> | undefined): boolean {
-  return params?.tab === "following" || params?.src === "following";
 }
 
 /** A first-paint read on the budget; one that fails, times out or answers nothing paints the tab's own loading and retry. */

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
+import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, FOLLOWING_LINK_KEYS, isFollowingLink, parseAppHomePrefs, withFollowingLink, type AppHomePrefs } from "./app-home-model";
 
 /**
  * Whether Home has mounted in this tab. The first mount hydrates the server's HTML, so it starts from
@@ -22,6 +22,35 @@ function cookiePrefs(fallback: AppHomePrefs): AppHomePrefs {
   }
 }
 
+/**
+ * Prefs for a later mount: the cookie, then an old Following link still in the URL (Back to
+ * `/?tab=following` before any press) opens Trending with the chip on, as the server did.
+ */
+function remountPrefs(fallback: AppHomePrefs): AppHomePrefs {
+  const prefs = cookiePrefs(fallback);
+  try {
+    const query = new URLSearchParams(window.location.search);
+    return isFollowingLink((key) => query.get(key)) ? withFollowingLink(prefs) : prefs;
+  } catch {
+    return prefs;
+  }
+}
+
+/**
+ * A press saves the screen as it is, so an old Following link has done its job: it leaves the URL,
+ * and Back to this entry then reads the saved choice, not the link.
+ */
+function dropFollowingLink(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (!isFollowingLink((key) => url.searchParams.get(key))) return;
+    for (const key of FOLLOWING_LINK_KEYS) if (url.searchParams.get(key) === "following") url.searchParams.delete(key);
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    // The link stays; the saved choice still holds.
+  }
+}
+
 function writePrefs(prefs: AppHomePrefs): void {
   try {
     document.cookie = appHomePrefsCookieLine(prefs, window.location.protocol === "https:");
@@ -37,7 +66,7 @@ function writePrefs(prefs: AppHomePrefs): void {
  * screen stays consistent with itself and the cookie holds the last one pressed.
  */
 export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs, (change: (now: AppHomePrefs) => AppHomePrefs) => void] {
-  const [prefs, setPrefs] = useState(() => mounted ? cookiePrefs(initialPrefs) : initialPrefs);
+  const [prefs, setPrefs] = useState(() => mounted ? remountPrefs(initialPrefs) : initialPrefs);
   const latest = useRef(prefs);
   useEffect(() => {
     mounted = true;
@@ -49,6 +78,7 @@ export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs
     latest.current = next;
     setPrefs(next);
     writePrefs(next);
+    dropFollowingLink();
   };
   return [prefs, update];
 }

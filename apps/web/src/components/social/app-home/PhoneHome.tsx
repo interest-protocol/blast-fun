@@ -539,14 +539,14 @@ const FOLLOWED_FIRST = 20;
 const FOLLOWED_STEP = 10;
 
 /**
- * The coins the traders you follow bought, in the Filters sheet's order (Trending: newest buys first),
+ * The coins the traders you follow bought, in the Filters sheet's order (Trending: the most traded first),
  * live; a new timeframe or order starts again at twenty.
  */
 function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort }: TrendingListProps) {
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
-  const read = useFollowingRows(window, want);
+  const read = useFollowingRows(window);
   const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;

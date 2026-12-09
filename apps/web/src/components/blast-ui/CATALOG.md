@@ -617,7 +617,7 @@ A phone Home row.
 
 [blocks/home/phone/PhoneFilterSheet.tsx](blocks/home/phone/PhoneFilterSheet.tsx) · examples [blocks/home/phone/PhoneFilterSheet.example.tsx](blocks/home/phone/PhoneFilterSheet.example.tsx) · `/dev/ui#blocks/home/phone/PhoneFilterSheet`
 
-The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, a Launches lane's chip rows and Verified switch, Following's Verified switch), Reset and Apply.
+The phone Home's Filters sheet: the Tabs row, then the current list's own filters (Trending's sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
 
 | Example | Title | Frame |
 | --- | --- | --- |

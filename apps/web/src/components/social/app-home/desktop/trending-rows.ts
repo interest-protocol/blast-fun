@@ -38,10 +38,12 @@ export function rankFigure(row: AppHomeCoin, figures: LiveFigures, sort: string,
 }
 
 /**
- * A row's figure for a sort over the Following list. No read orders those rows, so Market cap and
- * Newest rank by their own figure here; every other sort ranks as Trending's does (`rankFigure`).
+ * A row's figure for a sort over the Following list. No read orders those rows, so Trending ranks by
+ * the window's volume (the Volume header's sort), Market cap and Newest by their own figure; every
+ * other sort ranks as Trending's does (`rankFigure`).
  */
 export function followedFigure(row: AppHomeCoin, figures: LiveFigures, sort: string, window: TrendingWindow, nowMs: number): number | null {
+  if (sort === "trending") return figures.volume.usd === null ? null : Number(figures.volume.usd);
   if (sort === "marketCap") {
     const cap = marketCapOf(row, figures);
     return cap === null ? null : Number(cap);

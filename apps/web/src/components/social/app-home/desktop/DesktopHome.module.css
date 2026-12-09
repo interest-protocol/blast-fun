@@ -56,7 +56,7 @@
   mask-image: none;
 }
 
-/* Trending and Following: one list of rows. */
+/* Trending (every coin, or the followed ones): one list of rows. */
 .list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
 .note { margin: 0; padding: 16px 10px; }
 .retry { display: flex; justify-content: center; padding: 1rem 0; }

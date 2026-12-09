@@ -94,28 +94,33 @@ export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[]
 }
 
 /**
- * The Following rows in Trending's sort. Trending keeps the read's order: the coins the traders you
- * follow bought most recently first. Any other sort ranks by its figure, highest first, rows with no
- * figure last, ties in the read's order.
+ * The Following rows in Trending's sort: by the sort's figure, highest first, rows with no figure
+ * last, ties in the read's order (the coins the traders you follow bought most recently first).
  */
 export function followedOrder<T>(rows: readonly T[], sort: string, figure: (row: T, sort: string) => number | null): readonly T[] {
-  if (sort === "trending") return rows;
   return rows
-    .map((row) => ({ row, value: figure(row, sort) ?? -Infinity }))
-    .toSorted((a, b) => b.value - a.value)
+    .map((row) => ({ row, value: figure(row, sort) }))
+    .toSorted((a, b) => highFirst(a.value, b.value))
     .map(({ row }) => row);
+}
+
+function highFirst(a: number | null, b: number | null): number {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return b - a;
 }
 
 /** The most Following pages one open reads, so follows that trade mostly presales stop at a bound. */
 export const FOLLOWING_PAGE_CAP = 4;
 
 /**
- * Whether to read the next Following page: presales drop out of every page, so read on while fewer than
- * `want` rows qualify, the source has more pages, and fewer than the cap are read. Only from a settled
- * read (`idle`: enabled, not fetching, not failed): a failed page waits for the query's own recheck.
+ * Whether to read the next Following page: the list ranks the whole set, so read on while the source
+ * has more pages and fewer than the cap are read. Only from a settled read (`idle`: enabled, not
+ * fetching, not failed): a failed page waits for the query's own recheck.
  */
-export function followingNeedsMore(rows: number, want: number, read: readonly FollowingPageNumber[], idle: boolean): boolean {
-  return idle && rows < want && followingHasMore(read);
+export function followingNeedsMore(read: readonly FollowingPageNumber[], idle: boolean): boolean {
+  return idle && followingHasMore(read);
 }
 
 type FollowingPageNumber = Readonly<{ page: number; pages: number }>;

@@ -40,11 +40,11 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
 });
 
-test("followed coins: Trending keeps the newest buys first; any other sort ranks high first, unknown last", () => {
-  const rows = ["a", "b", "c", "d"] as const;
-  const caps: Record<string, number | null> = { a: 5, b: null, c: 50, d: 20 };
-  assert.deepEqual(followedOrder(rows, "trending", () => { throw new Error("no figure needed"); }), rows);
-  assert.deepEqual(followedOrder(rows, "marketCap", (row) => caps[row] ?? null), ["c", "d", "a", "b"]);
+test("followed coins rank by the sort's figure, high first; unknown last; ties keep the newest buys first", () => {
+  const rows = ["a", "b", "c", "d", "e"] as const;
+  const figures: Record<string, number | null> = { a: 5, b: null, c: 50, d: 20, e: 5 };
+  assert.deepEqual(followedOrder(rows, "marketCap", (row) => figures[row] ?? null), ["c", "d", "a", "e", "b"]);
+  assert.deepEqual(followedOrder(rows, "trending", () => null), rows, "no figure at all keeps the read's order");
 });
 
 test("discover rows: Trending keeps every coin the read ranked, not only Blast launches", () => {
@@ -68,14 +68,13 @@ test("discover rows: volume falls back to the window's priced trades, so a track
   assert.equal(discoverRows([dex])[0]!.volume_usd, "42.50", "the one dex figure wins when the read carries it");
 });
 
-test("following pages: read on while too few rows qualify and more exist, never past the cap", () => {
+test("following pages: read on while more exist, never past the cap", () => {
   const read = (count: number, pages = 9) => Array.from({ length: count }, (_, index) => ({ page: index + 1, pages }));
-  assert.equal(followingNeedsMore(0, 20, [], true), false, "nothing to follow before the first page");
-  assert.equal(followingNeedsMore(3, 20, read(1), true), true, "a page of mostly presales reads the next");
-  assert.equal(followingNeedsMore(3, 20, read(1), false), false, "a fetching or failed read waits, so a failed page never loops");
-  assert.equal(followingNeedsMore(20, 20, read(1), true), false, "enough rows stop");
-  assert.equal(followingNeedsMore(3, 20, read(2, 2), true), false, "the last page stops");
-  assert.equal(followingNeedsMore(0, 20, read(FOLLOWING_PAGE_CAP), true), false, "the cap stops");
+  assert.equal(followingNeedsMore([], true), false, "nothing to follow before the first page");
+  assert.equal(followingNeedsMore(read(1), true), true, "more pages read the next, so the list ranks the whole set");
+  assert.equal(followingNeedsMore(read(1), false), false, "a fetching or failed read waits, so a failed page never loops");
+  assert.equal(followingNeedsMore(read(2, 2), true), false, "the last page stops");
+  assert.equal(followingNeedsMore(read(FOLLOWING_PAGE_CAP), true), false, "the cap stops");
 });
 
 test("following column: filling under 40 % is New, past it or ready is Graduating, migrated is Graduated", () => {

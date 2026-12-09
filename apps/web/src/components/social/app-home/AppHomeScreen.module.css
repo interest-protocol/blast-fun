@@ -13,7 +13,6 @@
 .view svg { width: .875rem; height: .875rem; margin-right: .375rem; }
 
 /* Following: one list, as wide as a lane is readable. */
-.following { display: grid; gap: .75rem; margin-top: 1.5rem; min-width: 0; }
 .panel { display: grid; gap: .75rem; width: 100%; max-width: 40rem; min-width: 0; padding: .5rem; border-radius: var(--r-md); background: var(--card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), inset 0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent); }
 
 .traders { display: grid; gap: .5rem; }
