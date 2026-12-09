@@ -3,9 +3,7 @@
  * (`DesktopHome.module.css` .gut: 1180 px less 40 px padding each side), so the margin is
  * (window − rail − 1100) / 2, and never under 40 px.
  *
- * A column (28 px wide) fits the 40 px floor. A row of six 28 px buttons is 178 px, which needs a
- * 1600 px window to stay clear of the lists, so below that the icons stack. Lengths are rem, as
- * scripts/shared-patterns.test.mjs requires across the app.
+ * A column (28 px wide) fits the 40 px floor. The icons stack below 1600 px to stay clear of the lists.
  */
 .corner {
   position: fixed;
@@ -31,18 +29,6 @@
 
 /* Repeated class: kit.css sizes `.k-ib.xs` at 32 px under `[data-blast-ui]`. */
 .corner.corner :global(.k-ib.xs) { --s: 1.75rem; }
-
-/* The Hotkeys key, drawn as a key cap so it reads as "press me" before anyone hovers. */
-.key {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.125rem;
-  height: 1.125rem;
-  padding-inline: 0.25rem;
-  border: .0625rem solid currentColor;
-  border-radius: var(--rd-xs, 0.25rem);
-  font: 600 0.6875rem/1 var(--font, inherit);
-}
 
 /* The board's range keeps the browser's own colours; app-wide input styles would repaint it. */
 .volume.volume.volume input { color-scheme: light; color: revert; background-color: revert; border-color: revert; }

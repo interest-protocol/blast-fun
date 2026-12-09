@@ -12,7 +12,6 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
-import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { PORTFOLIO_PATH } from "../../../nav.ts";
@@ -241,11 +240,10 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
  * header narrows. Below a dollar the cents are the balance, so they stay.
  */
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
-  const { total, today, hotkey } = portfolio;
+  const { total, today } = portfolio;
   const [whole, cents] = splitCents(total);
   return (
     <>
-      <KeyChip placement="below">{hotkey}</KeyChip>
       <span aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
       {today ? (
         <span aria-hidden="true" className={`k-delta num ${styles.move}`} data-dir={today.dir} data-fx={flash(today)}>

@@ -447,11 +447,11 @@ A desktop Home lane row (`CoinRow`).
 
 [blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
 
-Desktop Home's corner: Sound, X, Telegram, Docs, the Hotkeys key and the live services dot, floating in the bottom-right corner with no bar behind them.
+Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, floating in the bottom-right corner with no bar behind them.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-corner` | Corner: Sound, X, Telegram, Docs, Hotkeys and the live dot (a column under 1600 px) | desktop |
+| `desktop-corner` | Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px) | desktop |
 | `desktop-corner-sound-off` | Corner, sound off | desktop |
 
 ### DesktopHeader
@@ -467,7 +467,7 @@ The desktop Home bar: the live buy pill on the left; on the right, money (balanc
 | `desktop-header-empty` | Header, a trader at $0: the balance is a pink Deposit | desktop |
 | `desktop-header-loading` | Header, total still loading (the stand-in holds the pill's width) | desktop |
 | `desktop-header-preset` | Header, ⚡ Preset open | desktop |
-| `desktop-header-shortcuts` | Shortcuts (from the account menu or ?): press a key chip, then a key; Escape cancels | desktop |
+| `desktop-header-shortcuts` | Hotkeys (from the account menu or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
 | `desktop-home-frame-guest` | Home frame, signed out | desktop |
@@ -518,7 +518,7 @@ One desktop Home lane: the coloured title with its Filters button, then the rows
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
 
-Launch under the helmet, then the primary actions, with notifications, Sound and More (X, Telegram, Docs) at the foot, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
+Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name (`useRailOpen`, the shell rail's behaviour).
 
 | Example | Title | Frame |
 | --- | --- | --- |

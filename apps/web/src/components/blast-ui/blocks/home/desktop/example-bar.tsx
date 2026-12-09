@@ -37,7 +37,7 @@ export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Vesting", href: "#vesting", icon: <VestingIcon /> },
   { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
   { label: "Feedback", href: "#feedback", icon: <FeedbackIcon /> },
-  { label: "Shortcuts", icon: <KeyboardIcon />, hotkey: "?", onPress: () => undefined },
+  { label: "Hotkeys", icon: <KeyboardIcon />, onPress: () => undefined },
 ];
 
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
@@ -156,7 +156,7 @@ export type HeaderStart = Readonly<{
   /** Who is looking: a trader with money, a trader at $0, one whose total is still loading, or a guest. */
   who?: "ready" | "empty" | "loading" | "guest";
   menuOpen?: boolean;
-  /** What starts open: the portfolio drawer, the Preset popover or Shortcuts. */
+  /** What starts open: the portfolio drawer, the Preset popover or Hotkeys. */
   open?: "portfolio" | "preset" | "shortcuts";
   /** The drawer's rows: the board's own by default; null while they load. */
   coins?: readonly DesktopPortfolioCoin[] | null;
@@ -213,13 +213,13 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
       <DesktopHeader buy={shownBuy} money={money} onSignIn={() => undefined}
         walletSwitcher={signedIn ? <AddressPill /> : undefined}
         account={signedIn ? {
-          menu: ACCOUNT_MENU.map((item) => item.label === "Shortcuts" ? { ...item, onPress: () => setOpen("shortcuts") } : item),
+          menu: ACCOUNT_MENU.map((item) => item.label === "Hotkeys" ? { ...item, onPress: () => setOpen("shortcuts") } : item),
           menuOpen: menu,
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
         } : null} />
-      {sound ? <DesktopCorner helpKey={keys.actions.help} links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
-        onHotkeys={() => setOpen("shortcuts")} sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume }) }} soundKey={keys.actions.sound}
+      {sound ? <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
+        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume }) }} soundKey={keys.actions.sound}
         status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} /> : null}
       <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
     </>

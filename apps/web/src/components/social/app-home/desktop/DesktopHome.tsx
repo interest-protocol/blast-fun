@@ -255,7 +255,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
     { id: "vesting", label: "Vesting", icon: <VestingIcon />, href: CLAIMS_PATH },
   ];
-  const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true), { key: keys.actions.help, open: openHotkeys });
+  const { preferences, account } = desktopAccountMenu(dark, viewer.callsign, () => setFeedback(true), openHotkeys);
   const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => setHeaderOpen(open ? name : undefined) });
   const money = (
     <HeaderMoney balances={walletReady ? balances : null} desktop={portfolio.desktop} home={home} keys={keys} loading={portfolio.state.status === "loading"}
@@ -298,7 +298,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
+      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH}
+        hotkeys={{ shortcut: keys.actions.help, onOpen: openHotkeys }} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
@@ -355,7 +356,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </main>
       <div className={styles.kit} data-kit="">
         <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }} />
-        <DesktopCorner helpKey={keys.actions.help} links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }} onHotkeys={openHotkeys}
+        <DesktopCorner links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           sound={{ on: soundOn, onChange: (on) => setSound(on) }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
         <span className="vh" role="status">{announce}</span>
       </div>
@@ -373,11 +374,11 @@ function cashTradeCoin(coinType: string): SocialTradeCoin {
   return { coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals, icon_url: null, usd_price: null, presale_id: null };
 }
 
-function desktopAccountMenu(dark: boolean, callsign: string | null, openFeedback: () => void, shortcuts: Readonly<{ key: string; open: () => void }>) {
+function desktopAccountMenu(dark: boolean, callsign: string | null, openFeedback: () => void, openHotkeys: () => void) {
   const preferences: readonly DesktopAccountItem[] = [
     { label: dark ? "Light theme" : "Dark theme", icon: dark ? <SunIcon /> : <MoonIcon />, onPress: () => applyTheme(dark ? "light" : "dark", document.activeElement) },
     { label: "Feedback", icon: <FeedbackIcon />, onPress: () => openFeedback() },
-    { label: "Shortcuts", icon: <KeyboardIcon />, hotkey: shortcuts.key, onPress: shortcuts.open },
+    { label: "Hotkeys", icon: <KeyboardIcon />, onPress: openHotkeys },
   ];
   const account: readonly DesktopAccountItem[] = [
     ...(callsign ? [{ label: "Profile", href: profilePath(callsign), icon: <ProfileIcon /> }] : []),
@@ -438,7 +439,7 @@ function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowi
       case "view":
         home.setView(home.view === "list" ? "grid" : "list");
         return home.view === "list" ? "Grid" : "List";
-      case "help": onHelp(); return "Shortcuts";
+      case "help": onHelp(); return "Hotkeys";
       default: return null;
     }
   };

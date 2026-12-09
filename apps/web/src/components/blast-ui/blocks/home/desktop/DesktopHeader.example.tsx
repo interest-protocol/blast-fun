@@ -40,7 +40,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-shortcuts",
-    title: "Shortcuts (from the account menu or ?): press a key chip, then a key; Escape cancels",
+    title: "Hotkeys (from the account menu or ?): press a key chip, then a key; Escape cancels",
     frame: "desktop",
     height: 900,
     render: () => <HeaderExample open="shortcuts" />,

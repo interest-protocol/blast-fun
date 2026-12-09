@@ -122,7 +122,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
           <KitPopoverTitle>Preset</KitPopoverTitle>
           <div className={styles.group}>
             <span className={styles.label} id={payId}>Buy with, sell to</span>
-            <Seg aria-keyshortcuts={keyShortcuts(payKey)} aria-labelledby={payId} className={styles.paySegment} fit hotkey={{ key: payKey, placement: "below" }} onValueChange={switchPay} size="sm" value={pay}
+            <Seg aria-keyshortcuts={keyShortcuts(payKey)} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}
               items={PAY_COINS.map((coin) => {
                 const balance = balances?.[coin];
                 return {

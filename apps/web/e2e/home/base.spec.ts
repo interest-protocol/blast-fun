@@ -1078,7 +1078,7 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.locator("body").click({ position: { x: 5, y: 890 } });
 
   await press("?");
-  const keys = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Shortcuts", exact: true }) });
+  const keys = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Hotkeys", exact: true }) });
   await keys.waitFor();
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });

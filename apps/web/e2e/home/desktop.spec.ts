@@ -20,7 +20,7 @@ const SUI_TYPE = "0x000000000000000000000000000000000000000000000000000000000000
 const short = (type: string) => type.replace(/^0x0+/, "0x");
 
 const laneRows = (page: Page, lane: string) => page.locator(".lane-hd", { has: page.getByRole("heading", { name: lane, exact: true }) }).locator("xpath=..").locator(".lr2");
-const corner = (page: Page) => page.getByRole("group", { name: "Sound, links and hotkeys" });
+const corner = (page: Page) => page.getByRole("group", { name: "Sound and links" });
 const cornerSound = (page: Page) => corner(page).getByRole("button", { name: /^Sound, / });
 const presetPill = (page: Page) => page.locator("[data-header-preset]");
 
@@ -147,7 +147,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
-  const pop = page.getByRole("dialog", { name: "Shortcuts", exact: true });
+  const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
 
@@ -157,7 +157,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   assert.match(await pop.getByRole("status").innerText(), /Q is Launches\. Pick another key/);
   await page.keyboard.press("Escape");
 
-  // Sound takes K; the corner's Sound follows.
+  // Remap Sound to K.
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).click();
   await page.keyboard.press("k");
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
@@ -167,7 +167,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("u");
   await pop.getByRole("button", { name: "SUI / USDC hotkey, G. Change" }).waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("heading", { name: "Shortcuts", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
   assert.equal(await cornerSound(page).getAttribute("aria-keyshortcuts"), "K");
 
@@ -186,7 +186,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.locator("body").press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
   await page.locator("body").press("?");
-  await page.getByRole("heading", { name: "Shortcuts", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor();
   await page.keyboard.press("Escape");
 
   // Saved: a reload keeps them.
@@ -194,7 +194,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.getByRole("button", { name: "Preferences", exact: true }).waitFor();
   await openPopover(page, page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Search", exact: true }), "Search");
   const search = page.getByRole("dialog", { name: "Search", exact: true });
-  await search.getByRole("button", { name: /Shortcuts/ }).click();
+  await search.getByRole("button", { name: /Hotkeys/ }).click();
   await search.waitFor({ state: "hidden" });
   await pop.waitFor();
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
@@ -212,7 +212,7 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   const page = home.page;
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   const field = search.getByRole("combobox", { name: "Search coins, people and posts" });
-  const pop = page.getByRole("dialog", { name: "Shortcuts", exact: true });
+  const pop = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   await page.locator("body").press("?");
   await pop.waitFor();
 
@@ -222,7 +222,7 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await pop.getByRole("button", { name: "Search hotkey, S. Change" }).waitFor();
   assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");
-  await page.getByRole("heading", { name: "Shortcuts", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
   await page.locator("body").press("s");
   await field.waitFor();
@@ -384,11 +384,11 @@ test("desktop: Sound toggles in one click and stays off after a reload", async (
   await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
 });
 
-test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => {
+test("desktop: the left rail opens Hotkeys and the corner retains its utilities", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
-  const corner = page.getByRole("group", { name: "Sound, links and hotkeys" });
+  const corner = page.getByRole("group", { name: "Sound and links" });
   for (const [name, href] of [
     ["Docs", "https://docs.blast.fun/"],
     ["X", "https://x.com/blastdotfun"],
@@ -398,14 +398,15 @@ test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => 
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
     assert.equal(await link.getAttribute("href"), href);
   }
-  // The corner's key cap opens the Hotkeys dialog, the same one ? opens.
-  const hotkeys = corner.getByRole("button", { name: "Hotkeys", exact: true });
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const hotkeys = rail.locator(".rail-foot").getByRole("button", { name: "Hotkeys", exact: true });
+  assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
   assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
   await hotkeys.click();
-  await page.getByRole("dialog", { name: "Shortcuts", exact: true }).waitFor();
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("dialog", { name: "Shortcuts", exact: true }).waitFor({ state: "hidden" });
-  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the Hotkeys key cap");
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
+  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the rail's Hotkeys button");
 
   // Sound and the services dot live in the corner too, and the dot opens its status.
   await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
@@ -416,14 +417,14 @@ test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => 
   await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
 });
 
-test("desktop: the rail holds primary actions and the account menu opens Shortcuts", async (t) => {
+test("desktop: the rail holds primary actions and the account menu opens Hotkeys", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Main" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
+    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications", "Hotkeys",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
@@ -445,8 +446,8 @@ test("desktop: the rail holds primary actions and the account menu opens Shortcu
   await trigger.click();
   await theme.waitFor();
   assert.notEqual(await theme.innerText(), next);
-  await preferences.getByRole("menuitem", { name: /^Shortcuts/ }).click();
-  await page.getByRole("dialog", { name: "Shortcuts", exact: true }).waitFor();
+  await preferences.getByRole("menuitem", { name: /^Hotkeys/ }).click();
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await trigger.click();
   await preferences.getByRole("menuitem", { name: "Feedback" }).click();
@@ -471,7 +472,7 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   await assertEventually(moved, () => `Trending first after a reload; tabs are ${last}`);
 
   await page.locator("body").press("?");
-  const shortcuts = page.getByRole("dialog", { name: "Shortcuts", exact: true });
+  const shortcuts = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   const reset = shortcuts.getByRole("button", { name: "Reset" });
   const trending = shortcuts.getByRole("button", { name: "Trending hotkey, Q. Change" });
   await trending.waitFor();

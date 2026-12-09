@@ -49,9 +49,8 @@ export type DesktopBuy = Readonly<{
 
 /**
  * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
- * `hotkey` shows the row's key at its end (Shortcuts, "?").
  */
-export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode; hotkey?: string }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
@@ -161,12 +160,9 @@ function AccountMenu({
           {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
         </KitMenuTrigger>
         <KitMenuPopup aria-label={label} className="am" id={id}>
-          {account.menu.map((item) => {
-            const end = item.hotkey ? <kbd className={styles.menuKey}>{item.hotkey}</kbd> : undefined;
-            return "onPress" in item
-              ? <KitMenuItem end={end} icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
-              : <KitMenuLinkItem end={end} href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>;
-          })}
+          {account.menu.map((item) => "onPress" in item
+            ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
+            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
           {account.onLogOut ? <>
             <KitMenuSeparator />
             <KitMenuItem className="am-out" icon={<LogOutIcon />} onClick={account.onLogOut}>

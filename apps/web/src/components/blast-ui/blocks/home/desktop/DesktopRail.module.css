@@ -76,16 +76,15 @@
 .rail .nav { padding: 0 calc((3rem - 1.125rem) / 2); color: var(--c-ink, #F5F5F7); font-size: .875rem; font-weight: 500; }
 .rail .brand { color: var(--c-ink, #F5F5F7); }
 
-/* A name and its key fade in once the rail has started to open, and out at once. */
-.name, .key { opacity: 0; visibility: hidden; transform: translateX(-.25rem); transition: opacity 160ms cubic-bezier(.23, 1, .32, 1), transform 200ms cubic-bezier(.23, 1, .32, 1), visibility 0s linear 160ms; }
+/* A name fades in once the rail has started to open, and out at once. */
+.name { opacity: 0; visibility: hidden; transform: translateX(-.25rem); transition: opacity 160ms cubic-bezier(.23, 1, .32, 1), transform 200ms cubic-bezier(.23, 1, .32, 1), visibility 0s linear 160ms; }
 .name { flex: 1; min-width: 0; }
-.key { flex: none; display: flex; }
-.rail[data-open] :is(.name, .key) { opacity: 1; visibility: visible; transform: none; transition-delay: 60ms; }
+.rail[data-open] .name { opacity: 1; visibility: visible; transform: none; transition-delay: 60ms; }
 
 @media (prefers-reduced-motion: reduce) {
   /* Doubled class: beats the kit's `.press` transition whatever the stylesheet order. */
-  .rail, .name, .key, .rail .launch.launch { transition: none; }
-  .name, .key { transform: none; }
+  .rail, .name, .rail .launch.launch { transition: none; }
+  .name { transform: none; }
 }
 
 .nav > svg { width: 1.125rem; height: 1.125rem; flex: none; }

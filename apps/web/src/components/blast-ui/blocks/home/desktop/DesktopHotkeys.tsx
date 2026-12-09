@@ -23,8 +23,8 @@ export type DesktopHotkeysProps = Readonly<{
 }>;
 
 /**
- * Desktop Home's Shortcuts: every key Home answers to, each one changeable in place (press its chip,
- * then a key; Escape cancels), and Reset. Opened from the account menu or with its own key (`?`).
+ * Desktop Home's Hotkeys: every key Home answers to, each one changeable in place (press its chip,
+ * then a key; Escape cancels), and Reset. Opened from the rail, Search, the account menu or `?`.
  */
 export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysProps }>) {
   const { keys, tabOrder, onChange, hidden = [] } = hotkeys;
@@ -84,7 +84,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
       <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop>
         <KitDialogHeader>
           <div className={styles.hotkeysHeader}>
-            <KitDialogTitle>Shortcuts</KitDialogTitle>
+            <KitDialogTitle>Hotkeys</KitDialogTitle>
             <KitButton aria-disabled={!canReset} size="sm" variant="text"
               onClick={() => {
                 if (!canReset) return;

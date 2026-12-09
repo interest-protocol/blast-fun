@@ -25,30 +25,24 @@ export type DesktopCornerProps = Readonly<{
   sound: DesktopCornerSound;
   /** The `sound` hotkey. */
   soundKey: string;
-  /** The `help` hotkey, drawn on the button that opens the Hotkeys dialog. */
-  helpKey: string;
-  onHotkeys: () => void;
   links: Readonly<{ docs: string; x: string; telegram: string }>;
   /** The services dot: the screen passes `<ServiceStatus corner />`, which reads its own health query; a block never fetches. */
   status?: ReactNode;
 }>;
 
 /**
- * Desktop Home's corner: Sound, X, Telegram, Docs, the Hotkeys key and the live services dot,
+ * Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot,
  * floating in the bottom-right corner with no bar behind them. They sit in the page's right
  * margin, outside the 1100 px lists, so coin rows scroll past and never under them: a row where
  * the margin is wide enough, a column where it is not.
  */
-export function DesktopCorner({ sound, soundKey, helpKey, onHotkeys, links, status }: DesktopCornerProps) {
+export function DesktopCorner({ sound, soundKey, links, status }: DesktopCornerProps) {
   return (
-    <div aria-label="Sound, links and hotkeys" className={styles.corner} data-desktop-corner="" role="group">
+    <div aria-label="Sound and links" className={styles.corner} data-desktop-corner="" role="group">
       <SoundButton hotkey={soundKey} sound={sound} />
       <IconButtonLink aria-label="X, opens in a new tab" href={links.x} rel="noopener noreferrer" size="xs" target="_blank" title="X" tone="muted"><XIcon /></IconButtonLink>
       <IconButtonLink aria-label="Telegram, opens in a new tab" href={links.telegram} rel="noopener noreferrer" size="xs" target="_blank" title="Telegram" tone="muted"><TelegramIcon /></IconButtonLink>
       <IconButtonLink aria-label="Docs, opens in a new tab" href={links.docs} rel="noopener noreferrer" size="xs" target="_blank" title="Docs" tone="muted"><DocsIcon /></IconButtonLink>
-      <IconButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(helpKey)} aria-label="Hotkeys" onClick={onHotkeys} size="xs" title="Hotkeys" tone="muted">
-        <kbd className={styles.key}>{helpKey}</kbd>
-      </IconButton>
       {status}
     </div>
   );
@@ -72,7 +66,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; ho
   const label = `Sound, ${sound.on ? "on" : "off"}`;
   if (sound.volume === undefined) {
     return (
-      <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} hotkey={{ key: hotkey }}
+      <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label}
         onClick={() => sound.onChange(!sound.on, undefined)} size="xs" title="Sound" tone="muted">
         {face}
       </IconButton>
@@ -81,7 +75,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; ho
   return (
     <KitPopover onOpenChange={(open) => { setOwn(open); sound.onOpenChange?.(open); }} open={shown}>
       <KitPopoverTrigger render={
-        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} hotkey={{ key: hotkey }} size="xs" title="Sound" tone="muted">
+        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} size="xs" title="Sound" tone="muted">
           {face}
         </IconButton>
       } />
