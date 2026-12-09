@@ -1938,6 +1938,7 @@
 [data-blast-ui] .k-key.kt-b.dn{bottom:auto;top:calc(100% + 4px);transform:translate(-50%,-4px)}
 [data-blast-ui] .k-ib:focus-visible>.kt-b,[data-blast-ui] .k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .k-ib:hover>.kt-b,[data-blast-ui] .k-seg:hover>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s}}
+[data-blast-ui] .k-ib:is(:active,:focus:not(:focus-visible))>.kt-b,[data-blast-ui] .pf-b:is(:active,:focus:not(:focus-visible))>.kt-b,[data-blast-ui] .k-seg:has(>button:is(:active,:focus:not(:focus-visible)))>.kt-b{opacity:0;transition-delay:0s}
 [data-blast-ui] .bb-swap .k-key{margin-left:2px}
 [data-blast-ui] .k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
 [data-blast-ui] .ky-hd{display:flex;align-items:center;gap:12px}

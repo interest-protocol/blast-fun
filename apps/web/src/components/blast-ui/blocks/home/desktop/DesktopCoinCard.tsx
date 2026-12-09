@@ -220,7 +220,10 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
 
 type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean }>;
 
-/** One labelled figure: the word above, the value below; a missing one is a dash, a pending one a placeholder. */
+/**
+ * One labelled figure: the word above, the value below. A missing one leaves the value empty with its
+ * reason as the hover title, as a Trending row does; a pending one shows a placeholder.
+ */
 function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boolean }>) {
   return (
     <span className={clsx("num", styles.stats)} data-old={old || undefined}>
@@ -237,19 +240,31 @@ function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boole
 
 /**
  * A figure that may be missing: its text live, else a placeholder while the read is on the way, else
- * a dash. The drawn text is hidden; `say` is spoken in its place. Leave `say` out for a fact the
- * card's link label already speaks, so it is heard once.
+ * nothing: the reason stays spoken and in the cell's title. The drawn text is hidden; `say` is spoken
+ * in its place. Leave `say` out for a fact the card's link label already speaks, so it is heard once.
  */
 function figure(text: string | null | undefined, pending: boolean | undefined, say?: string): ReactNode {
   const spoken = say ? <span className="vh">{say}</span> : null;
   if (text) return <><span aria-hidden="true"><LiveRollText text={text} /></span>{spoken}</>;
   if (pending) return <FigurePlaceholder />;
-  return <><span aria-hidden="true">{DASH}</span>{spoken}</>;
+  return spoken;
+}
+
+/**
+ * Why a settled cell is empty when the read gave no reason of its own; nothing while it is still on
+ * the way. The cell's label is hidden from screen readers, so `missing` names the figure.
+ */
+function emptyReason(say: string | undefined, waiting: boolean | undefined, missing: string): string | undefined {
+  return say ?? (waiting ? undefined : missing);
 }
 
 /** A trader stat from the read (`coin.stats`), with its reason when it has no figure. */
-function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, soldWord = "Sold"): Pick<Cell, "value" | "say" | "tone" | "old"> {
-  if (!stat || stat.none) return { value: figure(null, pending && !stat, stat?.say), say: stat?.say };
+function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, missing: string, soldWord = "Sold"): Pick<Cell, "value" | "say" | "tone" | "old"> {
+  if (!stat || stat.none) {
+    const waiting = pending && !stat;
+    const say = emptyReason(stat?.say, waiting, missing);
+    return { value: figure(null, waiting, say), say };
+  }
   if (stat.sold) return { value: figure(soldWord, false, stat.say), say: stat.say, tone: "sold" };
   return { value: figure(stat.text, false, stat.say), say: stat.say, tone: stat.tone, old: stat.old };
 }
@@ -257,37 +272,61 @@ function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, so
 /** The volume cell: the window's volume, or the `First buy` press for a coin nobody has traded. */
 function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say"> {
   if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
-  // A "$0" volume says nothing: the cell shows the dash, as for an unknown one. A shown volume is in
+  // A "$0" volume says nothing: the cell stays empty, as for an unknown one. A shown volume is in
   // the card's link label already; a missing one says why here.
   const volume = shownVolume(activity);
-  const label = activity?.volume.label;
+  // With no activity read the volume is unknown, not zero.
+  const window = activity?.volume.window ?? "24h";
+  const missing = activity ? `No ${window} volume yet` : `Vol ${window}: no reading yet`;
+  const label = volume ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity, missing);
   return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
 }
 
-function holdersFigure(coin: DesktopCoin): ReactNode {
+/**
+ * A plain figure with its own label; an empty one says why, naming the figure (`missing`). `spoken` is
+ * what is read aloud; undefined says nothing.
+ */
+function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefined, waiting: boolean | undefined, spoken: string | undefined, missing: string): Pick<Cell, "value" | "say"> {
+  if (line?.text) return { value: figure(line.text, false, spoken), say: line.label };
+  const say = emptyReason(line?.label, waiting, missing);
+  return { value: figure(null, waiting, say), say };
+}
+
+function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
   const counted = coin.holders != null && coin.holders > 0 ? coin.holders : null;
-  return (
-    <span className={styles.holders} data-holder-count={counted ?? undefined}>
-      {counted === null ? figure(null, coin.statsPending && coin.holders == null) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
-      <HolderChange change={coin.holderChange} />
-    </span>
-  );
+  const waiting = Boolean(coin.statsPending) && coin.holders == null;
+  // A counted zero is a finished read with nobody holding yet, not a missing one.
+  const say = counted === null ? emptyReason(undefined, waiting, coin.holders === 0 ? "No holders yet" : "Holders: no reading yet") : undefined;
+  return {
+    say,
+    value: (
+      <span className={styles.holders} data-holder-count={counted ?? undefined}>
+        {counted === null ? figure(null, waiting, say) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
+        {counted === null ? null : <HolderChange change={coin.holderChange} />}
+      </span>
+    ),
+  };
 }
 
 /** Trending's 3 × 2: the window's volume, the last 5 minutes, trades, holders, the top 10's share and the dev. */
 function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
   const { activity, stats, statsPending } = coin;
   const window = activity?.volume.window ?? "24h";
-  const trades = activity?.trades ?? (stats?.tx && !stats.tx.none ? { text: stats.tx.text, label: stats.tx.say } : undefined);
+  // A stats count with no figure still carries its own reason (`say`), which the empty cell shows.
+  const trades = activity?.trades ?? (stats?.tx ? { text: stats.tx.none ? undefined : stats.tx.text, label: stats.tx.say } : undefined);
   // The card's link label speaks `activity.trades`; only the stats' fallback count is spoken here.
   const tradesSaid = activity?.trades ? undefined : trades?.label;
+  // A read with any trade count, zero included, fills `activity.trades`; with neither source the count
+  // is unknown unless the coin has never traded (`firstBuy`), so only that case says "No trades yet".
+  const noTrades = activity?.firstBuy ? `No ${window} trades yet` : `${window} trades: no reading yet`;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
-    { key: "vol5", label: "Vol 5m", value: figure(activity?.recentVolume?.text, statsPending && !activity, activity?.recentVolume?.label), say: activity?.recentVolume?.label },
-    { key: "txns", label: `Txns ${window}`, value: figure(trades?.text, statsPending && !trades, tradesSaid), say: trades?.label },
-    { key: "holders", label: "Holders", value: holdersFigure(coin) },
-    { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending) },
-    { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending) },
+    // The 5m view is dropped when zero, stale or unpriced alike, so only a never-traded coin is a known zero.
+    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") },
+    { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
+    { key: "holders", label: "Holders", ...holdersFigure(coin) },
+    { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending, "Top 10 share: no reading yet") },
+    { key: "dev", label: "Dev", ...statFigure(stats?.dev, statsPending, "Dev holdings: no reading yet") },
   ];
   const old = Boolean(stats?.top10?.old || stats?.dev?.old);
   return <StatCells cells={cells} old={old} />;
@@ -297,9 +336,9 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
 function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
   const { activity, stats, statsPending } = coin;
   const cells: Cell[] = [
-    { key: "holders", label: "Holders", value: holdersFigure(coin) },
+    { key: "holders", label: "Holders", ...holdersFigure(coin) },
     { key: "vol", label: `Vol ${activity?.volume.window ?? "24h"}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
-    { key: "dev", label: "Dev holds", ...statFigure(stats?.dev, statsPending) },
+    { key: "dev", label: "Dev holds", ...statFigure(stats?.dev, statsPending, "Dev holdings: no reading yet") },
   ];
   return (
     <>
