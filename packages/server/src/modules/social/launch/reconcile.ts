@@ -84,8 +84,12 @@ export async function walletPlanFailed(client: SuiGrpcClient, saved: LaunchStepP
   if (references.length === 0) return false;
   const signal = AbortSignal.timeout(8_000);
   try {
-    if (await gasReferencesStillCurrent(client, references, signal)) return false;
+    // The epoch is read before the gas. Once the window has closed, a pinned
+    // reference that is still current afterwards proves the bytes never ran
+    // and never can, so the draft may be edited again.
     const { response: { epoch, lowestAvailableCheckpoint: floor } } = await client.ledgerService.getServiceInfo({}, { abort: signal });
+    const closed = window?.maxEpoch != null && epoch !== undefined && epoch > BigInt(window.maxEpoch);
+    if (await gasReferencesStillCurrent(client, references, signal)) return closed;
     if (floor === undefined) return false;
     const minEpoch = window?.minEpoch;
     const first = minEpoch == null || epoch === undefined || BigInt(minEpoch) > epoch
