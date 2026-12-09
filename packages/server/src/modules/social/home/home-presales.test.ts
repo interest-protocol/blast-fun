@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isBlastDust, raiseUsdOf } from "@blast/server/modules/social/home/coins.ts";
+import { isBlastDust, raiseUsdOf, saversGainedIn } from "@blast/server/modules/social/home/coins.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import {
   decodeHomeCursor,
@@ -110,4 +110,17 @@ test("dust: a sale not trading yet reads its target (a target of 0 is no target)
   assert.equal(isBlastDust({ ...facts, lifecycle: "funded", raise_target: "0" }, null), false, "no target is unknown, not small");
   // Trading: what it raised, as before.
   assert.equal(raiseUsdOf({ ...facts, lifecycle: "migrated", raise_target: "5000000000000", raised: "100000000000" }), 200);
+});
+
+test("a presale's saver gain counts only spans inside the picked window: a day's saves never lift 1m, 5m or 6h", () => {
+  // Saved 3 times 20 hours ago: nothing in the last hour.
+  const facts = { savers_1h: 0, savers_24h: 3 };
+  assert.deepEqual((["1m", "5m", "1h", "6h", "24h"] as const).map((window) => saversGainedIn(facts, window)), [0, 0, 0, 0, 3]);
+  assert.deepEqual((["1m", "5m", "1h", "6h", "24h"] as const).map((window) => saversGainedIn({ savers_1h: 2, savers_24h: 5 }, window)), [0, 0, 2, 2, 5]);
+  assert.equal(saversGainedIn({ savers_1h: null, savers_24h: null }, "24h"), 0);
+  // Unscheduled, saved yesterday: idle on every short window, so it cannot sit on the 1m board all day.
+  for (const window of ["1m", "5m", "6h"] as const) {
+    const slots = saleSlots(sale({ savers: 3, saversGained: saversGainedIn(facts, window) }), window, NOW);
+    assert.deepEqual([scoreOfSlots(slots), saleIsIdle(slots)], [0, true], window);
+  }
 });

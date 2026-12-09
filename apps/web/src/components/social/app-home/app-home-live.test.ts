@@ -465,3 +465,29 @@ test("a change past the bps range reads as unknown, not a huge number", () => {
   assert.equal(merged.changeBps, null);
   assert.deepEqual(merged.windows, { "1h": { volumeUsd: "40.00", changeBps: null, atMs: NOW } });
 });
+
+test("a lane's rolling window: hints' deadline rolls it; a read-owned one (wu 0) is as given, with no deadline", () => {
+  const timed = laneStat(stat({ w: { "1h": ["40.00", 120], "5m": ["25.00", 30] }, wu: { "5m": NOW + 120_000 } }))!;
+  assert.deepEqual(timed.windows["5m"], { volumeUsd: "25.00", changeBps: 30, untilMs: NOW + 120_000, rolled: true });
+  const read = laneStat(stat({ w: { "1h": ["40.00", 120], "5m": ["25.00", 30] }, wu: { "5m": 0 } }))!;
+  assert.deepEqual(read.windows["5m"], { volumeUsd: "25.00", changeBps: 30 }, "no deadline, not rolled: the read's own figure");
+  const emptied = laneStat(stat({ w: { "1h": ["40.00", 120], "1m": ["0", null] } }))!;
+  assert.deepEqual(emptied.windows["1m"], { volumeUsd: "0", changeBps: null, rolled: true }, "a 0 its buckets emptied is exact");
+});
+
+test("a coin's own frame hands its rolling windows their buckets, so the tab rolls them by the clock", () => {
+  const live = mergeStat(undefined, frame(1, {
+    windows: { "1h": { volume_usd: "40.00", change_bps: "120" }, "1m": { volume_usd: "7.00", change_bps: "10", trades: 2, slices: [
+      { slice_ms: NOW - 50_000, trades: 1, volume_usd: "3.00" }, { slice_ms: NOW - 10_000, trades: 1, volume_usd: "4.00" },
+    ] } },
+  } as Partial<CoinStatsFrame>));
+  const minute = live.windows["1m"]!;
+  assert.deepEqual([minute.volumeUsd, minute.buckets, minute.rolled], ["7.00", [[NOW + 9_999, "3.00"], [NOW + 49_999, "4.00"]], true]);
+  assert.equal(minute.untilMs, NOW + 49_999);
+  // A newer block with only the price change keeps the roll, so a read's expired trades cannot come back.
+  const changed = mergeStat(live, frame(2, { windows: { "1m": { change_bps: "25" } } } as Partial<CoinStatsFrame>)).windows["1m"]!;
+  assert.deepEqual(changed, { ...minute, changeBps: 25, changeAtMs: frame(2, {}).timestamp_ms });
+  // A bare total (an indexer without the lists) is a snapshot: no buckets, no deadline, no exact roll.
+  const bare = mergeStat(undefined, frame(3, { windows: { "5m": { volume_usd: "9.00", change_bps: "5", trades: 3 } } } as Partial<CoinStatsFrame>)).windows["5m"]!;
+  assert.deepEqual([bare.volumeUsd, bare.buckets, bare.untilMs, bare.rolled], ["9.00", undefined, undefined, undefined]);
+});

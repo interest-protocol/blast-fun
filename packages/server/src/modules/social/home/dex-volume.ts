@@ -1,6 +1,6 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
@@ -106,7 +106,7 @@ function pricedVolume(usd: string | null, complete: boolean): HomeDexVolume["ven
 
 type DexCoin = Readonly<{ coin_type: string; tracked_pool_only: boolean }>;
 
-function dexReadArgs(coins: readonly DexCoin[], window: HomeWindow, bounds: HomeBounds, kinds: readonly string[], minFromMs: number) {
+function dexReadArgs(coins: readonly DexCoin[], window: HomeTrendingWindow, bounds: HomeBounds, kinds: readonly string[], minFromMs: number) {
   const toMs = bounds.dexClockMs;
   if (toMs === undefined || toMs <= minFromMs || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
     return null;
@@ -139,7 +139,7 @@ function swapsOf(row: VolumeRow, marketCheckpoint: number, toMs: number): HomeDe
 }
 
 /** Whether `readDexVolumes` would query at all (some coins, a DEX clock), so a caller can skip opening a connection for nothing. */
-export function hasDexVolumeRead(coins: readonly DexCoin[], window: HomeWindow, bounds: HomeBounds, kinds: readonly string[]): boolean {
+export function hasDexVolumeRead(coins: readonly DexCoin[], window: HomeTrendingWindow, bounds: HomeBounds, kinds: readonly string[]): boolean {
   return dexReadArgs(coins, window, bounds, kinds, 0) !== null;
 }
 
@@ -147,7 +147,7 @@ export function hasDexVolumeRead(coins: readonly DexCoin[], window: HomeWindow, 
 export async function readDexVolumes(
   db: ReadableDatabase,
   coins: readonly DexCoin[],
-  window: HomeWindow,
+  window: HomeTrendingWindow,
   bounds: HomeBounds,
   kinds: readonly string[],
   minFromMs = 0,
