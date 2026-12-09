@@ -90,7 +90,7 @@ function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
         {figure ? (
           <span className="k-row-sub">
             {coin.marketCap ? "MC " : "Price "}
-            <span aria-hidden="true">
+            <span aria-hidden="true" className={coin.marketCap && coin.standout?.marketCap ? styles.pink : undefined}>
               <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
             </span>
             <span className="vh">{figure}</span>
@@ -98,7 +98,9 @@ function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
         ) : null}
       </span>
       {/* The board draws the phone's change as one run; the market cap's digits carry the roll. */}
-      {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
+      {coin.change ? (
+        <Delta className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined} dir={coin.change.dir} text={coin.change.text} />
+      ) : null}
     </Link>
   );
 }

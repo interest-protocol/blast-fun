@@ -354,9 +354,8 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 @media (hover:hover) and (pointer:fine){.hm-tabs.k-seg>button[aria-selected="false"]:hover{background:var(--card,var(--c-card,#121217));color:var(--ink,var(--c-ink,#F5F5F7))} }
 @media (prefers-contrast:more){.hm-tabs.k-seg>.k-thumb{box-shadow:inset 0 0 0 1px var(--muted,var(--c-muted,#98989F))} }
 @media (forced-colors:active){.hm-tabs.k-seg>button[aria-selected="true"]{text-decoration:underline} }
-.hm-tabs>button>.k-key{opacity:0;transition:opacity .15s cubic-bezier(.23,1,.32,1)}
-.hm-tabs:has(>button:focus-visible)>button>.k-key{opacity:1}
-@media (hover:hover) and (pointer:fine){.hm-tabs:hover>button>.k-key{opacity:1} }
+.hm-tabs:has(>button:focus-visible)>button>.kt-b{opacity:1;transform:translate(-50%,0)}
+@media (hover:hover) and (pointer:fine){.hm-tabs:hover>button>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s} }
 /* The Home search field opens its panel in place (V60); "/" (remappable) focuses it. */
 .hm-srch .k-key{margin-right:-2px}
 .hm-go{text-decoration:none;cursor:pointer}
@@ -1372,8 +1371,8 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .sr-hk:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 @media (hover:hover) and (pointer:fine){.sr-hk:hover{background:rgba(var(--c-fg-rgb,255,255,255),.06)} }
 /* V60 hotkey chips on icon controls and segments: shown on hover (after a beat) or keyboard focus, never covering a click. */
-.k-key.kt-b{position:absolute;z-index:6;left:50%;bottom:calc(100% + 4px);margin:0;pointer-events:none;opacity:0;color:var(--c-ink-2,#D1D1D6);background:var(--c-raised,#18181E);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transform:translate(-50%,4px);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
-.k-key.kt-b.dn{bottom:auto;top:calc(100% + 4px);transform:translate(-50%,-4px)}
+.k-key.kt-b{position:absolute;z-index:6;left:50%;bottom:calc(100% + 6px);margin:0;pointer-events:none;opacity:0;color:var(--c-ink-2,#D1D1D6);background:var(--c-raised,#18181E);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transform:translate(-50%,4px);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
+.k-key.kt-b.dn{bottom:auto;top:calc(100% + 6px);transform:translate(-50%,-4px)}
 .k-ib:focus-visible>.kt-b,.k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s} }
 .bb-swap .k-key{margin-left:2px}
@@ -1383,7 +1382,7 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .ky-g{display:flex;flex-direction:column;gap:2px}
 .ky-gh{padding:4px 0 2px;font-size:12px;font-weight:600;line-height:16px;color:var(--c-muted,#98989F)}
 .ky-r{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;min-height:40px;padding:2px 8px;border-radius:var(--rd-s)}
-@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear}.hm-tabs>button>.k-key{transition:none} }
+@media (prefers-reduced-motion:reduce){.sr-r,.sr-hk{transition:none}.sr-r:active,.sr-hk:active{transform:none;opacity:.7}.k-key.kt-b,.k-key.kt-b.dn,.k-ib:hover>.kt-b,.k-seg:hover>.kt-b,.hm-tabs:hover>button>.kt-b{transform:translate(-50%,0);transition:opacity .12s linear} }
 
 /* Wallet modal v2 */
 .ws-sr{--h:44px}
