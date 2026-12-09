@@ -133,6 +133,10 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
 // Editing dust keeps it: the last digit changes without the field falling to zero.
 assert.equal(typedAmount("0.000000004", 9).typed, "0.000000004");
 assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
+// Delete the last digit, then type another: the zero prefix survives, so the value stays 4 atoms.
+assert.equal(typedAmount("0.00000000", 9).typed, "0.00000000");
+assert.equal(typedAmount("0.00000000" + "4", 9).typed, "0.000000004");
+assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
 assert.equal(typedAmount("1.1234567", 9).typed, "1.123456");
 // A coin with six places has no finer dust: the cap stays.
 assert.equal(typedAmount("0.0000001", 6).typed, "0.000000");
