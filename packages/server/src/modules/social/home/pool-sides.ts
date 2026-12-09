@@ -1,4 +1,5 @@
 import { addExact, compareExact, exactAtoms, exactDecimal, fixedExact, multiplyExact, subtractExact, ZERO_EXACT, type Exact } from "@blast/core/lib/exact-amount.ts";
+import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
@@ -25,25 +26,39 @@ const CURATED_QUOTE_DECIMALS: ReadonlyMap<string, number> = new Map(INDEXED_POOL
  * clock ($6), as blast-infra's own windows count. `written` says whether blast-infra has written the pool at all,
  * so a pool it does not count reads as unknown, never as a quiet zero.
  *
- * $1 coin types; $2, $3, $4 the tracked pools' coin types, pool keys and quote types. Each pool reads by its index.
+ * Set-based, so it stays cheap at a full page (about 250 pools, 1,441 minutes each): one aggregate over every pool's
+ * minutes, which visits each heap page once (a per-pool aggregate revisited a page for every pool on it), and one
+ * metadata and price probe per distinct quote, not per pool. The materialized steps keep the plan's estimate small:
+ * the per-pool form's estimate passed `jit_above_cost`, and compiling it took longer than the read.
+ *
+ * The outer SELECT keeps the CTEs within a statement accepted by ReadableDatabase.
+ * $1 coin types; $2, $3, $4 the tracked pools' coin types, pool keys and quote types.
  */
-const POOL_SIDES_SQL = `SELECT p.coin_type, p.pool_key, p.quote_type, q.decimals::int AS quote_decimals,
-  trim_scale(qp.usd_price)::text AS quote_usd,
-  EXISTS (SELECT 1 FROM chain_read_v1.pool_activity_sides w WHERE w.pool_key = p.pool_key) AS written,
-  coalesce(s.bought, 0)::text AS buy_quote, coalesce(s.sold, 0)::text AS sell_quote
-FROM (
-  SELECT lp.coin_type, lp.pool_key, lp.quote_type FROM chain_read_v1.pools lp WHERE lp.coin_type = ANY($1::text[])
-  UNION ALL
-  SELECT t.coin_type, t.pool_key, t.quote_type FROM unnest($2::text[], $3::text[], $4::text[]) AS t(coin_type, pool_key, quote_type)
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.pools rp WHERE rp.pool_key = t.pool_key)
-) p
-CROSS JOIN LATERAL (
-  SELECT sum(a.bought_quote) AS bought, sum(a.volume_quote - a.bought_quote) AS sold
-  FROM chain_read_v1.pool_activity_sides a
-  WHERE a.pool_key = p.pool_key AND a.minute >= $5::bigint AND a.minute <= $6::bigint
-) s
-LEFT JOIN chain_read_v1.coin_metadata q ON q.coin_type = p.quote_type
-LEFT JOIN ${displayPriceOf("p.quote_type")} qp ON TRUE`;
+const POOL_SIDES_SQL = `SELECT sides.* FROM (
+  WITH p AS MATERIALIZED (
+    SELECT lp.coin_type, lp.pool_key, lp.quote_type FROM chain_read_v1.pools lp WHERE lp.coin_type = ANY($1::text[])
+    UNION ALL
+    SELECT t.coin_type, t.pool_key, t.quote_type FROM unnest($2::text[], $3::text[], $4::text[]) AS t(coin_type, pool_key, quote_type)
+    WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.pools rp WHERE rp.pool_key = t.pool_key)
+  ), s AS MATERIALIZED (
+    SELECT a.pool_key, sum(a.bought_quote) AS bought, sum(a.volume_quote) AS volume
+    FROM chain_read_v1.pool_activity_sides a
+    WHERE a.pool_key = ANY(ARRAY(SELECT DISTINCT p.pool_key FROM p)) AND a.minute >= $5::bigint AND a.minute <= $6::bigint
+    GROUP BY a.pool_key
+  ), q AS MATERIALIZED (
+    SELECT qt.quote_type, m.decimals, qp.usd_price
+    FROM (SELECT DISTINCT p.quote_type FROM p) qt
+    LEFT JOIN LATERAL (SELECT cm.decimals FROM chain_read_v1.coin_metadata cm WHERE cm.coin_type = qt.quote_type LIMIT 1) m ON TRUE
+    LEFT JOIN ${displayPriceOf("qt.quote_type")} qp ON TRUE
+  )
+  SELECT p.coin_type, p.pool_key, p.quote_type, q.decimals::int AS quote_decimals,
+    trim_scale(q.usd_price)::text AS quote_usd,
+    s.pool_key IS NOT NULL OR EXISTS (SELECT 1 FROM chain_read_v1.pool_activity_sides w WHERE w.pool_key = p.pool_key) AS written,
+    coalesce(s.bought, 0)::text AS buy_quote, coalesce(s.volume - s.bought, 0)::text AS sell_quote
+  FROM p
+  LEFT JOIN s ON s.pool_key = p.pool_key
+  LEFT JOIN q ON q.quote_type = p.quote_type
+) sides`;
 assertChainReadThroughViews(POOL_SIDES_SQL);
 
 export type PoolSidesRow = Readonly<{
@@ -71,10 +86,14 @@ export type PoolNets = ReadonlyMap<string, string | null>;
  */
 export const POOL_SIDES_BUDGET_MS = HOLDER_HEALTH_BUDGET_MS;
 /**
- * Ours: the database cancels the read here. Past the budget, so a read the page stopped waiting for still lands
- * and fills the hold for the next page; its connection then returns to the pool.
+ * Ours: the database cancels the read here. Well past the budget: a full 24 h page reads about 360,000 minutes
+ * (about 0.45 s on a local copy at that size), so the read rarely answers its own page; it lands after and fills
+ * the hold for the next page. 2 s still ends a read stuck behind a busy replica.
  */
-export const POOL_SIDES_STATEMENT_TIMEOUT_MS = 600;
+export const POOL_SIDES_STATEMENT_TIMEOUT_MS = 2_000;
+
+/** Ours: `BLAST_HOME_POOL_SIDES_READS` caps outstanding replica reads in each process. */
+export const POOL_SIDES_READS_DEFAULT = 2;
 
 const SOURCE = "home_pool_sides";
 
@@ -83,6 +102,11 @@ export type CoinNet = Readonly<{ netUsd: string | null; asOfMs: number }>;
 
 /** Each coin's last good net per window, for a page whose pool sides read missed its budget. */
 export type PoolNetHold = Readonly<{
+  /**
+   * Starts `read` only if its window and coin set have no active read and the process has room.
+   * A read occupies its slot from before checkout until it settles, even if its page stops waiting.
+   */
+  startRead(window: HomeTrendingWindow, coinTypes: readonly string[], read: () => Promise<PoolNets>): Promise<PoolNets> | undefined;
   remember(window: HomeTrendingWindow, nets: PoolNets, asOfMs: number): void;
   /** The held nets counted to `toMs` or before: a newer one (a later page's) stays held but is not this page's. */
   held(window: HomeTrendingWindow, coinTypes: readonly string[], toMs: number): ReadonlyMap<string, CoinNet>;
@@ -93,11 +117,18 @@ export type PoolNetHold = Readonly<{
  * `HOLDER_HEALTH_HOLD_MS` (30 s) when a page's read misses; the web's own hold and the live frames correct it after.
  * Only a known net is held: an unknown one never replaces it.
  */
-export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => number }> = {}): PoolNetHold {
+export function createPoolNetHold({ maxReads = POOL_SIDES_READS_DEFAULT, now = Date.now }: Readonly<{ maxReads?: number; now?: () => number }> = {}): PoolNetHold {
   // One entry per coin for each window this read serves: 5m, 1h, 6h and 24h (1m takes its net per trade, `coins.ts`).
   const nets = new LRUCache<string, CoinNet>({ max: 4 * HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } });
   const key = (window: HomeTrendingWindow, coinType: string) => `${window} ${coinType}`;
+  const reading = new Set<string>();
   return {
+    startRead(window, coinTypes, read) {
+      const running = `${window} ${[...coinTypes].sort().join(" ")}`;
+      if (reading.size >= maxReads || reading.has(running)) return undefined;
+      reading.add(running);
+      return Promise.resolve().then(read).finally(() => reading.delete(running));
+    },
     remember(window, read, asOfMs) {
       for (const [coinType, netUsd] of read) {
         if (netUsd === null) continue;
@@ -117,20 +148,27 @@ export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => num
 
 /**
  * The page's nets: `answered` when this page's read landed within `budgetMs` (a coin it left out has no written
- * pool), else each coin's held net (a coin with none is unknown). A read past the budget keeps running and fills
- * the hold when it lands; its failure is the lapse's, counted once as late.
+ * pool), else each coin's held net (a coin with none is unknown). An admitted read can wait for a connection past
+ * the page budget and fill the hold when it lands. A duplicate read or a full process serves the hold immediately
+ * (`busy`), with no new replica work.
  */
 export async function poolNetsWithin(
   hold: PoolNetHold | undefined,
   window: HomeTrendingWindow,
   coinTypes: readonly string[],
   toMs: number,
-  read: (startBy: AbortSignal) => Promise<PoolNets>,
+  read: () => Promise<PoolNets>,
   budgetMs: number,
 ): Promise<Readonly<{ answered: boolean; nets: ReadonlyMap<string, CoinNet> }>> {
+  const held = () => ({ answered: false, nets: hold?.held(window, coinTypes, toMs) ?? new Map<string, CoinNet>() });
+  const reading = hold ? hold.startRead(window, coinTypes, read) : read();
+  if (!reading) {
+    observeMetric("social.source", { source: SOURCE, outcome: "busy" });
+    return held();
+  }
   const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
     try {
-      const nets = await read(lapsed);
+      const nets = await reading;
       hold?.remember(window, nets, toMs);
       return nets;
     } catch (error) {
@@ -138,7 +176,7 @@ export async function poolNetsWithin(
     }
   }, null), budgetMs, null);
   if (fresh) return { answered: true, nets: new Map([...fresh].map(([coinType, netUsd]) => [coinType, { netUsd, asOfMs: toMs }])) };
-  return { answered: false, nets: hold?.held(window, coinTypes, toMs) ?? new Map() };
+  return held();
 }
 
 /** The page's trading coins' nets in `window`, counted to `toMs`: one statement. */

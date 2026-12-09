@@ -48,6 +48,7 @@ import {
 import { publicReadNamespace, type PublicReadScope } from "@blast/server/modules/public-reads/namespace.ts";
 import { configuredFeePolicy } from "@blast/server/modules/social/create/chain.ts";
 import { DEFAULT_PRESALE_FOLLOW_LIMITS, type PresaleFollowLimits } from "@blast/server/modules/social/presales/follow-reader.ts";
+import { POOL_SIDES_READS_DEFAULT } from "@blast/server/modules/social/home/pool-sides.ts";
 import { HOLDER_HEALTH_READS_DEFAULT } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   creatorClaimSignerFromEnvironment,
@@ -122,6 +123,8 @@ export type RuntimeConfig = Readonly<{
   homeXFollowerDailyLookups: number;
   /** `BLAST_HOME_HOLDER_HEALTH_READS`, else `HOLDER_HEALTH_READS_DEFAULT` (2): holder health reads one process runs at once for Trending. */
   homeHolderHealthReads: number;
+  /** `BLAST_HOME_POOL_SIDES_READS`, else 2: outstanding pool-sides replica reads per process. */
+  homePoolSidesReads: number;
   /**
    * `BLAST_HOME_NET_FROM_SIDES`, on unless `0` or `false`: Home's net from blast-infra's per-pool buy/sell sides.
    * Turn it off while blast-infra's writer runs below 4b54d4b (its buy side goes stale on reused slots); Home then
@@ -202,6 +205,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeSocialDataKey: environment.SOCIAL_DATA_API_KEY?.trim() || null,
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
+    homePoolSidesReads: concurrencyFromEnvironment(environment, "BLAST_HOME_POOL_SIDES_READS", POOL_SIDES_READS_DEFAULT, 16),
     homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),

@@ -110,6 +110,6 @@ function homeReadCaches() {
     // Each coin's last good Top 10 and Dev, served when Trending's holder health read misses its budget.
     holderHealth: createHolderHealthHold({ maxReads: runtimeConfig().homeHolderHealthReads }),
     // Each coin's last good net per window, served when Trending's pool sides read misses its budget.
-    poolNets: createPoolNetHold(),
+    poolNets: createPoolNetHold({ maxReads: runtimeConfig().homePoolSidesReads }),
   }));
 }
