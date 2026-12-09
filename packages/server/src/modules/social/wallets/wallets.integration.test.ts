@@ -594,3 +594,40 @@ test("opening a wallet refuses unlisted, embedded and other accounts' wallets, w
     await refusal(await routes.session.POST(...switchRequest(other, { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` })), 400, "invalid_request");
     assert.equal((await admin.query("SELECT 1 FROM social_wallet_sessions WHERE wallet_address = $1", [other])).rowCount, 0);
   }));
+
+test("a wallet session whose wallet left the account while it waited on the lock cannot change the account's wallets", { skip }, () =>
+  withDatabase(async ({ admin, routes, me }) => {
+    const raced = wallet("5e1");
+    const backup = wallet("5e2");
+    await admin.query(
+      `INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
+       VALUES ($1, $3, 'external', now()), ($2, $3, 'slush', now())`,
+      [raced, backup, KAI.id],
+    );
+    const walletToken = sessionToken(await routes.session.POST(...switchRequest(raced, { authorization: `Bearer ${token(KAI.did)}` })));
+    // The account resolves for the session; the unlink then waits on the account lock this connection holds.
+    const holder = await admin.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT 1 FROM social_accounts WHERE account_id = $1 FOR UPDATE", [KAI.id]);
+      const pending = routes.unlink.DELETE(
+        unlinkRequest({ account_id: KAI.id, address: backup, confirm_account_deletion: false }, { cookie: `${SOCIAL_WALLET_SESSION_COOKIE}=${walletToken}` }),
+        testClient(),
+      );
+      for (let waited = 0; ; waited += 1) {
+        const { rows: [blocked] } = await admin.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        );
+        if (blocked!.n > 0) break;
+        assert.ok(waited < 200, "the unlink waits on the account lock");
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      // A wallet sign-in that raced an unlink of this address: the wallet left the account, its session lives on.
+      await holder.query("DELETE FROM social_account_wallets WHERE account_id = $1 AND address = $2", [KAI.id, raced]);
+      await holder.query("COMMIT");
+      await refusal(await pending, 401, "unauthorized");
+    } finally {
+      holder.release();
+    }
+    assert.deepEqual((await meWallets(me, KAI.did)).map(({ address }) => address), [backup]);
+  }));

@@ -118,7 +118,11 @@ export async function linkProvenWallet(
   };
   return { wallet, created: inserted?.rowCount === 1 };
 }
-/** Serialize changes to an account's wallet list and recheck its sign-in after waiting. */
+/**
+ * Serialize changes to an account's wallet list and recheck its sign-in after waiting. A wallet session must
+ * still belong to this account: a wallet sign-in that raced an unlink can hold a live session for an address
+ * the account no longer lists, and that session must not change the account's wallets.
+ */
 export async function lockActiveWalletAccount(social: ModuleTransaction<"social">, accountId: string, caller: SocialCaller) {
   const { rows } = await social.read<{ profile_id: string | null; sui_address: string | null }>(
     "SELECT profile_id, sui_address FROM social_accounts WHERE account_id = $1 AND deleted_at IS NULL FOR UPDATE",
@@ -127,5 +131,8 @@ export async function lockActiveWalletAccount(social: ModuleTransaction<"social"
   const account = rows[0];
   if (!account) throw new SocialRouteError("account_required");
   await assertWalletSessionActive(social, caller);
+  if (caller.kind === "wallet" && !(await holders(social, caller.address, accountId)).held) {
+    throw Object.assign(new SocialRouteError("unauthorized"), { clearWallet: true });
+  }
   return account;
 }
