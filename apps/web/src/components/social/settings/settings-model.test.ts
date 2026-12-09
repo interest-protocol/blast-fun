@@ -56,6 +56,8 @@ test("UI-07: wallets are named, shortened, dated and ordered as the design lists
   // Copy names the wallet once: "Slush wallet", never "External wallet wallet".
   assert.equal(walletNoun("Slush"), "Slush wallet");
   assert.equal(walletNoun("External wallet"), "External wallet");
+  assert.equal(walletNoun("OKX Wallet"), "OKX Wallet");
+  assert.equal(TOASTS.linked("External wallet"), "External wallet linked");
   const address = "0x3f9a8c21d04b7e91a2c5f6e8b3d0794c1e2a5b6f8d9c0e1f2a3b4c5d6e7b1c21d";
   // R3: one rule everywhere (the reference's `addrShort`), first 10 and last 8.
   assert.equal(shortWallet(address), "0x3f9a8c21…e7b1c21d");

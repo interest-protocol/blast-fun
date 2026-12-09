@@ -56,7 +56,7 @@ export const COPY = {
 
 export const TOASTS = {
   copied: "Address copied",
-  linked: (wallet: string) => `${wallet} wallet linked`,
+  linked: (wallet: string) => `${walletNoun(wallet)} linked`,
   logOutFailed: "Sign-out did not finish. You are still signed in. Try again.",
 } as const;
 
@@ -74,9 +74,9 @@ export function walletName(wallet: Readonly<{ kind: SocialWalletKind; app?: stri
   return "External wallet";
 }
 
-/** "Slush wallet", but "External wallet" stays as it is, so copy never says "wallet wallet". */
+/** "Slush wallet", but "External wallet" and "OKX Wallet" stay as they are, so copy never says "wallet wallet". */
 export function walletNoun(name: string): string {
-  return name.endsWith(" wallet") ? name : `${name} wallet`;
+  return /\bwallet$/i.test(name) ? name : `${name} wallet`;
 }
 
 /**

@@ -28,6 +28,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
 import { AddIcon, ChevronIcon, WalletIcon } from "./settings-icons";
+import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
@@ -177,12 +178,18 @@ function ExplorerControl({ value, onChange }: Readonly<{ value: SocialExplorer; 
   );
 }
 
+/** The remembered app name lives in localStorage, which only the browser has and nothing announces changes to. */
+function noopSubscribe(): () => void {
+  return () => {};
+}
+
 function WalletRow({ wallet, onCopy, onUnlink }: Readonly<{
   wallet: SocialAccountWallet;
   onCopy(wallet: SocialAccountWallet): boolean | void | Promise<boolean | void>;
   onUnlink?: SettingsViewProps["onUnlinkWallet"];
 }>) {
-  const name = walletName(wallet);
+  const app = useSyncExternalStore(noopSubscribe, () => walletApp(wallet), () => recordedWalletApp(wallet));
+  const name = walletName({ kind: wallet.kind, app: app ?? undefined });
   return (
     <div className={clsx(styles.row, styles.tall, styles.wallet)}>
       <span aria-hidden="true" className={styles.walletIcon}>
