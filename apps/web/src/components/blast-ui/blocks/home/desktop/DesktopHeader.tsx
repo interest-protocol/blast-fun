@@ -47,8 +47,11 @@ export type DesktopBuy = Readonly<{
   big?: boolean;
 }>;
 
-/** An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback). */
-export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
+/**
+ * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
+ * `hotkey` shows the row's key at its end (Shortcuts, "?").
+ */
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode; hotkey?: string }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
@@ -63,6 +66,11 @@ export type DesktopHeaderProps = Readonly<{
     menuOpen?: boolean;
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
+  /**
+   * Money, at the right before the address: the balance pill and the ⚡ Preset (signed out, the
+   * Preset alone, beside Sign in).
+   */
+  money?: ReactNode;
   walletSwitcher?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
@@ -71,12 +79,14 @@ export type DesktopHeaderProps = Readonly<{
 }>;
 
 /**
- * The desktop Home bar: the live buy pill, then the account menu (Launch heads the rail). Signed
- * out, the header shows Sign in and optional preferences. The portfolio lives in the dock.
+ * The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset),
+ * then you (the address pill and the account menu). Signed out, Sign in and optional preferences
+ * stand in for you. When the bar narrows, the buy pill steps out first.
  */
 export function DesktopHeader({
   buy,
   account,
+  money,
   walletSwitcher,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
@@ -87,10 +97,16 @@ export function DesktopHeader({
   return (
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
-        {/* The helmet heads the rail now (Jose, 2026-12-08); this keeps the ticker centred. */}
-        <span aria-hidden="true" />
-        {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
+        {/*
+          * The live buy pill, on the left. The zero-width first item keeps the line, so a pill too
+          * wide for the room left wraps to the hidden second line instead of squeezing the money.
+          */}
+        <div className={styles.live}>
+          <span aria-hidden="true" className={styles.liveLine} />
+          {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
+        </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
+          {money ? <div className={styles.money} data-header-money="">{money}</div> : null}
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
               <>
@@ -143,9 +159,12 @@ function AccountMenu({
           {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
         </KitMenuTrigger>
         <KitMenuPopup aria-label={label} className="am" id={id}>
-          {account.menu.map((item) => "onPress" in item
-            ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
-            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
+          {account.menu.map((item) => {
+            const end = item.hotkey ? <kbd className={styles.menuKey}>{item.hotkey}</kbd> : undefined;
+            return "onPress" in item
+              ? <KitMenuItem end={end} icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
+              : <KitMenuLinkItem end={end} href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>;
+          })}
           {account.onLogOut ? <>
             <KitMenuSeparator />
             <KitMenuItem className="am-out" icon={<LogOutIcon />} onClick={account.onLogOut}>

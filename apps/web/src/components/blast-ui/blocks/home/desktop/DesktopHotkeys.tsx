@@ -1,0 +1,127 @@
+"use client";
+
+import { useId, useState, type KeyboardEvent } from "react";
+
+import { Chip } from "../../../kit/Chip.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
+import styles from "./DesktopHotkeys.module.css";
+import type { DesktopHomeTab } from "./DesktopTabs.tsx";
+import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
+import keyStyles from "./key-capture.module.css";
+
+export type DesktopHotkeysProps = Readonly<{
+  keys: HomeHotkeys;
+  /** The tabs in the user's order: the dialog's Tabs group follows it. */
+  tabOrder: readonly DesktopHomeTab[];
+  /** The keys after a change or Reset; the screen keeps them (the board saves "blast.keys"). */
+  onChange: (keys: HomeHotkeys) => void;
+  /** Actions the screen does not offer yet (Blast mode): their rows stay out; their keys still clash. */
+  hidden?: readonly HomeAction[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}>;
+
+/**
+ * Desktop Home's Shortcuts: every key Home answers to, each one changeable in place (press its chip,
+ * then a key; Escape cancels), and Reset. Opened from the account menu or with its own key (`?`).
+ */
+export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysProps }>) {
+  const { keys, tabOrder, onChange, hidden = [] } = hotkeys;
+  const [editing, setEditing] = useState<HotkeyId | null>(null);
+  const [error, setError] = useState<Readonly<{ id: HotkeyId; text: string }> | null>(null);
+  const [message, setMessage] = useState("");
+  const uid = useId();
+  const dialogId = `${uid}-dialog`;
+
+  const setOpen = (open: boolean) => {
+    setEditing(null);
+    setError(null);
+    setMessage("");
+    hotkeys.onOpenChange(open);
+  };
+
+  const capture = (id: HotkeyId) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (editing !== id) return;
+    const { key } = event;
+    if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta" || key === "CapsLock") return;
+    if (key === "Tab") {
+      setEditing(null);
+      setError(null);
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === "Escape") {
+      setEditing(null);
+      setError(null);
+      setMessage("Hotkey unchanged");
+      return;
+    }
+    const change = setHotkey(keys, id, key, event.altKey);
+    if ("why" in change) {
+      setError({ id, text: change.why });
+      setMessage(change.why);
+      return;
+    }
+    if (change.keys !== keys) onChange(change.keys);
+    setEditing(null);
+    setError(null);
+    setMessage(change.said);
+  };
+
+  const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
+    { title: "Home", rows: HOME_ACTIONS.filter((action) => !hidden.includes(action)).map((action): HotkeyId => `a:${action}`) },
+    { title: "Tabs", rows: tabOrder.map((tab): HotkeyId => `t:${tab}`) },
+  ];
+
+  return (
+    <KitDialog onOpenChange={setOpen} open={hotkeys.open}>
+      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop>
+        <KitDialogHeader>
+          <div className={styles.hotkeysHeader}>
+            <KitDialogTitle>Shortcuts</KitDialogTitle>
+            <KitButton aria-disabled={!hotkeysChanged(keys)} size="sm" variant="text"
+              onClick={() => {
+                onChange(DEFAULT_HOTKEYS);
+                setEditing(null);
+                setError(null);
+                setMessage("Shortcuts reset");
+                document.getElementById(dialogId)?.querySelector<HTMLElement>(".tb-kb")?.focus();
+              }}>Reset</KitButton>
+          </div>
+        </KitDialogHeader>
+        {groups.map((group, index) => (
+          <div className="ky-g" key={group.title}>
+              <span className="ky-gh" id={`${uid}-g${index}`}>{group.title}</span>
+              <ul aria-labelledby={`${uid}-g${index}`} className="tb-list">
+                {group.rows.map((id) => {
+                  const name = hotkeyName(id);
+                  const key = hotkeyOf(keys, id);
+                  const edit = editing === id;
+                  const errId = `${uid}-e-${id.replace(":", "-")}`;
+                  return (
+                    <li className="ky-r" data-ky={id} key={id}>
+                      <span className="tb-n">{name}</span>
+                      <span className="tb-k">
+                        <Chip aria-describedby={errId} aria-label={edit ? `Press a key for ${name}, Escape cancels` : `${name} hotkey, ${key}. Change`}
+                          className={`tb-kb ${keyStyles.key}`} onKeyDown={capture(id)} pressed={edit}
+                          onClick={() => {
+                            setEditing(edit ? null : id);
+                            setError(null);
+                            setMessage(edit ? "Hotkey unchanged" : `Press a key for ${name}`);
+                          }}>{edit ? "Press a key" : key}</Chip>
+                        <span className="tb-err" id={errId}>{error?.id === id ? error.text : ""}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
+        ))}
+        <span className="vh" role="status">{message}</span>
+      </KitDialogPopup>
+    </KitDialog>
+  );
+}

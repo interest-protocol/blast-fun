@@ -49,7 +49,6 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
-  portfolioGrouping,
   portfolioPriceCoins,
   sellAtoms,
   spend,
@@ -197,8 +196,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     onOpenChange?.(next);
   }, [onOpenChange]);
 
-  // Which group of coins the sheet shows ("all", or one of `PORTFOLIO_GROUPS`).
-  const [group, setGroup] = useState("all");
   const [plans, setPlans] = useState<ReadonlyMap<string, SellPlan>>(() => new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const active = useRef(new Set<string>());
@@ -432,12 +429,13 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     total: figures.total,
     activeWallet,
     allWallets,
-    compactTotal: figures.compactTotal,
     pricedSubtotal: hasPricedSubtotal(state, hidden),
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
+    todayUsd: figures.todayUsd,
+    empty: figures.empty,
     presaleFunds: presaleFundsNote(state, hidden),
-    ...sheetCoins(coins ? coins.map(coinView) : null, state, hidden, group, setGroup),
+    coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
     ...funds,
     onSell,
     onBuy,
@@ -526,17 +524,6 @@ function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly Desk
   return [["SUI", wallet.sui] as const, ["USDC", wallet.usdc] as const]
     .filter(([, coin]) => coin.units > 0)
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
-}
-
-/**
- * The sheet's coins and its group chips: the wallet's cash over the holdings, in the chips' order
- * and narrowed to the group picked. Null holdings (the full read is still out) keep its loading row.
- */
-function sheetCoins(rows: readonly DesktopPortfolioCoin[] | null, state: PortfolioSummaryState, hidden: boolean, group: string, onValue: (id: string) => void): Pick<DesktopPortfolioProps, "coins" | "tabs"> {
-  if (rows === null) return { coins: null };
-  const grouped = portfolioGrouping([...cashCoins(state, hidden), ...rows], group);
-  if (!grouped.chips) return { coins: grouped.rows };
-  return { coins: grouped.rows, tabs: { items: grouped.chips, value: grouped.group, onValue } };
 }
 
 function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {

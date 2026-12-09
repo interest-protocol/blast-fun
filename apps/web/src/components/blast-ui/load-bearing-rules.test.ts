@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { homeSheets, higher, rules, specificity, split, type Rule } from "../../../test/fixtures/css-cascade.ts";
-import { DOCK_FIT_STEPS } from "./blocks/home/desktop/dock-fit.ts";
 
 /**
  * The floors and stops that hold a row together are the ones that actually win.
@@ -80,32 +79,8 @@ const CASES: readonly Case[] = [
     value: "1 1 auto",
     at: 1280,
   },
-  ...[1219, 1220].flatMap((at) => [
-    { what: "the exact total in the Home dock", classes: ["dockExact"], within: ["pf-v"], property: "display", wins: ".dockExact", value: at > 1219 ? "inline" : "none", at },
-    { what: "the compact total in the Home dock", classes: ["dockCompact"], within: ["pf-v"], property: "display", wins: ".dockCompact", value: at > 1219 ? "none" : "inline", at },
-  ]),
-  // The last two are the dock's fit ladder, asked with its attribute taken as set: that is the
-  // state being weighed, and the attribute sits on an ancestor like any class above.
-  {
-    what: "Deposit, Withdraw and Bridge, dropped from a dock whose row has run out of room",
-    classes: ["pf-io"],
-    within: ["k-dock", "pf-l"],
-    property: "display",
-    wins: '.k-dock[data-fit~="move"] .pf-io',
-    value: "none",
-    at: 1024,
-  },
-  {
-    what: "the dock's sound and hotkeys group, dropped before the money is touched",
-    classes: ["bb-tools"],
-    within: ["k-dock", "bb-right"],
-    property: "display",
-    wins: '.k-dock[data-fit~="sound"] .bb-tools',
-    value: "none",
-    at: 1024,
-  },
   // The desktop Buy beside a Sell, and the same Buy alone (#362): the pair's flat face is meant to
-  // beat the kit's press scale and the kit's own height, whether the dock holds a Sell or not.
+  // beat the kit's press scale and the kit's own height, whether the row holds a Sell or not.
   {
     what: "a desktop card's ⚡ in its pair, pressed: it stays put instead of taking the kit's scale",
     classes: ["k-qbuy", "ct-bolt"],
@@ -241,28 +216,6 @@ test("every load-bearing rule outranks the rules it answers", () => {
       ` from \`${probe.wins}\`. Candidates: ${candidates.map((rule) => `${rule.selector} {${probe.property}:${declared(rule.body, probe.property)}}`).join(", ")}`,
     );
   }
-});
-
-/**
- * The dock hides its own controls, so the ladder lives in two places: the step names in
- * `dock-fit.ts`, which the dock writes into `data-fit`, and the rules in the sheet that read them.
- * A step renamed or dropped on one side leaves the other silently doing nothing — the dock would
- * keep setting `links` while the sheet waited for `social`, and the row would spill as it did
- * before any of this. So the names and their order have to match, and the order matters: it is
- * what the dock gives up first.
- */
-test("the dock's fit ladder is the one the dock sets", () => {
-  const steps: string[] = [];
-  for (const sheet of homeSheets()) {
-    for (const rule of sheet.rules) {
-      if (!/(?:^|;)\s*display\s*:\s*none\s*(?:;|$)/.test(rule.body)) continue;
-      for (const [, step] of rule.selector.matchAll(/\[data-fit~="([^"]+)"\]/g)) {
-        if (!steps.includes(step!)) steps.push(step!);
-      }
-    }
-  }
-  assert.deepEqual(steps, [...DOCK_FIT_STEPS],
-    `the sheet's fit steps are ${JSON.stringify(steps)}, the dock sets ${JSON.stringify(DOCK_FIT_STEPS)}`);
 });
 
 /** The declarations a rule makes, custom properties aside: those cascade on their own terms. */

@@ -137,3 +137,6 @@
 
 /* The external arrow inside the kit row's 14 px end slot. */
 .end { display: block; width: .875rem; height: .875rem; }
+
+/* More sits at the foot, so its menu opens beside it and grows upward, inside the window. */
+[data-blast-ui] .footMenu.footMenu:global(.k-pop) { top: auto; bottom: 0; transform-origin: bottom left; }

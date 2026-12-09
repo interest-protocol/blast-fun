@@ -56,7 +56,7 @@ export type SearchPanelProps = Readonly<{
   typed: boolean;
   /** Waiting for the first answer: placeholder rows hold the panel's height. */
   loading?: boolean;
-  /** The Hotkeys button's chip and action; left out, the button is not drawn. */
+  /** The Shortcuts button's chip and action; left out, the button is not drawn. */
   helpKey?: string;
   onHotkeys?: () => void;
 }>;
@@ -67,7 +67,7 @@ export const searchOptionId = (listId: string, index: number) => `${listId}-o-${
 /**
  * The contents of Home's Search dialog: topic tabs, the grouped results as a listbox
  * (Recent, then Coins or Trending, People and Posts), the board's "Try a ticker or a name" when
- * nothing matched, and the key legend with the Hotkeys button. Focus stays in the field (a
+ * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
 export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, helpKey, onHotkeys }: SearchPanelProps) {
@@ -113,7 +113,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>
         <span aria-hidden="true"><KeyChip>Esc</KeyChip>Close</span>
         {helpKey && onHotkeys ? (
-          <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}><KeyChip>{helpKey}</KeyChip>Hotkeys</Button>
+          <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}><KeyChip>{helpKey}</KeyChip>Shortcuts</Button>
         ) : null}
       </div>
     </div>

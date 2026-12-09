@@ -1,11 +1,11 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
-import { HeaderExample } from "./example-bar.tsx";
+import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
 
 const examples: KitExample[] = [
   {
     // The board's first frame: Mira's buy shows still; the next buy slides in.
     id: "desktop-header",
-    title: "Header (board)",
+    title: "Header: balance and ⚡ Preset, then address and you",
     frame: "desktop",
     height: 64,
     render: () => <HeaderExample />,
@@ -16,6 +16,69 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 420,
     render: () => <HeaderExample menuOpen />,
+  },
+  {
+    id: "desktop-header-empty",
+    title: "Header, a trader at $0: the balance is a pink Deposit",
+    frame: "desktop",
+    height: 64,
+    render: () => <HeaderExample who="empty" />,
+  },
+  {
+    id: "desktop-header-loading",
+    title: "Header, total still loading (the stand-in holds the pill's width)",
+    frame: "desktop",
+    height: 64,
+    render: () => <HeaderExample who="loading" />,
+  },
+  {
+    id: "desktop-header-preset",
+    title: "Header, ⚡ Preset open",
+    frame: "desktop",
+    height: 480,
+    render: () => <HeaderExample open="preset" />,
+  },
+  {
+    id: "desktop-header-shortcuts",
+    title: "Shortcuts (from the account menu or ?): press a key chip, then a key; Escape cancels",
+    frame: "desktop",
+    height: 900,
+    render: () => <HeaderExample open="shortcuts" />,
+  },
+  {
+    id: "desktop-home-frame",
+    title: "Home frame: rail, header and Trending at the frame's width",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample />,
+  },
+  {
+    id: "desktop-home-frame-empty",
+    title: "Home frame, a trader at $0",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample who="empty" />,
+  },
+  {
+    id: "desktop-home-frame-guest",
+    title: "Home frame, signed out",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample who="guest" />,
+  },
+  {
+    id: "desktop-home-frame-portfolio",
+    title: "Home frame, portfolio drawer open",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample open="portfolio" />,
+  },
+  {
+    id: "desktop-home-frame-preset",
+    title: "Home frame, ⚡ Preset open",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample open="preset" />,
   },
   {
     id: "desktop-header-live",
@@ -36,10 +99,10 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-signed-out",
-    title: "Header, signed out (Sign in is ours, not on the board)",
+    title: "Header, signed out: the ⚡ Preset beside Sign in",
     frame: "desktop",
     height: 64,
-    render: () => <HeaderExample signedOut />,
+    render: () => <HeaderExample who="guest" />,
   },
   {
     id: "desktop-header-no-buy",

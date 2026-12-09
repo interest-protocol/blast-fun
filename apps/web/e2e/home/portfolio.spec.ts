@@ -17,7 +17,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
-const totalButton = (page: Page) => page.locator("#pf-b");
+const totalButton = (page: Page) => page.locator('[data-header-balance="ready"]');
 const sheet = (page: Page) => page.locator("#pf-sheet");
 const holding = (page: Page, symbol: string) => page.locator(`#pf-sheet .pf-r[data-pt="${symbol}"]`);
 const MONEY = /^\$[\d,]+(\.\d\d)?$/;
@@ -57,7 +57,7 @@ test("desktop: the total and today's change show; the total button and P open th
   const total = totalButton(home.page);
   await total.waitFor({ timeout: 20_000 });
   assert.match((await total.getAttribute("aria-label")) ?? "", /^Portfolio \$[\d,]+\.\d\d/);
-  assert.match(await total.locator(".pf-v").innerText(), /^\$[\d,]+\.\d\d$/);
+  assert.match(await total.locator("[data-total]").innerText(), /^\$[\d,]+\.\d\d$/);
 
   await total.click();
   await sheet(home.page).waitFor();
@@ -72,7 +72,7 @@ test("desktop: the total and today's change show; the total button and P open th
 for (const theme of ["dark", "light"] as const) {
   test(`desktop: the Sui holding uses the shared transparent mark in ${theme} mode`, async (t) => {
     const { page } = await openHome(t, { frame: "desktop", theme, signedIn: true });
-    const quickBuyMark = page.getByRole("radio", { name: /Pay with SUI/ }).locator("img");
+    const quickBuyMark = page.locator("[data-header-preset] img");
     const quickBuySrc = await quickBuyMark.getAttribute("src");
     await openSheet(page);
     const suiTile = holding(page, "SUI").locator(".k-tile");
@@ -121,8 +121,15 @@ test("desktop: no coins yet shows the empty line", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await openSheet(home.page);
-  await home.page.locator("#pf-sheet .pf-list").getByText("No coins yet. Your first buy lands here.").waitFor({ timeout: 10_000 });
+  // A read $0 turns the balance into Deposit; P still opens the drawer, which invites the first buy.
+  const deposit = home.page.locator('[data-header-balance="empty"]');
+  await deposit.waitFor({ timeout: 20_000 });
+  assert.equal((await deposit.innerText()).trim(), "Deposit");
+  await home.page.keyboard.press("p");
+  await sheet(home.page).locator(".pf-list").getByText("Your first buy lands here.").waitFor({ timeout: 10_000 });
+  await home.page.keyboard.press("Escape");
+  await deposit.click();
+  await home.page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
 });
 
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {
@@ -161,9 +168,12 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   assert.equal(await wallets.getByRole("menuitem", { name: "All wallets" }).getAttribute("href"), "/portfolio");
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
-  const pay = page.getByRole("radiogroup", { name: "Pay with" });
-  await pay.getByRole("radio", { name: "Pay with SUI, balance 140.1" }).waitFor();
-  await pay.getByRole("radio", { name: "Pay with USDC, balance 25" }).waitFor();
+  await page.locator("[data-header-preset]").click();
+  const pay = page.getByRole("radiogroup", { name: "Buy with, sell to" });
+  await pay.getByRole("radio", { name: "SUI, balance 140.1" }).waitFor();
+  await pay.getByRole("radio", { name: "USDC, balance 25" }).waitFor();
+  await page.keyboard.press("Escape");
+  await pay.waitFor({ state: "hidden" });
   await openSheet(page);
   await holding(page, "MOON").waitFor();
   assert.equal(await sheet(page).getByRole("link", { name: "All wallets" }).getAttribute("href"), "/portfolio");
@@ -175,13 +185,16 @@ test("desktop: a missing signing identity keeps Deposit accessible and hides unr
   await page.route(/\/api\/social\/me\/wallet\?identity=1$/, (route) =>
     route.fulfill({ json: { address: null, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: Date.now() } }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  const dock = page.locator("footer[aria-label='Portfolio and quick buy']");
-  await dock.getByRole("button", { name: "Wallet", exact: true }).click();
+  // No total to show: the header's Wallet button still reaches Deposit.
+  await page.locator('[data-header-balance="wallet"]').click({ timeout: 20_000 });
   await page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
-  assert.equal(await dock.getByRole("radio", { name: /balance/ }).count(), 0);
+  await page.keyboard.press("Escape");
+  await page.locator("#wal-sheet").waitFor({ state: "hidden" });
+  await page.locator("[data-header-preset]").click();
+  assert.equal(await page.getByRole("radio", { name: /balance/ }).count(), 0);
 });
 
-test("desktop: signed out, the dock has no portfolio and P opens nothing", async (t) => {
+test("desktop: signed out, the header has no balance and P opens nothing", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   assert.equal(await totalButton(home.page).count(), 0);
@@ -200,7 +213,6 @@ test("desktop: each holding shows its value, what went in and its gain", async (
     assert.match(await row.locator(".pf-g b").innerText(), /^[+−]\$[\d,]+(\.\d\d)?$/, `${symbol} gain`);
     assert.match(await row.locator(".pf-g span").innerText(), /^[+−][\d.]+%$/, `${symbol} gain %`);
   }
-  assert.equal(await home.page.locator("#pf-sheet .pf-n").innerText(), "5 coins");
 });
 
 test("desktop: tapping a holding opens its coin page", async (t) => {
@@ -411,10 +423,10 @@ test("desktop: a busy Buy and an unaffordable Buy keep their face beside Sell", 
   const card = page.locator(".gc").filter({ has: sell });
   const buy = card.locator(".k-qbuy");
   const setAmount = async (value: string) => {
-    await page.getByRole("button", { name: /^Quick buy amount/ }).click();
-    await page.getByRole("textbox", { name: /^Custom quick buy amount/ }).fill(value);
+    await page.locator("[data-header-preset]").click();
+    await page.getByRole("textbox", { name: /^Custom buy amount/ }).fill(value);
     await page.keyboard.press("Enter");
-    await page.getByRole("button", { name: new RegExp(`^Quick buy amount: ${value}\\b`) }).waitFor();
+    await page.getByRole("button", { name: new RegExp(`^Preset: ${value}\\b`) }).waitFor();
   };
   // Unaffordable: the amount is more SUI than the wallet holds.
   await setAmount("999999999");
@@ -540,7 +552,9 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
 
   await page.keyboard.press("Escape");
   await sheet(page).waitFor({ state: "hidden" });
-  await page.getByRole("radio", { name: /^Pay with SUI/ }).click();
+  await page.locator("[data-header-preset]").click();
+  await page.getByRole("radio", { name: /^SUI, balance/ }).click();
+  await page.keyboard.press("Escape");
   await openSheet(page);
   await moon.getByRole("button", { name: /^Quick buy [0-9.]+ SUI of Paper Moon$/ }).waitFor();
   await moon.getByRole("button", { name: "Sell Paper Moon" }).click();

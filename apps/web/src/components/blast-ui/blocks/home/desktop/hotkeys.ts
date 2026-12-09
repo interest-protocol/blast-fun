@@ -5,7 +5,7 @@
  */
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./DesktopTabs.tsx";
 
-/** What a Home hotkey does, in the Hotkeys dialog's order. */
+/** What a Home hotkey does, in the Shortcuts dialog's order. */
 export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "help";
 
 export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "help"];
@@ -19,7 +19,7 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   sound: "Sound",
   pay: "SUI / USDC",
   view: "List / Grid",
-  help: "Hotkeys",
+  help: "Shortcuts",
 };
 
 export type HomeHotkeys = Readonly<{
@@ -52,7 +52,7 @@ export function keysInOrder(
   return dealt;
 }
 
-/** A row in the Hotkeys dialog: `a:` an action, `t:` a tab. */
+/** A row in the Shortcuts dialog: `a:` an action, `t:` a tab. */
 export type HotkeyId = `a:${HomeAction}` | `t:${DesktopHomeTab}`;
 
 export function hotkeyName(id: HotkeyId): string {

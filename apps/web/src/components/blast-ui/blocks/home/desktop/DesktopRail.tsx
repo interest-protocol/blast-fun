@@ -6,13 +6,13 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { DotsIcon, HelmetMark, MoonIcon, SunIcon } from "../../../Icons.tsx";
-import { BellIcon, PlusIcon } from "../../../kit/icons.tsx";
+import { BellIcon, PlusIcon, SoundIcon } from "../../../kit/icons.tsx";
 import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { useRailOpen } from "../../../use-rail-open.ts";
-import { BlastModeBolt, ExternalArrow } from "./desktop-icons.tsx";
+import { BlastModeBolt, ExternalArrow, SoundOffIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
@@ -39,8 +39,10 @@ export type DesktopRailProps = Readonly<{
   items: readonly DesktopRailItem[];
   /** The item for the current page: filled, pink icon, `aria-current="page"`. */
   active?: string;
-  /** The More menu's groups, a line between each; empty hides More. */
+  /** The More menu's groups (at the foot, under Sound), a line between each; empty hides More. */
   more: readonly (readonly DesktopRailMoreItem[])[];
+  /** The sound switch under the bell: one press turns it on or off. Left out, no switch. */
+  sound?: Readonly<{ on: boolean; onToggle: () => void; hotkey?: string }>;
   moreOpen?: boolean;
   onMoreOpenChange?: (open: boolean) => void;
   /** Feedback: a page (`feedbackHref`) or a sheet this screen opens (`onFeedback`). */
@@ -61,11 +63,11 @@ export type DesktopRailProps = Readonly<{
 }>;
 
 /**
- * The pink Launch under the helmet, then the primary actions, with notifications and optional
- * utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key
+ * The pink Launch under the helmet, then the primary actions, with notifications, Sound and More
+ * (X, Telegram, Docs) at the foot, on a flush 64 px strip that opens over the page to show each name and key
  * (`useRailOpen`, the shell rail's behaviour).
  */
-export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
+export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   const railOpen = useRailOpen();
@@ -87,9 +89,6 @@ export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenC
           {items.map((item) => (
             <RailItem active={item.id === active} item={item} key={item.id} />
           ))}
-          {more.length ? (
-            <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
-          ) : null}
         </div>
         <div className={clsx("rail-foot", styles.foot)}>
           {onFeedback ? (
@@ -121,6 +120,16 @@ export function DesktopRail({ launch, items, active, more, moreOpen, onMoreOpenC
             <BellIcon />
             <Name>Notifications</Name>
           </Link>
+          {sound ? (
+            // A switch, not a panel: its icon is the state, and a press (or its key) flips it.
+            <Button aria-keyshortcuts={sound.hotkey} aria-label="Sound" aria-pressed={sound.on} className={clsx("nav press", styles.nav, styles.muted)} onClick={sound.onToggle}>
+              {sound.on ? <SoundIcon /> : <SoundOffIcon />}
+              <Name hotkey={sound.hotkey}>{sound.on ? "Sound on" : "Sound off"}</Name>
+            </Button>
+          ) : null}
+          {more.length ? (
+            <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
+          ) : null}
           {profileHref === null ? null : (
             <Link aria-label="Your profile" className={clsx("nav press", styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
@@ -166,11 +175,11 @@ function MoreMenu({ groups, open, onOpenChange }: Readonly<{ groups: DesktopRail
   return (
     <div className={styles.host}>
       <KitMenu onOpenChange={onOpenChange} open={open}>
-        <KitMenuTrigger aria-label="More" className={clsx("nav press mm-host", styles.nav)}>
+        <KitMenuTrigger aria-label="More" className={clsx("nav press mm-host", styles.nav, styles.muted)}>
           <DotsIcon />
           <Name>More</Name>
         </KitMenuTrigger>
-        <KitMenuPopup aria-label="More" className="mm" id={id}>
+        <KitMenuPopup aria-label="More" className={clsx("mm", styles.footMenu)} id={id}>
           {groups.map((group, index) => (
             <Fragment key={group.map((row) => row.label).join()}>
               {index ? <KitMenuSeparator /> : null}

@@ -31,7 +31,6 @@ import kitCatalogBridgeLiveFrame from "#web/components/blast-ui/kit/catalog/Brid
 import blocksHomeBridgeBridgeView from "#web/components/blast-ui/blocks/home/bridge/BridgeView.example.tsx";
 import blocksHomeDesktopDesktopCoinCard from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.example.tsx";
 import blocksHomeDesktopDesktopCoinRow from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.example.tsx";
-import blocksHomeDesktopDesktopDock from "#web/components/blast-ui/blocks/home/desktop/DesktopDock.example.tsx";
 import blocksHomeDesktopDesktopHeader from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.example.tsx";
 import blocksHomeDesktopDesktopLane from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.example.tsx";
 import blocksHomeDesktopDesktopPortfolio from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.example.tsx";
@@ -97,7 +96,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeBridgeBridgeView, { component: "BridgeView", path: "src/components/blast-ui/blocks/home/bridge/BridgeView.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinCard, { component: "DesktopCoinCard", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopCoinRow, { component: "DesktopCoinRow", path: "src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx", layer: 3 }),
-  ...withSource(blocksHomeDesktopDesktopDock, { component: "DesktopDock", path: "src/components/blast-ui/blocks/home/desktop/DesktopDock.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopHeader, { component: "DesktopHeader", path: "src/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopLane, { component: "DesktopLane", path: "src/components/blast-ui/blocks/home/desktop/DesktopLane.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopPortfolio, { component: "DesktopPortfolio", path: "src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx", layer: 3 }),

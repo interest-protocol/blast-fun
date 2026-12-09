@@ -17,13 +17,14 @@ const dialog = (page: Page) => page.locator("#wal-sheet");
 const flow = (page: Page) => page.locator("#ws-sheet");
 const panel = (page: Page, frame: Frame) => (frame === "desktop" ? dialog(page) : flow(page));
 
-/** Opens the wallet from the desktop dock or phone wallet pill, then selects the requested action. */
+/** Opens the wallet from the desktop portfolio drawer or phone wallet pill, then selects the requested action. */
 async function openWallet(home: Home, frame: Frame, tab: "Deposit" | "Withdraw" | "Bridge") {
   const { page } = home;
   if (frame === "desktop") {
-    await page.getByRole("button", { name: "Wallet", exact: true }).click({ timeout: 20_000 });
+    await page.locator('[data-header-balance="ready"]').click({ timeout: 20_000 });
+    await page.locator("#pf-sheet").getByRole("button", { name: tab, exact: true }).click();
     await dialog(page).waitFor({ timeout: 10_000 });
-    if (tab !== "Deposit") await dialog(page).getByRole("tab", { name: tab }).click();
+    await dialog(page).getByRole("tab", { name: tab, selected: true }).waitFor();
     return;
   }
   await page.locator(".mp").first().click({ timeout: 20_000 });

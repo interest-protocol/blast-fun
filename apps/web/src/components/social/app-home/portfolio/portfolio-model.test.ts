@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import {
   atomsDecimal,
-  coinGroup,
   heldBuy,
   liveCoin,
   liveSummary,
   nextTicks,
   NO_TICKS,
-  portfolioGrouping,
   presaleFundsNote,
   sellAtoms,
   spend,
@@ -163,35 +160,6 @@ test("every holding keeps its gain in the scrollable phone sheet", () => {
   assert.equal(rows.at(-1)?.symbol, "C7");
   assert.deepEqual(rows.at(-1)?.gain, { pct: "+25.0%", dir: "up" });
 });
-
-test("a holding's group comes from the curated catalog; everything it does not name is a meme", () => {
-  assert.equal(coinGroup(SUI_COIN_TYPE), "ecosystem");
-  assert.equal(coinGroup(USDC_COIN_TYPE), "stables");
-  assert.equal(coinGroup(STONE), "memes");
-  // Blast's own V1 coins are launches, not ecosystem coins.
-  assert.equal(coinGroup(BLAST_V1_COINS[0].coinType), "memes");
-});
-
-test("the sheet's chips count each group, cash leads the list, and a pick that empties falls back to All", () => {
-  const rows = [{ key: STONE }, { key: SUI_COIN_TYPE }, { key: USDC_COIN_TYPE }];
-  const all = portfolioGrouping(rows, "all");
-  assert.deepEqual(all.rows.map((row) => row.key), [SUI_COIN_TYPE, USDC_COIN_TYPE, STONE]);
-  assert.deepEqual(all.chips, [
-    { id: "all", label: "All", count: 3 },
-    { id: "ecosystem", label: "Ecosystem", count: 1 },
-    { id: "memes", label: "Memes", count: 1 },
-    { id: "stables", label: "Stables", count: 1 },
-  ]);
-  assert.deepEqual(portfolioGrouping(rows, "memes").rows.map((row) => row.key), [STONE]);
-  // One group needs no chips, and a group that holds nothing now shows everything instead.
-  assert.equal(portfolioGrouping([{ key: STONE }], "memes").chips, null);
-  assert.equal(portfolioGrouping(rows, "legacy").group, "all");
-  const afterSale = portfolioGrouping(rows.slice(1), "memes");
-  assert.equal(afterSale.group, "all");
-  assert.deepEqual(afterSale.rows.map((row) => row.key), [SUI_COIN_TYPE, USDC_COIN_TYPE]);
-  assert.deepEqual(afterSale.chips?.map((chip) => chip.id), ["all", "ecosystem", "stables"]);
-});
-
 
 test("the holdings list explains presale funds included in the headline, preserving privacy mode", () => {
   const { summary } = READY;

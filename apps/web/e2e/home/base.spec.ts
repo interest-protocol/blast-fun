@@ -1031,11 +1031,11 @@ for (const frame of FRAMES) {
   });
 }
 
-test("desktop: the quick-buy amount sets the one-tap pill", async (t) => {
+test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
-  await home.page.getByRole("button", { name: /^Quick buy amount/ }).click();
-  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Quick buy", exact: true }) });
+  await home.page.locator("[data-header-preset]").click();
+  const pop = home.page.getByRole("dialog").filter({ has: home.page.getByRole("heading", { name: "Preset", exact: true }) });
   await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI" }).click();
   if (await pop.isVisible()) await home.page.keyboard.press("Escape");
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
@@ -1070,15 +1070,17 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.locator("body").click({ position: { x: 5, y: 890 } });
 
   await press("?");
-  const keys = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Hotkeys", exact: true }) });
+  const keys = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Shortcuts", exact: true }) });
   await keys.waitFor();
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });
 
+  const sound = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Sound", exact: true });
+  const soundWas = await sound.getAttribute("aria-pressed");
   await press("m");
-  await page.getByRole("button", { name: "Sound, off" }).waitFor();
+  await eventually(async () => await sound.getAttribute("aria-pressed") !== soundWas, "M flips Sound");
   await press("m");
-  await page.getByRole("button", { name: "Sound, on" }).waitFor();
+  await eventually(async () => await sound.getAttribute("aria-pressed") === soundWas, "M flips it back");
 
   await press("s");
   const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();
@@ -1089,7 +1091,19 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await eventually(() => page.evaluate(() => !document.querySelector('dialog[open], [aria-modal="true"]')), "no modal over Home");
 
   await press("p");
-  await page.getByRole("dialog", { name: "Portfolio" }).waitFor();
+  const portfolio = page.getByRole("dialog", { name: "Portfolio" });
+  await portfolio.waitFor();
+  // The key that opened the drawer closes it, and focus lands back on the balance.
+  await page.keyboard.press("p");
+  await portfolio.waitFor({ state: "hidden" });
+  await eventually(() => page.evaluate(() => document.activeElement?.getAttribute("data-header-balance") === "ready"), "focus back on the balance pill");
+  await press("p");
+  await portfolio.waitFor();
+  await page.keyboard.press("Escape");
+  await portfolio.waitFor({ state: "hidden" });
+  await press("u");
+  await page.locator("[data-header-preset]").click();
+  await page.getByRole("radio", { name: /^USDC, balance/, checked: true }).waitFor();
   await page.keyboard.press("Escape");
 
   await press("l");

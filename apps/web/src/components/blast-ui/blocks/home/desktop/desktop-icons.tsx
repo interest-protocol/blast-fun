@@ -35,7 +35,17 @@ export function BlastModeBolt({ className }: IconProps) {
   );
 }
 
-/** Sound off (the dock's Sound button while muted); kit/icons.tsx has only Sound on. */
+/** A keyboard: the account menu's Shortcuts row. */
+export function KeyboardIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className}>
+      <rect height="12" rx="2" width="20" x="2" y="6" />
+      <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+    </svg>
+  );
+}
+
+/** Sound off (the rail's Sound switch while muted); kit/icons.tsx has only Sound on. */
 export function SoundOffIcon({ className }: IconProps) {
   return (
     <svg {...line} className={className}>
@@ -45,7 +55,7 @@ export function SoundOffIcon({ className }: IconProps) {
   );
 }
 
-/** X (rows, cards and the dock). */
+/** X (rows, cards and the rail's More menu). */
 export function XIcon({ className }: IconProps) {
   return (
     <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24">
