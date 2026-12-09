@@ -984,7 +984,7 @@ export async function assembleCoins(
     context.includeDexSwaps && context.includeDexHour && context.includeDexVolume && context.boundedRead && span.window === "24h"
       && hasDexVolumeRead(onDex(trading), "1h", bounds, kinds)
       // Optional: a failed or slow hour count drops the field (the hour then says nothing), never the page.
-      ? withinBudget("home_dex_swaps_1h", optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), HOUR_COUNT_BUDGET_MS)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
+      ? withinBudget("home_dex_swaps_1h", (lapsed) => optionalSource("home_dex_swaps_1h", () => step("dex_swaps_1h", () => context.boundedRead!(HOUR_COUNT_STATEMENT_TIMEOUT_MS, (hourDb) => readDexVolumes(hourDb, onDex(trading), "1h", bounds, kinds), lapsed)), undefined), HOUR_COUNT_BUDGET_MS, undefined)
       : null,
   ]);
   const holderAccounts = [...holders.values()].flat().flatMap((row) => (row.account_id === null ? [] : [row.account_id]));
@@ -1051,9 +1051,9 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
 
 /**
  * One read in its own short transaction whose statements the database cancels past `statementTimeoutMs`. A read
- * still waiting for a connection after `startWithinMs` never starts, so a page's late work does not take one.
+ * still waiting for a connection when `startBy` aborts never starts, so a page's late work does not take one.
  */
-export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startWithinMs?: number) => Promise<Value>;
+export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
 
 /** A coin's DEX volume, and the swap counts its reader asked for (none for a sale: its row counts the sale, not the pool). */
 function dexFieldsOf(dex: HomeDexRead | undefined, hour: HomeDexRead | undefined, context: Pick<HomeReadContext, "includeDexSwaps" | "includeDexSides" | "includeDexHour">, sale: boolean) {
