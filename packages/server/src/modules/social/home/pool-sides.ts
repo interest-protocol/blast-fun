@@ -31,31 +31,34 @@ const CURATED_QUOTE_DECIMALS: ReadonlyMap<string, number> = new Map(INDEXED_POOL
  * metadata and price probe per distinct quote, not per pool. The materialized steps keep the plan's estimate small:
  * the per-pool form's estimate passed `jit_above_cost`, and compiling it took longer than the read.
  *
+ * The outer SELECT keeps the CTEs within a statement accepted by ReadableDatabase.
  * $1 coin types; $2, $3, $4 the tracked pools' coin types, pool keys and quote types.
  */
-const POOL_SIDES_SQL = `WITH p AS MATERIALIZED (
-  SELECT lp.coin_type, lp.pool_key, lp.quote_type FROM chain_read_v1.pools lp WHERE lp.coin_type = ANY($1::text[])
-  UNION ALL
-  SELECT t.coin_type, t.pool_key, t.quote_type FROM unnest($2::text[], $3::text[], $4::text[]) AS t(coin_type, pool_key, quote_type)
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.pools rp WHERE rp.pool_key = t.pool_key)
-), s AS MATERIALIZED (
-  SELECT a.pool_key, sum(a.bought_quote) AS bought, sum(a.volume_quote) AS volume
-  FROM chain_read_v1.pool_activity_sides a
-  WHERE a.pool_key = ANY(ARRAY(SELECT DISTINCT p.pool_key FROM p)) AND a.minute >= $5::bigint AND a.minute <= $6::bigint
-  GROUP BY a.pool_key
-), q AS MATERIALIZED (
-  SELECT qt.quote_type, m.decimals, qp.usd_price
-  FROM (SELECT DISTINCT p.quote_type FROM p) qt
-  LEFT JOIN LATERAL (SELECT cm.decimals FROM chain_read_v1.coin_metadata cm WHERE cm.coin_type = qt.quote_type LIMIT 1) m ON TRUE
-  LEFT JOIN ${displayPriceOf("qt.quote_type")} qp ON TRUE
-)
-SELECT p.coin_type, p.pool_key, p.quote_type, q.decimals::int AS quote_decimals,
-  trim_scale(q.usd_price)::text AS quote_usd,
-  s.pool_key IS NOT NULL OR EXISTS (SELECT 1 FROM chain_read_v1.pool_activity_sides w WHERE w.pool_key = p.pool_key) AS written,
-  coalesce(s.bought, 0)::text AS buy_quote, coalesce(s.volume - s.bought, 0)::text AS sell_quote
-FROM p
-LEFT JOIN s ON s.pool_key = p.pool_key
-LEFT JOIN q ON q.quote_type = p.quote_type`;
+const POOL_SIDES_SQL = `SELECT sides.* FROM (
+  WITH p AS MATERIALIZED (
+    SELECT lp.coin_type, lp.pool_key, lp.quote_type FROM chain_read_v1.pools lp WHERE lp.coin_type = ANY($1::text[])
+    UNION ALL
+    SELECT t.coin_type, t.pool_key, t.quote_type FROM unnest($2::text[], $3::text[], $4::text[]) AS t(coin_type, pool_key, quote_type)
+    WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.pools rp WHERE rp.pool_key = t.pool_key)
+  ), s AS MATERIALIZED (
+    SELECT a.pool_key, sum(a.bought_quote) AS bought, sum(a.volume_quote) AS volume
+    FROM chain_read_v1.pool_activity_sides a
+    WHERE a.pool_key = ANY(ARRAY(SELECT DISTINCT p.pool_key FROM p)) AND a.minute >= $5::bigint AND a.minute <= $6::bigint
+    GROUP BY a.pool_key
+  ), q AS MATERIALIZED (
+    SELECT qt.quote_type, m.decimals, qp.usd_price
+    FROM (SELECT DISTINCT p.quote_type FROM p) qt
+    LEFT JOIN LATERAL (SELECT cm.decimals FROM chain_read_v1.coin_metadata cm WHERE cm.coin_type = qt.quote_type LIMIT 1) m ON TRUE
+    LEFT JOIN ${displayPriceOf("qt.quote_type")} qp ON TRUE
+  )
+  SELECT p.coin_type, p.pool_key, p.quote_type, q.decimals::int AS quote_decimals,
+    trim_scale(q.usd_price)::text AS quote_usd,
+    s.pool_key IS NOT NULL OR EXISTS (SELECT 1 FROM chain_read_v1.pool_activity_sides w WHERE w.pool_key = p.pool_key) AS written,
+    coalesce(s.bought, 0)::text AS buy_quote, coalesce(s.volume - s.bought, 0)::text AS sell_quote
+  FROM p
+  LEFT JOIN s ON s.pool_key = p.pool_key
+  LEFT JOIN q ON q.quote_type = p.quote_type
+) sides`;
 assertChainReadThroughViews(POOL_SIDES_SQL);
 
 export type PoolSidesRow = Readonly<{
