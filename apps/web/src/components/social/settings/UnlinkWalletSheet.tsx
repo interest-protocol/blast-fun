@@ -10,6 +10,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { WalletChoices } from "./LinkWalletSheet";
 import type { LinkWalletChoice, LinkWalletId } from "./link-wallet-flow";
 import { UNLINK_FAILED, shortWallet } from "./settings-model";
+import type { UnlinkAttempt } from "./use-unlink-wallet";
 
 type Props = Readonly<{
   address: string;
@@ -22,8 +23,8 @@ type Props = Readonly<{
   /** What the wallet is called in Settings: its app (such as "Slush"), or "External wallet" when no app is known. */
   name: string;
   onClose(): void;
-  /** Signs and unlinks with `app`, or with the known app when it is left out. */
-  onConfirm(app?: string): Promise<string | null>;
+  /** Signs and unlinks with `app`, or with the known app when it is left out; `attempt` lets a dismissal cancel it. */
+  onConfirm(app: string | undefined, attempt: UnlinkAttempt): Promise<string | null>;
 }>;
 
 export function UnlinkWalletSheet({ address, app, callsign, closesAccount, deleteAccount, name, onClose, onConfirm }: Props) {
@@ -31,28 +32,36 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const leadId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   const committing = useRef(false);
+  // The press in flight: dismissing cancels it while the wallet signs, never once its DELETE is sent.
+  const attempt = useRef<UnlinkAttempt | null>(null);
   const [open, setOpen] = useState(true);
   const [pending, setPending] = useState(false);
   const [picked, setPicked] = useState<LinkWalletId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const close = () => {
-    if (!committing.current) setOpen(false);
+    if (attempt.current?.sending) return;
+    if (attempt.current) attempt.current.cancelled = true;
+    setOpen(false);
   };
 
   async function confirm(choice?: LinkWalletChoice) {
     if (committing.current || !open) return;
     committing.current = true;
+    const mine: UnlinkAttempt = { cancelled: false, sending: false };
+    attempt.current = mine;
     setPending(true);
     setPicked(choice?.id ?? null);
     setError(null);
     const failure = await Promise.resolve()
-      .then(() => onConfirm(choice?.name))
+      .then(() => onConfirm(choice?.name, mine))
       .catch((error) => publicErrorMessage(error, UNLINK_FAILED))
       .finally(() => {
         committing.current = false;
+        if (attempt.current === mine) attempt.current = null;
         setPending(false);
         setPicked(null);
       });
+    if (mine.cancelled) return;
     if (failure) setError(failure);
     else setOpen(false);
   }
@@ -72,7 +81,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       {app ? null : <WalletChoices onPick={(choice) => void confirm(choice)} signing={picked} />}
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
-        <Button disabled={pending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
+        <Button onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         {app ? (
           <Button
             loading={pending}

@@ -193,6 +193,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     challenge?: (address: string) => Response,
     target: SocialAccountWallet = wallet,
     picked?: string,
+    unlinkAttempt?: { cancelled: boolean; sending: boolean },
   ): Promise<{ result: string | null; refreshes: number; deletes: number; opened: ReturnType<typeof useUnlinkWallet>["target"] }> {
     let refreshes = 0;
     let deletes = 0;
@@ -214,10 +215,23 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     await act(async () => { unlink.open(target); });
     const opened = unlink.target;
     let result!: string | null;
-    await act(async () => { result = await unlink.confirm(picked); });
+    await act(async () => { result = await unlink.confirm(picked, unlinkAttempt); });
     return { result, refreshes, deletes, opened };
   }
   const never = () => { throw new Error("no DELETE expected"); };
+
+  // Dismissed while the wallet signs: the signature that lands afterwards sends nothing.
+  const dismissed = { cancelled: false, sending: false };
+  const late = await attempt(
+    "dismissed",
+    async () => ({ connect: async () => ({ address: wallet.address, sign: async () => { dismissed.cancelled = true; return "sig"; } }) }),
+    never,
+    undefined,
+    wallet,
+    undefined,
+    dismissed,
+  );
+  assert.deepEqual({ result: late.result, deletes: late.deletes, sending: dismissed.sending }, { result: null, deletes: 0, sending: false });
 
   const other = await attempt("other", walletOn({ address: `0x${"ef".repeat(32)}` }), never);
   assert.ok(other.result?.startsWith("Switch Slush to "), other.result ?? "null");

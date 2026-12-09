@@ -78,6 +78,12 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
   }
 }
 
+/**
+ * One press of Unlink. Dismissing the sheet while the wallet signs cancels it, so a signature that lands later
+ * sends nothing; once the DELETE is sent (`sending`) the sheet stays until it answers.
+ */
+export type UnlinkAttempt = { cancelled: boolean; sending: boolean };
+
 type UnlinkTarget = Readonly<{
   accountId: string;
   address: string;
@@ -144,7 +150,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
   }
 
   /** Signs with `picked`, the app the trader chose for a wallet with no known app, or with the known app. */
-  async function confirm(picked?: string): Promise<string | null> {
+  async function confirm(picked?: string, attempt?: UnlinkAttempt): Promise<string | null> {
     const source = getTokenSource();
     if (!source || !target || target.accountId !== account?.account_id) {
       return diagnosticMessage(UNLINK_MESSAGES.session, { code: "unauthorized" });
@@ -157,9 +163,10 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
       (adapter) => signUnlink(adapter, source, target.address, app),
       (error: unknown) => walletFailure(error),
     );
-    if (!sameViewer()) return null;
+    if (!sameViewer() || attempt?.cancelled) return null;
     if (signed.status === "changed") return listChanged(signed.message);
     if (signed.status !== "signed") return signed.message;
+    if (attempt) attempt.sending = true;
     const result = await unlinkWallet({ getAccessToken: source }, {
       account_id: target.accountId,
       address: target.address,
