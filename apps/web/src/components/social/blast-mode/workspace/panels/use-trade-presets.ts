@@ -27,15 +27,24 @@ export function useSaveTradePresets(): (presets: TradePresets) => boolean {
   const toast = useToast();
   const client = useAppQueryClient();
   // A viewer with a callsign has a Blast Account (the session knows it once `me` answered).
-  const latest = useRef({ signedIn: viewer.signedIn, hasAccount: viewer.callsign !== null, getAccessToken: viewer.getAccessToken });
+  const snapshot = {
+    signedIn: viewer.signedIn,
+    hasAccount: viewer.callsign !== null,
+    // Whose amounts these are, so another account signing in here is never handed them:
+    // null for a reader with no account, undefined while the session or a signed-in
+    // reader's id is still loading (no mark: the next account must not inherit them).
+    owner: viewer.signedIn ? (viewer.accountId ?? undefined) : viewer.sessionPending ? undefined : null,
+    getAccessToken: viewer.getAccessToken,
+  };
+  const latest = useRef(snapshot);
   useEffect(() => {
-    latest.current = { signedIn: viewer.signedIn, hasAccount: viewer.callsign !== null, getAccessToken: viewer.getAccessToken };
+    latest.current = snapshot;
   });
 
   return useCallback(
     (presets: TradePresets) => {
-      if (!writeDeviceTradePresets(presets)) return false;
-      const { signedIn, hasAccount, getAccessToken } = latest.current;
+      const { signedIn, hasAccount, owner, getAccessToken } = latest.current;
+      if (!writeDeviceTradePresets(presets, owner)) return false;
       if (!signedIn || !hasAccount || !getAccessToken) return true;
       // The account's server does not keep the amounts yet (before migration 0175):
       // this device owns them, so there is nothing to save and nothing to re-read.

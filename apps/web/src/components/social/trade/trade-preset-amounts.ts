@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
+import { browserStorage, readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import {
   DEFAULT_TRADE_PRESETS,
   tradePresetsSchema,
@@ -20,10 +20,11 @@ import {
 export const TRADE_PRESETS_KEY = "blast.workspace.trade-presets.v1";
 /**
  * Set while the amounts on this device are the reader's own and no account has
- * them yet — the ones a session hands to an account that has set none. The
- * sound switch keeps its choice the same way (`blast.soundPending`), and for
- * the same reason: on a shared device, one account's amounts must never be
- * handed to the next account that signs in.
+ * them yet — the ones a session hands to an account that has set none. It holds
+ * whose they are (`{"owner": <account id>}`, or `{"owner": null}` for a reader
+ * not signed in to an account), because on a shared device one account's
+ * amounts must never be handed to the next account that signs in. An older
+ * bare `true` names no owner, so it hands nothing up.
  */
 export const TRADE_PRESETS_PENDING_KEY = "blast.workspace.trade-presets.pending";
 
@@ -76,36 +77,68 @@ function canonical(value: unknown): unknown {
   return { ...rest, buy: row(buy), sell: row(sell) };
 }
 
+/** Whose unsaved amounts these are: an account id, or null for a reader with no account. */
+type PendingMark = Readonly<{ owner: string | null }>;
+
 /** The mark, for a page whose storage refuses it. */
-let pendingInMemory = false;
+let pendingInMemory: PendingMark | false = false;
+/**
+ * The amounts row storage held when the mark was set. The page's own mark
+ * speaks only for those amounts: once another tab writes a new row, the
+ * amounts in use are that tab's, and this page's mark says nothing about them.
+ */
+let pendingOver: string | null = null;
 /**
  * False once a write of the mark failed. A storage that starts refusing could
- * otherwise leave a stored `true` that nothing can clear, and the next account
+ * otherwise leave a stored mark that nothing can clear, and the next account
  * to sign in here would be handed amounts an account already keeps — so from
  * then on this page's own mark is the one that counts.
  */
 let pendingStored = true;
 
-function setPending(pending: boolean): void {
+function setPending(pending: PendingMark | false): void {
   pendingInMemory = pending;
+  pendingOver = readBrowserStorage("local", TRADE_PRESETS_KEY);
   try {
     pendingStored = writeBrowserStorage("local", TRADE_PRESETS_PENDING_KEY, JSON.stringify(pending));
   } catch {
     pendingStored = false;
   }
+  if (pendingStored) return;
+  // The stored mark is now out of date (a claimed `{"owner": null}` would still
+  // hand these amounts to anyone after a reload), so drop it if storage lets us.
+  try {
+    browserStorage("local")?.removeItem(TRADE_PRESETS_PENDING_KEY);
+  } catch {
+    // Nothing more to do: this page's own mark still counts here.
+  }
 }
 
-/** True when this device's amounts are its reader's own and no account keeps them. */
-export function tradePresetsPending(): boolean {
-  if (typeof window === "undefined") return false;
-  if (!pendingStored) return pendingInMemory;
-  const raw = readBrowserStorage("local", TRADE_PRESETS_PENDING_KEY);
-  if (raw === null) return pendingInMemory;
-  try {
-    return JSON.parse(raw) === true;
-  } catch {
-    return pendingInMemory;
+function readPending(): PendingMark | false {
+  if (!pendingStored) {
+    return readBrowserStorage("local", TRADE_PRESETS_KEY) === pendingOver ? pendingInMemory : false;
   }
+  const raw = readBrowserStorage("local", TRADE_PRESETS_PENDING_KEY);
+  // Storage holds the mark, so it alone counts: another tab may have cleared it.
+  if (raw === null) return false;
+  try {
+    const mark: unknown = JSON.parse(raw);
+    if (mark === null || typeof mark !== "object" || !("owner" in mark)) return false;
+    const { owner } = mark;
+    return owner === null || typeof owner === "string" ? { owner } : false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when this device's amounts are unsaved and `accountId` may have them:
+ * they were set here by that account, or by a reader with no account.
+ */
+export function tradePresetsPending(accountId: string): boolean {
+  if (typeof window === "undefined") return false;
+  const mark = readPending();
+  return mark !== false && (mark.owner === null || mark.owner === accountId);
 }
 
 /**
@@ -114,6 +147,14 @@ export function tradePresetsPending(): boolean {
  */
 export function tradePresetsNow(): TradePresets | null {
   return typeof window === "undefined" ? null : effective(readBrowserStorage("local", TRADE_PRESETS_KEY));
+}
+
+/**
+ * The pending amounts are being handed to `accountId`: from now on they are
+ * that account's alone, even if the save never lands.
+ */
+export function claimTradePresets(accountId: string): void {
+  if (tradePresetsPending(accountId)) setPending({ owner: accountId });
 }
 
 /**
@@ -160,13 +201,17 @@ function effective(raw: string | null): TradePresets | null {
  * Keeps the amounts on this device and tells every reader. False only when the
  * amounts break the rules: storage that refuses keeps them for this page
  * instead, and the account save is separate (`saveAccountTradePresets`), so a
- * reader in a private window still has their amounts follow them.
+ * reader in a private window still has their amounts follow them. `owner` is
+ * the reader's account id, null when they have none, or undefined when they
+ * are signed in but their account id is not known yet.
  */
-export function writeDeviceTradePresets(presets: TradePresets): boolean {
+export function writeDeviceTradePresets(presets: TradePresets, owner: string | null | undefined): boolean {
   changes += 1;
   const kept = storeTradePresets(presets);
   // The reader's own amounts, until an account keeps them (`markTradePresetsSaved`).
-  if (kept) setPending(true);
+  // A signed-in reader whose account is not known yet leaves no mark: an open
+  // one would hand their amounts to whichever account signs in here next.
+  if (kept) setPending(owner === undefined ? false : { owner });
   return kept;
 }
 
