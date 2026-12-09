@@ -1,6 +1,7 @@
 "use client";
 
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 import {
   getWallets,
   isWalletWithRequiredFeatureSet,
@@ -11,7 +12,7 @@ import {
 } from "@mysten/wallet-standard";
 import { getWalletForHandle } from "@wallet-standard/ui-registry";
 
-import { rememberWallet, socialDAppKit, subscribeWalletChoices } from "#web/components/sign-in/sui-wallet-signer.ts";
+import { rememberLinkedWallet, socialDAppKit, subscribeWalletChoices } from "#web/components/sign-in/sui-wallet-signer.ts";
 import { suiWalletDisplayName } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
 import {
@@ -54,10 +55,11 @@ export const dappKitWalletAdapter: WalletAdapter = {
     const account = accounts.find(({ chains }) => chains.includes(SUI_MAINNET_CHAIN));
     if (!account) throw new Error(`${choice.name} returned no mainnet account.`);
     const { address } = account;
-    // The Wallets menu names this address's row and asks this app to sign for it.
-    rememberWallet(address, wallet);
     return {
       address,
+      rememberLinkedApp(linkedAddress) {
+        if (normalizeSuiAddress(linkedAddress) === normalizeSuiAddress(address)) rememberLinkedWallet(address, wallet);
+      },
       async sign(message) {
         if (!getWallets().get().includes(provider)) throw new WalletNotInstalledError(choice.name);
         const current = provider.accounts.find((candidate) => candidate.address === address);

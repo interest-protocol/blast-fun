@@ -57,7 +57,12 @@ export const LINK_COPY = {
 } as const;
 
 /** A connected wallet account that can sign a personal message. */
-export type ConnectedWallet = Readonly<{ address: string; sign(message: Uint8Array): Promise<string> }>;
+export type ConnectedWallet = Readonly<{
+  address: string;
+  sign(message: Uint8Array): Promise<string>;
+  /** Records this provider for the address the link API accepted. */
+  rememberLinkedApp?(address: string): void;
+}>;
 
 export interface WalletAdapter {
   /** Connects the chosen wallet (asking the person) and returns its account; throws `WalletNotInstalledError` without it. */
@@ -126,6 +131,11 @@ export async function runWalletLink(
     }
     const linked = await linkWallet(api, challenge.body, signature, choice.kind, choice.name);
     if (linked.status !== "ok") return refusal(linked);
+    try {
+      connected.rememberLinkedApp?.(linked.body.wallet.address);
+    } catch {
+      // The server accepted the proof. Recording a browser preference is best effort.
+    }
     return { status: "linked", wallet: linked.body.wallet, name: choice.name };
   } finally {
     await adapter.release?.().catch(() => undefined);

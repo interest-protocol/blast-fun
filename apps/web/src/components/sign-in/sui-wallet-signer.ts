@@ -32,6 +32,15 @@ export function rememberWallet(address: string, wallet: UiWallet): void {
   }
 }
 
+/** Records the provider for a successful Settings link when the browser has no established choice. */
+export function rememberLinkedWallet(address: string, wallet: UiWallet): void {
+  const canonical = normalizeSuiAddress(address);
+  if (rememberedWalletId(canonical) || rememberedWalletName(canonical)) return;
+  const { account } = socialDAppKit().stores.$connection.get();
+  if (account && normalizeSuiAddress(account.address) === canonical) return;
+  rememberWallet(canonical, wallet);
+}
+
 function rememberedWalletId(address: string): string | null {
   const id = walletIds.get(address);
   if (id) return id;
