@@ -107,6 +107,19 @@ test("a coin past the cut but ranked below Graduating's 20 rows stays out of New
   assert.deepEqual(names(columns.new), ["fresh"]);
 });
 
+test("a graduated coin whose old curve row still reads live is in neither Graduating nor New", () => {
+  // 20 graduated coins rank above "moved", so Graduated's page does not show it; "keyed" carries a presale key.
+  const ranked = Array.from({ length: 20 }, (_, index) => traded(`top-${index}`, 100 + index));
+  const columns = appHomeColumns({
+    new: base([curve("fresh", 100, 1), curve("keyed", 50, 2)]),
+    graduating: base([curve("moved", 9_000, 3), curve("keyed", 50, 2), curve("filling", 5_000, 4)]),
+    all: base([...ranked, traded("moved", 1), traded("keyed", 1, { presale_id: "0xsale" })]),
+  }, "1h");
+  assert.equal(names(columns.graduated).includes("moved"), false);
+  assert.deepEqual(names(columns.graduating), ["filling"]);
+  assert.deepEqual(names(columns.new), ["fresh"]);
+});
+
 test("window: 5m and 6h are accepted, 1h is the default, anything else is refused", () => {
   assert.equal(parseAppHomeRequest(new URLSearchParams("window=5m")).window, "5m");
   assert.equal(parseAppHomeRequest(new URLSearchParams("window=6h")).window, "6h");
