@@ -21,7 +21,7 @@ const PNL_PERIOD_SQL = "SELECT first_checkpoint::text FROM chain_read_v1.blast_p
  * wrap their wallet arrays for the same reason; `cost-basis.ts` records what
  * breaks without it.
  */
-const PNL_LEDGER_SQL = `SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id AS presale_id,
+const PNL_LEDGER_SQL = `SELECT w.owner_key, a.kind, a.accounting_complete, c.asset_id, a.presale_id,
       a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
       a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
       a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
@@ -38,9 +38,13 @@ const PNL_LEDGER_SQL = `SELECT w.owner_key, a.kind, a.accounting_complete, c.ass
     ) c ON c.lookup_key = coalesce(a.presale_id, a.coin_type)
     ORDER BY w.owner_key, a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part`;
 
-type LedgerRow = Omit<CostBasisRow, "presale_id"> & { presale_id: string | null };
+type LedgerRow = Omit<CostBasisRow, "asset_id"> & { asset_id: string | null };
 
-/** All indexed venues, bounded per wallet. The accounting key is the coin's original launch ID. */
+/**
+ * All indexed venues, bounded per wallet. The accounting key (`asset_id`) is
+ * the coin's original launch ID, so a presale's coin and its curve's trades
+ * are one position; `presale_id` stays the sale a commit and its claim share.
+ */
 export async function readPnlLedger(db: ReadableDatabase, wallets: readonly string[]): Promise<CostBasisLedger> {
   return (await readPnlLedgers(db, new Map([["", wallets]]))).get("")!;
 }
@@ -72,6 +76,6 @@ function ledgerOf(rows: readonly LedgerRow[]): CostBasisLedger {
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.actor, (counts.get(row.actor) ?? 0) + 1);
   // Count the bounded raw history before dropping hidden or unrecognized origins.
-  const scoped = rows.flatMap((row) => row.presale_id === null ? [] : [{ ...row, presale_id: row.presale_id }]);
+  const scoped = rows.flatMap((row) => row.asset_id === null ? [] : [{ ...row, asset_id: row.asset_id }]);
   return { rows: scoped, truncated: [...counts.values()].some((count) => count > COST_BASIS_ROWS_PER_WALLET) };
 }

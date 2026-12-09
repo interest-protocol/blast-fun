@@ -334,8 +334,8 @@ test("a trader's portfolio: the value of its sale coins at fresh prices, and the
   const wallet = (holdings: readonly WalletHolding[], status: WalletSync["status"] = "ready"): WalletHoldings => ({ holdings, sync: { status, checkpoint: "1", as_of_ms: now } });
   const metadata = [{ presale_id: "0xs", coin_type: "0xs::coin::S", symbol: "S", icon_url: null, decimals: 9 }];
   const rows: CostBasisRow[] = [
-    { kind: "trade_buy", presale_id: "0xs", actor: "0xa", quote_amount: "100000000", coin_amount: "2000000000000", quote_refund: null, usd_value: "100.00" },
-    { kind: "trade_sell", presale_id: "0xs", actor: "0xa", quote_amount: "30000000", coin_amount: "500000000000", quote_refund: null, usd_value: "30.00" },
+    { kind: "trade_buy", asset_id: "0xs", presale_id: "0xs", actor: "0xa", quote_amount: "100000000", coin_amount: "2000000000000", quote_refund: null, usd_value: "100.00" },
+    { kind: "trade_sell", asset_id: "0xs", presale_id: "0xs", actor: "0xa", quote_amount: "30000000", coin_amount: "500000000000", quote_refund: null, usd_value: "30.00" },
   ];
   const ledger = { rows, truncated: false };
   const held = wallet([holding("1500000000000")]);

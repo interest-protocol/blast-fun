@@ -15,7 +15,7 @@ const COIN = `${SALE}::coin::COIN`;
 const metadata = [{ presale_id: SALE, coin_type: COIN, symbol: "COIN", icon_url: "https://i.blast.test/coin.png", decimals: 0 }];
 const validator = createSocialValidator();
 const row = (kind: CostBasisRow["kind"], amount: string, usd: string | null, extra: Partial<CostBasisRow> = {}): CostBasisRow => ({
-  kind, presale_id: SALE, actor: "wallet-a", coin_amount: amount, quote_amount: "1", quote_refund: null, usd_value: usd, ...extra,
+  kind, asset_id: SALE, presale_id: SALE, actor: "wallet-a", coin_amount: amount, quote_amount: "1", quote_refund: null, usd_value: usd, ...extra,
 });
 function wallet(balance: string, price: string | null = "2", age = 0): WalletHoldings {
   return {
@@ -147,7 +147,7 @@ test("zero basis and zero prices produce finite gains and full losses; cents rou
 });
 
 test("per-asset totals add exactly across wallets and coins", () => {
-  const rows = [row("trade_buy", "100", "100"), row("trade_sell", "100", "200", { actor: "wallet-b" }), row("trade_buy", "100", "100", { presale_id: OTHER }), row("trade_sell", "100", "25", { presale_id: OTHER })];
+  const rows = [row("trade_buy", "100", "100"), row("trade_sell", "100", "200", { actor: "wallet-b" }), row("trade_buy", "100", "100", { asset_id: OTHER, presale_id: OTHER }), row("trade_sell", "100", "25", { asset_id: OTHER, presale_id: OTHER })];
   const answer = lifetimePnl({ rows, truncated: false }, wallet("0"), [...metadata, { presale_id: OTHER, coin_type: `${OTHER}::coin::OTHER`, symbol: "OTHER", icon_url: null, decimals: 0 }], NOW);
   assert.deepEqual(answer.assets.map((asset) => asset.realized_usd), ["100.00", "-75.00"]);
   assert.equal(answer.totals.total_usd, "25.00");
@@ -158,7 +158,7 @@ test("per-asset totals add exactly across wallets and coins", () => {
 
 test("curve assets retain their launch identity and require one valid origin in the public contract", () => {
   const launch = OTHER;
-  const answer = lifetimePnl({ rows: [row("trade_buy", "100", "100", { presale_id: launch })], truncated: false }, wallet("100"),
+  const answer = lifetimePnl({ rows: [row("trade_buy", "100", "100", { asset_id: launch, presale_id: null })], truncated: false }, wallet("100"),
     [{ ...metadata[0], presale_id: null, launch_id: launch }], NOW);
   assert.equal(answer.assets[0].launch_id, launch);
   assert.equal(answer.assets[0].presale_id, null);
@@ -177,7 +177,7 @@ test("ambiguous transaction ordering makes PnL history incomplete", () => {
 
 test("an unaccounted row hides only its own coin's figures; the account's totals stay unknown", () => {
   const other = { presale_id: OTHER, coin_type: `${OTHER}::coin::OTHER`, symbol: "OTHER", icon_url: null, decimals: 0 };
-  const rows = [row("trade_buy", "100", "100"), row("trade_buy", "100", "50", { presale_id: OTHER }), row("trade_unresolved", "0", null, { presale_id: OTHER, accounting_complete: false })];
+  const rows = [row("trade_buy", "100", "100"), row("trade_buy", "100", "50", { asset_id: OTHER, presale_id: OTHER }), row("trade_unresolved", "0", null, { asset_id: OTHER, presale_id: OTHER, accounting_complete: false })];
   const answer = lifetimePnl({ rows, truncated: false }, wallet("100"), [...metadata, other], NOW);
   const [coin, unaccounted] = answer.assets;
   assert.deepEqual([coin.basis_usd, coin.unrealized_usd], ["100.00", "100.00"]);
@@ -202,7 +202,7 @@ test("an unresolved net-zero round trip cannot silently preserve a prior PnL fig
 test("curve all-venue PnL preserves launch identity while unknown costs and marks stay unavailable", () => {
   const launch = OTHER;
   const curveMetadata = [{ ...metadata[0], presale_id: null, launch_id: launch }];
-  const rows = [row("trade_buy", "100", null, { presale_id: launch }), row("trade_sell", "40", "80", { presale_id: launch })];
+  const rows = [row("trade_buy", "100", null, { asset_id: launch, presale_id: null }), row("trade_sell", "40", "80", { asset_id: launch, presale_id: null })];
   const answer = lifetimePnl({ rows, truncated: false }, wallet("60"), curveMetadata, NOW);
   assert.equal(answer.history_complete, true);
   assert.equal(answer.assets[0].launch_id, launch);
