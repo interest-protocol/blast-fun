@@ -7,7 +7,7 @@ import type { DataView, WorkspaceV1 } from "@blast/core/modules/social/blast-wor
 import { canonicalCoinType } from "./coin-row-model";
 import { useWorkspace } from "./workspace-context";
 
-export type DiscoveryCoin = Pick<HomeCoin, "coin_type" | "presale_id" | "symbol" | "icon_url" | "lifecycle" | "verified_team">;
+export type DiscoveryCoin = Pick<HomeCoin, "coin_type" | "presale_id" | "symbol" | "icon_url" | "lifecycle" | "verified_team" | "post_quantum">;
 type Preview = Readonly<{ scope: string; coins: readonly DiscoveryCoin[] }>;
 const empty: Preview = { scope: "", coins: [] };
 
@@ -60,7 +60,7 @@ export function createDiscoveryPreview(storageKey?: string) {
         const canonical = canonicalCoinType(coin.coin_type);
         if (!canonical || seen.has(canonical)) continue;
         seen.add(canonical);
-        identities.push({ coin_type: canonical, presale_id: coin.presale_id, symbol: coin.symbol, icon_url: coin.icon_url, lifecycle: coin.lifecycle, ...(coin.verified_team ? { verified_team: true } : {}) });
+        identities.push({ coin_type: canonical, presale_id: coin.presale_id, symbol: coin.symbol, icon_url: coin.icon_url, lifecycle: coin.lifecycle, ...(coin.verified_team ? { verified_team: true } : {}), ...(coin.post_quantum ? { post_quantum: coin.post_quantum } : {}) });
         if (identities.length === 20) break;
       }
       update({ scope, coins: identities });

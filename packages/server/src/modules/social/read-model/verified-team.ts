@@ -22,3 +22,8 @@ export async function readLaunchVerifiedTeam(launchId: string, database?: Readab
   );
   return rows[0]?.verified === true;
 }
+
+/** The worker's publication transaction for a confirmed post-quantum Blast launch. */
+export function postQuantumCoinSql(coinType: string): string {
+  return `(SELECT pq.publish_digest FROM social_post_quantum_launches pq WHERE pq.coin_type = ${coinType} LIMIT 1)`;
+}

@@ -2,7 +2,7 @@ import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/s
 import { APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { MIGRATOR_POOL_KEY, POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
-import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -147,6 +147,7 @@ export type FactsRow = Readonly<{
   name: string;
   icon_url: string | null;
   verified_team: boolean;
+  post_quantum?: string | null;
   tracked_pool_only: boolean;
   sale_decimals: number;
   lifecycle: string;
@@ -198,10 +199,10 @@ export type FactsRow = Readonly<{
   recently_traded?: boolean;
 }>;
 
-type HomePriceOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "trackedPoolLaunches">;
+type HomeFactsOptions = Pick<HomeReadContext, "includeLiveInputs" | "includeRollingChange" | "includePostQuantum" | "trackedPoolLaunches">;
 
 /** $1 clock (the 24 h move's end), $2 the window's start (new holders' baseline), then the scope's own parameters. */
-function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = {}): string {
+function factsSql(scope: SaleScope, params: Params, options: HomeFactsOptions = {}): string {
   const clock = `${params.add(0)}::bigint`;
   const windowFrom = `${params.add(0)}::bigint`;
   const cutoff = `${clock} - ${HOME_WINDOW_MS["24h"]}`;
@@ -228,8 +229,9 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
   ) last_24h ON TRUE` : "";
   const price = options.includeRollingChange ? "coalesce(last_24h.usd_price, pr.usd_price)" : "pr.usd_price";
   const priceTime = options.includeRollingChange ? "coalesce(last_24h.as_of_ms, pr.as_of_ms)" : "pr.as_of_ms";
+  const postQuantum = options.includePostQuantum ? `, ${postQuantumCoinSql("p.sale_token")} AS post_quantum` : "";
   return `SELECT p.presale_id, p.sale_token AS coin_type, p.sale_symbol AS symbol, p.sale_name AS name, p.sale_icon_url AS icon_url,
-    ${verifiedTeamSql("p.presale_id", "p.sale_token")} AS verified_team, p.tracked_pool_only,
+    ${verifiedTeamSql("p.presale_id", "p.sale_token")} AS verified_team${postQuantum}, p.tracked_pool_only,
     p.sale_decimals::int AS sale_decimals, p.lifecycle, p.venue, p.pool_id, p.quote_type, p.quote_symbol, p.quote_decimals::int AS quote_decimals,
     p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target, p.total_commitments::text AS raised,
     p.participants::text AS participants,
@@ -273,10 +275,11 @@ function factsSql(scope: SaleScope, params: Params, options: HomePriceOptions = 
 assertChainReadThroughViews(factsSql({ kind: "discover", presales: { clockMs: 0, fromMs: 0 }, curves: { fromMs: 0, toMs: 0, marketCheckpoint: 0, kinds: [] } }, new Params(), {
   includeLiveInputs: true,
   includeRollingChange: true,
+  includePostQuantum: true,
 }));
 
 /** The facts of every sale in `scope`, keyed by presale id; `span` dates the price clock and the new holders' baseline. */
-export async function readCoinFacts(db: ReadableDatabase, scope: SaleScope, span: Pick<HomeSpan, "fromMs" | "toMs">, options: HomePriceOptions = {}): Promise<ReadonlyMap<string, FactsRow>> {
+export async function readCoinFacts(db: ReadableDatabase, scope: SaleScope, span: Pick<HomeSpan, "fromMs" | "toMs">, options: HomeFactsOptions = {}): Promise<ReadonlyMap<string, FactsRow>> {
   if (scope.kind === "ids" && scope.presaleIds.length === 0) return new Map();
   const params = new Params();
   const text = factsSql(scope, params, options);
@@ -677,6 +680,13 @@ const saleFieldsOf = (facts: FactsRow, savers: number | undefined) => facts.pres
 /** Whether the coin carries the Known deployer badge: a verified team, or a Blast v1 coin marked as one. Discover's `known_deployer` filter reads the same value. */
 export const isKnownDeployer = (facts: Pick<FactsRow, "verified_team" | "coin_type">) => facts.verified_team || blastV1Coin(facts.coin_type)?.verifiedTeam === true;
 
+function identityMarks(facts: Pick<FactsRow, "verified_team" | "post_quantum" | "coin_type">): Pick<HomeCoin, "verified_team" | "post_quantum"> {
+  return {
+    ...(isKnownDeployer(facts) ? { verified_team: true } : {}),
+    ...(facts.post_quantum ? { post_quantum: facts.post_quantum } : {}),
+  };
+}
+
 /** One coin item from its facts, its window and its supply. */
 export function coinOf(input: CoinInputs): HomeCoin {
   const { facts, activity, nowMs, supply, totalSupply, mobileMarket } = input;
@@ -685,13 +695,12 @@ export function coinOf(input: CoinInputs): HomeCoin {
   const { baselineUntil, openUsd, ...dayChange } = dayChangeOf(facts, price, input.rollingChangeClockMs);
   const circulating = mobileMarket ? supplyOf(supply, mobileMarket.escrowed)?.circulating ?? null : null;
   const hourEligible = facts.launched_ms === null || Number(facts.launched_ms) <= hourStart;
-  const verifiedTeam = isKnownDeployer(facts);
   return {
     presale_id: facts.presale_id,
     coin_type: facts.coin_type,
     ...coinLabel({ coinType: facts.coin_type, symbol: facts.symbol, name: facts.name }),
     icon_url: facts.icon_url || null,
-    ...(verifiedTeam ? { verified_team: true } : {}),
+    ...identityMarks(facts),
     decimals: facts.sale_decimals,
     lifecycle: facts.lifecycle,
     venue: facts.venue,
@@ -908,6 +917,8 @@ export type HomeReadContext = Readonly<{
   includeMobileMarket?: boolean;
   includeLiveInputs?: boolean;
   includeRollingChange?: boolean;
+  /** The publisher's shared replica has the public publication view from main migrations 0183 and 0184. */
+  includePostQuantum?: boolean;
   includeDexVolume?: boolean;
   includeDexSwaps?: boolean;
   includeDexSides?: boolean;
@@ -1337,8 +1348,8 @@ const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSet
 /** The key a {@link HomeDiscoverBase} is shared under: only what changes its contents. */
 export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext): string {
   return JSON.stringify([window, baseSetOf(stage), context.hiddenKinds, Boolean(context.includeDexVolume), Boolean(context.includeRecentBuys),
-    // The facts read's prices change with these (`factsSql`).
-    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), basePresales(stage, context)]);
+    // The facts read varies by these options (`factsSql`).
+    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), Boolean(context.includePostQuantum), basePresales(stage, context)]);
 }
 
 /** The window's bounds and the watermark; a missing watermark fails inside the timed step, so it logs as a failure. */

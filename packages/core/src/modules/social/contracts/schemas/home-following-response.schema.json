@@ -400,6 +400,10 @@
             "coin_type": {
               "type": "string",
               "minLength": 1
+            },
+            "post_quantum": {
+              "type": "string",
+              "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
             }
           },
           "required": [
@@ -1178,6 +1182,10 @@
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             }
           ]
+        },
+        "post_quantum": {
+          "type": "string",
+          "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
         },
         "holder_observation": {
           "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",

@@ -91,7 +91,8 @@ test("a standalone coin's header keeps the Discover row's holders and activity b
   const original = globalThis.fetch;
   let price: string | null = "1.0";
   globalThis.fetch = async () => Response.json({ coins: [catalogCoin(price)], next_cursor: null });
-  const listedRow = { ...row, price_usd: "1.0", fdv_usd: "6500.00", change_24h_bps: 120, holders: 12, icon_url: "https://example.test/a.png" };
+  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  const listedRow = { ...row, price_usd: "1.0", fdv_usd: "6500.00", change_24h_bps: 120, holders: 12, icon_url: "https://example.test/a.png", post_quantum: digest };
   const older = { ...listedRow, holders: 3 };
   const hourly = { ...listedRow, holders: 99 };
   const pages = [
@@ -108,6 +109,7 @@ test("a standalone coin's header keeps the Discover row's holders and activity b
     assert.equal(same?.holders_read_ms, 4000, "the holder count carries the list's read time");
     assert.deepEqual(same?.activity, listedRow.activity);
     assert.equal(same?.icon_url, listedRow.icon_url);
+    assert.equal(same?.post_quantum, digest);
 
     const later = await createCoinReads(() => pages, () => 4000 + 120_001).coin(asset, new AbortController().signal);
     assert.equal(later?.fdv_usd, "6500.00", "an unchanged price keeps its FDV");

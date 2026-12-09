@@ -84,6 +84,7 @@
 .head[data-cols="search"]:has(> .add:not(:disabled):active) { background:var(--workspace-press); }
 .head[data-cols="search"]:has(> .add:focus-visible) { outline:0.125rem solid var(--workspace-focus); outline-offset:-0.125rem; }
 .head[data-cols="search"] :is(.t2,.figs) :global(button) { position:relative; z-index:1; }
+.head[data-cols="search"] { isolation:isolate; }
 @media (hover:hover) and (pointer:fine) { .head[data-cols="search"]:has(> .add:not(:disabled):hover:not(:active)) { background:var(--workspace-inset); } }
 .head[data-cols="holding"] { grid-template-columns:1.75rem minmax(0,1fr) minmax(0,max-content) max-content; }
 .head[data-cols="person"] { grid-template-columns:minmax(0,1fr) minmax(0,max-content); }

@@ -107,7 +107,7 @@
   background: var(--lp-raised);
 } }
 
-.row[aria-current="page"] {
+.row[aria-current="page"], .row:has(> a[aria-current="page"]) {
   border-left-color: var(--lp-accent);
   background: var(--lp-selected);
 }

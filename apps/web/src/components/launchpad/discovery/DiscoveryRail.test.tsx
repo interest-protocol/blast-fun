@@ -114,6 +114,7 @@ test("Near graduation explains that it lists live and graduating launches at 60%
 
 test("after choosing a launch the rail comes back on the same view and pages, marking the launch", () => {
   const rows = Array.from({ length: 12 }, (_, index) => row((index + 16).toString(16), { lifecycle: "migrated", graduatedAtMs: 1_790_235_061_218 }));
+  rows[11] = { ...rows[11], verifiedTeam: true, postQuantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L" };
   const chosen = rows[11].launchId;
   rememberRail({
     view: "graduated",
@@ -131,6 +132,11 @@ test("after choosing a launch the rail comes back on the same view and pages, ma
     const active = html.match(/<a\b[^>]*aria-current="page"[^>]*>/)?.[0];
     assert.ok(active?.includes(`href="/coin/${encodeURIComponent(rows[11].coinType)}"`));
     assert.ok(active?.includes(`data-launch-id="${chosen}"`));
+    const details = active?.match(/aria-labelledby="([^"]+)"/)?.[1].split(" ");
+    assert.equal(details?.length, 6);
+    for (const id of details ?? []) assert.ok(html.includes(`id="${id}"`));
+    assert.ok(details?.[2].endsWith("-verified"));
+    assert.match(html, /aria-label="Known deployer"/);
   } finally {
     rememberRail(null);
   }

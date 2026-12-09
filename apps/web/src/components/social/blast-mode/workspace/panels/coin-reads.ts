@@ -53,6 +53,7 @@ export type CoinRecord = Readonly<{
   icon_url?: string | null;
   /** Blast checked who is behind the coin's sale; absent or false for every other coin. */
   verified_team?: boolean;
+  post_quantum?: string;
   change_24h_bps?: number | null;
   fdv_usd?: string | null;
   holders?: number | null;
@@ -132,6 +133,7 @@ function withMarket(
     price_usd: coin.usd_price,
     price_as_of_ms: null,
     ...(listed && list && {
+      post_quantum: coin.post_quantum ?? list.post_quantum,
       lifecycle: list.lifecycle,
       venue: list.venue,
       holders: list.holders,

@@ -229,6 +229,7 @@ export type HoldingCoin = Readonly<{
   category?: string;
   /** Blast checked who is behind the coin (`verified_team`, a sale or a curve coin); absent for SUI and USDC. */
   verifiedTeam?: boolean;
+  postQuantum?: string;
 }>;
 
 /** USDC and SUI from the portfolio's balances. */

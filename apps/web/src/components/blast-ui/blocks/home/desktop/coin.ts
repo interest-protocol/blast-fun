@@ -44,6 +44,7 @@ export type DesktopCoin = Readonly<{
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
+  postQuantum?: string;
   spark?: readonly number[];
   /** The line's window, the same as the change beside it; "Live" for the screen's observed trail. */
   sparkPeriod?: "1m" | "5m" | "1h" | "6h" | "24h" | "Live";

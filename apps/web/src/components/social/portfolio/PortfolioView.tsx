@@ -1,5 +1,6 @@
 "use client";
 
+import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { PARTIAL_BALANCE_NOTE } from "#web/components/blast-ui/account-balance-model.ts";
@@ -24,7 +25,7 @@ import { usePortfolioState } from "./use-portfolio-state";
 
 import { Sparkline } from "#web/components/charts/Sparkline.tsx";
 import { EyeIcon, EyeOffIcon, SearchIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -753,7 +754,7 @@ function CoinRow({ coin, price, hidden, onOpen }: Readonly<{ coin: HoldingCoin; 
     <>
       <CoinMark coin={{ key: coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.icon, round: coin.round }} size={40} />
       <span className={styles.t}>
-        {coin.verifiedTeam ? <span className={styles.named}><b>{row.name}</b><CoinVerifiedMark /></span> : <b>{row.name}</b>}
+        {(coin.verifiedTeam || coin.postQuantum) ? <span className={styles.named}><b>{row.name}</b><CoinIdentityMarks coinName={row.name} verified={coin.verifiedTeam} postQuantum={coin.postQuantum} /></span> : <b>{row.name}</b>}
         <span className="num">{!target && amount !== row.amount
           ? <InspectValue label="balance" value={row.amount}>{amount}</InspectValue>
           : amount}</span>
@@ -766,11 +767,27 @@ function CoinRow({ coin, price, hidden, onOpen }: Readonly<{ coin: HoldingCoin; 
       {target ? <ChevIcon className={styles.chev} /> : null}
     </>
   );
-  const label = coin.verifiedTeam ? `${row.label}, ${COIN_VERIFIED_LABEL}` : row.label;
+  const label = [row.label, coin.verifiedTeam && COIN_VERIFIED_LABEL, coin.postQuantum && COIN_POST_QUANTUM_LABEL].filter(Boolean).join(", ");
+  return <CoinRowAction coin={coin} target={target} label={label} onOpen={onOpen}>{content}</CoinRowAction>;
+}
+
+function CoinRowAction({ coin, target, label, onOpen, children }: Readonly<{
+  coin: HoldingCoin;
+  target: ReturnType<typeof coinRowTarget>;
+  label: string;
+  onOpen: () => void;
+  children: ReactNode;
+}>) {
   // A page is a real link (new tab, long-press); the sheet is a dialog button; an unpriced, uncurated coin opens nothing.
-  if (target?.kind === "page") return <IntentLink aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} href={target.href}>{content}</IntentLink>;
-  if (target) return <button aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen} type="button">{content}</button>;
-  return <div className={styles.row} data-list-row={coin.key} data-k={coin.key}>{content}</div>;
+  if (coin.postQuantum && target) return <div className={`${styles.row} coinActionSurface`} data-list-row={coin.key} data-k={coin.key}>
+    {children}
+    {target.kind === "page"
+      ? <IntentLink aria-label={label} className="coinPrimaryAction" href={target.href} />
+      : <button aria-haspopup="dialog" aria-label={label} className="coinPrimaryAction" onClick={onOpen} type="button" />}
+  </div>;
+  if (target?.kind === "page") return <IntentLink aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} href={target.href}>{children}</IntentLink>;
+  if (target) return <button aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen} type="button">{children}</button>;
+  return <div className={styles.row} data-list-row={coin.key} data-k={coin.key}>{children}</div>;
 }
 
 function CoinTrend({ coin, price, change }: Readonly<{ coin: HoldingCoin; price: SocialPriceHistory | null | undefined; change: ReturnType<typeof coinRow>["change"] }>) {

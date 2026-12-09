@@ -37,7 +37,7 @@ function CoinOpener({ opened }: Readonly<{ opened: (string | undefined)[] }>) {
   return <button data-open-search onClick={() => run("openSearch")} type="button">Search</button>;
 }
 
-async function mount(t: TestContext, coin: SocialTradeCoin) {
+async function mount(t: TestContext, coin: SocialTradeCoin, changeBps: number | null = null) {
   const opened: (string | undefined)[] = [];
   const pushed: string[] = [];
   const destination = Promise.withResolvers<void>();
@@ -62,7 +62,7 @@ async function mount(t: TestContext, coin: SocialTradeCoin) {
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
   const queries = createTestQueryClient({queries: {gcTime: 60_000}});
-  queries.setQueryData(queryKeys.prices.history(`coin:${coin.coin_type}`, "24h"), {presale_id: null, coin_type: coin.coin_type, price_usd: "0.0031", points: [], change_24h_bps: null});
+  queries.setQueryData(queryKeys.prices.history(`coin:${coin.coin_type}`, "24h"), {presale_id: null, coin_type: coin.coin_type, price_usd: "0.0031", points: [], change_24h_bps: changeBps});
   queries.setQueryData(queryKeys.search(""), { ...ANSWER, query: "" });
   queries.setQueryData([...queryKeys.search(""), "coins"], []);
   queries.setQueryData([...queryKeys.search(coin.coin_type), "coins"], [coin]);
@@ -121,4 +121,14 @@ test("opening a coin keeps search over Home until the destination is ready", asy
   await act(async () => destination.resolve());
   await act(async () => motion.finishAll());
   assert.equal(sheet(), null);
+});
+
+test("the marked coin option announces its identity and move independently of the publication link", async (t) => {
+  const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  await mount(t, { ...NIMBUS, launch_id: hex(25), post_quantum: digest, verified_team: true }, 500);
+  const option = document.querySelector<HTMLElement>('[role="option"][aria-label^="Nimbus"]');
+  assert.match(option?.getAttribute("aria-label") ?? "", /Nimbus.*NIMB.*Known deployer.*Post-quantum publishing.*\+5(?:\.0+)?%/);
+  const helmet = document.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
+  assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
+  assert.equal(helmet?.closest('[role="option"]'), null);
 });

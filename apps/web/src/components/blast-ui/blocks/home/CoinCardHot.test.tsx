@@ -8,6 +8,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
+const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { NEW_GRID } = await import("./desktop/example-coins.ts");
 const { BOARD_NEW } = await import("./phone/example-phone-coins.ts");
 
@@ -64,4 +65,26 @@ test("a hot phone card shows the flame and speaks it beside the name", async () 
   assert.equal(cold.container.querySelectorAll(".lg-hot").length, 0, "no pill when the coin is not hot");
   assert.doesNotMatch(cold.container.querySelector(".lg-nm")?.textContent ?? "", /hot/, "and nothing says hot");
   await cold.done();
+});
+
+test("Home shows the publication link separately from the coin link", async () => {
+  const postQuantum = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
+  const phoneCoin = { ...phoneBase, postQuantum };
+  const views = [
+    <DesktopCoinCard coin={{ ...base, postQuantum }} key="desktop-card" onQuickBuy={() => {}} quickBuy={null} />,
+    <PhoneCoinCard coin={phoneCoin} key="phone-card" onQuickBuy={() => {}} quickBuy={null} />,
+    <PhoneCoinRow coin={phoneCoin} key="phone-row" lane="new" onQuickBuy={() => {}} quickBuy={null} />,
+  ];
+  for (const view of views) {
+    const { container, done } = await draw(view);
+    try {
+      const helmet = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
+      assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
+      assert.equal(helmet?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
+      assert.equal(helmet?.parentElement?.closest("a, button"), null);
+      assert.ok([...container.querySelectorAll("a")].some((link) => link.getAttribute("href") === view.props.coin.href));
+    } finally {
+      await done();
+    }
+  }
 });

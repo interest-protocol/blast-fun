@@ -40,6 +40,7 @@
   --glass-solid: var(--card);
   /* Incidental text on glass: the dark glass is lighter than the card, so its faint ink steps up to keep about 3.7:1. */
   --glass-faint: var(--faint);
+  --coin-post-quantum: #6d35c5;
   --positive-action:#0f7f48; --on-positive-action:#ffffff; --positive-action-hover:#0b6539;
   --coin-chart-up: #086039; --coin-chart-down: #a81f38;
   --up: var(--blast-light-up); --up-soft: #e7f6ee; --down: var(--blast-light-down); --down-soft: #fdecee; --warn: #8f5400; --warn-soft: #fff4dd; --info: #2456c9; --info-soft: #edf2ff;
@@ -113,6 +114,7 @@
     --notification-dot: var(--pink);
     --coin-verified: var(--pink);
     --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
+  --coin-post-quantum: #c3a1ff;
     --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -148,6 +150,7 @@
   --notification-dot: var(--pink);
   --coin-verified: var(--pink);
   --pink-accent: var(--pink); --tint-rgb: 255, 255, 255; --glass-solid: #212126; --glass-faint: #7c7c84;
+  --coin-post-quantum: #c3a1ff;
   --positive-action:#3fd38b; --on-positive-action:#0f0e13; --positive-action-hover:#33bd7a;
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
@@ -423,6 +426,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .verifiedCheck { stroke: var(--bg); }
 /* The helmet is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
 [data-blast-ui] .coinVerified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; fill: var(--coin-verified); }
+[data-blast-ui] .coinPostQuantum { fill: var(--coin-post-quantum); }
 [data-blast-ui] .coinVerified.sm { width: 0.75rem; height: 0.75rem; vertical-align: -0.0625rem; }
 [data-blast-ui] .coinVerified.lg { width: 1.25rem; height: 1.25rem; vertical-align: -0.25rem; }
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
@@ -885,3 +889,14 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 
 /* Preserve the slot of a ranked row removed during a trade interaction. */
 [data-blast-ui] [data-list-row][inert] { visibility: hidden; }
+[data-blast-ui] .coinActionSurface { position: relative; isolation: isolate; }
+[data-blast-ui] .coinPrimaryAction { position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
+[data-blast-ui] button.coinPrimaryAction { cursor: pointer; }
+[data-blast-ui] .coinPostQuantumLink {
+  z-index: 2;
+  pointer-events: auto;
+}
+[data-blast-ui] .coinPostQuantumLink > span { display: grid; }
+@media (any-pointer: coarse) {
+  [data-blast-ui] .coinPostQuantumLink[data-ui-icon] { --control-height: 44px; }
+}

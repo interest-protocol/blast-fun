@@ -239,7 +239,7 @@ export function walletCoins(portfolio: SocialPortfolio | null): HoldingCoin[] {
     key: coin.presale_id ?? coin.coin_type, presaleId: coin.presale_id ?? null,
     ...curatedDisplay(coin), icon: coin.icon_url ?? "", round: !coin.presale_id,
     usd: holdingUsd(coin), quantity: null,
-    quantityText: walletAmount(coin.balance, coin.decimals), verifiedTeam: coin.verified_team === true,
+    quantityText: walletAmount(coin.balance, coin.decimals), verifiedTeam: coin.verified_team === true, postQuantum: coin.post_quantum,
   }))];
 }
 
@@ -276,7 +276,7 @@ export function pageCoins(page: PortfolioCoinPage | undefined): HoldingCoin[] {
       key, category: coreCoin(coin.coin_type)?.category, presaleId: coin.presale_id ?? null, launchId: coin.launch_id ?? null, ...curatedDisplay(coin),
       icon: coin.icon_url ?? (key === "sui" || key === "usdc" ? `/blast-ui/coins/${key}.svg` : ""), round: !coin.presale_id,
       usd: holdingUsd(coin), quantity: null, quantityText: walletAmount(coin.balance, coin.decimals),
-      verifiedTeam: coin.verified_team === true,
+      verifiedTeam: coin.verified_team === true, postQuantum: coin.post_quantum,
     };
   });
 }

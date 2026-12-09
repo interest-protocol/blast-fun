@@ -174,7 +174,9 @@
 [data-blast-ui] .card { display: flex; flex-direction: column; }
 
 /* The creator row keeps its 22 px even when the creator is unknown, so the slot below never moves up. */
-.creator { min-block-size: 1.375rem; margin: .125rem 0.125rem 0; }
+.creatorAndPublication { display: flex; align-items: center; gap: .25rem; }
+.creatorAndPublication > a { flex: none; }
+.creator { flex: 1; min-inline-size: 0; min-block-size: 1.375rem; margin: .125rem 0.125rem 0; }
 
 .slot {
   display: flex;

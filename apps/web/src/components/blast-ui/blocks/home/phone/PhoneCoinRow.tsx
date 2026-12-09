@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
+
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
@@ -7,6 +9,7 @@ import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { Ticker } from "../../../Ticker.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
@@ -99,8 +102,9 @@ function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: Lin
       <TileRing form="rich" progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
-          <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
+          <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
+          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} standout={coin.standout}
@@ -129,6 +133,7 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
         <span className="k-row-title k-name">
           <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
+          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout} />
       </span>

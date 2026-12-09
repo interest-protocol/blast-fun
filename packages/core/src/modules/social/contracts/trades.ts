@@ -1,3 +1,4 @@
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import {
   socialCoinTypeSchema,
   socialPositiveAtomsSchema,
@@ -478,6 +479,7 @@ export const socialTradeCoinSchema = z.strictObject({
     .optional(),
   quote_symbol: financialTextSchema({ minLength: 1, maxLength: 64 }).optional(),
   quote_type: financialCoinTypeSchema.optional(),
+  post_quantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
   verified_team: z
     .boolean()
     .describe("R3-23: Blast checked who is behind the coin (social_sale_trust for a sale, social_coin_trust for a curve coin); sent only when true.")

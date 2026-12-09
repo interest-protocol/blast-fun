@@ -131,6 +131,17 @@
   border-radius: inherit;
 }
 
+[data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+[data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) > :global(.lr-tk) {
+  flex-shrink: 1;
+  min-inline-size: 0;
+}
+
+[data-blast-ui] .row :global(.lr-l1) > :global(.coinPostQuantumLink) { flex: none; }
+
 [data-blast-ui] .rowLink:focus-visible {
   outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
   outline-offset: -0.125rem;

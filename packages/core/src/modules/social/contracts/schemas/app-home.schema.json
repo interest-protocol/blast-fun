@@ -1590,6 +1590,10 @@
             "launches",
             "graduated"
           ]
+        },
+        "post_quantum": {
+          "type": "string",
+          "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
         }
       },
       "required": [

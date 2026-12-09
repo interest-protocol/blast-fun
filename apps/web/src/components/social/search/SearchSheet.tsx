@@ -17,10 +17,12 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition, type Keyboa
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName } from "@blast/core/web/format.ts";
-import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, COIN_VERIFIED_LABEL, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
 import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
+import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
+import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
@@ -129,9 +131,26 @@ function useCoinPrices(coins: ReturnType<typeof listedCoins>, active: boolean): 
 }
 
 /** A coin row's figures: `SYM · $price` (the price omitted when unknown) and the move, right-aligned, when known. */
-function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
+function coinSearchDetails(coin: SearchCoin) {
+  return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
+}
+
+function coinVerifiedCommunity(coin: SearchCoin) {
   const poolCoin = coin.coinType ? indexedPoolCoin(coin.coinType) : undefined;
-  const verifiedCommunity = poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
+  return poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
+}
+
+function postQuantumCoinOptionLabel(coin: SearchCoin) {
+  return [
+    coin.name,
+    coinSearchDetails(coin),
+    coinVerifiedCommunity(coin) ? "Verified community" : coin.verifiedTeam ? COIN_VERIFIED_LABEL : null,
+    COIN_POST_QUANTUM_LABEL,
+    coin.changePct === null ? null : signPct(coin.changePct),
+  ].filter(Boolean).join(", ");
+}
+
+function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
   return (
     <>
       {coin.presaleId ? (
@@ -142,9 +161,9 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          {verifiedCommunity || coin.verifiedTeam ? <CoinVerifiedMark community={verifiedCommunity} /> : null}
+          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={coinVerifiedCommunity(coin)} postQuantum={coin.postQuantum} />
         </b>
-        <span>{coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`}</span>
+        <span>{coinSearchDetails(coin)}</span>
       </span>
       {coin.changePct === null ? null : (
         <span className={clsx(styles.chg, coin.changePct >= 0 ? "up" : "down")}>{signPct(coin.changePct)}</span>
@@ -304,15 +323,24 @@ export function SearchSheet() {
     }
     if (row.kind === "coin") {
       const href = row.href;
+      const navigate = (event: { preventDefault(): void }) => {
+        if (href === null) return;
+        event.preventDefault();
+        openCoinPage(href);
+      };
+      if (href && row.coin.postQuantum) {
+        const { className, onMouseMove, ...option } = common;
+        return <div className={`${className} coinActionSurface`} key={row.key} onMouseMove={onMouseMove}>
+          <CoinRowBody coin={row.coin} />
+          <Link {...option} aria-label={postQuantumCoinOptionLabel(row.coin)} className="coinPrimaryAction" href={href} onNavigate={navigate} />
+        </div>;
+      }
       return href === null ? (
         <div aria-disabled="true" aria-selected={false} className={styles.item} key={row.key} role="option">
           <CoinRowBody coin={row.coin} />
         </div>
       ) : (
-        <Link key={row.key} {...common} href={href} onNavigate={(event) => {
-          event.preventDefault();
-          openCoinPage(href);
-        }}>
+        <Link key={row.key} {...common} href={href} onNavigate={navigate}>
           <CoinRowBody coin={row.coin} />
         </Link>
       );

@@ -52,6 +52,7 @@ export type HomeCoinView = Readonly<{
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
   verified: boolean;
+  postQuantum?: string;
   spark?: readonly number[];
   /** The line's window: the change's own window, or "Live" for the screen's observed trail. */
   sparkPeriod?: HomeTrendingWindow | "Live";
@@ -467,6 +468,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     links: linksView(row.links),
     hot,
     verified: row.verified_team === true,
+    ...(row.post_quantum ? { postQuantum: row.post_quantum } : {}),
     activity: activityView(row, figures, nowMs, firstBuy),
     stats: rowStats(row, figures),
     ...(creator ? { creator } : {}),
