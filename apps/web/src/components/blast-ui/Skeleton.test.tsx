@@ -34,10 +34,20 @@ test("a skeleton's fill waits the loading delay, so a fast answer never flashes 
   assert.match(css, /@keyframes skeleton-wait \{\s*from \{ background-color: transparent; \}\s*\}/, "only the fill waits: never visibility, which would hide a status line's name");
 });
 
-test("reduced motion keeps the skeleton's wait: no theme cancels every animation outright", () => {
+test("reduced motion keeps the skeleton's wait: no theme's catch-all rule cancels animations or their delay", () => {
   for (const sheet of ["./blast-ui.css", "../launchpad/primitives/LaunchpadTheme.module.css"]) {
-    const css = readFileSync(new URL(sheet, import.meta.url), "utf8");
-    const reduced = css.slice(css.indexOf("prefers-reduced-motion: reduce"));
-    assert.doesNotMatch(reduced.slice(0, 600), /animation:\s*none\s*!important/, `${sheet}: a delay must survive reduced motion`);
+    const css = readFileSync(new URL(sheet, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const catchAll = reducedMotionBlocks(css).flatMap((block) => [...block.matchAll(/([^{}]*\*[^{}]*)\{([^{}]*)\}/g)].map((rule) => rule[2]!));
+    assert.ok(catchAll.length > 0, `${sheet}: its catch-all reduced-motion rule is read`);
+    for (const declarations of catchAll) assert.doesNotMatch(declarations, /animation(?:-delay)?:\s*(?:none|0m?s)\b/, `${sheet}: a delay must survive reduced motion`);
   }
 });
+
+/** Each `@media (prefers-reduced-motion: reduce)` block's body. */
+function reducedMotionBlocks(css: string) {
+  return [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{/g)].map((match) => {
+    let depth = 1, end = match.index + match[0].length;
+    for (; depth > 0; end++) depth += css[end] === "{" ? 1 : css[end] === "}" ? -1 : 0;
+    return css.slice(match.index + match[0].length, end - 1);
+  });
+}

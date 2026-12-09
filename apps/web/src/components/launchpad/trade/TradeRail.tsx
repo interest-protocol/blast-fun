@@ -253,7 +253,8 @@ export function TradeRail<Input extends TradeInput>({
   const amount = amountView(session, state, amountAsset, payBalance);
   const phone = usePhoneLayout();
   const compactSell = phone && direction === "sell";
-  const dockedSell = compactSell && dockTradePhase(state.phase);
+  // On a phone both sides dock the action on the sheet's bottom edge, so switching sides never moves it.
+  const docked = phone && dockTradePhase(state.phase);
   const preview = estimate?.(state.input, direction);
   const shownEstimate = reviewedEstimate(state, venue) ?? preview;
   const received = receiveAmount(shownEstimate, asset, direction);
@@ -280,7 +281,7 @@ export function TradeRail<Input extends TradeInput>({
     sellHint={compactSell ? sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresolved: unresolved !== null }) : undefined}
   />;
   return (
-    <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-sell-dock={dockedSell || undefined}>
+    <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-trade-dock={docked || undefined}>
       <Segmented
         label="Trade direction"
         options={[
@@ -330,7 +331,7 @@ export function TradeRail<Input extends TradeInput>({
         />
         {payment.notice}
         <HeldNotice hold={!phone}>{paymentHeld}</HeldNotice>
-        <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={dockedSell}>
+        <TradeFooter blockedDirection={blockedByOther ? unresolved.direction : undefined} docked={docked}>
           {action}
         </TradeFooter>
       </div>

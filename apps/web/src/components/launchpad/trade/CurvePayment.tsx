@@ -119,12 +119,18 @@ export function buyNoticeOf(payingByRoute: boolean, ready: boolean, status: Paym
 }
 
 /**
- * The next notice to hold for Sell: on Buy it follows what Buy draws, keeping the quote it was first drawn
- * with (a status change is the only update, so a fresh quote object never re-renders it); on Sell it stays.
+ * The next notice to hold for Sell: on Buy it follows what Buy draws, updating only when its wording would
+ * change (the status, or why the balance falls short), so a fresh quote object never re-renders it; on
+ * Sell it stays.
  */
 export function nextBuyNotice(last: BuyNotice | null, buy: boolean, shown: BuyNotice | null): BuyNotice | null {
-  if (!buy || (last?.status ?? null) === (shown?.status ?? null)) return last;
+  if (!buy || noticeWording(last) === noticeWording(shown)) return last;
   return shown;
+}
+
+/** What a held (never ready) notice's text depends on. */
+function noticeWording(notice: BuyNotice | null) {
+  return notice && `${notice.status}:${notice.quote?.balance_failure?.reason ?? ""}`;
 }
 
 /** Buy's notice, kept while the trader is on Sell so that side can hold its space. */

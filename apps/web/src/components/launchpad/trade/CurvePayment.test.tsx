@@ -26,4 +26,9 @@ test("Sell holds only a notice Buy draws above its button, with the quote it was
   assert.equal(nextBuyNotice(shown, false, null), shown, "Sell keeps it");
   assert.equal(nextBuyNotice(shown, true, { status: "quoting", quote }), shown, "same status: the first quote stays, so a fresh quote object never re-renders");
   assert.equal(nextBuyNotice(shown, true, null), null, "Buy's notice gone: nothing held");
+  const short = (reason: "input" | "gas") => ({ status: "insufficient-balance", quote: { ...quote, balance_failure: { reason, coin_type: "0x2::sui::SUI", required_atoms: "2", available_atoms: "1" } } }) as const;
+  const coinShort = short("input");
+  assert.equal(nextBuyNotice(coinShort, true, short("input")), coinShort, "same wording: kept");
+  const gasShort = short("gas");
+  assert.equal(nextBuyNotice(coinShort, true, gasShort), gasShort, "short of gas instead of the coin: the held copy follows Buy's new wording");
 });
