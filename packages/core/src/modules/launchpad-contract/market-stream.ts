@@ -128,10 +128,22 @@ const bpsShare = z.string().max(5).regex(/^\d+$/).refine((value) => Number(value
  * `sell_quote` in quote atoms. Quote is not USD: in USD an amount is amount × `quote_usd.price` ×
  * 10^(`quote_usd.expo` − `quote_decimals`).
  */
+/** A `minutes` or `slices` entry's sums; each may be missing. */
+const bucketSums = z.object({ volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count, net_quote_flow: decimal }).partial().shape;
+const bucketStart = z.number().int().nonnegative();
+/** At most 6 minutes or 7 slices are sent; the bound leaves room without letting a bad list grow. */
+const MAX_BUCKETS = 32;
 const coinStatsFlowSchema = z.object({
   volume_quote: decimal, volume_usd: decimal, buys: count, sells: count, trades: count,
   net_quote_flow: decimal, buyers: count, sellers: count, buy_quote: decimal, sell_quote: decimal,
   change_bps: signedAtomicSchema.max(80).nullable(),
+  /**
+   * blast-infra#323, `5m` only: each minute with a trade in the window, oldest first. Each drops once the clock
+   * passes its `minute_ms + 300000`; the rest sum to the window. A list that does not parse drops alone.
+   */
+  minutes: z.array(z.object({ minute_ms: bucketStart, ...bucketSums })).max(MAX_BUCKETS).optional().catch(undefined),
+  /** blast-infra#323, `1m` only: each 10 s slice with a trade; one counts while `slice_ms + 60000` is after the clock. */
+  slices: z.array(z.object({ slice_ms: bucketStart, ...bucketSums })).max(MAX_BUCKETS).optional().catch(undefined),
 }).partial().nullable();
 const coinStatsHealthSchema = z.object({
   holders: count, top10_bps: bpsShare.nullable(), dev_bps: bpsShare.nullable(), dev_sold: z.boolean().nullable(), sniper_bps: bpsShare.nullable(),
@@ -171,7 +183,11 @@ export const coinStatsFrameSchema = z.object({
   progress_bps: z.number().int().min(0).max(10_000).nullable(),
   liquidity_quote: decimal,
   /** Per-window flow (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */
-  windows: z.object({ "5m": coinStatsFlowSchema, "1h": coinStatsFlowSchema, "6h": coinStatsFlowSchema, "24h": coinStatsFlowSchema }).partial().nullable().optional().catch(undefined),
+  windows: z.object({
+    // `1m` came later (blast-infra#323): a block that does not parse drops alone, never the other windows.
+    "1m": coinStatsFlowSchema.optional().catch(undefined),
+    "5m": coinStatsFlowSchema, "1h": coinStatsFlowSchema, "6h": coinStatsFlowSchema, "24h": coinStatsFlowSchema,
+  }).partial().nullable().optional().catch(undefined),
   /** Holder health (blast-infra 1a): optional, and a block that does not parse drops alone, never the frame. */
   health: coinStatsHealthSchema.optional().catch(undefined),
 }).partial({ lifecycle: true, price: true, market_cap: true, market: true, quote_usd: true, window_24h: true, volume_24h: true, holders: true, progress_bps: true, liquidity_quote: true });
