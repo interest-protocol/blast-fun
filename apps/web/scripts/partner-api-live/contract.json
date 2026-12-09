@@ -1,6 +1,6 @@
 {
   "source": "https://docs.blast.fun/openapi/partner-api-v1.json",
-  "sourceCommit": "7fd20a829567f98c8d068e09521b6508be69e2ec",
+  "sourceCommit": "200ee02abacb465630e4eef135a6bd10e3356981",
   "operations": {
     "presales": {
       "path": "/api/v1/presales",
@@ -66,6 +66,18 @@
       "path": "/api/v1/market/pools/{venue}/{poolId}/candles",
       "schema": {
         "$ref": "#/components/schemas/MarketCandles"
+      }
+    },
+    "walletLaunches": {
+      "path": "/api/v1/wallets/{address}/launches",
+      "schema": {
+        "$ref": "#/components/schemas/WalletLaunchesResponse"
+      }
+    },
+    "marketWalletLaunches": {
+      "path": "/api/v1/market/wallets/{address}/launches",
+      "schema": {
+        "$ref": "#/components/schemas/MarketWalletLaunches"
       }
     }
   },
@@ -793,7 +805,7 @@
             "additionalProperties": false
           },
           "quote_price": {
-            "description": "a SUI sale's quote price row (chain_read_v1.prices): USD a whole coin and when it was taken, for a display-only dollar equivalent; null for a USDC sale or without a row.",
+            "description": "Indexed USD price for a whole coin of the presale's exact quote type, with its observation time. Null when the quote is valued at one dollar or there is no indexed price.",
             "oneOf": [
               {
                 "type": "null"
@@ -4281,6 +4293,28 @@
               }
             ],
             "description": "observed_ms minus timestamp_ms, floored at 0."
+          },
+          "hops": {
+            "description": "Live market frames only, never HTTP reads: the engine's wall-clock stamps of the frame's checkpoint, in Unix ms except r2_put_ms (a duration in ms). Every key is optional.",
+            "type": "object",
+            "properties": {
+              "arrived_ms": {
+                "$ref": "#/components/schemas/MarketCommonTimestampMs"
+              },
+              "r2_put_ms": {
+                "$ref": "#/components/schemas/MarketCommonCount"
+              },
+              "intake_committed_ms": {
+                "$ref": "#/components/schemas/MarketCommonTimestampMs"
+              },
+              "written_ms": {
+                "$ref": "#/components/schemas/MarketCommonTimestampMs"
+              },
+              "picked_ms": {
+                "$ref": "#/components/schemas/MarketCommonTimestampMs"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -5350,6 +5384,9 @@
         "description": "Keyed by window: each counts the trades on the pool's tape in the 1m buckets whose start is at or after the last applied checkpoint's timestamp less the window; 'all' counts every trade since the pool opened.",
         "type": "object",
         "properties": {
+          "1m": {
+            "$ref": "#/components/schemas/MarketCommonWindow"
+          },
           "5m": {
             "$ref": "#/components/schemas/MarketCommonWindow"
           },
@@ -5367,6 +5404,7 @@
           }
         },
         "required": [
+          "1m",
           "5m",
           "1h",
           "6h",
@@ -5607,6 +5645,266 @@
           "venue_pool_key"
         ],
         "additionalProperties": false
+      },
+      "WalletLaunchesResponse": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "const": "new"
+          },
+          "section": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/DiscoveryRow"
+                        }
+                      },
+                      "nextCursor": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "Opaque page token. Pass unchanged to the next request; null marks the final page."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rows",
+                      "nextCursor"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "provenance": {
+                    "$ref": "#/components/schemas/SectionProvenance"
+                  }
+                },
+                "required": [
+                  "state",
+                  "data",
+                  "provenance"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "stale"
+                  },
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/DiscoveryRow"
+                        }
+                      },
+                      "nextCursor": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "Opaque page token. Pass unchanged to the next request; null marks the final page."
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "rows",
+                      "nextCursor"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "provenance": {
+                    "$ref": "#/components/schemas/SectionProvenance"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "Why the data is stale."
+                  }
+                },
+                "required": [
+                  "state",
+                  "data",
+                  "provenance",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "empty"
+                  },
+                  "provenance": {
+                    "$ref": "#/components/schemas/SectionProvenance"
+                  }
+                },
+                "required": [
+                  "state",
+                  "provenance"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "unavailable"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "retryAfterSeconds": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "provenance": {
+                    "$ref": "#/components/schemas/SectionProvenance"
+                  }
+                },
+                "required": [
+                  "state",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "discriminator": {
+              "propertyName": "state"
+            }
+          },
+          "metrics": {
+            "type": "object",
+            "description": "Holder count and market figures for each row, keyed by launch ID. A figure the indexer cannot supply is null. Present on a 200 when q is supplied.",
+            "propertyNames": {
+              "pattern": "^0x[0-9a-f]{64}$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "holders": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "market": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LaunchMarket"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "holders",
+                "market"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "section"
+        ],
+        "additionalProperties": false
+      },
+      "MarketWalletLaunches": {
+        "title": "Market Wallet Launches",
+        "type": "object",
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/MarketCommonAddress"
+          },
+          "launches": {
+            "description": "The launches the wallet created, as discovery rows, newest first by creation.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketCommonLaunchRow"
+            },
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "description": "The page token of the next page (the web cursor envelope); null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/MarketCommonProvenance"
+          }
+        },
+        "required": [
+          "address",
+          "launches",
+          "next_cursor",
+          "provenance"
+        ],
+        "additionalProperties": false
+      },
+      "MarketCommonLaunchRow": {
+        "description": "A discovery view row: a Blast launch curve's pool summary with its identity, lifecycle and launch facts all present (each may be null where pool_summary allows it).",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MarketCommonPoolSummary"
+          },
+          {
+            "properties": {
+              "venue": {
+                "const": "blast_curve"
+              },
+              "lifecycle": {
+                "enum": [
+                  "opening_round",
+                  "live",
+                  "migration_ready",
+                  "migrated"
+                ]
+              },
+              "launch": {
+                "$ref": "#/components/schemas/MarketCommonLaunchSettings"
+              }
+            },
+            "required": [
+              "metadata",
+              "created_at_ms",
+              "launch",
+              "public_start_ms",
+              "partner",
+              "migration"
+            ]
+          }
+        ]
       }
     }
   }

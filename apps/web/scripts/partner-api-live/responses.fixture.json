@@ -466,6 +466,13 @@
         "quote_decimals": "9"
       },
       "windows": {
+        "1m": {
+          "volume_quote": "4000000000",
+          "volume_usd": "13.8084",
+          "buys": 1,
+          "sells": 0,
+          "trades": 1
+        },
         "5m": {
           "volume_quote": "12000000000",
           "volume_usd": "41.4252",

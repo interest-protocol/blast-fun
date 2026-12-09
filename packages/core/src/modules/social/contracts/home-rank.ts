@@ -20,6 +20,7 @@ const row = z.object({
   volume_below_cent: z.boolean(),
   activity_events: count,
   participants: count,
+  /** The DEX coverage `trades` rests on; `trades` itself counts curve trades plus Cetus and Bluefin swaps. */
   trade_scope: z.literal("cetus_bluefin").nullable(),
   trades: count.nullable(),
   trade_sides: homeDexSidesSchema.optional(),
