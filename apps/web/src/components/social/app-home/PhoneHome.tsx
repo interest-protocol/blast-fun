@@ -391,7 +391,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const choose = (next: LaneChoice) => home.setChoice(lane, next);
   const page = (column: AppHomeColumn) => {
     const rows = shown[column];
-    const figures = rows?.map(figuresOf) ?? [];
+    const figures = rows?.map((row) => figuresOf(row)) ?? [];
     const standout = rows ? laneStandouts(rows, figures) : [];
     return {
       key: column,

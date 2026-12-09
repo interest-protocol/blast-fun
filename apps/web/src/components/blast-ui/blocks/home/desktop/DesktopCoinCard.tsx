@@ -66,11 +66,11 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
         </span>
         <CardSub age={coin.age} end={<CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />}
-          holderChange={coin.holderChange} holders={coin.holders} symbol={coin.symbol} />
+          holderChange={coin.holderChange} holders={coin.holders} pinkHolders={coin.standout?.holders} symbol={coin.symbol} />
         <CardCreator coin={coin} />
         <CardHeadline before={before} change={coin.change} className={clsx("gc-mc", styles.headline)} explain marketCap={coin.marketCap}
-          missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />
-        <CardActivity activity={coin.activity} className={styles.activity} counts={false}
+          missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} standout={coin.standout} tick={coin.tick ?? 0} />
+        <CardActivity activity={coin.activity} className={styles.activity} counts={false} pinkVolume={coin.standout?.volume}
           onFirstBuy={quickBuy ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) } : undefined} />
         <CardStats coin={coin} />
       </span>

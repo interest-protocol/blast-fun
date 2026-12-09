@@ -6,6 +6,7 @@ import { BOLT_PATH } from "../../kit/icons-coin.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { HolderChange } from "./HolderCount.tsx";
 import styles from "./CoinActivity.module.css";
+import standoutStyles from "./Standout.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
 import { hasVolume } from "./card-figures.ts";
 
@@ -47,29 +48,30 @@ export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPre
  * false), else the volume; an unknown volume is spoken only, never a bar that never fills.
  * `hideEmpty` (the grid's picture card) leaves out a zero volume as well.
  */
-function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty }: Readonly<{
-  volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean;
+function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty, pink }: Readonly<{
+  volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean; pink: boolean;
 }>) {
   if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
   if (hideEmpty && !hasVolume(volume)) return null;
   if (volume.text === null) return <span className="vh">{volume.label}</span>;
-  return <Figure label={volume.label}>Vol {volume.window} <LiveRollText key={volume.window} text={volume.text} /></Figure>;
+  return <Figure label={volume.label}>Vol {volume.window} <span className={pink ? standoutStyles.pink : undefined}><LiveRollText key={volume.window} text={volume.text} /></span></Figure>;
 }
 
 /**
  * The activity line. `counts={false}` leaves out the trade count and the buys and sells, for a
  * surface that shows the window's trades as its own TX figure (the desktop card);
  * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card);
- * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero.
+ * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero. `pinkVolume`
+ * marks a volume at the top of its Home list (`laneStandouts`).
  */
-export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, hideEmpty = false, className }: Readonly<{
-  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; hideEmpty?: boolean; className?: string;
+export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, hideEmpty = false, pinkVolume = false, className }: Readonly<{
+  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; hideEmpty?: boolean; pinkVolume?: boolean; className?: string;
 }>) {
   if (!activity && !holderChange) return null;
   const period = activity?.volume.window;
   return <span className={clsx(styles.activity, className)}>
     <HolderChange change={holderChange} />
-    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} volume={activity.volume} /> : null}
+    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} pink={pinkVolume} volume={activity.volume} /> : null}
     {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
     {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> trades</Figure> : null}
     {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>

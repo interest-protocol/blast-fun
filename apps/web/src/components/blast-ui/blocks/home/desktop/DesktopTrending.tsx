@@ -269,7 +269,7 @@ function TrendingByline({ row }: Readonly<{ row: DesktopTrendingRow }>) {
       <NarrowActivity row={row} />
       {creator}
       <span className={styles.inlineHolders}>
-        {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} />}
+        {row.detailsPending && coin.holders == null ? <FigurePlaceholder /> : <HolderCount change={coin.holderChange} count={coin.holders} pink={coin.standout?.holders} />}
       </span>
       {/* Held figures from a stalled feed: the row says "old" once, at the byline's end, and its stat cells go muted. */}
       {Object.values(coin.stats ?? {}).some((stat) => stat?.old) ? <span aria-hidden="true" className={styles.old}>old</span> : null}

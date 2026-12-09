@@ -221,7 +221,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
     // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
     // first `limit`, so an index into the lane is an index into `rows`.
     const lane = shown[column] ?? rows;
-    const figures = lane.map(figuresOf);
+    const figures = lane.map((row) => figuresOf(row));
     const standout = laneStandouts(lane, figures);
     return rows.map((row, index) => {
       const key = homeCoinKey(row);

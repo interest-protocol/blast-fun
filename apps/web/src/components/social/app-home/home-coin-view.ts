@@ -262,7 +262,7 @@ export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly Li
  */
 export function listStandouts(rows: readonly (AppHomeCoin | RankedTrendingCoin)[], figuresOf: (row: AppHomeCoin) => LiveFigures, changeOf?: ChangeOf): Map<string, Standouts> {
   const full = rows.filter((row): row is AppHomeCoin => "activity" in row);
-  const standouts = laneStandouts(full, full.map(figuresOf), changeOf);
+  const standouts = laneStandouts(full, full.map((row) => figuresOf(row)), changeOf);
   return new Map(full.map((row, index) => [homeCoinKey(row), standouts[index]!]));
 }
 
