@@ -25,7 +25,12 @@ function effect(version: string, inputDigest = DIGEST, transactionDigest = OTHER
   return { $kind: "Transaction", Transaction: { digest: transactionDigest, effects: { changedObjects: [{ objectId: ID, inputState: "Exists", inputVersion: version, inputDigest }] } } };
 }
 
-function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false, epoch = 1334n, calls = [] }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean; epoch?: bigint | undefined; calls?: string[] } = {}): SuiGrpcClient {
+type NodeOptions = { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean; epoch?: bigint | undefined; calls?: string[] };
+
+function node(pages: ReturnType<typeof effect>[][], options: NodeOptions = {}): SuiGrpcClient {
+  const { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false, calls = [] } = options;
+  // An explicit `epoch: undefined` is a node that reports no epoch; only an omitted option takes the default.
+  const epoch = "epoch" in options ? options.epoch : 1334n;
   return { ledgerService: {
     getServiceInfo: async () => {
       calls.push("epoch");
