@@ -16,7 +16,7 @@ import { useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { walletIdentityScope } from "./queries";
 import { useWalletSession } from "./WalletSession";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "./viewer-session";
 
 export const walletCookie = async () => null;
 

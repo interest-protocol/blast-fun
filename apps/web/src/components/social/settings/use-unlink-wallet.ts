@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { forgetToastForReload, keepToastForReload, reloadToastStorage } from "#web/components/blast-ui/reload-toast.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
 import type { TokenSource } from "#web/components/social/social-api.ts";
@@ -76,27 +77,34 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
       return diagnosticMessage(UNLINK_FAILED, result);
     }
     unlinked.current = true;
-    let signOutFailed = false;
-    if (result.body.signed_out) {
-      try {
-        await leaveWallet?.();
-      } catch (error) {
-        // Still signed in here: the line below neither says to sign in again nor that the wallet is free.
-        signOutFailed = true;
-        refresh();
-        toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking this wallet to another account."), { tone: "error" });
-      }
-    } else {
+    if (!result.body.signed_out || !leaveWallet) {
       refresh();
       void invalidateAfter(client, { kind: "balances" });
+      toast(unlinkedLine(target.name, result.body));
+      return null;
     }
-    // A failed sign-out already told the trader to log out first, so no line here says the wallet is free.
-    if (result.body.account_deleted) toast(signOutFailed ? "Blast account closed." : `Blast account closed. ${target.name} is free to link to another account.`);
-    else if (signOutFailed) toast(`${target.name} unlinked.`);
-    else if (result.body.signed_out) toast(`${target.name} unlinked. Sign in again to keep trading.`);
-    else toast(`${target.name} unlinked. You can now link it to another Blast account.`);
+    // Leaving reloads the tab: the line waits for the page it reloads into.
+    const line = unlinkedLine(target.name, result.body);
+    const storage = reloadToastStorage();
+    const kept = keepToastForReload(storage, line);
+    try {
+      await leaveWallet();
+      if (!kept) toast(line);
+    } catch (error) {
+      // Still signed in here: no line says the wallet is free until the trader logs out.
+      forgetToastForReload(storage);
+      refresh();
+      toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking this wallet to another account."), { tone: "error" });
+      toast(result.body.account_deleted ? "Blast account closed." : `${target.name} unlinked.`);
+    }
     return null;
   }
 
   return { target, open, close, confirm };
+}
+
+function unlinkedLine(name: string, result: Readonly<{ account_deleted: boolean; signed_out: boolean }>): string {
+  if (result.account_deleted) return `Blast account closed. ${name} is free to link to another account.`;
+  if (result.signed_out) return `${name} unlinked.`;
+  return `${name} unlinked. You can now link it to another Blast account.`;
 }

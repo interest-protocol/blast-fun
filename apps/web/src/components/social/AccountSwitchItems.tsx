@@ -67,7 +67,7 @@ import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "./viewer-session";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";

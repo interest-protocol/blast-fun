@@ -29,7 +29,7 @@ import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts
 import { useSoundSwitch } from "./use-sound-switch";
 import { useSettingsSaver } from "./use-settings-saver";
 import { useUnlinkWallet } from "./use-unlink-wallet";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "../viewer-session";
 
 const zeroAtoms = 0n;
 const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");

@@ -10,7 +10,7 @@ import { accountSwitchSignal } from "../account-selection";
 import { useSocialViewer } from "../SignInGate";
 import { useWalletSession } from "../WalletSession";
 import type { WithdrawSigner } from "./withdraw-flow";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "../viewer-session";
 
 /** The key-format code (Privy's Sui signer), loaded at the first signature, not with the page. */
 const loadPrivyKey = () => import("#web/components/mission-control/privy-sui-wallet.ts");

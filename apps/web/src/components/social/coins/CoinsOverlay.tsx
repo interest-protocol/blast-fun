@@ -15,7 +15,7 @@ import type { CoinsHost } from "./CoinsHost";
 import type { CurveBuyRequest, CurveBuySheet } from "./CurveBuySheet";
 import { curveBuyOf, encodeTradeAction, tradableCoinView, tradeOpening } from "./swap-model";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "../viewer-session";
 
 const loadingToast = "opening-wallet";
 const failureToast = "wallet-open-failed";

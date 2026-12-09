@@ -24,7 +24,7 @@ import {
 import { useWalletSession, WalletSessionProvider } from "./WalletSession";
 import { switchAccountSession, type AccountSession } from "./account-selection";
 import { useActivePrivySession } from "./use-active-privy-session";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "./viewer-session";
 
 type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccountSeed }>;
 
@@ -107,14 +107,7 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
     signOutInFlight.current = attempt;
     return attempt;
   }, [end, keepAccount, privyLogout]);
-  // This browser's Privy sign-in, not the tab's active session (`privy` above hides it while a wallet session runs).
-  const browserPrivy = usePrivySession();
-  const privySignedIn = browserPrivy.ready && browserPrivy.authenticated;
-  // No DELETE (it clears whichever wallet cookie the browser holds by then) and no Privy logout (that sign-in
-  // can be another account's): the tab reloads into this browser's Privy session, or signed out without one.
-  const leaveWallet = useCallback(async () => {
-    if (!switchAccountSession(privySignedIn ? "privy" : null)) throw new Error("The wallet session did not end.");
-  }, [privySignedIn]);
+  const leaveWallet = useLeaveWallet();
   const activityEnabled = isAccountActivityEnabled();
   const activitySession = activityEnabled
     ? settledActivitySession(account, privy, privy.walletActive)
@@ -134,6 +127,20 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
       </SocialViewerProvider>
     </SocialAccountContext>
   );
+}
+
+/**
+ * Leaves a wallet session the server already ended. No DELETE (it clears whichever wallet cookie the browser holds
+ * by then) and no Privy logout (that sign-in can be another account's): the tab reloads into this browser's Privy
+ * session, or signed out without one.
+ */
+function useLeaveWallet(): () => Promise<void> {
+  // This browser's Privy sign-in, not the tab's active session (which hides it while a wallet session runs).
+  const browserPrivy = usePrivySession();
+  const privySignedIn = browserPrivy.ready && browserPrivy.authenticated;
+  return useCallback(async () => {
+    if (!switchAccountSession(privySignedIn ? "privy" : null)) throw new Error("The wallet session did not end.");
+  }, [privySignedIn]);
 }
 
 function settledActivitySession(

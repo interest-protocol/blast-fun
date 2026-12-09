@@ -15,7 +15,7 @@ import { portfolioQuery, walletIdentityQuery, walletIdentityScope } from "../que
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "../viewer-session";
 
 const noToken = async () => null;
 

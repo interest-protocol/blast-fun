@@ -14,7 +14,7 @@ import { ButtonLink, type ButtonLinkProps } from "#web/components/blast-ui/Butto
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import type { AccessTokenSource } from "./viewer-state-client";
 import { ViewerStateProvider } from "./ViewerState";
-import { viewerSession } from "#web/components/social/viewer-session.ts";
+import { viewerSession } from "./viewer-session";
 
 /**
  * Who is reading a social page. A visitor (not signed in) reads everything
