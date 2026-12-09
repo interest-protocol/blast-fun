@@ -2208,6 +2208,13 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     });
     const sold = await statsAt("limit=49");
     assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
+    // A supply that cannot place the Top 10 (here all of it burned to 0x0, read as 0) is not "no Top 10 share": the row,
+    // as the Trending seed renders it, goes without trader_stats until the share can be placed.
+    await admin.query("UPDATE coins SET balance_0x0 = currency_supply WHERE coin_type = $1", [seventy]);
+    const unplaced = await statsAt("limit=48");
+    assert.ok(unplaced, "the row still lists");
+    assert.equal(unplaced.trader_stats, undefined, "no top10_bps: null for a supply the read cannot place");
+    await admin.query("UPDATE coins SET balance_0x0 = 0 WHERE coin_type = $1", [seventy]);
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");
     const seventyCoin = almost.coins[0];

@@ -20,6 +20,7 @@ import { socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
+import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import {
   readTrackedPoolLaunches,
@@ -261,6 +262,8 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     socialFeedPool,
     "social.home.dev_seed_bounded_read",
   );
+  // The seed's Top 10 and Dev: each coin's last good holder health and supply, served when a pass's read misses its budget.
+  const seedHolderHealth = createHolderHealthHold();
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
@@ -282,6 +285,7 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       includePresales: true,
       includeTraderStats: true,
       boundedRead: seedBoundedRead,
+      holderHealth: seedHolderHealth,
     };
     const started = performance.now();
     const seedTrending =

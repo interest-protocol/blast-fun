@@ -1122,9 +1122,7 @@ export async function assembleCoins(
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     const hour = hourSwaps?.get(candidate.coinType);
-    // A tracked pool coin's supply comes only from optional node reads: one that failed takes the coin's last good supply.
-    const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
-    const statsSupply = withTraderStats && context.holderHealth && candidate.facts.lifecycle === "migrated" ? context.holderHealth.supply(candidate.facts.coin_type, knownSupply) : knownSupply;
+    const statsSupply = traderStatsSupply(withTraderStats, context.holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null);
     const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
     if (!dex && !hour && !context.includeLiveMetrics) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
@@ -1161,6 +1159,11 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
  * still waiting for a connection when `startBy` aborts never starts, so a page's late work does not take one.
  */
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
+
+/** A trading coin's supply for its shares. A tracked pool coin's comes only from optional node reads: one that failed takes the coin's last good supply. */
+function traderStatsSupply(withTraderStats: boolean, hold: HolderHealthHold | undefined, facts: FactsRow, knownSupply: string | null): string | null {
+  return withTraderStats && hold && facts.lifecycle === "migrated" ? hold.supply(facts.coin_type, knownSupply) : knownSupply;
+}
 
 /**
  * A trading row's `trader_stats` when the read asked for them and the holder health read answered.
