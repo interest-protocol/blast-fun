@@ -79,7 +79,7 @@
   flex-direction: column;
   margin: -0.75rem calc(var(--sheet-px) * -1) 0;
   padding: 0.75rem var(--sheet-px) 1.5rem;
-  background: linear-gradient(to bottom, transparent, var(--card) 0.8125rem);
+  background: linear-gradient(to bottom, transparent, var(--card) 0.75rem);
 }
 
 /*
