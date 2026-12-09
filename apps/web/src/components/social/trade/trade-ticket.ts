@@ -37,8 +37,12 @@ export function atomsToField(atoms: bigint, decimals: number): string {
   return fmtLive(exactText({ n: floored, scale: places }), places);
 }
 
+/** Typing stops at six places, except dust: a nonzero amount that six places would cut to zero keeps every coin place, so editing a dust Max never disables the trade. */
 export function typedAmount(raw: string, decimals: number): TradeAmount {
-  return { typed: fmtLive(raw, typedPlaces(decimals)), mode: "typed", unit: "token" };
+  const short = fmtLive(raw, typedPlaces(decimals));
+  const full = fmtLive(raw, decimals);
+  const isDust = /^[0.,]*$/.test(short) && /[1-9]/.test(full);
+  return { typed: isDust ? full : short, mode: "typed", unit: "token" };
 }
 
 /** Percentages floor only fractional atoms; a preset never loses coin precision in its text field. */

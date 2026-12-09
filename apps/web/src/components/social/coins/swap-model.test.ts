@@ -130,6 +130,12 @@ test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exac
   assert.equal(exactMaxAmount(dust).typed, "0.000000005");
   assert.equal(tokenAmountAtoms(exactMaxAmount(dust), dust), 5n);
   assert.equal(exactMaxAmount({ ...dust, atoms: 0n }).typed, "0");
+// Editing dust keeps it: the last digit changes without the field falling to zero.
+assert.equal(typedAmount("0.000000004", 9).typed, "0.000000004");
+assert.equal(tokenAmountAtoms(typedAmount("0.000000004", 9), dust), 4n);
+assert.equal(typedAmount("1.1234567", 9).typed, "1.123456");
+// A coin with six places has no finer dust: the cap stays.
+assert.equal(typedAmount("0.0000001", 6).typed, "0.000000");
   // Typing replaces the mode: the field is what was typed, nothing is re-read from the balance.
   const typed = typedAmount("412.385", SUI.decimals);
   assert.deepEqual(typed, { typed: "412.385", mode: "typed", unit: "token" });
