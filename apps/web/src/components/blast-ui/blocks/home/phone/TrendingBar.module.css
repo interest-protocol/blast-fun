@@ -6,10 +6,15 @@
 }
 
 /*
- * Five timeframes and the chip on a 360 px phone: the timeframe switch takes the room the chip leaves and its
- * equal columns narrow to fit, as the board's switch does beside its scope. The chip keeps its size. Each
- * selector outranks the kit's `.tr-tf:only-child`, so the order the sheets load in does not matter.
+ * Five timeframes and the chip: one line where they fit, from about 375 px with touch targets of 44 px; on a
+ * narrower phone the chip takes its own line rather than the timeframes shrinking under a finger. Toggling the
+ * chip changes neither. Each selector outranks the kit's `.tr-tf:only-child` and `.k-seg>button`, so the order
+ * the sheets load in does not matter.
  */
+[data-blast-ui] .row {
+  flex-wrap: wrap;
+}
+
 [data-blast-ui] .row > :global(.tr-bar) {
   flex: 0 1 auto;
   min-width: 0;
@@ -18,6 +23,17 @@
 [data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+[data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) > button {
+  min-width: 2.25rem;
+  padding-inline: 0.25rem;
+}
+
+@media (pointer: coarse) {
+  [data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) > button {
+    min-width: 2.75rem;
+  }
 }
 
 [data-blast-ui] .row > :not(:global(.tr-bar)) {

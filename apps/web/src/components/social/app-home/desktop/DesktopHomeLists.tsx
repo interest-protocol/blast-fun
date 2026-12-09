@@ -375,11 +375,12 @@ export function TrendingPanel({ following, signedOut, onFollowing, onWindow, onA
 }>) {
   // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
   const shown = following ? followingWindow(props.window) : props.window;
+  const unavailable = new Set<TrendingWindow>(following ? FOLLOWING_UNAVAILABLE : []);
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={shown}
         items={TRENDING_WINDOWS.map((frame) => {
-          const off = following && FOLLOWING_UNAVAILABLE.includes(frame);
+          const off = unavailable.has(frame);
           return { value: frame, label: frame, "aria-label": off ? `${SPOKEN_WINDOW[frame]}, not with Following` : SPOKEN_WINDOW[frame], disabled: off };
         })} />
       <FollowingChip on={following} onPress={onFollowing} signedOut={signedOut} />

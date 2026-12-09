@@ -543,8 +543,10 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat
       rank: rank && rank.clockMs >= row.activity.to_ms && rank.metrics.volume_source === "activity" ? rank.metrics : null,
       currentFlow, dayVolume, hasDexRead, sameWindow, feedLive: live.feedLive !== false, nowMs: live.nowMs,
     });
-  const tape = currentTapeTrades(row, live, window);
-  const traded = (tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, row.venue === "blast_curve" ? undefined : recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
+  // The stream's exact roll emptied a 1m or 5m window: the frame's trade tallies predate that and prove nothing now.
+  const emptied = rolledEmpty(currentFlow, live.nowMs);
+  const tape = emptied ? undefined : currentTapeTrades(row, live, window);
+  const traded = !emptied && ((tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, row.venue === "blast_curve" ? undefined : recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0)));
   return {
     volume,
     ...dexSwapFigures(dexRead, rank, newerDexRank),
@@ -653,16 +655,21 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeTrendingWindow, sour
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }
 
+/** The stream's exact roll has emptied the window: a zero with no slice left to leave (`untilMs` passed or none). */
+function rolledEmpty(flow: LiveStat["windows"][HomeTrendingWindow], nowMs: number | undefined): boolean {
+  if (!flow?.rolled || flow.volumeUsd == null || Number(flow.volumeUsd) !== 0) return false;
+  return flow.untilMs === undefined || (nowMs !== undefined && nowMs > flow.untilMs);
+}
+
 /**
  * The stream's figure for a window: none, a known zero once its exact roll emptied it, an unknown sum once the roll
  * left only unpriced trades in it, else its pool sum.
  */
 function streamedVolume(window: HomeTrendingWindow, flow: LiveStat["windows"][HomeTrendingWindow], nowMs: number | undefined): MarketVolume | undefined {
   // The stream's exact roll emptied the window: no trade in it, a known zero, never a sum "still being priced".
-  // A slice still to leave (`untilMs`) holds a trade, even one worth $0, so the window is not empty.
-  const empty = flow?.untilMs === undefined || (nowMs !== undefined && nowMs > flow.untilMs);
-  // Any written zero ("0", "0.00") is the same zero.
-  if (flow?.rolled && flow.volumeUsd != null && Number(flow.volumeUsd) === 0) return empty ? noTradesVolume(window) : volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
+  if (rolledEmpty(flow, nowMs)) return noTradesVolume(window);
+  // A slice still to leave holds a trade, even one worth $0 ("0" or "0.00").
+  if (flow?.rolled && flow.volumeUsd != null && Number(flow.volumeUsd) === 0) return volumeFigure(window, { usd: "0", usd_complete: true }, "pool");
   if (flow?.volumeUsd != null) return volumeFigure(window, { usd: flow.volumeUsd, usd_complete: false }, "pool");
   // The roll is newer than any read: an older read's sum would bring back trades that have left the window.
   if (flow?.rolled) return volumeFigure(window, null);

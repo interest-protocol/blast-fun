@@ -412,6 +412,10 @@ test("a 1m or 5m cell rolls by the stream past a read that still counts the trad
   const zeroTrade = { ...flow, volumeUsd: "0", rolled: true as const, untilMs: NOW + 50_000, buckets: [[NOW + 50_000, "0"]] as const };
   assert.deepEqual([live(NOW + 40_000, { "1m": zeroTrade }).text, live(NOW + 50_001, { "1m": zeroTrade }).label], ["$0", "No trades in the last 1 minute"]);
   assert.equal(live(NOW + 40_000, { "1m": { ...zeroTrade, volumeUsd: "0.00", buckets: [[NOW + 50_000, "0.00"]] as const } }).text, "$0", "a priced zero written with cents");
+  // Once the roll empties the window, the frame's own trade tally (counted before) no longer proves a trade.
+  const tallied = (nowMs: number) => liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows: { "1m": flow }, tapeTrades: { "1m": { buys: 2, sells: 1, atMs: NOW + 1_000 } } }), window: "1m", nowMs });
+  assert.deepEqual([tallied(NOW + 10_000).liveTradeWindow, tallied(NOW + 10_000).tapeTrades?.buys], ["1m", 2]);
+  assert.deepEqual([tallied(NOW + 30_001).liveTradeWindow, tallied(NOW + 30_001).tapeTrades], [null, undefined], "no move beside \"No trades\"");
   // While the feed is down, the clock proves nothing: the polled read stands.
   assert.equal(liveFigures(row, { stat: stat({ atMs: NOW + 1_000, windows: { "1m": flow } }), window: "1m", nowMs: NOW + 30_001, feedLive: false }).volume.text, "$500");
   // 1h keeps the read ahead of the stream, as before.
