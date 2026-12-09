@@ -16,8 +16,8 @@ import styles from "./PhoneHeader.module.css";
 
 /** The signed-in wallet pill's figures, as shown. */
 export type PhoneWallet = Readonly<{
-  /** The wallet's total in dollars, e.g. "$14,251". */
-  value: string;
+  /** The wallet's total in dollars, e.g. "$14,251"; null until it is known (the pill says "Wallet"). */
+  value: string | null;
   pricedSubtotal?: boolean;
   /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
@@ -41,6 +41,7 @@ export type PhoneHeaderProps = Readonly<{
 
 /** "Wallet $14,251, up $96 today": the pill's spoken name. */
 function walletLabel(wallet: PhoneWallet): string {
+  if (wallet.value === null) return "Wallet.";
   if (!wallet.today) return `Wallet ${wallet.value}.`;
   const move = wallet.today.text.replace(/^[+−-]/, "");
   const said = wallet.today.dir === "flat"
@@ -67,7 +68,7 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
           <>
             {walletSwitcher}
             <Button disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
-              <span className="mp-v">{wallet.value}</span>
+              <span className="mp-v">{wallet.value ?? "Wallet"}</span>
               {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
             </Button>
           </>

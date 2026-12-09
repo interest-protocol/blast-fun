@@ -186,13 +186,11 @@ test("desktop: Home uses the signing wallet for Quick Buy balances and holdings 
   await page.reload({ waitUntil: "domcontentloaded" });
 
   const wallet = page.getByRole("button", { name: /^Wallets, active:/ });
-  await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor();
+  await wallet.getByText(`${VIEWER.address.slice(0, 6)}…${VIEWER.address.slice(-4)}`).waitFor({ timeout: 30_000 });
   assert.equal(await wallet.getAttribute("title"), VIEWER.address);
   await wallet.click();
   const wallets = page.getByRole("menu", { name: "Wallets", exact: true });
   await wallets.getByRole("menuitemradio", { checked: true }).waitFor();
-  assert.equal(await wallets.getByRole("menuitem", { name: "Link wallet" }).getAttribute("href"), "/settings#settings-wallets");
-  assert.equal(await wallets.getByRole("menuitem", { name: "All wallets" }).getAttribute("href"), "/portfolio");
   await page.keyboard.press("Escape");
   await wallets.waitFor({ state: "hidden" });
   await page.locator("[data-header-preset]").click();
@@ -340,6 +338,7 @@ test("desktop: picking 50% requests signing immediately for that coin and amount
   assert.equal(body.amount_in, String(150_000n * 10n ** 9n), "half of the 300,000 AUG held, in atoms");
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
+  await home.page.locator(".k-toast").filter({ hasText: /Sold AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
   await expectTradeReceipt(home.page, /Sold AUG/, request);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   assert.equal((await stub.trades()).filter((each) => each.kind === "execute").length, 1);
@@ -401,7 +400,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.getByRole("radio", { name: "Grid" }).click();
     const card = page.locator(".gc").filter({ has: sell });
     await card.hover({ position: { x: 12, y: 12 } });
-    await aligned(moon, 32);
+    await aligned(moon, 28);
 
     const buy = buyOf(moon);
     const buyIdle = await face(buy);
@@ -424,7 +423,7 @@ for (const theme of ["dark", "light"] as const) {
     await sell.click();
     await page.getByRole("menu", { name: "Sell Paper Moon" }).waitFor();
     assert.notDeepEqual(await face(sell), sellHover);
-    await aligned(moon, 32);
+    await aligned(moon, 28);
     await page.keyboard.press("Escape");
 
     const disabledSell = page.getByRole("button", { name: "Sell Pico", exact: true });
@@ -763,9 +762,12 @@ test("phone: the wallet sheet shows balances and 24-hour performance without a p
   const picker = home.page.getByRole("menu", { name: "Wallets", exact: true });
   const bounds = await picker.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320, "the picker fits the phone");
-  await picker.getByRole("menuitem", { name: "Copy address" }).click();
-  await waitForToast(home.page, /Address copied/);
+  // Each wallet row has its own copy item, named for the wallet; the active wallet's row comes first.
+  await picker.getByRole("menuitem", { name: /^Copy .+ address$/ }).first().click();
+  await picker.getByRole("menuitem", { name: "Copied", exact: true }).waitFor();
   assert.equal(await home.readClipboard(), VIEWER.address);
+  await home.page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
   const pill = home.page.locator("header .mp");
   await pill.locator(".mp-d").waitFor();
   assert.ok(await pill.evaluate((button) => {

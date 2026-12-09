@@ -49,7 +49,7 @@ function dollars(usd: number): string {
 
 /**
  * The header's wallet pill for a signed-in reader: the total and today's move. Before the read lands
- * (or with an unpriced holding and no known part) the pill says "Wallet"; today's move shows only
+ * (or with an unpriced holding and no known part) the value is null and the pill says "Wallet"; today's move shows only
  * once known. Hidden amounts stay hidden.
  */
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): PhoneWallet {
@@ -59,7 +59,7 @@ export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): 
   const move = portfolioMove(summary?.today?.pct ?? null);
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
   return {
-    value: total === null ? "Wallet" : dollars(total),
+    value: total === null ? null : dollars(total),
     ...(total !== null && summary?.total_usd === null && summary.unpriced_assets ? { pricedSubtotal: true } : {}),
     today: total === null || move === null ? null : { text: `${sign}${move.amount}`, dir: move.dir },
   };

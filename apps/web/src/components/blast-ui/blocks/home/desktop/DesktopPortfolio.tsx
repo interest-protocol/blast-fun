@@ -146,11 +146,10 @@ export type DesktopBalanceProps = Readonly<{
 export function DesktopBalance({ portfolio, loading = false, onWallet }: DesktopBalanceProps) {
   const [own, setOwn] = useState(false);
   const pill = useRef<HTMLButtonElement>(null);
-  const viaDeposit = useRef(false);
   const container = usePortalContainer();
   const isOpen = Boolean(portfolio && (portfolio.open ?? own));
   useSideDrawerFlag(isOpen);
-  usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage, viaDeposit);
+  const viaDepositRef = usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={`k-sk ${styles.pillSkeleton}`} data-header-balance="loading" />;
     return (
@@ -163,13 +162,15 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
     portfolio.onOpenChange?.(open);
   };
   // A closed drawer forgets its page once it has slid away, so the next open shows your coins.
+  // A Deposit whose open the parent declined must not keep the next open on Deposit.
   const settled = (open: boolean) => {
+    if (!open) viaDepositRef.current = false;
     if (!open && portfolio.page) portfolio.onPage(null);
     portfolio.onOpenChangeComplete?.(open);
   };
   // At $0 the pill opens the drawer straight on Deposit.
   const deposit = () => {
-    viaDeposit.current = true;
+    viaDepositRef.current = true;
     portfolio.onPage("deposit");
     setOpen(true);
   };
@@ -210,18 +211,21 @@ function useSideDrawerFlag(open: boolean): void {
  * Every open starts on your coins, unless the $0 Deposit pill sent it to Deposit. A reopen during the exit's
  * slide never reaches `settled`, so the open itself drops a left-over page. A page left over when the header
  * unmounts (the window narrows to the phone layout) never shows: the phone sheet ignores the drawer's place.
+ * Returns the flag the $0 Deposit pill sets so its own open keeps Deposit.
  */
-function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: WalletTab | null) => void) | undefined, viaDeposit: React.RefObject<boolean>): void {
+function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: WalletTab | null) => void) | undefined): React.RefObject<boolean> {
+  const viaDepositRef = useRef(false);
   const was = useRef(open);
   const latest = useRef({ page, onPage });
   useLayoutEffect(() => {
     latest.current = { page, onPage };
   });
   useLayoutEffect(() => {
-    if (open && !was.current && !viaDeposit.current && latest.current.page) latest.current.onPage?.(null);
-    if (open) viaDeposit.current = false;
+    if (open && !was.current && !viaDepositRef.current && latest.current.page) latest.current.onPage?.(null);
+    if (open) viaDepositRef.current = false;
     was.current = open;
-  }, [open, viaDeposit]);
+  }, [open]);
+  return viaDepositRef;
 }
 
 function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
@@ -309,8 +313,11 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   const close = useRef<HTMLButtonElement>(null);
   const { hotkey, page } = portfolio;
   usePageFocus(root, page);
-  // A drawer that opens straight on a page already slides in whole, so that page does not slide again inside it.
+  // What the drawer opens on came in with the drawer; every later switch between your coins and a page slides.
+  // Derived during render (React's "previous render" pattern): no effect, no extra commit.
   const [openedOn] = useState(page);
+  const [settledIn, setSettledIn] = useState(false);
+  if (!settledIn && page !== openedOn) setSettledIn(true);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
@@ -335,7 +342,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   );
   return (
     <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (page ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
-      {page ? <DrawerPage arrived={openedOn === null} page={page} portfolio={portfolio} shut={shut} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} shut={shut} />}
+      {page ? <DrawerPage arrived={settledIn} page={page} portfolio={portfolio} shut={shut} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} returned={settledIn} shut={shut} />}
     </Dialog.Popup>
   );
 }
@@ -360,12 +367,13 @@ function DrawerPage({ arrived, page, portfolio, shut }: Readonly<{ arrived: bool
   );
 }
 
-/** The drawer's home: the total, the money buttons, then your coins. */
-function DrawerCoins({ portfolio, shut, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; shut: ReactNode; onSwap?: (key: string) => void }>) {
+/** The drawer's home: the total, the money buttons, then your coins. Back from a page, it slides in from the left. */
+function DrawerCoins({ portfolio, returned, shut, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; returned: boolean; shut: ReactNode; onSwap?: (key: string) => void }>) {
   const { coins, onPage } = portfolio;
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
+  const [slides] = useState(returned);
   return (
-    <>
+    <div className={styles.coins} data-slide={slides || undefined}>
       <div className={styles.head}>
         <Dialog.Title className="vh">Portfolio</Dialog.Title>
         <Hero portfolio={portfolio} />
@@ -385,7 +393,7 @@ function DrawerCoins({ portfolio, shut, onSwap }: Readonly<{ portfolio: DesktopP
       ) : null}
       <div aria-hidden="true" className={`pf-th ${styles.th}`}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
       <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />
-    </>
+    </div>
   );
 }
 

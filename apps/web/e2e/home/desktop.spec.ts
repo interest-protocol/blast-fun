@@ -341,7 +341,8 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
   ] as const) {
     const coin = row(symbol);
     await coin.hover();
-    const buy = coin.locator('button.k-qbuy[data-unavailable="true"]');
+    // The pill is also unavailable while the wallet loads; wait for the balance reason.
+    const buy = coin.locator('button.k-qbuy[data-unavailable="true"][title^="You have"]');
     await buy.waitFor({ timeout: 30_000 });
     assert.equal(await buy.getAttribute("title"), `You have ${balance} ${currency}, this buy needs ${amount}`);
     const mark = buy.getByRole("img", { name: currency });
@@ -403,7 +404,7 @@ test("desktop: the rail holds the places, Sound and More (X, Telegram, Docs); Sh
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.
-  const account = page.locator("[data-header-account]");
+  const account = page.locator("[data-desktop-home] [data-header-account]");
   await account.getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
   assert.equal(await account.getAttribute("data-header-account"), "guest");
   assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
@@ -905,6 +906,7 @@ test("desktop: Following lists the coins the people you follow traded", async (t
 test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
+  await home.page.locator('[data-desktop-home] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
   await home.page.getByRole("button", { name: "Account" }).click();
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();

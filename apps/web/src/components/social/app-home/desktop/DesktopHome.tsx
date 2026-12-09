@@ -197,7 +197,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     });
   };
   const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
-  const quick = home.quick;
   const signedOut = useSignedOut();
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
