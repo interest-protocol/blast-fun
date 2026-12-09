@@ -17,7 +17,6 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { use, useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 
-import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
 import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/curve-trade-provider-model.ts";
@@ -39,7 +38,7 @@ import { useHomeTradingPortfolio } from "../use-trading-portfolio.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
-import { selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
+import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, choosePair, focusKey, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, PRESETS, quickPicks, SLIPPAGE_ERROR, swapCoinOf, swapKind, swapTitle, usdFigure, withRecent,
@@ -427,7 +426,7 @@ function useSettledQuery(text: string, enabled: boolean): string {
 function presetField(value: string, coin: WalletCoinView, exact: boolean): TradeAmount {
   const preset = sellPresetAmount(value, coin);
   if (!exact || preset.mode !== "all") return preset;
-  return { ...preset, typed: groupDigits(exactText({ n: coin.atoms, scale: coin.decimals })), fixedAtoms: coin.atoms };
+  return exactMaxAmount(coin);
 }
 
 /** The bought coin's price line: the screen's live figure, else the coin's own, else one USD quote. */

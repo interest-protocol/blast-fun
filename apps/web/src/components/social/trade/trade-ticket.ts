@@ -51,6 +51,14 @@ export function sellPresetAmount(value: string, coin: SpendCoin): TradeAmount {
   return { typed: value === "max" ? atomsToField(atoms, coin.decimals) : groupDigits(exactText({ n: atoms, scale: coin.decimals })), mode: value === "max" ? "all" : "typed", unit: "token" };
 }
 
+/**
+ * Max of an exact balance: the field shows it at typing precision, as every Max does, and the trade sells
+ * every atom. Its full precision ("4,583.904703412") ran past a narrow field.
+ */
+export function exactMaxAmount(coin: SpendCoin): TradeAmount {
+  return { ...sellPresetAmount("max", coin), fixedAtoms: coin.atoms };
+}
+
 export function balanceModeAtoms(mode: Exclude<TradeAmount["mode"], "typed">, balance: bigint | null): bigint | null {
   if (balance === null) return null;
   return balance / match(mode).with("quarter", () => 4n).with("half", () => 2n).with("all", () => 1n).exhaustive();
