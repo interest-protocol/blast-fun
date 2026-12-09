@@ -38,17 +38,21 @@
 
 [data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
 
-/* A held coin: Sell sits left of the bolt, both 28 px tall and centred on the row, like the grid
-   card's pair. The kit button's ::after keeps each tap target at 44 px. */
+/* The bolt, and on a held coin Sell to its left, both 1.75rem tall and centred on the row like the
+   grid card's pair. The strip passes taps through its gaps to the row link; the kit button's ::after
+   keeps each tap target at 44 px. */
 [data-blast-ui] .actions {
   position: absolute;
   z-index: 1;
   inset-block: 0;
-  inset-inline-end: 12px;
+  inset-inline-end: .75rem;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: .5rem;
+  pointer-events: none;
 }
+
+[data-blast-ui] .actions > * { pointer-events: auto; }
 
 /* Relative, not static: the pill still anchors its own busy spinner. */
 [data-blast-ui] .actions > :global(.k-qbuy.m-qb) {
@@ -60,22 +64,43 @@
 [data-blast-ui] .sell { display: inline-flex; }
 
 [data-blast-ui] .wrap .sell :global(.k-btn) {
-  height: 28px;
-  min-block-size: 28px;
-  min-inline-size: 40px;
+  height: 1.75rem;
+  min-block-size: 1.75rem;
+  min-inline-size: 2.5rem;
 }
 
-/* Bolt reserve (88) + gap (8) + Sell (40); a row still loading its figures keeps the narrow pad.
-   These lengths stay px to line up with the kit's px quick-buy pill (see the px ledger). */
-[data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 136px; }
+/* Bolt reserve (5.5rem) + gap (.5rem) + Sell (2.5rem), less the .25rem the row's own gap already gives; a row still loading its figures keeps the
+   narrow pad. On touch the bolt is 3rem wide, so the same 8.5rem leaves room for both hit areas. */
+[data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 8.5rem; }
+
+/* A held row gives its first line to the ticker: the HOT pill steps aside for Sell. */
+[data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-hot) { display: none; }
+
+/* On a phone a held row is tighter, so a ticker such as MERIDIAN stays whole on one line beside
+   Sell: the pair sits .25rem apart (the pad drops by the same .25rem) and the ticker steps to 13px. */
+@media (max-width: 25rem) {
+  [data-blast-ui] .wrap[data-sell] .actions { gap: .25rem; }
+  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 8rem; }
+  [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 13px; }
+}
+
+/* At 360px and below the row is too narrow for Sell beside the bolt, so the pair stacks: Buy on
+   top, Sell under it, both the bolt's width. Two 28px buttons and the .25rem gap fit the 64px
+   row, and the held row needs only the bolt's reserve. */
+@media (max-width: 22.5rem) {
+  [data-blast-ui] .wrap[data-sell] .actions { flex-direction: column-reverse; align-items: stretch; justify-content: center; }
+  [data-blast-ui] .wrap[data-sell] .sell :global(.k-btn) { inline-size: 100%; }
+  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 5.5rem; }
+}
 
 /* PortfolioSell hides a disabled Sell on touch; drop its wrapper too, so the bolt keeps its place. */
 @media (hover: none) and (pointer: coarse) {
   [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
-  /* Edge 12 + bolt 48 + gap 8 + Sell 40 + its 2px hit overhang + 18 clear = 128. Each hit area is
-     44px tall inside the 60px row, and they meet in the 8px gap (bolt -6, Sell -2) without overlap. */
-  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 128px; }
-  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]):has(.sell > [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) > .row { padding-inline-end: 88px; }
+  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]):has(.sell > [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) > .row { padding-inline-end: 5.5rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-blast-ui] .wrap > .row { transition: padding-inline-end 200ms var(--ease-std); }
 }
 
 [data-blast-ui] .rowLink {
@@ -123,8 +148,17 @@
     min-inline-size: 3rem;
   }
 
-  [data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
-    min-inline-size: 0;
+  /* A held row on a narrow phone keeps the verified tick for screen readers only. */
+  [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .k-vb) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 }
 
@@ -132,4 +166,12 @@
 [data-blast-ui] .pink,
 [data-blast-ui] .pink:global(.k-delta)[data-dir] {
   color: var(--c-pink-text, #FF80B8);
+}
+
+/* Last, so it beats the 24rem gap above. Up to 344px the row's two gaps halve and every ticker steps to 12px, so an eight-letter ticker such
+   as MERIDIAN still fits whole between the avatar and the figures. */
+@media (max-width: 21.5rem) {
+  [data-blast-ui] .row:global(.m) { column-gap: .25rem; }
+  [data-blast-ui] .row :global(.lr-l1 > .lr-tk),
+  [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 12px; }
 }
