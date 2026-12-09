@@ -1,5 +1,5 @@
 /* The board's Posts panel stops under the sticky header when a tab change scrolls it into view. */
-.panel { scroll-margin-top: calc(76px + var(--home-tabs-height, 0px)); }
+.panel { scroll-margin-top: calc(80px + var(--home-tabs-height, 0px)); }
 
 /* An empty or failed list: one muted line, and Retry under it when the read failed. */
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 1rem 0; }
@@ -12,7 +12,7 @@
 .panel :global(.hp-rail) {
   /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
   top: calc(64px + var(--home-tabs-height, 0px));
-  padding-top: 3.75rem;
+  padding-top: 4rem;
 }
 
 .phoneSort { display: flex; padding-block-end: 0.75rem; }

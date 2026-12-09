@@ -36,6 +36,11 @@ export const SLUSH_WEB_WALLET_ID = "com.mystenlabs.suiwallet.web";
 
 const SLUSH_IDS = new Set(["com.mystenlabs.suiwallet", SLUSH_WEB_WALLET_ID, "Slush"]);
 
+/** Slush's extension and its web wallet: one app, either of which signs for a Slush address. */
+export function isSlushWalletId(id: string): boolean {
+  return SLUSH_IDS.has(id);
+}
+
 export function rememberedWalletName(address: string): string | null {
   try {
     const name = localStorage.getItem(`${WALLET_SIGN_IN_STORAGE_KEY}:wallet:${address}`);

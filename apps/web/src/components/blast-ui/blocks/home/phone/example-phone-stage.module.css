@@ -14,7 +14,7 @@
   inset: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-bottom: 148px;
+  padding-bottom: 144px;
 }
 
 /* Lets the frame scroll even when it holds one short block, as the board's Home always does. */

@@ -29,6 +29,7 @@ import { useSettingsRecord, type SettingsRecord } from "./use-settings-record.ts
 import { useSoundSwitch } from "./use-sound-switch";
 import { useSettingsSaver } from "./use-settings-saver";
 import { useUnlinkWallet } from "./use-unlink-wallet";
+import { viewerSession } from "../viewer-session";
 
 const zeroAtoms = 0n;
 const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
@@ -69,7 +70,7 @@ export function SettingsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const { current, setStored, retry, tokens } = useSettingsRecord(client, accountId, viewer.getAccessToken);
-  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, signOut: viewer.signOut, privyViewer: viewer.sessionIdentity !== "wallet" });
+  const unlink = useUnlinkWallet({ account, getTokenSource: () => tokens.current, refresh, leaveWallet: viewer.leaveWallet, privyViewer: viewerSession(viewer) !== "wallet" });
   const stored = current?.status === "ready" ? current.settings : null;
   const saver = useSettingsSaver({
     accountId,

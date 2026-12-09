@@ -28,18 +28,19 @@ function eligibleCoinsSql(includeTracked: boolean, includePartialNative: boolean
 }
 
 /**
- * One coin's volume in the window, as every page shows it: its curve's tape trades (a graduated
- * launch's trades before graduation) plus gross Cetus and Bluefin swaps, from the window's first whole
- * minute (`$2`) to the chain clock (`$3`). A sum is complete only when the DEX coverage
- * reaches the window start and no row in it is unpriced.
+ * One coin's volume and trade count in the window, as every page shows them: its curve's tape trades (a
+ * graduated launch's trades before graduation) plus gross Cetus and Bluefin swaps, from the window's first
+ * whole minute (`$2`) to the chain clock (`$3`). A sum is complete only when the DEX coverage reaches the
+ * window start and no row in it is unpriced; the count is known only when that coverage does. The count takes
+ * every curve trade, tiny ones too, as it takes every DEX swap: it is the total a trader sees.
  */
 function volumeSql(includeTracked: boolean, includeSides = false, includePartialNative = false): string {
   return `SELECT c.coin_type,
   trim_scale(CASE WHEN d.usd IS NULL AND t.usd IS NULL THEN NULL ELSE coalesce(d.usd, 0) + coalesce(t.usd, 0) END)::text AS usd,
   trim_scale(d.cetus_usd)::text AS cetus_usd,
   trim_scale(d.bluefin_usd)::text AS bluefin_usd,
-  CASE WHEN c.window_complete THEN d.swaps::text END AS swaps,
-  ${includeSides ? 'd.buys::text AS buys, d.sells::text AS sells,' : ''}
+  CASE WHEN c.window_complete THEN (d.swaps + t.trades)::text END AS swaps,
+  ${includeSides ? '(d.buys + t.buys)::text AS buys, (d.sells + t.sells)::text AS sells,' : ''}
   c.window_complete AND d.unpriced = 0 AND t.unpriced = 0 AS complete,
   c.window_complete AND d.cetus_unpriced = 0 AS cetus_complete,
   c.window_complete AND d.bluefin_unpriced = 0 AS bluefin_complete
@@ -58,7 +59,8 @@ CROSS JOIN LATERAL (
     AND s.checkpoint <= $4::bigint AND s.venue IN ('cetus', 'bluefin')
 ) d
 CROSS JOIN LATERAL (
-  SELECT sum(a.usd_value) AS usd, count(*) FILTER (WHERE a.usd_value IS NULL) AS unpriced
+  SELECT sum(a.usd_value) AS usd, count(*) FILTER (WHERE a.usd_value IS NULL) AS unpriced, count(*) AS trades,
+    count(*) FILTER (WHERE a.kind = 'trade_buy') AS buys, count(*) FILTER (WHERE a.kind = 'trade_sell') AS sells
   FROM chain_read_v1.activity a
   WHERE a.coin_type = c.coin_type AND a.venue = 'blast_curve' AND a.kind IN ('trade_buy', 'trade_sell')
     AND a.timestamp_ms >= $2::bigint AND a.timestamp_ms <= $3::bigint AND a.checkpoint <= $4::bigint

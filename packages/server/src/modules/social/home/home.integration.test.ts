@@ -1164,6 +1164,25 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     [marketCheckpoint, now, joey, hex("a11"), SUI, now - DAY - MINUTE]);
     const withCurve = await ok<HomeCoinsByIds>(await coins(`?presale=${encodeURIComponent(joey)}&dex_volume=1`), "home-coins-page");
     assert.deepEqual(withCurve.coins[0]?.dex_volume, { ...joeyVolume, usd: "1.543878733" });
+    // The count is every trade, as the volume is: JOEY's three swaps plus its curve trade, never the out-of-window one.
+    const hourTrades = await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&window=1h&limit=50"), "home-coins-page");
+    assert.equal(hourTrades.coins.find((coin) => coin.coin_type === joey)?.dex_swaps?.count, 4);
+    const hourRank = await withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), { nowMs: now, hiddenKinds: [], terms }, 1, "1h"), { isolationLevel: "REPEATABLE READ" });
+    assert.equal(hourRank.rows.find((row) => row.coin_type === joey)?.trades, 4);
+    // A curve buy joins the split as well as the count, so buys + sells still equal the total.
+    const orbitType = coinOf(P.orbit, "ORBIT");
+    const sidedHour = async () => (await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&dex_sides=1&window=1h&limit=50"), "home-coins-page"))
+      .coins.find((coin) => coin.coin_type === orbitType)?.dex_swaps;
+    const beforeCurve = await sidedHour();
+    assert.ok(beforeCurve?.sides && beforeCurve.count !== null, "ORBIT's hour is covered and fully sided");
+    await admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,usd_value,venue)
+      VALUES ($1,9004,4294967295,0,$2,'orbit-curve','trade_buy','market',$4,$4,$3,$5,1,1,'1','blast_curve')`,
+    [marketCheckpoint, now, orbitType, hex("a11"), SUI]);
+    assert.deepEqual(await sidedHour(), {
+      ...beforeCurve, count: beforeCurve.count + 1, sides: { buys: beforeCurve.sides.buys + 1, sells: beforeCurve.sides.sells },
+    });
+    await admin.query("DELETE FROM blast_infra_fixture.activity WHERE digest = 'orbit-curve'");
     const recentRank = () => withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), {
       nowMs: now, hiddenKinds: [], terms, includeRecentVolume: true,
     }, 1, "24h"), { isolationLevel: "REPEATABLE READ" });

@@ -30,7 +30,7 @@
 .box {
   display: block;
   max-width: 100%;
-  border-radius: var(--r-inner);
+  border-radius: var(--rd-s);
   background: var(--chip);
 }
 

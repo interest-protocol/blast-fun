@@ -40,13 +40,25 @@ Competitions, Swap, phones and the shared library sheet.
   - Cards are a fill, plus a lit top edge in dark mode (`--card-lit`); no
     hairline ring (`--sh-1` carries no 1px outline).
   - The top bar is a translucent material.
-- **Corners** follow the boards' radius scale (3–26px, written in rem). Use a
-  role where it matches: `--r-inner` 7, `--r-button` 10, `--r-sm`/`--r-button-lg`
-  14, `--r-md` 22. Other board steps are 9 (sm controls), 11 (rail rows) and
-  12 (lg fields). Round shapes are only for avatars, dots, status chips and the
-  picker and switch pills.
-- **Type.** Page titles are 36/650 at -.04em, line-height 1.05, in the display
-  face (32/650 at 1.1 on phones), as the System board's type scale draws them;
+- **Spacing** is on the 8-point scale (2026-12-09): 4 micro (an icon and its
+  label, a track's inset), 8 compact (related controls), 12 inside a component
+  (a control's or row's sides), 16 component (card and sheet padding, the phone
+  gutter), 24 group, 32 section, 48 layout, 64 page. 1 and 2 stay for hairlines
+  and stacked text lines. Controls of 28px and up size on 4 (44 stays the touch
+  minimum); icons, marks and dots keep their glyph sizes. Line-heights sit on 4:
+  16 for 12px text, 20 for 13–15px. Modules write the steps as rem or
+  `--blast-space-1…16` (the number counts 4px steps). `spacing-scale.test.ts`
+  checks every Home V2 stylesheet, the generated kit included; the few derived
+  values sit in `spacing-ledger.ts` with their reason. The old `--s1…--s7`
+  steps remain only for pages outside Home V2.
+- **Corners** follow the scale 12/8/6/4 (`--rd-l`, `--rd-m`, `--rd-s`,
+  `--rd-xs`), 16 (`--rd-f`) for a sheet's top corners, and a pill or circle for
+  round shapes. A corner inside a padded container is the container's corner
+  minus the padding, so a 12px popover with a 4px inset holds 8px rows. The old
+  `--r-*` roles remain only for pages outside Home V2. Round shapes are only for
+  avatars, dots, status chips and the picker and switch pills.
+- **Type.** Page titles are 36/650 at -.04em, line-height 40px, in the display
+  face (32/650 at 36px on phones), as the System board's type scale draws them;
   the earlier 34px was a drift. Card section titles are 17/650. Hero figures
   use the display face with tabular numerals.
 - **Colour.**

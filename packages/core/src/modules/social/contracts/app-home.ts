@@ -186,7 +186,7 @@ export type AppHomeCoin = HomeWire<z.infer<typeof appHomeCoinSchema>>;
 /**
  * No trade in the last 24 hours: the coin's USD change is then only its quote's USD drift, so no change is
  * shown. Every curve trade is in `last_trade_ms`; a DEX pool's swaps are not, so a DEX coin is quiet only
- * when a 24h read of its swaps counted none. Unknown is never quiet.
+ * when a 24h read of its trades counted none. Unknown is never quiet.
  */
 export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | "activity" | "dex_swaps">, clockMs: number): boolean {
   if (coin.last_trade_ms !== null && coin.last_trade_ms > clockMs - HOME_WINDOW_MS["24h"]) return false;
