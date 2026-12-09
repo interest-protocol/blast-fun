@@ -7,7 +7,7 @@ import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import type { RailCall, RailTalk } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
-import styles from "./PostsRail.module.css";
+import standout from "../Standout.module.css";
 
 /** "1 post", "3 posts". */
 export function postsWords(count: number): string {
@@ -38,9 +38,9 @@ export function PostsRail({ talk, calls, onOpenCall }: Readonly<{
                 <small>{postsWords(coin.posts)}</small>
               </span>
               <span aria-hidden="true" className="hp-rv num">
-                <span className={coin.marketCap && coin.standout?.marketCap ? styles.pink : undefined}>{coin.marketCap ?? ""}</span>
+                <span className={coin.marketCap && coin.standout?.marketCap ? standout.pink : undefined}>{coin.marketCap ?? ""}</span>
                 {coin.change ? (
-                  <Delta className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined} dir={coin.change.dir} text={coin.change.text} />
+                  <Delta className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} dir={coin.change.dir} text={coin.change.text} />
                 ) : null}
               </span>
             </Link>

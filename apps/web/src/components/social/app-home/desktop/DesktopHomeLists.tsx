@@ -39,7 +39,7 @@ import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
-import { OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow } from "./trending-rows";
+import { OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFilteredLaunches } from "../use-filtered-launches";
@@ -397,7 +397,8 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
     return links ? { ...row, links } : row;
   }) : ordered;
   const buys = new Map<string, RowBuy>();
-  const standouts = view === "list" ? listStandouts(ordered, figuresOf) : null;
+  // The change cell shows the timeframe's own move, or nothing, so pink ranks that move.
+  const standouts = view === "list" ? listStandouts(ordered, figuresOf, (row, figures) => windowMove(row, figures, window, ctx.nowMs)) : null;
   const tableRows = view !== "list" ? [] : ordered.map((row, index) => {
     if (!("activity" in row)) return rankedTrendingRow(row, index + 1, ctx.nowMs);
     const figures = figuresOf(row);

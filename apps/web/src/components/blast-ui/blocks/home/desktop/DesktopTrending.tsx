@@ -25,6 +25,7 @@ import { HolderChange, HolderCount, HolderIcon } from "../HolderCount.tsx";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { STAT_WORD, type CardStatKey, type CoinStat } from "../coin-stats.ts";
 import styles from "./DesktopTrending.module.css";
+import standout from "../Standout.module.css";
 
 /**
  * The List's trader-stat columns after Trades (which is TX): the card's four, Net, Top 10 and Dev.
@@ -226,7 +227,7 @@ function TrendingRow({ row, rank, liquidity, onQuickBuy, timeframe, other }: Rea
         </Figure>
       )}
       <Figure className="tr-cap" pink={pink?.marketCap} note={row.detailsPending ? "Market cap unavailable" : "No market cap until this coin has a price"} pending={row.detailsPending} text={coin.marketCap} />
-      {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className={clsx("tr-n tr-liq", pink?.liquidity && styles.pink)} role="cell" title={coin.activity?.liquidity?.label}>
+      {liquidity ? <span aria-label={coin.activity?.liquidity?.label} className={clsx("tr-n tr-liq", pink?.liquidity && standout.pink)} role="cell" title={coin.activity?.liquidity?.label}>
         {row.liquidity ? <LiveRollText text={row.liquidity} /> : pending ? <FigurePlaceholder /> : null}
       </span> : null}
       <HoldersCell change={coin.holderChange} count={coin.holders} pink={pink?.holders} pending={pending} text={row.holders} />
@@ -313,7 +314,7 @@ function HoldersCell({ change, count, text, pending, pink }: Readonly<{ change?:
   return (
     <span className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={label}>
       {text === null ? (pending ? <FigurePlaceholder /> : null) : <>
-        <span className={clsx(styles.holderTotal, pink && styles.pink)}>
+        <span className={clsx(styles.holderTotal, pink && standout.pink)}>
           <HolderIcon />
           <span aria-hidden={label ? "true" : undefined}><LiveRollText text={text} /></span>
           {label ? <span className="vh">{label}</span> : null}
@@ -343,7 +344,7 @@ function ChangeCell({ change, className, window, pending, other, pink }: Readonl
     <span className={className} role="cell">
       {change === null ? <NoFigure note={`No ${window} move read yet`} pending={pending} />
         : change.note ? <NoFigure note={change.note} text={change.text || undefined} />
-          : <Delta className={pink && change.dir === "up" ? styles.pink : undefined} dir={change.dir} label={change.say} text={change.text} />}
+          : <Delta className={pink && change.dir === "up" ? standout.pink : undefined} dir={change.dir} label={change.say} text={change.text} />}
       {other ? <span className={clsx("vh", styles.otherMove)}>{`, ${other}`}</span> : null}
     </span>
   );
@@ -362,7 +363,7 @@ function missingReason(text: string | null | undefined, reason: string | undefin
 function Figure({ text, say, className, note, pending, pink, children }: Readonly<{ text: string | null | undefined; say?: string; className?: string; note?: string; pending?: boolean; pink?: boolean; children?: ReactNode }>): ReactNode {
   return (
     // An empty cell carries its reason itself: the note inside it has no area for a pointer to rest on.
-    <span className={clsx("tr-n", className, text && pink && styles.pink)} role="cell" title={text ? undefined : note}>
+    <span className={clsx("tr-n", className, text && pink && standout.pink)} role="cell" title={text ? undefined : note}>
       {text ? (
         <>
           <span aria-hidden="true" title={say}><LiveRollText text={text} /></span>

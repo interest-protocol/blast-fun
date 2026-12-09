@@ -15,6 +15,7 @@ import { missingFigureWords, popView, type TradePop } from "../desktop/coin.ts";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
+import standout from "../Standout.module.css";
 
 /** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
 const SHAKE_MS = 650;
@@ -147,8 +148,8 @@ function useFigures(coin: PhoneCoin) {
   const tick = coin.tick ?? 0;
   return {
     // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
-    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? styles.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 

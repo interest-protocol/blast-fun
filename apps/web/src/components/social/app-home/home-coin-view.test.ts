@@ -429,3 +429,13 @@ test("pink is a rule of every Home list: Trending and Following mark their own t
   assert.equal(standouts.has(homeCoinKey(ranked as unknown as AppHomeCoin)), false);
   assert.deepEqual(rows.map((row) => standouts.get(homeCoinKey(row))?.marketCap), [false, false, false, true]);
 });
+
+test("pink change follows the move the row shows: Trending's timeframe picker, not the day figure", () => {
+  const moves = [1_000, 1_200, 1_100, 3_000];
+  const rows = moves.map((bps, index) => coin(`m${index}`, { change_24h_bps: bps }));
+  const byDay = listStandouts(rows, (row) => liveFigures(row));
+  assert.deepEqual(rows.map((row) => byDay.get(homeCoinKey(row))?.change), [false, false, false, true]);
+  // The timeframe has no move for the day's leader, so its cell is empty and nothing ranks it.
+  const shown = listStandouts(rows, (row) => liveFigures(row), (row, figures) => (row === rows[3] ? null : figures.changeBps));
+  assert.deepEqual(rows.map((row) => shown.get(homeCoinKey(row))?.change), [false, false, false, false]);
+});

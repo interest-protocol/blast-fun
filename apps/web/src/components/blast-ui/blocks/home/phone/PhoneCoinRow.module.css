@@ -88,8 +88,3 @@
   }
 }
 
-/* Colour is signal: a market cap or a rise at the top of its lane (`laneStandouts`). */
-[data-blast-ui] .pink,
-[data-blast-ui] .pink:global(.k-delta)[data-dir] {
-  color: var(--c-pink-text, #FF80B8);
-}

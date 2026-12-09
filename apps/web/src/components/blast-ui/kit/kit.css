@@ -1191,6 +1191,7 @@
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .hm-tabs.k-seg>button[aria-selected="false"]:hover{background:var(--card,var(--c-card,#121217));color:var(--ink,var(--c-ink,#F5F5F7))}}
 @media (prefers-contrast:more){[data-blast-ui] .hm-tabs.k-seg>.k-thumb{box-shadow:inset 0 0 0 1px var(--muted,var(--c-muted,#98989F))}}
 @media (forced-colors:active){[data-blast-ui] .hm-tabs.k-seg>button[aria-selected="true"]{text-decoration:underline}}
+[data-blast-ui] .hm-tabs>button>.k-key.kt-b.dn{top:calc(100% + 6px)}
 [data-blast-ui] .hm-tabs:has(>button:focus-visible)>button>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .hm-tabs:hover>button>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s}}
 [data-blast-ui] .hm-srch .k-key{margin-right:-2px}
@@ -1443,7 +1444,7 @@
 [data-blast-ui] .k-seg.in-glass{background:rgba(0,0,0,calc(.3*var(--c-well,1)));box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.08)}
 [data-blast-ui] .k-seg.in-glass>button[aria-selected="false"],[data-blast-ui] .k-seg.in-glass>button[aria-checked="false"]{color:var(--c-ink-3,#B4B4BB)}
 [data-blast-ui] .k-key{min-width:18px;height:18px;padding:0 4px;border-radius:var(--rd-xs);flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-geist-mono,'Geist Mono'),ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;font-weight:500;line-height:1;color:var(--c-muted,#98989F);background:rgba(var(--c-fg-rgb,255,255,255),.06);box-shadow:inset 0 -1px 0 rgba(0,0,0,calc(.4*var(--c-sh,1))),inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.05);transition:color .15s cubic-bezier(.23,1,.32,1)}
-[data-blast-ui] .k-seg>button[aria-selected="true"] .k-key,[data-blast-ui] .k-seg>button[aria-checked="true"] .k-key{color:var(--c-ink-2,#D1D1D6);background:rgba(var(--c-fg-rgb,255,255,255),.1)}
+[data-blast-ui] .k-seg>button[aria-selected="true"] .k-key:not(.kt-b),[data-blast-ui] .k-seg>button[aria-checked="true"] .k-key:not(.kt-b){color:var(--c-ink-2,#D1D1D6);background:rgba(var(--c-fg-rgb,255,255,255),.1)}
 [data-blast-ui] .k-key.on-action{color:#FFFFFF;background:rgba(255,255,255,.2);box-shadow:none}
 [data-blast-ui] :is(.bar,.hm-lhd,.k-dock) .k-key:not(.kt-b){opacity:0;transition:opacity .12s cubic-bezier(.23,1,.32,1),color .15s cubic-bezier(.23,1,.32,1)}
 [data-blast-ui] :is(.bar,.hm-lhd,.k-dock) :is(button,a,label):is(:hover,:focus-visible,:focus-within) .k-key:not(.kt-b){opacity:1}
@@ -1933,8 +1934,8 @@
 [data-blast-ui] .sr-hk:active{transform:scale(.97)}
 [data-blast-ui] .sr-hk:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .sr-hk:hover{background:rgba(var(--c-fg-rgb,255,255,255),.06)}}
-[data-blast-ui] .k-key.kt-b{position:absolute;z-index:6;left:50%;bottom:calc(100% + 6px);margin:0;pointer-events:none;opacity:0;color:var(--c-ink-2,#D1D1D6);background:var(--c-raised,#18181E);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transform:translate(-50%,4px);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
-[data-blast-ui] .k-key.kt-b.dn{bottom:auto;top:calc(100% + 6px);transform:translate(-50%,-4px)}
+[data-blast-ui] .k-key.kt-b{position:absolute;z-index:6;left:50%;bottom:calc(100% + 4px);margin:0;pointer-events:none;opacity:0;color:var(--c-ink-2,#D1D1D6);background:var(--c-raised,#18181E);box-shadow:0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.14);transform:translate(-50%,4px);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1)}
+[data-blast-ui] .k-key.kt-b.dn{bottom:auto;top:calc(100% + 4px);transform:translate(-50%,-4px)}
 [data-blast-ui] .k-ib:focus-visible>.kt-b,[data-blast-ui] .k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .k-ib:hover>.kt-b,[data-blast-ui] .k-seg:hover>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s}}
 [data-blast-ui] .bb-swap .k-key{margin-left:2px}

@@ -14,6 +14,7 @@ import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
 import styles from "./DesktopPost.module.css";
+import standout from "../Standout.module.css";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /**
@@ -105,14 +106,14 @@ function CoinFigures({ coin }: Readonly<{ coin: PostCoin }>) {
   return (
     <span aria-hidden="true" className="hp-qv num">
       {figure ? (
-        <span className={clsx("hp-mc", coin.marketCap && coin.standout?.marketCap && styles.pink)}>
+        <span className={clsx("hp-mc", coin.marketCap && coin.standout?.marketCap && standout.pink)}>
           <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
         </span>
       ) : null}
       {coin.change ? (
         <Delta
           before={coin.before?.change}
-          className={coin.standout?.change && coin.change.dir === "up" ? styles.pink : undefined}
+          className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined}
           digits
           dir={coin.change.dir}
           text={coin.change.text}

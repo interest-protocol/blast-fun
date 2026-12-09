@@ -1,9 +1,3 @@
 /* The curve bar's fill: its width and colour come from the custom properties the card sets. */
 .fill { width: var(--w, 0%); background: var(--c, var(--c-gold, #F4C063)); }
 
-/* Colour is signal: a market cap or rise at the top of the posts' coins is pink (`laneStandouts`). */
-[data-blast-ui] .pink,
-[data-blast-ui] .pink:global(.hp-mc),
-[data-blast-ui] .pink:global(.k-delta)[data-dir] {
-  color: var(--c-pink-text, #FF80B8);
-}

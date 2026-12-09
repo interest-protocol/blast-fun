@@ -1,4 +1,4 @@
-/* Colour is signal: a market cap or rise at the top of the posts' coins is pink (`laneStandouts`). */
+/* Colour is signal: a figure at the top of its Home list is pink (`laneStandouts`), on every list. */
 [data-blast-ui] .pink,
 [data-blast-ui] .pink:global(.hp-mc),
 [data-blast-ui] .pink:global(.k-delta)[data-dir] {
