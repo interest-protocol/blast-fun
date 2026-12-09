@@ -9,6 +9,7 @@ import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contr
 import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
+import { readsLegacyDevBoard } from "./dev-launch-filters.ts";
 import { readPrivateBackendPage } from "./private-page-read.ts";
 
 /** Only HTTP adaptation lives here; Bun owns visibility, clocks, account materialization and SQL. */
@@ -36,7 +37,7 @@ export async function readAppHomeFromBackend(window: HomeWindow, signal?: AbortS
   const { preferred, fallbacks, legacy } = appHomeReadPaths(window);
   const config = webConfig();
   const canonicalDevBoard = window === APP_HOME_LAUNCHES_WINDOW && config.legacyDevHomeBoard;
-  const primary = canonicalDevBoard && !config.relay.devHomeBoard ? legacy : preferred;
+  const primary = canonicalDevBoard && readsLegacyDevBoard(config) ? legacy : preferred;
   // On canonical Dev, the relay owns the publisher's single shared-API fallback.
   const retries = canonicalDevBoard ? [] : [...fallbacks, legacy];
   let response = await readPrivateBackendPage(primary, undefined, signal);

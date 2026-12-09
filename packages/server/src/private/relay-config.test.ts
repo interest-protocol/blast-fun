@@ -139,8 +139,13 @@ test("Dev routes the published Launches and Trending first reads to its reader a
   assert.equal(firstPaint.status, 200);
   assert.deepEqual(await firstPaint.json(), {});
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
-  assert.equal((await relay(request(preferred))).status, 201);
+  // The browser's board reads take the same board, so a refresh never lists other coins than the first frame.
+  const refresh = await relay(request(preferred));
+  assert.equal(refresh.status, 200);
+  assert.deepEqual(await refresh.json(), {});
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
   assert.equal((await relay(request(preferred + "&new_min_holders=1"), "ssr-read")).status, 201);
+  assert.equal((await relay(request(preferred + "&new_min_holders=1"))).status, 201);
   assert.equal((await relay(request(preferred + "&window=24h"), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["api.blast.test", "api.blast.test", "api.blast.test"]);
   const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
@@ -189,6 +194,9 @@ test("Dev routes the published Launches and Trending first reads to its reader a
   delayed = "headers";
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), ["dev-api.blast.test", "api.blast.test"]);
+  // A browser refresh has no first-render budget: it waits for a slow board instead of swapping in another.
+  assert.equal((await relay(request(preferred))).status, 200);
+  assert.deepEqual(calls.splice(0), ["dev-api.blast.test"]);
 
   delayed = "body";
   assert.equal((await relay(request(preferred), "ssr-read")).status, 200);
@@ -291,8 +299,11 @@ test("on the dev branch a Launches publisher miss makes one signed legacy read",
   bodyText = "{";
   assert.equal((await relay(request(preferred), "ssr-read")).status, 201);
   assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
-
+  // A browser refresh that misses the board gets the same one legacy read, never a failure.
   publishedStatus = 503;
+  assert.equal((await relay(request(preferred))).status, 201);
+  assert.deepEqual(calls.splice(0), [publisherPreferred, sharedLegacy]);
+
   const trending = withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY));
   assert.equal((await relay(request(trending), "ssr-read")).status, 201);
   assert.deepEqual(calls.map((call) => new URL(call).origin + new URL(call).pathname), [

@@ -1379,6 +1379,9 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 .k-ib:focus-visible>.kt-b,.k-seg button:focus-visible>.kt-b{opacity:1;transform:translate(-50%,0)}
 .k-seg:has(>button:focus-visible)>.kt-b{opacity:1;transform:translate(-50%,0)}
 @media (hover:hover) and (pointer:fine){.k-ib:hover>.kt-b,.k-seg:hover>.kt-b,.k-seg:hover button>.kt-b{opacity:1;transform:translate(-50%,0);transition-delay:.3s} }
+/* A pressed control already did its job: its floating hotkey stays hidden until focus leaves, as a tooltip hides on press. */
+.k-ib:is(:active,:focus:not(:focus-visible))>.kt-b,.pf-b:is(:active,:focus:not(:focus-visible))>.kt-b,.k-seg button:is(:active,:focus:not(:focus-visible))>.kt-b{opacity:0;transition-delay:0s}
+.k-seg:has(>button:is(:active,:focus:not(:focus-visible)))>.kt-b{opacity:0;transition-delay:0s}
 .bb-swap .k-key{margin-left:2px}
 /* V60 Hotkeys panel: same chip-and-key flow as the Tabs panel. */
 .k-dialog.ky-dialog{width:360px;gap:8px;overscroll-behavior:contain}
