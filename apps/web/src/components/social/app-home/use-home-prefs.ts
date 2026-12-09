@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_HOME_PREFS_COOKIE, appHomePrefsCookieLine, parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
 
@@ -64,16 +64,18 @@ export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs
     seen.current = key;
     return { ...now, ...quickOf(stored) };
   };
+  /** Show the stored quick buy when another tab changed it since this tab last looked. */
+  const adopt = (now: AppHomePrefs) => {
+    const next = withStoredQuick(now);
+    if (sameQuick(next, now)) return;
+    latest.current = next;
+    setPrefs(next);
+  };
+  const adoptStoredQuickBuy = useEffectEvent(() => adopt(latest.current));
   useEffect(() => {
     mounted = true;
-    seen.current = storedQuickKey(latest.current);
-    const adoptStoredQuickBuy = () => {
-      const now = latest.current;
-      const next = withStoredQuick(now);
-      if (sameQuick(next, now)) return;
-      latest.current = next;
-      setPrefs(next);
-    };
+    // `seen` starts empty, so a stored quick buy that differs from the server's is adopted after hydration.
+    adoptStoredQuickBuy();
     document.addEventListener("visibilitychange", adoptStoredQuickBuy);
     window.addEventListener("focus", adoptStoredQuickBuy);
     return () => {
@@ -88,8 +90,13 @@ export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs
     if (JSON.stringify(next) === JSON.stringify(latest.current)) return;
     latest.current = next;
     setPrefs(next);
+    const before = seen.current;
     writePrefs(next);
-    seen.current = storedQuickKey(next);
+    // A refused or dropped write leaves the stored quick buy as it was: keep the baseline.
+    if (storedQuickKey(next) === before) return;
+    seen.current = JSON.stringify(quickOf(next));
+    // Another tab wrote between this write and the read: take its quick buy whole.
+    adopt(next);
   };
   return [prefs, update];
 }

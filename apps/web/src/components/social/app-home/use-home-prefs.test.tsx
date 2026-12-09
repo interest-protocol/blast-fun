@@ -176,3 +176,39 @@ test("a window gaining focus adopts another tab's newer quick buy", async () => 
     await tab.close();
   }
 });
+
+test("the first mount adopts a stored quick buy that differs from the server's, without writing", async () => {
+  const tab = await freshTab("mount-adopt");
+  const { view } = tab;
+  try {
+    tab.otherTab({ ...APP_HOME_DEFAULT_PREFS, pay: "sui", amount: "7", amounts: { ...APP_HOME_DEFAULT_PREFS.amounts, sui: "7" } });
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    assert.deepEqual([view.seen.pay, view.seen.amount], ["sui", "7"], "the screen shows the quick buy that ⚡ will spend");
+    assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
+    assert.equal(tab.writes.length, 0, "adopting on mount writes nothing");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("another tab writing between this tab's write and its read: the screen takes that quick buy whole", async () => {
+  const theirs: AppHomePrefs = { ...APP_HOME_DEFAULT_PREFS, pay: "usdc", amount: "100", amounts: { ...APP_HOME_DEFAULT_PREFS.amounts, usdc: "100" }, slippageBps: 300 };
+  let race = false;
+  const tab = await freshTab("write-race", (write, read) => ({
+    get: read,
+    set: (line: string) => {
+      write(line);
+      if (race) { race = false; write(appHomePrefsCookieLine(theirs, true)); }
+    },
+  }));
+  const { view } = tab;
+  try {
+    await tab.render(APP_HOME_DEFAULT_PREFS);
+    race = true;
+    await act(async () => view.update((now) => ({ ...now, amount: "50", amounts: { ...now.amounts, sui: "50" } })));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["usdc", "100", 300], "the stored quick buy, never 50 of the other coin");
+    assert.equal(view.seen.amounts[view.seen.pay], view.seen.amount);
+  } finally {
+    await tab.close();
+  }
+});
