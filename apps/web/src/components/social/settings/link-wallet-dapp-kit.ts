@@ -44,10 +44,11 @@ export function subscribeLinkWallets(onWallets: (wallets: readonly LinkWalletCho
  */
 export const dappKitWalletAdapter: WalletAdapter = {
   async connect(choice: LinkWalletChoice): Promise<ConnectedWallet> {
-    const wallet = socialDAppKit().stores.$wallets.get().find((candidate) => candidate === choice.wallet);
+    if (!choice.wallet) throw new WalletNotInstalledError(choice.name);
+    const provider = getWalletForHandle(choice.wallet);
+    const wallet = socialDAppKit().stores.$wallets.get().find((candidate) => getWalletForHandle(candidate) === provider);
     if (!wallet) throw new WalletNotInstalledError(choice.name);
 
-    const provider = getWalletForHandle(wallet);
     if (!isWalletWithRequiredFeatureSet<SuiSignPersonalMessageFeature>(provider, [SuiSignPersonalMessage])) {
       throw new Error(`${choice.name} does not support signing a message.`);
     }

@@ -42,9 +42,18 @@ test("unlink with the linked app installed: one button signs with it", async (t)
   assert.equal(button("Unlink wallet")?.disabled, false);
 });
 
-test("unlink while the wallets load: the button waits, disabled, in place", async (t) => {
-  await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
-  assert.equal(button("Unlink wallet")?.disabled, true);
+test("unlink explains wallet discovery and enables the same button when the wallet is found", async (t) => {
+  const render = await mount(t, { app: "Suiet", known: undefined, name: "Suiet", wallets: null });
+  const unlink = button("Unlink wallet");
+  assert.equal(unlink?.disabled, true);
+  assert.equal(dialog()?.querySelector('[role="status"]')?.textContent, "Finding Sui wallets…");
+  assert.doesNotMatch(dialog()?.textContent ?? "", /asks for one signature/);
+
+  await render({ app: "Suiet", known: SUIET, name: "Suiet", wallets: [SUIET] });
+  assert.equal(button("Unlink wallet"), unlink);
+  assert.equal(unlink?.disabled, false);
+  assert.doesNotMatch(dialog()?.textContent ?? "", /Finding Sui wallets/);
+  assert.match(dialog()?.textContent ?? "", /Suiet asks for one signature/);
 });
 
 test("unlink when the linked app is not installed here: the trader picks the app that holds it", async (t) => {
