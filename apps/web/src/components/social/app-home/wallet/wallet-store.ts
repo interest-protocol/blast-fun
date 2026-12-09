@@ -1,6 +1,7 @@
 /**
  * Which part of the wallet is open, shared by every opener on Home (the footer's funds buttons, the
- * portfolio's Deposit/Withdraw/Bridge, the phone header's wallet pill) and the one `WalletHost`.
+ * portfolio's Deposit/Withdraw/Bridge, the phone header's wallet pill) and the `WalletHost` that draws it: the sheet, or a page in the desktop
+ * portfolio drawer.
  * A module store, so an opener needs no provider: `openWallet` from anywhere, `useWalletOpen` for `aria-expanded`.
  */
 import { useSyncExternalStore } from "react";

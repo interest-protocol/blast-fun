@@ -146,8 +146,11 @@ export type DesktopBalanceProps = Readonly<{
 export function DesktopBalance({ portfolio, loading = false, onWallet }: DesktopBalanceProps) {
   const [own, setOwn] = useState(false);
   const pill = useRef<HTMLButtonElement>(null);
+  const viaDeposit = useRef(false);
   const container = usePortalContainer();
-  useSideDrawerFlag(Boolean(portfolio && (portfolio.open ?? own)));
+  const isOpen = Boolean(portfolio && (portfolio.open ?? own));
+  useSideDrawerFlag(isOpen);
+  usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage, viaDeposit);
   if (!portfolio) {
     if (loading) return <span aria-hidden="true" className={`k-sk ${styles.pillSkeleton}`} data-header-balance="loading" />;
     return (
@@ -166,6 +169,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
   };
   // At $0 the pill opens the drawer straight on Deposit.
   const deposit = () => {
+    viaDeposit.current = true;
     portfolio.onPage("deposit");
     setOpen(true);
   };
@@ -200,6 +204,24 @@ function useSideDrawerFlag(open: boolean): void {
     root?.setAttribute("data-side-drawer", "");
     return () => root?.removeAttribute("data-side-drawer");
   }, [open]);
+}
+
+/**
+ * Every open starts on your coins, unless the $0 Deposit pill sent it to Deposit. A reopen during the exit's
+ * slide never reaches `settled`, so the open itself drops a left-over page. A page left over when the header
+ * unmounts (the window narrows to the phone layout) never shows: the phone sheet ignores the drawer's place.
+ */
+function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: WalletTab | null) => void) | undefined, viaDeposit: React.RefObject<boolean>): void {
+  const was = useRef(open);
+  const latest = useRef({ page, onPage });
+  useLayoutEffect(() => {
+    latest.current = { page, onPage };
+  });
+  useLayoutEffect(() => {
+    if (open && !was.current && !viaDeposit.current && latest.current.page) latest.current.onPage?.(null);
+    if (open) viaDeposit.current = false;
+    was.current = open;
+  }, [open, viaDeposit]);
 }
 
 function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
@@ -248,12 +270,15 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   );
 }
 
-const PAGES: readonly Readonly<{ value: WalletTab; label: string; id: string }>[] = [
-  { value: "deposit", label: WALLET_TAB_LABEL.deposit, id: "pf-tab-deposit" },
-  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, id: "pf-tab-withdraw" },
-  { value: "bridge", label: WALLET_TAB_LABEL.bridge, id: "pf-tab-bridge" },
+const PAGES: readonly Readonly<{ value: WalletTab; label: string; id: string; "aria-controls": string }>[] = [
+  { value: "deposit", label: WALLET_TAB_LABEL.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
+  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
+  { value: "bridge", label: WALLET_TAB_LABEL.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
 ];
 const IO_ICON: Readonly<Record<WalletTab, ReactNode>> = { deposit: <ArrowDownIcon />, withdraw: <ArrowUpIcon />, bridge: <BridgeIcon /> };
+
+const typing = (target: HTMLElement) =>
+  /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable || Boolean(target.closest('[role="textbox"],[role="combobox"],[role="searchbox"]'));
 
 const pickedTab = (root: HTMLElement | null) => root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? null;
 
@@ -284,10 +309,12 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   const close = useRef<HTMLButtonElement>(null);
   const { hotkey, page } = portfolio;
   usePageFocus(root, page);
+  // A drawer that opens straight on a page already slides in whole, so that page does not slide again inside it.
+  const [openedOn] = useState(page);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
-    if (event.target instanceof HTMLElement && /^(input|textarea|select)$/i.test(event.target.tagName)) return;
+    if (event.target instanceof HTMLElement && typing(event.target)) return;
     event.preventDefault();
     onClose();
   };
@@ -308,22 +335,24 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   );
   return (
     <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (page ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
-      {page ? <DrawerPage page={page} portfolio={portfolio} shut={shut} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} shut={shut} />}
+      {page ? <DrawerPage arrived={openedOn === null} page={page} portfolio={portfolio} shut={shut} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} shut={shut} />}
     </Dialog.Popup>
   );
 }
 
 /** A money page inside the drawer: back to your coins, its name, the three pages as tabs, then its panel. */
-function DrawerPage({ page, portfolio, shut }: Readonly<{ page: WalletTab; portfolio: DesktopPortfolioProps; shut: ReactNode }>) {
+function DrawerPage({ arrived, page, portfolio, shut }: Readonly<{ arrived: boolean; page: WalletTab; portfolio: DesktopPortfolioProps; shut: ReactNode }>) {
   const { onPage } = portfolio;
+  // Only a page reached from your coins slides in; one the drawer opened on came in with the drawer.
+  const [slides] = useState(arrived);
   return (
-    <div className={styles.page} data-pf-page={page}>
+    <div className={styles.page} data-pf-page={page} data-slide={slides || undefined}>
       <div className={styles.pageHead}>
         <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} size="sm" square tone="raised"><BackIcon weight="bold" /></IconButton>
         <Dialog.Title className={styles.pageName}>{WALLET_TAB_LABEL[page]}</Dialog.Title>
         {shut}
       </div>
-      <SegTabs aria-label="Move money" className={`ws-tabs ${styles.pageTabs}`} items={PAGES} onValueChange={onPage} value={page} />
+      <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
       <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" role="tabpanel">
         {portfolio.pageBody}
       </div>

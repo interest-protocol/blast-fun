@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
@@ -168,7 +169,7 @@ export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: 
       ...view, query, rows, onQuery: setQuery, note: rows.length ? null : "No coin matches. Try the ticker.",
     }} />;
   }
-  return <div data-bridge-panel="" />;
+  return <BridgeDemoExample frame="bare" start={{}} />;
 }
 
 /** The desktop wallet dialog over an empty page, on `tab`. */

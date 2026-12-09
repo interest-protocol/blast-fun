@@ -50,13 +50,14 @@
 .note { margin: 0; padding: 0 1rem; }
 
 /* A money page (Deposit, Withdraw, Bridge) slides in from the right inside the drawer, on the drawer's own curve. */
-.page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 0.5rem; animation: pf-page-in 280ms cubic-bezier(.2, .8, .2, 1); }
+.page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.page[data-slide] { animation: pf-page-in 280ms cubic-bezier(.2, .8, .2, 1); }
 @keyframes pf-page-in { from { transform: translateX(100%); } }
 @keyframes pf-page-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .page { animation: pf-page-fade 150ms linear; } }
+@media (prefers-reduced-motion: reduce) { .page[data-slide] { animation: pf-page-fade 150ms linear; } }
 .pageHead { display: flex; align-items: center; gap: 0.75rem; padding: 0.25rem 0.25rem 0 0.75rem; }
 .pageName { flex: 1; margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--c-ink, #F5F5F7); }
-.pageTabs { margin: 0 0.25rem 0 0.75rem; }
+.pageTabs { flex: none; margin: 0 0.25rem 0 0.75rem; }
 .pageBody { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 0.25rem 0.25rem 0.75rem; }
 
 /* Deposit, Withdraw and Bridge: three equal labelled buttons under the total. */

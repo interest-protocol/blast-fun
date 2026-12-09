@@ -40,6 +40,8 @@ export type SegItem<V extends string> = Readonly<{
   dot?: boolean;
   /** Tabs only: the tab's id, so a panel drawn outside the tab row can be `aria-labelledby` it. */
   id?: string;
+  /** Tabs only: the panel the tab shows, when it is drawn outside the tab row. */
+  "aria-controls"?: string;
   /** Extra classes on the segment (`num` for figures). */
   className?: string;
   disabled?: boolean;
@@ -205,6 +207,7 @@ export function SegTabs<V extends string>({
         <span aria-hidden="true" className="k-thumb" />
         {items.map((item) => (
           <Tabs.Tab
+            aria-controls={item["aria-controls"]}
             aria-keyshortcuts={item.keyshortcuts ?? item.hotkey}
             aria-label={item["aria-label"]}
             className={item.className}

@@ -76,8 +76,6 @@ function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): Readonl
 
 type Runner = typeof SellRunner;
 
-/** The wallet's own money actions (the wallet owns these flows). */
-
 export type PortfolioInput = Readonly<{
   home: HomeController;
   /** The shared one-tap buy (`useQuickBuy(home).tap`): a holding's ⚡ is that buy. */
