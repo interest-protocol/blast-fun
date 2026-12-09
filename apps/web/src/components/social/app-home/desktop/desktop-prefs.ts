@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { DEFAULT_HOTKEYS, HOME_ACTIONS, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 
 export const KEYS_KEY = "blast.keys";

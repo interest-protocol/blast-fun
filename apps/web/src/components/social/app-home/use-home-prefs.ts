@@ -36,6 +36,9 @@ function remountPrefs(fallback: AppHomePrefs): AppHomePrefs {
   }
 }
 
+/** The keys Next's router keeps in history state; a state without them makes the router adopt the new URL. */
+const NEXT_HISTORY_KEYS = new Set(["__NA", "__PRIVATE_NEXTJS_INTERNALS_TREE"]);
+
 /**
  * A press saves the screen as it is, so an old Following link has done its job: it leaves the URL,
  * and Back to this entry then reads the saved choice, not the link.
@@ -45,7 +48,9 @@ function dropFollowingLink(): void {
     const url = new URL(window.location.href);
     if (!isFollowingLink((key) => url.searchParams.get(key))) return;
     for (const key of FOLLOWING_LINK_KEYS) if (url.searchParams.get(key) === "following") url.searchParams.delete(key);
-    window.history.replaceState(window.history.state, "", url);
+    // Next's own keys are left out of the state, so its router takes the new URL as its own.
+    const state = Object.entries((window.history.state ?? {}) as Record<string, unknown>).filter(([key]) => !NEXT_HISTORY_KEYS.has(key));
+    window.history.replaceState(Object.fromEntries(state), "", url);
   } catch {
     // The link stays; the saved choice still holds.
   }

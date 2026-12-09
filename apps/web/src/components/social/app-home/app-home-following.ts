@@ -93,6 +93,11 @@ export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[]
   return rowsOf(coins, homeRow);
 }
 
+/** A Following row a followed account bought in the window; a coin they only sold is left out. */
+export function boughtByFollows(row: AppHomeCoin): boolean {
+  return row.activity.buyers > 0;
+}
+
 /**
  * The Following rows in Trending's sort: by the sort's figure, highest first, rows with no figure
  * last, ties in the read's order (the coins the traders you follow bought most recently first).

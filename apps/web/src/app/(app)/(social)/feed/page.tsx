@@ -34,7 +34,7 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   await connection();
   const saved = parseAppHomePrefs((await cookies()).get(APP_HOME_PREFS_COOKIE)?.value);
   // An old Following link opens Trending with the Following chip on, for this visit: a link never
-  // overwrites the saved choice (the next press saves the screen as it then is).
+  // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
   const params = await searchParams;
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
   // Only the opening tab is seeded. The browser reads the other tabs on demand.

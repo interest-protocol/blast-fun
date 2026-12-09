@@ -8,9 +8,8 @@ import { keysInOrder } from "./hotkeys.ts";
 import { DesktopFilterPopover, DesktopSearch, DesktopSortPopover, type DesktopRangeValues } from "./DesktopSearch.tsx";
 import { TRENDING_SORTS, trendingRanges } from "./home-filter-options.ts";
 import { LaneFiltersPopover, type DesktopLaneFilter } from "./DesktopLane.tsx";
+import { DESKTOP_TAB_KEYS, DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
 import {
-  DESKTOP_TAB_KEYS,
-  DESKTOP_TAB_ORDER,
   DesktopTabs,
   type DesktopHomeTab,
   type DesktopView,

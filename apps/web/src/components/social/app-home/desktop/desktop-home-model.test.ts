@@ -8,7 +8,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { DEFAULT_HOTKEYS, keysInOrder } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
-import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
@@ -71,7 +71,7 @@ test("saved keys hold only when every key is one and unique", () => {
 
 test("keys saved while Following was a tab keep E, now on the Following filter", () => {
   const { following, ...actions } = { ...DEFAULT_HOTKEYS.actions, launch: "K" };
-  const old = keysFrom(JSON.parse(JSON.stringify({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, following } })));
+  const old = keysFrom({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, following } });
   assert.equal(old.actions.following, "E");
   assert.equal(old.actions.launch, "K");
   assert.deepEqual(Object.keys(old.tabs).toSorted(), [...DESKTOP_TAB_ORDER].toSorted());

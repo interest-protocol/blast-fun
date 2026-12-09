@@ -3,7 +3,7 @@
  * key another action or tab holds swaps the two. Pure, so the screen can keep the keys where it
  * likes (the board saves them to localStorage "blast.keys").
  */
-import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./DesktopTabs.tsx";
+import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
 /** What a Home hotkey does, in the Hotkeys dialog's order. */
 export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "following" | "help";

@@ -198,7 +198,6 @@ export function quickAmountOf(typed: string): string {
   return typed.trim().replace(",", ".");
 }
 
-/** The cookie back as choices; anything unreadable is the default, never an error. */
 /** The query keys and value of the old Following tab's links: `/?tab=following`, and V1's `/?src=following`. */
 export const FOLLOWING_LINK_KEYS = ["tab", "src"] as const;
 
@@ -212,6 +211,7 @@ export function withFollowingLink(prefs: AppHomePrefs): AppHomePrefs {
   return { ...prefs, tab: "trending", following: true };
 }
 
+/** The cookie back as choices; anything unreadable is the default, never an error. */
 export function parseAppHomePrefs(value: string | null | undefined): AppHomePrefs {
   if (!value) return APP_HOME_DEFAULT_PREFS;
   let raw: unknown;

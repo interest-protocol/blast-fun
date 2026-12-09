@@ -38,7 +38,7 @@ import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRo
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFollowingRows } from "../use-following-rows";
-import { FollowingEmpty } from "../FollowingEmpty";
+import { FollowingEmpty, FollowingFailed } from "../FollowingEmpty";
 import { useFilteredLaunches } from "../use-filtered-launches";
 import styles from "./DesktopHome.module.css";
 
@@ -314,7 +314,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
   pops: ReadonlyMap<string, TradePop>;
   ctx: DesktopListContext;
   loading: boolean;
-  empty: string | null;
+  empty: ReactNode;
   showEmptyDance?: boolean;
   rankGroup?: string;
 }>) {
@@ -333,7 +333,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
       inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null });
   });
   if (shown.length === 0) {
-    if (!loading && showEmptyDance && empty) return <HomeGridEmpty title={empty} />;
+    if (!loading && showEmptyDance && typeof empty === "string" && empty) return <HomeGridEmpty title={empty} />;
     // A list with nothing in it yet is not the same as a list with nothing in it. The first gets the
     // rows' own shape, so the reader sees how much is coming and the rows land where the bars stood;
     // the second gets the sentence that says why it is empty.
@@ -425,7 +425,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
     {empty ? <FollowingEmpty onAll={onAll} why={empty} />
-      : <TrendingList board={board} ctx={ctx} empty={read.state === "failed" ? "Following did not load" : "No match"} figuresOf={figuresOf}
+      : <TrendingList board={board} ctx={ctx} empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : "No match"} figuresOf={figuresOf}
         label={`Coins your traders bought, ${SPOKEN_TIMEFRAME[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
         rankGroup={`following:${window}:${sort}`} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
@@ -446,7 +446,7 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
   /** The table's spoken name. */
   label: string;
   loading: boolean;
-  empty: string;
+  empty: ReactNode;
   rankGroup: string;
   motionVersion?: number;
   showEmptyDance?: boolean;

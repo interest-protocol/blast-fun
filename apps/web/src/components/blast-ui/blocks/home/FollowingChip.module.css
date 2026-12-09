@@ -3,13 +3,15 @@
   color: var(--c-pink-text, #ff80b8);
 }
 
-/* The phone bar's 1h/24h switch is 34 px tall; the chip matches it, and its touch area still reaches 44 px
-   (kit.css's coarse-pointer area is 4 px each side of a 36 px chip). */
+/* The phone bar's 1h/24h switch is 34 px tall; the chip matches it. */
 [data-blast-ui] .chip.compact {
-  height: 34px;
+  height: 2.125rem;
 }
 
-[data-blast-ui] .chip.compact::after {
-  top: -5px;
-  bottom: -5px;
+/* Its touch area still reaches 44 px: kit.css's coarse-pointer area is 4 px each side of a 36 px chip. */
+@media (pointer: coarse) {
+  [data-blast-ui] .chip.compact::after {
+    top: -5px;
+    bottom: -5px;
+  }
 }

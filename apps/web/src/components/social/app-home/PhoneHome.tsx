@@ -65,7 +65,7 @@ import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import type { QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure } from "./desktop/trending-rows";
-import { FollowingEmpty } from "./FollowingEmpty";
+import { FollowingEmpty, FollowingFailed } from "./FollowingEmpty";
 import { useFollowingRows, useSignedOut } from "./use-following-rows";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
@@ -552,7 +552,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
-      empty={read.state === "failed" ? "Following did not load" : null}
+      empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
       rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} balances={balances}
       more={<ListEnd
@@ -580,7 +580,7 @@ function ListCard({ heading, rows, figuresOf, pops, home, nowMs, trading, balanc
   balances: Readonly<Record<QuickPay, string>> | null;
   onBuy: QuickBuyTap;
   loading: boolean;
-  empty: string | null;
+  empty: ReactNode;
   more?: ReactNode;
   rankGroup?: string;
   showChart?: boolean;

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -38,6 +38,13 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(done!.progress_bps, 10_000);
   assert.equal(done!.volume_usd, "1234.50");
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
+});
+
+test("followed coins: one a followed account bought shows; one they only sold does not", () => {
+  const [row] = followingRows([coin("8")]);
+  assert.ok(row);
+  assert.equal(boughtByFollows({ ...row, activity: { ...row.activity, buyers: 1, sellers: 0 } }), true);
+  assert.equal(boughtByFollows({ ...row, activity: { ...row.activity, buyers: 0, sellers: 2 } }), false);
 });
 
 test("followed coins rank by the sort's figure, high first; unknown last; ties keep the newest buys first", () => {
