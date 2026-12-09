@@ -220,7 +220,10 @@ function CapRow({ coin, before }: Readonly<{ coin: DesktopCoin; before: Readonly
 
 type Cell = Readonly<{ key: string; label: string; value: ReactNode; say?: string; tone?: "up" | "down" | "sold"; old?: boolean }>;
 
-/** One labelled figure: the word above, the value below; a missing one is a dash, a pending one a placeholder. */
+/**
+ * One labelled figure: the word above, the value below. A missing one leaves the value empty with its
+ * reason as the hover title, as a Trending row does; a pending one shows a placeholder.
+ */
 function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boolean }>) {
   return (
     <span className={clsx("num", styles.stats)} data-old={old || undefined}>
@@ -237,14 +240,14 @@ function StatCells({ cells, old }: Readonly<{ cells: readonly Cell[]; old: boole
 
 /**
  * A figure that may be missing: its text live, else a placeholder while the read is on the way, else
- * a dash. The drawn text is hidden; `say` is spoken in its place. Leave `say` out for a fact the
- * card's link label already speaks, so it is heard once.
+ * nothing: the reason stays spoken and in the cell's title. The drawn text is hidden; `say` is spoken
+ * in its place. Leave `say` out for a fact the card's link label already speaks, so it is heard once.
  */
 function figure(text: string | null | undefined, pending: boolean | undefined, say?: string): ReactNode {
   const spoken = say ? <span className="vh">{say}</span> : null;
   if (text) return <><span aria-hidden="true"><LiveRollText text={text} /></span>{spoken}</>;
   if (pending) return <FigurePlaceholder />;
-  return <><span aria-hidden="true">{DASH}</span>{spoken}</>;
+  return spoken;
 }
 
 /** A trader stat from the read (`coin.stats`), with its reason when it has no figure. */
@@ -257,7 +260,7 @@ function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, so
 /** The volume cell: the window's volume, or the `First buy` press for a coin nobody has traded. */
 function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say"> {
   if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
-  // A "$0" volume says nothing: the cell shows the dash, as for an unknown one. A shown volume is in
+  // A "$0" volume says nothing: the cell stays empty, as for an unknown one. A shown volume is in
   // the card's link label already; a missing one says why here.
   const volume = shownVolume(activity);
   const label = activity?.volume.label;

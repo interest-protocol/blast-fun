@@ -244,9 +244,9 @@ test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
   assert.ok(rows[1]?.querySelector(".tr-bolt"), "and without one");
 });
 
-// The desktop grid card is the exception (board 2026-12-09): every card draws every stat row, so a
-// figure nobody knows is a dash, and a dash on the cap row opens its reason.
-test("every desktop card draws the same stat rows, a dash where a figure is unknown", async (t) => {
+// Every desktop card draws every stat row (board 2026-12-09). A figure nobody knows leaves its cell
+// empty with the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
+test("every desktop card draws the same stat rows, an empty cell where a figure is unknown", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -264,7 +264,7 @@ test("every desktop card draws the same stat rows, a dash where a figure is unkn
     }
   }
   const blank = container.querySelector('ul[data-variant="trending"] > li:last-child')!;
-  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map((value) => value.textContent), ["—", "—", "—", "—", "—", "—"]);
+  assert.deepEqual([...blank.querySelectorAll(".cell > .value")].map((value) => value.textContent), ["", "", "", "", "", ""]);
   const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
   assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "No trades in the last 24 hours"]]);
 });
