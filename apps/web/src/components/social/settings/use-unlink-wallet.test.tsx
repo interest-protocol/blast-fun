@@ -103,3 +103,37 @@ test("the server's sign-in flag decides the close over the viewer's session", as
   }
   assert.deepEqual(seen, { true: false, false: true });
 });
+
+test("unlinking this tab's own wallet keeps its line for the reloaded page, and drops it when leaving fails", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ account_deleted: false, signed_out: true }));
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  const kept = () => JSON.parse(window.sessionStorage.getItem("blast:toast-after-reload") ?? "null")?.message ?? null;
+  const second: SocialAccountWallet = { address: `0x${"cd".repeat(32)}`, kind: "external", linked_at_ms: 2 };
+  const owner = { ...account, wallets: [wallet, second] };
+
+  let leave: (beforeReload?: (landsSignedIn: boolean) => void) => Promise<void> = async () => undefined;
+  let unlink!: ReturnType<typeof useUnlinkWallet>;
+  function Probe() {
+    unlink = useUnlinkWallet({ account: owner, getTokenSource: () => async () => "viewer-token", refresh: () => undefined, leaveWallet: (before) => leave(before), privyViewer: false });
+    return null;
+  }
+  await act(async () => {
+    root.render(
+      <SocialViewerProvider signedIn accountId={owner.account_id} sessionIdentity="wallet">
+        <Probe />
+      </SocialViewerProvider>,
+    );
+  });
+
+  leave = async (before) => { before?.(false); };
+  await act(async () => { unlink.open(wallet); });
+  await act(async () => { assert.equal(await unlink.confirm(), null); });
+  assert.equal(kept(), "Slush unlinked. Sign in to keep trading.", "a tab that lands signed out is told to sign in");
+  window.sessionStorage.clear();
+
+  leave = async (before) => { before?.(true); throw new Error("stuck"); };
+  await act(async () => { unlink.open(second); });
+  await act(async () => { assert.equal(await unlink.confirm(), null); });
+  assert.equal(kept(), null, "no line waits for a reload that did not happen");
+});

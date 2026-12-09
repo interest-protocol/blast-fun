@@ -6,6 +6,7 @@ import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
+import type { SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
 import { isWalletRejection } from "#web/lib/sui-signing.ts";
 
@@ -18,7 +19,8 @@ export const SLUSH_METADATA_PATH = "/api/social/sign-in/slush-metadata";
 let dAppKit: SocialKit | null = null;
 const walletIds = new Map<string, string>();
 
-function rememberWallet(address: string, wallet: UiWallet): void {
+/** Remembers which wallet app holds this address in this browser, so its row shows that app and signing asks it. */
+export function rememberWallet(address: string, wallet: UiWallet): void {
   const canonical = normalizeSuiAddress(address);
   const id = getWalletUniqueIdentifier(wallet);
   walletIds.set(canonical, id);
@@ -132,13 +134,15 @@ export async function forgetWalletConnection(): Promise<void> {
   await kit.disconnectWallet();
 }
 
+const UNKNOWN_WALLET_APP = "Pick this wallet's app once: choose Connect wallet, then the app that holds it.";
+
 /** Our own words for a wallet that cannot sign for the address here; safe to show as is (a wallet's own errors are not). */
 export class WalletAccountError extends Error {
   override name = "WalletAccountError";
 }
 
 /** Signing uses the session's wallet and authorized address, independently of its selected account. */
-export async function suiSigningAccount(address: string) {
+export async function suiSigningAccount(address: string, kind?: SocialWalletKind | null) {
   const kit = socialDAppKit();
   const expected = normalizeSuiAddress(address);
   const matches = (account: { address: string }) => normalizeSuiAddress(account.address) === expected;
@@ -150,6 +154,8 @@ export async function suiSigningAccount(address: string) {
   // authorized this address for the site, listed without a popup; Slush when none has.
   const discovered = savedId === null && savedName === null ? authorizingWalletId(connection.wallet, wallets, matches) : null;
   const id = savedId ?? discovered;
+  // A linked outside wallet this browser cannot name: asking Slush for it would only fail.
+  if (id === null && savedName === null && kind === "external") throw new WalletAccountError(UNKNOWN_WALLET_APP);
   const legacyName = id === null ? (savedName ?? SLUSH_WALLET_NAME) : null;
   const matchesWallet = (wallet: UiWallet) => id === null ? wallet.name === legacyName : getWalletUniqueIdentifier(wallet) === id;
   const authorized = connection.wallet && matchesWallet(connection.wallet)

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 
 import { forgetToastForReload, keepToastForReload, reloadToastStorage } from "#web/components/blast-ui/reload-toast.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
+import { useCaptureViewerScope, type LeaveWallet } from "#web/components/social/SignInGate.tsx";
 import type { TokenSource } from "#web/components/social/social-api.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
@@ -21,7 +21,7 @@ type Options = Readonly<{
   getTokenSource(): TokenSource | undefined;
   refresh(): void;
   /** Leaves this tab's wallet session after the server ended it (the viewer's `leaveWallet`); never a full sign-out. */
-  leaveWallet?: () => Promise<void>;
+  leaveWallet?: LeaveWallet;
   /**
    * The account on screen is signed in with Privy (X, Google), so unlinking can never close it. Used only when `me`
    * comes from a server that does not yet say `x_or_google_sign_in`: then a wallet session confirms the close for
@@ -80,16 +80,14 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     if (!result.body.signed_out || !leaveWallet) {
       refresh();
       void invalidateAfter(client, { kind: "balances" });
-      toast(unlinkedLine(target.name, result.body));
+      toast(unlinkedLine(target.name, result.body, true));
       return null;
     }
-    // Leaving reloads the tab: the line waits for the page it reloads into.
-    const line = unlinkedLine(target.name, result.body);
+    // Leaving reloads the tab: the line waits in this tab's storage for the page it reloads into. With storage
+    // blocked it is lost in the reload, and the page itself shows where the trader landed.
     const storage = reloadToastStorage();
-    const kept = keepToastForReload(storage, line);
     try {
-      await leaveWallet();
-      if (!kept) toast(line);
+      await leaveWallet((landsSignedIn) => keepToastForReload(storage, unlinkedLine(target.name, result.body, landsSignedIn)));
     } catch (error) {
       // Still signed in here: no line says the wallet is free until the trader logs out.
       forgetToastForReload(storage);
@@ -103,8 +101,8 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
   return { target, open, close, confirm };
 }
 
-function unlinkedLine(name: string, result: Readonly<{ account_deleted: boolean; signed_out: boolean }>): string {
+function unlinkedLine(name: string, result: Readonly<{ account_deleted: boolean; signed_out: boolean }>, landsSignedIn: boolean): string {
   if (result.account_deleted) return `Blast account closed. ${name} is free to link to another account.`;
-  if (result.signed_out) return `${name} unlinked.`;
+  if (result.signed_out) return landsSignedIn ? `${name} unlinked.` : `${name} unlinked. Sign in to keep trading.`;
   return `${name} unlinked. You can now link it to another Blast account.`;
 }

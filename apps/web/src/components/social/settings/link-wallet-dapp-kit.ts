@@ -5,6 +5,8 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
+import { rememberWallet } from "#web/components/sign-in/sui-wallet-signer.ts";
+
 import { WalletNotInstalledError, type ConnectedWallet, type WalletAdapter } from "./link-wallet-flow";
 
 /**
@@ -41,6 +43,8 @@ export const dappKitWalletAdapter: WalletAdapter = {
     const { accounts } = await dAppKit.connectWallet({ wallet });
     const account = accounts[0];
     if (!account) throw new Error(`${name} returned no account.`);
+    // The Wallets menu names this address's row and asks this app to sign for it.
+    rememberWallet(account.address, wallet);
     return {
       address: account.address,
       async sign(message) {

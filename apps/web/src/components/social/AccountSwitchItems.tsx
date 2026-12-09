@@ -68,6 +68,7 @@ import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 import { viewerSession } from "./viewer-session";
+import type { SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
@@ -92,10 +93,10 @@ const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer
 type Connected = Readonly<{ status: "ok" } | { status: "rejected" } | { status: "failed"; message: string }>;
 
 /** Connects a linked wallet: silently, or one connect popup; never a signed message. */
-async function connectLinkedWallet(address: string): Promise<Connected> {
+async function connectLinkedWallet(address: string, kind: SocialWalletKind | null): Promise<Connected> {
   try {
     const signer = await loadWalletSigner();
-    await signer.suiSigningAccount(address);
+    await signer.suiSigningAccount(address, kind);
     return { status: "ok" };
   } catch (cause) {
     if (isWalletRejection(cause)) return { status: "rejected" };
@@ -317,7 +318,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   async function openLinked(value: RowValue, address: string) {
     setPendingValue(value);
     setAccountSwitchVerifying(true);
-    const connected = await connectLinkedWallet(address);
+    const connected = await connectLinkedWallet(address, outside.find((row) => row.address === address)?.kind ?? null);
     // A withdrawal may have started during the connect popup: check again before the server replaces the cookie.
     if (connected.status !== "ok" || reportWithdrawalBlock()) {
       settle();
@@ -428,7 +429,7 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
         <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>Add Blast account</BlastMenuItem>
       )}
       {active === "privy" && !walletSignedIn && (
-        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Sign in with Slush</BlastMenuItem>
+        <BlastMenuItem className={choice} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>Connect wallet</BlastMenuItem>
       )}
     </>
   );

@@ -23,6 +23,12 @@ import { viewerSession } from "./viewer-session";
  * session's `signOut` and its Privy access token source (`getAccessToken`),
  * for owner-only reads such as the portfolio.
  */
+/**
+ * Leaves this tab's wallet session after the server ended it, reloading the tab. `beforeReload` runs first with
+ * whether the tab lands signed in (this browser's X or Google sign-in) or signed out.
+ */
+export type LeaveWallet = (beforeReload?: (landsSignedIn: boolean) => void) => Promise<void>;
+
 export type SocialViewer = Readonly<{
   signedIn: boolean;
   sessionIdentity?: string;
@@ -35,7 +41,7 @@ export type SocialViewer = Readonly<{
    * `signOut`, it never ends another session this browser holds (a Privy sign-in to another account, or a
    * wallet another tab opened since).
    */
-  leaveWallet?: () => Promise<void>;
+  leaveWallet?: LeaveWallet;
   getAccessToken?: AccessTokenSource;
 }>;
 
@@ -76,7 +82,7 @@ export function SocialViewerProvider({
   accountId?: string | null;
   getAccessToken?: AccessTokenSource;
   signOut?: () => Promise<void>;
-  leaveWallet?: () => Promise<void>;
+  leaveWallet?: LeaveWallet;
   children: ReactNode;
 }>) {
   const viewer = useMemo<SocialViewer>(

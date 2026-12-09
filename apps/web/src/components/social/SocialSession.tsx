@@ -15,7 +15,7 @@ import {
   socialViewerProps,
 } from "./social-account-client";
 
-import { SocialViewerProvider } from "./SignInGate";
+import { SocialViewerProvider, type LeaveWallet } from "./SignInGate";
 import {
   SocialAccountContext,
   useSocialAccountRead,
@@ -134,11 +134,12 @@ function SocialSessionViewer({ children, accountSeed }: SessionContent) {
  * by then) and no Privy logout (that sign-in can be another account's): the tab reloads into this browser's Privy
  * session, or signed out without one.
  */
-function useLeaveWallet(): () => Promise<void> {
+function useLeaveWallet(): LeaveWallet {
   // This browser's Privy sign-in, not the tab's active session (which hides it while a wallet session runs).
   const browserPrivy = usePrivySession();
   const privySignedIn = browserPrivy.ready && browserPrivy.authenticated;
-  return useCallback(async () => {
+  return useCallback(async (beforeReload) => {
+    beforeReload?.(privySignedIn);
     if (!switchAccountSession(privySignedIn ? "privy" : null)) throw new Error("The wallet session did not end.");
   }, [privySignedIn]);
 }

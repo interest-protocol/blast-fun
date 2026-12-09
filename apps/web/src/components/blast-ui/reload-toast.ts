@@ -42,7 +42,8 @@ export function takeToastAfterReload(storage: Pick<Storage, "getItem" | "removeI
   }
 }
 
-function sessionStore(): Storage | undefined {
+/** This tab's sessionStorage, or undefined when the browser blocks it. */
+export function reloadToastStorage(): Storage | undefined {
   try {
     return window.sessionStorage;
   } catch {
@@ -54,9 +55,8 @@ function sessionStore(): Storage | undefined {
 export function useToastAfterReload(): void {
   const toast = useToast();
   useEffect(() => {
-    const message = takeToastAfterReload(sessionStore());
+    const message = takeToastAfterReload(reloadToastStorage());
     if (message) toast(message);
   }, [toast]);
 }
 
-export { sessionStore as reloadToastStorage };
