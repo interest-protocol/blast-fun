@@ -22,7 +22,8 @@ type Options = Readonly<{
   signOut?: () => Promise<void>;
   /**
    * The viewer signed in through Privy (X or Google), not a wallet session: the account keeps that sign-in,
-   * so unlinking its last listed wallet closes nothing (the server decides the same).
+   * so unlinking its last listed wallet closes nothing (the server decides the same). Used only when `me` does
+   * not say `x_or_google_sign_in` (a server from before it).
    */
   privyViewer: boolean;
 }>;
@@ -40,7 +41,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
       accountId: account.account_id,
       address: wallet.address,
       callsign: account.callsign,
-      deleteAccount: account.wallets.length === 1 && !privyViewer,
+      deleteAccount: account.wallets.length === 1 && !(account.x_or_google_sign_in ?? privyViewer),
     });
   }
 
