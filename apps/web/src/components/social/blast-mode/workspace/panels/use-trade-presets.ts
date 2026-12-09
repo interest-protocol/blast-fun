@@ -27,17 +27,17 @@ export function useSaveTradePresets(): (presets: TradePresets) => boolean {
   const toast = useToast();
   const client = useAppQueryClient();
   // A viewer with a callsign has a Blast Account (the session knows it once `me` answered).
-  const current = () => ({
+  const snapshot = {
     signedIn: viewer.signedIn,
     hasAccount: viewer.callsign !== null,
     // Whose amounts these are, so another account signing in here is never handed them:
     // null for a reader with no account, undefined while a signed-in reader's id is unknown.
     owner: viewer.signedIn ? (viewer.accountId ?? undefined) : null,
     getAccessToken: viewer.getAccessToken,
-  });
-  const latest = useRef(current());
+  };
+  const latest = useRef(snapshot);
   useEffect(() => {
-    latest.current = current();
+    latest.current = snapshot;
   });
 
   return useCallback(
