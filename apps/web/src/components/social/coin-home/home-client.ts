@@ -138,8 +138,13 @@ export function followedFiguresQuery(presaleIds: readonly string[], window: Home
   return queryOptions({
     queryKey: [...queryKeys.home.coins(window, presaleIds), "row_details"],
     queryFn: ({ signal }) => readHomeJson<HomeCoinsByIds>(withHomeRowDetails(socialHomeCoinsPath(presaleIds, window)), "Your traders' coins", homeCoinsByIdsReadSchema, signal),
+    // A followed trader's new coin changes the ids: the coins that stayed keep their figures meanwhile.
+    placeholderData: keepPreviousData,
     staleTime: PUBLIC_STALE_MS,
     ...marketReadPolicy,
+    // Back on the tab the Following read refreshes; these figures do too, so an older row (a coin that
+    // graduated meanwhile) never replaces its fresh one.
+    refetchOnWindowFocus: true,
     structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
     enabled: presaleIds.length > 0,
   });
