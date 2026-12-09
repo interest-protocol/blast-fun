@@ -119,14 +119,15 @@ function readPending(): PendingMark | false {
     return readBrowserStorage("local", TRADE_PRESETS_KEY) === pendingOver ? pendingInMemory : false;
   }
   const raw = readBrowserStorage("local", TRADE_PRESETS_PENDING_KEY);
-  if (raw === null) return pendingInMemory;
+  // Storage holds the mark, so it alone counts: another tab may have cleared it.
+  if (raw === null) return false;
   try {
     const mark: unknown = JSON.parse(raw);
     if (mark === null || typeof mark !== "object" || !("owner" in mark)) return false;
     const { owner } = mark;
     return owner === null || typeof owner === "string" ? { owner } : false;
   } catch {
-    return pendingInMemory;
+    return false;
   }
 }
 

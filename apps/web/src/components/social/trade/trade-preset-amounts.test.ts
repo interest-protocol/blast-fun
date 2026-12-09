@@ -207,3 +207,15 @@ test("305: the page's own mark lapses once another tab stores different amounts"
   values.set(TRADE_PRESETS_KEY, JSON.stringify({ buy: ["1", "2", "3", "max"], sell: ["1", "2", "3", "max"] }));
   assert.equal(tradePresetsPending(ACCOUNT), false, "the stored amounts are no longer the ones this page marked");
 });
+
+test("305: a mark another tab cleared is not brought back by this page's memory", () => {
+  const values = device();
+  // A reader with no account sets amounts here; every tab shares the stored mark.
+  assert.equal(writeDeviceTradePresets(MINE, null), true);
+  assert.equal(tradePresetsPending("account-b"), true);
+
+  // Another tab saves them for its account and clears the shared mark.
+  values.delete(TRADE_PRESETS_PENDING_KEY);
+  assert.equal(tradePresetsPending("account-b"), false, "this page's old owner-less mark no longer counts");
+  assert.equal(tradePresetsPending(ACCOUNT), false);
+});
