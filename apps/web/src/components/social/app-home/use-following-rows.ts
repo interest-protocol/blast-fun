@@ -16,7 +16,7 @@ import { withoutTestCoins } from "#web/lib/test-launches.ts";
 import { followingCoinPagesQuery } from "../coin-home/home-client";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { boughtByFollows, followingHasMore, followingNeedsMore, followingRows, followingSettled } from "./app-home-following";
+import { boughtByFollows, followingHasMore, followingNeedsMore, followingRows, followingSettled, followingState } from "./app-home-following";
 import type { TrendingWindow } from "./app-home-model";
 
 /** The Following read's page size. */
@@ -25,23 +25,10 @@ const FOLLOWING_READ_LIMIT = 50;
 export const FOLLOWING_FAILED = "Following did not load";
 const NO_ROWS: readonly AppHomeCoin[] = [];
 
-/**
- * What the Following list shows: its rows, its loading rows, a failed read, or why it is empty
- * (`none`: you follow nobody; `quiet`: your traders bought nothing in the timeframe).
- */
-export type FollowingState = "rows" | "loading" | "failed" | "none" | "quiet";
-
 /** Whether the viewer is signed out for good (not while a session restores): the chip then signs in. */
 export function useSignedOut(): boolean {
   const viewer = useSocialViewer();
   return !viewer.signedIn && !viewer.sessionPending;
-}
-
-function followingState(read: Readonly<{ rows: number; failed: boolean; swept: boolean; follows: number | null }>): FollowingState {
-  if (read.rows > 0) return "rows";
-  if (read.failed) return "failed";
-  if (!read.swept) return "loading";
-  return read.follows === 0 ? "none" : "quiet";
 }
 
 /** The viewer's Following pages over `window`, read on to the cap as each one lands. */
@@ -53,6 +40,8 @@ function useFollowingPages(window: TrendingWindow) {
   const read = useInfiniteQuery({
     ...followingCoinPagesQuery(token ?? (async () => null), viewer.callsign ?? "", window, FOLLOWING_READ_LIMIT),
     enabled,
+    // Back on the tab, a stale list reads again (as Launches does), so a buy made meanwhile shows up.
+    refetchOnWindowFocus: true,
   }, client);
   const data = read.isPlaceholderData ? undefined : read.data;
   const fetchMore = data !== undefined && followingNeedsMore(data.pages, enabled && !read.isFetching && !read.isError);
@@ -96,7 +85,7 @@ export function useFollowingRows(window: TrendingWindow) {
   const failed = account.missing || readFailed;
   return {
     all,
-    state: followingState({ rows: all.length, failed, swept, follows: data?.pages[0]?.following ?? null }),
+    state: followingState({ rows: all.length, failed, swept, unread: followingHasMore(data?.pages ?? []) || read.isFetchingNextPage, follows: data?.pages[0]?.following ?? null }),
     /** The failure's sentence and code, shown under `FOLLOWING_FAILED`. */
     error: readFailed ? publicErrorMessage(read.error, `${FOLLOWING_FAILED}. Try again.`, "following_unavailable") : account.message ?? null,
     /** The viewer whose list this is: a new account starts its retry fresh. */

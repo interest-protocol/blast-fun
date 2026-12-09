@@ -93,6 +93,21 @@ export function discoverRows(coins: readonly HomeCoin[]): readonly AppHomeCoin[]
   return rowsOf(coins, homeRow);
 }
 
+/**
+ * What the Following list shows: its rows, its loading rows, a failed read, or why it is empty
+ * (`none`: you follow nobody; `quiet`: your traders bought nothing in the timeframe).
+ */
+export type FollowingState = "rows" | "loading" | "failed" | "none" | "quiet";
+
+/** What the Following list shows, from its read. */
+export function followingState(read: Readonly<{ rows: number; failed: boolean; swept: boolean; unread: boolean; follows: number | null }>): FollowingState {
+  if (read.rows > 0) return "rows";
+  if (read.failed) return "failed";
+  // Empty so far, with pages still to read (after a retried page, say): not empty yet.
+  if (!read.swept || read.unread) return "loading";
+  return read.follows === 0 ? "none" : "quiet";
+}
+
 /** A Following row a followed account bought in the window; a coin they only sold is left out. */
 export function boughtByFollows(row: AppHomeCoin): boolean {
   return row.activity.buyers > 0;

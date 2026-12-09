@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingState, followingPools, followingRows, winningTraders } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -82,6 +82,16 @@ test("following pages: read on while more exist, never past the cap", () => {
   assert.equal(followingNeedsMore(read(1), false), false, "a fetching or failed read waits, so a failed page never loops");
   assert.equal(followingNeedsMore(read(2, 2), true), false, "the last page stops");
   assert.equal(followingNeedsMore(read(FOLLOWING_PAGE_CAP), true), false, "the cap stops");
+});
+
+test("a Following list is empty only once every page is read; a failure says so; rows show as soon as there are any", () => {
+  const read = { rows: 0, failed: false, swept: true, unread: false, follows: 3 };
+  assert.equal(followingState(read), "quiet", "your traders bought nothing in the window");
+  assert.equal(followingState({ ...read, follows: 0 }), "none", "you follow nobody");
+  assert.equal(followingState({ ...read, unread: true }), "loading", "pages still to read (after a retried page): not empty yet");
+  assert.equal(followingState({ ...read, swept: false }), "loading");
+  assert.equal(followingState({ ...read, failed: true, unread: true }), "failed");
+  assert.equal(followingState({ ...read, rows: 2, failed: true }), "rows", "rows read before a failed page stay up");
 });
 
 test("a Following list shows its rows once every page is in, or a later page failed; a failed first read loads afresh", () => {
