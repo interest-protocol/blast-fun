@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { createCandidateFetch } from './runtime.mjs';
 import { frontendClientAddress } from '../../../../packages/core/src/modules/backend-api/frontend-ingress.ts';
-import { checkedFixtureId, checkedOrigin, createHttp, GateFailure, PARTNER, runCheck, validateRead } from './check.mjs';
+import { checkedFixtureId, checkedOrigin, compileContract, createHttp, GateFailure, PARTNER, runCheck, validateBody, validateRead } from './check.mjs';
 import { v1PresaleDetail } from '../../../../packages/server/src/modules/partner-api/v1/presales.ts';
 const fixtures = JSON.parse(readFileSync(new URL('./responses.fixture.json', import.meta.url)));
 const key = 'blast_pk_' + 'a'.repeat(43);
@@ -434,4 +434,23 @@ test('losing the fixture lock after identity proof aborts before key issuance', 
   assert.equal(report.passed, false);
   assert.deepEqual(actions, ['create-partner']);
   assert.equal(h.routes.length, 0);
+});
+
+test('the live check ignores a field it does not know; strict mode still rejects it', () => {
+  const strict = compileContract({ strict: true });
+  for (const id of Object.keys(fixtures)) assert.ok(strict[id](fixtures[id]), `${id} fixture passes strict`);
+  const added = structuredClone(fixtures.pool);
+  added.pool.windows['30s'] = structuredClone(added.pool.windows['1m']);
+  added.pool.added_by_infra = 1;
+  assert.doesNotThrow(() => validateBody('pool', added));
+  assert.equal(strict.pool(added), false);
+});
+
+test('ignoring unknown fields still rejects a missing required field and a wrong type', () => {
+  const missing = structuredClone(fixtures.pool);
+  delete missing.pool.windows['1m'];
+  assert.throws(() => validateBody('pool', missing), /pinned pool schema/);
+  const wrong = structuredClone(fixtures.pool);
+  wrong.pool.windows['1m'].trades = 'many';
+  assert.throws(() => validateBody('pool', wrong), /pinned pool schema/);
 });
