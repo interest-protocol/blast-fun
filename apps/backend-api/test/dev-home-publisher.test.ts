@@ -93,8 +93,8 @@ test("an aborted pass keeps the connection shut until its server statement must 
 });
 
 test("a pass that succeeds but owes a wait (an aborted step inside it) returns at once and keeps the gate shut", async () => {
-  const onePass = onePassAtATime(10, 80);
-  let owed: Promise<void> | undefined = new Promise((resolve) => setTimeout(resolve, 80));
+  const onePass = onePassAtATime(10, 400);
+  let owed: Promise<void> | undefined = new Promise((resolve) => setTimeout(resolve, 400));
   const startedAt = performance.now();
   assert.equal(
     await onePass(
@@ -105,13 +105,22 @@ test("a pass that succeeds but owes a wait (an aborted step inside it) returns a
     ),
     "rank",
   );
-  assert.ok(performance.now() - startedAt < 60, "the rank already read is not held back");
+  assert.ok(performance.now() - startedAt < 300, "the rank already read is not held back");
   owed = undefined;
   await assert.rejects(
     onePass("lanes", async () => "lanes"),
     PublisherBusyError,
     "the step's statement may still run",
   );
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
+  // A hold that fails still opens the gate.
+  await onePass(
+    "rank",
+    async () => "rank",
+    undefined,
+    () => Promise.reject(new Error("hold failed")),
+  ).catch(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(await onePass("lanes", async () => "lanes"), "lanes");
 });

@@ -182,7 +182,8 @@ export function onePassAtATime(
       pass,
       done: done.then(
         async () => {
-          await hold?.();
+          // The gate's promise never rejects: a pass waiting on it must not fail for this one's hold.
+          await Promise.resolve(hold?.()).catch(() => undefined);
           release(current);
         },
         async () => {
