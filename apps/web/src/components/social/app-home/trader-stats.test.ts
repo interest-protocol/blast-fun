@@ -237,9 +237,9 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
 });
 
 test("trader stats: a newer read beats an older frame's net, a lapsed frame gives way to it, and read figures are never old", () => {
-  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "100.00", net_as_of_ms: NOW };
+  const toMs = coin("clock").activity.to_ms;
+  const stats = { top10_bps: 3_100, dev: { bps: 450, sold: false }, net_usd: "100.00", net_as_of_ms: toMs };
   const curve = coin("fresh", { venue: "blast_curve", trader_stats: stats });
-  const toMs = curve.activity.to_ms;
   const frameAt = (flt: number) => laneStat(homeLaneStatSchema.parse({ k: 7, t: flt, l: "live", m: "20000", c: 120, h: 40, p: 5_000, w: {}, fl: { "24h": [3, 1, "500.00"] }, flt }));
   const older = frameAt(toMs - 20 * 3_600_000);
   const newer = frameAt(toMs + 1_000);
@@ -247,6 +247,8 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
   assert.equal(traderHealthOf(older, "24h", toMs, false, curve).netUsd, 100, "the read counted after the frame: its net stands");
   assert.equal(traderHealthOf(newer, "24h", toMs, false, curve).netUsd, 500, "a frame newer than the read wins");
   assert.equal(traderHealthOf(older, "24h", toMs + 5 * 3_600_000, false, curve).netUsd, 100, "a lapsed frame gives way to the read, not to nothing");
+  const oldServer = coin("fresh", { venue: "blast_curve", trader_stats: { top10_bps: stats.top10_bps, dev: stats.dev, net_usd: stats.net_usd } });
+  assert.equal(traderHealthOf(older, "24h", toMs, false, oldServer).netUsd, 100, "an undated read is dated by its activity window's end");
 
   // The feed is down and its frame carries no holder figures: the read's Top 10 and Dev are not "old".
   const held = coinStatsOf({}, { window: "24h", health: traderHealthOf(older, "24h", toMs, true, curve) });
