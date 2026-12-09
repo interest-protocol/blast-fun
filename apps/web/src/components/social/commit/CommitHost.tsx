@@ -27,12 +27,13 @@ import type { SponsoredSigner } from "#web/components/social/sponsored-transacti
 import { useBalancesContext, type Balances } from "../coins/balances";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { refreshWalletCoinBalance, walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
+import { readViewerWallet } from "../coins/wallet-read";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { tradableCoinView } from "../coins/swap-model";
 import { allowlistLeafQuery, presaleViewerQuery, settingsQuery, walletIdentityQuery, walletIdentityScope } from "../queries";
 import type { FeedOverlays } from "../feed-ui/shell-bridge";
 import { useSignInDraft } from "../sign-in-draft";
-import { useSocialViewer, type SocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useSocialViewer, type SocialViewer } from "../SignInGate";
 import { useViewerFollow, useViewerStateStore } from "../ViewerState";
 import { useSocialAccount } from "../use-social-account";
 import { useCommitClock } from "./commit-clock";
@@ -207,8 +208,9 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
-  const readIdentity = useCallback(() => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)).catch(() => null),
-    [api, queries, walletScope]);
+  const captureViewer = useCaptureViewerScope();
+  const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
+    [api, captureViewer, queries, walletScope]);
   const { sale, wallet, facts, walletCoinsState } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
   // Read only by the open dialog, so with none open the app shell has no clock redrawing it.
   const nowMs = useCommitClock(dialog.kind !== "none");
@@ -291,7 +293,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
     const signedIn = quoteSignedIn;
     const [read, quoteWallet] = await Promise.all([
       sharedCommitSale(queries, api, presaleId),
-      signedIn ? readIdentity() : Promise.resolve(null),
+      signedIn ? readIdentity(signal) : Promise.resolve(null),
     ]);
     const detail = unwrapApiResult(read);
     if (detail.presale.presale_id !== presaleId) return null;
@@ -329,7 +331,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
       signIn: () => run("openSignIn"),
       deposit: () => run("openDeposit"),
       quotes,
-      inputBalance: walletCoinBalanceReader(queries, api.getAccessToken),
+      inputBalance: walletCoinBalanceReader(queries, api.getAccessToken, captureViewer),
       paymentCoin: {
         peek: (type) => {
           const state = queries.getQueryState<Awaited<ReturnType<typeof fetchTradeCoins>>>(queryKeys.tradeCoins(type, null));
@@ -361,7 +363,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
         return sent.pending ? { status: "pending", digest: sent.digest, message: sent.pending } : { status: "sent", digest: sent.digest };
       },
     }),
-    [accountId, api, queries, quotes, run, viewer.signedIn, viewer.sessionPending],
+    [accountId, api, captureViewer, queries, quotes, run, viewer.signedIn, viewer.sessionPending],
   );
 
   const overlays = useMemo<FeedOverlays>(

@@ -5,11 +5,12 @@ import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
 import { useEffect, useMemo } from "react";
 
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { QueryTransientError, unwrapApiResult } from "#web/lib/query/client.ts";
+import { QueryTransientError, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { walletBalanceRevision } from "#web/lib/query/invalidate.ts";
 
 import { fetchWalletBalance } from "./coins-client";
+import { rereadCancelled } from "./wallet-read";
 import { useSocialViewer } from "../SignInGate";
 import type { SocialApiOptions } from "../social-api";
 
@@ -52,7 +53,7 @@ export function walletCoinBalanceQuery(address: string, coinType: string, getAcc
     gcTime: 0,
     refetchOnMount: true,
     refetchOnWindowFocus: true,
-    retry: false,
+    retry: retryOnce,
   });
 }
 
@@ -63,11 +64,17 @@ export async function refreshWalletCoinBalance(queries: QueryClient, address: st
   await queries.invalidateQueries({ queryKey });
 }
 
-/** An on-demand read can be shared with a second step, such as a held press and its release. */
-export function walletCoinBalanceReader(queries: QueryClient, getAccessToken: SocialApiOptions["getAccessToken"]) {
+/**
+ * An on-demand read can be shared with a second step, such as a held press and its release. With
+ * `captureViewer` (`useCaptureViewerScope`), a read belongs to the viewer of the moment it starts: a sign-out
+ * or switch meanwhile, switching back included, fails it and is not read again.
+ */
+export function walletCoinBalanceReader(queries: QueryClient, getAccessToken: SocialApiOptions["getAccessToken"], captureViewer: () => () => boolean = () => () => true) {
   return {
     async read(address: string, coinType: string) {
-      const result = await queries.fetchQuery({ ...walletCoinBalanceQuery(address, coinType, getAccessToken), gcTime: BALANCE_STALE_MS });
+      const sameViewer = captureViewer();
+      const result = await rereadCancelled(() => queries.fetchQuery({ ...walletCoinBalanceQuery(address, coinType, getAccessToken), gcTime: BALANCE_STALE_MS }), undefined, sameViewer);
+      if (!sameViewer()) throw new QueryTransientError("The account changed while its balance was read.");
       return result.atoms;
     },
     peek(address: string, coinType: string) {
@@ -103,6 +110,7 @@ export function useWalletCoinBalance(address: string | null | undefined, coinTyp
   // A balance that could not be verified on the latest read is not shown as a fact, whatever an older read said.
   if (query.isError) return { status: "unavailable", retry: () => void query.refetch() };
   // While a read of an invalidated or out-of-date entry is on its way, the old number is not a fact either.
-  const stale = client.getQueryState(queryKey)?.isInvalidated || (query.isFetching && query.isStale);
+  // A read still retrying a failure (waiting, or paused offline) has not verified the old number either.
+  const stale = client.getQueryState(queryKey)?.isInvalidated || (query.isFetching && query.isStale) || query.failureCount > 0;
   return query.data && !stale ? { status: "ready", atoms: query.data.atoms } : { status: "loading", lastAtoms: query.data?.atoms };
 }

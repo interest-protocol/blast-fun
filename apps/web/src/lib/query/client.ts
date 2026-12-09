@@ -85,6 +85,16 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return true;
 }
 
+/**
+ * One quiet retry of a transient failure, for a read a trader is waiting on to
+ * act (the trade panel's wallet and balance): a first load that meets a cold
+ * route or a dropped connection reads again after the jittered `retryDelay`
+ * (under a second) instead of showing an error. A refusal still shows at once.
+ */
+export function retryOnce(failureCount: number, error: unknown): boolean {
+  return failureCount < 1 && shouldRetry(failureCount, error);
+}
+
 /** Equal-jitter exponential backoff, capped at 8 s; outage retries must not align. */
 export function retryDelay(attemptIndex: number): number {
   return Math.round(Math.min(1_000 * 2 ** attemptIndex, 8_000) * (0.5 + Math.random() / 2));
