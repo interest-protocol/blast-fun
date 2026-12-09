@@ -37,7 +37,7 @@ import { readDiscoverRankSource } from "@blast/server/modules/social/home/discov
 import { devHomeBoardKey } from "@blast/server/modules/social/home/lanes-publisher.ts";
 import { devTrendingSeedKey } from "@blast/server/modules/social/home/rank-publisher.ts";
 import { sharedSocialRouteKit } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
-import type { PrivateHandler } from "@blast/server/private/handler.ts";
+import type { PrivateContext, PrivateHandler } from "@blast/server/private/handler.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 const TRENDING_SEED_INTERVAL_MS = 10_000;
@@ -79,19 +79,35 @@ export function withDevHomeSnapshot(
       });
     },
   );
-  return (request, context) => {
-    const url = new URL(request.url);
-    const matches =
-      board === "launches"
-        ? isLiveLaunchesBoard(url)
-        : isLiveTrendingSeed(url) || isLiveTrendingSeed(url, true);
-    return context.proof.purpose === "ssr-read" &&
-      context.proof.namespace === namespace &&
-      context.proof.siteOrigin === "https://dev.blast.fun" &&
-      matches
+  return (request, context) =>
+    servesDevHomeSnapshot(board, new URL(request.url), context.proof, namespace)
       ? liveBoard(request, context.client)
       : fallback(request, context);
-  };
+}
+
+/**
+ * Whether a read gets the published board rather than this API's own read. Server renders get both
+ * boards. The web relay also sends the browser's Launches reads here first (`relay.ts`), so a refresh
+ * shows the board the first frame and the live lanes show; a miss falls back in the relay.
+ */
+export function servesDevHomeSnapshot(
+  board: "launches" | "trending",
+  url: URL,
+  proof: Pick<PrivateContext["proof"], "purpose" | "namespace" | "siteOrigin">,
+  namespace: string,
+): boolean {
+  const matches =
+    board === "launches"
+      ? isLiveLaunchesBoard(url)
+      : isLiveTrendingSeed(url) || isLiveTrendingSeed(url, true);
+  const allowedPurpose =
+    proof.purpose === "ssr-read" || (board === "launches" && proof.purpose === "browser");
+  return (
+    allowedPurpose &&
+    proof.namespace === namespace &&
+    proof.siteOrigin === "https://dev.blast.fun" &&
+    matches
+  );
 }
 
 export function devHomePublisherUrl(environment: Environment): URL | undefined {
