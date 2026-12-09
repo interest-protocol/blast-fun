@@ -14,6 +14,9 @@ import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_M
 const TRACKED_POOLS = INDEXED_POOL_COINS.flatMap((coin) =>
   [coin.poolKey, ...("additionalTapePool" in coin ? [coin.additionalTapePool] : [])].map((poolKey) => ({ coinType: coin.coinType, poolKey, quoteType: coin.quote.coinType })));
 
+/** The curated quotes' decimals (`INDEXED_POOL_COINS`, as Home's tracked sources read them), for a quote the indexer has no metadata for. */
+const CURATED_QUOTE_DECIMALS: ReadonlyMap<string, number> = new Map(INDEXED_POOL_COINS.map((coin) => [coin.quote.coinType, coin.quote.decimals]));
+
 /**
  * Each pool of the page's coins with its quote and that quote's display price, and the quote atoms bought and sold
  * in it in the window, from blast-infra's per-pool minutes (`chain_read_v1.pool_activity_sides`, blast-infra #330):
@@ -82,7 +85,8 @@ export type CoinNet = Readonly<{ netUsd: string | null; asOfMs: number }>;
 /** Each coin's last good net per window, for a page whose pool sides read missed its budget. */
 export type PoolNetHold = Readonly<{
   remember(window: HomeWindow, nets: PoolNets, asOfMs: number): void;
-  held(window: HomeWindow, coinTypes: readonly string[]): ReadonlyMap<string, CoinNet>;
+  /** The held nets counted to `toMs` or before: a newer one (a later page's) stays held but is not this page's. */
+  held(window: HomeWindow, coinTypes: readonly string[], toMs: number): ReadonlyMap<string, CoinNet>;
 }>;
 
 /**
@@ -102,10 +106,10 @@ export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => num
         if (!prior || prior.asOfMs <= asOfMs) nets.set(key(window, coinType), { netUsd, asOfMs });
       }
     },
-    held(window, coinTypes) {
+    held(window, coinTypes, toMs) {
       return new Map(coinTypes.flatMap((coinType) => {
         const held = nets.get(key(window, coinType));
-        return held ? [[coinType, held] as const] : [];
+        return held && held.asOfMs <= toMs ? [[coinType, held] as const] : [];
       }));
     },
   };
@@ -134,7 +138,7 @@ export async function poolNetsWithin(
     }
   }, null), budgetMs, null);
   if (fresh) return { answered: true, nets: new Map([...fresh].map(([coinType, netUsd]) => [coinType, { netUsd, asOfMs: toMs }])) };
-  return { answered: false, nets: hold?.held(window, coinTypes) ?? new Map() };
+  return { answered: false, nets: hold?.held(window, coinTypes, toMs) ?? new Map() };
 }
 
 /** The page's trading coins' nets in `window`, counted to `toMs`: one statement. */
@@ -176,7 +180,7 @@ function netUsdOf(pools: readonly PoolSidesRow[]): string | null {
     if (!ATOMS.test(pool.buy_quote) || !ATOMS.test(pool.sell_quote)) return null;
     const prior = byQuote.get(pool.quote_type);
     const net = (prior?.net ?? 0n) + BigInt(pool.buy_quote) - BigInt(pool.sell_quote);
-    byQuote.set(pool.quote_type, { net, decimals: pool.quote_decimals, usd: pool.quote_usd });
+    byQuote.set(pool.quote_type, { net, decimals: pool.quote_decimals ?? CURATED_QUOTE_DECIMALS.get(pool.quote_type) ?? null, usd: pool.quote_usd });
   }
   let bought: Exact = ZERO_EXACT;
   let sold: Exact = ZERO_EXACT;

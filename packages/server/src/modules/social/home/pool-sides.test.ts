@@ -100,12 +100,28 @@ test("a sides read past its budget serves each coin's last good net per window, 
   assert.deepEqual((await poolNetsWithin(hold, "1h", coins, 200, async () => { throw new Error("down"); }, 50)).nets, new Map());
   land(new Map([["0x1::a::A", "-1.00"], ["0x1::b::B", "2.00"]]));
   await new Promise<void>((resolve) => { setImmediate(resolve); });
-  assert.deepEqual(hold.held("24h", coins), new Map([["0x1::a::A", { netUsd: "-1.00", asOfMs: 200 }], ["0x1::b::B", { netUsd: "2.00", asOfMs: 200 }]]));
+  assert.deepEqual(hold.held("24h", coins, 200), new Map([["0x1::a::A", { netUsd: "-1.00", asOfMs: 200 }], ["0x1::b::B", { netUsd: "2.00", asOfMs: 200 }]]));
   // An older read landing later never replaces a newer net.
   hold.remember("24h", new Map([["0x1::a::A", "9.00"]]), 150);
-  assert.equal(hold.held("24h", coins).get("0x1::a::A")?.netUsd, "-1.00");
+  assert.equal(hold.held("24h", coins, 200).get("0x1::a::A")?.netUsd, "-1.00");
   now += 30_001;
   // lru-cache reads its clock at most once a millisecond.
   await new Promise<void>((resolve) => { setTimeout(resolve, 5); });
-  assert.deepEqual(hold.held("24h", coins), new Map(), "the hold lasts 30 s");
+  assert.deepEqual(hold.held("24h", coins, 200), new Map(), "the hold lasts 30 s");
+});
+
+test("a quote the indexer has no metadata for takes its curated decimals", () => {
+  const tracked = INDEXED_POOL_COINS[0]!;
+  const atoms = (10n ** BigInt(tracked.quote.decimals)).toString();
+  const nets = poolNetsUsd([pool({ quote_type: tracked.quote.coinType, quote_decimals: null, quote_usd: "1", buy_quote: atoms })]);
+  assert.equal(nets.get("0x1::joey::JOEY"), "1.00");
+  assert.equal(poolNetsUsd([pool({ quote_type: "0xnone::q::Q", quote_decimals: null, buy_quote: "1" })]).get("0x1::joey::JOEY"), null, "an unknown quote stays unpriced");
+});
+
+test("a page never takes a held net counted after its own clock; the net stays held for later pages", async () => {
+  const hold = createPoolNetHold();
+  hold.remember("1h", new Map([["0x1::a::A", "4.00"]]), 500);
+  const missed = await poolNetsWithin(hold, "1h", ["0x1::a::A"], 400, async () => { throw new Error("down"); }, 50);
+  assert.deepEqual(missed, { answered: false, nets: new Map() });
+  assert.deepEqual(hold.held("1h", ["0x1::a::A"], 500), new Map([["0x1::a::A", { netUsd: "4.00", asOfMs: 500 }]]));
 });
