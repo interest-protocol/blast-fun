@@ -67,29 +67,68 @@ export function socialDAppKit(): SocialKit {
 
 type SocialKit = ReturnType<typeof createSocialDAppKit>;
 
-export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignInMethod[]) => void): () => void {
-  return socialDAppKit().stores.$wallets.subscribe((wallets) => {
-    const installed: SuiSignInMethod[] = [];
-    let slushWeb: SuiSignInMethod | undefined;
+/**
+ * How long a wallet list waits for Slush's web wallet. dApp Kit registers it a
+ * moment after the list first fills, so showing that first list would add a
+ * button under the trader's finger. Ours: past this, the list shows without it.
+ */
+export const SLUSH_WEB_GRACE_MS = 1500;
 
-    for (const wallet of wallets) {
-      if (!wallet.features.includes("sui:signPersonalMessage")) {
-        continue;
-      }
+type WalletListStore = Readonly<{ subscribe(listener: (wallets: readonly UiWallet[]) => void): () => void }>;
 
+/**
+ * The wallets that can sign a personal message, keyed by their unique id, with
+ * Slush's web wallet last. Holds the list until the web wallet has joined (or
+ * the grace has passed), then calls back on every change. Sign-in and Settings
+ * linking share it, so both offer the same wallets in the same order.
+ */
+export function subscribeWalletChoices<T>(
+  store: WalletListStore,
+  toChoice: (wallet: UiWallet, id: string) => T,
+  onChoices: (choices: readonly T[]) => void,
+  graceMs: number = SLUSH_WEB_GRACE_MS,
+): () => void {
+  let latest: readonly UiWallet[] = [];
+  let ready = false;
+
+  function emit(): void {
+    const choices: T[] = [];
+    let slushWeb: T | undefined;
+    for (const wallet of latest) {
+      if (!wallet.features.includes("sui:signPersonalMessage")) continue;
       const id = getWalletUniqueIdentifier(wallet);
-      if (id === SLUSH_WEB_WALLET_ID) {
-        slushWeb = { id, wallet, slush: true };
-      } else {
-        installed.push({ id, wallet, slush: wallet.name === SLUSH_WALLET_NAME });
-      }
+      if (id === SLUSH_WEB_WALLET_ID) slushWeb = toChoice(wallet, id);
+      else choices.push(toChoice(wallet, id));
     }
+    if (slushWeb !== undefined) choices.push(slushWeb);
+    onChoices(choices);
+  }
 
-    if (slushWeb) {
-      installed.push(slushWeb);
+  // Set before subscribing: the store calls back at once with its current list.
+  const timer = setTimeout(() => {
+    ready = true;
+    emit();
+  }, graceMs);
+  const unsubscribe = store.subscribe((wallets) => {
+    latest = wallets;
+    if (!ready && wallets.some((wallet) => getWalletUniqueIdentifier(wallet) === SLUSH_WEB_WALLET_ID)) {
+      ready = true;
+      clearTimeout(timer);
     }
-    onWallets(installed);
+    if (ready) emit();
   });
+  return () => {
+    clearTimeout(timer);
+    unsubscribe();
+  };
+}
+
+export function subscribeSuiSignInWallets(onWallets: (wallets: readonly SuiSignInMethod[]) => void): () => void {
+  return subscribeWalletChoices(
+    socialDAppKit().stores.$wallets,
+    (wallet, id) => ({ id, wallet, slush: id === SLUSH_WEB_WALLET_ID || wallet.name === SLUSH_WALLET_NAME }),
+    onWallets,
+  );
 }
 
 /**

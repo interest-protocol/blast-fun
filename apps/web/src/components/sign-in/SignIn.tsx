@@ -22,6 +22,7 @@ import { useWalletSession } from "#web/components/social/WalletSession.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import styles from "./SignIn.module.css";
+import { suiWalletDisplayName } from "./wallet-sign-in-client.ts";
 import { methodsDisabled, oauthErrorState, PRIVY_OAUTH_PROVIDERS, PRIVY_WALLET_LOGIN, SIGN_IN_ATTEMPT_STORAGE_KEY, SIGN_IN_IDLE, SIGN_IN_METHOD_LABELS, SIGN_IN_METHOD_NAMES, SOCIAL_SIGN_IN_METHODS, signInMessage, storedAttempt, waitingMethod, walletLoginErrorState, type PrivySignInMethod, type SignInMethod, type SignInState, type SuiSignInMethod } from "./sign-in-flow";
 
 type SuiWalletSignerModule = typeof import("./sui-wallet-signer");
@@ -103,7 +104,7 @@ export function SignInContent({
   const renderMethod = (method: SignInMethod) => {
     const suiWallet = typeof method !== "string";
     const id = suiWallet ? `sui:${method.id}` : method;
-    const name = suiWallet ? method.wallet.name : SIGN_IN_METHOD_NAMES[method];
+    const name = suiWallet ? suiWalletDisplayName(method.id, method.wallet.name) : SIGN_IN_METHOD_NAMES[method];
     const isWaiting = suiWallet ? typeof waiting === "object" && waiting?.id === method.id : waiting === method;
     const label = isWaiting ? `Waiting for ${name}` : suiWallet ? name : SIGN_IN_METHOD_LABELS[method];
     const accessibleLabel = suiWallet && !isWaiting ? `Sign in with ${name}` : label;

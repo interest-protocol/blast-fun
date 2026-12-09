@@ -162,7 +162,7 @@ test("UI-07: a visitor sees all settings groups while account actions require si
 test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wallet the browser offers", () => {
   const pick = async () => ({ status: "cancelled" as const, message: "x" });
   const sheet = (wallets: Parameters<typeof LinkWalletSheet>[0]["wallets"]) =>
-    renderToStaticMarkup(<LinkWalletSheet onClose={noop} onLinked={noop} onPick={pick} wallets={wallets} />);
+    renderToStaticMarkup(<LinkWalletSheet onClose={noop} onLinked={noop} onPick={pick} onRetry={noop} wallets={wallets} />);
   const icon = "data:image/svg+xml;base64,PHN2Zy8+";
   const idle = sheet([
     { id: "slush-extension", name: "Slush", kind: "slush", icon },

@@ -41,6 +41,15 @@ export function isSlushWalletId(id: string): boolean {
   return SLUSH_IDS.has(id);
 }
 
+/**
+ * A wallet's name on its button. Slush's extension and its web wallet both call
+ * themselves "Slush", so the web one says so: two identical buttons would not
+ * tell the trader which opens a popup.
+ */
+export function suiWalletDisplayName(id: string, name: string): string {
+  return id === SLUSH_WEB_WALLET_ID ? "Slush web" : name;
+}
+
 export function rememberedWalletName(address: string): string | null {
   try {
     const name = localStorage.getItem(`${WALLET_SIGN_IN_STORAGE_KEY}:wallet:${address}`);

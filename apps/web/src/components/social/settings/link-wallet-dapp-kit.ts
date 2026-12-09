@@ -6,8 +6,8 @@ import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 
-import { rememberWallet, SLUSH_METADATA_PATH } from "#web/components/sign-in/sui-wallet-signer.ts";
-import { SLUSH_WEB_WALLET_ID } from "#web/components/sign-in/wallet-sign-in-client.ts";
+import { rememberWallet, SLUSH_METADATA_PATH, subscribeWalletChoices } from "#web/components/sign-in/sui-wallet-signer.ts";
+import { suiWalletDisplayName } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
 import {
   WalletNotInstalledError,
@@ -45,23 +45,16 @@ function instance() {
 
 /** Calls back with the wallets this browser can link now, and again whenever one is added or removed. */
 export function subscribeLinkWallets(onWallets: (wallets: readonly LinkWalletChoice[]) => void): () => void {
-  return instance().stores.$wallets.subscribe((wallets) => {
-    const choices: LinkWalletChoice[] = [];
-    let slushWeb: LinkWalletChoice | undefined;
-    for (const wallet of wallets) {
-      if (!wallet.features.includes("sui:signPersonalMessage")) continue;
-      const choice: LinkWalletChoice = {
-        id: getWalletUniqueIdentifier(wallet),
-        name: wallet.name,
-        kind: wallet.name === SLUSH_WALLET_NAME ? "slush" : "external",
-        icon: wallet.icon,
-      };
-      if (choice.id === SLUSH_WEB_WALLET_ID) slushWeb = choice;
-      else choices.push(choice);
-    }
-    if (slushWeb) choices.push(slushWeb);
-    onWallets(choices);
-  });
+  return subscribeWalletChoices(
+    instance().stores.$wallets,
+    (wallet, id) => ({
+      id,
+      name: suiWalletDisplayName(id, wallet.name),
+      kind: wallet.name === SLUSH_WALLET_NAME ? ("slush" as const) : ("external" as const),
+      icon: wallet.icon,
+    }),
+    onWallets,
+  );
 }
 
 export const dappKitWalletAdapter: WalletAdapter = {

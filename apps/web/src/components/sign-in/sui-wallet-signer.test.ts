@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getWalletUniqueIdentifier } from "@mysten/dapp-kit-react";
+import { getWalletUniqueIdentifier, type UiWallet } from "@mysten/dapp-kit-react";
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 import {
   getWallets,
@@ -17,7 +17,8 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
-import { forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, suiSigningAccount, suiWalletSigner } from "./sui-wallet-signer.ts";
+import { forgetWalletConnection, rememberWallet, SLUSH_WEB_GRACE_MS, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner } from "./sui-wallet-signer.ts";
+import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
 const OTHER = normalizeSuiAddress("0xb");
@@ -322,7 +323,7 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
   const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
   t.after(async () => { await dappKitWalletAdapter.release?.(); nightly.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
 
-  const linked = await dappKitWalletAdapter.connect("Nightly");
+  const linked = await dappKitWalletAdapter.connect({ id: "test:nightly-link", name: "Nightly", kind: "external" });
   assert.equal(linked.address, ADDRESS);
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), "test:nightly-link");
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet:${ADDRESS}`), "Nightly");
@@ -361,6 +362,62 @@ test("discovery follows wallet registration and removal and skips wallets that c
   assert.ok(!available.at(-1)?.includes("Transaction-only wallet"));
   okx.cleanup();
   assert.ok(!available.at(-1)?.includes("OKX Wallet"));
+});
+
+/** A wallet list store like dApp Kit's `$wallets`: it answers at once, then on every change. */
+function walletStore() {
+  let wallets: readonly UiWallet[] = [];
+  const listeners = new Set<(wallets: readonly UiWallet[]) => void>();
+  return {
+    subscribe(listener: (wallets: readonly UiWallet[]) => void) {
+      listeners.add(listener);
+      listener(wallets);
+      return () => void listeners.delete(listener);
+    },
+    set(next: readonly UiWallet[]) {
+      wallets = next;
+      for (const listener of listeners) listener(wallets);
+    },
+  };
+}
+
+/** A registered wallet's real handle, so dApp Kit can read its unique id. */
+function uiWallet(t: test.TestContext, id: string, signs = true): UiWallet {
+  const f = walletFixture(id, signs, id);
+  t.after(f.cleanup);
+  return f.uiWallet;
+}
+
+test("the wallet list waits for the Slush web wallet, then puts it last and skips wallets that cannot sign in", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = walletStore();
+  const seen: string[][] = [];
+  const unsubscribe = subscribeWalletChoices(store, (_wallet, id) => id, (ids) => seen.push([...ids]));
+  t.after(unsubscribe);
+  const okx = uiWallet(t, "okx");
+  const transactionOnly = uiWallet(t, "transaction-only", false);
+  const slushWeb = uiWallet(t, SLUSH_WEB_WALLET_ID);
+  store.set([okx, transactionOnly]);
+  assert.deepEqual(seen, [], "no list while the Slush web wallet may still register");
+  store.set([slushWeb, okx, transactionOnly]);
+  assert.deepEqual(seen, [["okx", SLUSH_WEB_WALLET_ID]]);
+  store.set([slushWeb]);
+  assert.deepEqual(seen.at(-1), [SLUSH_WEB_WALLET_ID], "later changes still arrive");
+});
+
+test("the wallet list shows what it has once the grace passes without the Slush web wallet", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const store = walletStore();
+  const seen: string[][] = [];
+  const unsubscribe = subscribeWalletChoices(store, (_wallet, id) => id, (ids) => seen.push([...ids]));
+  t.after(unsubscribe);
+  store.set([uiWallet(t, "nightly")]);
+  t.mock.timers.tick(SLUSH_WEB_GRACE_MS - 1);
+  assert.deepEqual(seen, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(seen, [["nightly"]]);
+  store.set([]);
+  assert.deepEqual(seen.at(-1), [], "a removed wallet leaves the list");
 });
 
 test("a refused storage write keeps the latest wallet choice for this page", async (t) => {

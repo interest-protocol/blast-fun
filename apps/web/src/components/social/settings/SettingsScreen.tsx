@@ -5,7 +5,7 @@ import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { setDevicePref, useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -20,7 +20,7 @@ import { walletCoinViews } from "../coins/coin-model";
 import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { LinkWalletSheet, useLinkWalletSession } from "./LinkWalletSheet";
+import { LinkWalletSheet, useLinkWalletSession, type LinkWallets } from "./LinkWalletSheet";
 import { runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
@@ -34,9 +34,18 @@ import { viewerSession } from "../viewer-session";
 const zeroAtoms = 0n;
 const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
 
-/** Every Sui wallet the browser offers, read while the link sheet is open; null until the first list. */
-function useLinkWallets(active: boolean): readonly LinkWalletChoice[] | null {
-  const [wallets, setWallets] = useState<readonly LinkWalletChoice[] | null>(null);
+/**
+ * Every Sui wallet the browser offers, read while the link sheet is open: null until the
+ * first list, "unavailable" when the wallet code failed to load (`retry` loads it again).
+ * Closing the sheet forgets the list, so the next sheet starts from its skeleton.
+ */
+function useLinkWallets(active: boolean): Readonly<{ wallets: LinkWallets; retry(): void }> {
+  const [wallets, setWallets] = useState<LinkWallets>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setWallets(null);
+    setAttempt((previous) => previous + 1);
+  }, []);
   useEffect(() => {
     if (!active) return;
     let unsubscribe: (() => void) | undefined;
@@ -46,15 +55,16 @@ function useLinkWallets(active: boolean): readonly LinkWalletChoice[] | null {
         if (live) unsubscribe = subscribeLinkWallets(setWallets);
       },
       () => {
-        if (live) setWallets([]);
+        if (live) setWallets("unavailable");
       },
     );
     return () => {
       live = false;
       unsubscribe?.();
+      setWallets(null);
     };
-  }, [active]);
-  return wallets;
+  }, [active, attempt]);
+  return { wallets, retry };
 }
 
 function useWalletHoldCoins(client: QueryClient, source: TokenSource | undefined, hasAccountSettings: boolean) {
@@ -195,7 +205,8 @@ export function SettingsScreen() {
             refresh();
           }}
           onPick={pickWallet}
-          wallets={linkWallets}
+          onRetry={linkWallets.retry}
+          wallets={linkWallets.wallets}
         />
       ) : null}
     </>

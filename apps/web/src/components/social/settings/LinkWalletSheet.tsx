@@ -3,13 +3,18 @@
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { Button } from "#web/components/blast-ui/Button.tsx";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 
+import { diagnosticMessage } from "#web/lib/errors.ts";
+
 import styles from "./LinkWalletSheet.module.css";
 import {
   LINK_COPY,
+  LINK_MESSAGES,
   walletMonogram,
   type LinkOutcome,
   type LinkWalletChoice,
@@ -32,14 +37,20 @@ import {
  * closes, it still leaves once and runs every close's callback (OA-31: a
  * wallet linked after Escape is still toasted; the gate's `scrim._closing`).
  */
+/** The wallets on offer: null while they load, "unavailable" when the wallet code failed to load. */
+export type LinkWallets = readonly LinkWalletChoice[] | "unavailable" | null;
+
+const WALLETS_UNAVAILABLE = "Sui wallets could not load";
+
 export type LinkWalletSheetProps = Readonly<{
-  wallets: readonly LinkWalletChoice[] | null;
+  wallets: LinkWallets;
   onClose(): void;
+  onRetry(): void;
   onPick(choice: LinkWalletChoice): Promise<LinkOutcome>;
   onLinked(outcome: Extract<LinkOutcome, { status: "linked" }>): void;
 }>;
 
-export function LinkWalletSheet({ wallets, onClose, onPick, onLinked }: LinkWalletSheetProps) {
+export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }: LinkWalletSheetProps) {
   const titleId = useId();
   const [open, setOpen] = useState(true);
   // The closing motion's callbacks: null while open. Closing again joins them.
@@ -81,7 +92,8 @@ export function LinkWalletSheet({ wallets, onClose, onPick, onLinked }: LinkWall
     if (signing) return;
     setSigning(choice.id);
     setMessage(null);
-    const outcome = await onPick(choice);
+    // onPick reports failures as outcomes; a throw still frees the buttons and says so.
+    const outcome: LinkOutcome = await onPick(choice).catch(() => ({ status: "failed" as const, message: LINK_MESSAGES.failed }));
     if (!mounted.current) {
       if (outcome.status === "linked") onLinked(outcome);
       return;
@@ -98,39 +110,53 @@ export function LinkWalletSheet({ wallets, onClose, onPick, onLinked }: LinkWall
     <Sheet labelledBy={titleId} onClosed={closed} onRequestClose={() => close()} open={open}>
       <SheetClose onClick={() => close()} />
       <SheetHeading id={titleId} lead={LINK_COPY.lead} title={LINK_COPY.title} />
-      {wallets === null ? (
-        <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
-          <SkeletonBox className={styles.skeleton} />
-          <SkeletonBox className={styles.skeleton} />
-        </SkeletonRegion>
-      ) : wallets.length === 0 ? (
-        <EmptyState compact role="status" title="No compatible Sui wallets detected" />
-      ) : (
-        <div className={styles.wallets}>
-          {wallets.map((choice) => (
-            <button
-              aria-busy={signing === choice.id || undefined}
-              className={clsx("btn btn-line", styles.wallet)}
-              disabled={signing !== null}
-              key={choice.id}
-              onClick={() => void pick(choice)}
-              type="button"
-            >
-              {signing === choice.id ? (
-                <>
-                  <span aria-hidden="true" className={styles.spin} />
-                  {LINK_COPY.signing(choice.name)}
-                </>
-              ) : (
-                <>
-                  <WalletMark choice={choice} />
-                  {choice.name}
-                </>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className={styles.body}>
+        {wallets === null ? (
+          <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
+            <SkeletonBox className={styles.skeleton} />
+            <SkeletonBox className={styles.skeleton} />
+          </SkeletonRegion>
+        ) : wallets === "unavailable" ? (
+          <EmptyState
+            action={<Button onClick={onRetry} size="sm" variant="secondary">Try again</Button>}
+            compact
+            role="alert"
+            title={WALLETS_UNAVAILABLE}
+          >
+            <DiagnosticCode
+              generic={WALLETS_UNAVAILABLE}
+              message={diagnosticMessage(WALLETS_UNAVAILABLE, { code: "authentication_unavailable" })}
+            />
+          </EmptyState>
+        ) : wallets.length === 0 ? (
+          <EmptyState compact role="status" title="No compatible Sui wallets detected" />
+        ) : (
+          <div className={styles.wallets}>
+            {wallets.map((choice) => (
+              <button
+                aria-busy={signing === choice.id || undefined}
+                className={clsx("btn btn-line", styles.wallet)}
+                disabled={signing !== null}
+                key={choice.id}
+                onClick={() => void pick(choice)}
+                type="button"
+              >
+                {signing === choice.id ? (
+                  <>
+                    <span aria-hidden="true" className={styles.spin} />
+                    {LINK_COPY.signing(choice.name)}
+                  </>
+                ) : (
+                  <>
+                    <WalletMark choice={choice} />
+                    {choice.name}
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {message ? (
         <p className={styles.message} data-tone={message.tone} role={message.tone === "error" ? "alert" : "status"}>
           {message.text}
