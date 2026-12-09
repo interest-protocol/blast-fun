@@ -214,7 +214,7 @@ test("until the wallet read lands the swap says nothing about the fee, so it nev
   assert.equal(sheetWalletFee({ status: "loading" }), "reading");
   assert.equal(sheetWalletFee({ status: "creating" }), "reading");
   assert.equal(sheetWalletFee({ status: "visitor" }), null);
-  assert.equal(sheetWalletFee({ status: "error", message: "x" }), null);
+  assert.equal(sheetWalletFee({ status: "error", message: "x" } as CoinSheetWallet), null);
   assert.equal(sheetWalletFee(READY), READY.fee);
   assert.equal(sheetWalletFee({ ...READY, fee: "wallet" }), "wallet");
   // Withdraw promises no payer before the read: a placeholder while it loads, no fee line without a wallet to read.
