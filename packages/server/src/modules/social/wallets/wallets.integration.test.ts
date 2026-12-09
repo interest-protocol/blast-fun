@@ -246,7 +246,10 @@ test("the last Slush wallet requires confirmation, retains a deleted account, an
     assert.equal(read.account?.x_or_google_sign_in, false);
     await refusal(await unlink(false), 409, "wallet_unlink_changed");
     assert.equal((await liveWalletSession(web, walletToken, new Date()))?.sessionId, sessionId);
-    assert.deepEqual(await json(await unlink(true), 200, "wallet-unlink-response"), { account_deleted: true, signed_out: true });
+    const closed = await unlink(true);
+    // The ended session's cookie and hint are cleared in the same answer.
+    assert.equal(closed.headers.getSetCookie().filter((cookie) => /Max-Age=0/i.test(cookie)).length, 2);
+    assert.deepEqual(await json(closed, 200, "wallet-unlink-response"), { account_deleted: true, signed_out: true });
 
     const retired = await admin.query("SELECT deleted_at, sui_address, privacy FROM social_accounts WHERE account_id = $1", [accountId]);
     assert.equal(retired.rowCount, 1);
@@ -525,6 +528,7 @@ test("a Privy caller opens a linked wallet with no signature; the session resolv
 
     // Unlinking the wallet ends the session it opened.
     const unlinked = await routes.unlink.DELETE(unlinkRequest({ account_id: KAI.id, address: slush, confirm_account_deletion: false }, bearer), testClient());
+    assert.deepEqual(unlinked.headers.getSetCookie(), [], "an X caller's wallet cookies are not touched");
     await json(unlinked, 200, "wallet-unlink-response");
     assert.equal(await liveWalletSession(web, walletToken, new Date()), null);
     await refusal(await routes.session.POST(...switchRequest(slush, bearer)), 409, "wallet_unlink_changed");

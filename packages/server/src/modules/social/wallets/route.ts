@@ -27,6 +27,7 @@ import {
 } from "@blast/core/modules/social/contracts/wallets.ts";
 import { SOCIAL_WALLET_SESSION_TTL_MS } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
 import {
+  clearedWalletSessionCookies,
   createWalletSession,
   createWalletSessionToken,
   walletSessionCookies,
@@ -137,7 +138,13 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
             unlinkLinkedWallet(transaction, context.account!.account_id, context.caller!, address, body.confirm_account_deletion),
           { label: "social.wallet_unlink" },
         );
-        return context.json(result);
+        const answer = context.json(result);
+        // This wallet session just ended: clear its cookie and hint here, so the page the trader reloads into
+        // never treats the dead session as live.
+        if (result.signed_out && context.caller?.kind === "wallet") {
+          for (const cookie of clearedWalletSessionCookies()) answer.headers.append("Set-Cookie", cookie);
+        }
+        return answer;
       }),
     }),
     session: Object.freeze({
