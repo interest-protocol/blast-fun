@@ -316,6 +316,22 @@ test("lane board: a read row takes the lane's newer unstreamed numbers, never ol
   assert.equal(laneBoard({ new: [newer], graduating: [], graduated: [] }, { new: view([fresh]) }, "1h").new[0], newer);
 });
 
+test("lane board keeps indexed metadata when the curve is ready on the same pool", () => {
+  const links = { x: null, telegram: null, website: "https://example.com" };
+  const indexed = coin(1, { price_as_of_ms: NOW, links, known_deployer: true });
+  const ready = laneCoin(1, 0, {
+    cl: "migration_ready", s: stat({ k: 0, t: NOW - 1_000, l: "migration_ready", p: 10_000 }),
+  });
+  const read = { new: [indexed], graduating: [indexed], graduated: [] };
+  const board = liveBoard(laneBoard(read, { graduating: view([ready]) }, "24h"), [], new Map());
+  assert.deepEqual(board.new, []);
+  const [shown] = board.graduating;
+  assert.equal(shown?.curve?.lifecycle, "migration_ready");
+  assert.equal(shown?.progress_bps, 10_000);
+  assert.deepEqual(shown?.links, links);
+  assert.equal(shown?.known_deployer, true);
+});
+
 test("lane board retains the DEX identity when HTTP and the socket see migration at different times", () => {
   const curve = coin(1);
   const dex = coin(1, { curve: null, lifecycle: "migrated", pool_key: "cetus:0x1", venue: "cetus" });
@@ -336,7 +352,7 @@ test("lane board retains the DEX identity when HTTP and the socket see migration
 
 test("coin_stats merge: newest checkpoint wins, holders and lifecycle never go back", () => {
   const first = mergeStat(undefined, frame(1));
-  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
+  assert.deepEqual(first, { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: NOW, holdersCheckpoint: 100, progressBps: 2_500, progressAtMs: NOW, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
   assert.equal(mergeStat(first, frame(1, { checkpoint: 99, holders: 1 })), first, "an older frame is ignored");
   const next = mergeStat(first, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, holders: null, windows: undefined }));
   assert.equal(next.holders, 12, "a frame without holders keeps the last count");
@@ -361,6 +377,20 @@ test("curve lifecycle frames step live → ready → migrated", () => {
   assert.equal(ready.progressBps, 10_000);
   assert.equal(advanceLifecycle(ready, "live", 6, NOW).lifecycle, "migrated");
   assert.equal(advanceLifecycle(undefined, "migration_ready", 6, NOW).lifecycle, "migrated");
+});
+
+test("progress updates independently of price and reaches 100% on a ready curve", () => {
+  const indexed = coin(1, { price_as_of_ms: NOW, market_cap_usd: "100.00" });
+  const pool = mergeStat(undefined, frame(1, { timestamp_ms: NOW - 1_000 }));
+  const fill = mergeStat(pool, frame(1, { checkpoint: 101, timestamp_ms: NOW + 1_000, market: undefined, progress_bps: 7_000 }));
+  const key = indexed.coin_type;
+  const lane = stats([[1, live({ atMs: NOW, marketCapUsd: "100.00" })]]);
+  const combined = withLegacyPoolMetrics(lane, new Map([[key, fill]]), true).get(key);
+  assert.equal(liveFigures(indexed, { stat: combined }).progressBps, 7_000);
+  assert.equal(liveFigures(indexed, { stat: combined }).marketCapUsd, "100.00");
+  const ready = advanceLifecycle(pool, "live", 101, NOW + 2_000);
+  assert.equal(ready.atMs, pool.atMs);
+  assert.equal(liveFigures(indexed, { stat: ready }).progressBps, 10_000);
 });
 
 test("a New launch from the stream: a live curve with known progress with a real quote and a ticker", () => {

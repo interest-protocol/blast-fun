@@ -60,12 +60,11 @@ export const APP_HOME_COLUMN_ROWS = 20;
 export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
 
-type BondingPosition = Readonly<{ coinType: string; progressBps?: number | null; marketCapUsd?: number | null }>;
+type BondingPosition = Readonly<{ coinType: string; progressBps?: number | null }>;
 
-/** Rank by fill, then market cap, then coin type. Shared by the read, hints, and browser. */
+/** Rank by fill, then coin type. Shared by the read, hints, and browser. */
 export function compareBondingProgress(a: BondingPosition, b: BondingPosition): number {
   return (b.progressBps ?? -1) - (a.progressBps ?? -1)
-    || (b.marketCapUsd ?? -1) - (a.marketCapUsd ?? -1)
     || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
 }
 

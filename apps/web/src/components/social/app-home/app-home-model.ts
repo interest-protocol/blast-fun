@@ -405,7 +405,7 @@ function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics
 /** A newer `coin_stats` frame updates the price-based figures. */
 function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
   if (!stat) return figures;
-  const progressBps = currentProgress(figures.progressBps, row.price_as_of_ms, stat);
+  const progressBps = currentProgress(row, stat, figures.progressBps);
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
   const cap = stat.marketCapUsd;
   return {

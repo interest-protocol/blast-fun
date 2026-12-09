@@ -50,16 +50,17 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
   const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
   const isFiltered = (column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;
   const resolved = data && liveBoard(data.columns, [], stats);
+  const currentBoardRows = (column: AppHomeColumn) => hasCurrentHomeLane(boardRead, live, column) ? board?.[column] : undefined;
   const lanes = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     // Use current order for inactive lanes. A filtered Graduated lane needs the server's own predicates.
-    if (!isFiltered(column)) return [column, board?.[column] ?? resolved?.[column] ?? null];
+    if (!isFiltered(column)) return [column, currentBoardRows(column) ?? resolved?.[column] ?? board?.[column] ?? null];
     if (!data || !resolved) return [column, failed ? board?.[column] ?? null : null];
     return [column, column === "graduated" ? data.columns.graduated : resolved[column]];
   })) as Record<AppHomeColumn, Board[AppHomeColumn] | null>;
 
   const status = (column: AppHomeColumn) => {
     const active = isFiltered(column);
-    const current = !!data || (!active && board !== null && hasCurrentHomeLane(boardRead, live, column));
+    const current = !!data || (!active && currentBoardRows(column) !== undefined);
     return {
       active,
       current,

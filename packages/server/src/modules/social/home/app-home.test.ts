@@ -75,6 +75,15 @@ test("Bonding keeps quiet curves ahead of less-filled curves", () => {
   assert.deepEqual(read("1h"), read("24h"));
 });
 
+test("Bonding breaks equal fill by coin type", () => {
+  const columns = appHomeColumns({
+    new: base([]),
+    graduating: base([curve("b", 500, 2, { marketCapUsd: 200_000 }), curve("a", 500, 1, { marketCapUsd: 1_000 })]),
+    all: base([]),
+  }, "24h");
+  assert.deepEqual(names(columns.graduating), ["a", "b"]);
+});
+
 test("separately refreshed bases can show the same live coin", () => {
   const columns = appHomeColumns({
     new: base([curve("crossing", 3_999, 50)]),
@@ -197,5 +206,5 @@ test("Bonding takes the fullest candidates without a recent-trade boost", () => 
   const sql = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40 } }, new Params());
   assert.match(sql, /FALSE AS recently_traded/);
   assert.match(sql, /ORDER BY least\(10000, floor\(c\.filled \* 10000\)\) DESC/);
-  assert.match(sql, /FETCH FIRST 40 ROWS WITH TIES/);
+  assert.match(sql, /DESC,c.sale_token COLLATE "C"\s+LIMIT 40/);
 });

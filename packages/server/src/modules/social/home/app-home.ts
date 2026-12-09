@@ -3,6 +3,7 @@ import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad
 import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
+  compareBondingProgress,
   type AppHome,
   type AppHomeColumn,
   type AppHomeCoin,
@@ -81,7 +82,8 @@ export function appHomeColumns(
     && (candidate.progressBps ?? 0) > 0 && filling(candidate));
   return {
     new: pageOf(filters.new ? fresh.filter(matches("new", bases.new)) : fresh, "newest", null, APP_HOME_COLUMN_ROWS).page,
-    graduating: pageOf(filters.graduating ? bonding.filter(matches("graduating", bases.graduating)) : bonding, "progress", null, APP_HOME_COLUMN_ROWS).page,
+    graduating: (filters.graduating ? bonding.filter(matches("graduating", bases.graduating)) : bonding)
+      .sort(compareBondingProgress).slice(0, APP_HOME_COLUMN_ROWS),
     graduated,
   };
 }

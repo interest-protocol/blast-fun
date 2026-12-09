@@ -181,7 +181,7 @@ const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((wi
 function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>) {
   const position = (id: number) => {
     const coin = coins.get(id)!;
-    return { coinType: coin.coin, progressBps: coin.s.p, marketCapUsd: coin.s.m === null ? null : Number(coin.s.m) };
+    return { coinType: coin.coin, progressBps: coin.s.p };
   };
   return (a: number, b: number) => compareBondingProgress(position(a), position(b));
 }

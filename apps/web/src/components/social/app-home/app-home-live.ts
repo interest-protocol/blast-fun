@@ -102,6 +102,7 @@ export type LiveStat = Readonly<{
   holdersSinceCheckpoint?: number;
   holderBaseline5m?: NonNullable<AppHomeCoin["holder_baseline_5m"]>;
   progressBps: number | null;
+  progressAtMs?: number;
   /** Per-window volume and change (blast-infra 1a); empty from an older relay. */
   windows: Readonly<Partial<Record<HomeTrendingWindow, LiveWindow>>>;
   tapeTrades?: Readonly<Partial<Record<HomeTrendingWindow, TapeTrades>>>;
@@ -165,6 +166,7 @@ export function statKey(coinType: string): string {
 const LIFECYCLES = ["opening_round", "live", "migration_ready", "migrated"] as const;
 const stage = (lifecycle: string | null | undefined) => LIFECYCLES.indexOf(lifecycle as (typeof LIFECYCLES)[number]);
 const later = (a: string | null, b: string | null) => stage(b) > stage(a) ? b : a;
+const curveComplete = (lifecycle: string | null | undefined) => lifecycle === "migration_ready" || lifecycle === "migrated";
 
 /** Each window's newer count of the two, by when it was counted. */
 function newestTapeTrades(a: LiveStat["tapeTrades"], b: NonNullable<LiveStat["tapeTrades"]>): NonNullable<LiveStat["tapeTrades"]> {
@@ -255,6 +257,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const dev = frameDev(frame) ?? current?.dev;
   const buckets = homeLaneBucketsOf(frame);
   const stat = homeLaneStatOf(frame, buckets);
+  const progressAtMs = frame.progress_bps != null ? frame.timestamp_ms : current?.progressAtMs ?? current?.atMs;
   return {
     checkpoint: frame.checkpoint,
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
@@ -266,6 +269,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
     progressBps: frame.progress_bps ?? current?.progressBps ?? null,
+    ...(progressAtMs === undefined ? {} : { progressAtMs }),
     windows: mergeLiveWindows(current?.windows, frame, stat, buckets),
     ...(tapeTrades && { tapeTrades }),
     ...(dev && { dev }),
@@ -285,7 +289,7 @@ export function advanceLifecycle(current: LiveStat | undefined, known: string | 
   const from = later(known, current?.lifecycle ?? null);
   const next = LIFECYCLES[Math.min(stage(from) + 1, LIFECYCLES.length - 1)] ?? null;
   const base = current ?? { checkpoint, atMs, lifecycle: null, marketCapUsd: null, changeBps: null, holders: null, holdersAtMs: null, progressBps: null, windows: {} };
-  return { ...base, lifecycle: next, ...(next === "migration_ready" || next === "migrated" ? { progressBps: 10_000 } : {}) };
+  return { ...base, lifecycle: next, ...(curveComplete(next) && { progressBps: 10_000, progressAtMs: atMs }) };
 }
 
 /**
@@ -462,20 +466,28 @@ export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOw
       (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
     const day = newerVolume(lane.dayVolume, pool.dayVolume);
     const recent = newerVolume(lane.recentVolume, pool.recentVolume);
+    const progressAtMs = pool.progressAtMs ?? pool.atMs;
+    const laneProgressAtMs = lane.progressAtMs ?? lane.atMs;
+    const usePoolProgress = poolOwnsMarket && pool.progressBps !== null && (lane.progressBps === null
+      || progressAtMs > laneProgressAtMs || (progressAtMs === laneProgressAtMs && pool.checkpoint > lane.checkpoint));
+    const usePoolLifecycle = poolOwnsMarket && stage(pool.lifecycle) > stage(lane.lifecycle);
     const usePoolMarket = poolOwnsMarket && pool.checkpoint >= lane.checkpoint && pool.atMs >= lane.atMs
       && (pool.checkpoint > lane.checkpoint || pool.atMs > lane.atMs);
     // Trader stats the lanes have not sent come from the pool, field by field.
     const poolTrader = Object.fromEntries(TRADER_FIELDS.flatMap((field) => lane[field] === undefined && pool[field] !== undefined ? [[field, pool[field]]] : [])) as LiveTrader;
     const traderOnly = Object.keys(poolTrader).length > 0;
-    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !usePoolMarket && !pool.tapeTrades && !traderOnly) continue;
+    if (!observedPoolHolders && day === lane.dayVolume && recent === lane.recentVolume && !usePoolMarket && !usePoolProgress
+      && !usePoolLifecycle && !pool.tapeTrades && !traderOnly) continue;
     const market = usePoolMarket ? {
-      checkpoint: pool.checkpoint, atMs: pool.atMs, lifecycle: later(lane.lifecycle, pool.lifecycle),
+      checkpoint: pool.checkpoint, atMs: pool.atMs,
       marketCapUsd: pool.marketCapUsd ?? lane.marketCapUsd, changeBps: pool.changeBps ?? lane.changeBps,
-      progressBps: pool.progressBps ?? lane.progressBps, windows: pool.windows,
+      windows: pool.windows,
     } : {};
     stats.set(key, {
       ...lane,
       ...market,
+      ...(usePoolLifecycle && { lifecycle: pool.lifecycle }),
+      ...(usePoolProgress && { progressBps: pool.progressBps, progressAtMs }),
       ...(observedPoolHolders && {
         holders: pool.holders, holdersAtMs: pool.holdersAtMs,
         holdersCheckpoint: pool.holdersCheckpoint, holdersSinceCheckpoint: pool.holdersSinceCheckpoint,
@@ -536,14 +548,17 @@ export function laneRowOf(coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin |
 function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): AppHomeCoin {
   const s = coin.s;
   // The lane's newest trade counts whatever its numbers' age: streamed stats name no trade time.
-  const traded = s.a !== undefined && s.a > (read.last_trade_ms ?? -1) ? { ...read, last_trade_ms: s.a } : read;
+  const ready = coin.cl === "migration_ready" && read.curve?.lifecycle === "live"
+    ? { ...read, lifecycle: coin.x, curve: { ...read.curve, lifecycle: coin.cl, progress_bps: 10_000 }, progress_bps: 10_000 }
+    : read;
+  const traded = s.a !== undefined && s.a > (ready.last_trade_ms ?? -1) ? { ...ready, last_trade_ms: s.a } : ready;
   // A lane can carry a count over from a previous frame. Its price time cannot date that count.
   const counted = s.k === 0 && traded.holders === null && !traded.holder_observation && s.h !== null ? { ...traded, holders: s.h } : traded;
   // The lanes' flame comes from a newer read than the tab's (it is the publisher's, every pass).
   const row = coin.f === undefined ? counted : { ...counted, hot: coin.f === 1 };
   if (s.k !== 0 || s.t <= (row.price_as_of_ms ?? 0)) return row;
   return {
-    ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, progress_bps: s.p ?? row.progress_bps,
+    ...row, market_cap_usd: s.m ?? row.market_cap_usd, change_24h_bps: s.c ?? row.change_24h_bps, progress_bps: curveComplete(row.curve?.lifecycle) ? 10_000 : s.p ?? row.progress_bps,
     // The lane carries no price: `price_usd` and its time stay the read's.
     volume_usd: s.w[window]?.[0] ?? row.volume_usd,
   };
@@ -576,7 +591,7 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
       if (indexedReady && column === "graduating" && coin.cl !== "migration_ready") return [indexedReady];
       // A newer Graduated snapshot supplies the DEX identity when HTTP only knows its old curve.
       const row = ownRows.get(key) ?? (column === "graduated" ? undefined : rows.get(key));
-      const shown = row && row.pool_key === coin.pool && row.curve?.lifecycle === (coin.cl ?? undefined)
+      const shown = row && row.pool_key === coin.pool
         ? fresherRow(row, coin, window) : laneRowOf(coin, window);
       return shown ? [shown] : [];
     });
@@ -591,8 +606,9 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
 }
 
 /** Select the same progress for ranking and display when a stat outlives its subscribed pool. */
-export function currentProgress(indexed: number | null, indexedAtMs: number | null, stat: LiveStat | undefined): number | null {
-  if (!stat || (indexed !== null && stat.atMs < (indexedAtMs ?? 0))) return indexed;
+export function currentProgress(row: AppHomeCoin, stat: LiveStat | undefined, indexed = row.progress_bps): number | null {
+  if (row.curve && (curveComplete(row.curve.lifecycle) || curveComplete(stat?.lifecycle))) return 10_000;
+  if (!stat || (indexed !== null && (stat.progressAtMs ?? stat.atMs) < (row.price_as_of_ms ?? 0))) return indexed;
   return stat.progressBps ?? indexed;
 }
 
@@ -626,11 +642,9 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
 
   const bonding = read.graduating.filter(filling).map((coin) => {
     const stat = stats.get(keyOf(coin));
-    const cap = stat && stat.atMs > (coin.price_as_of_ms ?? 0) ? stat.marketCapUsd ?? coin.market_cap_usd : coin.market_cap_usd;
     return {
       coin, coinType: coin.coin_type,
-      progressBps: ready.has(keyOf(coin)) ? 10_000 : currentProgress(coin.progress_bps, coin.price_as_of_ms, stat) ?? 0,
-      marketCapUsd: cap == null ? null : Number(cap),
+      progressBps: ready.has(keyOf(coin)) ? 10_000 : currentProgress(coin, stat) ?? 0,
     };
   });
   return {
