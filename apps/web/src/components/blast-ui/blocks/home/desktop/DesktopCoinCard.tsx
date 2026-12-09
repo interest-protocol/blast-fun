@@ -276,8 +276,8 @@ function volumeFigure(activity: CoinActivityView | undefined, pending: boolean |
   return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
 }
 
-/** A plain figure with its own label; an empty one says why. `spoken` overrides what is read aloud. */
-function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefined, waiting: boolean | undefined, spoken = line?.label): Pick<Cell, "value" | "say"> {
+/** A plain figure with its own label; an empty one says why. `spoken` is what is read aloud; undefined says nothing. */
+function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefined, waiting: boolean | undefined, spoken: string | undefined): Pick<Cell, "value" | "say"> {
   if (line?.text) return { value: figure(line.text, false, spoken), say: line.label };
   const say = emptyReason(line?.label, waiting);
   return { value: figure(null, waiting, say), say };
@@ -307,7 +307,7 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const tradesSaid = activity?.trades ? undefined : trades?.label;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
-    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity) },
+    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label) },
     { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid) },
     { key: "holders", label: "Holders", ...holdersFigure(coin) },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending) },
