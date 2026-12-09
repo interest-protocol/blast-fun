@@ -47,6 +47,7 @@ export function createSocialMeRoute(dependencies: Readonly<{ kit: SocialRouteKit
 
 function withoutSignInField(account: SocialMeAccount | null): SocialMeAccount | null {
   if (!account) return null;
-  const { x_or_google_sign_in: _omitted, ...rest } = account;
+  const rest = { ...account };
+  delete rest.x_or_google_sign_in;
   return rest;
 }
