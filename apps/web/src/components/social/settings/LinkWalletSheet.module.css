@@ -1,6 +1,8 @@
 /* The link-wallet sheet's content (FEATURE-MAP §14.3), inside the shared `Sheet` (OA-28 M2): the gate's `.signin-btns` and `.wmono`. */
-/* Two wallet rows tall in every state, so the sheet keeps its height as the list arrives. */
-.body { min-height: 7.375rem; }
+/* Three wallet rows tall in every state, so the sheet keeps its height as the list arrives. */
+.body { min-height: 11.3125rem; }
+/* Takes focus after Try again so focus never drops to the page; the rows show the state. */
+.body:focus { outline: none; }
 .wallets { display: flex; flex-direction: column; gap: 0.5rem; }
 
 [data-blast-ui] .wallets .wallet {

@@ -61,7 +61,7 @@ function useSuiSignInWallets(active: boolean) {
 }
 
 const HEADING_ID = "blast-sign-in-title";
-const SUI_WALLETS_UNAVAILABLE = "Sui wallets could not load";
+const SUI_WALLETS_UNAVAILABLE = "Open your Sui wallet, then try again";
 const SUI_WALLETS_VISIBLE = 4;
 const METHOD_ICONS: Readonly<Record<PrivySignInMethod, () => ReactNode>> = {
   x: () => <XLogo />,
@@ -200,7 +200,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
           />
         </EmptyState>
       ) : wallets.length === 0 ? (
-        <EmptyState compact role="status" title="No compatible Sui wallets detected" />
+        <EmptyState compact role="status" title="Install a Sui wallet to sign in" />
       ) : (
         <SuiWalletList disabled={disabled} renderMethod={renderMethod} wallets={wallets} />
       )}

@@ -88,7 +88,7 @@ test("wallet discovery failure offers an in-place retry", () => {
   const html = render(<SignInContent onRetryWallets={() => undefined} state={SIGN_IN_IDLE} suiWallets="unavailable" walletAvailable />);
   const document = new JSDOM(html).window.document;
   const error = document.querySelector('[role="alert"]');
-  assert.match(error?.textContent ?? "", /Sui wallets could not load/);
+  assert.match(error?.textContent ?? "", /Open your Sui wallet, then try again/);
   assert.equal(error?.querySelector(".err-code")?.textContent, "Code: authentication_unavailable.");
   assert.equal(error?.querySelector("button")?.textContent, "Try again");
 });

@@ -17,7 +17,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
-import { forgetWalletConnection, rememberWallet, SLUSH_WEB_GRACE_MS, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner } from "./sui-wallet-signer.ts";
+import { forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
 import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
@@ -352,12 +352,14 @@ test("wallets with the same name reconnect by the saved wallet ID", async (t) =>
 });
 
 test("discovery follows wallet registration and removal and skips wallets that cannot sign in", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const available: string[][] = [];
   const unsubscribe = subscribeSuiSignInWallets((wallets) => available.push(wallets.map(({ wallet }) => wallet.name)));
   t.after(unsubscribe);
   const transactionOnly = walletFixture("Transaction-only wallet", false);
   t.after(transactionOnly.cleanup);
   const okx = walletFixture("OKX Wallet");
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS);
   assert.ok(available.at(-1)?.includes("OKX Wallet"));
   assert.ok(!available.at(-1)?.includes("Transaction-only wallet"));
   okx.cleanup();
@@ -388,36 +390,62 @@ function uiWallet(t: test.TestContext, id: string, signs = true): UiWallet {
   return f.uiWallet;
 }
 
-test("the wallet list waits for the Slush web wallet, then puts it last and skips wallets that cannot sign in", (t) => {
+function watchChoices(t: test.TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const store = walletStore();
   const seen: string[][] = [];
   const unsubscribe = subscribeWalletChoices(store, (_wallet, id) => id, (ids) => seen.push([...ids]));
   t.after(unsubscribe);
+  return { store, seen, unsubscribe };
+}
+
+test("the wallet list shows once it stops changing, with the Slush web wallet last and non-signing wallets skipped", (t) => {
+  const { store, seen } = watchChoices(t);
   const okx = uiWallet(t, "okx");
   const transactionOnly = uiWallet(t, "transaction-only", false);
-  const slushWeb = uiWallet(t, SLUSH_WEB_WALLET_ID);
   store.set([okx, transactionOnly]);
-  assert.deepEqual(seen, [], "no list while the Slush web wallet may still register");
-  store.set([slushWeb, okx, transactionOnly]);
+  t.mock.timers.tick(WALLET_SETTLE_MS - 1);
+  store.set([uiWallet(t, SLUSH_WEB_WALLET_ID), okx, transactionOnly]);
+  t.mock.timers.tick(WALLET_SETTLE_MS - 1);
+  assert.deepEqual(seen, [], "no list while wallets are still registering");
+  t.mock.timers.tick(1);
   assert.deepEqual(seen, [["okx", SLUSH_WEB_WALLET_ID]]);
-  store.set([slushWeb]);
-  assert.deepEqual(seen.at(-1), [SLUSH_WEB_WALLET_ID], "later changes still arrive");
+  store.set([okx]);
+  assert.deepEqual(seen.at(-1), ["okx"], "later changes arrive at once");
 });
 
-test("the wallet list shows what it has once the grace passes without the Slush web wallet", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const store = walletStore();
-  const seen: string[][] = [];
-  const unsubscribe = subscribeWalletChoices(store, (_wallet, id) => id, (ids) => seen.push([...ids]));
-  t.after(unsubscribe);
-  store.set([uiWallet(t, "nightly")]);
-  t.mock.timers.tick(SLUSH_WEB_GRACE_MS - 1);
+test("with the Slush extension installed the list shows after the settle window, not the cap", (t) => {
+  const { store, seen } = watchChoices(t);
+  store.set([uiWallet(t, "slush-extension")]);
+  t.mock.timers.tick(WALLET_SETTLE_MS);
+  assert.deepEqual(seen, [["slush-extension"]]);
+  store.set([uiWallet(t, "slush-extension"), uiWallet(t, "nightly")]);
+  assert.equal(seen.at(-1)?.length, 2, "a wallet that registers late joins the list");
+});
+
+test("an extension that replaces the Slush web wallet inside the window never shows the web wallet", (t) => {
+  const { store, seen } = watchChoices(t);
+  store.set([uiWallet(t, SLUSH_WEB_WALLET_ID)]);
+  t.mock.timers.tick(WALLET_SETTLE_MS - 1);
+  store.set([uiWallet(t, "slush-extension")]);
+  t.mock.timers.tick(WALLET_SETTLE_MS);
+  assert.deepEqual(seen, [["slush-extension"]]);
+});
+
+test("an empty or ever-changing wallet list still shows by the cap", (t) => {
+  const { seen } = watchChoices(t);
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS - 1);
   assert.deepEqual(seen, []);
   t.mock.timers.tick(1);
-  assert.deepEqual(seen, [["nightly"]]);
-  store.set([]);
-  assert.deepEqual(seen.at(-1), [], "a removed wallet leaves the list");
+  assert.deepEqual(seen, [[]]);
+});
+
+test("unsubscribing before the list settles calls back nothing", (t) => {
+  const { store, seen, unsubscribe } = watchChoices(t);
+  store.set([uiWallet(t, "nightly")]);
+  unsubscribe();
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS);
+  assert.deepEqual(seen, []);
 });
 
 test("a refused storage write keeps the latest wallet choice for this page", async (t) => {

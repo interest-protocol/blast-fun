@@ -68,28 +68,33 @@ export function socialDAppKit(): SocialKit {
 type SocialKit = ReturnType<typeof createSocialDAppKit>;
 
 /**
- * How long a wallet list waits for Slush's web wallet. dApp Kit registers it a
- * moment after the list first fills, so showing that first list would add a
- * button under the trader's finger. Ours: past this, the list shows without it.
+ * How long the wallet list must stay unchanged before it first shows. Wallets
+ * register a moment apart (Slush's web wallet joins after the extensions, and
+ * leaves again when the Slush extension registers), so showing the first list
+ * would move buttons under the trader's finger. Ours, sized to cover that burst.
  */
-export const SLUSH_WEB_GRACE_MS = 1500;
+export const WALLET_SETTLE_MS = 300;
+
+/** Ours: the longest the first list waits, so a wallet that keeps changing never blocks it. */
+export const WALLET_SETTLE_CAP_MS = 1500;
 
 type WalletListStore = Readonly<{ subscribe(listener: (wallets: readonly UiWallet[]) => void): () => void }>;
 
 /**
  * The wallets that can sign a personal message, keyed by their unique id, with
- * Slush's web wallet last. Holds the list until the web wallet has joined (or
- * the grace has passed), then calls back on every change. Sign-in and Settings
- * linking share it, so both offer the same wallets in the same order.
+ * Slush's web wallet last. Holds the list until it has stopped changing for
+ * WALLET_SETTLE_MS (or WALLET_SETTLE_CAP_MS has passed), then calls back on
+ * every change. Sign-in and Settings linking share it, so both offer the same
+ * wallets in the same order.
  */
 export function subscribeWalletChoices<T>(
   store: WalletListStore,
   toChoice: (wallet: UiWallet, id: string) => T,
   onChoices: (choices: readonly T[]) => void,
-  graceMs: number = SLUSH_WEB_GRACE_MS,
 ): () => void {
   let latest: readonly UiWallet[] = [];
   let ready = false;
+  let settle: ReturnType<typeof setTimeout> | undefined;
 
   function emit(): void {
     const choices: T[] = [];
@@ -104,21 +109,25 @@ export function subscribeWalletChoices<T>(
     onChoices(choices);
   }
 
-  // Set before subscribing: the store calls back at once with its current list.
-  const timer = setTimeout(() => {
+  function show(): void {
     ready = true;
+    clearTimeout(settle);
+    clearTimeout(cap);
     emit();
-  }, graceMs);
+  }
+
+  // Set before subscribing: the store calls back at once with its current list.
+  const cap = setTimeout(show, WALLET_SETTLE_CAP_MS);
   const unsubscribe = store.subscribe((wallets) => {
     latest = wallets;
-    if (!ready && wallets.some((wallet) => getWalletUniqueIdentifier(wallet) === SLUSH_WEB_WALLET_ID)) {
-      ready = true;
-      clearTimeout(timer);
-    }
-    if (ready) emit();
+    if (ready) return emit();
+    clearTimeout(settle);
+    // An empty list is still loading; only the cap shows it.
+    if (wallets.length > 0) settle = setTimeout(show, WALLET_SETTLE_MS);
   });
   return () => {
-    clearTimeout(timer);
+    clearTimeout(settle);
+    clearTimeout(cap);
     unsubscribe();
   };
 }

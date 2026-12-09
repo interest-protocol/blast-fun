@@ -40,7 +40,7 @@ import {
 /** The wallets on offer: null while they load, "unavailable" when the wallet code failed to load. */
 export type LinkWallets = readonly LinkWalletChoice[] | "unavailable" | null;
 
-const WALLETS_UNAVAILABLE = "Sui wallets could not load";
+const WALLETS_UNAVAILABLE = "Open your Sui wallet, then try again";
 
 export type LinkWalletSheetProps = Readonly<{
   wallets: LinkWallets;
@@ -59,6 +59,12 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
   const delivered = useRef(false);
   const mounted = useRef(true);
   const [signing, setSigning] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // The Try again button leaves with its state; keep focus inside the sheet.
+  const retry = () => {
+    bodyRef.current?.focus();
+    onRetry();
+  };
   const [message, setMessage] = useState<Readonly<{ tone: "status" | "error"; text: string }> | null>(null);
 
   useEffect(() => {
@@ -110,15 +116,16 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
     <Sheet labelledBy={titleId} onClosed={closed} onRequestClose={() => close()} open={open}>
       <SheetClose onClick={() => close()} />
       <SheetHeading id={titleId} lead={LINK_COPY.lead} title={LINK_COPY.title} />
-      <div className={styles.body}>
+      <div className={styles.body} ref={bodyRef} tabIndex={-1}>
         {wallets === null ? (
           <SkeletonRegion className={styles.wallets} label="Finding Sui wallets">
+            <SkeletonBox className={styles.skeleton} />
             <SkeletonBox className={styles.skeleton} />
             <SkeletonBox className={styles.skeleton} />
           </SkeletonRegion>
         ) : wallets === "unavailable" ? (
           <EmptyState
-            action={<Button onClick={onRetry} size="sm" variant="secondary">Try again</Button>}
+            action={<Button onClick={retry} size="sm" variant="secondary">Try again</Button>}
             compact
             role="alert"
             title={WALLETS_UNAVAILABLE}
@@ -129,7 +136,7 @@ export function LinkWalletSheet({ wallets, onClose, onRetry, onPick, onLinked }:
             />
           </EmptyState>
         ) : wallets.length === 0 ? (
-          <EmptyState compact role="status" title="No compatible Sui wallets detected" />
+          <EmptyState compact role="status" title="Install a Sui wallet to link it" />
         ) : (
           <div className={styles.wallets}>
             {wallets.map((choice) => (

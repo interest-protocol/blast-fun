@@ -180,7 +180,7 @@ test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wall
   assert.deepEqual([...idle.matchAll(/<span aria-hidden="true" class="mono">([A-Z])<\/span>([A-Za-z ]+)<\/button>/g)].map((match) => `${match[1]} ${match[2]}`), ["O OKX Wallet", "R Remote"]);
   // While the browser's wallets load: a skeleton, then an empty state when none can sign.
   assert.match(sheet(null), /aria-busy="true"[^>]*>.*Finding Sui wallets/);
-  assert.match(sheet([]), /No compatible Sui wallets detected/);
+  assert.match(sheet([]), /Install a Sui wallet to link it/);
   assert.doesNotMatch(sheet([]), /class="btn btn-line wallet"/);
 });
 
