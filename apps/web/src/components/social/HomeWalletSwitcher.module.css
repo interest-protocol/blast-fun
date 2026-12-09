@@ -124,7 +124,7 @@
   block-size: 1.5rem;
   min-block-size: 0;
   padding: 0;
-  border-radius: var(--rd-s);
+  border-radius: var(--rd-s, 0.375rem);
   background: none;
   color: var(--muted);
   transition: background-color .12s var(--ease-std), color .12s var(--ease-std), transform .12s var(--ease-std);
@@ -175,7 +175,7 @@
 :global(html[data-blast-input="keyboard"]) .tool > span > span { transition: none; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
-  /* As heavy as the press rule (it carries `:not([data-disabled])`) and later, so it wins. */
-  :global([data-blast-ui]) .picker .tool.tool:active { transform: none; }
+  /* The press rule's own selector, later, so it wins: a dip instead of the scale, as every Blast press does. */
+  :global([data-blast-ui]) .picker .tool:not([data-disabled]):active { transform: none; opacity: .7; }
   .tool > span > span { transition: none; transform: none; filter: none; }
 }
