@@ -25,7 +25,7 @@ export const UNLINK_MESSAGES = {
     seconds ? `Too many tries. Try again in ${Math.ceil(seconds / 60)} min. Nothing was unlinked.` : "Too many tries. Try again later. Nothing was unlinked.",
   changed: "Your wallet list changed. Review it before trying again.",
   session: "Your session ended. Sign in again.",
-  noApp: "Open the wallet app that holds this address, then try again. Nothing was unlinked.",
+  noApp: "Pick the wallet app that holds this address, then try again. Nothing was unlinked.",
 } as const;
 
 type Signed =
@@ -143,13 +143,15 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     return null;
   }
 
-  async function confirm(): Promise<string | null> {
+  /** Signs with `picked`, the app the trader chose for a wallet with no known app, or with the known app. */
+  async function confirm(picked?: string): Promise<string | null> {
     const source = getTokenSource();
     if (!source || !target || target.accountId !== account?.account_id) {
       return diagnosticMessage(UNLINK_MESSAGES.session, { code: "unauthorized" });
     }
-    const app = target.app;
+    const app = target.app ?? picked;
     if (!app) return diagnosticMessage(UNLINK_MESSAGES.noApp, { code: "request_failed" });
+    const name = target.app ? target.name : app;
     const sameViewer = captureViewer();
     const signed = await loadAdapter().then(
       (adapter) => signUnlink(adapter, source, target.address, app),
@@ -175,20 +177,20 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     if (!result.body.signed_out || !leaveWallet) {
       refresh();
       void invalidateAfter(client, { kind: "balances" });
-      toast(unlinkedLine(target.name, result.body, true));
+      toast(unlinkedLine(name, result.body, true));
       return null;
     }
     // Leaving reloads the tab: the line waits in this tab's storage for the page it reloads into. With storage
     // blocked it is lost in the reload, and the page itself shows where the trader landed.
     const storage = reloadToastStorage();
     try {
-      await leaveWallet((landsSignedIn) => keepToastForReload(storage, unlinkedLine(target.name, result.body, landsSignedIn)));
+      await leaveWallet((landsSignedIn) => keepToastForReload(storage, unlinkedLine(name, result.body, landsSignedIn)));
     } catch (error) {
       // Still signed in here: no line says the wallet is free until the trader logs out.
       forgetToastForReload(storage);
       refresh();
       toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking this wallet to another account."), { tone: "error" });
-      toast(result.body.account_deleted ? "Blast account closed." : `${target.name} unlinked.`);
+      toast(result.body.account_deleted ? "Blast account closed." : `${name} unlinked.`);
     }
     return null;
   }

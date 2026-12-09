@@ -38,6 +38,48 @@ export type LinkWalletSheetProps = Readonly<{
   onLinked(outcome: Extract<LinkOutcome, { status: "linked" }>): void;
 }>;
 
+/** A wallet choice's logo, or its monogram when Blast has no logo for it. */
+function WalletChoiceMark({ choice }: Readonly<{ choice: LinkWalletChoice }>) {
+  if (choice.id === "slush") return <SlushLogo />;
+  if (choice.id === "nightly") return <NightlyLogo />;
+  if (choice.id === "scallop") return <ScallopLogo />;
+  if (choice.id === "mahalo") return <MahaloLogo />;
+  return <span aria-hidden="true" className={styles.mono}>{walletMonogram(choice.name)}</span>;
+}
+
+/**
+ * The Sui wallet apps to pick from, as the link sheet shows them. While one signs (`signing`), it shows
+ * "Sign in <wallet>" with a spinner and every choice is disabled.
+ */
+export function WalletChoices({ onPick, signing }: Readonly<{ onPick(choice: LinkWalletChoice): void; signing: LinkWalletId | null }>) {
+  return (
+    <div className={styles.wallets}>
+      {LINK_WALLETS.map((choice) => (
+        <button
+          aria-busy={signing === choice.id || undefined}
+          className={clsx("btn btn-line", styles.wallet)}
+          disabled={signing !== null}
+          key={choice.id}
+          onClick={() => onPick(choice)}
+          type="button"
+        >
+          {signing === choice.id ? (
+            <>
+              <span aria-hidden="true" className={styles.spin} />
+              {LINK_COPY.signing(choice.name)}
+            </>
+          ) : (
+            <>
+              <WalletChoiceMark choice={choice} />
+              {choice.name}
+            </>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function LinkWalletSheet({ onClose, onPick, onLinked }: LinkWalletSheetProps) {
   const titleId = useId();
   const [open, setOpen] = useState(true);
@@ -97,34 +139,7 @@ export function LinkWalletSheet({ onClose, onPick, onLinked }: LinkWalletSheetPr
     <Sheet labelledBy={titleId} onClosed={closed} onRequestClose={() => close()} open={open}>
       <SheetClose onClick={() => close()} />
       <SheetHeading id={titleId} lead={LINK_COPY.lead} title={LINK_COPY.title} />
-      <div className={styles.wallets}>
-        {LINK_WALLETS.map((choice) => (
-          <button
-            aria-busy={signing === choice.id || undefined}
-            className={clsx("btn btn-line", styles.wallet)}
-            disabled={signing !== null}
-            key={choice.id}
-            onClick={() => void pick(choice)}
-            type="button"
-          >
-            {signing === choice.id ? (
-              <>
-                <span aria-hidden="true" className={styles.spin} />
-                {LINK_COPY.signing(choice.name)}
-              </>
-            ) : (
-              <>
-                {choice.id === "slush" ? <SlushLogo /> : choice.id === "nightly" ? <NightlyLogo /> : choice.id === "scallop" ? <ScallopLogo /> : choice.id === "mahalo" ? <MahaloLogo /> : (
-                  <span aria-hidden="true" className={styles.mono}>
-                    {walletMonogram(choice.name)}
-                  </span>
-                )}
-                {choice.name}
-              </>
-            )}
-          </button>
-        ))}
-      </div>
+      <WalletChoices onPick={(choice) => void pick(choice)} signing={signing} />
       {message ? (
         <p className={styles.message} data-tone={message.tone} role={message.tone === "error" ? "alert" : "status"}>
           {message.text}

@@ -35,11 +35,13 @@ export function signInMethodName(user: PrivySession["user"]): string {
   return name;
 }
 
-export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null): string {
-  return (address && rememberedWalletName(address)) || (kind ? walletName({ kind }) : "Sui wallet");
+/** A wallet's name: the app the server recorded, the app this browser remembers, then its kind's name. */
+export function walletSessionName(address?: string | null, kind?: SocialWalletKind | null, app?: string): string {
+  return app || (address && rememberedWalletName(address)) || (kind ? walletName({ kind }) : "Sui wallet");
 }
 
-export type OutsideWalletRow = Readonly<{ address: string; kind: SocialWalletKind | null }>;
+/** `app` is the wallet app the server recorded for the link, absent when it never did. */
+export type OutsideWalletRow = Readonly<{ address: string; kind: SocialWalletKind | null; app?: string }>;
 
 /**
  * The outside wallets the Wallets menu lists after the Privy wallet: each wallet the
@@ -54,9 +56,9 @@ export function outsideWalletRows(
 ): readonly OutsideWalletRow[] {
   const privy = privyAddress ? normalizeSuiAddress(privyAddress) : null;
   const rows = new Map<string, OutsideWalletRow>();
-  for (const { address, kind } of wallets) {
+  for (const { address, kind, app } of wallets) {
     const canonical = normalizeSuiAddress(address);
-    if (kind !== "embedded" && canonical !== privy && !rows.has(canonical)) rows.set(canonical, { address: canonical, kind });
+    if (kind !== "embedded" && canonical !== privy && !rows.has(canonical)) rows.set(canonical, app ? { address: canonical, kind, app } : { address: canonical, kind });
   }
   if (sessionAddress) {
     const canonical = normalizeSuiAddress(sessionAddress);

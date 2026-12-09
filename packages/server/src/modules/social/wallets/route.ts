@@ -32,7 +32,7 @@ import {
   walletSessionCookies,
 } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { readSocialJsonWithSchema, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { readSocialJsonWithSchema, withClearedWalletCookies, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
 /** Mission Control's wallet-challenge service (`WalletChallengeService`), as the link routes use it. */
 export interface SocialWalletChallenges {
@@ -174,7 +174,10 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
             unlinkLinkedWallet(transaction, accountId, context.caller!, address, body.confirm_account_deletion),
           { label: "social.wallet_unlink" },
         );
-        return context.json(result);
+        const answer = context.json(result);
+        // This wallet session just ended: clear its cookie and hint here, so the page the trader reloads into
+        // never treats the dead session as live.
+        return result.signed_out && context.caller?.kind === "wallet" ? withClearedWalletCookies(answer) : answer;
       }),
     }),
     session: Object.freeze({

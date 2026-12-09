@@ -268,7 +268,10 @@ test("the last Slush wallet requires confirmation, retains a deleted account, an
     );
     await refusal(await unlink(false), 409, "wallet_unlink_changed");
     assert.equal((await liveWalletSession(web, walletToken, new Date()))?.sessionId, sessionId);
-    assert.deepEqual(await json(await unlink(true), 200, "wallet-unlink-response"), { account_deleted: true, signed_out: true });
+    const closed = await unlink(true);
+    // The ended session's cookie and hint are cleared in the same answer.
+    assert.equal(closed.headers.getSetCookie().filter((cookie) => /Max-Age=0/i.test(cookie)).length, 2);
+    assert.deepEqual(await json(closed, 200, "wallet-unlink-response"), { account_deleted: true, signed_out: true });
 
     const retired = await admin.query("SELECT deleted_at, sui_address, privacy FROM social_accounts WHERE account_id = $1", [accountId]);
     assert.equal(retired.rowCount, 1);

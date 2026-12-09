@@ -192,6 +192,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     answerDelete: (body: Record<string, unknown>) => Response,
     challenge?: (address: string) => Response,
     target: SocialAccountWallet = wallet,
+    picked?: string,
   ): Promise<{ result: string | null; refreshes: number; deletes: number; opened: ReturnType<typeof useUnlinkWallet>["target"] }> {
     let refreshes = 0;
     let deletes = 0;
@@ -213,7 +214,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     await act(async () => { unlink.open(target); });
     const opened = unlink.target;
     let result!: string | null;
-    await act(async () => { result = await unlink.confirm(); });
+    await act(async () => { result = await unlink.confirm(picked); });
     return { result, refreshes, deletes, opened };
   }
   const never = () => { throw new Error("no DELETE expected"); };
@@ -266,8 +267,34 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   let loads = 0;
   const external: SocialAccountWallet = { address: `0x${"12".repeat(32)}`, kind: "external", linked_at_ms: 3 };
   const unnamed = await attempt("unnamed", async () => { loads += 1; return noWallet(); }, never, undefined, external);
-  assert.ok(unnamed.result?.startsWith("Open the wallet app that holds this address"), unnamed.result ?? "null");
-  assert.deepEqual({ loads, deletes: unnamed.deletes }, { loads: 0, deletes: 0 }, "a wallet with no known app never reaches a connector");
+  assert.ok(unnamed.result?.startsWith("Pick the wallet app that holds this address"), unnamed.result ?? "null");
+  assert.deepEqual({ loads, deletes: unnamed.deletes }, { loads: 0, deletes: 0 }, "a wallet with no known app never reaches a connector unpicked");
+
+  // A wallet linked before its app was recorded unlinks through the app the trader picks, still only from its own address.
+  const pickedApps: string[] = [];
+  const pickedOther = await attempt(
+    "picked-other",
+    async () => ({ connect: async (name) => { pickedApps.push(name); return { address: `0x${"ef".repeat(32)}`, sign: async () => "sig" }; } }),
+    never,
+    undefined,
+    external,
+    "Nightly",
+  );
+  assert.ok(pickedOther.result?.startsWith("Switch Nightly to "), pickedOther.result ?? "null");
+  assert.equal(pickedOther.deletes, 0);
+  const picked = await attempt(
+    "picked",
+    async () => ({ connect: async (name) => { pickedApps.push(name); return { address: external.address, sign: async () => "sig" }; } }),
+    () => Response.json({ account_deleted: false, signed_out: false }),
+    undefined,
+    external,
+    "Nightly",
+  );
+  assert.deepEqual(
+    { result: picked.result, deletes: picked.deletes, app: picked.opened?.app, pickedApps },
+    { result: null, deletes: 1, app: null, pickedApps: ["Nightly", "Nightly"] },
+    "an app-less wallet unlinks through the picked app",
+  );
 
   const asked: string[] = [];
   window.localStorage.setItem(`${WALLET_SIGN_IN_STORAGE_KEY}:wallet:${external.address}`, "Phantom");
