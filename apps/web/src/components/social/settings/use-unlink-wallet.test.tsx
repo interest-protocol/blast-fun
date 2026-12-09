@@ -193,7 +193,7 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     challenge?: (address: string) => Response,
     target: SocialAccountWallet = wallet,
     picked?: string,
-    unlinkAttempt?: { cancelled: boolean; sending: boolean },
+    unlinkAttempt?: { cancelled: boolean; sending: boolean; onSend?(): void },
   ): Promise<{ result: string | null; refreshes: number; deletes: number; opened: ReturnType<typeof useUnlinkWallet>["target"] }> {
     let refreshes = 0;
     let deletes = 0;
@@ -221,7 +221,8 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   const never = () => { throw new Error("no DELETE expected"); };
 
   // Dismissed while the wallet signs: the signature that lands afterwards sends nothing.
-  const dismissed = { cancelled: false, sending: false };
+  let sends = 0;
+  const dismissed = { cancelled: false, sending: false, onSend: () => { sends += 1; } };
   const late = await attempt(
     "dismissed",
     async () => ({ connect: async () => ({ address: wallet.address, sign: async () => { dismissed.cancelled = true; return "sig"; } }) }),
@@ -231,7 +232,23 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     undefined,
     dismissed,
   );
-  assert.deepEqual({ result: late.result, deletes: late.deletes, sending: dismissed.sending }, { result: null, deletes: 0, sending: false });
+  assert.deepEqual({ result: late.result, deletes: late.deletes, sending: dismissed.sending, sends }, { result: null, deletes: 0, sending: false, sends: 0 });
+  // Dismissed while the wallet connects: no signature is asked, and a newer flow's connection is not released.
+  const early = { cancelled: false, sending: false };
+  const steps: string[] = [];
+  const connecting = await attempt(
+    "dismissed-early",
+    async () => ({
+      connect: async () => { early.cancelled = true; return { address: wallet.address, sign: async () => { steps.push("sign"); return "sig"; } }; },
+      release: async () => { steps.push("release"); },
+    }),
+    never,
+    undefined,
+    wallet,
+    undefined,
+    early,
+  );
+  assert.deepEqual({ result: connecting.result, deletes: connecting.deletes, steps }, { result: null, deletes: 0, steps: [] });
 
   const other = await attempt("other", walletOn({ address: `0x${"ef".repeat(32)}` }), never);
   assert.ok(other.result?.startsWith("Switch Slush to "), other.result ?? "null");
@@ -296,6 +313,9 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
   );
   assert.ok(pickedOther.result?.startsWith("Switch Nightly to "), pickedOther.result ?? "null");
   assert.equal(pickedOther.deletes, 0);
+  // A send that goes out tells the sheet, so Cancel shows as disabled while the DELETE is in flight.
+  let sentSends = 0;
+  const sent = { cancelled: false, sending: false, onSend: () => { sentSends += 1; } };
   const picked = await attempt(
     "picked",
     async () => ({ connect: async (name) => { pickedApps.push(name); return { address: external.address, sign: async () => "sig" }; } }),
@@ -303,10 +323,11 @@ test("an unlink the wallet or server refuses says why and unlinks nothing", asyn
     undefined,
     external,
     "Nightly",
+    sent,
   );
   assert.deepEqual(
-    { result: picked.result, deletes: picked.deletes, app: picked.opened?.app, pickedApps },
-    { result: null, deletes: 1, app: null, pickedApps: ["Nightly", "Nightly"] },
+    { result: picked.result, deletes: picked.deletes, app: picked.opened?.app, pickedApps, sending: sent.sending, sentSends },
+    { result: null, deletes: 1, app: null, pickedApps: ["Nightly", "Nightly"], sending: true, sentSends: 1 },
     "an app-less wallet unlinks through the picked app",
   );
 

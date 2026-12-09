@@ -30,13 +30,14 @@ export const UNLINK_MESSAGES = {
 
 type Signed =
   | Readonly<{ status: "signed"; challengeId: string; message: string; signature: string }>
+  | Readonly<{ status: "cancelled" }>
   | Readonly<{ status: "failed"; message: string }>
   | Readonly<{ status: "changed"; message: string }>;
 
 type Refusal = Exclude<Awaited<ReturnType<typeof requestWalletChallenge>> | Awaited<ReturnType<typeof unlinkWallet>>, { status: "ok" }>;
 
 /** One reading of a refused challenge or unlink, so both steps tell the trader the same thing. */
-function refusal(result: Refusal): Exclude<Signed, { status: "signed" }> {
+function refusal(result: Refusal): Exclude<Signed, { status: "signed" | "cancelled" }> {
   if (result.status !== "refused") return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, result) };
   switch (result.code) {
     case "wallet_unlink_changed":
@@ -60,21 +61,26 @@ function walletFailure(error: unknown): Signed {
   return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, { code: "request_failed" }) };
 }
 
-/** Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. */
-async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, app: string): Promise<Signed> {
+/**
+ * Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. A dismissed
+ * `attempt` starts no further wallet prompt or request, and leaves the shared connection to whoever holds it now.
+ */
+async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, app: string, attempt?: UnlinkAttempt): Promise<Signed> {
   try {
     const connected = await adapter.connect(app);
+    if (attempt?.cancelled) return { status: "cancelled" };
     if (connected.address.toLowerCase() !== address.toLowerCase()) {
       return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.otherWallet(app, address), { code: "request_failed" }) };
     }
     const challenge = await requestWalletChallenge({ getAccessToken: source }, address, "unlink");
     if (challenge.status !== "ok") return refusal(challenge);
+    if (attempt?.cancelled) return { status: "cancelled" };
     const signature = await connected.sign(new TextEncoder().encode(challenge.body.message));
     return { status: "signed", challengeId: challenge.body.challenge_id, message: challenge.body.message, signature };
   } catch (error) {
     return walletFailure(error);
   } finally {
-    await adapter.release?.().catch(() => undefined);
+    if (!attempt?.cancelled) await adapter.release?.().catch(() => undefined);
   }
 }
 
@@ -82,7 +88,7 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
  * One press of Unlink. Dismissing the sheet while the wallet signs cancels it, so a signature that lands later
  * sends nothing; once the DELETE is sent (`sending`) the sheet stays until it answers.
  */
-export type UnlinkAttempt = { cancelled: boolean; sending: boolean };
+export type UnlinkAttempt = { cancelled: boolean; sending: boolean; onSend?(): void };
 
 type UnlinkTarget = Readonly<{
   accountId: string;
@@ -160,13 +166,16 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, leaveWallet,
     const name = target.app ? target.name : app;
     const sameViewer = captureViewer();
     const signed = await loadAdapter().then(
-      (adapter) => signUnlink(adapter, source, target.address, app),
+      (adapter) => (attempt?.cancelled ? { status: "cancelled" as const } : signUnlink(adapter, source, target.address, app, attempt)),
       (error: unknown) => walletFailure(error),
     );
-    if (!sameViewer() || attempt?.cancelled) return null;
+    if (!sameViewer() || attempt?.cancelled || signed.status === "cancelled") return null;
     if (signed.status === "changed") return listChanged(signed.message);
     if (signed.status !== "signed") return signed.message;
-    if (attempt) attempt.sending = true;
+    if (attempt) {
+      attempt.sending = true;
+      attempt.onSend?.();
+    }
     const result = await unlinkWallet({ getAccessToken: source }, {
       account_id: target.accountId,
       address: target.address,

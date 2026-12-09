@@ -36,6 +36,8 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   const attempt = useRef<UnlinkAttempt | null>(null);
   const [open, setOpen] = useState(true);
   const [pending, setPending] = useState(false);
+  // The DELETE is in flight: Cancel cannot stop it, so it shows as disabled.
+  const [sending, setSending] = useState(false);
   const [picked, setPicked] = useState<LinkWalletId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const close = () => {
@@ -47,7 +49,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
   async function confirm(choice?: LinkWalletChoice) {
     if (committing.current || !open) return;
     committing.current = true;
-    const mine: UnlinkAttempt = { cancelled: false, sending: false };
+    const mine: UnlinkAttempt = { cancelled: false, sending: false, onSend: () => setSending(true) };
     attempt.current = mine;
     setPending(true);
     setPicked(choice?.id ?? null);
@@ -59,6 +61,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
         committing.current = false;
         if (attempt.current === mine) attempt.current = null;
         setPending(false);
+        setSending(false);
         setPicked(null);
       });
     if (mine.cancelled) return;
@@ -81,7 +84,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       {app ? null : <WalletChoices onPick={(choice) => void confirm(choice)} signing={picked} />}
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
-        <Button onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
+        <Button disabled={sending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         {app ? (
           <Button
             loading={pending}
