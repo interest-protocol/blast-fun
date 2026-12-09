@@ -115,7 +115,7 @@ async function tapBuy(home: Home, frame: Frame, symbol: string) {
 async function showRow(page: Page, frame: Frame, symbol: string) {
   if (frame !== "phone") return;
   const lane = COINS[symbol]!.lane;
-  const name = lane === "new" ? "New" : lane === "graduating" ? "Graduating" : "Graduated";
+  const name = lane === "new" ? "New" : lane === "graduating" ? "Bonding" : "Graduated";
   if ((await checkedLane(page)) !== name) await lanePill(page).getByRole("radio", { name }).click();
 }
 
@@ -850,15 +850,35 @@ for (const frame of FRAMES) {
   });
 }
 
-test("phone: the lane pill switches New, Graduating and Graduated", async (t) => {
+test("phone: the lane pill switches New, Bonding and Graduated", async (t) => {
   const home = await openHome(t, { frame: "phone" });
   await home.row("MOON").waitFor();
-  for (const [name, symbol] of [["Graduating", "SNOW"], ["Graduated", "AUG"], ["New", "MOON"]] as const) {
+  for (const [name, symbol] of [["Bonding", "SNOW"], ["Graduated", "AUG"], ["New", "MOON"]] as const) {
     await lanePill(home.page).getByRole("radio", { name }).click();
     await eventually(async () => (await checkedLane(home.page)) === name, `${name} checked`);
     await home.row(symbol).waitFor();
   }
 });
+
+for (const frame of FRAMES) {
+  test(`${frame}: Bonding re-ranks as curve progress falls and rises`, async (t) => {
+    const home = await openHome(t, { frame, reducedMotion: true });
+    await showRow(home.page, frame, "SNOW");
+    await home.row("SNOW").waitFor();
+    await home.row("STONE").waitFor();
+    await home.live({ scope: "home:graduating" });
+    const above = async (a: string, b: string) => {
+      const first = await home.row(a).boundingBox();
+      const second = await home.row(b).boundingBox();
+      return first !== null && second !== null && first.y < second.y;
+    };
+    assert.ok(await above("SNOW", "STONE"));
+    await stub.tick({ symbol: "SNOW", capPct: 0, progress: 90 });
+    await eventually(() => above("STONE", "SNOW"), "Snowball falls below Stone Cut after a sell");
+    await stub.tick({ symbol: "SNOW", capPct: 0, progress: 99 });
+    await eventually(() => above("SNOW", "STONE"), "Snowball moves back above Stone Cut after a buy");
+  });
+}
 
 test("phone: grid and list switch the Launches view", async (t) => {
   const home = await openHome(t, { frame: "phone" });

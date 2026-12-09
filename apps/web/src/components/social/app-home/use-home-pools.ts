@@ -94,7 +94,7 @@ function useLaunches(newPage: ReturnType<typeof useLiveDiscovery>["pages"]["new"
 /**
  * Subscribe to stats for the pools in view. Basic lane feeds use these stats for dated holder and
  * volume observations. Without a lane feed, also follow the bonding pages and report launches,
- * curves crossing 40%, and migrations. `board` supplies each coin's current lane when a frame lands.
+ * and migrations. `board` supplies each coin's current lane when a frame lands.
  * Disabling the fallback clears its cues. Committed measurements can outlive the subscription.
  */
 export function useHomePools(enabled: boolean, board: RefObject<Board | null>, homeWindow: HomeWindow, discoverLaunches: boolean): HomePools {
@@ -172,7 +172,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
         trailed = true;
       }
       const column = before ? statArrival(before, next) : null;
-      if (column && row && row.column !== column && !(column === "graduating" && row.column === "graduated")) pending.push({ key, column });
+      if (column && row && row.column !== column) pending.push({ key, column });
       schedule();
     };
     const subscription = hub.subscribe({

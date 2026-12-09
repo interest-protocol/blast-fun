@@ -105,13 +105,10 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * after the facts read, so the list can end a few short of the limit. Same
  * columns as `homeCoinSources`, plus `recently_traded`.
  *
- * `progress` changes the limit alone, never the set: the app Home's
- * Graduating column passes it with `tradedIn` true for the curves past the cut
- * or traded in the last day, so those take the places first, fullest first,
- * and takes twice its 20 rows, so the market-cap dust test and New's
- * claim can drop some and still leave 20. No progress floor belongs here —
- * the column answers "closest to graduating", and a floor shows nothing at
- * all whenever no curve has reached it.
+ * App Home's Bonding call sets `tradedIn` to false and ranks all eligible
+ * curves by positive fill. The default board reads twice its 20 rows to allow for
+ * the market-cap dust check after the facts read. Coin type breaks ties at the
+ * cutoff and in the board's final order.
  */
 export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ limit: number | null }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
   c.sale_decimals,c.lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
@@ -129,8 +126,10 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
       CASE WHEN lp.lifecycle='migration_ready' THEN 1 ELSE lp.quote_reserve / nullif(lp.graduation_target, 0) END AS filled`)}) c
     WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
     ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) c
-  ORDER BY c.recently_traded DESC,c.filled DESC NULLS LAST,c.sale_token
-  ${progress?.limit === null ? "" : `LIMIT ${progress ? Math.trunc(progress.limit) : HOME_CLOSEST_CURVES}`})`;
+  ${progress ? `WHERE floor(c.filled * 10000) > 0
+  ORDER BY least(10000, floor(c.filled * 10000)) DESC,c.sale_token COLLATE "C"
+  ${progress.limit === null ? "" : `LIMIT ${Math.trunc(progress.limit)}`}`
+    : `ORDER BY c.recently_traded DESC,c.filled DESC NULLS LAST,c.sale_token LIMIT ${HOME_CLOSEST_CURVES}`})`;
 
 /**
  * Discover's New list (`stage=new`): the coins launched after `from` (a

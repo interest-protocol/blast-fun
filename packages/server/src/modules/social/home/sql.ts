@@ -1,7 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { APP_HOME_PROGRESS_CUT_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -128,12 +127,8 @@ export type SaleScope =
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
 
-/**
- * The app Home's Graduating curves (`homeClosestCurveSources` with `progress`): the fullest first, at most `limit`,
- * no floor. With `keep`, the curves past the cut or traded in its span take the places first, so a quiet low curve
- * never crowds out a trading one (ours).
- */
-export type CurveProgress = Readonly<{ limit: number | null; keep?: TradedCurves }>;
+/** The app Home's Bonding candidates, ordered by curve fill before the optional limit. */
+export type CurveProgress = Readonly<{ limit: number | null }>;
 
 /** Specific markets keyed by presale id or coin type (a key with `::`); any coin type widens the source to every listed coin. */
 export const idsScope = (keys: readonly string[]): SaleScope => ({ kind: "ids", presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });
@@ -198,12 +193,7 @@ function tradedCurveSql(curves: TradedCurves, params: Params): string {
 }
 
 function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, params: Params): string {
-  if (scope.progress) {
-    const keep = scope.progress.keep
-      ? `(lp.lifecycle='migration_ready' OR lp.quote_reserve >= ${APP_HOME_PROGRESS_CUT_BPS / 10_000} * lp.graduation_target OR ${tradedCurveSql(scope.progress.keep, params)})`
-      : "FALSE";
-    return homeClosestCurveSources(keep, `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.progress);
-  }
+  if (scope.progress) return homeClosestCurveSources("FALSE", `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.progress);
   if (scope.almost) return homeClosestCurveSources(tradedCurveSql(scope.almost, params), `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`);
   if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`, scope.launched.allRecent);
   return scope.curves ? homeTrendingCoinSources(tradedCurveSql(scope.curves, params)) : HOME_DISCOVER_COIN_SOURCES;

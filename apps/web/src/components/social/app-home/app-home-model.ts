@@ -13,7 +13,7 @@ import { coinAtPrice } from "../coin-home/live-market.ts";
 import { marketVolume, noTradesVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
 import type { HomeRankRow } from "../coin-home/use-home-rank.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
-import { newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
+import { currentProgress, newerVolume, recentVolumeOf, type LiveStat, type TapeTrades } from "./app-home-live.ts";
 import { traderHealthOf, type TraderHealth } from "./trader-stats.ts";
 
 /**
@@ -138,7 +138,13 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
 });
 
 /** Each lane's one-word title. */
-export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Graduating", graduated: "Graduated" });
+export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Bonding", graduated: "Graduated" });
+
+export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
+  new: "New launches land here live",
+  graduating: "Curves with bonding progress appear here",
+  graduated: "Graduations land here live",
+};
 
 /**
  * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop
@@ -399,7 +405,7 @@ function withMetric(row: AppHomeCoin, figures: Figures, metric: DiscoveryMetrics
 /** A newer `coin_stats` frame updates the price-based figures. */
 function withStat(row: AppHomeCoin, figures: Figures, stat: LiveStat | undefined): Figures {
   if (!stat) return figures;
-  const progressBps = stat.progressBps ?? figures.progressBps;
+  const progressBps = currentProgress(row, stat, figures.progressBps);
   if (stat.atMs <= (figures.asOfMs ?? 0)) return { ...figures, progressBps };
   const cap = stat.marketCapUsd;
   return {

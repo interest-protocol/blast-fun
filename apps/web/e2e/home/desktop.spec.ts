@@ -134,13 +134,13 @@ test("desktop: reaching the end of Launches loads more coins", async (t) => {
 test("desktop: a lane's own filter narrows only that lane", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("SNOW").waitFor();
-  const pop = await openPopover(home.page, home.page.getByRole("button", { name: "Filters for Graduating" }), "Filters");
+  const pop = await openPopover(home.page, home.page.getByRole("button", { name: "Filters for Bonding" }), "Filters");
   await pop.getByRole("textbox", { name: "Market cap at least, dollars" }).fill("45000");
   await home.page.keyboard.press("Escape");
   await home.row("DRIFT").waitFor({ state: "detached" });
   await home.row("SNOW").waitFor();
   await home.row("MOON").waitFor();
-  assert.match((await home.page.getByRole("button", { name: /^Filters for Graduating/ }).getAttribute("aria-label")) ?? "", /Graduating/);
+  assert.match((await home.page.getByRole("button", { name: /^Filters for Bonding/ }).getAttribute("aria-label")) ?? "", /Bonding/);
 });
 
 test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist and reset", async (t) => {
@@ -543,8 +543,8 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
   assert.ok(image && x && telegram && Math.abs(image.width - image.height) <= 1, "the picture is square");
   assert.ok(x.y > image.y + image.height && Math.abs(x.y - telegram.y) <= 1, "the links share the ticker line under the picture");
 
-  // Graduating: the bonding curve's bar and its percent under the market cap.
-  await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Graduating" }).click();
+  // Bonding: the bonding curve's bar and its percent under the market cap.
+  await page.getByRole("radiogroup", { name: "Lane" }).getByRole("radio", { name: "Bonding" }).click();
   const graduating = page.getByRole("listitem").filter({ has: page.locator("progress") }).first();
   await graduating.getByText("Bonding curve", { exact: true }).waitFor();
   const [picture, track] = await Promise.all([graduating.locator(".gc-img").boundingBox(), graduating.locator("progress").boundingBox()]);
