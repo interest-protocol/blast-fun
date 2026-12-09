@@ -771,15 +771,18 @@ function withdrawLabel(check: ReturnType<typeof withdrawCheck>, funded: boolean,
   return funded ? check.label : "Withdraw";
 }
 
-/** `fee` is null until the wallet read lands: who pays is not promised before it is known, and the line keeps its height. */
+/**
+ * `fee` is null until the wallet read lands: who pays is not promised before it is known. A loading read
+ * holds the line with a placeholder; with no wallet to read (a visitor, a failed read) the line is gone.
+ */
 function WithdrawTerms({ coinType, fee, pending }: Readonly<{ coinType: string; fee: SocialTransferFee | null; pending: boolean }>) {
-  const payer = fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI";
+  const value = coinType === USDC_COIN_TYPE ? "Free" : fee !== null ? (fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI") : pending ? <SkeletonText>Paid by Blast</SkeletonText> : null;
   return (
     <dl className={styles.terms}>
-      <div>
+      {value === null ? null : <div>
         <dt>Network fee</dt>
-        <dd>{coinType === USDC_COIN_TYPE ? "Free" : fee !== null ? payer : pending ? <SkeletonText>Paid by Blast</SkeletonText> : "\u00a0"}</dd>
-      </div>
+        <dd>{value}</dd>
+      </div>}
       <div>
         <dt>Arrives</dt>
         <dd>In a few seconds</dd>

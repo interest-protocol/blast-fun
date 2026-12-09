@@ -212,7 +212,7 @@ test("until the wallet read lands the swap says nothing about the fee, so it nev
   // Withdraw promises no payer before the read: a placeholder while it loads, a blank for a visitor.
   const fee = (wallet: CoinSheetWallet) => render([{ kind: "wd", key: "sui" }], { wallet }).match(/<dt>Network fee<\/dt><dd>(.*?)<\/dd>/)?.[1] ?? "";
   assert.match(fee({ status: "loading" }), /^<span aria-hidden="true"/, "loading shows a placeholder");
-  assert.equal(text(fee({ status: "visitor" })), "", "a visitor is promised nothing");
+  assert.doesNotMatch(render([{ kind: "wd", key: "sui" }], { wallet: { status: "visitor" } }), /Network fee/, "a visitor is promised nothing: no empty fee line");
   assert.equal(fee(READY), "Paid by Blast");
   assert.equal(fee({ ...READY, fee: "wallet" }), "Paid from your SUI");
 });
