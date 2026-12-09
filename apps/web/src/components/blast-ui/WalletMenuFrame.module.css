@@ -1,0 +1,4 @@
+/* The catalog frame only: the Wallets chip sits at the header's right edge, at its header width. */
+.frame { display: flex; justify-content: flex-end; padding: 1rem; }
+.slot { inline-size: 12rem; }
+@media (max-width: 760px) { .slot { inline-size: 9rem; } }

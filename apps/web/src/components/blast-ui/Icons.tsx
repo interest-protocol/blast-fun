@@ -194,6 +194,12 @@ export const ExternalIcon = (p: IconProps) => (
   </LineIcon>
 );
 /** "Copy" (Sale and Blast mode boards): two stacked sheets. */
+/** "Disconnect" (the Wallets menu): an arrow leaving a door. */
+export const DisconnectIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M9 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3M15 16l4-4-4-4M19 12H9" />
+  </LineIcon>
+);
 export const CopyIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <rect height="12" rx="3" width="12" x="8" y="8" />

@@ -74,3 +74,37 @@
   overflow: hidden;
   white-space: nowrap;
 }
+
+/* A wallet row: the pick, then its own copy and disconnect controls (their own menu items, so they never pick the row). */
+.row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: 2.75rem;
+  column-gap: .5rem;
+  align-items: stretch;
+}
+.row > .choice { min-inline-size: 0; }
+/* A long SuiNS name gives way to the short address: it truncates inside the text column, clear of the status. */
+/* The space after the name lives inside it, so a name squeezed to nothing leaves no gap before the address. */
+.detail { min-inline-size: 0; gap: 0; }
+.detail > :first-child:not(:last-child) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.detail > :first-child:not(:last-child)::after { content: "\00a0"; }
+.detail > :last-child { flex-shrink: 0; }
+/* When one row can disconnect, every row keeps that column, so the checks and copy controls line up. */
+.slotted { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
+.row > .copy { grid-column: 2; }
+.row > .disconnect { grid-column: 3; }
+/* 44px wide, the row's height tall: quiet until hovered or focused. */
+:global([data-blast-ui]) .picker .tool.tool {
+  block-size: auto;
+  inline-size: 2.75rem;
+  padding: 0;
+  justify-content: center;
+  color: var(--muted);
+}
+:global([data-blast-ui]) .picker .tool:is(:hover, :focus-visible) { color: var(--ink); }
+:global([data-blast-ui]) .picker .tool[data-copied] { color: var(--up); }
+.tool > :is(svg, span) { inline-size: 1rem; block-size: 1rem; }
+.action { gap: .5rem; }
+.action > svg { inline-size: 1rem; block-size: 1rem; flex: none; }

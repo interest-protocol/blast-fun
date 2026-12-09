@@ -13,11 +13,13 @@ type Props = Readonly<{
   address: string;
   callsign: string;
   deleteAccount: boolean;
+  /** What the wallet is called in Settings: "Slush" or "External wallet". */
+  name: string;
   onClose(): void;
   onConfirm(): Promise<string | null>;
 }>;
 
-export function UnlinkWalletSheet({ address, callsign, deleteAccount, onClose, onConfirm }: Props) {
+export function UnlinkWalletSheet({ address, callsign, deleteAccount, name, onClose, onConfirm }: Props) {
   const titleId = useId();
   const leadId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -50,22 +52,22 @@ export function UnlinkWalletSheet({ address, callsign, deleteAccount, onClose, o
       <SheetHeading
         id={titleId}
         leadId={leadId}
-        title={deleteAccount ? "Delete Blast account?" : "Unlink Slush wallet?"}
+        title={deleteAccount ? "Unlink your only wallet?" : `Unlink ${name}?`}
         lead={deleteAccount
-          ? `Slush ${shortWallet(address)} is the only wallet on @${callsign}. Deleting the account hides its Blast profile and retires any Season Zero card. Your funds stay in Slush.`
-          : `Remove Slush ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`}
+          ? `${name} ${shortWallet(address)} is the only wallet on @${callsign}. Without an X or Google sign-in, the account closes and its Season Zero card retires. Funds stay in your wallet.`
+          : `Remove ${name} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account.`}
       />
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
         <Button disabled={pending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         <Button
           loading={pending}
-          loadingLabel={deleteAccount ? "Deleting Blast account" : "Unlinking Slush wallet"}
+          loadingLabel={`Unlinking ${name}`}
           onClick={() => void confirm()}
           size="lg"
           variant="danger"
         >
-          {deleteAccount ? "Delete account and unlink" : "Unlink wallet"}
+          Unlink wallet
         </Button>
       </SheetCta>
     </Sheet>

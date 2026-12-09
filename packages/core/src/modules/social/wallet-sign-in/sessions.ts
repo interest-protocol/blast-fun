@@ -76,9 +76,11 @@ export const WALLET_SESSION_ACTIVE_SQL = `(
 )`;
 
 /**
- * Stores a new session for a consumed challenge and sweeps a batch of
- * expired rows. A challenge makes at most one session (`challenge_id`
- * UNIQUE). Answers the session; the caller sets the cookie.
+ * Stores a new session and sweeps a batch of expired rows. A wallet sign-in
+ * passes the challenge it consumed, so a challenge makes at most one session
+ * (`challenge_id` UNIQUE); a linked wallet opened from a Privy session
+ * (`POST /api/social/me/wallets/session`) consumed none and passes a fresh
+ * random id. Answers the session; the caller sets the cookie.
  */
 export async function createWalletSession(
   social: Social,

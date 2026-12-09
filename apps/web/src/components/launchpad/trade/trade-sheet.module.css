@@ -4,3 +4,22 @@
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
 .sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
 .sheet:has([data-compact-sell][data-sell-dock]) > :last-child { margin-block-end: 0; }
+
+/*
+ * On a phone the sheet keeps one height for Buy, Sell and every result, so switching sides never moves
+ * the tabs, and the action sits on its bottom edge, so it never moves either (Jose, 2026-11-28: no layout
+ * shift on state changes). The height is the sheet's full one, capped near Buy's own on a tall phone, so
+ * no screen opens on a wide gap; a side taller than that scrolls inside it. Every box from the sheet down
+ * to the rail fills it, and the free space goes above the action and any status line that belongs to it
+ * (a payment route, an unresolved trade), which keep their own margins (the sell dock's overlap). Without `:has()` none of this applies and the sheet sizes to its content, as before.
+ */
+@supports selector(:has(*)) {
+  @media (max-width: 760px) {
+    .sheet:has([data-coin-trade]) { block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 44rem); }
+    .sheet div:has([data-coin-trade]),
+    .sheet:has([data-coin-trade]) [data-coin-trade] { display: flex; flex-direction: column; flex: 1 0 auto; }
+    .sheet:has([data-coin-trade]) [data-coin-trade] > * { min-width: 0; }
+    .sheet:has([data-coin-trade]) [data-coin-trade] > [role="tabpanel"] { flex: 1 0 auto; }
+    .sheet:has([data-coin-trade]) [data-coin-trade] > [role="tabpanel"] > :not([role="status"], [role="alert"]):has(+ :is([role="status"], [role="alert"], :last-child)) { margin-block-end: auto; }
+  }
+}

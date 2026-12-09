@@ -25,7 +25,7 @@ import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { presaleDetailQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
-import { useSocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
 import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetProps, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome, type WithdrawAsk } from "./CoinSheet";
@@ -40,7 +40,7 @@ import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } f
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
-import { readWalletOnce } from "./wallet-read";
+import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 
 /** How often an open deposit screen reads the wallet again, and for how long at most. */
@@ -398,12 +398,14 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     trade: runTradeAsk,
   };
 
+  const captureViewer = useCaptureViewerScope();
   const listHoldings = useCallback(async (page: number, search: string, mode: string, signal: AbortSignal) => {
-    const result = await queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode }));
+    // A cancel from a sign-out or switch is not read again: the picker's signal aborts only after the viewer clear.
+    const result = await rereadCancelled(() => queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode })), signal, captureViewer());
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
     if (result.coins === null || !result.listing) throw new Error("Your coins could not load. Try again.");
     return { coins: result.coins.map(coinView), total: result.listing.total, page: result.listing.page };
-  }, [api, queries, listing]);
+  }, [api, captureViewer, queries, listing]);
 
   const copy = async (address: string) => {
     try {

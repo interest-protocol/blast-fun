@@ -38,14 +38,29 @@ export const SOCIAL_WALLET_CHALLENGE_PATH = "/api/social/me/wallets/challenge";
 export const SOCIAL_WALLET_LINK_ROUTE = "POST /api/social/me/wallets";
 export const SOCIAL_WALLET_LINK_PATH = "/api/social/me/wallets";
 export const SOCIAL_WALLET_UNLINK_ROUTE = "DELETE /api/social/me/wallets";
+/**
+ * `POST /api/social/me/wallets/session { address }`: a Privy-signed-in caller
+ * trades from a wallet already linked to their account, with no new signed
+ * message (the link was the proof). The address must be listed on the
+ * caller's account (`GET /api/social/me`) as `slush` or `external`; an
+ * embedded wallet, an unlisted address or one another account also holds is
+ * `409 wallet_unlink_changed` (the caller's list is out of date). Answer 201
+ * `{ expires_at_ms }` with the wallet session cookies that wallet sign-in sets
+ * (`contracts/wallet-sign-in.ts`); every trade still asks the wallet to sign.
+ * A wallet-session caller is `400 invalid_request`: only a Privy session may
+ * open a linked wallet, so unlinking a wallet ends every session it opened.
+ * Bucket `social_account_update` (per account); `Origin` must be the site's.
+ */
+export const SOCIAL_WALLET_SWITCH_ROUTE = "POST /api/social/me/wallets/session";
+export const SOCIAL_WALLET_SWITCH_PATH = "/api/social/me/wallets/session";
 
 export const socialWalletUnlinkRequestSchema = z.strictObject({
   account_id: socialUuidSchema,
   address: socialAddressInputSchema,
   confirm_account_deletion: z.boolean(),
 }).meta({
-  title: "Slush wallet unlink request",
-  description: "DELETE /api/social/me/wallets body. The account must match the caller, and deletion must be confirmed exactly when Slush is its only wallet.",
+  title: "Linked wallet unlink request",
+  description: "DELETE /api/social/me/wallets body. Any linked wallet (Slush or an outside wallet) can be unlinked, never the Blast wallet. The account must match the caller. Deletion must be confirmed when unlinking closes the account (that wallet is its only wallet and it has no Privy sign-in); a confirmation it does not need closes nothing.",
 });
 
 export type SocialWalletUnlinkRequest = Readonly<z.infer<typeof socialWalletUnlinkRequestSchema>>;
@@ -54,11 +69,29 @@ export const socialWalletUnlinkedSchema = z.strictObject({
   account_deleted: z.boolean(),
   signed_out: z.boolean(),
 }).meta({
-  title: "Unlinked Slush wallet",
+  title: "Unlinked wallet",
   description: "DELETE /api/social/me/wallets 200. Indicates whether the account was closed and whether the caller must sign in again.",
 });
 
 export type SocialWalletUnlinked = Readonly<z.infer<typeof socialWalletUnlinkedSchema>>;
+
+export const socialWalletSwitchRequestSchema = z.strictObject({
+  address: socialAddressInputSchema,
+}).meta({
+  title: "Linked wallet session request",
+  description: "POST /api/social/me/wallets/session body. Closed: a wallet linked to the caller's account.",
+});
+
+export type SocialWalletSwitchRequest = Readonly<z.infer<typeof socialWalletSwitchRequestSchema>>;
+
+export const socialWalletSwitchedSchema = z.strictObject({
+  expires_at_ms: walletTimestampSchema,
+}).meta({
+  title: "Linked wallet session",
+  description: "POST /api/social/me/wallets/session 201: the wallet session's expiry; the response sets the wallet session cookies.",
+});
+
+export type SocialWalletSwitched = Readonly<z.infer<typeof socialWalletSwitchedSchema>>;
 
 /** What a linked wallet is listed as: "Slush", or an external wallet. */
 export const SOCIAL_LINKED_WALLET_KINDS = ["slush", "external"] as const;

@@ -11,9 +11,10 @@ import { LAUNCH_CLAIM_KINDS } from "@blast/core/web/contracts/launch-claims.ts";
 
 import { CREATOR_CAPS_KIND, isCreatorCapsClaimTarget, isLaunchClaimTarget, type ClaimKind, type ClaimOutcome, type ClaimPath } from "./claims";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
+import { readViewerWallet } from "../coins/wallet-read";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { walletQuery } from "../queries";
-import { useSocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import type { ClaimSigner } from "./claim-flow";
 
 /**
@@ -51,6 +52,7 @@ export type ClaimHostValue = Readonly<{
 
 export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostValue {
   const viewer = useSocialViewer();
+  const captureViewer = useCaptureViewerScope();
   const { play } = useFeelSound();
   const queries = useAppQueryClient();
   const privyMounted = usePrivySessionMounted();
@@ -64,13 +66,15 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
   const claimPath = useMemo<ClaimPath | undefined>(() => {
     if (!presaleDeployed || !signedIn) return undefined;
     const api = { getAccessToken: getAccessToken ?? (async () => null) };
-    const signer = async (): Promise<ClaimSigner | null> => {
-      // The shared `/me/wallet` read (OA-38): the address and the signer kind, fresh enough to sign with.
-      const wallet = await queries.fetchQuery(walletQuery(api.getAccessToken)).catch(() => null);
-      return blastWalletSigner(wallet, () => privy.current?.signer() ?? null);
-    };
     const path = async (...args: Parameters<ClaimPath>) => {
       const [target, signal] = args;
+      // The viewer who pressed: a switch before the flow asks for its signer leaves this claim without one.
+      const sameViewer = captureViewer();
+      const signer = async (): Promise<ClaimSigner | null> => {
+        // The shared `/me/wallet` read (OA-38): the address and the signer kind, fresh enough to sign with.
+        const wallet = await readViewerWallet(sameViewer, () => queries.fetchQuery(walletQuery(api.getAccessToken)), signal);
+        return blastWalletSigner(wallet, () => privy.current?.signer() ?? null);
+      };
       try {
         const deps = { api, signer };
         let outcome: ClaimOutcome;
@@ -93,9 +97,8 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
     };
     // Refunds, tokens, vested shares (P-13), presale creator actions, launch creator fees (LP-12) and creator rights (LP-17).
     const kinds: readonly ClaimKind[] = [...SOCIAL_CLAIM_KINDS, ...LAUNCH_CLAIM_KINDS, CREATOR_CAPS_KIND];
-    path.kinds = kinds;
-    return path;
-  }, [getAccessToken, play, presaleDeployed, queries, signedIn]);
+    return Object.assign(path, { kinds });
+  }, [captureViewer, getAccessToken, play, presaleDeployed, queries, signedIn]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
   return { claimPath, node };

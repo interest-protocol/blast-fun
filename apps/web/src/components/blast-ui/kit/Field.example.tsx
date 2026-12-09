@@ -1,10 +1,11 @@
 import type { KitExample } from "./catalog/example.ts";
 import { SendExample } from "./Field.example.client.tsx";
 import styles from "./Field.example.module.css";
-import { FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "./Field.tsx";
+import { AmountOutput, FieldBox, FieldBoxInput, FieldGroup, FieldInput } from "./Field.tsx";
 import { Glass } from "./Glass.tsx";
-import { SearchIcon } from "./icons.tsx";
+import { CoinCaretIcon, SearchIcon } from "./icons.tsx";
 import { KeyChip } from "./KeyChip.tsx";
+import { KitButton } from "./KitButton.tsx";
 
 const examples: KitExample[] = [
   {
@@ -76,6 +77,30 @@ const examples: KitExample[] = [
       </div>
     ),
   },
+  {
+    id: "field-amount-quote",
+    title: "Quoted amount that fits (a short and a 17-digit quote)",
+    frame: "phone",
+    height: 360,
+    render: () => (
+      <div className={`${styles.pad} ${styles.quotes}`}>
+        {["99.87", "0.12345678912345678"].map((value) => (
+          <AmountOutput fit key={value} label="To" sub={<span>≈ $99.87</span>} trailing={<QuoteCoin />} value={value} />
+        ))}
+      </div>
+    ),
+  },
 ];
+
+/** The Bridge and Swap coin picker's shape, beside the quote. */
+function QuoteCoin() {
+  return (
+    <KitButton aria-label="Change coin" className="k-coin">
+      <span className="k-tile">U</span>
+      <b>USDC</b>
+      <CoinCaretIcon />
+    </KitButton>
+  );
+}
 
 export default examples;

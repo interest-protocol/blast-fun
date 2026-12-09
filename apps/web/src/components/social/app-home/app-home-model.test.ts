@@ -346,8 +346,15 @@ test("change follows the picked window and names it; volume too", () => {
   assert.equal(changeText(1_200), "+12.0%");
   assert.equal(changeText(null), "");
   assert.equal(changeText(-1_354), "\u221213.5%", "one decimal, a real minus");
-  assert.equal(changeText(3), "0.0%");
-  assert.equal(changeText(123_456), "+1235%");
+  assert.equal(changeText(0), "0.0%", "only no move at all reads flat");
+  assert.equal(changeText(3), "+<0.1%", "a real move under 0.1% keeps its sign");
+  assert.equal(changeText(-9), "\u2212<0.1%", "never cut to a flat 0.0%");
+  assert.equal(changeText(123_456), "+1234%", "whole from 100%, cut down");
+  assert.equal(changeText(9_999), "+99.9%", "never rounded up to 100%");
+  assert.equal(changeText(999_999), "+9999%", "the longest whole step, just under 10K");
+  assert.equal(changeText(1_299_999), "+12K%", "a five-figure move in K, cut down");
+  assert.equal(changeText(-999_999_900), "\u22129.9M%", "a seven-figure move in M, never rounded up to 10M");
+  assert.equal(changeText(25_000_000_000), "+250M%");
 });
 
 test("a migrated row cannot use an expired hourly baseline for a new price", () => {
@@ -494,4 +501,44 @@ test("live figures: on the 24 h read, a DEX coin's 1 h move shows from the strea
   assert.equal(moveAt(tallied(nowMs - 61_000, "1h")), null);
   // A tally the frame carried over without dating it proves nothing.
   assert.equal(moveAt(stat({ atMs: nowMs - 1_000, changeBps: 545, windows: { "5m": { volumeUsd: "40.00", changeBps: 170 } } })), null);
+});
+
+test("live figures: on the 24 h read, a DEX coin with no stream proves its hour by its dated 5 min volume", () => {
+  // A tracked DEX coin has no Blast pool, so no stream stats: the day read and the day rank are all it has.
+  const day = { window: "24h", scope: "pool", bought: [], sold: [], committed: [], events: 0, buyers: 0, sellers: 0, from_ms: NOW - 86_400_000, to_ms: NOW };
+  const dex = coin("d", {
+    lifecycle: "migrated", venue: "cetus", last_trade_ms: null, change_24h_bps: 545, activity: day,
+    live_inputs: { circulating_supply: "1000000000000000000", open_1h_usd: "0.00001", baselines_until_ms: NOW + 180_000 },
+  });
+  const nowMs = NOW + 1_000;
+  const hour = (live: Parameters<typeof liveFigures>[1]) => windowMove(dex, liveFigures(dex, { ...live, window: "1h", nowMs }), "1h", nowMs);
+  assert.equal(hour({}), null, "nothing proves a trade in the hour");
+  // The day rank's 5 min volume, cut at the DEX clock: its trades lie in the last 5 min, inside the hour.
+  const metrics = { volume_usd: "1350000", volume_complete: false, trades: 37_783, trade_sides: null };
+  const rank = (usd: string | null, asOfMs: number) => ({ window: "24h" as const, clockMs: NOW, dexClockMs: asOfMs, marketCheckpoint: 60,
+    metrics: { ...metrics, volume_5m: { usd, usd_complete: false, market_checkpoint: 60, as_of_ms: asOfMs } } } as unknown as NonNullable<Parameters<typeof liveFigures>[1]>["rank"]);
+  assert.equal(hour({ rank: rank("4500.00", NOW - 300) }), 10_000, "0.00002 against the hour's open of 0.00001");
+  // The read's own 5 min volume counts the same way.
+  const read = coin("d", { ...dex, volume_5m: { usd: "4500.00", usd_complete: false, market_checkpoint: 60, as_of_ms: NOW - 300 } });
+  assert.equal(windowMove(read, liveFigures(read, { window: "1h", nowMs }), "1h", nowMs), 10_000);
+  // No volume in those 5 min, or 5 min that may have left the hour, prove nothing.
+  assert.equal(hour({ rank: rank("0", NOW - 300) }), null);
+  assert.equal(hour({ rank: rank(null, NOW - 300) }), null);
+  assert.equal(hour({ rank: rank("4500.00", nowMs - 56 * 60_000) }), null);
+  assert.equal(hour({ rank: rank("4500.00", nowMs - 56 * 60_000 + 1) }), 10_000);
+  // A coin whose day read counted no swaps shows its move once 5 min of volume cut after that read proves a trade.
+  const quietDay = coin("d", { ...dex, dex_swaps: { scope: "cetus_bluefin", count: 0, market_checkpoint: 50, to_ms: NOW - 2_000 } });
+  const quietHour = (live: Parameters<typeof liveFigures>[1]) => windowMove(quietDay, liveFigures(quietDay, { ...live, window: "1h", nowMs }), "1h", nowMs);
+  assert.equal(quietHour({ rank: rank("4500.00", NOW - 3_000) }), null, "volume cut before the quiet read is that read's own");
+  assert.equal(quietHour({ rank: rank("4500.00", NOW - 300) }), 10_000, "the first trade after a quiet day");
+  assert.equal(quietHour({ rank: rank("4500.00", NOW - 2_000) }), null, "volume cut at the read's own clock is the read's");
+  // A stream's own 5 min volume counts the same way.
+  const streamed = stat({ atMs: NOW - 300, recentVolume: { usd: "4500.00", complete: false, checkpoint: 60, atMs: NOW - 300 } });
+  assert.notEqual(quietHour({ stat: streamed }), null, "the move shows (from the stream's own newer price)");
+  // A curve's quiet day skips tiny trades, which 5 min volume counts: that volume does not end it.
+  const curve = coin("c", { ...quietDay, venue: "blast_curve", lifecycle: "bonding" });
+  assert.equal(windowMove(curve, liveFigures(curve, { window: "1h", nowMs, rank: rank("0.05", NOW - 300) }), "1h", nowMs), null);
+  // Nor does it prove a curve's hour: a curve that last traded 3 h ago, with dust in the last 5 min, shows no 1 h move.
+  const traded = coin("c", { ...curve, last_trade_ms: NOW - 3 * 3_600_000, dex_swaps: undefined });
+  assert.equal(windowMove(traded, liveFigures(traded, { window: "1h", nowMs, rank: rank("0.05", NOW - 300) }), "1h", nowMs), null);
 });

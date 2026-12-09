@@ -57,6 +57,10 @@
 .error {
   color: var(--down);
 }
+/* A line kept only for its height: the other side's copy holds its slot. */
+.held {
+  visibility: hidden;
+}
 .digest {
   overflow-wrap: anywhere;
 }

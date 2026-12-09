@@ -460,10 +460,14 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
   // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
-  // A coin's first trade after a quiet day shows its move at once: the stream's trade count for the window proves it.
-  const volume = windowVolume(row, live);
-  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade.
-  const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0;
+  // A coin's first trade after a quiet day shows its move at once: the stream's trade count or a newer 5 min volume proves it.
+  const volume = windowVolume(row, live, recentVolume);
+  // A newer count of trades in a window inside the day (DEX swaps or the tape) is proof of a trade. So is DEX
+  // volume in 5 min cut after a day read that counted no swaps; a curve's quiet day skips tiny trades, which
+  // that volume counts, so it does not end one.
+  const swaps = row.venue === "blast_curve" ? undefined : row.dex_swaps;
+  const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0
+    || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms);
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const change = windowChange(row, figures, live);
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false);
@@ -487,7 +491,7 @@ function currentTapeTrades(row: AppHomeCoin, live: LiveInputs, window: HomeWindo
   return nowMs - tape.atMs < TAPE_TRADES_FRESH_MS ? tape : undefined;
 }
 
-function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades"> {
+function windowVolume(row: AppHomeCoin, live: LiveInputs, recentVolume: LiveStat["recentVolume"]): Pick<LiveFigures, "volume" | "dexTrades" | "dexAsOfMs" | "dexTradeSides" | "liveTradeWindow" | "tapeTrades"> {
   const window = live.window ?? HOME_DEFAULT_WINDOW;
   const rank = live.rank?.window === window ? live.rank : undefined;
   const sameWindow = row.activity.window === window;
@@ -507,7 +511,7 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
       currentFlow, dayVolume, hasDexRead, sameWindow,
     });
   const tape = currentTapeTrades(row, live, window);
-  const traded = (tape && tape.buys + tape.sells > 0) || streamTradedIn(live.stat, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
+  const traded = (tape && tape.buys + tape.sells > 0) || tradedIn(live.stat, row.venue === "blast_curve" ? undefined : recentVolume, window, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   return {
     volume,
     ...dexSwapFigures(dexRead, rank, newerDexRank),
@@ -517,15 +521,18 @@ function windowVolume(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "vo
 }
 
 /**
- * Whether the stream proves a trade in `window` by the screen clock. A window's tally counted at T with
+ * Whether a dated tally proves a trade in `window` by the screen clock. A window's tally counted at T with
  * a trade (volume, or buys and sells) proves one in [T − its length, T], which lies inside `window` while
- * T − its length > now − `window` − 60 s (the slack the tape has). So the 5 min tally of a frame minutes
- * old still proves the hour, whatever the read's clock: a DEX coin's swaps are not indexed, so on a read
- * of another window (Trending's second column) this is its only proof.
+ * T − its length > now − `window` − 60 s (the slack the tape has). So a 5 min tally minutes old still
+ * proves the hour, whatever the read's clock. On a read of another window (Trending's second column) a
+ * DEX coin has no count of its own for the picked window: the stream's tallies, or for a coin with no
+ * Blast pool the 5 min volume its read or rank carries, are its only proof. A curve's 5 min volume counts
+ * trades its trade time skips as tiny, so it proves nothing for a curve.
  */
-function streamTradedIn(stat: LiveStat | undefined, window: HomeWindow, nowMs: number): boolean {
-  if (!stat) return false;
+function tradedIn(stat: LiveStat | undefined, recent: LiveStat["recentVolume"], window: HomeWindow, nowMs: number): boolean {
   const from = nowMs - HOME_WINDOW_MS[window] - TAPE_TRADES_FRESH_MS;
+  if (recent && Number(recent.usd ?? 0) > 0 && recent.atMs - HOME_WINDOW_MS["5m"] > from) return true;
+  if (!stat) return false;
   return HOME_WINDOWS.some((each) => {
     if (HOME_WINDOW_MS[each] > HOME_WINDOW_MS[window]) return false;
     const flow = stat.windows[each];
@@ -593,12 +600,19 @@ function activityWindowVolume(row: AppHomeCoin, window: HomeWindow, sources: Rea
   return sameWindow ? marketVolume(row) : volumeFigure(window, null);
 }
 
-/** A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1235%"). Its window is said around it. */
+/**
+ * A move to one decimal ("+6.0%", "−13.5%"); 100 % and over, whole ("+1234%"); 10,000 % and over, in K or M.
+ * Every step is cut down, never rounded up: 99.96 % reads "+99.9%", not "+100.0%". A real move under 0.1 % keeps
+ * its sign as "+<0.1%" or "−<0.1%", so it never reads as flat; only no move at all is "0.0%". Its window is said around it.
+ */
 export function changeText(bps: number | null): string {
   if (bps === null) return "";
-  const pct = Math.abs(bps) / 100;
-  const digits = pct >= 100 ? pct.toFixed(0) : pct.toFixed(1);
-  if (Number(digits) === 0) return `${digits}%`;
+  const tenths = Math.floor(Math.abs(bps) / 10);
+  const whole = Math.floor(tenths / 10);
+  const digits = whole >= 1e6 ? `${whole < 1e7 ? Math.floor(whole / 1e5) / 10 : Math.floor(whole / 1e6)}M`
+    : whole >= 1e4 ? `${Math.floor(whole / 1e3)}K`
+    : whole >= 100 ? `${whole}` : tenths === 0 ? "<0.1" : `${whole}.${tenths % 10}`;
+  if (bps === 0) return "0.0%";
   return `${bps > 0 ? "+" : "\u2212"}${digits}%`;
 }
 

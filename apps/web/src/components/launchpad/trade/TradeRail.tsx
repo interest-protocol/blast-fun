@@ -249,7 +249,8 @@ export function TradeRail<Input extends TradeInput>({
     unresolved !== null && unresolved.direction !== direction;
   const amountAsset = direction === "buy" ? payAsset ?? asset : asset;
   const amount = amountView(session, state, amountAsset, payBalance);
-  const compactSell = usePhoneLayout() && direction === "sell";
+  const phone = usePhoneLayout();
+  const compactSell = phone && direction === "sell";
   const dockedSell = compactSell && dockTradePhase(state.phase);
   const preview = estimate?.(state.input, direction);
   const shownEstimate = reviewedEstimate(state, venue) ?? preview;
@@ -317,6 +318,7 @@ export function TradeRail<Input extends TradeInput>({
         />
         <TradeOptions
           compactSell={compactSell}
+          holdSellNote={!phone}
           direction={direction}
           venue={venue}
           estimate={{ preview: shownEstimate, price, rate, asset, paymentNote: payment.details }}
@@ -348,8 +350,9 @@ function TradeFooter({ blockedDirection, docked, children }: Readonly<{
   </>;
 }
 
-function TradeOptions({ compactSell, direction, venue, estimate, bps, disabled, setSlippage }: Readonly<{
+function TradeOptions({ compactSell, holdSellNote, direction, venue, estimate, bps, disabled, setSlippage }: Readonly<{
   compactSell: boolean;
+  holdSellNote: boolean;
   direction: TradeDirection;
   venue?: MigratorVenue;
   estimate: EstimateProps;
@@ -363,7 +366,7 @@ function TradeOptions({ compactSell, direction, venue, estimate, bps, disabled, 
     <span aria-hidden="true" className={styles.label}>{SLIPPAGE_LABEL}</span>
     {slippage}
     <TradeEstimate {...estimate} />
-    <CurveSellNote direction={direction} venue={venue} asset={estimate.asset} />
+    <CurveSellNote direction={direction} hold={holdSellNote} venue={venue} asset={estimate.asset} />
   </>;
 }
 
@@ -428,9 +431,18 @@ function RouteStatus({
   );
 }
 
-function CurveSellNote({ direction, venue, asset }: Readonly<{ direction: TradeDirection; venue?: MigratorVenue; asset: Asset | null }>) {
-  if (direction !== "sell" || venue || !asset) return null;
-  return <p className={styles.note}>Curve sells receive {asset.quote.symbol} only.</p>;
+/**
+ * A curve sell's payout coin. Where Buy and Sell share one layout (desktop), Buy keeps the same sentence,
+ * hidden, so the slot is exactly as tall even when it wraps and switching sides never moves the button;
+ * the phone sheet holds its height on its own.
+ */
+function CurveSellNote({ direction, hold, venue, asset }: Readonly<{ direction: TradeDirection; hold: boolean; venue?: MigratorVenue; asset: Asset | null }>) {
+  if (venue) return null;
+  // Before the route read names the quote, a held blank keeps the slot, so its arrival moves nothing.
+  if (!asset) return hold ? <p aria-hidden="true" className={clsx(styles.note, styles.held)}>{"\u00a0"}</p> : null;
+  const sell = direction === "sell";
+  if (!sell && !hold) return null;
+  return <p aria-hidden={sell ? undefined : true} className={clsx(styles.note, !sell && styles.held)}>Curve sells receive {quoteCoin(asset.quote).symbol} only.</p>;
 }
 
 /** A field's fixed coin, sized and inset like the pay picker beside it. */
@@ -490,7 +502,7 @@ function TradeAmount<Input extends TradeInput>({
 
 function receiveLabel(asset: Asset | null, buying: boolean, compactSell: boolean) {
   if (compactSell) return "Estimated receive";
-  if (!buying && asset) return `Receive ${asset.quote.symbol}`;
+  if (!buying && asset) return `Receive ${quoteCoin(asset.quote).symbol}`;
   return "You get";
 }
 

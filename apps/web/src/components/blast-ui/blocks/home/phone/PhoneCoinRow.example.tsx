@@ -44,7 +44,7 @@ export const WORST_PHONE: readonly PhoneCoin[] = [
     priceUsd: null, marketCap: null, change: null, age: "0s", links: {}, hot: false, verified: false, tone: "neutral" },
   // The longest ticker and name metadata allows, every tag and link on.
   { key: "w-long", href: "#w-long", symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition",
-    logo: null, kind: "bonding", progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+128.4%", dir: "up" },
+    logo: null, kind: "bonding", progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+1284%", dir: "up" },
     age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true, spark: [0, 9, 4, 25],
     creator: { name: "@averyveryverylongcreatorhandle2026", avatar: null }, tone: "warn" },
   // One letter, and a logo that 404s: the tile must fall back to the letter.
@@ -69,7 +69,7 @@ export const WORST_PHONE: readonly PhoneCoin[] = [
     creator: { name: "@unstoppablememecoindeployer2026", avatar: null }, tone: "warn" },
   // Both ends of the scale.
   { key: "w-huge", href: "#w-huge", symbol: "ASTRO", name: "Astronomical", logo: null, kind: "bonding", progress: 99.9,
-    priceUsd: "123456.789", marketCap: "$1.2T", change: { text: "+9,999,999%", dir: "up" }, age: "1,284h",
+    priceUsd: "123456.789", marketCap: "$1.2T", change: { text: "+9.9M%", dir: "up" }, age: "1,284h",
     links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true, spark: [0, 1, 12, 25],
     creator: { name: "@a", avatar: null }, tone: "warn" },
   // A total loss, and a creator picture that 404s.

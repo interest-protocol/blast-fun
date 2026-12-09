@@ -8,7 +8,7 @@ import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/m
 import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import {
-  advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, reconcileHomeTrade,
+  advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
   statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
@@ -42,6 +42,21 @@ test("a classified trade works on its own and shares one cue with the first phys
   assert.deepEqual(reconcileHomeTrade(physical.group, alias, false), { group: physical.group, id: fill, actorOnly: true });
   assert.equal(reconcileHomeTrade(physical.group, laterFill, true).id, laterFill);
   assert.deepEqual(reconcileHomeTrade(physical.group, "43:1:4:1", false), { group: physical.group, id: laterFill });
+});
+
+test("a list pops a trade whose fill another list recorded first, and pops each trade once", () => {
+  const groups = new Map();
+  const posts = new Map();
+  const list = new Map();
+  const fill = { cursor: "43:1:3:0", side: "buy", quoteKey: "sui", venue: "cetus", physical: true } as const;
+  const whole = { cursor: "43:1:4294967295:0", side: "buy", quoteKey: "sui", actor: "0xabc", physical: false } as const;
+
+  assert.equal(noteHomeTrade({ seen: posts, groups }, "coin", fill).pop, true, "Posts records the fill");
+  const late = noteHomeTrade({ seen: list, groups }, "coin", whole);
+  assert.deepEqual([late.id, late.actorOnly, late.pop], ["43:1:3:0", true, true], "a list switched in after the fill still pops it");
+  assert.equal(noteHomeTrade({ seen: list, groups }, "coin", fill).pop, false, "the same trade does not pop twice");
+  assert.equal(noteHomeTrade({ seen: posts, groups }, "coin", whole).pop, false, "nor in Posts");
+  assert.deepEqual([late.trader, noteHomeTrade({ seen: list, groups }, "coin", fill).venue], ["0xabc", "cetus"], "trader and venue merge");
 });
 
 test("a residual without an event slot keeps its own cue in either arrival order", () => {

@@ -10,11 +10,12 @@ import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadP
 import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
-import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { readDiscoverRankSource } from "./discover-shadow.ts";
 import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
+import { withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
@@ -73,6 +74,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket,
     trackedPoolLaunches: readTrackedPoolLaunches,
+    boundedRead: boundedTransactionRead(socialFeedPool, "social.home.bounded_read"),
     shared: publicReadCache("social"),
     caches: homeReadCaches(),
   }));

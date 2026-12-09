@@ -111,9 +111,11 @@
   white-space: nowrap;
 }
 
-/* Market cap is a size, not a gain: ink, never green. */
-[data-blast-ui] .headline .marketCap { min-inline-size: 0; overflow: hidden; color: var(--c-ink, #F5F5F7); font-weight: 700; }
+/* Market cap is a size, not a gain: ink, never green. It is the card's headline, so it never gives way. */
+[data-blast-ui] .headline .marketCap { flex: none; color: var(--c-ink, #F5F5F7); font-weight: 700; }
 
+/* When a narrow card cannot hold the cap, the change and its window, the window ("24h") wraps onto a
+   second line that is clipped away; the change itself stays whole. The card's label still says the window. */
 .change {
   display: inline-flex;
   align-items: baseline;
@@ -121,6 +123,17 @@
   flex: none;
   font-size: .8125rem;
   font-weight: 600;
+}
+/* Not the explained dash: it is a button whose 44px touch area (its ::after) the clip would cut. */
+.change:not(.missing) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 0;
+  flex: 0 1 auto;
+  /* As narrow as the change alone (the widest item), never narrower. */
+  min-inline-size: min-content;
+  block-size: 1.25rem;
+  overflow: hidden;
 }
 
 /* A missing reading is muted on both grids, at the size of the figure it stands in for. */

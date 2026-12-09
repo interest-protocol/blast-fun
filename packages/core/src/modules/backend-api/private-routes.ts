@@ -98,6 +98,12 @@ const IDENTITY_ROUTES: readonly PrivateRouteContract[] = [
     maxBodyBytes: 4096,
   },
   {
+    id: "social.wallet.session",
+    method: "POST",
+    path: "/api/social/me/wallets/session",
+    maxBodyBytes: 4096,
+  },
+  {
     id: "social.wallet.unlink",
     method: "DELETE",
     path: "/api/social/me/wallets",

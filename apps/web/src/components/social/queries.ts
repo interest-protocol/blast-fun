@@ -9,7 +9,7 @@ import type { ErrorDiagnostic } from "#web/lib/errors.ts";
 import { z } from "zod";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
-import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
+import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys, sortedIds } from "#web/lib/query/keys.ts";
 import {
   PRESALE_COMMIT_FIELDS_HEADER,
@@ -205,7 +205,7 @@ export function walletIdentityQuery(viewer: string, getAccessToken: Token) {
     queryKey: queryKeys.me.walletIdentity(viewer),
     queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletIdentity({ getAccessToken, signal })),
     staleTime: 5_000,
-    retry: false,
+    retry: retryOnce,
   });
 }
 

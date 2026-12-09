@@ -7,7 +7,8 @@ src/components/blast-ui/kit/kit.css. `--check` writes nothing and fails when the
 The phone board's rules sit under max-width 760px and the desktop board's under `not all and (max-width:760px)`
 (every width the phone query misses, fractional ones included), each whole
 and in source order, so each width gets exactly its
-board's cascade. Every selector is scoped under [data-blast-ui]; the boards' bare element resets apply inside
+board's cascade. The one exception is PHONE_BORROWS: the desktop wallet panels the phone's wallet sheet
+reuses also get their desktop rules on the phone. Every selector is scoped under [data-blast-ui]; the boards' bare element resets apply inside
 [data-kit] only. The board’s palette roles resolve to Blast UI’s shared tokens in the app. Board-specific
 materials keep their light definitions and dark fallbacks. Font stacks use the app’s next/font variables."""
 import os, re, sys
@@ -151,7 +152,42 @@ mob = items(strip(board_css('Mobile.dc.html'))); main = items(strip(board_css('M
 # have would be smaller, but it moves them ahead of the width-only ones and flips ties the boards settle by order
 # (the phone board resizes .k-chip before its base rule, which must still win).
 def block(L): return '\n'.join(css for x in L for css in emit(x))
-phone_css, desk_css = block(mob), block(main)
+
+# The phone wallet flow sheet (Mobile.dc.html #ws-sheet) renders the desktop wallet panels: Deposit, Withdraw
+# and Bridge (WalletDeposit, WalletWithdraw, BridgeView, the amount Field). The phone board draws only the sheet
+# around them, so the phone also takes the desktop board's rules for the panel parts below, and the keyframes they
+# name. They follow the phone block, so they win the same ties they win on desktop (`.ws-tk` after `.k-btn`); the
+# phone board's own sheet overrides name `#ws-sheet` and still win. Each keeps only the selectors that name one
+# of these parts: a selector list that also styles desktop-only chrome is cut down, never borrowed whole.
+# A panel class the phone sheet shows unstyled belongs in this list; check a new panel at 390px.
+PHONE_BORROWS = (
+    'k-amt k-amt-top k-amt-row k-amt-sub k-presets k-coin k-ok k-x sw-cb sw-flip sw-flipw '
+    'ws-cl ws-cr ws-crn ws-crv ws-ic ws-bdg ws-tk ws-tkn ws-cp ws-addr ws-al ws-av ws-bar ws-bl ws-dn ws-dot '
+    'ws-dt ws-dtl ws-ex ws-go ws-k ws-line ws-lk ws-note ws-pn ws-q ws-qr ws-rc ws-rcp ws-rcr ws-rcs ws-res ws-ring '
+    'ws-rows ws-rt ws-rte ws-rtn ws-sl ws-st ws-steps ws-sth ws-sts ws-stt ws-sv ws-to'
+).split()
+BORROWED = re.compile(r'\.(?:' + '|'.join(map(re.escape, PHONE_BORROWS)) + r')(?![\w-])')
+
+def borrow(item):
+    """A desktop board item cut down to the selectors that style a borrowed part, or None."""
+    if item.startswith('@keyframes') or item.startswith('@font-face') or item.startswith('@property'):
+        return None
+    if item.startswith('@'):
+        head, body = item.split('{', 1); body = body.rsplit('}', 1)[0]
+        inner = [kept for sub in items(body) if (kept := borrow(sub))]
+        return f"{head.strip()}{{{''.join(inner)}}}" if inner else None
+    head, body = item.split('{', 1)
+    keep = [sel for sel in split_sel(head.strip()) if BORROWED.search(sel)]
+    return f"{','.join(keep)}{{{body}" if keep else None
+
+borrowed = [kept for item in main if (kept := borrow(item))]
+# The keyframes the borrowed rules animate with, which only the desktop board defines.
+KEYFRAMES = re.compile(r'@keyframes\s+([\w-]+)')
+own = {m.group(1) for item in mob if (m := KEYFRAMES.match(item))}
+named = ''.join(borrowed)
+borrowed += [item for item in main if (m := KEYFRAMES.match(item)) and m.group(1) not in own
+             and re.search(r'(?<![\w-])' + re.escape(m.group(1)) + r'(?![\w-])', named)]
+phone_css, desk_css = block(mob + borrowed), block(main)
 light = standalone_tokens(tokens['light'])
 shared = ''.join(f'{name}:{value};' for name, value in SHARED_PALETTE.items())
 mixed = ''.join(f'{name}:{value};' for name, value in MIXED_PALETTE.items())
@@ -178,4 +214,4 @@ if '--check' in sys.argv:
     if open(OUT, encoding='utf-8').read() != out: sys.exit('kit.css is stale: run python3 scripts/port-kit.py')
 else:
     open(OUT, 'w', encoding='utf-8').write(out)
-    print(f'kit.css: {len(main)} desktop and {len(mob)} phone rules, {len(out)} bytes')
+    print(f'kit.css: {len(main)} desktop and {len(mob)} phone rules (+{len(borrowed)} borrowed from desktop), {len(out)} bytes')

@@ -45,6 +45,8 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(blank.progress, null, "graduated has no curve");
   assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat" }, "zero is neutral");
   assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down" });
+  assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down" }, "a move under 0.1% keeps its direction");
+  assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up" });
 });
 
 test("view: elapsed holder history expires even when the stream is quiet", () => {
@@ -210,6 +212,30 @@ test("a DEX count a little behind the read's clock still proves its hour of trad
   assert.equal(windowHasTrades(crossed, liveFigures(crossed, { window: "1h", nowMs: unaligned }), "1h", unaligned), true, "a minute inside the lag");
   // The read's own count proves the hour when the figures carry no DEX clock of their own.
   assert.equal(windowHasTrades(crossed, { ...liveFigures(crossed, { window: "1h", nowMs: unaligned }), dexAsOfMs: null }, "1h", unaligned), true, "the read's count");
+  // A day read proves the hour by its own count over the last hour, cut at the same clock.
+  const day = { ...lagging, launched_ms: NOW - 30 * 86_400_000, activity: { ...lagging.activity, window: "24h" as const, from_ms: NOW - 86_400_000 }, dex_swaps: { ...lagging.dex_swaps!, count: 37_000 } };
+  const dayFigures = liveFigures(day, { window: "1h", nowMs: NOW });
+  assert.equal(windowHasTrades(day, dayFigures, "1h", NOW), null, "the day's count says nothing about the hour");
+  const hourCount = (count: number, toMs: number) => ({ ...day, dex_swaps_1h: { scope: "cetus_bluefin" as const, count, market_checkpoint: 50, to_ms: toMs } });
+  assert.equal(windowHasTrades(hourCount(3, NOW - 266), dayFigures, "1h", NOW), true);
+  assert.equal(windowMove(hourCount(3, NOW - 266), dayFigures, "1h", NOW), 204);
+  assert.equal(windowHasTrades(hourCount(0, NOW - 266), dayFigures, "1h", NOW), false, "a fresh zero: no trades in the hour");
+  assert.equal(trendingChange(hourCount(0, NOW - 266), dayFigures, "1h", NOW).note, "No trades in the last 1 hour");
+  assert.equal(windowHasTrades(hourCount(0, NOW - 6_000), dayFigures, "1h", NOW), null, "a zero cut before the read's clock says nothing");
+  // A row kept past a failed refresh: two minutes on, the count's first minutes have left the screen's hour.
+  assert.equal(windowHasTrades(hourCount(3, NOW - 266), dayFigures, "1h", NOW + 120_000), null, "an hour count older than the screen's hour");
+  // A zero stands between refreshes, and lapses once a refresh is overdue.
+  assert.equal(windowHasTrades(hourCount(0, NOW - 266), dayFigures, "1h", NOW + 30_000), false, "a zero between refreshes");
+  assert.equal(windowHasTrades(hourCount(0, NOW - 266), dayFigures, "1h", NOW + 120_000), null, "a zero kept after a failed refresh");
+  // A read 30 s past the minute: the zero's first whole minute starts 30 s into the hour, so it proves nothing.
+  const late = NOW + 30_000;
+  const lateDay = { ...hourCount(0, late - 200), activity: { ...day.activity, from_ms: late - 86_400_000, to_ms: late } };
+  assert.equal(windowHasTrades(lateDay, liveFigures(lateDay, { window: "1h", nowMs: late }), "1h", late), null, "a zero that misses the hour's first seconds");
+  // The server sends the hour alone when the day is not covered yet.
+  const hourOnly = (count: number) => ({ ...hourCount(count, NOW - 266), dex_swaps: undefined, dex_volume: undefined });
+  assert.equal(windowHasTrades(hourOnly(3), liveFigures(hourOnly(3), { window: "1h", nowMs: NOW }), "1h", NOW), true, "the hour alone");
+  assert.equal(windowHasTrades(hourOnly(0), liveFigures(hourOnly(0), { window: "1h", nowMs: NOW }), "1h", NOW), false, "a zero hour alone");
+  assert.equal(windowHasTrades(hourCount(3, NOW - 61_000), dayFigures, "1h", NOW), null, "an hour that began before the read's");
   // A count whose whole minutes begin before the read's hour still proves nothing about it.
   const early = { ...lagging, dex_swaps: { ...lagging.dex_swaps!, to_ms: NOW - 61_000 } };
   assert.equal(windowHasTrades(early, liveFigures(early, { window: "1h", nowMs: NOW }), "1h", NOW), null);

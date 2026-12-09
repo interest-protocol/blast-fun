@@ -599,14 +599,14 @@ for (const frame of FRAMES) {
     sendResidualBuy();
     const residual = home.page.getByRole("link", { name: /bought 3 SUI of August/ });
     await residual.waitFor();
-    assert.match((await residual.getAttribute("aria-description")) ?? "", /Trade fee unavailable$/);
+    assert.doesNotMatch((await residual.getAttribute("aria-description")) ?? "", /Trade fee/, "an unknown fee is left out, not reported as missing");
     assert.equal(await ticker.count(), 0, "the independent residual has its own amount and fee coverage");
 
     await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 7 });
     const sale = home.page.getByRole("link", { name: /^0x77…7771 sold August for 7 SUI/ });
     await sale.waitFor();
     const details = /^(Cetus|Bluefin) · .+ UTC$/;
-    assert.match((await sale.getAttribute("aria-description")) ?? "", /^(Cetus|Bluefin) · .+ UTC\. Trade fee unavailable$/);
+    assert.match((await sale.getAttribute("aria-description")) ?? "", details);
     assert.equal(await ticker.count(), 0, "the newer sell replaces the buy");
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
@@ -614,7 +614,7 @@ for (const frame of FRAMES) {
       await trigger.click();
       const popover = home.page.getByRole("dialog", { name: "Trade details" });
       await popover.getByText(details).waitFor();
-      await popover.getByText("Trade fee unavailable").waitFor();
+      assert.equal(await popover.getByText(/Trade fee/).count(), 0, "a DEX trade with no known fee shows no fee line");
       await eventually(async () => {
         const [panel, button] = await Promise.all([popover.boundingBox(), trigger.boundingBox()]);
         return !!(panel && button && panel.width >= 200 && panel.x >= 0 && panel.x + panel.width <= 320 && panel.y >= button.y + button.height);
@@ -644,12 +644,12 @@ for (const frame of FRAMES) {
       await home.row("AUG").waitFor();
       await home.live();
     } else {
-      assert.match((await sale.getAttribute("title")) ?? "", /^(Cetus|Bluefin) · .+ UTC\nTrade fee unavailable$/);
+      assert.match((await sale.getAttribute("title")) ?? "", details);
     }
     await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 9 });
     const later = home.page.getByRole("link", { name: /^0x77…7771 sold August for 9 SUI/ });
     await later.waitFor();
-    assert.match((await later.getAttribute("aria-description")) ?? "", /^Aftermath · .+ UTC\. Trade fee unavailable$/);
+    assert.match((await later.getAttribute("aria-description")) ?? "", /^Aftermath · .+ UTC$/);
   });
 
   test(`${frame}: the trade pop fires only on a real trade and the ticker rolls on buys and sells`, async (t) => {

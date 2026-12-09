@@ -33,6 +33,8 @@
 /* The send panel: amount, presets, address. */
 .send {
   display: grid;
+  /* One column no wider than the panel: an auto column grows to the 36px input's natural width. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   max-width: 360px;
 }
@@ -59,4 +61,10 @@
   top: 0;
   z-index: 20;
   height: 64px;
+}
+
+/* The quoted amounts, stacked. */
+.quotes {
+  display: grid;
+  gap: 16px;
 }

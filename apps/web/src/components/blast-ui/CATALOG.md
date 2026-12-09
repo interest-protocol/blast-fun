@@ -21,6 +21,21 @@ The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839
 | --- | --- | --- |
 | `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
 
+### WalletMenuFrame
+
+[WalletMenuFrame.tsx](WalletMenuFrame.tsx) · examples [WalletMenuFrame.example.tsx](WalletMenuFrame.example.tsx) · `/dev/ui#WalletMenuFrame`
+
+Home's Wallets menu with sample rows (catalog only): the same rows and controls as `HomeWalletSwitcher`, no session behind them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `wallet-menu-x-only` | Wallets menu: X only (press Wallets) | both |
+| `wallet-menu-x-active` | Wallets menu: X active, Slush and Nightly linked | both |
+| `wallet-menu-slush-active` | Wallets menu: Slush active (Disconnect on its row) | both |
+| `wallet-menu-switching` | Wallets menu: switching to Slush | both |
+| `wallet-menu-wallet-only` | Wallets menu: Slush sign-in only | both |
+| `wallet-menu-long-name` | Wallets menu: a long SuiNS name on the active wallet | both |
+
 ### AvatarBall
 
 [kit/AvatarBall.tsx](kit/AvatarBall.tsx) · examples [kit/AvatarBall.example.tsx](kit/AvatarBall.example.tsx) · `/dev/ui#kit/AvatarBall`
@@ -89,6 +104,7 @@ The board's coloured change figure (`k-delta`): green up, red down, muted flat, 
 | `field-range-desktop` | Labelled fields (Min and Max) | desktop |
 | `field-search-desktop` | Field with icon and hotkey (search) | desktop |
 | `field-amount-send` | Amount with presets (send) | phone |
+| `field-amount-quote` | Quoted amount that fits (a short and a 17-digit quote) | phone |
 
 ### Glass
 
@@ -552,7 +568,7 @@ Launches' floating lane switch above the tab bar: New, Graduating, Graduated on 
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name, `SYMBOL · holders · age · @creator`, the live market cap with its change, and the coin's activity figures (an empty volume left out).
+A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name (its one identifier: the ticker is spoken, not drawn), `holders · age`, the creator's line, the live market cap with its change, and the coin's activity figures (an empty volume left out).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -807,6 +823,7 @@ Home's Swap dialog.
 | `swap-search` | Swap, search results | desktop |
 | `swap-search-none` | Swap, search with no match | desktop |
 | `swap-short` | Swap, not enough SUI | desktop |
+| `swap-long-quote` | Swap, a long quote (every digit shows; the coin moves under it) | both |
 | `swap-invalid-slippage` | Swap, invalid slippage | both |
 | `swap-busy` | Swap, signing | desktop |
 | `swap-done` | Swap, bought | both |

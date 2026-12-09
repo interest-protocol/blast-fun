@@ -198,3 +198,15 @@ test("before the route read lands, the page's own coin names the field and the a
   const sells = render(editing, { asset: null, coin, reading: true, direction: "sell" }).html;
   assert.match(sells.slice(0, sells.indexOf('class="amt amtOut')), /<span class="amtUnit"><span class="identity">.*?<b>TOAD<\/b>/);
 });
+
+test("on desktop Buy keeps the curve sell note's line, blank, so switching sides never moves the button", () => {
+  // The note names the quote as the rail shows it everywhere else (TSUI), never its raw symbol.
+  const note = (html: string) => html.match(/<p[^>]*>Curve sells receive TSUI only\.<\/p>/)?.[0];
+  const held = note(render(editing).html);
+  const shown = note(render(editing, { direction: "sell" }).html);
+  assert.ok(shown && !/aria-hidden/.test(shown), "Sell reads the note");
+  assert.ok(held && /aria-hidden="true"/.test(held) && /class="[^"]*\bheld\b/.test(held), "Buy holds the same sentence, hidden, so its slot is exactly as tall");
+  assert.ok(shown && !/\bheld\b/.test(shown), "Sell's note is visible");
+  assert.match(render(editing, { direction: "sell" }).text, /Receive TSUI/, "the receive label names the quote as the rail does");
+  assert.match(render(editing, { asset: null, reading: true }).html, /<p aria-hidden="true" class="[^"]*\bheld\b[^"]*">\u00a0<\/p>/, "before the route read the slot is held");
+});

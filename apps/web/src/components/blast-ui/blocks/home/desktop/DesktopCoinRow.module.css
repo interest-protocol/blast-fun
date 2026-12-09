@@ -27,3 +27,13 @@
   white-space: normal;
   text-overflow: clip;
 }
+
+/*
+ * Below 21.25rem (340 px; two lanes in a 761-870 px window) a row with HOT and its links left the
+ * ticker 0 px, one letter per line. HOT gives way there, not the links: a link may be the only way to
+ * reach an on-chain website. The query reads the nearest size container, kit's `.lane-col` or a held
+ * coin's quick-trade `.row`, both the lane's width; outside a lane there is none, so HOT stays.
+ */
+@container (width < 21.25rem) {
+  [data-blast-ui] .line > :global(.lr2-so) ~ :global(.lr2-hot) { display: none; }
+}

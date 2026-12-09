@@ -235,6 +235,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       <AmountOutput
         className={clsx("sw-get", styles.receive)}
         fit
+        key={get.coin?.key ?? ""}
         label="You receive"
         sub={<Dollars usd={get.usd} />}
         top={get.coin === null && get.quickPicks.length ? (

@@ -1,5 +1,7 @@
-import { holders, linkProvenWallet } from "./store.ts";
-import { unlinkSlushWallet } from "./unlink.ts";
+import { randomUUID } from "node:crypto";
+
+import { holders, linkProvenWallet, listedWalletKind, lockActiveWalletAccount } from "./store.ts";
+import { unlinkLinkedWallet } from "./unlink.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
 import type { WalletRateSubject } from "@blast/core/lib/web-security/rate-limits.ts";
 import {
@@ -13,13 +15,22 @@ import {
 import {
   SOCIAL_WALLET_CHALLENGE_ROUTE,
   SOCIAL_WALLET_LINK_ROUTE,
+  SOCIAL_WALLET_SWITCH_ROUTE,
   SOCIAL_WALLET_UNLINK_ROUTE,
   socialWalletChallengeRequestSchema,
   socialWalletLinkRequestSchema,
+  socialWalletSwitchRequestSchema,
   socialWalletUnlinkRequestSchema,
   type SocialWalletChallenge,
   type SocialWalletLinked,
+  type SocialWalletSwitched,
 } from "@blast/core/modules/social/contracts/wallets.ts";
+import { SOCIAL_WALLET_SESSION_TTL_MS } from "@blast/core/modules/social/contracts/wallet-sign-in.ts";
+import {
+  createWalletSession,
+  createWalletSessionToken,
+  walletSessionCookies,
+} from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialJsonWithSchema, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 
@@ -77,6 +88,7 @@ function fromChallengeError(error: unknown): never {
  */
 export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDependencies) {
   const { kit, challenges, origin } = dependencies;
+  const siteOrigin = new URL(origin).origin;
   const spec = (name: string) =>
     ({ name, auth: "account", account: "required", bucket: "social_wallet_link", cache: "private" }) as const;
   const contextFor = (accountId: string) => ({ kind: "account" as const, id: `social:${accountId}` });
@@ -122,11 +134,50 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
         const address = addressOf(body.address);
         const result = await context.transaction(
           (_social, transaction) =>
-            unlinkSlushWallet(transaction, context.account!.account_id, context.caller!, address, body.confirm_account_deletion),
+            unlinkLinkedWallet(transaction, context.account!.account_id, context.caller!, address, body.confirm_account_deletion),
           { label: "social.wallet_unlink" },
         );
         return context.json(result);
       }),
+    }),
+    session: Object.freeze({
+      POST: kit.route(
+        { name: SOCIAL_WALLET_SWITCH_ROUTE, auth: "account", account: "required", bucket: "social_account_update", cache: "private" },
+        async (context) => {
+          // The answer sets a cookie: only this site's own pages may ask for it.
+          const site = context.request.headers.get("sec-fetch-site");
+          if (context.request.headers.get("origin") !== siteOrigin || (site !== null && site !== "same-origin")) {
+            throw new SocialRouteError("origin_invalid");
+          }
+          // A wallet session cannot open another wallet: unlinking it must end every session it led to.
+          if (context.caller!.kind !== "privy") {
+            recordMetric("social.wallet_sign_in", { step: "switch", outcome: "wallet_caller" });
+            throw new SocialRouteError("invalid_request");
+          }
+          const body = await readSocialJsonWithSchema(context.request, socialWalletSwitchRequestSchema);
+          const address = addressOf(body.address);
+          const accountId = context.account!.account_id;
+          const token = createWalletSessionToken();
+          // Under the account's wallet lock, as link and unlink take it: a concurrent unlink cannot leave a live session behind.
+          const session = await context.transaction(async (social) => {
+            await lockActiveWalletAccount(social, accountId, context.caller!);
+            const kind = await listedWalletKind(social, address, accountId);
+            const owners = await holders(social, address, accountId);
+            // An embedded wallet has no browser wallet to sign its trades; an address another account also holds resolves to neither.
+            if (kind === null || kind === "embedded" || owners.taken) {
+              recordMetric("social.wallet_sign_in", { step: "switch", outcome: "not_linked" });
+              throw new SocialRouteError("wallet_unlink_changed");
+            }
+            return createWalletSession(social, { token, address, challengeId: randomUUID(), now: new Date() });
+          }, { label: "social.wallet_switch" });
+          recordMetric("social.wallet_sign_in", { step: "switch", outcome: "created" });
+          const answer: SocialWalletSwitched = { expires_at_ms: session.expiresAt.getTime() };
+          const response = context.json(answer, 201);
+          const headers = new Headers(response.headers);
+          for (const cookie of walletSessionCookies(token, Math.floor(SOCIAL_WALLET_SESSION_TTL_MS / 1_000))) headers.append("Set-Cookie", cookie);
+          return new Response(response.body, { status: response.status, headers });
+        },
+      ),
     }),
     link: Object.freeze({
       POST: kit.route(spec(SOCIAL_WALLET_LINK_ROUTE), async (context) => {
