@@ -12,6 +12,9 @@ import {
   NO_TAB_FILTER,
   changeText,
   appHomePrefsCookieLine,
+  FOLLOWING_UNAVAILABLE,
+  followingWindow,
+  TRENDING_WINDOWS,
   liveFigures,
   parseAppHomePrefs,
   quickAmountOf,
@@ -42,8 +45,8 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "following", lane: "graduated",
-    trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } }, verified: false }, following: { ranges: {}, verified: true } },
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "trending", lane: "graduated",
+    trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net",
   };
   const line = appHomePrefsCookieLine(prefs, true);
@@ -87,7 +90,10 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   };
   const graduated = back({ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" });
   assert.deepEqual([graduated.view, graduated.lane], ["grid", "graduated"]);
-  for (const tab of ["launches", "trending", "following", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);
+  for (const tab of ["launches", "trending", "posts"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab }).tab, tab);
+  for (const following of [true, false]) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, tab: "trending", following }).following, following);
+  assert.equal(appHomePrefsCookieLine({ ...APP_HOME_DEFAULT_PREFS, following: false }, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false),
+    "the chip off stores nothing");
   for (const lane of ["new", "graduating", "graduated"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, lane }).lane, lane);
   // Every Trending window comes back on the next visit (Jose, 2026-12-08: 1m, 5m, 1h, 6h, 24h).
   for (const trendingWindow of ["1m", "5m", "1h", "6h", "24h"] as const) assert.equal(back({ ...APP_HOME_DEFAULT_PREFS, trendingWindow }).trendingWindow, trendingWindow);
@@ -96,20 +102,26 @@ test("where the trader was comes back: grid on Graduated, Trending on 24 h, ever
   assert.equal(parseAppHomePrefs(undefined).view, "list");
 });
 
+test("the Following tab saved before 2026-12-09 opens as Trending with its Following chip on", () => {
+  const old = parseAppHomePrefs(JSON.stringify({ tab: "following", tabFilters: { following: { ranges: {}, verified: true } } }));
+  assert.deepEqual([old.tab, old.following, old.tabFilters], ["trending", true, APP_HOME_DEFAULT_PREFS.tabFilters]);
+  assert.equal(parseAppHomePrefs(JSON.stringify({ tab: "posts", following: true })).following, true, "the chip is kept while another tab is open");
+  assert.equal(parseAppHomePrefs(JSON.stringify({ following: "yes" })).following, false);
+});
+
 test("tab filters: typed boxes come back; junk and empty boxes are not stored", () => {
   const typed = {
     ...APP_HOME_DEFAULT_PREFS,
-    tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "50K", max: "9".repeat(5_000) }, vol: {} }, verified: false } },
+    tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "50K", max: "9".repeat(5_000) }, vol: {} } } },
   };
   const line = appHomePrefsCookieLine(typed, false);
   assert.ok(line.length < 1_000, "a pasted wall of digits in a shown box never reaches the cookie");
   const read = parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";")));
-  assert.deepEqual(read.tabFilters.trending, { ranges: { mc: { min: "50K" } }, verified: false });
-  assert.equal(read.tabFilters.following, APP_HOME_DEFAULT_PREFS.tabFilters.following);
-  const cleared = { ...typed, tabFilters: { ...typed.tabFilters, trending: { ranges: { mc: {} }, verified: false } } };
+  assert.deepEqual(read.tabFilters.trending, { ranges: { mc: { min: "50K" } } });
+  const cleared = { ...typed, tabFilters: { ...typed.tabFilters, trending: { ranges: { mc: {} } } } };
   assert.equal(appHomePrefsCookieLine(cleared, false), appHomePrefsCookieLine(APP_HOME_DEFAULT_PREFS, false), "cleared boxes store the same cookie as none");
   const odd = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { "<x>": { min: "5" }, mc: { min: "5", mid: "7", max: 9 } }, verified: "yes" } } }));
-  assert.deepEqual(odd.tabFilters.trending, { ranges: { mc: { min: "5" } }, verified: false });
+  assert.deepEqual(odd.tabFilters.trending, { ranges: { mc: { min: "5" } } });
 });
 
 test("dollar boxes read K, M and B, up to twelve whole digits", () => {
@@ -127,7 +139,7 @@ test("every range end that filters during the visit comes back on the next; an e
   const reads = ["5K", " 1.2m ", "950", "999999999999B", "123456789.123456", ".5M", "1000000000"];
   const junk = ["0.0000001", "1000000000000", "9".repeat(5_000), "5Q", "1e9", "abc"];
   const stored = (text: string) => {
-    const prefs = { ...APP_HOME_DEFAULT_PREFS, tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: text } }, verified: false } } };
+    const prefs = { ...APP_HOME_DEFAULT_PREFS, tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: text } } } } };
     const line = appHomePrefsCookieLine(prefs, false);
     return parseAppHomePrefs(line.slice(APP_HOME_PREFS_COOKIE.length + 1, line.indexOf(";"))).tabFilters.trending.ranges.mc?.min;
   };
@@ -144,17 +156,17 @@ test("every range end that filters during the visit comes back on the next; an e
 test("a stored filter the board cannot show or answer is dropped, so it never empties a list unseen", () => {
   // `liq` is a real Trending range the popover hides and no read carries; `zzz` is any other well-formed id.
   const ranges = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { liq: { min: "5K" }, zzz: { max: "1M" }, vol: { min: "1K" } } } } }));
-  assert.deepEqual(ranges.tabFilters.trending, { ranges: { vol: { min: "1K" } }, verified: false });
+  assert.deepEqual(ranges.tabFilters.trending, { ranges: { vol: { min: "1K" } } });
   const onlyUnknown = parseAppHomePrefs(JSON.stringify({ tabFilters: { trending: { ranges: { liq: { min: "5K" } } } } }));
   assert.equal(onlyUnknown.tabFilters.trending, NO_TAB_FILTER);
-  // Filters a tab no longer offers (2026-12-08): Launches' tab-row Filters, Following's ranges and a
-  // Verified on Trending. A cookie saved before still holds them; none may keep filtering.
+  // Filters a tab no longer offers: Launches' tab-row Filters (2026-12-08), a Verified on Trending, and
+  // the Following tab's Verified switch (2026-12-09). A cookie saved before still holds them; none may keep filtering.
   const retired = parseAppHomePrefs(JSON.stringify({ tabFilters: {
     launches: { ranges: { mc: { min: "50K" } }, verified: true },
     trending: { verified: true },
     following: { ranges: { mc: { min: "5K" }, vol: { max: "1M" } }, verified: true },
   } }));
-  assert.deepEqual(retired.tabFilters, { trending: NO_TAB_FILTER, following: { ranges: {}, verified: true } });
+  assert.deepEqual(retired.tabFilters, { trending: NO_TAB_FILTER });
   // A lane keeps only the chips its sheet shows, set to a whole number: a word fails every row, and a
   // chip the sheet hides (Graduating's 1 h volume, New's dev share) cannot be cleared. Verified is on every lane.
   const chips = parseAppHomePrefs(JSON.stringify({ phone: {
@@ -576,4 +588,9 @@ test("live figures: on the 24 h read, a DEX coin with no stream proves its hour 
   // Nor does it prove a curve's hour: a curve that last traded 3 h ago, with dust in the last 5 min, shows no 1 h move.
   const traded = coin("c", { ...curve, last_trade_ms: NOW - 3 * 3_600_000, dex_swaps: undefined });
   assert.equal(windowMove(traded, liveFigures(traded, { window: "1h", nowMs, rank: rank("0.05", NOW - 300) }), "1h", nowMs), null);
+});
+
+test("Following reads the smallest of its windows (1h, 24h) that covers the Trending pick", () => {
+  assert.deepEqual(TRENDING_WINDOWS.map(followingWindow), ["1h", "1h", "1h", "24h", "24h"]);
+  assert.deepEqual(FOLLOWING_UNAVAILABLE, ["1m", "5m", "6h"]);
 });

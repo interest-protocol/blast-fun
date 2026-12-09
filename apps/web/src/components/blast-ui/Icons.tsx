@@ -352,6 +352,13 @@ export const PeopleIcon = (p: IconProps) => (
   </LineIcon>
 );
 
+/** A person with a check: the coins the traders you follow bought (Trending's Following chip). */
+export const FollowingIcon = (p: IconProps) => (
+  <LineIcon {...p}>
+    <path d="M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM16 11l2 2 4-4" />
+  </LineIcon>
+);
+
 /** The X logo, filled in `currentColor`. */
 export function XLogo({ className }: IconProps) {
   return (

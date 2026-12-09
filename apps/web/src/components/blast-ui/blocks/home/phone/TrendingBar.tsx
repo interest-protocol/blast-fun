@@ -1,6 +1,8 @@
 "use client";
 
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
+import { FollowingChip, type FollowingChipProps } from "../FollowingChip.tsx";
+import styles from "./TrendingBar.module.css";
 
 export type TrendingTimeframe = "1m" | "5m" | "1h" | "6h" | "24h";
 export type TrendingScope = "all" | "blast" | "sui";
@@ -10,9 +12,13 @@ export type TrendingBarProps = Readonly<{
   onTimeframe: (timeframe: TrendingTimeframe) => void;
   /** The timeframes offered, in this order; every one by default. */
   timeframes?: readonly TrendingTimeframe[];
+  /** Timeframes shown but not pickable (the Following filter has no such window); they keep their place. */
+  unavailable?: readonly TrendingTimeframe[];
   /** Which coins rank: every coin, Blast launches only, or other Sui coins. Without `onScope` the control is left out. */
   scope?: TrendingScope;
   onScope?: (scope: TrendingScope) => void;
+  /** Home's Following filter, beside the timeframe; left out, the bar shows the timeframe alone. */
+  following?: FollowingChipProps;
 }>;
 
 const TIMEFRAMES: readonly SegItem<TrendingTimeframe>[] = [
@@ -29,13 +35,16 @@ const SCOPES: readonly SegItem<TrendingScope>[] = [
   { value: "sui", label: <span>Sui</span> },
 ];
 
-/** Trending's controls on the phone, above its list: the timeframe and which coins rank. */
-export function TrendingBar({ timeframe, onTimeframe, timeframes, scope = "all", onScope }: TrendingBarProps) {
-  const items = timeframes ? TIMEFRAMES.filter((item) => timeframes.includes(item.value)) : TIMEFRAMES;
-  return (
+/** Trending's controls on the phone, above its list: the timeframe, which coins rank, and the Following filter. */
+export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = [], scope = "all", onScope, following }: TrendingBarProps) {
+  const offered = timeframes ? TIMEFRAMES.filter((item) => timeframes.includes(item.value)) : TIMEFRAMES;
+  const items = offered.map((item) => (unavailable.includes(item.value) ? { ...item, disabled: true } : item));
+  const bar = (
     <div className="tr-bar">
       <Seg aria-label="Timeframe" className="tr-tf" items={items} onValueChange={onTimeframe} value={timeframe} />
       {onScope ? <Seg aria-label="Coins" className="tr-scp" items={SCOPES} onValueChange={onScope} value={scope} /> : null}
     </div>
   );
+  // The chip sits outside the board's bar, so a lone timeframe keeps the bar's own compact size.
+  return following ? <div className={styles.row}>{bar}<FollowingChip {...following} /></div> : bar;
 }

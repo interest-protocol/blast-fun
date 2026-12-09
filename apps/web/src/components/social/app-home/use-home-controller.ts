@@ -57,7 +57,7 @@ export function quickBuyPress(input: Readonly<{
 
 /**
  * Home's choices, shared by the phone and desktop trees: the tab, the lane, the view, each lane's
- * Filters sheet choices, each tab's Filters, Trending's sort and timeframe and the ⚡ amount per pay
+ * Filters sheet choices, each tab's Filters, Trending's sort, timeframe and Following chip and the ⚡ amount per pay
  * coin, plus the quick buys in flight. Every choice goes through `update` (state and the Home cookie),
  * so the next visit opens where this one was left. Each change applies to the latest prefs, so two in
  * one press (Trending's Reset clears its Filters and its sort) both hold.
@@ -86,6 +86,11 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setTrendingWindow: (trendingWindow: TrendingWindow) => update((now) => ({ ...now, trendingWindow })),
     tabFilters: prefs.tabFilters,
     setTabFilter: (tab: FilterTab, filter: TabFilter) => update((now) => ({ ...now, tabFilters: { ...now.tabFilters, [tab]: filter } })),
+    /** Trending's Following chip: only the coins the traders you follow bought. */
+    following: prefs.following,
+    setFollowing: (following: boolean) => update((now) => ({ ...now, following })),
+    /** Trending with the Following chip on (the old Following tab's link and hotkey). */
+    openFollowing: () => update((now) => ({ ...now, tab: "trending", following: true })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
     setQuick: (next: QuickBuy) => update((now) => withQuick(now, next)),

@@ -65,7 +65,7 @@ export function fillSeeds(client: QueryClient, state: DehydratedState, during: "
 /** Which Home tree is on screen: the phone's or the desktop's. Their Trending lists read different keys. */
 export type HomeTree = "phone" | "desktop";
 
-/** The cache key of the list Home reopens on, as `tree` reads it; null for Launches and Following. */
+/** The cache key of the list Home reopens on, as `tree` reads it; null for Launches. */
 export function reopenedListKey(prefs: Pick<AppHomePrefs, "tab" | "trendingWindow" | "sort">, tree: HomeTree): QueryKey | null {
   if (prefs.tab === "posts") return queryKeys.feed.list(HOME_FEED_ENDPOINT);
   if (prefs.tab !== "trending") return null;

@@ -1,0 +1,25 @@
+/* The timeframe and the Following chip on one line, the chip right beside the switch. */
+[data-blast-ui] .row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/*
+ * Five timeframes and the chip on a 360 px phone: the timeframe switch takes the room the chip leaves and its
+ * equal columns narrow to fit, as the board's switch does beside its scope. The chip keeps its size. Each
+ * selector outranks the kit's `.tr-tf:only-child`, so the order the sheets load in does not matter.
+ */
+[data-blast-ui] .row > :global(.tr-bar) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+[data-blast-ui] .row > :global(.tr-bar) > :global(.tr-tf) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+[data-blast-ui] .row > :not(:global(.tr-bar)) {
+  flex: none;
+}

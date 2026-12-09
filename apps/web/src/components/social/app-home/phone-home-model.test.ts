@@ -145,7 +145,6 @@ test("phone: a List header's sort has no chip, so the phone reads it as Trending
 test("filter button name says what is set", () => {
   assert.equal(filterLabel("launches", false, "new", "trending"), "New filters");
   assert.equal(filterLabel("launches", true, "graduated", "trending").endsWith(", set"), true);
-  assert.equal(filterLabel("following", true, "new", "trending"), "Filters: verified teams only");
   assert.equal(filterLabel("trending", false, "new", "marketCap"), "Filters");
   assert.match(filterLabel("trending", true, "new", "marketCap"), /^Filters: sorted by \S/);
 });
