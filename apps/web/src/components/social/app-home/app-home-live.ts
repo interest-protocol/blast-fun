@@ -1,7 +1,7 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_NEW_SPAN_MS, HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
   HOME_ROLLING_WINDOWS, bpsOrNull, homeLaneBucketsOf, homeLaneLaunchId, homeLaneRows, homeLaneStatOf, mergeHomeLaneStat, withHomeLaneObservations,
@@ -340,7 +340,7 @@ export function readStage(coin: AppHomeCoin): Stage {
 export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number): AppHomeCoin | null {
   const quote = createQuoteOf(row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || !quote || quote.quote_type === CREATE_TEST_SUI_QUOTE_TYPE) return null;
-  if (row.progressBps === null) return null;
+  if (row.progressBps === null || row.createdAtMs <= nowMs - HOME_NEW_SPAN_MS) return null;
   return {
     presale_id: null, coin_type: row.coinType, symbol: row.symbol, name: row.name ?? row.symbol, icon_url: row.iconUrl,
     ...(row.verifiedTeam ? { verified_team: true } : {}),
@@ -555,24 +555,49 @@ function fresherRow(read: AppHomeCoin, coin: HomeLaneCoin, window: HomeWindow): 
  * not follow keeps the read's column.
  */
 export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Board {
+  const migrated = new Map(read.graduated.map((coin) => [statKey(coin.coin_type), coin]));
   const rows = new Map<string, AppHomeCoin>();
   for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) rows.set(statKey(coin.coin_type), coin);
+  const ready = new Map([...read.new, ...read.graduating].filter((coin) => readStage(coin).lifecycle === "migration_ready")
+    .map((coin) => [statKey(coin.coin_type), coin]));
+  const staleCurves = new Set<string>();
   const lane = (column: AppHomeColumn) => {
     const view = views[column];
     if (!view) return read[column];
     const ownRows = new Map(read[column].map((coin) => [statKey(coin.coin_type), coin]));
     return homeLaneRows(view, window).flatMap((coin) => {
       const key = statKey(coin.coin);
-      const row = ownRows.get(key) ?? rows.get(key);
-      const shown = row ? fresherRow(row, coin, window) : laneRowOf(coin, window);
+      if (column !== "graduated" && migrated.has(key)) {
+        staleCurves.add(key);
+        return [];
+      }
+      const indexedReady = ready.get(key);
+      if (indexedReady && column === "new") return [];
+      if (indexedReady && column === "graduating" && coin.cl !== "migration_ready") return [indexedReady];
+      // A newer Graduated snapshot supplies the DEX identity when HTTP only knows its old curve.
+      const row = ownRows.get(key) ?? (column === "graduated" ? undefined : rows.get(key));
+      const shown = row && row.pool_key === coin.pool && row.curve?.lifecycle === (coin.cl ?? undefined)
+        ? fresherRow(row, coin, window) : laneRowOf(coin, window);
       return shown ? [shown] : [];
     });
   };
-  return { new: lane("new"), graduating: lane("graduating"), graduated: lane("graduated") };
+  const fresh = lane("new");
+  const bonding = lane("graduating");
+  const graduated = lane("graduated");
+  const published = new Set(graduated.map((coin) => statKey(coin.coin_type)));
+  // A stale curve membership confirms that the lane frame has yet to see this HTTP migration.
+  const missing = [...staleCurves].filter((key) => !published.has(key)).map((key) => migrated.get(key)!);
+  return { new: fresh, graduating: bonding, graduated: [...missing, ...graduated] };
+}
+
+/** Select the same progress for ranking and display when a stat outlives its subscribed pool. */
+export function currentProgress(indexed: number | null, indexedAtMs: number | null, stat: LiveStat | undefined): number | null {
+  if (!stat || (indexed !== null && stat.atMs < (indexedAtMs ?? 0))) return indexed;
+  return stat.progressBps ?? indexed;
 }
 
 /** Apply live lifecycle and fill to the read's independent lanes. */
-export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats): Board {
+export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats, nowMs = 0): Board {
   const keyOf = (coin: AppHomeCoin) => statKey(coin.coin_type);
   const graduated = new Map(read.graduated.map((coin) => [keyOf(coin), coin]));
   const movedIn = new Map<string, AppHomeCoin>();
@@ -588,12 +613,14 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   }
   const filling = (coin: AppHomeCoin) => !graduated.has(keyOf(coin)) && !movedIn.has(keyOf(coin));
 
-  // The discovery page arrives newest first. Prefer the richer committed row when it catches up.
+  // Prefer the richer committed discovery row when HTTP catches up.
   const committed = new Map([...read.graduating, ...read.new].map((coin) => [keyOf(coin), coin]));
   const fresh = new Map<string, AppHomeCoin>();
   for (const coin of [...launches, ...read.new]) {
     const key = keyOf(coin);
     const row = committed.get(key) ?? coin;
+    const born = row.launched_ms ?? row.opened_ms;
+    if (born != null && born <= nowMs - HOME_NEW_SPAN_MS) continue;
     if (filling(row) && !ready.has(key) && readStage(row).lifecycle === "live" && row.progress_bps !== null) fresh.set(key, row);
   }
 
@@ -602,12 +629,13 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const cap = stat && stat.atMs > (coin.price_as_of_ms ?? 0) ? stat.marketCapUsd ?? coin.market_cap_usd : coin.market_cap_usd;
     return {
       coin, coinType: coin.coin_type,
-      progressBps: ready.has(keyOf(coin)) ? 10_000 : stat?.progressBps ?? coin.progress_bps ?? 0,
+      progressBps: ready.has(keyOf(coin)) ? 10_000 : currentProgress(coin.progress_bps, coin.price_as_of_ms, stat) ?? 0,
       marketCapUsd: cap == null ? null : Number(cap),
     };
   });
   return {
-    new: [...fresh.values()].slice(0, APP_HOME_COLUMN_ROWS),
+    new: [...fresh.values()].sort((a, b) => (b.launched_ms ?? b.opened_ms ?? 0) - (a.launched_ms ?? a.opened_ms ?? 0))
+      .slice(0, APP_HOME_COLUMN_ROWS),
     graduating: bonding.filter(({ progressBps }) => progressBps > 0).sort(compareBondingProgress)
       .slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
     graduated: [...movedIn.values(), ...graduated.values()].slice(0, APP_HOME_COLUMN_ROWS),

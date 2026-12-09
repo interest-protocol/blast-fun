@@ -196,6 +196,6 @@ test("Launches filter keys are canonical and reject unsuitable lane parameters",
 test("Bonding takes the fullest candidates without a recent-trade boost", () => {
   const sql = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40 } }, new Params());
   assert.match(sql, /FALSE AS recently_traded/);
-  assert.match(sql, /ORDER BY c\.recently_traded DESC,c\.filled DESC/);
-  assert.match(sql, /LIMIT 40/);
+  assert.match(sql, /ORDER BY least\(10000, floor\(c\.filled \* 10000\)\) DESC/);
+  assert.match(sql, /FETCH FIRST 40 ROWS WITH TIES/);
 });

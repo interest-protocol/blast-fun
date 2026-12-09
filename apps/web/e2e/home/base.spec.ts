@@ -866,7 +866,7 @@ for (const frame of FRAMES) {
     await showRow(home.page, frame, "SNOW");
     await home.row("SNOW").waitFor();
     await home.row("STONE").waitFor();
-    await home.live();
+    await home.live({ scope: "home:graduating" });
     const above = async (a: string, b: string) => {
       const first = await home.row(a).boundingBox();
       const second = await home.row(b).boundingBox();

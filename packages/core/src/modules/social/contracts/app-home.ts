@@ -20,8 +20,8 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  *
  * The curve lanes exclude opening rounds, unknown targets, test-SUI curves,
  * and coins that already migrated. Bonding also applies the existing dust
- * checks. Its default source reads 40 candidates before the market-cap dust
- * check and shows up to 20.
+ * checks. Its default source reads 40 candidates plus ties in fill at the
+ * cutoff before the market-cap dust check and shows up to 20.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover

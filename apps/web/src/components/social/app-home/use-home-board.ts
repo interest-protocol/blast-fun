@@ -186,8 +186,8 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     if (!data && !showLaneBoard) return null;
     const columns = data?.columns ?? EMPTY_BOARD;
     const membership = showLaneBoard ? laneBoard(columns, lanesLive.views, LAUNCHES_WINDOW) : columns;
-    return liveBoard(membership, laneless ? pools.launches : [], stats);
-  }, [data, laneless, showLaneBoard, lanesLive.views, pools.launches, stats]);
+    return liveBoard(membership, laneless ? pools.launches : [], stats, nowMs);
+  }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
   const streamWord = useStreamWord(live.health, () => void read.refetch());
