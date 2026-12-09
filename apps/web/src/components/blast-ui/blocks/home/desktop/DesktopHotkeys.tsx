@@ -71,8 +71,9 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
     setMessage(change.said);
   };
 
+  const off = new Set(hidden);
   const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
-    { title: "Home", rows: HOME_ACTIONS.filter((action) => !hidden.includes(action)).map((action): HotkeyId => `a:${action}`) },
+    { title: "Home", rows: HOME_ACTIONS.filter((action) => !off.has(action)).map((action): HotkeyId => `a:${action}`) },
     { title: "Tabs", rows: tabOrder.map((tab): HotkeyId => `t:${tab}`) },
   ];
 

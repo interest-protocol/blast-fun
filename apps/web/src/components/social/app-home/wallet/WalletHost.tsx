@@ -3,13 +3,14 @@
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { PhoneWalletFlowSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
+import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
@@ -172,7 +173,6 @@ function OpenWallet({ frame, place, portfolio, view }: Readonly<{ frame: WalletH
   const [privy, setPrivy] = useState<PrivyCoinSigner | null>(null);
   const getAccessToken = viewer.getAccessToken ?? noToken;
   const walletScope = walletIdentityScope(viewer);
-  const active = view !== null;
   const needsWallet = needsWalletAddress(view, frame);
   const bridgeWallet = useHomeWallet(view === "bridge");
 
@@ -256,33 +256,44 @@ function OpenWallet({ frame, place, portfolio, view }: Readonly<{ frame: WalletH
   };
 
   const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;
+  return (
+    <>
+      {bridge}
+      <WalletFrame activeWallet={activeWallet} close={close} frame={frame} panel={panel} place={place} portfolio={portfolio} tab={tab} view={view} />
+    </>
+  );
+}
 
+/** Where the open wallet shows: the drawer's page, the desktop dialog, or the phone wallet sheet and its flow sheet. */
+function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, close }: Readonly<{
+  frame: WalletHostProps["frame"];
+  place: WalletPlace;
+  view: WalletView;
+  tab: WalletTab;
+  activeWallet: HomeWallet | undefined;
+  portfolio: PortfolioWalletProps | null;
+  panel: (shown: WalletTab) => ReactNode;
+  close: () => void;
+}>) {
   if (place === "drawer") {
     // The drawer draws the page's back arrow, name and tabs; the panel and its wallet line are the wallet's.
     return (
       <>
-        {bridge}
         {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
         {view === null ? null : panel(tab)}
       </>
     );
   }
-
   if (frame === "desktop") {
     return (
-      <>
-        {bridge}
-        <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={active} tab={tab} activeWallet={activeWallet}>
-          {panel(tab)}
-        </WalletDialog>
-      </>
+      <WalletDialog onOpenChange={(next) => { if (!next) close(); }} onTab={(next) => showWallet(next)} open={view !== null} tab={tab} activeWallet={activeWallet}>
+        {panel(tab)}
+      </WalletDialog>
     );
   }
-
   const flow = view !== null && view !== "wallet";
   return (
     <>
-      {bridge}
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) close(); }} open={view === "wallet"} wallet={portfolio} />
       <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(next) => { if (!next) showWallet("wallet"); }} open={flow} tab={tab} activeWallet={activeWallet}>
         {flow ? panel(tab) : null}

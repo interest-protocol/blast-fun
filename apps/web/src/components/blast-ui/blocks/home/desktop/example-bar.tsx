@@ -7,9 +7,6 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-
-import { PAY_COIN_ICON } from "../../../coin-brand.ts";
 import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
@@ -24,6 +21,7 @@ import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./D
 import { DESKTOP_TAB_ORDER } from "./DesktopTabs.tsx";
 import { DesktopTrending } from "./DesktopTrending.tsx";
 import styles from "./example-home.module.css";
+import { BOARD_CASH } from "./example-cash-data.ts";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
 import type { QuickPreset } from "../quick-preset.ts";
@@ -103,12 +101,6 @@ const BOARD_HELD: readonly Held[] = [
   { symbol: "SUN", name: "Sun", tone: "warn", value: "$372.19", cost: null, gain: "", pct: "", dir: "up", marketCap: "$121K" },
 ];
 
-const NO_CASH_GAIN = "Cash in your wallet, so there is no gain to measure.";
-/** The wallet's own cash, first in the drawer, with Swap. */
-export const BOARD_CASH: readonly DesktopPortfolioCoin[] = [
-  { key: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", logo: PAY_COIN_ICON.SUI, toneKey: SUI_COIN_TYPE, value: "$507.16", amount: "140.10 SUI", gain: null, gainMissing: { note: NO_CASH_GAIN } },
-  { key: USDC_COIN_TYPE, symbol: "USDC", name: "USDC", logo: PAY_COIN_ICON.USDC, toneKey: USDC_COIN_TYPE, value: "$1,930.12", amount: "1,930.12 USDC", gain: null, gainMissing: { note: NO_CASH_GAIN } },
-];
 
 /** A pending sample trade: which coin, and whether it is a buy or a sale. */
 type Pending = Readonly<{ key: string; side: "buy" | "sell" }> | null;
@@ -171,13 +163,13 @@ export type HeaderStart = Readonly<{
   today?: DesktopMove | null;
   /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
   live?: boolean;
-  /** The money page the drawer starts on (with `open` "portfolio"). */
-  page?: WalletTab;
+  /** The money page the drawer starts on (with `open` "portfolio"); null for your coins. */
+  initialPage?: WalletTab | null;
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: start, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, page: firstPage }: HeaderStart) {
-  const [page, setPage] = useState<WalletTab | null>(firstPage ?? null);
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: start, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null }: HeaderStart) {
+  const [page, setPage] = useState(initialPage);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(start);
   const [pay, setPay] = useState<Pay>("SUI");

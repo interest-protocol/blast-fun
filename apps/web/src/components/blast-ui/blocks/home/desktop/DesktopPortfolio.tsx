@@ -270,7 +270,7 @@ function usePageFocus(root: React.RefObject<HTMLElement | null>, page: WalletTab
       return;
     }
     if (page) {
-      from.current ??= page;
+      if (from.current === null) from.current = page;
       pickedTab(root.current)?.focus();
       return;
     }
@@ -282,7 +282,7 @@ function usePageFocus(root: React.RefObject<HTMLElement | null>, page: WalletTab
 function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: DesktopPortfolioProps; finalFocus: React.RefObject<HTMLButtonElement | null>; onClose: () => void }>) {
   const root = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const { coins, hotkey, page, onPage } = portfolio;
+  const { hotkey, page } = portfolio;
   usePageFocus(root, page);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -291,7 +291,6 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     event.preventDefault();
     onClose();
   };
-  const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   // A cash row's Swap opens its own dialog: the drawer steps aside first, so one panel is open at a time,
   // and leaves focus in the swap instead of pulling it back to the pill when its exit ends.
   const swapped = useRef(false);
@@ -309,48 +308,67 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   );
   return (
     <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (page ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
-      {page ? (
-        <div className={styles.page} data-pf-page={page}>
-          <div className={styles.pageHead}>
-            <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} size="sm" square tone="raised"><BackIcon weight="bold" /></IconButton>
-            <Dialog.Title className={styles.pageName}>{WALLET_TAB_LABEL[page]}</Dialog.Title>
-            {shut}
-          </div>
-          <SegTabs aria-label="Move money" className={`ws-tabs ${styles.pageTabs}`} items={PAGES} onValueChange={onPage} value={page} />
-          <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" role="tabpanel">
-            {portfolio.pageBody}
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className={styles.head}>
-            <Dialog.Title className="vh">Portfolio</Dialog.Title>
-            <Hero portfolio={portfolio} />
-            {shut}
-          </div>
-          {portfolio.pricedSubtotal ? <p className={`k-row-sub ${styles.note}`}>{PARTIAL_BALANCE_NOTE}</p> : null}
-          {portfolio.presaleFunds ? <p className={`k-row-sub ${styles.note}`}>{portfolio.presaleFunds}</p> : null}
-          <div className={styles.io}>
-            {PAGES.map((each) => (
-              <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
-            ))}
-          </div>
-          {portfolio.allWallets ? (
-            <div className={styles.walletScope}>
-              <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink>
-            </div>
-          ) : null}
-          <div aria-hidden="true" className={`pf-th ${styles.th}`}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
-          <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={`pf-list ${styles.list}${coins === null ? " k-sk-list" : ""}`}>
-            {coins === null ? (
-              <SkeletonCoins />
-            ) : coins.length === 0 ? (
-              <li className={`pf-r k-row-sub ${styles.state}`}>Your first buy lands here.</li>
-            ) : coins.map((coin, index) => <Row coin={coin} gap={index > 0 && index === firstHeld} key={coin.key} onSwap={swap} portfolio={portfolio} />)}
-          </ul>
-        </>
-      )}
+      {page ? <DrawerPage page={page} portfolio={portfolio} shut={shut} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} shut={shut} />}
     </Dialog.Popup>
+  );
+}
+
+/** A money page inside the drawer: back to your coins, its name, the three pages as tabs, then its panel. */
+function DrawerPage({ page, portfolio, shut }: Readonly<{ page: WalletTab; portfolio: DesktopPortfolioProps; shut: ReactNode }>) {
+  const { onPage } = portfolio;
+  return (
+    <div className={styles.page} data-pf-page={page}>
+      <div className={styles.pageHead}>
+        <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} size="sm" square tone="raised"><BackIcon weight="bold" /></IconButton>
+        <Dialog.Title className={styles.pageName}>{WALLET_TAB_LABEL[page]}</Dialog.Title>
+        {shut}
+      </div>
+      <SegTabs aria-label="Move money" className={`ws-tabs ${styles.pageTabs}`} items={PAGES} onValueChange={onPage} value={page} />
+      <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" role="tabpanel">
+        {portfolio.pageBody}
+      </div>
+    </div>
+  );
+}
+
+/** The drawer's home: the total, the money buttons, then your coins. */
+function DrawerCoins({ portfolio, shut, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; shut: ReactNode; onSwap?: (key: string) => void }>) {
+  const { coins, onPage } = portfolio;
+  const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
+  return (
+    <>
+      <div className={styles.head}>
+        <Dialog.Title className="vh">Portfolio</Dialog.Title>
+        <Hero portfolio={portfolio} />
+        {shut}
+      </div>
+      {portfolio.pricedSubtotal ? <p className={`k-row-sub ${styles.note}`}>{PARTIAL_BALANCE_NOTE}</p> : null}
+      {portfolio.presaleFunds ? <p className={`k-row-sub ${styles.note}`}>{portfolio.presaleFunds}</p> : null}
+      <div className={styles.io}>
+        {PAGES.map((each) => (
+          <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
+        ))}
+      </div>
+      {portfolio.allWallets ? (
+        <div className={styles.walletScope}>
+          <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink>
+        </div>
+      ) : null}
+      <div aria-hidden="true" className={`pf-th ${styles.th}`}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
+      <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />
+    </>
+  );
+}
+
+function CoinList({ coins, firstHeld, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
+  let body: ReactNode;
+  if (coins === null) body = <SkeletonCoins />;
+  else if (coins.length === 0) body = <li className={`pf-r k-row-sub ${styles.state}`}>Your first buy lands here.</li>;
+  else body = coins.map((coin, index) => <Row coin={coin} gap={index > 0 && index === firstHeld} key={coin.key} onSwap={onSwap} portfolio={portfolio} />);
+  return (
+    <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={`pf-list ${styles.list}${coins === null ? " k-sk-list" : ""}`}>
+      {body}
+    </ul>
   );
 }
 

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-import { BOARD_CASH, HomeFrameExample } from "../desktop/example-bar.tsx";
+import { HomeFrameExample } from "../desktop/example-bar.tsx";
+import { BOARD_CASH } from "../desktop/example-cash-data.ts";
 import type { DesktopPortfolioCoin } from "../desktop/DesktopPortfolio.tsx";
 import { PhoneWalletSheet } from "../wallet/PhoneWalletSheet.tsx";
 import type { PortfolioWalletProps } from "./PortfolioWallet.tsx";
