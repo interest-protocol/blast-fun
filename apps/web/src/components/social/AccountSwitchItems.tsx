@@ -15,6 +15,7 @@ import {
   BlastMenuRadioGroup,
   BlastMenuRadioItem,
   BlastMenuRadioItemIndicator,
+  BlastMenuSeparator,
   BlastSubmenu,
 } from "#web/components/blast-ui/BlastMenu.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -410,15 +411,14 @@ function AccountActions({ active, home, pending, privyReady, privySignedIn, wall
   const choice = home ? "mm-i" : clsx(styles.mitem, styles.accountChoice);
   const addAccount = active === "wallet" && privyReady && !privySignedIn;
   if (home) {
-    // Home's menu ends in one action: add a Blast account to a wallet-only sign-in, else connect a wallet.
-    return addAccount ? (
-      <BlastMenuItem className={clsx(choice, walletStyles.action)} closeOnClick={false} disabled={pending} onClick={() => onSignIn("privy")}>
-        <PlusIcon /> Add Blast account
-      </BlastMenuItem>
-    ) : (
-      <BlastMenuItem className={clsx(choice, walletStyles.action)} closeOnClick={false} disabled={pending} onClick={() => onSignIn("wallet")}>
-        <PlusIcon /> Connect wallet
-      </BlastMenuItem>
+    // Home's menu ends in one action under a hairline: add a Blast account to a wallet-only sign-in, else connect a wallet.
+    return (
+      <>
+        <BlastMenuSeparator className={walletStyles.actionRule} />
+        <BlastMenuItem className={clsx(choice, walletStyles.action)} closeOnClick={false} disabled={pending} onClick={() => onSignIn(addAccount ? "privy" : "wallet")}>
+          <PlusIcon /> {addAccount ? "Add Blast account" : "Connect wallet"}
+        </BlastMenuItem>
+      </>
     );
   }
   return (
@@ -470,34 +470,8 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
   const suiName = useRowSuiName(address, knownSuiName);
   const label = suiName ?? name;
 
-  const row = (
-    <BlastMenuRadioItem
-      className={home ? clsx("mm-i", walletStyles.choice) : clsx(styles.mitem, styles.accountChoice)}
-      closeOnClick={false}
-      disabled={pending}
-      onClick={() => onChoose(value, address ?? undefined)}
-      title={address ?? undefined}
-      value={value}
-    >
-      {home ? <ProviderMark name={name} /> : null}
-      <span className={styles.mtext}>
-        <b><span className={clsx("nm", home && walletStyles.label)}>{label}</span></b>
-        {address && (
-          <span className={clsx(styles.accountMenuDetails, home && walletStyles.detail)}>
-            {suiName && <span className="nm">{name} ·</span>}
-            <span>{shortAddress(address)}</span>
-          </span>
-        )}
-      </span>
-      <span className={styles.accountChoiceStatus}>
-        {pendingValue === value ? (
-          <LoadingIndicator label={`Switching to ${label}`} />
-        ) : (
-          <BlastMenuRadioItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuRadioItemIndicator>
-        )}
-      </span>
-    </BlastMenuRadioItem>
-  );
+  const pick: PickProps = { value, name, address, suiName, label, pending, switching: pendingValue === value, onChoose };
+  const row = home ? <HomeWalletPick {...pick} /> : <ShellAccountPick {...pick} />;
   if (!home) return row;
   return (
     <div className={clsx(walletStyles.row, disconnectSlot && walletStyles.slotted)}>
@@ -510,6 +484,57 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
         </BlastMenuItem>
       ) : null}
     </div>
+  );
+}
+
+type PickProps = Readonly<{
+  value: RowValue;
+  name: string;
+  address?: string | null;
+  suiName: string | null;
+  label: string;
+  pending: boolean;
+  switching: boolean;
+  onChoose: (value: RowValue, address: string | undefined) => void;
+}>;
+
+/**
+ * Home's pick: one line, the provider's mark and the short address. The provider's name and any SuiNS name are for
+ * screen readers (the mark already shows the provider); the wallet you are on is bright, and aria-checked says it.
+ */
+function HomeWalletPick({ value, name, address, suiName, label, pending, switching, onChoose }: PickProps) {
+  return (
+    <BlastMenuRadioItem className={clsx("mm-i", walletStyles.choice)} closeOnClick={false} disabled={pending}
+      onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
+      {switching ? <span className={walletStyles.mark}><LoadingIndicator label={`Switching to ${label}`} /></span> : <ProviderMark name={name} />}
+      {address ? <span className="sr-only">{suiName ? `${name}, ${suiName}` : name}</span> : null}
+      <span className={walletStyles.address}>{address ? shortAddress(address) : name}</span>
+    </BlastMenuRadioItem>
+  );
+}
+
+/** The V1 account submenu's pick: name over address, with a check on the account you are on. */
+function ShellAccountPick({ value, name, address, suiName, label, pending, switching, onChoose }: PickProps) {
+  return (
+    <BlastMenuRadioItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending}
+      onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
+      <span className={styles.mtext}>
+        <b><span className="nm">{label}</span></b>
+        {address && (
+          <span className={styles.accountMenuDetails}>
+            {suiName && <span className="nm">{name} ·</span>}
+            <span>{shortAddress(address)}</span>
+          </span>
+        )}
+      </span>
+      <span className={styles.accountChoiceStatus}>
+        {switching ? (
+          <LoadingIndicator label={`Switching to ${label}`} />
+        ) : (
+          <BlastMenuRadioItemIndicator aria-hidden="true"><CheckIcon /></BlastMenuRadioItemIndicator>
+        )}
+      </span>
+    </BlastMenuRadioItem>
   );
 }
 
