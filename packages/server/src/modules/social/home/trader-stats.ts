@@ -1,6 +1,9 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { HomeTraderStats } from "@blast/core/modules/social/contracts/home-schemas.ts";
+import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
+import { createReadCache, type ReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { LRUCache } from "lru-cache";
 
 import { shareBps } from "./aggregate.ts";
 import type { SideRow } from "./sql.ts";
@@ -65,6 +68,66 @@ export async function readHolderHealth(db: ReadableDatabase, coins: readonly Tra
   const excluded = [...new Set(coins.flatMap((coin) => [coin.presale_id, coin.pool_id, coin.launch_id].filter((id): id is string => typeof id === "string")))];
   const { rows } = await db.read<HolderHealthRow>(HOLDER_HEALTH_SQL, [coins.map((coin) => coin.coin_type), excluded, marketCheckpoint]);
   return new Map(rows.map((row) => [row.coin_type, row]));
+}
+
+/**
+ * Ours: how long a coin's last good holder health stands in for a page whose read missed its budget. Top 10 and
+ * Dev move with transfers, far slower than price, and Trending's live frames correct them within seconds; a
+ * minute covers the misses seen live (about one page in four) without showing a share older than that.
+ */
+export const HOLDER_HEALTH_HOLD_MS = 60_000;
+/**
+ * Ours: how many coins one process holds. Every Home list's trading coins (each page about 30, a few dozen
+ * pages) fit with room; past it the least recently read coin goes first. Each row is a few short strings.
+ */
+export const HOLDER_HEALTH_HOLD_COINS = 2_000;
+/** Ours: how many distinct coin sets a process tracks while their read runs; the Discover page cache's own bound. */
+const HOLDER_HEALTH_READS = 64;
+
+/**
+ * Each coin's last good holder health (`HOLDER_HEALTH_HOLD_MS`), and the reads running now, one per coin set: a
+ * page that asks for a set already being read waits on that read instead of starting another.
+ */
+export type HolderHealthHold = Readonly<{
+  rows: LRUCache<string, HolderHealthRow>;
+  reads: ReadCache<ReadonlyMap<string, HolderHealthRow>>;
+}>;
+
+export function createHolderHealthHold(now = Date.now): HolderHealthHold {
+  return {
+    rows: new LRUCache<string, HolderHealthRow>({ max: HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } }),
+    // No reuse once a read settles (TTL 0): the cache only shares the read while it runs.
+    reads: createReadCache<ReadonlyMap<string, HolderHealthRow>>(0, HOLDER_HEALTH_READS, now),
+  };
+}
+
+/**
+ * The page's holder health within `budgetMs`. A read that misses the budget keeps running and fills the hold when
+ * it lands, so the next page has it; this page gets each coin's held row instead, and a coin with none goes
+ * without (null when no coin has one, as before). Without a hold, a miss is null for the whole page.
+ */
+export async function holderHealthWithin(
+  hold: HolderHealthHold | undefined,
+  coins: readonly TraderStatsCoin[],
+  read: (startBy: AbortSignal) => Promise<ReadonlyMap<string, HolderHealthRow>>,
+  budgetMs: number,
+): Promise<ReadonlyMap<string, HolderHealthRow> | null> {
+  const source = "home_holder_health";
+  const types = [...new Set(coins.map((coin) => coin.coin_type))].sort();
+  const shared = (startBy: AbortSignal) => hold
+    ? hold.reads.read(types.join(","), async () => {
+      const rows = await read(startBy);
+      for (const [coinType, row] of rows) hold.rows.set(coinType, row);
+      return rows;
+    })
+    : read(startBy);
+  const fresh = await withinBudget(source, (lapsed) => optionalSource(source, () => shared(lapsed), null), budgetMs, null);
+  if (fresh || !hold) return fresh;
+  const held = new Map(types.flatMap((coinType) => {
+    const row = hold.rows.get(coinType);
+    return row ? [[coinType, row] as const] : [];
+  }));
+  return held.size > 0 ? held : null;
 }
 
 /** Dollars to the cent as text, never "-0.00". */
