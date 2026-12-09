@@ -10,6 +10,7 @@ import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -72,11 +73,17 @@ import { BACK_PLACES, isGraduatedPoolCoin, originLabel, poolCoinBackPlace, type 
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
 import { ChartCard, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, useLastPrice, type CapFigure, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+
+const CoinPoolFeeSplit = dynamic(() => import("./CoinPoolFeeSplit.tsx").then((module) => module.CoinPoolFeeSplit), {
+  loading: () => <LoadingIndicator className={styles.note} label="Loading pool fee split" />,
+});
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -304,31 +311,31 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   );
 }
 
-function FeesCard({ view }: Readonly<{ view: View }>) {
+function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit?: ReactNode }>) {
   const { curve, coin, identity } = view;
   const policy = coin?.feePolicy;
   const graduated = view.lifecycle === "migrated";
   const curvePolicy = graduated ? null : policy?.curve;
-  if (!curve) return null;
-  const poolFeeRate = curve.launch.launch.poolFeeRate;
-  const routes = curve.split.routes.filter(({ bps }) => bps > ZERO);
+  if (!curve && !liveSplit) return null;
+  const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
+  const routes = curve?.split.routes.filter(({ bps }) => bps > ZERO) ?? [];
   return (
     <Card title={graduated ? "Pool fees" : "Where money goes"}>
       <dl className={styles.facts}>
         {graduated && poolFeeRate !== null ? <Fact label="Pool trading fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
-        {!graduated ? <Fact label="Raised">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
+        {!graduated && curve ? <Fact label="Raised">{bpsPercent(curve.plan.lpQuoteBps)} pool · {bpsPercent(curve.plan.protocolQuoteBps)} Blast</Fact> : null}
         {curvePolicy ? (
           <Fact label="Curve fees">
             Creator {creatorShare(curvePolicy.protocol_bps)} · Blast {bpsPercent(BigInt(curvePolicy.protocol_bps))}
           </Fact>
         ) : null}
-        {policy?.lp ? <>
+        {!liveSplit && policy?.lp ? <>
           <Fact label={`Blast’s share of pool fees (${identity.quoteSymbol})`}>{bpsPercent(BigInt(policy.lp.quote_bps))}</Fact>
           <Fact label={`Blast’s share of pool fees (${identity.symbol})`}>{bpsPercent(BigInt(policy.lp.meme_bps))}</Fact>
         </> : null}
       </dl>
-      {routes.length ? <>
-        <p className={styles.note}>Who gets the remaining pool fees</p>
+      {liveSplit ?? (routes.length ? <>
+        <p className={styles.note}>{graduated ? "Pool fee split at launch" : "Who gets the remaining pool fees"}</p>
         <dl className={styles.facts}>
           {routes.map(({ destination, bps }) => (
             <Fact key={destination.kind === "Address" ? destination.address : destination.kind} label={feeRouteLabel(destination)}>
@@ -336,7 +343,7 @@ function FeesCard({ view }: Readonly<{ view: View }>) {
             </Fact>
           ))}
         </dl>
-      </> : null}
+      </> : null)}
     </Card>
   );
 }
@@ -799,14 +806,22 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
  * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
  * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
  */
-export function BondingCoinScreen({ page, details, verified = false, slots, expected = null }: Readonly<{
+export function BondingCoinScreen({ page, details, verified = false, slots, expected = null, feeSigningChain }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
+  feeSigningChain?: SigningChainConfig | null;
 }>) {
   const view = coinView(page);
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint } = coinPageMarket(page, view);
   const liveScreen = useLiveScreen();
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
+  const [feeDetails, setFeeDetails] = useState<"unopened" | "open" | "closed">("unopened");
+  const liveSplit = view.lifecycle === "migrated" && feeSigningChain
+    ? feeDetails === "unopened"
+      ? <LoadingIndicator className={styles.note} label="Loading pool fee split" />
+      : <CoinPoolFeeSplit key={page.launchId} config={feeSigningChain} launchId={page.launchId} open={feeDetails === "open"}
+          memeSymbol={view.identity.symbol} quoteSymbol={view.identity.quoteSymbol} />
+    : undefined;
   return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
@@ -822,8 +837,11 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
         ) : null}
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} />
         <div className={styles.details}>
-          {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
-            <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>
+          {view.curve || liveSplit ? <details className={styles.card} onToggle={(event) => {
+            const open = event.currentTarget.open;
+            setFeeDetails((previous) => open ? "open" : previous === "unopened" ? previous : "closed");
+          }}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
+            <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} liveSplit={liveSplit} /></div>
             {graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />}
           </details> : null}
           <AboutCard details={details} view={view} />

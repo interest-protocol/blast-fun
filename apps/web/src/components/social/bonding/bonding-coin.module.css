@@ -94,6 +94,13 @@
 }
 .note, .notice { color: var(--muted); font-size: .8125rem; line-height: 1.6; overflow-wrap: anywhere; }
 .note { margin: 1rem 0 0; }
+.feeChange { display: grid; gap: .625rem; margin-block-start: 1rem; padding: 1rem; background: var(--raised); border-radius: var(--r-sm); }
+.feeChange > :is(dl, p) { margin-block-start: 0; }
+.feeChange > label, .feeChange > strong { font-size: .875rem; font-weight: 650; }
+.feeNote { color: var(--muted); font-size: .8125rem; }
+.feeActions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.feeSplit > .feeActions { margin-block-start: 1rem; }
+.feeActions:empty { display: none; }
 .tagline { font-size: .9375rem; line-height: 1.5; margin: 0; overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
 .back .tradeJump { display: none; }

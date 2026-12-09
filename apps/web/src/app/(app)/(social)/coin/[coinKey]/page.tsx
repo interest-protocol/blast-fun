@@ -183,9 +183,10 @@ async function renderLaunchCoin(
   // They need a released, connected deployment; until then each says why
   // nothing can be signed.
   const [flags, requestHeaders, requestCookies, query] = await Promise.all([requestLaunchFlags(), headers(), cookies(), searchParams]);
-  const tradeAvailability = serverTradeAvailability(webConfig(), flags.trading);
+  const config = webConfig();
+  const tradeAvailability = serverTradeAvailability(config, flags.trading);
   const connection = {
-    privyAppId: webConfig().privyAppId,
+    privyAppId: config.privyAppId,
     nonce: requestHeaders.get("x-nonce") ?? "",
     migrationPosition: venueRoute(page)?.migration?.cursor ?? null,
   };
@@ -229,7 +230,7 @@ async function renderLaunchCoin(
   return (
     <LiveScreen enabled={flags.liveScreen}>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} />
+        <BondingCoinScreen page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} feeSigningChain={config.signingChain} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </LiveScreen>

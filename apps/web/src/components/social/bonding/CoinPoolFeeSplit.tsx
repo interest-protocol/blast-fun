@@ -1,0 +1,288 @@
+"use client";
+
+import { bpsPercent } from "@blast/core/lib/bps.ts";
+import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
+import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { SuiGrpcClient } from "@mysten/sui/grpc";
+import { isValidTransactionDigest, normalizeSuiAddress } from "@mysten/sui/utils";
+import { useQuery } from "@tanstack/react-query";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
+import { formatDuration } from "#web/components/launchpad/coin/coin-format.ts";
+import { feeRouteLabel } from "#web/components/launchpad/coin/coin-view.ts";
+import { ActiveSessionSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/transaction/ActiveSessionSignerProvider.tsx";
+import { reconcileTransaction, signAndSubmitOnce } from "#web/components/launchpad/transaction/execution.ts";
+import { explorerTransactionUrl } from "#web/components/launchpad/transaction/explorer.ts";
+import { useLaunchpadSigners } from "#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx";
+import { runFreshPreflight } from "#web/components/launchpad/transaction/preflight.ts";
+import { useSignInGate } from "#web/components/social/SignInGate.tsx";
+import { useActiveWalletQuery } from "#web/components/social/use-active-wallet.ts";
+import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+import { Fact } from "./CoinPageParts.tsx";
+import { editHolderShare, feeSplitCompletion, isCurrentFeeAction, poolFeeSplitAdapter, readPoolFeeSplit, sameFeeSplit, splitShare, type FeeSplit, type FeeSplitAction } from "./pool-fee-split.ts";
+import styles from "./bonding-coin.module.css";
+
+type Props = Readonly<{
+  config: SigningChainConfig;
+  launchId: string;
+  memeSymbol: string;
+  quoteSymbol: string;
+  open: boolean;
+}>;
+
+type Receipt = Readonly<{
+  digest: string;
+  kind: FeeSplitAction["kind"];
+}>;
+
+function readReceipt(key: string): Receipt | null {
+  try {
+    const [kind, digest] = window.sessionStorage.getItem(key)?.split(":") ?? [];
+    if ((kind === "schedule" || kind === "cancel" || kind === "apply") && digest && isValidTransactionDigest(digest)) return { kind, digest };
+  } catch {
+    // When storage is unavailable, the current panel can still check its receipt.
+  }
+  return null;
+}
+
+function rememberReceipt(key: string, tx: Receipt | null) {
+  try {
+    if (tx) window.sessionStorage.setItem(key, `${tx.kind}:${tx.digest}`);
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // Keep the receipt in the panel when storage is disabled.
+  }
+}
+
+const APPROVAL_WINDOW_MS = 120_000;
+
+const success = { schedule: "Fee split scheduled.", cancel: "Scheduled split cancelled.", apply: "New fee split applied." } as const;
+
+export function CoinPoolFeeSplit(props: Props) {
+  return (
+    <ActiveSessionSignerProvider network={props.config.network}>
+      <PoolFeeSplit {...props} />
+    </ActiveSessionSignerProvider>
+  );
+}
+
+function SplitRows({ split }: Readonly<{ split: FeeSplit }>) {
+  return <dl className={styles.facts}>
+    <Fact label="Creator">{bpsPercent(splitShare(split, "Owner"))}</Fact>
+    <Fact label="Holder rewards">{bpsPercent(splitShare(split, "HolderRewards"))}</Fact>
+    {split.routes.filter(({ destination }) => destination.kind !== "Owner" && destination.kind !== "HolderRewards").map(({ destination, bps }) => (
+      <Fact key={destination.kind === "Address" ? destination.address : destination.kind} label={feeRouteLabel(destination)}>{bpsPercent(bps)}</Fact>
+    ))}
+  </dl>;
+}
+
+function PoolFeeSplit({ config, launchId, memeSymbol, quoteSymbol, open }: Props) {
+  const { network, baseUrl, manifest, mode } = config;
+  const client = useMemo(() => new SuiGrpcClient({ network, baseUrl, format: "text" }), [network, baseUrl]);
+  const deployment = useMemo(() => defineBlastDeployment(manifest), [manifest]);
+  const queries = useAppQueryClient();
+  const wallet = useCoinTradeWallet();
+  const gate = useSignInGate();
+  const walletQuery = useActiveWalletQuery();
+  const signers = useLaunchpadSigners();
+  const id = useId();
+  const walletIdentity = wallet?.identity;
+  const currentIdentity = useRef(walletIdentity);
+  useLayoutEffect(() => {
+    currentIdentity.current = walletIdentity;
+    return () => { currentIdentity.current = undefined; };
+  }, [walletIdentity]);
+
+  const [draft, setDraft] = useState<{ value: string; current: FeeSplit } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const running = useRef(false);
+  const [message, setMessage] = useState("");
+  const receiptKey = `blast:pool-fee-update:${network}:${launchId}`;
+  const [receipt, setReceipt] = useState(() => readReceipt(receiptKey));
+  const query = useQuery({
+    queryKey: ["coin-pool-fee-split", network, deployment.packages.vault.packageId, launchId],
+    queryFn: () => readPoolFeeSplit(client, deployment, launchId),
+    enabled: open,
+    staleTime: 0,
+    retry: false,
+  }, queries);
+  const vault = query.data?.vault;
+  const pending = vault?.pendingFeeSplit;
+  const readyAt = pending ? Number(pending.ready_at_ms) : null;
+  const now = useBoundaryClock(readyAt, query.dataUpdatedAt);
+  const ready = readyAt !== null && now >= readyAt;
+  const owner = wallet?.address && query.data?.owner === normalizeSuiAddress(wallet.address);
+  const editable = vault ? splitShare(vault.feeSplit, "Owner") + splitShare(vault.feeSplit, "HolderRewards") : 0n;
+  const edit = owner && !pending && vault && draft && sameFeeSplit(draft.current, vault.feeSplit) ? draft : null;
+
+  async function checkReceipt(tx: Receipt) {
+    const result = await reconcileTransaction({
+      client, deployment, digest: tx.digest, completion: feeSplitCompletion(deployment, launchId, tx.kind),
+    });
+    setMessage(result.status === "succeeded" ? success[tx.kind] : result.message);
+    if (result.status !== "pending") {
+      rememberReceipt(receiptKey, null);
+      setReceipt(null);
+      if (result.status === "succeeded") setDraft(null);
+    }
+    await query.refetch();
+  }
+
+  async function checkAgain(tx: Receipt) {
+    if (running.current) return;
+    running.current = true;
+    setBusy("Checking transaction");
+    try {
+      await checkReceipt(tx);
+    } finally {
+      running.current = false;
+      setBusy(null);
+    }
+  }
+
+  async function submit(input: FeeSplitAction) {
+    const signer = signers.current();
+    if (!signer || !walletIdentity || running.current || receipt) return;
+    running.current = true;
+    setBusy("Checking fee update");
+    setMessage("");
+    let approvalProblem: string | null = null;
+    const walletIsCurrent = () => currentIdentity.current === walletIdentity && signers.current()?.address === signer.address;
+    try {
+      const prepared = await runFreshPreflight({
+        chain: { client, manifest, mode }, signer, input, reviewId: id, adapter: poolFeeSplitAdapter(launchId),
+      });
+      if (prepared.outcome.status === "blocked") {
+        setMessage(prepared.outcome.block.message);
+        await query.refetch();
+        return;
+      }
+      if (!prepared.completion || !prepared.deployment) return;
+      const active = await queries.fetchQuery({ ...walletQuery, staleTime: 0 });
+      if (!walletIsCurrent() || !active.address || normalizeSuiAddress(active.address) !== signer.address || active.signer !== signer.kind) {
+        setMessage("Your active wallet changed. Review the split and try again.");
+        return;
+      }
+      setBusy("Approve in your wallet");
+      const expiresAt = Date.now() + APPROVAL_WINDOW_MS;
+      const result = await signAndSubmitOnce({
+        client, signer, review: prepared.outcome.review,
+        async onSigned(digest) {
+          setBusy("Rechecking fee update");
+          const latest = await readPoolFeeSplit(client, deployment, launchId);
+          if (!walletIsCurrent() || (input.kind !== "apply" && latest.owner !== signer.address)) {
+            approvalProblem = "Your wallet no longer controls this update. Review the split and try again.";
+          } else if (Date.now() >= expiresAt || !isCurrentFeeAction(latest.vault, input)) {
+            approvalProblem = "The fee update is out of date. Review the current split and try again.";
+          }
+          if (approvalProblem) throw new Error(approvalProblem);
+          const tx = { digest, kind: input.kind };
+          rememberReceipt(receiptKey, tx);
+          setReceipt(tx);
+        },
+      });
+      if (result.status === "rejected" || result.status === "signature-failed") {
+        setMessage(result.status === "rejected" ? "Wallet request cancelled." : approvalProblem ?? result.message);
+        if (approvalProblem) await query.refetch();
+        return;
+      }
+      setBusy("Checking transaction");
+      await checkReceipt({ digest: result.digest, kind: input.kind });
+    } catch {
+      setMessage("Couldn’t finish the fee update. Try again.");
+    } finally {
+      running.current = false;
+      setBusy(null);
+    }
+  }
+
+  if (!vault) return query.isError
+    ? <div className={styles.feeSplit}><p role="status">Couldn’t load the current fee split.</p><Button size="lg" onClick={() => void query.refetch()}>Retry</Button></div>
+    : <LoadingIndicator className={styles.note} label="Loading pool fee split" />;
+
+  const locked = Boolean(busy || receipt || query.isError || wallet?.pending);
+  const explorer = receipt ? explorerTransactionUrl(deployment, receipt.digest) : null;
+  return (
+    <div className={styles.feeSplit}>
+      <dl className={styles.facts}>
+        <Fact label={vault.protocolBps.meme_bps === vault.protocolBps.quote_bps ? "Blast’s share" : `Blast’s share (${quoteSymbol})`}>{bpsPercent(vault.protocolBps.quote_bps)}</Fact>
+        {vault.protocolBps.meme_bps !== vault.protocolBps.quote_bps &&
+          <Fact label={`Blast’s share (${memeSymbol})`}>{bpsPercent(vault.protocolBps.meme_bps)}</Fact>}
+      </dl>
+      <p className={styles.note}>Current split after Blast’s fee</p>
+      <SplitRows split={vault.feeSplit} />
+      {query.isError && <p className={styles.note} role="status">Couldn’t refresh pool fees. <Button size="lg" onClick={() => void query.refetch()}>Retry</Button></p>}
+      {pending && (
+        <div className={styles.feeChange}>
+          <strong>Scheduled split</strong>
+          <SplitRows split={pending.value} />
+          <p className={styles.note}>{ready ? "Ready to apply" : <>Ready to apply <DateStamp at={readyAt} clock plain /> UTC</>}</p>
+          <div className={styles.feeActions}>
+            {ready && (wallet?.address
+              ? <Button size="lg" variant="primary" disabled={locked} onClick={() => void submit({ kind: "apply", pending })}>Apply split</Button>
+              : !wallet?.pending && !gate.signedIn && (
+                <ButtonLink size="lg" variant="primary" href={gate.signInHref} onClick={gate.openSignIn} prefetch={false}>Sign in to apply</ButtonLink>
+              ))}
+            {owner && <Button size="lg" disabled={locked} onClick={() => void submit({ kind: "cancel", pending })}>Cancel change</Button>}
+          </div>
+        </div>
+      )}
+      {owner && !pending && editable > 0n && (
+        <FeeSplitEditor draft={edit} current={vault.feeSplit} editable={editable} delay={vault.feeSplitDelayMs}
+          locked={locked} busy={Boolean(busy)} onDraft={setDraft} onSchedule={(next) => void submit({ kind: "schedule", current: vault.feeSplit, next })} />
+      )}
+      {wallet?.problem && <p className={styles.note} role="status"><DiagnosticText message={wallet.problem} /> <Button size="lg" onClick={wallet.retry}>Retry wallet</Button></p>}
+      {busy && <LoadingIndicator label={busy} />}
+      {message && <p className={styles.note} role="status"><DiagnosticText message={message} /></p>}
+      {receipt && <div className={styles.feeActions}>
+        <Button size="lg" disabled={Boolean(busy)} onClick={() => void checkAgain(receipt)}>Check transaction</Button>
+        {explorer && <TransactionLink href={explorer} />}
+      </div>}
+    </div>
+  );
+}
+
+function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onDraft, onSchedule }: Readonly<{
+  draft: { value: string; current: FeeSplit } | null;
+  current: FeeSplit;
+  editable: bigint;
+  delay: bigint;
+  locked: boolean;
+  busy: boolean;
+  onDraft(draft: { value: string; current: FeeSplit } | null): void;
+  onSchedule(next: FeeSplit): void;
+}>) {
+  const id = useId();
+  if (!draft) return <div className={styles.feeActions}>
+    <Button size="lg" disabled={locked} onClick={() => onDraft({ current, value: bpsPercent(splitShare(current, "HolderRewards")).slice(0, -1) })}>Edit split</Button>
+  </div>;
+
+  const next = editHolderShare(draft.current, draft.value);
+  const changed = next !== null && !sameFeeSplit(next, current);
+  const canSchedule = !locked && changed;
+  return (
+    <form className={styles.feeChange} onSubmit={(event) => {
+      event.preventDefault();
+      if (canSchedule) onSchedule(next);
+    }}>
+      <label htmlFor={id}>Holder rewards (%)</label>
+      <TextField id={id} size="lg" inputMode="decimal" autoComplete="off" disabled={locked} value={draft.value}
+        onChange={(event) => onDraft({ ...draft, value: event.target.value })} aria-describedby={`${id}-fee-range`} aria-invalid={Boolean(draft.value && !next)} />
+      <div id={`${id}-fee-range`} className={styles.feeNote}>Enter 0 to {bpsPercent(editable)} with up to two decimals. {next && !changed ? "Change the share to schedule an update." : null}</div>
+      {next && <dl className={styles.facts}><Fact label="New creator share">{bpsPercent(splitShare(next, "Owner"))}</Fact></dl>}
+      <p className={styles.note}>{formatDuration(delay)} notice before the new split can be applied. Your wallet pays the Sui network fee.</p>
+      <div className={styles.feeActions}>
+        <Button size="lg" variant="primary" type="submit" disabled={!canSchedule} aria-describedby={`${id}-fee-range`}>Schedule split</Button>
+        <Button size="lg" type="button" disabled={busy} onClick={() => onDraft(null)}>Close editor</Button>
+      </div>
+    </form>
+  );
+}
