@@ -1679,10 +1679,17 @@ test("a wallet-funded launch keeps gas for the steps after this one, or is refus
         version: bareDraft.version, step, creator: KAI.wallet,
         coin: step === "register_currency" ? { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } } : CREATION_COIN,
       } }), testClient());
-    const creationShort = await refusal(await later(wallet(1n), "register_currency"), 409, "insufficient_gas");
-    assert.deepEqual(creationShort.funding, { kind: "gas", balance_mist: "1", launch_mist: charged.creation_fee, gas_mist: "2000000000" });
+    // Registration still needs its own gas. A saved registration plan is
+    // offered again without any check, so the refusals come first.
+    const gasShort = await refusal(await later(wallet(1n), "register_currency"), 409, "insufficient_gas");
+    assert.equal(gasShort.funding?.launch_mist, "0");
     await refusal(await later(bare(budget), "register_currency"), 409, "insufficient_gas");
-    await ok<LaunchPublishPlan>(await later(bare(budget * 2n), "register_currency"));
+    // Registration spends none of the creation fee or the first buy, so a
+    // wallet short of both still registers a coin it already published, and
+    // the launch itself is still refused.
+    const gasOnly = wallet(budget * 2n);
+    await ok<LaunchPublishPlan>(await later(gasOnly, "register_currency"));
+    await refusal(await later(gasOnly, "create_launch"), 409, "insufficient_gas");
     await ok<LaunchPublishPlan>(await later(bare(budget), "create_launch"));
 
     // Blast pays the network fee on a sponsored launch, so the same wallet is
