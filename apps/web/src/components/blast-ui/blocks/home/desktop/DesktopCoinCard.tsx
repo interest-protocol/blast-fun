@@ -269,7 +269,7 @@ function holdersFigure(coin: DesktopCoin): ReactNode {
   return (
     <span className={styles.holders} data-holder-count={counted ?? undefined}>
       {counted === null ? figure(null, coin.statsPending && coin.holders == null) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
-      <HolderChange bare change={coin.holderChange} />
+      <HolderChange change={coin.holderChange} />
     </span>
   );
 }
