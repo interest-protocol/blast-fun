@@ -12,15 +12,27 @@ import type { SocialAccountWallet, SocialMeAccount } from "@blast/core/web/contr
 
 import { LINK_MESSAGES, WalletNotInstalledError, isRejection, type WalletAdapter } from "./link-wallet-flow";
 import { requestWalletChallenge, unlinkWallet } from "./settings-client";
-import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet } from "./settings-model";
+import { LINK_WALLET_BUTTON_ID, UNLINK_FAILED, shortWallet, walletName } from "./settings-model";
 
 export const UNLINK_MESSAGES = {
   cancelled: "Signing was cancelled. Nothing was unlinked.",
-  otherWallet: (address: string) => `Switch Slush to ${shortWallet(address)}, then try again. Nothing was unlinked.`,
+  otherWallet: (app: string, address: string) => `Switch ${app} to ${shortWallet(address)}, then try again. Nothing was unlinked.`,
   invalid: "That signature didn't match the wallet. Nothing was unlinked. Try again.",
+  limited: (seconds: number | null) =>
+    seconds ? `Too many tries. Try again in ${Math.ceil(seconds / 60)} min. Nothing was unlinked.` : "Too many tries. Try again later. Nothing was unlinked.",
+  changed: "Your wallet list changed. Review it before trying again.",
 } as const;
 
-type Signed = Readonly<{ status: "signed"; challengeId: string; message: string; signature: string }> | Readonly<{ status: "failed"; message: string }>;
+type Signed =
+  | Readonly<{ status: "signed"; challengeId: string; message: string; signature: string }>
+  | Readonly<{ status: "failed"; message: string }>
+  | Readonly<{ status: "changed"; message: string }>;
+
+function challengeRefusal(result: Exclude<Awaited<ReturnType<typeof requestWalletChallenge>>, { status: "ok" }>): Signed {
+  if (result.status === "refused" && result.code === "wallet_unlink_changed") return { status: "changed", message: diagnosticMessage(UNLINK_MESSAGES.changed, result) };
+  if (result.status === "refused" && result.code === "rate_limited") return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.limited(result.retryAfterSeconds), result) };
+  return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, result) };
+}
 
 function walletFailure(error: unknown): Signed {
   if (error instanceof WalletNotInstalledError) {
@@ -30,15 +42,15 @@ function walletFailure(error: unknown): Signed {
   return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, { code: "request_failed" }) };
 }
 
-/** Asks Slush, on the wallet being unlinked, to sign the server's unlink message. Never throws. */
-async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string): Promise<Signed> {
+/** Asks `app`, on the wallet being unlinked, to sign the server's unlink message. Never throws. */
+async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: string, app: string): Promise<Signed> {
   try {
-    const connected = await adapter.connect("Slush");
+    const connected = await adapter.connect(app);
     if (connected.address.toLowerCase() !== address.toLowerCase()) {
-      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.otherWallet(address), { code: "request_failed" }) };
+      return { status: "failed", message: diagnosticMessage(UNLINK_MESSAGES.otherWallet(app, address), { code: "request_failed" }) };
     }
     const challenge = await requestWalletChallenge({ getAccessToken: source }, address, "unlink");
-    if (challenge.status !== "ok") return { status: "failed", message: diagnosticMessage(UNLINK_FAILED, challenge) };
+    if (challenge.status !== "ok") return challengeRefusal(challenge);
     const signature = await connected.sign(new TextEncoder().encode(challenge.body.message));
     return { status: "signed", challengeId: challenge.body.challenge_id, message: challenge.body.message, signature };
   } catch (error) {
@@ -48,7 +60,7 @@ async function signUnlink(adapter: WalletAdapter, source: TokenSource, address: 
   }
 }
 
-type UnlinkTarget = Readonly<{ accountId: string; address: string; callsign: string; deleteAccount: boolean }>;
+type UnlinkTarget = Readonly<{ accountId: string; address: string; app: string; callsign: string; deleteAccount: boolean }>;
 
 type Options = Readonly<{
   account: SocialMeAccount | null;
@@ -77,6 +89,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
     setTarget({
       accountId: account.account_id,
       address: wallet.address,
+      app: walletName(wallet),
       callsign: account.callsign,
       deleteAccount: account.wallets.length === 1 && !(account.x_or_google_sign_in ?? privyViewer),
     });
@@ -90,6 +103,13 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
     }
   }
 
+  /** The list on screen is stale: reload it and say so, leaving the sheet to close. */
+  function listChanged(message: string): null {
+    refresh();
+    toast(message, { tone: "error" });
+    return null;
+  }
+
   async function confirm(): Promise<string | null> {
     const source = getTokenSource();
     if (!source || !target || target.accountId !== account?.account_id) {
@@ -97,10 +117,11 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
     }
     const sameViewer = captureViewer();
     const signed = await loadAdapter().then(
-      (adapter) => signUnlink(adapter, source, target.address),
+      (adapter) => signUnlink(adapter, source, target.address, target.app),
       (error: unknown) => walletFailure(error),
     );
     if (!sameViewer()) return null;
+    if (signed.status === "changed") return listChanged(signed.message);
     if (signed.status !== "signed") return signed.message;
     const result = await unlinkWallet({ getAccessToken: source }, {
       account_id: target.accountId,
@@ -112,11 +133,7 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
     });
     if (!sameViewer()) return null;
     if (result.status !== "ok") {
-      if (result.code === "wallet_unlink_changed") {
-        refresh();
-        toast(diagnosticMessage("Your wallet list changed. Review it before trying again.", result), { tone: "error" });
-        return null;
-      }
+      if (result.code === "wallet_unlink_changed") return listChanged(diagnosticMessage(UNLINK_MESSAGES.changed, result));
       return diagnosticMessage(result.code === "invalid_signature" ? UNLINK_MESSAGES.invalid : UNLINK_FAILED, result);
     }
     unlinked.current = true;
@@ -125,15 +142,15 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
         await signOut?.();
       } catch (error) {
         refresh();
-        toast(publicErrorMessage(error, "Sign-out did not finish. Use Log out before linking Slush to another account."), { tone: "error" });
+        toast(publicErrorMessage(error, `Sign-out did not finish. Use Log out before linking ${target.app} to another account.`), { tone: "error" });
       }
     } else {
       refresh();
       void invalidateAfter(client, { kind: "balances" });
     }
     toast(result.body.account_deleted
-      ? "Blast account deleted. Sign in to your other account to link Slush."
-      : "Slush unlinked. You can now link it to another Blast account.");
+      ? `Blast account deleted. Sign in to your other account to link ${target.app}.`
+      : `${target.app} unlinked. You can now link it to another Blast account.`);
     return null;
   }
 

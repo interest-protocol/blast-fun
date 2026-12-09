@@ -11,13 +11,14 @@ import { UNLINK_FAILED, shortWallet } from "./settings-model";
 
 type Props = Readonly<{
   address: string;
+  app: string;
   callsign: string;
   deleteAccount: boolean;
   onClose(): void;
   onConfirm(): Promise<string | null>;
 }>;
 
-export function UnlinkWalletSheet({ address, callsign, deleteAccount, onClose, onConfirm }: Props) {
+export function UnlinkWalletSheet({ address, app, callsign, deleteAccount, onClose, onConfirm }: Props) {
   const titleId = useId();
   const leadId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -50,17 +51,17 @@ export function UnlinkWalletSheet({ address, callsign, deleteAccount, onClose, o
       <SheetHeading
         id={titleId}
         leadId={leadId}
-        title={deleteAccount ? "Delete Blast account?" : "Unlink Slush wallet?"}
+        title={deleteAccount ? "Delete Blast account?" : `Unlink ${app} wallet?`}
         lead={deleteAccount
-          ? `Slush ${shortWallet(address)} is the only wallet on @${callsign}. Deleting the account hides its Blast profile and retires any Season Zero card. Your funds stay in Slush. Slush asks for one signature, with no gas.`
-          : `Remove Slush ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account. Slush asks for one signature, with no gas.`}
+          ? `${app} ${shortWallet(address)} is the only wallet on @${callsign}. Deleting the account hides its Blast profile and retires any Season Zero card. Your funds stay in ${app}. ${app} asks for one signature, with no gas.`
+          : `Remove ${app} ${shortWallet(address)} from @${callsign}. You can then link it to another Blast account. ${app} asks for one signature, with no gas.`}
       />
       {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <SheetCta>
         <Button disabled={pending} onClick={close} ref={cancel} size="lg" variant="secondary">Cancel</Button>
         <Button
           loading={pending}
-          loadingLabel={deleteAccount ? "Deleting Blast account" : "Unlinking Slush wallet"}
+          loadingLabel={deleteAccount ? "Deleting Blast account" : `Unlinking ${app} wallet`}
           onClick={() => void confirm()}
           size="lg"
           variant="danger"

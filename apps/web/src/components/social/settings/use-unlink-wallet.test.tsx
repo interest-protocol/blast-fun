@@ -143,3 +143,52 @@ test("unlink signs the challenge first and nothing is removed when signing fails
     mock.mock.restore();
   }
 });
+
+test("unlink connects the wallet's own app and names it", async (t) => {
+  const nightly: SocialAccountWallet = { ...wallet, app: "Nightly" };
+  const connected: string[] = [];
+  const adapter: WalletAdapter = {
+    connect: async (name: string) => { connected.push(name); return { address: `0x${"cd".repeat(32)}`, sign: async () => "sig" }; },
+  };
+  t.mock.method(globalThis, "fetch", async () => Response.json(challenge, { status: 201 }));
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  let unlink!: ReturnType<typeof useUnlinkWallet>;
+  function Probe() {
+    unlink = useUnlinkWallet({ account: { ...account, wallets: [nightly] }, getTokenSource: () => async () => "viewer-token", refresh: () => undefined, privyViewer: true, loadAdapter: async () => adapter });
+    return null;
+  }
+  await act(async () => { root.render(<Probe />); });
+  await act(async () => { unlink.open(nightly); });
+  assert.equal(unlink.target?.app, "Nightly");
+  let message: string | null = null;
+  await act(async () => { message = await unlink.confirm(); });
+  assert.deepEqual(connected, ["Nightly"]);
+  assert.ok(String(message).startsWith("Switch Nightly to"), String(message));
+});
+
+test("a refused unlink challenge explains itself and reloads a changed list", async (t) => {
+  const cases = [
+    ["changed", { code: "wallet_unlink_changed", message: "x" }, null, 1],
+    ["rate limited", { code: "rate_limited", message: "x", retry_after_seconds: 120 }, "Try again in 2 min", 0],
+  ] as const;
+  const root = createRoot(document.createElement("div"));
+  t.after(async () => { await act(async () => { root.unmount(); }); });
+  for (const [name, error, expected, refreshes] of cases) {
+    const mock = t.mock.method(globalThis, "fetch", async () => Response.json({ error }, { status: name === "changed" ? 409 : 429, headers: name === "changed" ? {} : { "retry-after": "120" } }));
+    let refreshed = 0;
+    let unlink!: ReturnType<typeof useUnlinkWallet>;
+    function Probe() {
+      unlink = useUnlinkWallet({ account, getTokenSource: () => async () => "viewer-token", refresh: () => { refreshed += 1; }, privyViewer: true, loadAdapter: async () => slush() });
+      return null;
+    }
+    await act(async () => { root.render(<Probe key={name} />); });
+    await act(async () => { unlink.open(wallet); });
+    let message: string | null = null;
+    await act(async () => { message = await unlink.confirm(); });
+    if (expected === null) assert.equal(message, null, name);
+    else assert.ok(String(message).includes(expected), `${name}: ${message}`);
+    assert.equal(refreshed, refreshes, name);
+    mock.mock.restore();
+  }
+});

@@ -47,9 +47,10 @@ test("UI-07: wallet linking and failure feedback retain their copy", () => {
 });
 
 test("UI-07: wallets are named, shortened, dated and ordered as the design lists them", () => {
-  assert.equal(walletName("embedded"), "Blast wallet");
-  assert.equal(walletName("slush"), "Slush");
-  assert.equal(walletName("external"), "External wallet");
+  assert.equal(walletName({ kind: "embedded" }), "Blast wallet");
+  assert.equal(walletName({ kind: "slush" }), "Slush");
+  assert.equal(walletName({ kind: "slush", app: "Nightly" }), "Nightly");
+  assert.equal(walletName({ kind: "external" }), "External wallet");
   const address = "0x3f9a8c21d04b7e91a2c5f6e8b3d0794c1e2a5b6f8d9c0e1f2a3b4c5d6e7b1c21d";
   // R3: one rule everywhere (the reference's `addrShort`), first 10 and last 8.
   assert.equal(shortWallet(address), "0x3f9a8c21…e7b1c21d");
