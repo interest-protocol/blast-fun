@@ -80,17 +80,16 @@ test("desktop: the total and today's change show; the total button and P open th
 test("desktop: wallet actions wait for a verified wallet identity", async (t) => {
   const identity = Promise.withResolvers<void>();
   t.after(() => identity.resolve());
-  const home = await openHome(t, { frame: "desktop", signedIn: true, path: "about:blank", holdWalletIdentity: identity.promise });
+  const home = await openHome(t, { frame: "desktop", signedIn: true, holdWalletIdentity: identity.promise });
   const { page } = home;
-  const requested = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/social/me/wallet" && request.url().endsWith("?identity=1"));
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await requested;
+  await home.live();
 
-  const balance = page.locator("[data-header-balance]");
-  await page.locator('[data-header-balance="loading"]').waitFor();
+  const balance = page.locator('[data-header-balance="loading"]');
+  await balance.waitFor();
+  assert.equal(await page.getByRole("button", { name: "Deposit", exact: true }).count(), 0);
   await page.keyboard.press("p");
-  assert.equal(await balance.getAttribute("data-header-balance"), "loading");
-  await home.expectNoDialog();
+  assert.equal(await balance.count(), 1);
+  assert.equal(await sheet(page).count(), 0);
 
   identity.resolve();
   await totalButton(page).waitFor({ timeout: 25_000 });
