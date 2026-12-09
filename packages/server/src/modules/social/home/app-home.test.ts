@@ -64,21 +64,15 @@ test("Graduating has no floor: with every curve under 40 % it lists the fullest 
   assert.deepEqual(names(columns.new), ["youngest", "older"]);
 });
 
-test("Graduating on a 24h read: a curve under 40 % with no trade that day is out and the next one fills its row", () => {
+test("Graduating keeps a curve with no trade today: every window lists the same fullest curves", () => {
   const day = bounds.clockMs - 86_400_000;
-  const columns = appHomeColumns({
+  const read = (window: "24h" | "1h") => names(appHomeColumns({
     new: base([]),
-    graduating: base([
-      curve("quiet", 3_500, 1, { lastTradeMs: day - 1 }),
-      curve("past-cut", 4_500, 2),
-      curve("trading", 3_000, 3, { lastTradeMs: day + 1 }),
-      curve("never", 2_000, 4),
-    ]),
+    graduating: base([curve("past-cut", 4_500, 2), curve("quiet", 3_500, 1, { lastTradeMs: day - 1 }), curve("never", 2_000, 4)]),
     all: base([]),
-  }, "24h");
-  assert.deepEqual(names(columns.graduating), ["past-cut", "trading"]);
-  assert.deepEqual(names(appHomeColumns({ new: base([]), graduating: base([curve("quiet", 3_500, 1, { lastTradeMs: day - 1 })]), all: base([]) }, "1h").graduating), ["quiet"],
-    "a shorter window's last trade cannot tell a day");
+  }, window).graduating);
+  assert.deepEqual(read("24h"), ["past-cut", "quiet", "never"]);
+  assert.deepEqual(read("1h"), read("24h"));
 });
 
 test("a coin two bases read at different times sits only in its furthest column, and the nearer one still fills", () => {
@@ -104,6 +98,20 @@ test("a coin past the cut but ranked below Graduating's 20 rows stays out of New
   }, "1h");
   assert.equal(columns.graduating.length, 20);
   assert.equal(names(columns.graduating).includes("lagging"), false);
+  assert.deepEqual(names(columns.new), ["fresh"]);
+});
+
+test("a graduated coin whose cached curve row still reads live (cache skew) is in neither Graduating nor New", () => {
+  // Models skew between the curve read and the graduated read: SQL already drops graduated coins, but the two
+  // reads are cached separately, so for a moment a coin can be in both. 20 graduated coins rank above "moved", so Graduated's page does not show it; "keyed" carries a presale key.
+  const ranked = Array.from({ length: 20 }, (_, index) => traded(`top-${index}`, 100 + index));
+  const columns = appHomeColumns({
+    new: base([curve("fresh", 100, 1), curve("keyed", 50, 2)]),
+    graduating: base([curve("moved", 9_000, 3), curve("keyed", 50, 2), curve("filling", 5_000, 4)]),
+    all: base([...ranked, traded("moved", 1), traded("keyed", 1, { presale_id: "0xsale" })]),
+  }, "1h");
+  assert.equal(names(columns.graduated).includes("moved"), false);
+  assert.deepEqual(names(columns.graduating), ["filling"]);
   assert.deepEqual(names(columns.new), ["fresh"]);
 });
 
