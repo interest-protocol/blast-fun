@@ -12,7 +12,6 @@ import type { WorkerJob, ProtocolWorkerAccess } from "../worker-runtime/runtime.
 import { dueCandidates, recordDue, type Candidate, type KeeperContext, type KeeperActionKind } from "./actions.ts";
 import { readBluefinFee, readPartner, readRegistryCurrency, readSale, readVault, sharedObject } from "./chain.ts";
 import { parseKeeperAction, keeperTransaction, type KeeperActionIntent } from "./transactions.ts";
-import { kares, karesPoolSimulated, karesReady } from "./kares.ts";
 import { BluefinFeeRefusal, requireBluefinFee } from "./bluefin-fee.ts";
 import type { KeeperSigner } from "./signer.ts";
 
@@ -46,10 +45,6 @@ async function preparePresale(context: KeeperContext, row: Candidate, creationFe
   const action = presaleAction(sale, BigInt(Date.now()));
   const base = { object: identity(sale), memeType: sale.saleTokenType, quoteType: sale.quoteType };
   if (!action) return null;
-  if ((action === "settle" || action === "migrate") && karesReady(sale, row.pool_creation_id)) {
-    if ((context.protocol.paused.presale & PRESALE_PAUSE_BITS.Migrate) !== 0) throw new Error("migration-paused");
-    return { kind: "kares-migrate", object: kares.object, memeType: kares.memeType, quoteType: kares.quoteType, settle: action === "settle" };
-  }
   if (action === "settle") return { kind: "presale-settle", ...base };
   if (action === "cancel") return { kind: "presale-cancel", ...base };
   if ((context.protocol.paused.presale & PRESALE_PAUSE_BITS.Migrate) !== 0) throw new Error("migration-paused");
@@ -114,10 +109,6 @@ const preparers = {
   "vault-fees": prepareVaultFees,
 };
 
-function migrationAdmission(intent: KeeperActionIntent) {
-  return intent.kind === "kares-migrate" ? karesPoolSimulated : undefined;
-}
-
 async function visitCandidate(context: KeeperContext, kind: KeeperActionKind, row: Candidate, name: string, interval: number, creationFeeCapMist: bigint): Promise<void> {
   const scope = { network: context.deployment.network, fingerprint: context.fingerprint, kind, objectId: row.object_id };
   const key = `${scope.network}:${scope.fingerprint}:${kind}:${row.object_id}`;
@@ -131,7 +122,6 @@ async function visitCandidate(context: KeeperContext, kind: KeeperActionKind, ro
     if (intent && await context.gasAvailable()) {
       const result = await context.submit({
         recordKeys: [key], intent, transaction: keeperTransaction(context.deployment, intent),
-        admit: migrationAdmission(intent),
         async beforeSubmit(txDigest) {
           if (!await context.leases.renew(name, key)) return false;
           await recordDue(context.pool, scope, interval, "awaiting-effects", txDigest);
@@ -172,9 +162,7 @@ export function keeperActionJob(kind: KeeperActionKind, creationFeeCapMist = 0n)
       if (index.blocked || index.checkpoint === null) return { blocked: ["index-identity-mismatch"] };
       for (const row of await dueCandidates(context, kind)) {
         if (!context.canSign()) break;
-        // Recheck this one hard-capped sale on each pass until it leaves the open/funded feed.
-        const cadence = kind === "presale" && row.object_id === kares.object.objectId ? context.config.timings.pollIntervalMs : interval;
-        await visitCandidate(context, kind, row, name, cadence, creationFeeCapMist);
+        await visitCandidate(context, kind, row, name, interval, creationFeeCapMist);
       }
       return { blocked: null };
     },
