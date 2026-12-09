@@ -161,7 +161,7 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          <CoinIdentityMarks verified={coin.verifiedTeam} community={coinVerifiedCommunity(coin)} postQuantum={coin.postQuantum} />
+          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={coinVerifiedCommunity(coin)} postQuantum={coin.postQuantum} />
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>

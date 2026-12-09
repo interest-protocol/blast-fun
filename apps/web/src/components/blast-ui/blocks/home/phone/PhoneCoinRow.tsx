@@ -104,7 +104,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: Lin
         <span className="lr-l1">
           <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
+          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
         <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} standout={coin.standout}
@@ -133,7 +133,7 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
         <span className="k-row-title k-name">
           <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
-          {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
+          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout} />
       </span>

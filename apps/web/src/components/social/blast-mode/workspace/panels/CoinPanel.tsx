@@ -1154,7 +1154,7 @@ function CoinBoardIdentity({ coin, asset, socials }: Readonly<{ coin: CoinRecord
       <span className={focusStyles.coinNames}>
         <span className={focusStyles.coinTitle}>
           {select ? <DisclosureButton variant="ghost" size="xs" className={focusStyles.changeCoin} type="button" onClick={select} aria-label={`Change coin: ${coin?.name ?? label}`}>{names}</DisclosureButton> : <span className={focusStyles.changeCoin}>{names}</span>}
-          {coin?.post_quantum ? <CoinPostQuantumLink digest={coin.post_quantum} /> : null}
+          {coin?.post_quantum ? <CoinPostQuantumLink coinName={name ?? label} digest={coin.post_quantum} /> : null}
           {socials}
         </span>
         <span className={focusStyles.coinMeta}>

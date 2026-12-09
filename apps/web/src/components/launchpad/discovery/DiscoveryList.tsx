@@ -2,9 +2,11 @@
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
-import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
+import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import Link from "next/link";
+import { useId } from "react";
 
 import type { DiscoveryRow, DiscoveryViewName } from "@blast/core/modules/launchpad-discovery/rows.ts";
 
@@ -30,24 +32,38 @@ function DiscoveryRowLink({
 }: Readonly<{ view: DiscoveryViewName; row: DiscoveryRow; selected: boolean; onChoose?: (launchId: string) => void }>) {
   const href = coinPagePath(row.coinType);
   const choose = () => onChoose?.(row.launchId);
+  const id = useId();
+  const launch = shortId(row.launchId);
+  const label = [
+    `${id}-ticker`,
+    `${id}-name`,
+    ...(row.verifiedTeam ? [`${id}-verified`] : []),
+    `${id}-lifecycle`,
+    `${id}-launch`,
+    `${id}-fact`,
+  ].join(" ");
   const content = <>
         <span className={styles.icon}>
           <MetadataIcon src={row.iconUrl} identity={row.coinType} size={32} />
         </span>
         <span className={styles.symbol} data-missing={row.symbol === null || undefined}>
-          {(row.verifiedTeam || row.postQuantum)
-            ? <span className="coinNamed sm"><span className="nm">{row.symbol ?? "No ticker"}</span><CoinIdentityMarks size="sm" verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span>
-            : row.symbol ?? "No ticker"}
+          {row.verifiedTeam || row.postQuantum ? (
+            <span className="coinNamed sm">
+              <span className="nm" id={`${id}-ticker`}>{row.symbol ?? "No ticker"}</span>
+              {row.verifiedTeam ? <span id={`${id}-verified`}><CoinVerifiedMark size="sm" /></span> : null}
+              {row.postQuantum ? <CoinPostQuantumLink coinName={row.name ?? row.symbol ?? launch} digest={row.postQuantum} size="sm" /> : null}
+            </span>
+          ) : row.symbol ?? "No ticker"}
         </span>
-        <span className={styles.name} data-missing={row.name === null || undefined}>
+        <span className={styles.name} data-missing={row.name === null || undefined} id={`${id}-name`}>
           {row.name ?? "Unnamed coin"}
         </span>
-        <span className={styles.lifecycle}>{LIFECYCLE_LABELS[row.lifecycle]}</span>
-        <span className={styles.identity}>
-          <code>{shortId(row.launchId)}</code>
+        <span className={styles.lifecycle} id={`${id}-lifecycle`}>{LIFECYCLE_LABELS[row.lifecycle]}</span>
+        <span className={styles.identity} id={`${id}-launch`}>
+          <code>{launch}</code>
           {row.partner ? <span> · Partner launch</span> : null}
         </span>
-        <span className={styles.fact}>
+        <span className={styles.fact} id={`${id}-fact`}>
           <DiscoveryRowFact view={view} row={row} />
         </span>
     </>;
@@ -55,7 +71,7 @@ function DiscoveryRowLink({
   return <li>{row.postQuantum
     ? <div className={`${styles.row} coinActionSurface`}>
         {content}
-        <Link aria-current={current} aria-label={`Open ${row.symbol ?? row.name ?? "coin"}`} className="coinPrimaryAction" data-launch-id={row.launchId} href={href} onClick={choose} />
+        <Link aria-current={current} aria-labelledby={label} className="coinPrimaryAction" data-launch-id={row.launchId} href={href} onClick={choose} />
       </div>
     : <Link className={styles.row} data-launch-id={row.launchId} aria-current={current} href={href} onClick={choose}>{content}</Link>}
   </li>;

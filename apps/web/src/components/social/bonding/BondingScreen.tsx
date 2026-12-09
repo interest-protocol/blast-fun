@@ -662,7 +662,7 @@ function BondingCard({
             size={44}
           />
           <span className={styles.title}>
-            <b title={row.name ? hoverExcerpt(row.name) : undefined}>{(row.verifiedTeam || row.postQuantum) ? <span className="coinNamed"><span className="nm">{title}</span><CoinIdentityMarks verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span> : title}</b>
+            <b title={row.name ? hoverExcerpt(row.name) : undefined}>{(row.verifiedTeam || row.postQuantum) ? <span className="coinNamed"><span className="nm">{title}</span><CoinIdentityMarks coinName={title} verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span> : title}</b>
             <span>
               {row.symbol ? `$${row.symbol} · ` : ""}
               {view === "graduated" ? `graduated ${age}` : age}

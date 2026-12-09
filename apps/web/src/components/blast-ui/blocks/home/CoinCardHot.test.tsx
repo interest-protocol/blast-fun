@@ -80,6 +80,7 @@ test("Home shows the publication link separately from the coin link", async () =
     try {
       const helmet = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
       assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
+      assert.equal(helmet?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
       assert.equal(helmet?.parentElement?.closest("a, button"), null);
       assert.ok([...container.querySelectorAll("a")].some((link) => link.getAttribute("href") === view.props.coin.href));
     } finally {

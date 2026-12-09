@@ -263,7 +263,7 @@ function CoinRow({
         <span className={styles.text}>
           <span className={styles.t1}>
             <strong>{coin.symbol}</strong>
-            <CoinIdentityMarks size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} />
+            <CoinIdentityMarks coinName={coin.name ?? coin.symbol} size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} />
             {stale && <span aria-hidden="true" className={styles.staleMark}>·</span>}
           </span>
           <RowPeople coin={coin} followed={followed} nowMs={nowMs} shared={shared} />

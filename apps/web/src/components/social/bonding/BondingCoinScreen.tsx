@@ -147,7 +147,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     symbol={identity.symbol}
     status={statusLabel(lifecycle, page.confirmed)}
     graduated={lifecycle === "migrated"}
-    mark={<><CoinIdentityMarks verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
+    mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
     compact={compact}
     metadataInChart={compact}
   >

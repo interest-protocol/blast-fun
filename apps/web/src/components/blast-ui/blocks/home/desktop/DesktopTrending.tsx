@@ -271,7 +271,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
           <Link className="tr-a" href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag href={coin.href} tip /> : null}
           {coin.verified ? <VerifiedMark href={coin.href} tip /> : null}
-          {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
+          {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <TrendingQuickBuy onQuickBuy={onQuickBuy} row={row} />
         </span>
         <TrendingByline row={row} />

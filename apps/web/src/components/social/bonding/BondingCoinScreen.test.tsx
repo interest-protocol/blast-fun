@@ -58,10 +58,11 @@ test("the purple helmet opens the coin publication transaction and keeps the kno
   const page = coinScreenFixture();
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   const doc = new JSDOM(renderToStaticMarkup(coinScreen(page, true, true, digest))).window.document;
-  const selector = 'a[aria-label="Post-quantum publishing. View coin publication transaction"]';
+  const selector = "a.coinPostQuantumLink";
   const helmet = doc.querySelector<HTMLAnchorElement>(selector);
   assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
   assert.equal(helmet?.target, "_blank");
+  assert.match(helmet?.ariaLabel ?? "", /^Post-quantum publishing\. View .+ publication transaction$/);
   assert.ok(helmet?.relList.contains("noopener"));
   assert.ok(helmet?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
   assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));

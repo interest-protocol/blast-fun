@@ -427,7 +427,7 @@ function TradeCoinRow({ coin }: Readonly<{ coin: Pick<SocialTradeCoin, "coin_typ
         <span className={styles.text}>
           <span className={styles.t1}>
             <strong>{coin.symbol}</strong>
-            <CoinIdentityMarks size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} />
+            <CoinIdentityMarks coinName={coin.name ?? coin.symbol} size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} />
             {coin.name && coin.name !== coin.symbol ? <span className={styles.name}>{coin.name}</span> : null}
           </span>
           <span className={styles.t2}>

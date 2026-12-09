@@ -80,7 +80,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
             <span className={styles.title}>
               <span aria-hidden="true" className={styles.name}>{coin.name}</span>
               {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
-              {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
+              {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
               {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
             </span>
             <span className={styles.tickerLine}>

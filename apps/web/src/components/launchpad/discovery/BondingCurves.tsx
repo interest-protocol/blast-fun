@@ -276,7 +276,7 @@ function BondingRow({ view, row, nowMs, onOpen }: Readonly<{ view: Stage; row: D
         <CoinMark coin={{ key: row.coinType, coinType: row.coinType, symbol: row.symbol ?? undefined, iconUrl: row.iconUrl, round: false }} size={34} />
       </span>
       <span className={styles.text}>
-        <strong>{(row.verifiedTeam || row.postQuantum) ? <span className="coinNamed sm"><span className="nm">{title}</span><CoinIdentityMarks size="sm" verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span> : title}</strong>
+        <strong>{(row.verifiedTeam || row.postQuantum) ? <span className="coinNamed sm"><span className="nm">{title}</span><CoinIdentityMarks coinName={title} size="sm" verified={row.verifiedTeam} postQuantum={row.postQuantum} /></span> : title}</strong>
         {subtitle && <span>{subtitle}</span>}
       </span>
       <BondingRowFigures progress={progress} detail={detail} detailName={detailName} />

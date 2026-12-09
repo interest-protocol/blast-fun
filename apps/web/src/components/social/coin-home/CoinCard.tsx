@@ -223,7 +223,7 @@ function CoinIdentity({ coin, id, nowMs, venue }: Readonly<{ coin: RankIdentity 
           <Link aria-label={distinct ? `Open ${coin.name} (${coin.symbol})` : `Open ${coin.symbol}`} className={styles.symbol} href={href} id={id} prefetch={false}>
             <NavPending label={`Opening ${coin.symbol}`}>{coin.symbol}</NavPending>
           </Link>
-          <CoinIdentityMarks verified={coin.verified_team} postQuantum={coin.post_quantum} />
+          <CoinIdentityMarks coinName={coin.name} verified={coin.verified_team} postQuantum={coin.post_quantum} />
         </span>
         <span className={clsx(styles.coinName, styles.coinMeta)} data-age={age === null ? undefined : ""}>
           {distinct ? <span className={styles.coinNameText} title={hoverExcerpt(coin.name)}>{coin.name}</span> : null}

@@ -108,7 +108,7 @@ export function FeaturedCurve({
                   {title.trimEnd().slice(0, title.trimEnd().lastIndexOf(" ") + 1)}
                   <span className={styles.markTail}>
                     <span>{title.trimEnd().slice(title.trimEnd().lastIndexOf(" ") + 1)}</span>{" "}
-                    <CoinIdentityMarks size="lg" verified={row.verifiedTeam} postQuantum={postQuantum} />
+                    <CoinIdentityMarks coinName={title} size="lg" verified={row.verifiedTeam} postQuantum={postQuantum} />
                   </span>
                 </>
               ) : (

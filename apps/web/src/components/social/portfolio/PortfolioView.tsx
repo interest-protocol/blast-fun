@@ -754,7 +754,7 @@ function CoinRow({ coin, price, hidden, onOpen }: Readonly<{ coin: HoldingCoin; 
     <>
       <CoinMark coin={{ key: coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.icon, round: coin.round }} size={40} />
       <span className={styles.t}>
-        {(coin.verifiedTeam || coin.postQuantum) ? <span className={styles.named}><b>{row.name}</b><CoinIdentityMarks verified={coin.verifiedTeam} postQuantum={coin.postQuantum} /></span> : <b>{row.name}</b>}
+        {(coin.verifiedTeam || coin.postQuantum) ? <span className={styles.named}><b>{row.name}</b><CoinIdentityMarks coinName={row.name} verified={coin.verifiedTeam} postQuantum={coin.postQuantum} /></span> : <b>{row.name}</b>}
         <span className="num">{!target && amount !== row.amount
           ? <InspectValue label="balance" value={row.amount}>{amount}</InspectValue>
           : amount}</span>

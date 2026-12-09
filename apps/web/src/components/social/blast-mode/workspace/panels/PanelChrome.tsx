@@ -115,7 +115,7 @@ export function PanelIdentity({
     <CoinMark coin={{ key: coinType, coinType, symbol, iconUrl: icon ?? null, round: false }} size={34} />
   </span>;
   const symbolLine = <IdentitySymbol label={label} name={name} verified={verified} />;
-  const quantumMark = postQuantum ? <CoinPostQuantumLink digest={postQuantum} /> : null;
+  const quantumMark = postQuantum ? <CoinPostQuantumLink coinName={name ?? label} digest={postQuantum} /> : null;
   const identity = (
     <>
       {mark}

@@ -462,7 +462,7 @@ test("a marked featured curve has separate coin and publication transaction link
   assert.match(html, /href="\/coin\/0x[0-9a-f]{64}%3A%3Ameme%3A%3AMEME"/);
   const host = document.createElement("div");
   host.innerHTML = html;
-  const explorer = host.querySelector('a[aria-label="Post-quantum publishing. View coin publication transaction"]');
+  const explorer = host.querySelector("a.coinPostQuantumLink");
   assert.equal(explorer?.parentElement?.closest("a, button"), null);
 });
 
