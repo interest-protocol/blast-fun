@@ -27,6 +27,8 @@ import styles from "./example-home.module.css";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
 import type { QuickPreset } from "../quick-preset.ts";
+import type { WalletTab } from "../wallet/wallet-icons.tsx";
+import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 
 /** The board's account menu, top to bottom; Log out follows the line. */
 export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
@@ -108,7 +110,26 @@ export const BOARD_CASH: readonly DesktopPortfolioCoin[] = [
   { key: USDC_COIN_TYPE, symbol: "USDC", name: "USDC", logo: PAY_COIN_ICON.USDC, toneKey: USDC_COIN_TYPE, value: "$1,930.12", amount: "1,930.12 USDC", gain: null, gainMissing: { note: NO_CASH_GAIN } },
 ];
 
-function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortfolioCoin {
+/** A pending sample trade: which coin, and whether it is a buy or a sale. */
+type Pending = Readonly<{ key: string; side: "buy" | "sell" }> | null;
+
+/** Quick buy at the Preset's current amount and coin, pending while a sample buy of this coin runs. */
+function quickBuy(name: string, quick: string | null, busy: boolean): NonNullable<DesktopPortfolioCoin["buy"]> {
+  return quick
+    ? { label: `Quick buy ${quick} of ${name}`, amount: quick.split(" ")[0], coin: quick.endsWith("USDC") ? "USDC" : "SUI", busy }
+    : { label: "Quick buy: set an amount first", disabled: true };
+}
+
+/** Every held row follows the Preset and the pending trade; cash rows (no Quick buy) stay as they are. */
+function withPreset(rows: readonly DesktopPortfolioCoin[], quick: string | null, pending: Pending): readonly DesktopPortfolioCoin[] {
+  return rows.map((coin) => coin.buy ? {
+    ...coin,
+    buy: quickBuy(coin.name, quick, pending?.key === coin.key && pending.side === "buy"),
+    sellBusy: pending?.key === coin.key && pending.side === "sell",
+  } : coin);
+}
+
+function heldCoin(held: Held): DesktopPortfolioCoin {
   return {
     key: held.symbol,
     symbol: held.symbol,
@@ -121,9 +142,7 @@ function heldCoin(held: Held, quick: string | null, busy: boolean): DesktopPortf
     amount: held.cost ? null : `1.2M ${held.symbol}`,
     gain: held.cost ? { amount: held.gain, dir: held.dir, pct: held.pct } : null,
     gainMissing: held.cost ? undefined : { note: "Bought outside Blast, so there is no gain to show." },
-    buy: quick
-      ? { label: `Quick buy ${quick} of ${held.name}`, amount: quick.split(" ")[0], coin: quick.endsWith("USDC") ? "USDC" : "SUI", busy }
-      : { label: "Quick buy: set an amount first", disabled: true },
+    buy: quickBuy(held.name, null, false),
   };
 }
 
@@ -152,17 +171,20 @@ export type HeaderStart = Readonly<{
   today?: DesktopMove | null;
   /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
   live?: boolean;
+  /** The money page the drawer starts on (with `open` "portfolio"). */
+  page?: WalletTab;
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: start, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: start, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, page: firstPage }: HeaderStart) {
+  const [page, setPage] = useState<WalletTab | null>(firstPage ?? null);
   const [menu, setMenu] = useState(menuOpen);
   const [open, setOpen] = useState(start);
   const [pay, setPay] = useState<Pay>("SUI");
   const [amounts, setAmounts] = useState<Readonly<Record<Pay, string | null>>>({ SUI: "2", USDC: "10" });
   const [slippage, setSlippage] = useState("1");
   const [keys, setKeys] = useState<HomeHotkeys>(DEFAULT_HOTKEYS);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -174,21 +196,20 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   const quick = amounts[pay];
   const signedIn = who !== "guest";
   const popover = (name: NonNullable<HeaderStart["open"]>) => ({ open: open === name, onOpenChange: (next: boolean) => setOpen(next ? name : undefined) });
-  const rows = coins === undefined
-    ? [...BOARD_CASH, ...BOARD_HELD.map((each) => heldCoin(each, quick === null ? null : `${quick} ${pay}`, busy === each.symbol))]
-    : coins;
+  const supplied = coins === undefined ? [...BOARD_CASH, ...BOARD_HELD.map(heldCoin)] : coins;
+  const rows = supplied && withPreset(supplied, quick === null ? null : `${quick} ${pay}`, pending);
   const preset = (
     <DesktopPreset amount={quick} balances={presetBalances(who)}
       onAmount={(amount) => setAmounts((now) => ({ ...now, [pay]: amount }))} onPay={setPay} onSlippage={setSlippage}
       pay={pay} payKey={keys.actions.pay} presets={PRESETS[pay]} slippage={slippage} slippages={["0.5", "1", "3", "5"]} {...popover("preset")} />
   );
-  const trade = (key: string) => {
-    setBusy(key);
-    setTimeout(() => setBusy(null), 1500);
+  const trade = (key: string, side: "buy" | "sell") => {
+    setPending({ key, side });
+    setTimeout(() => setPending(null), 1500);
   };
   const money = signedIn ? <>
     <DesktopBalance loading={who === "loading"} onWallet={() => undefined}
-      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, ...popover("portfolio") })} />
+      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, ...popover("portfolio") })} />
     {preset}
   </> : preset;
   return (
@@ -196,7 +217,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
       <DesktopHeader buy={shownBuy} money={money} onSignIn={() => undefined}
         walletSwitcher={signedIn ? <AddressPill /> : undefined}
         account={signedIn ? {
-          menu: ACCOUNT_MENU,
+          menu: ACCOUNT_MENU.map((item) => item.label === "Shortcuts" ? { ...item, onPress: () => setOpen("shortcuts") } : item),
           menuOpen: menu,
           onMenuOpenChange: setMenu,
           onLogOut: () => undefined,
@@ -214,7 +235,8 @@ function presetBalances(who: HeaderStart["who"]) {
 /** The drawer's props for the example: the board's money, or a read $0 that offers Deposit. */
 function examplePortfolio(empty: boolean, view: Readonly<{
   total: string; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
-  trade: (key: string) => void; open: boolean; onOpenChange: (open: boolean) => void;
+  trade: (key: string, side: "buy" | "sell") => void; open: boolean; onOpenChange: (open: boolean) => void;
+  page: WalletTab | null; onPage: (page: WalletTab | null) => void;
 }>): DesktopPortfolioProps {
   const { trade, ...rest } = view;
   return {
@@ -224,9 +246,10 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     todayUsd: empty || !view.today ? null : "$96.40",
     empty,
     coins: empty ? [] : view.coins,
-    onDeposit: () => undefined, onWithdraw: () => undefined, onBridge: () => undefined, onSwap: () => undefined,
-    onSell: trade,
-    onBuy: trade,
+    pageBody: view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null,
+    onSwap: () => undefined,
+    onSell: (key) => trade(key, "sell"),
+    onBuy: (key) => trade(key, "buy"),
   };
 }
 

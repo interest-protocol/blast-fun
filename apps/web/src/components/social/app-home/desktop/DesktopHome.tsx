@@ -22,6 +22,7 @@ import { FeedbackIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } fro
 import { DesktopHeader, type DesktopAccountItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { DesktopBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "#web/components/blast-ui/blocks/home/desktop/desktop-icons.tsx";
@@ -62,7 +63,7 @@ import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
-import { openWallet, WalletHost } from "../wallet";
+import { openWallet, showWallet, useWallet, WalletHost } from "../wallet";
 import { boardCoins, desktopBuyOf, hotkeyTarget, laneFilterOf, moveTab, nextLaneChoice, shownRows, UNBACKED_FIELDS, withRange } from "./desktop-home-model";
 import { DEFAULT_DESKTOP_PREFS, saveDesktopPrefs, useDesktopPrefs } from "./desktop-prefs";
 import { FollowingPanel, LaunchesPanel, TrendingPanel, type DesktopListContext, type TabListing } from "./DesktopHomeLists";
@@ -92,6 +93,16 @@ export type DesktopHomeProps = Readonly<{
   /** False until the width is known to be a desktop's: the lane stream waits for it. */
   live: boolean;
 }>;
+
+/** The portfolio drawer's money pages: the open one, and a wallet host of their own to draw its panel. */
+function useDrawerPages() {
+  const wallet = useWallet();
+  return {
+    page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
+    onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : showWallet(null)),
+    pageBody: <WalletHost frame="desktop" place="drawer" />,
+  };
+}
 
 /**
  * Typing in a field, the search panel open, a dialog over the page, or focus in a popover (Filters,
@@ -153,8 +164,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const portfolio = usePortfolio({
     home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading && tab !== "posts",
-    funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
+  const pages = useDrawerPages();
   const signedIn = viewer.signedIn && !viewer.sessionPending;
   const payBalances = usePayBalanceText(signedIn, balances);
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
@@ -190,7 +201,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       {...popover("preset")}
     />
   );
-  const desktopPortfolio = portfolio.desktop ? { ...portfolio.desktop, hotkey: keys.actions.portfolio, onSwap: (key: string) => swap.open({ from: cashTradeCoin(key) }) } : null;
+  // Deposit, Withdraw and Bridge open as pages inside the drawer, drawn by a wallet host of their own.
+  const desktopPortfolio = portfolio.desktop ? {
+    ...portfolio.desktop, hotkey: keys.actions.portfolio, onSwap: (key: string) => swap.open({ from: cashTradeCoin(key) }),
+    ...pages,
+  } : null;
   const money = signedIn ? <>
     <DesktopBalance loading={portfolio.state.status === "loading"} onWallet={() => openWallet("deposit")} portfolio={desktopPortfolio} />
     {preset}

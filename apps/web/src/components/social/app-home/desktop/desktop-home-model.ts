@@ -238,9 +238,12 @@ export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): R
   if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
   const exact = MONEY.format(total);
   const usd = summary.today?.usd ?? null;
+  const move = portfolioMove(summary.today?.pct ?? null);
+  // A move too small to show in percent still has a direction when its dollars show a cent or more.
+  const shownUsd = usd !== null && Number.isFinite(usd) && Math.abs(usd) >= 0.005 ? usd : null;
   return {
     total: exact,
-    today: portfolioMove(summary.today?.pct ?? null),
+    today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // Every balance is read and none is worth anything: the header offers Deposit instead.
     empty: summary.total_usd !== null && summary.total_usd < 0.005 && summary.unpriced_assets !== true,

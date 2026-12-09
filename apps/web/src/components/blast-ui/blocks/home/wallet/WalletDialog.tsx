@@ -57,16 +57,16 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
 }
 
 /**
- * Where focus goes when the wallet closes: back to what opened it while that is still on the page. A
- * portfolio drawer hands off to the wallet and closes, so its Deposit, Withdraw or Bridge button is gone by
- * then; focus lands on the header balance pill that opened the drawer, never on the page body.
+ * Where focus goes when the wallet closes: back to what opened it while that is still on the page, else
+ * the header balance pill, never the page body.
  */
 function useReturnFocus(open: boolean): () => HTMLElement | true {
   const opener = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!open) return;
     const active = document.activeElement;
-    opener.current = active instanceof HTMLElement && !active.closest("#wal-sheet") ? active : null;
+    // Safari leaves focus on the body after a mouse click, so the body is no opener.
+    opener.current = active instanceof HTMLElement && active !== document.body && !active.closest("#wal-sheet") ? active : null;
   }, [open]);
   return () => {
     if (opener.current?.isConnected) return opener.current;

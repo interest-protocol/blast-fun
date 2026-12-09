@@ -1,5 +1,5 @@
 /**
- * The Home wallet: the desktop dialog (`#wal-sheet`: Deposit, Withdraw, Bridge) and the phone wallet sheet
+ * The Home wallet: the desktop portfolio drawer's money pages (`#pf-sheet`: Deposit, Withdraw, Bridge) and the phone wallet sheet
  * (`#wl-sheet`) with its flow sheet (`#ws-sheet`), against the stub's wallet (140.1 SUI, 25 USDC, MOON, SNOW, AUG).
  * The stub wallet records each signing request; nothing reaches a chain.
  * A withdrawal builds against the stub's Sui node (`stub/fullnode.ts`), which also resolves pal.sui.
@@ -13,21 +13,21 @@ import { openHome, VIEWER, type Frame, type Home } from "../lib/home.ts";
 
 const FRIEND = `0x${"5c3e9a2c7e0b3d".padEnd(64, "9")}`;
 
-const dialog = (page: Page) => page.locator("#wal-sheet");
+const drawer = (page: Page) => page.locator("#pf-sheet");
 const flow = (page: Page) => page.locator("#ws-sheet");
-const panel = (page: Page, frame: Frame) => (frame === "desktop" ? dialog(page) : flow(page));
+const panel = (page: Page, frame: Frame) => (frame === "desktop" ? drawer(page) : flow(page));
 
-/** Opens the wallet from the desktop portfolio drawer or phone wallet pill, then selects the requested action. */
+/** Opens the requested page in the desktop portfolio drawer, or the phone wallet pill's flow sheet. */
 async function openWallet(home: Home, frame: Frame, tab: "Deposit" | "Withdraw" | "Bridge") {
   const { page } = home;
   if (frame === "desktop") {
     await page.locator('[data-header-balance="ready"]').click({ timeout: 20_000 });
-    await page.locator("#pf-sheet").getByRole("button", { name: tab, exact: true }).click();
-    await dialog(page).waitFor({ timeout: 10_000 });
-    await dialog(page).getByRole("tab", { name: tab, selected: true }).waitFor();
-    // The drawer steps aside for the wallet and leaves focus there once its exit ends.
-    await page.locator("#pf-sheet").waitFor({ state: "detached" });
-    assert.ok(await dialog(page).evaluate((box) => box.contains(document.activeElement)), "focus stays in the wallet after the drawer goes");
+    await drawer(page).getByRole("button", { name: tab, exact: true }).click();
+    // The page opens inside the drawer, with focus on its picked tab.
+    const picked = drawer(page).getByRole("tab", { name: tab, selected: true });
+    await picked.waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => document.activeElement?.matches('#pf-sheet [role="tab"][aria-selected="true"]') ?? false, undefined, { timeout: 5_000 });
+    assert.equal(await page.locator("#wal-sheet").count(), 0, "no second wallet dialog");
     return;
   }
   await page.locator(".mp").first().click({ timeout: 20_000 });
@@ -44,13 +44,24 @@ async function pick(page: Page, frame: Frame, query: string) {
   await root.locator("#ws-wd-amt").waitFor();
 }
 
-test("desktop: closing the wallet after a drawer hand-off returns focus to the balance pill", async (t) => {
+test("desktop: a drawer page's back arrow returns to your coins and to the button that opened it; Esc closes the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await openWallet(home, "desktop", "Deposit");
-  await home.page.keyboard.press("Escape");
-  await dialog(home.page).waitFor({ state: "hidden" });
-  // The drawer's Deposit button that opened the wallet is gone; focus lands on the pill that opened the drawer.
-  await home.page.waitForFunction(() => document.activeElement?.matches("[data-header-balance]") ?? false, undefined, { timeout: 5_000 });
+  const { page } = home;
+  await openWallet(home, "desktop", "Withdraw");
+  // Switching pages keeps the drawer open; back still returns to the button that opened the first page.
+  await drawer(page).getByRole("tab", { name: "Bridge" }).click();
+  await drawer(page).getByRole("tab", { name: "Bridge", selected: true }).waitFor();
+  await drawer(page).getByRole("button", { name: "Back to your coins" }).click();
+  await drawer(page).getByRole("list", { name: "Your coins" }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches('#pf-sheet [data-pf-io="withdraw"]') ?? false, undefined, { timeout: 5_000 });
+  await drawer(page).getByRole("button", { name: "Deposit", exact: true }).click();
+  await drawer(page).getByRole("tab", { name: "Deposit", selected: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await drawer(page).waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.matches("[data-header-balance]") ?? false, undefined, { timeout: 5_000 });
+  // Reopened, the drawer shows your coins again, not the last page.
+  await page.locator('[data-header-balance="ready"]').click();
+  await drawer(page).getByRole("list", { name: "Your coins" }).waitFor();
 });
 
 for (const frame of ["desktop", "phone"] as const) {
@@ -126,8 +137,8 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     assert.match(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/, "still counting, so the checks above ran in time");
     if (frame === "desktop") {
-      await dialog(home.page).getByRole("tab", { name: "Deposit" }).click();
-      await dialog(home.page).getByRole("tab", { name: "Withdraw" }).click();
+      await drawer(home.page).getByRole("tab", { name: "Deposit" }).click();
+      await drawer(home.page).getByRole("tab", { name: "Withdraw" }).click();
       assert.doesNotMatch(await root.locator(".ws-go .k-btn.pri").innerText(), /Sending in/);
     } else {
       await home.page.keyboard.press("Escape");
@@ -193,13 +204,13 @@ for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: signed out, the wallet opener leads to sign-in`, async (t: TestContext) => {
     const home = await openHome(t, { frame, signedIn: false });
     // Signed out, the phone header draws Sign in where the wallet pill goes; the desktop header has no balance
-    // to open (the funds buttons sit in the portfolio drawer), so its opener is the header's Sign in.
+    // to open (the money pages sit in the portfolio drawer), so its opener is the header's Sign in.
     const opener = frame === "desktop"
       ? home.page.getByRole("button", { name: "Sign in", exact: true })
       : home.page.locator("header.bar").getByRole("button", { name: "Sign in" });
     await opener.click({ timeout: 20_000 });
     // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
     await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();
-    assert.equal(await home.page.locator("#wal-sheet, #wl-sheet, #ws-sheet").filter({ visible: true }).count(), 0);
+    assert.equal(await home.page.locator("#pf-sheet, #wal-sheet, #wl-sheet, #ws-sheet").filter({ visible: true }).count(), 0);
   });
 }

@@ -10,12 +10,17 @@ import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wall
 /** `wallet`: the phone wallet sheet (the desktop opens Deposit instead); a tab: that tab or flow sheet. */
 export type WalletView = "wallet" | WalletTab | null;
 
-let view: WalletView = null;
+/** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
+export type WalletPlace = "sheet" | "drawer";
+
+type WalletState = Readonly<{ view: WalletView; place: WalletPlace }>;
+
+let state: WalletState = { view: null, place: "sheet" };
 const listeners = new Set<() => void>();
 
-function set(next: WalletView) {
-  if (next === view) return;
-  view = next;
+function set(next: WalletState) {
+  if (next.view === state.view && next.place === state.place) return;
+  state = next;
   for (const listener of listeners) listener();
 }
 
@@ -24,22 +29,31 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-const read = () => view;
-const readServer = (): WalletView => null;
+const read = () => state;
+const CLOSED: WalletState = { view: null, place: "sheet" };
+const readServer = (): WalletState => CLOSED;
 
-/** Opens the wallet on `tab`, or the phone wallet sheet (the desktop's Deposit) when left out. Signed out, it opens sign-in. */
-export function openWallet(tab?: WalletTab): void {
-  set(tab ?? "wallet");
+/**
+ * Opens the wallet on `tab`, or the phone wallet sheet (the desktop's Deposit) when left out, in its own
+ * sheet or, with `place` "drawer", as a page inside the portfolio drawer. Signed out, it opens sign-in.
+ */
+export function openWallet(tab?: WalletTab, place: WalletPlace = "sheet"): void {
+  set({ view: tab ?? "wallet", place });
 }
 
-/** Shows another part of the open wallet, or closes it (`null`). */
+/** Shows another part of the open wallet, where it already is, or closes it (`null`). */
 export function showWallet(next: WalletView): void {
-  set(next);
+  set({ view: next, place: next === null ? "sheet" : state.place });
+}
+
+/** The open part of the wallet and where it shows. */
+export function useWallet(): WalletState {
+  return useSyncExternalStore(subscribe, read, readServer);
 }
 
 /** The open part of the wallet, or null. */
 export function useWalletView(): WalletView {
-  return useSyncExternalStore(subscribe, read, readServer);
+  return useWallet().view;
 }
 
 /** Whether any part of the wallet is open: the opener's `aria-expanded`. */

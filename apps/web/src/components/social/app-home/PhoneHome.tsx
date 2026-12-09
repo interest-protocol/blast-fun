@@ -128,7 +128,6 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
     rowTrades: gridHoldings(trading, home),
-    funds: { onDeposit: () => openWallet("deposit"), onWithdraw: () => openWallet("withdraw"), onBridge: () => openWallet("bridge") },
   });
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
   // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.

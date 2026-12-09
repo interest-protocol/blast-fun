@@ -74,6 +74,13 @@ const examples: KitExample[] = [
     render: () => <HomeFrameExample open="portfolio" />,
   },
   {
+    id: "desktop-home-frame-portfolio-deposit",
+    title: "Home frame, portfolio drawer on its Deposit page",
+    frame: "desktop",
+    height: 900,
+    render: () => <HomeFrameExample open="portfolio" page="deposit" />,
+  },
+  {
     id: "desktop-home-frame-preset",
     title: "Home frame, ⚡ Preset open",
     frame: "desktop",

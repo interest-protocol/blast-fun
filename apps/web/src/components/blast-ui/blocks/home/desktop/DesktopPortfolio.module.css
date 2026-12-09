@@ -13,7 +13,7 @@
 .deposit.deposit { height: 36px; }
 
 /* Narrower headers: the live buy pill has gone (it clips itself away); then the cents, then the move. */
-@media (max-width: 57.5rem) { .cents { display: none; } .pillSkeleton { width: 7.5rem; } }
+@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 7.5rem; } }
 @media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 5.5rem; } }
 
 /* The drawer: full height on the right, sliding in over the faded page. */
@@ -48,6 +48,16 @@
 .big small { font-size: 20px; font-weight: 600; color: var(--c-muted, #98989F); }
 .today.today { margin: 0; padding: 0; font-size: 14px; line-height: 20px; }
 .note { margin: 0; padding: 0 16px; }
+
+/* A money page (Deposit, Withdraw, Bridge) slides in from the right inside the drawer, on the drawer's own curve. */
+.page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 8px; animation: pf-page-in 280ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes pf-page-in { from { transform: translateX(100%); } }
+@keyframes pf-page-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .page { animation: pf-page-fade 150ms linear; } }
+.pageHead { display: flex; align-items: center; gap: 12px; padding: 4px 4px 0 12px; }
+.pageName { flex: 1; margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--c-ink, #F5F5F7); }
+.pageTabs { margin: 0 4px 0 12px; }
+.pageBody { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 4px 12px; }
 
 /* Deposit, Withdraw and Bridge: three equal labelled buttons under the total. */
 .io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 4px 12px 12px; }

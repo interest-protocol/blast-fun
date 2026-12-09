@@ -1,6 +1,9 @@
 // The V2 Home wallet. Mount `<WalletHost frame="desktop" | "phone" />` once per screen (the phone also
-// passes `portfolio`, the wallet sheet's money) and open it from any control with `openWallet(tab?)`;
+// passes `portfolio`, the wallet sheet's money) and open it from any control with `openWallet(tab?)`.
+// The desktop portfolio drawer mounts a second host with `place="drawer"` and opens its pages with
+// `openWallet(tab, "drawer")`.
 // `useWalletOpen()` gives the opener's `aria-expanded`. Signed out, opening it leads to sign-in.
 export { WalletHost } from "./WalletHost.tsx";
 export type { WalletHostProps } from "./WalletHost.tsx";
-export { openWallet, useWalletOpen } from "./wallet-store.ts";
+export { openWallet, showWallet, useWallet, useWalletOpen } from "./wallet-store.ts";
+export type { WalletPlace } from "./wallet-store.ts";

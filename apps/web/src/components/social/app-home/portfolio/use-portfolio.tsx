@@ -77,7 +77,6 @@ function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): Readonl
 type Runner = typeof SellRunner;
 
 /** The wallet's own money actions (the wallet owns these flows). */
-export type PortfolioFunds = Readonly<{ onDeposit: () => void; onWithdraw: () => void; onBridge: () => void }>;
 
 export type PortfolioInput = Readonly<{
   home: HomeController;
@@ -94,14 +93,13 @@ export type PortfolioInput = Readonly<{
   /** The screen's own sheet state (its P key); the hook keeps one when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  funds: PortfolioFunds;
 }>;
 
 export type Portfolio = Readonly<{
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
-  desktop: Omit<DesktopPortfolioProps, "hotkey"> | null;
+  desktop: Omit<DesktopPortfolioProps, "hotkey" | "page" | "onPage" | "pageBody"> | null;
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
   /** The sell signer: render once, inside the shell (it reads the trade setup and wallet). */
@@ -166,7 +164,7 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
  * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
  */
 export function usePortfolio(input: PortfolioInput): Portfolio {
-  const { home, tap, board, balances, trading, nowMs, funds } = input;
+  const { home, tap, board, balances, trading, nowMs } = input;
   const viewer = useSocialViewer();
   const showReceipt = useTradeReceiptToast();
   const kit = useTradeKit();
@@ -435,7 +433,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     empty: figures.empty,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
-    ...funds,
     onSell,
     onBuy,
     open,

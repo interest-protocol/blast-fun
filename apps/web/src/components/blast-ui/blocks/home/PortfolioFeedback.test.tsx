@@ -37,7 +37,7 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
         { key: "moon", symbol: "MOON", name: "Paper Moon", value: "$20", amount: "12 MOON", gain: null, href: "/coin/moon", buy: { label: "Buy Paper Moon" } },
         { key: "stone", symbol: "STONE", name: "Stone Cut", value: "$24", amount: "10 STONE", cost: "$13", gain: null, href: "/coin/stone" },
       ],
-      onDeposit: noop, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
+      page: null, onPage: noop, onSell: noop, onBuy: noop,
     }} />));
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON, worth $20. Open coin");
@@ -58,7 +58,7 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
   const { root, dispose } = mountHome();
   const view = {
     total: "$44.00", today: null, hotkey: "P", open: true,
-    onDeposit: noop, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
+    page: null, onPage: noop, onSell: noop, onBuy: noop,
   };
   try {
     await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{ ...view, coins: null }} />));
@@ -80,7 +80,7 @@ test("at $0 the header's balance is a Deposit that opens the wallet, and loading
   try {
     await act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
       total: "$0.00", today: null, hotkey: "P", empty: true, coins: [],
-      onDeposit: () => { deposits += 1; }, onWithdraw: noop, onBridge: noop, onSell: noop, onBuy: noop,
+      page: null, onPage: (page) => { if (page === "deposit") deposits += 1; }, onSell: noop, onBuy: noop,
     }} />));
     const pill = container.querySelector<HTMLButtonElement>('[data-header-balance="empty"]');
     assert.equal(pill?.textContent, "Deposit");

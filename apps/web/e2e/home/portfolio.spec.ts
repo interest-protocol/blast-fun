@@ -153,8 +153,10 @@ test("desktop: no coins yet shows the empty line", async (t) => {
   await home.page.keyboard.press("p");
   await sheet(home.page).locator(".pf-list").getByText("Your first buy lands here.").waitFor({ timeout: 10_000 });
   await home.page.keyboard.press("Escape");
+  // At $0 the pill opens the drawer straight on its Deposit page.
   await deposit.click();
-  await home.page.locator("#wal-sheet").getByRole("button", { name: "Copy your Sui address" }).waitFor();
+  await sheet(home.page).getByRole("tab", { name: "Deposit", selected: true }).waitFor();
+  await sheet(home.page).getByRole("button", { name: "Copy your Sui address" }).waitFor();
 });
 
 test("desktop: Home uses the signing wallet for Quick Buy balances and holdings when the account total differs", async (t) => {

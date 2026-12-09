@@ -42,10 +42,11 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /**
  * Digits and one point, at most 9 whole and 6 decimal places: the amounts a saved Preset can hold. A lone
- * comma is a decimal comma ("2,5"); with a point or several commas they are thousands separators ("1,000").
+ * comma is a decimal comma ("2,5") unless exactly three digits follow it ("1,000"); with a point or several
+ * commas they are thousands separators.
  */
 function cleanAmount(text: string): string {
-  const decimalComma = !text.includes(".") && text.split(",").length === 2;
+  const decimalComma = !text.includes(".") && text.split(",").length === 2 && !/,\d{3}$/.test(text.trim());
   const pointed = decimalComma ? text.replace(",", ".") : text.replaceAll(",", "");
   const [whole = "", ...rest] = pointed.replace(/[^0-9.]/g, "").split(".");
   return rest.length === 0 ? whole.slice(0, 9) : `${whole.slice(0, 9)}.${rest.join("").slice(0, 6)}`;
@@ -59,6 +60,8 @@ function usePayKey(shown: boolean, popId: string, key: string, toggle: () => voi
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.repeat || event.isComposing || event.defaultPrevented) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== key.toUpperCase()) return;
+    // An amount character typed into a field is typing, whatever key the Preset is bound to.
+    if (/^[0-9.,]$/.test(event.key) && event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]")) return;
     if (!(event.target instanceof Node) || !document.getElementById(popId)?.contains(event.target)) return;
     event.preventDefault();
     toggle();
@@ -85,7 +88,12 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   const shown = open ?? own;
   // The board opens on the Custom field, ready to type.
   useLandFocus(shown, popId, ".lane-amt input");
-  usePayKey(shown, popId, payKey, () => onPay(PAY_COINS[(PAY_COINS.indexOf(pay) + 1) % PAY_COINS.length]!));
+  // A typed amount belongs to the coin it was typed in: switching coin clears it.
+  const switchPay = (coin: PayCoin) => {
+    setDraft("");
+    onPay(coin);
+  };
+  usePayKey(shown, popId, payKey, () => switchPay(PAY_COINS[(PAY_COINS.indexOf(pay) + 1) % PAY_COINS.length]!));
   const setOpen = (next: boolean) => {
     setOwn(next);
     if (!next) setDraft("");
@@ -114,7 +122,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
           <KitPopoverTitle>Preset</KitPopoverTitle>
           <div className={styles.group}>
             <span className={styles.label} id={payId}>Buy with, sell to</span>
-            <Seg aria-keyshortcuts={keyShortcuts(payKey)} aria-labelledby={payId} className={styles.paySegment} fit hotkey={{ key: payKey, placement: "below" }} onValueChange={onPay} size="sm" value={pay}
+            <Seg aria-keyshortcuts={keyShortcuts(payKey)} aria-labelledby={payId} className={styles.paySegment} fit hotkey={{ key: payKey, placement: "below" }} onValueChange={switchPay} size="sm" value={pay}
               items={PAY_COINS.map((coin) => {
                 const balance = balances?.[coin];
                 return {
