@@ -132,7 +132,6 @@
 /* Room for a trade's brief wash, without moving the figure. */
 .changeFigure { border-radius: var(--r-inner); padding-inline: 0.1875rem; margin-inline: -0.1875rem; }
 .vol, .holders { color: var(--muted); }
-.rankScope { color: var(--muted); font-size: 0.75rem; margin: 0.5rem 0.75rem; }
 .tradeCount { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 400; text-align: end; }
 /* The top 10's share, a quiet line under the holders. */
 .holders { text-align: end; }

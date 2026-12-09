@@ -10,6 +10,7 @@ import { accountSwitchSignal } from "../account-selection";
 import { useSocialViewer } from "../SignInGate";
 import { useWalletSession } from "../WalletSession";
 import type { WithdrawSigner } from "./withdraw-flow";
+import { viewerSession } from "../viewer-session";
 
 /** The key-format code (Privy's Sui signer), loaded at the first signature, not with the page. */
 const loadPrivyKey = () => import("#web/components/mission-control/privy-sui-wallet.ts");
@@ -35,7 +36,7 @@ export function PrivyCoinSignerBridge({ onChange }: Readonly<{ onChange: (signer
   const { load } = session;
   const { selection } = useWalletSession();
   const { sessionIdentity } = useSocialViewer();
-  const active = selection !== "wallet" && sessionIdentity !== "wallet";
+  const active = selection !== "wallet" && viewerSession({ sessionIdentity }) !== "wallet";
   const runtime = active ? session.runtime : null;
   const latest = useRef(runtime);
   useLayoutEffect(() => {

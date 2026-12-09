@@ -230,7 +230,7 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.doesNotMatch(aside, /First buy|≈|<input/);
   const buyAside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", draft: { ...done.draft, first_buy: 100 } }} />);
   // Each amount stays with its unit or ticker: a no-break space joins them, so they never wrap apart.
-  assert.match(buyAside, /You pay 100\u00a0SUI and get at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
+  assert.match(buyAside, /You pay 100\u00a0SUI for at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
   assert.doesNotMatch(buyAside, /≈/);
   // The one-way door ends the money sentence above Launch; no separate warning card.
   assert.equal(text(aside).match(/Launching locks the curve and pool\./g)?.length, 1);

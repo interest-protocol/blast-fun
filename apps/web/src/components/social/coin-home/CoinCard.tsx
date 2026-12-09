@@ -123,9 +123,9 @@ function VolumeCell({ coin, rankMetrics, window }: Pick<CoinCardProps, "rankMetr
   return <span className={clsx("num", styles.vol)} data-rank-metrics={rankMetrics} role="cell">
     <span aria-hidden="true" className={styles.volumeFigure} title={label}>{text ?? NO_VALUE}</span>
     <span className="sr-only">{label}</span>
-    {rankMetrics ? <span className={styles.tradeCount} title={`Cetus and Bluefin swaps in ${period}`}>
-      <span aria-hidden="true">{trades?.toLocaleString("en-US") ?? NO_VALUE} DEX {trades === 1 ? "trade" : "trades"}</span>
-      <span className="sr-only">{trades ?? "Unknown"} Cetus and Bluefin swaps in {period}</span>
+    {rankMetrics && trades !== null ? <span className={styles.tradeCount} title={`Trades in ${period}`}>
+      <span aria-hidden="true">{trades.toLocaleString("en-US")} {trades === 1 ? "trade" : "trades"}</span>
+      <span className="sr-only">{trades} {trades === 1 ? "trade" : "trades"} in {period}</span>
     </span> : null}
   </span>;
 }

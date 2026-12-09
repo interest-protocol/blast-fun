@@ -7,15 +7,15 @@
   --control-accent:var(--action,var(--pink-ink));
   --control-on-accent:var(--on-action,#fff);
   --control-height:2.5rem;
-  --control-radius:var(--r-button);
+  --control-radius:var(--rd-m);
   box-sizing:border-box;
   border-radius:var(--control-radius) !important;
 }
 /* Small 32 / 9, Medium 40 / 10, Large 52 / 14; the top bar's chips 36 / 10. Fields: 40 / 10 and the forms' 44 / 12. */
-:is(.button,.input,.fieldGroup)[data-ui-size="xs"] { --control-height:1.75rem; --control-radius:var(--r-inner); }
-:is(.button,.input,.fieldGroup)[data-ui-size="sm"] { --control-height:2rem; --control-radius:0.5625rem; }
+:is(.button,.input,.fieldGroup)[data-ui-size="xs"] { --control-height:1.75rem; --control-radius:var(--rd-s); }
+:is(.button,.input,.fieldGroup)[data-ui-size="sm"] { --control-height:2rem; --control-radius:0.5rem; }
 :is(.button,.input,.fieldGroup)[data-ui-size="chip"] { --control-height:2.25rem; }
-.button[data-ui-size="lg"] { --control-height:3.25rem; --control-radius:var(--r-button-lg); }
+.button[data-ui-size="lg"] { --control-height:3.25rem; --control-radius:var(--rd-l); }
 :is(.input,.fieldGroup)[data-ui-size="lg"] { --control-height:2.75rem; --control-radius:0.75rem; }
 
 /* ---------- Button ---------- */
@@ -34,10 +34,10 @@
   box-shadow:var(--control-shadow);
   transition:background var(--t1) ease-out,color var(--t1) ease-out,transform var(--t1) var(--ease-std);
 }
-.button[data-ui-size="xs"] { --control-pad:0.625rem; font-size:0.8125rem; }
+.button[data-ui-size="xs"] { --control-pad:0.75rem; font-size:0.8125rem; }
 .button[data-ui-size="sm"] { --control-pad:0.75rem; font-size:0.8125rem; }
 .button[data-ui-size="chip"] { --control-pad:0.75rem; --control-icon:1.125rem; font-size:0.8125rem; }
-.button[data-ui-size="lg"] { --control-pad:1.375rem; font-size:1rem; }
+.button[data-ui-size="lg"] { --control-pad:1.5rem; font-size:1rem; }
 .button[data-ui-size="glyph"] {
   --control-height:1.5rem; --control-pad:0; --control-pad-block:0;
   font-size:0.75rem; line-height:1rem;
@@ -52,7 +52,7 @@
 .button[data-ui-variant="ghost"][data-ui-size="glyph"] { color:inherit; }
 /* Ink: an owner-approved emphasis that is not the context's action (a branded method like "Continue with X", Follow). */
 .button[data-ui-variant="ink"] { background:var(--ink); color:var(--card); box-shadow:none; }
-.button[data-ui-variant="segment"] { --control-radius:var(--r-inner); background:transparent; color:var(--muted); box-shadow:none; }
+.button[data-ui-variant="segment"] { --control-radius:var(--rd-s); background:transparent; color:var(--muted); box-shadow:none; }
 .button[data-ui-variant="segment"]:is([aria-pressed="true"],[aria-selected="true"]) { background:var(--thumb); color:var(--ink); box-shadow:var(--thumb-sh); }
 .button[data-ui-variant="danger"] { background:var(--down-soft); color:var(--down); box-shadow:none; }
 /* Picker (the System board's coin picker): a pill on the control fill around a 28px coin, 15px label, 14px chevron. */
@@ -64,13 +64,13 @@
  * avatar row with 8/10 padding, 10px gap and 12px corners, in ink.
  */
 .button[data-ui-variant="nav"] {
-  --control-height:2.625rem; --control-radius:0.6875rem; --control-pad:0.75rem; --control-gap:0.75rem; --control-icon:1.25rem;
+  --control-height:2.5rem; --control-radius:0.75rem; --control-pad:0.75rem; --control-gap:0.75rem; --control-icon:1.25rem;
   justify-content:flex-start; background:transparent; color:var(--muted); box-shadow:none; font:500 0.9375rem/1.25rem var(--font); text-align:start;
 }
 .button[data-ui-variant="nav"][aria-expanded="true"] { background:var(--chip); color:var(--ink); }
 .button[data-ui-variant="nav"]:is([aria-current="page"],[data-current]) { background:var(--chip); box-shadow:inset 0 1px 0 var(--card-lit); color:var(--ink); font-weight:600; }
 .button[data-ui-variant="nav"]:is([aria-current="page"],[data-current]) > :is(svg,.leadingIcon) { color:var(--pink); }
-.button[data-ui-variant="nav"][data-ui-size="lg"] { --control-height:3.125rem; --control-radius:0.75rem; --control-pad:0.625rem; --control-pad-block:0.5rem; --control-gap:0.625rem; color:var(--ink); font-size:0.875rem; }
+.button[data-ui-variant="nav"][data-ui-size="lg"] { --control-height:3rem; --control-radius:0.75rem; --control-pad:0.75rem; --control-pad-block:0.5rem; --control-gap:0.5rem; color:var(--ink); font-size:0.875rem; }
 /* The rail's short-window rhythm (OA-36): 40px rows. */
 @media (max-height:760px) { .button[data-ui-variant="nav"]:not([data-ui-size="lg"]) { --control-height:2.5rem; } }
 
@@ -87,12 +87,12 @@
  * the ghost disclosure is 8px each side with a 6px gap.
  */
 :where(.button[data-ui-disclosure]:not([data-ui-icon])) { min-width:0; max-width:100%; }
-.button[data-ui-disclosure]:not([data-ui-icon]) { --control-pad-start:0.875rem; --control-pad-end:0.75rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="xs"] { --control-pad-start:0.625rem; --control-pad-end:0.375rem; --control-gap:0.25rem; --control-chevron:0.875rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="sm"] { --control-pad-start:0.75rem; --control-pad-end:0.625rem; --control-gap:0.375rem; --control-chevron:0.875rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"] { --control-pad-start:0.75rem; --control-pad-end:0.75rem; --control-gap:0.375rem; --control-chevron:0.875rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="ghost"] { --control-pad-start:0.5rem; --control-pad-end:0.5rem; --control-gap:0.375rem; }
-.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="picker"] { --control-pad-start:0.375rem; --control-pad-end:0.625rem; --control-gap:0.4375rem; --control-chevron:0.875rem; }
+.button[data-ui-disclosure]:not([data-ui-icon]) { --control-pad-start:0.75rem; --control-pad-end:0.75rem; }
+.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="xs"] { --control-pad-start:0.75rem; --control-pad-end:0.25rem; --control-gap:0.25rem; --control-chevron:0.875rem; }
+.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="sm"] { --control-pad-start:0.75rem; --control-pad-end:0.75rem; --control-gap:0.5rem; --control-chevron:0.875rem; }
+.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"] { --control-pad-start:0.75rem; --control-pad-end:0.75rem; --control-gap:0.5rem; --control-chevron:0.875rem; }
+.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="ghost"] { --control-pad-start:0.5rem; --control-pad-end:0.5rem; --control-gap:0.5rem; }
+.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="picker"] { --control-pad-start:0.25rem; --control-pad-end:0.75rem; --control-gap:0.5rem; --control-chevron:0.875rem; }
 .button[data-ui-disclosure]:not([data-ui-icon])[data-ui-variant="nav"] { --control-pad-start:var(--control-pad); --control-pad-end:var(--control-pad); --control-chevron:1rem; }
 /* A plain disclosure (`chevron={false}`, Home's Filters) keeps the label side's inset at both ends; at 36 its glyph is 15px (Main board: 84px wide). */
 .button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size] { --control-pad-end:var(--control-pad-start); }
@@ -123,7 +123,7 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 
 /* ---------- Fields ---------- */
 .input { min-width:0; min-height:var(--control-height); padding:0.5rem 0.75rem; border:0; background:var(--control-field,var(--field)); color:var(--ink); font:400 0.875rem/1.25rem var(--font); box-shadow:var(--control-field-edge); }
-.input[data-ui-size="lg"] { padding-inline:0.875rem; font-size:0.9375rem; }
+.input[data-ui-size="lg"] { padding-inline:0.75rem; font-size:0.9375rem; }
 .input::placeholder { color:var(--muted); }
 /*
  * A search field's clear control (audit F7): the browser's own × is kept (Escape and the click both clear) but
@@ -137,14 +137,14 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 /* Select (System board): the dropdown trigger's surface with a firmer edge, 600 text and the 16px chevron 12px from the end. */
 .selectField { position:relative; display:inline-grid; min-width:0; max-width:100%; vertical-align:middle; }
 .selectField > .selectInput {
-  width:100%; appearance:none !important; padding-inline:0.75rem 2.25rem !important; min-height:var(--control-height) !important; background-image:none !important;
+  width:100%; appearance:none !important; padding-inline:0.75rem 2rem !important; min-height:var(--control-height) !important; background-image:none !important;
   background-color:var(--control-surface); box-shadow:inset 0 0 0 1px var(--hair-2),inset 0 1px 0 var(--control-highlight); font-weight:600;
 }
-.selectField > .selectInput[data-ui-size="lg"] { padding-inline:0.875rem 2.375rem !important; }
-.selectField > .selectInput:is([data-ui-size="xs"],[data-ui-size="sm"]) { padding-inline:0.625rem 1.875rem !important; font-size:0.8125rem; }
+.selectField > .selectInput[data-ui-size="lg"] { padding-inline:0.75rem 2.5rem !important; }
+.selectField > .selectInput:is([data-ui-size="xs"],[data-ui-size="sm"]) { padding-inline:0.75rem 2rem !important; font-size:0.8125rem; }
 .selectField > .selectInput[data-ui-size="xs"] { padding-block:0; }
 .selectField > .disclosureIcon { position:absolute; inset-inline-end:0.75rem; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted); }
-.selectField:has(> .selectInput:is([data-ui-size="xs"],[data-ui-size="sm"])) > .disclosureIcon { --control-chevron:0.875rem; inset-inline-end:0.625rem; }
+.selectField:has(> .selectInput:is([data-ui-size="xs"],[data-ui-size="sm"])) > .disclosureIcon { --control-chevron:0.875rem; inset-inline-end:0.75rem; }
 .selectField:has(> :disabled) > .disclosureIcon { color:var(--faint); }
 .input:disabled { color:var(--muted); background:var(--track); cursor:not-allowed; }
 .textarea { width:100%; min-height:5.5rem; resize:vertical; }
@@ -163,17 +163,17 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 .fieldGroup[data-ui-size] { min-height:var(--control-height); }
 /* Swap amount panels keep their label and balance inside the same field. */
 .fieldGroup[data-ui-field-variant="amount"] {
-  --control-radius:1.125rem;
+  --control-radius:1rem;
   flex-direction:column; align-items:stretch;
   padding:1rem !important;
 }
 .fieldGroup[data-ui-field-variant="amount"] .input { min-height:0; padding:0; width:100%; }
-.fieldGroup[data-ui-size="lg"] { --field-pad-start:0.875rem; --field-pad-end:0.875rem; }
+.fieldGroup[data-ui-size="lg"] { --field-pad-start:0.75rem; --field-pad-end:0.75rem; }
 .fieldGroup:has(> .button:not(.iconButton):last-child) { --field-pad-end:max(0.25rem, calc((var(--control-height) - 2rem) / 2)); }
 :where(.fieldGroup) > :where(svg) { flex:none; width:0.9375rem; height:0.9375rem; color:var(--muted); }
 :where(.fieldGroup) > :where([aria-hidden="true"]) { flex:none; color:var(--muted); }
 .fieldGroup > .button { margin-block:0.25rem; }
-.fieldGroup > .button:not(.iconButton) { --control-height:2rem; --control-radius:0.5rem; --control-pad-start:0.625rem; --control-pad-end:0.625rem; font-size:0.8125rem; }
+.fieldGroup > .button:not(.iconButton) { --control-height:2rem; --control-radius:0.5rem; --control-pad-start:0.75rem; --control-pad-end:0.75rem; font-size:0.8125rem; }
 .fieldGroup > .button[data-ui-variant="secondary"] { background:var(--hair-2); box-shadow:none; }
 .input[aria-invalid="true"],.fieldGroup:has(.input[aria-invalid="true"]) { background:color-mix(in srgb, var(--down) 5%, transparent); box-shadow:inset 0 0 0 1px var(--down); }
 /* Focus: buttons take an attached ring; a field's edge is drawn inside it, so focus never floats off. */
@@ -188,7 +188,7 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 
 /* ---------- Checkbox (System board): 20px, 7px corners, a 1.5px muted edge; checked is ink with the 3px check. ---------- */
 .checkbox {
-  --control-radius:var(--r-inner);
+  --control-radius:var(--rd-s);
   appearance:none; display:inline-grid; flex:none; place-items:center; width:1.25rem !important; height:1.25rem !important;
   margin:0; padding:0; border:0; background:var(--raised); box-shadow:inset 0 0 0 1.5px var(--muted); color:var(--bg);
   vertical-align:middle; cursor:pointer;
@@ -204,22 +204,22 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 .checkbox:disabled { background:var(--track); box-shadow:none; cursor:not-allowed; }
 .checkbox:disabled:checked { background:var(--muted); color:var(--card); }
 /* The label is the target: box and text 10px apart (a zero-weight default; a caller's layout class wins). */
-:where(label:has(> .checkbox)) { display:inline-flex; align-items:center; gap:0.625rem; }
+:where(label:has(> .checkbox)) { display:inline-flex; align-items:center; gap:0.5rem; }
 label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
 /* Focus is a ring that hugs the box, 2px out. */
 .checkbox:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:0.125rem !important; box-shadow:inset 0 0 0 1.5px var(--muted) !important; }
 .checkbox:is(:checked,:disabled):focus-visible { box-shadow:none !important; }
 
-/* ---------- Switch (System board): a 46 × 28 pill with a 22px knob, 3px in; on is the ink track with the ground's knob. ---------- */
+/* ---------- Switch (System board): a 48 × 28 pill with a 20px knob, 4px in; on is the ink track with the ground's knob. ---------- */
 .switch {
-  position:relative; display:inline-flex; flex:none; align-items:center; box-sizing:border-box; width:2.875rem; height:1.75rem;
+  position:relative; display:inline-flex; flex:none; align-items:center; box-sizing:border-box; width:3rem; height:1.75rem;
   min-width:0; min-height:0;
-  margin:0; padding:0.1875rem; border:0; border-radius:62.4375rem; background:var(--hair-2);
+  margin:0; padding:0.25rem; border:0; border-radius:62.4375rem; background:var(--hair-2);
   vertical-align:middle; cursor:pointer; transition:background var(--t2) var(--ease-std),transform var(--t1) var(--ease-std);
 }
-.switchKnob { display:block; width:1.375rem; height:1.375rem; border-radius:50%; background:var(--ink); transition:transform var(--t2) var(--ease-std),background var(--t2) var(--ease-std); }
+.switchKnob { display:block; width:1.25rem; height:1.25rem; border-radius:50%; background:var(--ink); transition:transform var(--t2) var(--ease-std),background var(--t2) var(--ease-std); }
 .switch[aria-checked="true"] { background:var(--ink); }
-.switch[aria-checked="true"] > .switchKnob { background:var(--bg); transform:translateX(1.125rem); }
+.switch[aria-checked="true"] > .switchKnob { background:var(--bg); transform:translateX(1.25rem); }
 .switch:disabled { background:var(--track); cursor:not-allowed; }
 .switch:disabled > .switchKnob { background:var(--faint); }
 .switch:focus-visible { outline:0.125rem solid var(--focus-color,var(--ink)) !important; outline-offset:0.125rem !important; box-shadow:none !important; }

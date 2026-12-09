@@ -56,6 +56,7 @@ import type { ShellViewer } from "./shell-viewer";
 import { ShellAvatar } from "./ShellAvatar";
 import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.ts";
 import { ToastProvider, useToast } from "./Toasts";
+import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
 import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
@@ -462,6 +463,7 @@ function ShellFrame({
   const prefs = useShellPrefs();
   const run = useShellActions();
   const toast = useToast();
+  useToastAfterReload();
   // Detached menu triggers share their shell handles.
   const accountMenu = useMenuHandle<undefined>();
   const home = homeOverride ?? isHomePath(pathname);

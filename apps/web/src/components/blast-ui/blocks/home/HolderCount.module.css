@@ -2,7 +2,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: .1875rem;
+  gap: .25rem;
   /* The icon and "9,999", the widest count before the short form. */
   inline-size: 3rem;
   min-block-size: 1rem;

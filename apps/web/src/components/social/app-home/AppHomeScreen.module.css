@@ -10,19 +10,19 @@
 .tabs :global(.seg) { display: grid; width: 100%; grid-auto-columns: minmax(0, 1fr); }
 .search { flex: 1 1 12.5rem; max-width: 18.75rem; min-width: 0; }
 .tools { display: flex; align-items: center; gap: .5rem; margin-left: auto; }
-.view svg { width: .875rem; height: .875rem; margin-right: .375rem; }
+.view svg { width: .875rem; height: .875rem; margin-right: .25rem; }
 
 /* Following: one list, as wide as a lane is readable. */
 .following { display: grid; gap: .75rem; margin-top: 1.5rem; min-width: 0; }
-.panel { display: grid; gap: .75rem; width: 100%; max-width: 40rem; min-width: 0; padding: .5rem; border-radius: var(--r-md); background: var(--card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), inset 0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent); }
+.panel { display: grid; gap: .75rem; width: 100%; max-width: 40rem; min-width: 0; padding: .5rem; border-radius: var(--rd-l); background: var(--card); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), inset 0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent); }
 
 .traders { display: grid; gap: .5rem; }
-.heading { margin: 0; padding: .5rem .25rem .375rem .625rem; color: var(--ink); font-size: .9375rem; font-weight: 600; line-height: 1.25rem; }
+.heading { margin: 0; padding: .5rem .25rem .25rem .75rem; color: var(--ink); font-size: .9375rem; font-weight: 600; line-height: 1.25rem; }
 .traderList { display: grid; margin: 0; padding: 0; list-style: none; }
-.trader { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; min-height: 4rem; padding: 0 .625rem; border-radius: var(--r-sm); }
+.trader { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; min-height: 4rem; padding: 0 .75rem; border-radius: var(--rd-l); }
 .traderName { display: grid; min-width: 0; color: var(--ink); text-decoration: none; }
 .name { overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
-.handle { overflow: hidden; color: var(--muted); font-size: .8125rem; line-height: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+.handle { overflow: hidden; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; text-overflow: ellipsis; white-space: nowrap; }
 .pnl { color: var(--up); font-weight: 600; }
 
 @media (hover: hover) and (pointer: fine) {

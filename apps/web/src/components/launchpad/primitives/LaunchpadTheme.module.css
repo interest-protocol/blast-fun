@@ -42,10 +42,11 @@
   /*
    * As blast-ui.css does: keyframe animations jump to their end, but a delay still holds, so a
    * loading skeleton keeps its 300 ms wait (design-system rule 20) instead of flashing at once.
+   * `:where` gives the rule no weight, so a component's own reduced-motion opt-in wins in any order.
    */
-  .theme *,
-  .theme *::before,
-  .theme *::after {
+  :where(.theme) *,
+  :where(.theme) *::before,
+  :where(.theme) *::after {
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition: none !important;

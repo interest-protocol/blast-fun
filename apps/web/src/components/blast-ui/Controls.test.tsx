@@ -169,23 +169,23 @@ test("System board geometry: control sizes, the nav row, field, checkbox and swi
     assert.ok(bodies.length > 0, selector);
     return bodies.join(" ");
   };
-  assert.match(rule(':is(.button,.input,.fieldGroup)[data-ui-size="sm"]'), /--control-height:32px; --control-radius:9px;/);
+  assert.match(rule(':is(.button,.input,.fieldGroup)[data-ui-size="sm"]'), /--control-height:32px; --control-radius:8px;/);
   assert.match(rule(':is(.button,.input,.fieldGroup)[data-ui-size="chip"]'), /--control-height:36px;/);
-  assert.match(rule('.button[data-ui-size="lg"]'), /--control-height:52px; --control-radius:var\(--r-button-lg\);/);
+  assert.match(rule('.button[data-ui-size="lg"]'), /--control-height:52px; --control-radius:var\(--rd-l\);/);
   assert.match(rule(':is(.input,.fieldGroup)[data-ui-size="lg"]'), /--control-height:44px; --control-radius:12px;/);
   assert.match(rule(".button"), /--control-pad:16px;[\s\S]*font:600 14px\/20px var\(--font\)/);
   assert.match(rule('.button[data-ui-size="sm"]'), /--control-pad:12px; font-size:13px;/);
   assert.match(rule('.button[data-ui-size="chip"]'), /--control-pad:12px;/);
-  assert.match(rule('.button[data-ui-size="lg"]'), /--control-pad:22px; font-size:16px;/);
-  assert.match(rule('.button[data-ui-variant="nav"]'), /--control-height:42px; --control-radius:11px; --control-pad:12px; --control-gap:12px; --control-icon:20px;/);
-  assert.match(rule('.button[data-ui-variant="nav"][data-ui-size="lg"]'), /--control-height:50px; --control-radius:12px; --control-pad:10px; --control-pad-block:8px; --control-gap:10px;/);
-  assert.match(rule('.button[data-ui-disclosure]:not([data-ui-icon])'), /--control-pad-start:14px; --control-pad-end:12px;/);
+  assert.match(rule('.button[data-ui-size="lg"]'), /--control-pad:24px; font-size:16px;/);
+  assert.match(rule('.button[data-ui-variant="nav"]'), /--control-height:40px; --control-radius:12px; --control-pad:12px; --control-gap:12px; --control-icon:20px;/);
+  assert.match(rule('.button[data-ui-variant="nav"][data-ui-size="lg"]'), /--control-height:48px; --control-radius:12px; --control-pad:12px; --control-pad-block:8px; --control-gap:8px;/);
+  assert.match(rule('.button[data-ui-disclosure]:not([data-ui-icon])'), /--control-pad-start:12px; --control-pad-end:12px;/);
   assert.match(rule(".fieldGroup[data-ui-size] .input"), /align-self:stretch/, "a sized field's input fills its frame, so the frame is its touch target");
-  assert.match(rule('.fieldGroup > .button:not(.iconButton)'), /--control-height:32px; --control-radius:8px; --control-pad-start:10px; --control-pad-end:10px;/);
+  assert.match(rule('.fieldGroup > .button:not(.iconButton)'), /--control-height:32px; --control-radius:8px; --control-pad-start:12px; --control-pad-end:12px;/);
   assert.match(rule(".checkbox"), /width:20px !important; height:20px !important;[\s\S]*box-shadow:inset 0 0 0 1.5px var\(--muted\)/);
-  assert.match(rule(".switch"), /width:46px; height:28px;[\s\S]*padding:3px;/);
-  assert.match(rule(".switchKnob"), /width:22px; height:22px;/);
-  assert.match(rule('.switch[aria-checked="true"] > .switchKnob'), /translateX\(18px\)/);
+  assert.match(rule(".switch"), /width:48px; height:28px;[\s\S]*padding:4px;/);
+  assert.match(rule(".switchKnob"), /width:20px; height:20px;/);
+  assert.match(rule('.switch[aria-checked="true"] > .switchKnob'), /translateX\(20px\)/);
 });
 
 test("board additions stay backwards compatible: chip segments, a plain disclosure, the icon link, touch icons and a fixed text area", async t => {
@@ -234,7 +234,7 @@ test("board additions stay backwards compatible: chip segments, a plain disclosu
   assert.match(renderToStaticMarkup(<IconButtonLink aria-label="Home" href="/"><svg /></IconButtonLink>), /data-ui-size="md" data-ui-variant="ghost"/);
 });
 
-test("board additions read the boards' values: chip segments 30 / 14, plain chip 15px glyph, touch 44 / 20", async () => {
+test("board additions read the boards' values: chip segments 32 / 12, plain chip 15px glyph, touch 44 / 20", async () => {
   const { readFileSync } = await import("#web/test/css-design-px.ts");
   const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
   const controls = strip(readFileSync(new URL("./Controls.module.css", import.meta.url), "utf8"));
@@ -244,12 +244,12 @@ test("board additions read the boards' values: chip segments 30 / 14, plain chip
     assert.ok(bodies.length > 0, selector);
     return bodies.join(" ");
   };
-  assert.match(rule(shared, '[data-blast-ui] .seg[data-size="chip"] :is(button, a)'), /height: 30px; padding: 0 14px;/);
-  // The track around them keeps its 3px inset and 10px corners, so the chip row is 36px.
-  assert.match(rule(shared, "[data-blast-ui] .seg"), /padding: 3px; border-radius: var\(--r-button\);/);
+  assert.match(rule(shared, '[data-blast-ui] .seg[data-size="chip"] :is(button, a)'), /height: 32px; padding: 0 12px;/);
+  // The track around them keeps a 4px inset and 8px corners, so the chip row is 40px.
+  assert.match(rule(shared, "[data-blast-ui] .seg"), /padding: 4px; border-radius: var\(--rd-m\);/);
   assert.match(rule(controls, '.button.iconButton[data-ui-size="touch"]'), /--control-height:44px; --control-icon:20px;/);
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size]'), /--control-pad-end:var\(--control-pad-start\);/);
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-icon:15px;/);
-  assert.match(rule(controls, '.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-pad-start:12px; --control-pad-end:12px; --control-gap:6px;/);
+  assert.match(rule(controls, '.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-pad-start:12px; --control-pad-end:12px; --control-gap:8px;/);
   assert.match(rule(controls, '.textarea[data-ui-resize="none"]'), /resize:none;/);
 });
