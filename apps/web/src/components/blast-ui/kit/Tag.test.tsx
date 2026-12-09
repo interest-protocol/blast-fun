@@ -92,8 +92,11 @@ test("the Known deployer mark carries the styled tip and no browser title", () =
  * cannot drive a Base UI hover, so the attribute on the face itself stands for the whole hand-off.
  */
 test("a desktop mark takes the tip trigger's props, in a row and alone", () => {
-  for (const mark of [<BlastTag href="/coin/a" tip />, <BlastTag tip />, <VerifiedMark href="/coin/a" tip />, <VerifiedMark size="s" tip />]) {
-    const html = renderToStaticMarkup(mark);
-    assert.match(html, /^<(a|span) [^>]*data-base-ui-tooltip-trigger/, html);
-  }
+  const marks = [
+    renderToStaticMarkup(<BlastTag href="/coin/a" tip />),
+    renderToStaticMarkup(<BlastTag tip />),
+    renderToStaticMarkup(<VerifiedMark href="/coin/a" tip />),
+    renderToStaticMarkup(<VerifiedMark size="s" tip />),
+  ];
+  for (const html of marks) assert.match(html, /^<(a|span) [^>]*data-base-ui-tooltip-trigger/, html);
 });
