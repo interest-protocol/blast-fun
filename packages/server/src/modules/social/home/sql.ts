@@ -60,6 +60,8 @@ export type HomeBounds = Readonly<{
   marketCheckpoint: number;
   /** The chain clock the windows end at: the later committed pipeline time, never past the server's clock. */
   clockMs: number;
+  /** The market pipeline's time, never past the server's clock: trades are read up to it. */
+  marketClockMs?: number;
   /** DEX volume ends at the market pipeline's time once its projection exists on the replica. */
   dexClockMs?: number;
   hasTrackedDexVolume?: boolean;
@@ -78,6 +80,7 @@ export async function readHomeBounds(db: ReadableDatabase, nowMs: number): Promi
     presaleCheckpoint: Number(row.presale_checkpoint),
     marketCheckpoint: Number(row.market_checkpoint),
     clockMs: Math.min(nowMs, Math.max(presaleMs, marketMs)),
+    marketClockMs: Math.min(nowMs, marketMs),
     ...(row.has_dex_volume && row.market_timestamp_ms !== null ? {
       dexClockMs: Math.min(nowMs, marketMs),
       hasTrackedDexVolume: row.has_tracked_dex_volume,

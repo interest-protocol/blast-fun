@@ -35,7 +35,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { ListEnd } from "../ListEnd.tsx";
 import { LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, SPOKEN_WINDOW } from "../home-coin-view";
-import { rowBuy, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
+import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
@@ -354,7 +354,7 @@ function CoinList({ label, rows, view, figuresOf, pops, ctx, loading, empty, ran
 }
 
 /** The headers that pick a sort, in the table's terms. */
-const SORT_HEADERS = new Set<TrendingColumn>(Object.keys(HEADER_SORTS) as HeaderSortColumn[]);
+const HEADER_KEYS = Object.keys(HEADER_SORTS) as HeaderSortColumn[];
 
 /**
  * Trending: the Home read's coins over the picked window (1m to 24h) in the chosen order, live. The list view is the
@@ -374,12 +374,16 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
   const { figuresOf, pops } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const sortedHeader = headerOfSort(sort);
   const other = OTHER_WINDOW[window];
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
   // Gainers and the List's header sorts rank by the figure the column shows: a coin with none (no move
-  // in this window, no stat yet) sorts last.
-  const ordered = trendingRows(kept, sort, (row, by) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null);
+  // in this window, no stat yet) sorts last, and a column where no coin has one falls back to Trending.
+  const figure = (row: (typeof kept)[number], by: string) => "activity" in row ? rankFigure(row, figuresOf(row), by, window, ctx.nowMs) : null;
+  const shownSort = shownTrendingSort(kept, sort, figure);
+  // A header whose column has no figure on any row would sort nothing: it stays a plain label until one does.
+  const sortable = new Set<TrendingColumn>(HEADER_KEYS.filter((key) => shownTrendingSort(kept, HEADER_SORTS[key], figure) === HEADER_SORTS[key]));
+  const sortedHeader = headerOfSort(shownSort);
+  const ordered = trendingRows(kept, shownSort, figure);
   const boardLinks = useMemo(() => new Map(
     board ? APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row.links] as const)) : [],
   ), [board]);
@@ -405,9 +409,9 @@ export function TrendingPanel({ board, view, window, onWindow, tradeHistory, fil
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && page.loading);
   const table = () => <DesktopTrending label={`Trending coins, ${SPOKEN_WINDOW[window]}`} liquidity motionVersion={page.motionVersion} other={other} rows={tableRows}
-    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={SORT_HEADERS} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
+    sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
     onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
-    onSort={(key) => { if (SORT_HEADERS.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
+    onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   return <div aria-label="Trending" className="tr" role="tabpanel">
     <div className="tr-ctl">
       <Seg aria-label="Timeframe" fit onValueChange={onWindow} size="sm" value={window}

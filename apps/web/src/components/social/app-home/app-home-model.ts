@@ -471,7 +471,7 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms);
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
   const change = windowChange(row, figures, live);
-  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false);
+  const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
   return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume, health };
 }
 

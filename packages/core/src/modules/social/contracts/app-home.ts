@@ -18,8 +18,8 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * - `graduating`: the live curves and curves ready to migrate nearest their
  *   target, fullest first, with no fixed line — Discover's own Graduating
  *   set (`homeClosestCurveSources`). The column means "closest to
- *   graduating", so it fills from whatever curves exist (fill alone;
- *   trading does not reorder). A curve at or over the cut is Graduating's
+ *   graduating", so it fills from whatever curves exist, quiet ones
+ *   included; a curve with no trade today still shows. A curve at or over the cut is Graduating's
  *   wherever it ranks and never New's; under the cut a curve New is showing
  *   stays New's and Graduating takes the next fullest instead, so no curve
  *   is listed twice.
@@ -30,9 +30,10 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * not public until the round closes), a curve whose graduation target is
  * unknown (no progress), a test-SUI curve, and in Graduating a dust curve
  * (target or market cap under the dust line, as Discover's Graduating).
- * Graduating reads the 40 fullest curves and keeps 20 after the dust test and
- * New's claim, so it ends short of 20 only when fewer than 20 of those 40 are
- * left.
+ * A coin that already graduated is in neither curve column. Graduating reads
+ * 40 curves (those past the cut or traded today take places first, then the
+ * fullest) and keeps 20 after the dust test and New's claim, shown fullest
+ * first, so it ends short of 20 only when fewer than 20 of those 40 are left.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
