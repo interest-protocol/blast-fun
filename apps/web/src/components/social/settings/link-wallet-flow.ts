@@ -93,6 +93,18 @@ function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): LinkOut
 // connection is current, so a run waits for one already in flight before it connects.
 let activeRuns = 0;
 let releasing: Promise<void> = Promise.resolve();
+// Our limit, not dApp Kit's: a wallet whose disconnect never settles must not block every later link and unlink.
+const RELEASE_WAIT_MS = 3_000;
+
+function settleWithin(promise: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    void promise.finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
 
 /** Joins the shared wallet connection. Call the returned `leave` once, when the run is done with the wallet. */
 export async function joinWalletRun(adapter: WalletAdapter): Promise<() => Promise<void>> {
@@ -101,7 +113,7 @@ export async function joinWalletRun(adapter: WalletAdapter): Promise<() => Promi
   return async () => {
     activeRuns -= 1;
     if (activeRuns > 0) return;
-    releasing = adapter.release?.().catch(() => undefined) ?? Promise.resolve();
+    releasing = settleWithin(adapter.release?.().catch(() => undefined) ?? Promise.resolve(), RELEASE_WAIT_MS);
     await releasing;
   };
 }
