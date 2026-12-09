@@ -40,7 +40,7 @@ export function CollapsedDiscoveryIcons() {
               : <CoinMark coin={{ key: coin.coin_type, coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url, round: true }} size={28} />}
           </Tooltip.Trigger>
           <TooltipSurface positioner={{ side: "right", sideOffset: 8, className: styles.railTipLayer }} popup={{ className: styles.railTip }}>{coin.symbol}{coin.verified_team ? <><CoinVerifiedMark decorative size="sm" /><span className={styles.railTipNote}>{COIN_VERIFIED_LABEL}</span></> : null}</TooltipSurface>
-        </Tooltip.Root>{coin.post_quantum ? <CoinPostQuantumLink digest={coin.post_quantum} size="sm" /> : null}</span>;
+        </Tooltip.Root>{coin.post_quantum ? <CoinPostQuantumLink coinName={coin.symbol} digest={coin.post_quantum} size="sm" /> : null}</span>;
       })}
     </nav>
   );

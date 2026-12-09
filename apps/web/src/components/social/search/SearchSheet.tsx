@@ -17,11 +17,12 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition, type Keyboa
 import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName } from "@blast/core/web/format.ts";
-import { CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
+import { CloseIcon, COIN_VERIFIED_LABEL, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose } from "#web/components/blast-ui/Sheet.tsx";
 import { isHomePath, isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
+import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
@@ -134,9 +135,22 @@ function coinSearchDetails(coin: SearchCoin) {
   return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
 }
 
-function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
+function coinVerifiedCommunity(coin: SearchCoin) {
   const poolCoin = coin.coinType ? indexedPoolCoin(coin.coinType) : undefined;
-  const verifiedCommunity = poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
+  return poolCoin && "verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity;
+}
+
+function postQuantumCoinOptionLabel(coin: SearchCoin) {
+  return [
+    coin.name,
+    coinSearchDetails(coin),
+    coinVerifiedCommunity(coin) ? "Verified community" : coin.verifiedTeam ? COIN_VERIFIED_LABEL : null,
+    COIN_POST_QUANTUM_LABEL,
+    coin.changePct === null ? null : signPct(coin.changePct),
+  ].filter(Boolean).join(", ");
+}
+
+function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
   return (
     <>
       {coin.presaleId ? (
@@ -147,7 +161,7 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          <CoinIdentityMarks verified={coin.verifiedTeam} community={verifiedCommunity} postQuantum={coin.postQuantum} />
+          <CoinIdentityMarks verified={coin.verifiedTeam} community={coinVerifiedCommunity(coin)} postQuantum={coin.postQuantum} />
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>
@@ -318,7 +332,7 @@ export function SearchSheet() {
         const { className, onMouseMove, ...option } = common;
         return <div className={`${className} coinActionSurface`} key={row.key} onMouseMove={onMouseMove}>
           <CoinRowBody coin={row.coin} />
-          <Link {...option} aria-label={`${row.coin.name}, ${coinSearchDetails(row.coin)}`} className="coinPrimaryAction" href={href} onNavigate={navigate} />
+          <Link {...option} aria-label={postQuantumCoinOptionLabel(row.coin)} className="coinPrimaryAction" href={href} onNavigate={navigate} />
         </div>;
       }
       return href === null ? (

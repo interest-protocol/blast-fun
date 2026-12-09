@@ -133,6 +133,7 @@ function withMarket(
     price_usd: coin.usd_price,
     price_as_of_ms: null,
     ...(listed && list && {
+      post_quantum: coin.post_quantum ?? list.post_quantum,
       lifecycle: list.lifecycle,
       venue: list.venue,
       holders: list.holders,
@@ -203,8 +204,8 @@ export function createCoinReads(
       if (discovered) return discovered;
       if (metadataFailure) throw metadataFailure;
       if (!known) return null;
-      const { coin_type, symbol, name, decimals, presale_id, verified_team, post_quantum } = known.coin;
-      return withMarket({ coin_type, symbol, name, decimals, presale_id, verified_team, post_quantum, usd_price: null }, known, now());
+      const { coin_type, symbol, name, decimals, presale_id, verified_team } = known.coin;
+      return withMarket({ coin_type, symbol, name, decimals, presale_id, verified_team, usd_price: null }, known, now());
     },
     async chart(asset, window, signal, interval) {
       if (asset.network !== "mainnet") throw new WorkspaceDataUnavailable("This network has no price history source.");

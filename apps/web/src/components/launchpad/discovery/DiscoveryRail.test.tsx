@@ -114,6 +114,7 @@ test("Near graduation explains that it lists live and graduating launches at 60%
 
 test("after choosing a launch the rail comes back on the same view and pages, marking the launch", () => {
   const rows = Array.from({ length: 12 }, (_, index) => row((index + 16).toString(16), { lifecycle: "migrated", graduatedAtMs: 1_790_235_061_218 }));
+  rows[11] = { ...rows[11], postQuantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L" };
   const chosen = rows[11].launchId;
   rememberRail({
     view: "graduated",

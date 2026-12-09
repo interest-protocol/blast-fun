@@ -9,6 +9,7 @@ import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { Ticker } from "../../../Ticker.tsx";
 import { TileRing } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
@@ -101,7 +102,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: Lin
       <TileRing form="rich" progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
-          <span className="lr-tk">{coin.symbol}<span className="vh">, {coin.name}</span></span>
+          <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.verified ? <VerifiedMark /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}

@@ -53,9 +53,9 @@ function DiscoveryRowLink({
     </>;
   const current = selected ? "page" : undefined;
   return <li>{row.postQuantum
-    ? <div className={`${styles.row} coinActionSurface`} data-launch-id={row.launchId} aria-current={current}>
+    ? <div className={`${styles.row} coinActionSurface`}>
         {content}
-        <Link aria-label={`Open ${row.symbol ?? row.name ?? "coin"}`} className="coinPrimaryAction" href={href} onClick={choose} />
+        <Link aria-current={current} aria-label={`Open ${row.symbol ?? row.name ?? "coin"}`} className="coinPrimaryAction" data-launch-id={row.launchId} href={href} onClick={choose} />
       </div>
     : <Link className={styles.row} data-launch-id={row.launchId} aria-current={current} href={href} onClick={choose}>{content}</Link>}
   </li>;

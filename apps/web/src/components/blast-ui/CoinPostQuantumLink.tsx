@@ -6,11 +6,12 @@ import { IconButtonLink } from "./Button";
 import { useDevicePrefs } from "./device-prefs.ts";
 import { COIN_POST_QUANTUM_LABEL, CoinPostQuantumMark } from "./CoinPostQuantumMark.tsx";
 
-export function CoinPostQuantumLink({ digest, size }: Readonly<{ digest: string; size?: "sm" | "md" | "lg" }>) {
+export function CoinPostQuantumLink({ coinName, digest, size }: Readonly<{ coinName?: string; digest: string; size?: "sm" | "md" | "lg" }>) {
   const { explorer } = useDevicePrefs();
   const href = explorerTransactionUrl(explorer, digest);
   if (!href) return null;
-  const label = `${COIN_POST_QUANTUM_LABEL}. View coin publication transaction`;
+  const action = coinName ? `View ${coinName} publication transaction` : "View coin publication transaction";
+  const label = `${COIN_POST_QUANTUM_LABEL}. ${action}`;
   return (
     <IconButtonLink
       aria-label={label}
@@ -20,7 +21,7 @@ export function CoinPostQuantumLink({ digest, size }: Readonly<{ digest: string;
       rel="noopener noreferrer"
       size="xs"
       target="_blank"
-      title="View coin publication transaction"
+      title={action}
       variant="secondary"
     >
       <span><CoinPostQuantumMark size={size} decorative /></span>
