@@ -87,7 +87,7 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       />
       {app ? null : (
         <WalletChoices
-          busyLabel={sending ? (closesAccount ? "Closing account" : "Unlinking wallet") : undefined}
+          busyLabel={sending ? sendingLabel(closesAccount) : undefined}
           onPick={(choice) => void confirm(choice)}
           signing={picked}
         />
@@ -109,4 +109,9 @@ export function UnlinkWalletSheet({ address, app, callsign, closesAccount, delet
       </SheetCta>
     </Sheet>
   );
+}
+
+/** What the picked wallet tile says once the DELETE is sent. */
+function sendingLabel(closesAccount: boolean): string {
+  return closesAccount ? "Closing account" : "Unlinking wallet";
 }
