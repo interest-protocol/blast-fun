@@ -130,6 +130,25 @@ type ReplicaDetailsRow = LinkFields & {
 };
 type DraftRow = LinkFields & { launch_id: string };
 
+/**
+ * Where a published launch's own links are read. `primary` (the default, the
+ * live route): the drafts table, which only `blast_web` may read. `replica_view`:
+ * the same four fields of published drafts through `social_launch_draft_links`
+ * (0180), the one view over the table that `blast_replica` may read.
+ */
+export type DraftLinksSource = "primary" | "replica_view";
+export type AppHomeDatabases = Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase; draftLinks?: DraftLinksSource }>;
+
+/** One read either way: the same rows by the unique published launch id (0148's partial index). */
+const DRAFT_LINKS_SQL: Readonly<Record<DraftLinksSource, string>> = {
+  primary: `
+    SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
+    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`,
+  replica_view: `
+    SELECT published_launch_id AS launch_id, site, x_handle, telegram
+    FROM social_launch_draft_links WHERE published_launch_id = ANY($1::text[])`,
+};
+
 /** A row's links and the coin's latest trade, whatever the window. */
 export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number | null }>;
 
@@ -164,6 +183,9 @@ const DETAILS_NO_TRADES_SQL = detailsSql(false);
 assertChainReadThroughViews(DETAILS_SQL);
 assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
 
+/** The drafts are optional: a slow read must not hold the details (or a publisher transaction) open. */
+const DRAFTS_BUDGET_MS = 1_000;
+
 /**
  * The page coins' links and latest trades (new SQL: no Discover stage carries
  * either; at most three columns' coins, each read by key).
@@ -180,29 +202,27 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  * and the primary for those, by their unique published launch id. The
  * replica role cannot read `social_launch_drafts` (only `blast_web` holds a
  * grant, as `launch/details.ts` reads it), and a draft's other columns are
- * private, so the role stays as it is. The drafts are optional: if the
- * primary fails, the rows keep their sale and on-chain links.
+ * private, so the role stays as it is; a reader without a primary of the
+ * same database opts into `draftLinks: "replica_view"`. The drafts are
+ * optional: if their read fails, the rows keep their sale and on-chain links.
  */
-/** The drafts are optional: a slow primary must not hold the details (or a publisher transaction) open. */
-const DRAFTS_BUDGET_MS = 1_000;
-
 export async function readAppHomeDetails(
-  db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
+  db: AppHomeDatabases,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
   read: Readonly<{ kinds: readonly string[]; marketCheckpoint: number }>,
 ): Promise<ReadonlyMap<string, AppHomeDetails>> {
   if (coins.length === 0) return new Map();
   const tradeKinds = read.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
-  const { primary } = db;
+  const source = db.draftLinks ?? "primary";
+  const draftsDb = source === "primary" ? db.primary : db.replica;
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
   const keys = [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id)];
   const [{ rows }, drafts] = await Promise.all([
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 || !primary ? [] : optionalWithinBudget("app_home_launch_drafts", async () => (await primary.read<DraftRow>(`
-    SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
-    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
+    launchIds.length === 0 || !draftsDb ? [] : optionalWithinBudget("app_home_launch_drafts",
+      async () => (await draftsDb.read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
   ]);
   const draftOf = new Map(drafts.map((row) => [row.launch_id, row]));
   return new Map(rows.map((row) => {
@@ -298,7 +318,7 @@ async function readRecentTrades(db: ReadableDatabase, base: HomeDiscoverBase, se
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
+export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const seconds = filters.graduated?.trade_seconds;
   const cap = filters.graduated;
