@@ -397,6 +397,13 @@ for (const theme of ["dark", "light"] as const) {
     await assertEventually(() => sell.isEnabled(), "the active wallet's holdings", 30_000);
     await aligned(moon, 32);
 
+    const disabledSell = page.getByRole("button", { name: "Sell Pico", exact: true });
+    assert.equal(await disabledSell.isDisabled(), true);
+    const disabledIdle = await face(disabledSell);
+    // A disabled button takes no pointer events, so the row link is on top; move the pointer there anyway.
+    await disabledSell.hover({ force: true });
+    assert.deepEqual(await face(disabledSell), disabledIdle);
+
     await page.getByRole("radio", { name: "Grid" }).click();
     const card = page.locator(".gc").filter({ has: sell });
     await card.hover({ position: { x: 12, y: 12 } });
@@ -426,12 +433,8 @@ for (const theme of ["dark", "light"] as const) {
     await aligned(moon, 28);
     await page.keyboard.press("Escape");
 
-    const disabledSell = page.getByRole("button", { name: "Sell Pico", exact: true });
-    assert.equal(await disabledSell.isDisabled(), true);
-    await page.locator(".gc").filter({ has: disabledSell }).hover({ position: { x: 12, y: 12 } });
-    const disabledIdle = await face(disabledSell);
-    await disabledSell.hover();
-    assert.deepEqual(await face(disabledSell), disabledIdle);
+    // A grid card shows Sell only while the trader holds the coin.
+    assert.equal(await page.locator(".gc").getByRole("button", { name: "Sell Pico", exact: true }).count(), 0);
 
     await page.getByRole("tab", { name: "Trending", exact: true }).click();
     await page.getByRole("radio", { name: "List" }).click();
