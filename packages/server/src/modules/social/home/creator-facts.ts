@@ -3,7 +3,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { httpsUrlSchema, type AppHomeCreator } from "@blast/core/modules/social/contracts/app-home.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 
-import { optionalSource } from "../optional-source.ts";
+import { optionalWithinBudget } from "../optional-source.ts";
 import { xFollowersEnabled, xFollowersOf } from "./x-followers.ts";
 
 export type CreatorRow = Readonly<{
@@ -86,6 +86,9 @@ export function creatorOf(row: CreatorRow, followers: number | null): AppHomeCre
   };
 }
 
+/** The follower lookup's share of a read: past it, creators show without followers. */
+const X_IDS_BUDGET_MS = 1_000;
+
 /**
  * The page coins' creators by coin type (a creator the response schema
  * would refuse is left out, so it cannot fail the board's parse). Follower counts come from the
@@ -101,8 +104,10 @@ export async function readAppHomeCreators(
   const { rows } = await db.replica.read<CreatorRow>(CREATORS_SQL, [[...new Set(coinTypes)]]);
   const accounts = [...new Set(rows.flatMap((row) => (row.account_id ? [row.account_id] : [])))];
   const { primary } = db;
-  const xIds = accounts.length === 0 || !primary || !xFollowersEnabled() ? [] : await optionalSource("app_home_creator_x_ids",
-    async () => (await primary.read<{ account_id: string; x_subject: string | null }>(X_IDS_SQL, [accounts])).rows, []);
+  type XIdRow = { account_id: string; x_subject: string | null };
+  // Followers are optional: a slow primary leaves the creators without them rather than holding the page.
+  const xIds = accounts.length === 0 || !primary || !xFollowersEnabled() ? [] : await optionalWithinBudget("app_home_creator_x_ids",
+    async () => (await primary.read<XIdRow>(X_IDS_SQL, [accounts])).rows, X_IDS_BUDGET_MS, [] as XIdRow[]);
   const xIdOf = new Map(xIds.flatMap((row) => (row.x_subject ? [[row.account_id, row.x_subject] as const] : [])));
   const followers = xFollowersOf([...xIdOf.values()]);
   return new Map(rows.filter((row) => SUI_ADDRESS.test(row.creator)).map((row) => {

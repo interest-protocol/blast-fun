@@ -49,7 +49,7 @@
 }
 .logo { width: 2.125rem; height: 1.4375rem; flex: none; }
 
-.navs { display: flex; flex-direction: column; gap: .125rem; }
+.navs { display: flex; flex-direction: column; gap: .25rem; }
 .foot { margin-top: auto; display: flex; flex-direction: column; gap: .125rem; }
 .host { position: relative; display: flex; }
 
@@ -83,7 +83,8 @@
 .rail[data-open] :is(.name, .key) { opacity: 1; visibility: visible; transform: none; transition-delay: 60ms; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rail, .name, .key { transition: none; }
+  /* Doubled class: beats the kit's `.press` transition whatever the stylesheet order. */
+  .rail, .name, .key, .rail .launch.launch { transition: none; }
   .name, .key { transform: none; }
 }
 
@@ -92,34 +93,36 @@
 /* The foot's tools are quieter than the places. */
 .rail .nav.muted { color: var(--c-muted, #98989F); }
 
-/* The current place: a flat tint and its pink icon, as in the shell's rail. */
+/* The current place: a flat tint with its icon in ink, as in the shell's rail; pink is for Launch, the action. */
 .nav[aria-current="page"] {
   color: var(--c-ink, #F5F5F7);
   background: color-mix(in srgb, var(--c-ink, #F5F5F7) 10%, transparent);
 }
 /* Hovered, the current row keeps its tint: beats the kit's `[data-blast-ui] .nav:hover` 6% tint. */
 .rail .nav[aria-current="page"]:hover { background: color-mix(in srgb, var(--c-ink, #F5F5F7) 10%, transparent); }
-.nav[aria-current="page"] > svg { stroke: var(--pink-accent); }
+.nav[aria-current="page"] > svg { stroke: var(--c-ink, #F5F5F7); }
 
 /*
- * Launch (Jose, 2026-12-08): the rail's one pink action, so it calls for attention on every desktop
- * page. It reads the shell's primary-action tokens, so the tile is the same pink in both rails and
- * themes. Flat, with no glow, so the open rail shows a row and not a slab. Its margin keeps Home's
- * row at the shell rail's height (116px, 124px on touch screens).
+ * Launch (Jose, 2026-12-08): a quiet outlined pill whose plus is the rail's one pink, so pink means an
+ * action. Hover lifts it and fades in a faint pink ring instead of looking pressed; the kit's `press`
+ * fades the background and ring. The tokens (`--rail-action-*`, blast-ui.css) follow the theme. Its
+ * margin keeps Home's row at the shell rail's height (122px, 130px on touch screens).
  */
 .rail .launch {
-  margin-bottom: .375rem;
-  color: var(--on-action, #FFFFFF);
+  margin-bottom: .75rem;
+  color: var(--c-ink, #F5F5F7);
   font-weight: 600;
-  background: var(--action-fill, linear-gradient(180deg, #E3307F, #D1196B));
-  box-shadow: var(--control-action-inset, inset 0 1px 0 rgba(255, 255, 255, .22));
+  background: var(--rail-action-bg, rgba(255, 255, 255, .07));
+  box-shadow: var(--rail-action-edge, inset 0 0 0 1px rgba(255, 255, 255, .09), inset 0 1px 0 rgba(255, 255, 255, .06));
 }
-.rail .launch > svg { stroke-width: 2.4; }
+.rail .launch > svg { stroke: var(--pink-accent, #FF4C98); stroke-width: 2.4; }
 @media (hover: hover) {
-  /* Hover deepens to the press pink, as the primary Button does, so the white label keeps 4.5:1. */
   /* Doubled class: beats the kit's `.nav:hover` tint whatever the stylesheet order. */
-  .rail .launch.launch:hover { background: var(--action-press, #BF1463); }
+  .rail .launch.launch:hover { background: var(--rail-action-bg-hover, rgba(255, 255, 255, .11)); box-shadow: var(--rail-action-ring, inset 0 0 0 1px rgba(255, 76, 152, .35)); }
 }
+/* A press settles below rest; three classes beat the hover rule whatever the order. */
+.rail .launch.launch.launch:active { background: var(--rail-action-bg-press, rgba(255, 255, 255, .05)); }
+/* Keyboard focus is the kit's solid ink outline (`kit.css`), as on the other rows: unlike the faint pink hover edge. */
 
 /* The profile ball: the account ball's material at 28 px. */
 .ball {

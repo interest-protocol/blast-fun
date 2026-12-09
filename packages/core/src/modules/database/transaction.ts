@@ -179,6 +179,13 @@ export type TransactionOptions = Readonly<{
    * runs into one fails and the transaction rolls back: nothing commits later.
    */
   timeouts?: Partial<TransactionTimeouts>;
+  /**
+   * Cancels only the wait for a connection. Once a client is lent the operation runs on, and the client goes
+   * back to the pool as usual: unlike `signal`, it never destroys one in the middle of BEGIN. It is checked again
+   * before a BEGIN retry's second checkout. An operation that should skip its work once it lapses after BEGIN
+   * checks the signal itself.
+   */
+  acquireSignal?: AbortSignal;
 }>;
 
 function lower(pool: number | undefined, requested: number | undefined): number | undefined {
@@ -234,24 +241,26 @@ function onLentClientError(error: Error): void {
 
 const lentAborts = new WeakMap<PoolClient, { signal: AbortSignal; abort: () => void; released: boolean }>();
 
-async function checkout(pool: Pool, signal?: AbortSignal): Promise<PoolClient> {
+async function checkout(pool: Pool, signal?: AbortSignal, acquireSignal?: AbortSignal): Promise<PoolClient> {
   const acquireStarted = performance.now();
+  // The wait for a connection ends on either signal; only `signal` owns the lent client.
+  const wait = signal && acquireSignal ? AbortSignal.any([signal, acquireSignal]) : signal ?? acquireSignal;
   let client: PoolClient;
   try {
-    signal?.throwIfAborted();
-    client = signal ? await new Promise<PoolClient>((resolve, reject) => {
-      const abort = () => reject(signal.reason);
-      signal.addEventListener("abort", abort, { once: true });
+    wait?.throwIfAborted();
+    client = wait ? await new Promise<PoolClient>((resolve, reject) => {
+      const abort = () => reject(wait.reason);
+      wait.addEventListener("abort", abort, { once: true });
       void pool.connect().then((acquired) => {
-        signal.removeEventListener("abort", abort);
-        if (signal.aborted) { acquired.release(); reject(signal.reason); }
+        wait.removeEventListener("abort", abort);
+        if (wait.aborted) { acquired.release(); reject(wait.reason); }
         else resolve(acquired);
-      }, (error) => { signal.removeEventListener("abort", abort); reject(error); });
-      if (signal.aborted) abort();
+      }, (error) => { wait.removeEventListener("abort", abort); reject(error); });
+      if (wait.aborted) abort();
     }) : await pool.connect();
-    if (signal?.aborted) {
+    if (wait?.aborted) {
       client.release();
-      signal.throwIfAborted();
+      wait.throwIfAborted();
     }
   } catch (error) {
     observeAcquire(pool, performance.now() - acquireStarted, error);
@@ -293,11 +302,12 @@ async function begin(
   isolationLevel: IsolationLevel | undefined,
   requested: Partial<TransactionTimeouts> | undefined,
   signal?: AbortSignal,
+  acquireSignal?: AbortSignal,
 ): Promise<PoolClient> {
   const timeouts = transactionTimeoutsFor(pool);
   const statement = beginStatement(effectiveTimeouts(timeouts, requested), isolationLevel);
   for (let attempt = 1; ; attempt += 1) {
-    const client = await checkout(pool, signal);
+    const client = await checkout(pool, signal, acquireSignal);
     const started = performance.now();
     try {
       signal?.throwIfAborted();
@@ -326,8 +336,9 @@ async function runOnce<Result>(
   isolationLevel: IsolationLevel | undefined,
   requested: Partial<TransactionTimeouts> | undefined,
   signal?: AbortSignal,
+  acquireSignal?: AbortSignal,
 ): Promise<Result> {
-  const client = await begin(pool, isolationLevel, requested, signal);
+  const client = await begin(pool, isolationLevel, requested, signal, acquireSignal);
   let releaseError: Error | undefined;
   try {
     const result = await operation(createTransactionContext(client, signal));
@@ -367,7 +378,7 @@ export async function withTransaction<Result>(
     const result = await retryTransient(
       (attempt) => {
         attempts = attempt;
-        return runOnce(pool, operation, options.isolationLevel, options.timeouts, options.signal);
+        return runOnce(pool, operation, options.isolationLevel, options.timeouts, options.signal, options.acquireSignal);
       },
       policy,
     );

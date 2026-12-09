@@ -71,7 +71,8 @@ export function noteHomeTrade(
 }
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
-type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number }>;
+/** `untilMs`: the last ms the window holds a trade by the stream's buckets; past it the window traded nothing. */
+type LiveWindow = Readonly<{ volumeUsd: string | null; changeBps: number | null; atMs?: number; untilMs?: number }>;
 type LiveVolume = Readonly<{ usd: string | null; complete: boolean; checkpoint: number; atMs: number }>;
 export type TapeTrades = Readonly<{ buys: number; sells: number; atMs: number }>;
 
@@ -175,11 +176,12 @@ function mergeTapeTrades(current: LiveStat["tapeTrades"], frame: CoinStatsFrame)
   return updated ?? current;
 }
 
-function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame): LiveStat["windows"] {
+function mergeLiveWindows(current: LiveStat["windows"] | undefined, frame: CoinStatsFrame, until: HomeLaneStat["wu"]): LiveStat["windows"] {
   const windows: Partial<Record<HomeWindow, LiveWindow>> = { ...current };
   for (const window of HOME_WINDOWS) {
     const flow = frame.windows?.[window];
-    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms };
+    const untilMs = window === "5m" ? until?.[window] : undefined;
+    if (flow) windows[window] = { volumeUsd: flow.volume_usd ?? null, changeBps: bpsOrNull(flow.change_bps), atMs: frame.timestamp_ms, ...(untilMs !== undefined && { untilMs }) };
   }
   return windows;
 }
@@ -216,6 +218,7 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
   const cap = frame.market?.market_cap_usd;
   const change = frame.market?.change_24h_bps;
   const dev = frameDev(frame) ?? current?.dev;
+  const stat = homeLaneStatOf(frame);
   return {
     checkpoint: frame.checkpoint,
     atMs: cap !== undefined || change !== undefined ? frame.timestamp_ms : current?.atMs ?? 0,
@@ -227,14 +230,14 @@ export function mergeStat(current: LiveStat | undefined, frame: CoinStatsFrame):
     ...(holdersCheckpoint === undefined ? {} : { holdersCheckpoint }),
     ...(holdersSinceCheckpoint === undefined ? {} : { holdersSinceCheckpoint }),
     progressBps: frame.progress_bps ?? current?.progressBps ?? null,
-    windows: mergeLiveWindows(current?.windows, frame),
+    windows: mergeLiveWindows(current?.windows, frame, stat.wu),
     ...(tapeTrades && { tapeTrades }),
     ...(dev && { dev }),
     ...(dayVolume === undefined ? {} : { dayVolume }),
     ...(recentVolume === undefined ? {} : { recentVolume }),
     // A field the frame lacks keeps the last known; the frame's flow set replaces the held one whole.
     ...heldTrader(current),
-    ...laneTrader(homeLaneStatOf(frame)),
+    ...laneTrader(stat),
   };
 }
 
@@ -331,11 +334,12 @@ export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
 
 const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined || stat.rv !== undefined;
 
-function laneWindows(stat: HomeLaneStat): Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> {
-  const windows: Partial<Record<HomeWindow, { volumeUsd: string | null; changeBps: number | null }>> = {};
+function laneWindows(stat: HomeLaneStat): Partial<Record<HomeWindow, LiveWindow>> {
+  const windows: Partial<Record<HomeWindow, LiveWindow>> = {};
   for (const window of HOME_WINDOWS) {
     const flow = stat.w[window];
-    if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1] };
+    const untilMs = window === "5m" ? stat.wu?.[window] : undefined;
+    if (flow) windows[window] = { volumeUsd: flow[0], changeBps: flow[1], ...(untilMs !== undefined && { untilMs }) };
   }
   return windows;
 }

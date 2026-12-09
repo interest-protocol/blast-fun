@@ -53,7 +53,7 @@ export function NoFigure({ note, text, pending = false, className, explain = fal
     </KitPopover>
   );
   return (
-    <span className={className} title={shown === null ? undefined : note}>
+    <span className={className} title={note}>
       {shown === null ? null : <span aria-hidden="true">{shown}</span>}
       <span className="vh">{note}</span>
     </span>

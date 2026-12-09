@@ -1,5 +1,10 @@
 import { errorLabel, observeMetric } from "@blast/core/lib/metrics.ts";
 
+/** An optional read stopped because its page's budget lapsed: `withinBudget` already counted it as late. */
+export class BudgetLapsed extends Error {
+  override readonly name = "BudgetLapsed";
+}
+
 export async function optionalSource<Value>(
   source: string,
   read: () => Promise<Value>,
@@ -8,6 +13,7 @@ export async function optionalSource<Value>(
   try {
     return await read();
   } catch (error) {
+    if (error instanceof BudgetLapsed) return unavailable;
     observeMetric("social.source", {
       source,
       outcome: "unavailable",
@@ -29,7 +35,7 @@ export async function withinBudget<Value>(source: string, read: (lapsed: AbortSi
     timer = setTimeout(() => {
       observeMetric("social.source", { source, outcome: "late" });
       resolve(unavailable);
-      lapsed.abort(new Error(`${source}: past its ${ms} ms budget`));
+      lapsed.abort(new BudgetLapsed(`${source}: past its ${ms} ms budget`));
     }, ms);
   });
   try {
@@ -37,4 +43,18 @@ export async function withinBudget<Value>(source: string, read: (lapsed: AbortSi
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * An optional read with its own budget: its value, or `unavailable` once `ms` pass or it fails. A failure that
+ * arrives after the budget lapsed is the lapse's, already counted as late, so it is not counted again.
+ */
+export function optionalWithinBudget<Value>(source: string, read: () => Promise<Value>, ms: number, unavailable: Value): Promise<Value> {
+  return withinBudget(source, (lapsed) => optionalSource(source, async () => {
+    try {
+      return await read();
+    } catch (error) {
+      throw lapsed.aborted ? new BudgetLapsed(`${source}: failed after its budget lapsed`, { cause: error }) : error;
+    }
+  }, unavailable), ms, unavailable);
 }

@@ -39,10 +39,15 @@
 
 /* Reduced motion removes movement only; every state keeps its text and shape. */
 @media (prefers-reduced-motion: reduce) {
+  /*
+   * As blast-ui.css does: keyframe animations jump to their end, but a delay still holds, so a
+   * loading skeleton keeps its 300 ms wait (design-system rule 20) instead of flashing at once.
+   */
   .theme *,
   .theme *::before,
   .theme *::after {
-    animation: none !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
     scroll-behavior: auto !important;
   }

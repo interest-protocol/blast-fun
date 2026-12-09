@@ -53,7 +53,7 @@ import styles from "./coins.module.css";
 import { KnowCheckIcon, StarIcon, SwapIcon } from "./icons";
 import { qrMatrix } from "./qr";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
-import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair } from "./swap-model";
+import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
@@ -502,7 +502,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
           onPick={(side) => go({ kind: "pickt", side })}
           outCoin={outCoin}
           trading={props.trading}
-          walletFee={wallet.fee}
+          walletFee={sheetWalletFee(props.wallet)}
           draftSurface={props.walletDraftSurface}
           slippageBps={props.walletDraft?.slippageBps ?? (props.first.kind === "trade" ? props.first.slippageBps : undefined)}
         />
