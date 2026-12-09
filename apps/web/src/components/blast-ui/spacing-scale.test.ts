@@ -71,6 +71,7 @@ const PLANTED: ReadonlyArray<readonly [string, string, string]> = [
   ["a relative line-height", ".a { line-height: 1.25em; }", "relative line-height"],
   ["a percentage line-height", ".a { line-height: 120%; }", "relative line-height"],
   ["a retired token", ".a { padding: var(--s4); }", "retired token"],
+  ["a retired token with a fallback", ".a { padding: var( --s4 , 1rem); }", "retired token"],
   ["spacing under 28px (the size exemption does not leak)", ".a { gap: 6px; }", "spacing 6px"],
   ["a control height", ".a { height: 34px; }", "size 34px"],
   ["a max size", ".a { max-height: 30px; }", "size 30px"],
@@ -78,6 +79,8 @@ const PLANTED: ReadonlyArray<readonly [string, string, string]> = [
   ["a corner", ".a { border-radius: 10px; }", "corner 10px"],
   ["a corner drawn by calc()", ".a { border-radius: calc(var(--rd-f) - 6px); }", "corner 10px"],
   ["a rule inside @media", "@media (max-width: 760px) { .a { margin-top: 5px; } }", "spacing 5px"],
+  ["a declaration in an @media nested in its rule", ".a { color: red; @media (max-width: 760px) { gap: 13px; } }", "spacing 13px"],
+  ["a rule nested after a declaration", ".a { color: red; .b { gap: 13px; } }", "spacing 13px"],
   ["a layout length", ".a { --aside: 301px; }", "layout length 301px"],
   ["a plain rule listed with a ::after", ".a, .b::after { margin: 5px; }", "spacing 5px"],
 ];

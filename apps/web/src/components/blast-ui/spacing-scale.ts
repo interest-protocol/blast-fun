@@ -34,7 +34,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(thumb-sh|field-focus|control-action-inset|control-field-edge|nav-on-edge|rail-action-(edge|ring)|blast-border-[\w-]+|blast-shadow-[\w-]+|sh-[\w-]+|shadow[\w-]*|[\w-]*shadow|blur[\w-]*|ring[\w-]*|focus[\w-]*|glow[\w-]*|ball[\w-]*|lift|rise|shift|nudge|travel|dx|dy|x|y|s[1-7]|r-(xs|sm|md|lg|button|button-lg|inner))$/, "ignore"],
 ];
 
-const RETIRED = /var\(--(s[1-7]|r-(?:xs|sm|md|lg|button|button-lg|inner))\)/;
+/** A retired token read through var(), with or without a fallback. */
+const RETIRED = /var\(\s*--(s[1-7]|r-(?:xs|sm|md|lg|button|button-lg|inner))\s*[,)]/;
 
 const SPACING_PROP = /^(padding|margin|scroll-padding|scroll-margin)(-.+)?$|^(gap|row-gap|column-gap)$/;
 const OFFSET_PROP = /^(inset(-.+)?|top|right|bottom|left)$/;
@@ -108,49 +109,44 @@ function selectorList(selector: string): string[] {
   return [...parts, cur];
 }
 
+type Check = (found: number[], value: string, property: string, pseudo: boolean) => string | null;
+
+function firstOff(found: number[], legal: (px: number) => boolean, label: string, scale = "the scale"): string | null {
+  const bad = found.find((px) => !legal(px));
+  return bad === undefined ? null : `${label} ${bad}px is off ${scale}: use ${nearest(bad, legal)}`;
+}
+
+const CORNER_HINT = "is off the corner scale: use 4, 6, 8, 12, 16 or a pill";
+
+/** One rule per kind. `pseudo` is true when every selector in the list draws a ::before or ::after. */
+const CHECKS: Readonly<Record<Exclude<Kind, "ignore">, Check>> = {
+  layout: (found) => firstOff(found, onLine, "layout length", "the 4 grid"),
+  // Hit slop and decorations on ::before/::after are derived from the 44px target and the box they draw.
+  spacing: (found, _value, property, pseudo) => (pseudo && /^(margin|inset)/.test(property) ? null : firstOff(found, onSpacing, "spacing")),
+  offset: (found, _value, _property, pseudo) => (pseudo ? null : firstOff(found.filter((px) => px <= 64), onOffset, "offset")),
+  size: (found) => firstOff(found, onSize, "size", "the 4 grid"),
+  "line-height": (_found, value) => lineHeight(value),
+  font: (_found, value, property) => {
+    if (property !== "font") return null;
+    const slash = value.match(/\/\s*([^\s,]+)/);
+    return slash ? lineHeight(slash[1]!) : null;
+  },
+  radius: (found, value) => {
+    const drawn = cornerOf(value);
+    if (drawn !== null) return onRadius(drawn) ? null : `corner ${drawn}px (from ${value}) ${CORNER_HINT}`;
+    const bad = found.find((px) => !onRadius(px));
+    return bad === undefined ? null : `corner ${bad}px ${CORNER_HINT}`;
+  },
+};
+
 function checkDeclaration(selector: string, property: string, value: string): string | null {
   if (RETIRED.test(value)) return "retired token: use --blast-space-* for spacing or --rd-* for corners";
   const kind = kindOf(property);
   const found = lengths(value);
   if (kind === null) return found.length ? "custom property with a length has no kind: add it to CUSTOM_KINDS" : null;
-  // Exempt only when every selector in the list draws a ::before or ::after.
+  if (kind === "ignore") return null;
   const pseudo = selectorList(selector).every((part) => /::?(before|after)\b/.test(part));
-  switch (kind) {
-    case "ignore":
-      return null;
-    case "layout": {
-      const bad = found.find((px) => !onLine(px));
-      return bad === undefined ? null : `layout length ${bad}px is off the 4 grid: use ${nearest(bad, onLine)}`;
-    }
-    case "spacing": {
-      // Hit slop and decorations on ::before/::after are derived from the 44px target and the box they draw.
-      if (pseudo && /^(margin|inset)/.test(property)) return null;
-      const bad = found.find((px) => !onSpacing(px));
-      return bad === undefined ? null : `spacing ${bad}px is off the scale: use ${nearest(bad, onSpacing)}`;
-    }
-    case "offset": {
-      if (pseudo) return null;
-      const bad = found.find((px) => px <= 64 && !onOffset(px));
-      return bad === undefined ? null : `offset ${bad}px is off the scale: use ${nearest(bad, onOffset)}`;
-    }
-    case "size": {
-      const bad = found.find((px) => !onSize(px));
-      return bad === undefined ? null : `size ${bad}px is off the 4 grid: use ${nearest(bad, onSize)}`;
-    }
-    case "line-height":
-      return lineHeight(value);
-    case "font": {
-      if (property !== "font") return null;
-      const slash = value.match(/\/\s*([^\s,]+)/);
-      return slash ? lineHeight(slash[1]) : null;
-    }
-    case "radius": {
-      const drawn = cornerOf(value);
-      if (drawn !== null) return onRadius(drawn) ? null : `corner ${drawn}px (from ${value}) is off the corner scale: use 4, 6, 8, 12, 16 or a pill`;
-      const bad = found.find((px) => !onRadius(px));
-      return bad === undefined ? null : `corner ${bad}px is off the corner scale: use 4, 6, 8, 12, 16 or a pill`;
-    }
-  }
+  return CHECKS[kind](found, value, property, pseudo);
 }
 
 function lineHeight(value: string): string | null {
@@ -165,42 +161,54 @@ function lineHeight(value: string): string | null {
 
 type Rule = { media: string[]; selector: string; body: string };
 
-/** A small CSS walker: style rules with the at-rule preludes around them. Keyframes and font faces are skipped. */
+/** The index just past the `}` that closes the block opened at `open`. */
+function blockEnd(src: string, open: number): number {
+  let depth = 1;
+  let j = open + 1;
+  while (j < src.length && depth > 0) {
+    if (src[j] === "{") depth++;
+    else if (src[j] === "}") depth--;
+    j++;
+  }
+  return j;
+}
+
+/** A block's own declarations: its text with every nested block removed. */
+function ownText(src: string): string {
+  let text = src;
+  while (/\{[^{}]*\}/.test(text)) text = text.replace(/[^;{}]*\{[^{}]*\}/g, "");
+  return text;
+}
+
+const SKIPPED_AT = /^@(keyframes|-webkit-keyframes|font-face|property|counter-style)\b/;
+const CONDITIONAL_AT = /^@(media|supports|container)\b/;
+
+/** A nested selector under its parent: `&` stands for the parent; without one, it is a descendant. */
+function nestedSelector(head: string, parent: string | null): string {
+  if (parent === null) return head;
+  return head.includes("&") ? head.replace(/&/g, parent) : `${parent} ${head}`;
+}
+
+/**
+ * A small CSS walker: style rules with the at-rule preludes around them. Keyframes and font faces are
+ * skipped. Nested rules resolve against their parent, and declarations directly inside a nested
+ * @media keep the selector that owns them.
+ */
 export function rules(css: string): Rule[] {
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
   const out: Rule[] = [];
-  const walk = (src: string, media: string[]) => {
+  const walk = (src: string, media: string[], parent: string | null) => {
+    if (parent !== null && /\S/.test(ownText(src))) out.push({ media, selector: parent, body: ownText(src) });
     let i = 0;
-    while (i < src.length) {
-      const open = src.indexOf("{", i);
-      if (open < 0) break;
-      const head = src.slice(i, open).trim().replace(/^[;\s]+/, "");
-      let depth = 1;
-      let j = open + 1;
-      while (j < src.length && depth > 0) {
-        if (src[j] === "{") depth++;
-        else if (src[j] === "}") depth--;
-        j++;
-      }
-      const body = src.slice(open + 1, j - 1);
-      if (head.startsWith("@")) {
-        if (!/^@(keyframes|-webkit-keyframes|font-face|property|counter-style)\b/.test(head)) {
-          walk(body, /^@(media|supports|container)\b/.test(head) ? [...media, head] : media);
-        }
-      } else if (body.includes("{")) {
-        // Nested rules (CSS nesting): resolve `&` against the parent selector.
-        const own = body.replace(/[^;{}]*\{[^{}]*\}/g, "");
-        out.push({ media, selector: head, body: own });
-        for (const nested of rules(body)) {
-          out.push({ media: [...media, ...nested.media], selector: nested.selector.replace(/&/g, head), body: nested.body });
-        }
-      } else {
-        out.push({ media, selector: head, body });
-      }
-      i = j;
+    for (let open = src.indexOf("{"); open >= 0; open = src.indexOf("{", i)) {
+      const head = src.slice(i, open).replace(/^[^{}]*;/, "").trim();
+      const end = blockEnd(src, open);
+      const body = src.slice(open + 1, end - 1);
+      if (!head.startsWith("@")) walk(body, media, nestedSelector(head, parent));
+      else if (!SKIPPED_AT.test(head)) walk(body, CONDITIONAL_AT.test(head) ? [...media, head] : media, parent);
+      i = end;
     }
   };
-  walk(text, []);
+  walk(css.replace(/\/\*[\s\S]*?\*\//g, ""), [], null);
   return out;
 }
 
