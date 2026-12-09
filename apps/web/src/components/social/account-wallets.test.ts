@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { outsideWalletRows } from "./account-wallets.ts";
+import { LIVE_WALLET, outsideWalletRows, walletMenuRows, walletValue } from "./account-wallets.ts";
 
 const address = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const linked = (tag: string, kind: "embedded" | "slush" | "external") => ({ address: address(tag), kind, linked_at_ms: 1 });
@@ -18,4 +18,24 @@ test("the Wallets menu lists each signable linked wallet once, never the Privy o
   // A live session for a listed wallet is that wallet's row, not a second one.
   assert.deepEqual(outsideWalletRows(wallets, null, "0xb2").map((row) => row.kind), ["slush", "external"]);
   assert.deepEqual(outsideWalletRows([], undefined, undefined), []);
+});
+
+test("the Wallets menu waits on a loading session, settles on a failed read, and keeps one Disconnect column", () => {
+  const wallets = [linked("b2", "slush"), linked("c3", "external")];
+  const base = { active: "privy" as const, walletActive: true, privySignedIn: true, wallets, privyAddress: null };
+  // Loading: the live session may be a linked row, so the rows wait; no stand-in row beside them.
+  const loading = walletMenuRows({ ...base, readAddress: undefined, readPending: true });
+  assert.deepEqual([loading.liveValue, loading.sessionLoading, loading.placeholderRow, loading.disconnectSlot], [LIVE_WALLET, true, false, false]);
+  // A failed read: the linked rows open, still no stand-in row (it could list a wallet twice).
+  const failed = walletMenuRows({ ...base, readAddress: undefined, readPending: false });
+  assert.deepEqual([failed.sessionLoading, failed.placeholderRow], [false, false]);
+  // Alone (no Privy session lists the linked rows), the stand-in row shows and keeps the Disconnect column.
+  const alone = walletMenuRows({ ...base, active: "wallet", privySignedIn: false, readAddress: undefined, readPending: false });
+  assert.deepEqual([alone.activeValue, alone.outside.length, alone.placeholderRow, alone.disconnectSlot], [LIVE_WALLET, 0, true, true]);
+  // Read: the live session is its linked row, which carries Disconnect.
+  const live = walletMenuRows({ ...base, readAddress: "0xb2", readPending: false });
+  assert.deepEqual([live.liveValue, live.activeValue, live.disconnectSlot], [walletValue(address("b2")), "privy", true]);
+  // No wallet session: nothing to disconnect.
+  const none = walletMenuRows({ ...base, walletActive: false, readAddress: "0xb2", readPending: false });
+  assert.deepEqual([none.liveValue, none.disconnectSlot, none.outside.length], [null, false, 2]);
 });

@@ -86,9 +86,9 @@ export function useUnlinkWallet({ account, getTokenSource, refresh, signOut, pri
       refresh();
       void invalidateAfter(client, { kind: "balances" });
     }
-    toast(result.body.account_deleted
-      ? "Blast account deleted. Sign in to your other account to link this wallet."
-      : `${target.name} unlinked. You can now link it to another Blast account.`);
+    if (result.body.account_deleted) toast(`Blast account closed. ${target.name} is free to link to another account.`);
+    else if (result.body.signed_out) toast(`${target.name} unlinked. Sign in again to keep trading.`);
+    else toast(`${target.name} unlinked. You can now link it to another Blast account.`);
     return null;
   }
 

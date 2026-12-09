@@ -4,7 +4,6 @@ import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { shortAddress } from "@blast/core/web/format.ts";
 
 import { usePrivySession } from "#web/components/auth/privy-session.ts";
@@ -37,7 +36,18 @@ import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { outsideWalletRows, signInMethodName, useWalletSuiName, walletCookie, walletSessionName } from "./account-wallets";
+import {
+  hasOutsideWallet,
+  LIVE_WALLET,
+  signInMethodName,
+  useWalletSuiName,
+  walletCookie,
+  walletMenuRows,
+  walletSessionName,
+  walletTriggerText,
+  walletValue,
+  type RowValue,
+} from "./account-wallets";
 import { accountSwitchPending, setAccountSwitchVerifying, switchAccountSession, type AccountSession } from "./account-selection";
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { openLinkedWallet } from "./settings/settings-client";
@@ -63,12 +73,45 @@ const WITHDRAWAL_SWITCH_MESSAGE: Record<WithdrawalSwitchBlock, string> = {
   receipt: "Retry your withdrawal to check its status before switching accounts. This won’t send it again.",
 };
 
-/** A menu row: the Privy wallet, or an outside wallet by its canonical address. */
-export type RowValue = "privy" | `wallet:${string}`;
-/** The live wallet session's row while its address is still loading. */
-export const LIVE_WALLET: RowValue = "wallet:session";
-export const walletValue = (address: string): RowValue => `wallet:${normalizeSuiAddress(address)}`;
+const OPEN_REFUSAL_NOTICE: Readonly<Record<string, readonly [message: string, code: string]>> = {
+  wallet_unlink_changed: [WALLET_UNLINKED, "wallet_unlink_changed"],
+  rate_limited: [SWITCH_RATE_LIMITED, "rate_limited"],
+};
 const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer.ts");
+
+type Connected = Readonly<{ status: "ok" } | { status: "rejected" } | { status: "failed"; message: string }>;
+
+/** Connects a linked wallet: silently, or one connect popup; never a signed message. */
+async function connectLinkedWallet(address: string): Promise<Connected> {
+  try {
+    const signer = await loadWalletSigner();
+    await signer.suiSigningAccount(address);
+    return { status: "ok" };
+  } catch (cause) {
+    if (isWalletRejection(cause)) return { status: "rejected" };
+    // Our own words say what to do; a wallet's or the browser's own error text is not ours to show.
+    return { status: "failed", message: cause instanceof Error && cause.name === "WalletAccountError" ? cause.message : SWITCH_FAILED };
+  }
+}
+
+/** Opens a linked wallet's session from the Privy session; on failure, the server's refusal code when it gave one. */
+async function openLinkedSession(getAccessToken: () => Promise<string>, address: string): Promise<Readonly<{ ok: true } | { ok: false; refusal: string | null }>> {
+  let refusal: string | null = null;
+  try {
+    await verifyAccountSwitch(async (signal) => {
+      const result = await openLinkedWallet({ getAccessToken, signal }, address);
+      refusal = result.status === "refused" ? result.code : null;
+      unwrapApiResult(result);
+    });
+    return { ok: true };
+  } catch {
+    return { ok: false, refusal };
+  }
+}
+
+function endSession(end: () => Promise<void>): Promise<boolean> {
+  return end().then(() => true, () => false);
+}
 
 /** Opening a linked wallet connects it first: its kit (code only) loads early, so the connect popup opens inside the tap. */
 function usePreloadWalletSigner(when: boolean): void {
@@ -106,21 +149,17 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   // The menu mounts its rows on open: the live wallet session's address is read now, so they open settled.
   // Waits for the viewer to settle, so the read runs once under its final key.
   useQuery({ ...walletIdentityQuery(walletScope, walletCookie), enabled: wallet.active && !viewer.sessionPending, refetchOnWindowFocus: false }, client);
-  usePreloadWalletSigner(privy.authenticated && (account?.wallets.some(({ kind }) => kind !== "embedded") ?? false));
+  usePreloadWalletSigner(privy.authenticated && hasOutsideWallet(account?.wallets));
 
   if (!wallet.available) return null;
 
-  const name = active === "wallet" ? walletSessionName(activeWallet?.address) : signInMethodName(privy.user);
-  const label = phone && activeWallet && activeWallet.label === shortAddress(activeWallet.address)
-    ? shortAddress(activeWallet.address, 4, 4)
-    : activeWallet?.label ?? "Wallets";
-  const description = activeWallet ? `${name} · ${activeWallet.address}` : name;
+  const { name, label, description, ariaLabel, title } = walletTriggerText({ active, activeWallet, user: privy.user, phone });
 
   return (
     <BlastMenu actionsRef={menu} anchored={!phone} className={walletStyles.picker}
       label="Wallets" placement={accountMenuPlacement} surface="kit" trigger={
-        <BlastMenuTrigger data-header-wallet="" aria-label={activeWallet ? `Wallets, active: ${activeWallet.label}` : "Wallets"}
-          aria-description={description} className={walletStyles.trigger} title={activeWallet?.address ?? name}
+        <BlastMenuTrigger data-header-wallet="" aria-label={ariaLabel}
+          aria-description={description} className={walletStyles.trigger} title={title}
           render={<DisclosureButton leadingIcon={switching ? <span className={walletStyles.mark}><Spinner /></span> : <ProviderMark name={name} />} size="chip">
             <span className={walletStyles.label}>{label}</span>
             {switching ? <span className={walletStyles.switchStatus} role="status">Switching wallets</span> : null}
@@ -174,16 +213,16 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
 
   const walletQuery = walletIdentityQuery(walletScope, walletCookie);
   const walletRead = useQuery({ ...walletQuery, enabled: wallet.active, refetchOnWindowFocus: false }, client);
-  const walletAddress = wallet.active ? walletRead.data?.address : undefined;
   const privyAddress = findEmbeddedSuiWallet(privy.user)?.address;
-  const liveValue: RowValue | null = wallet.active ? (walletAddress ? walletValue(walletAddress) : LIVE_WALLET) : null;
-  const activeValue: RowValue = active === "privy" ? "privy" : liveValue ?? LIVE_WALLET;
-  // Only a Privy session can open a linked wallet, so without one the menu lists the live wallet session alone.
-  const outside = outsideWalletRows(privy.authenticated ? account?.wallets ?? [] : [], privyAddress, walletAddress);
-  // Until the live session's address is known, a linked row may be that session: no row opens, and no stand-in row shows beside them.
-  // A failed read settles: the linked rows open (picking one replaces a dead session); alone, the stand-in row offers Disconnect.
-  const sessionUnknown = liveValue === LIVE_WALLET;
-  const sessionLoading = sessionUnknown && walletRead.isPending;
+  const { liveValue, activeValue, outside, sessionLoading, placeholderRow, disconnectSlot } = walletMenuRows({
+    active,
+    walletActive: wallet.active,
+    readAddress: walletRead.data?.address,
+    readPending: walletRead.isPending,
+    privySignedIn: privy.authenticated,
+    wallets: account?.wallets ?? [],
+    privyAddress,
+  });
   // Disconnect hides while Privy loads: until then a wallet-only sign-out and a switch to X look alike.
   const privyLoading = privyAvailable && !privy.ready;
   // Ending an inactive row's session switches nothing, so it holds the rows without the header's "Switching wallets".
@@ -266,45 +305,23 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   async function openLinked(value: RowValue, address: string) {
     setPendingValue(value);
     setAccountSwitchVerifying(true);
-    try {
-      const signer = await loadWalletSigner();
-      try {
-        await signer.suiSigningAccount(address);
-      } catch (cause) {
-        if (isWalletRejection(cause)) {
-          settle();
-          return;
-        }
-        throw cause;
-      }
-    } catch (cause) {
+    const connected = await connectLinkedWallet(address);
+    if (connected.status !== "ok") {
       settle();
-      // Our own words say what to do; a wallet's or the browser's own error text is not ours to show.
-      notifyError(cause instanceof Error && cause.name === "WalletAccountError" ? cause.message : SWITCH_FAILED, "wallet_connect_failed");
+      if (connected.status === "failed") notifyError(connected.message, "wallet_connect_failed");
       return;
     }
-    let refusal: string | null = null;
-    try {
-      await verifyAccountSwitch(async (signal) => {
-        const result = await openLinkedWallet({ getAccessToken: () => requirePrivyAccessToken(privy.getAccessToken), signal }, address);
-        refusal = result.status === "refused" ? result.code : null;
-        unwrapApiResult(result);
-      });
-    } catch {
-      settle();
-      // A timeout can land after the cookie was set: re-read the hint so a live session shows its row.
-      wallet.refresh();
-      if (refusal === "wallet_unlink_changed") {
-        refresh();
-        notifyError(WALLET_UNLINKED, "wallet_unlink_changed");
-      } else if (refusal === "rate_limited") {
-        notifyError(SWITCH_RATE_LIMITED, "rate_limited");
-      } else {
-        reportSwitchFailure();
-      }
+    const opened = await openLinkedSession(() => requirePrivyAccessToken(privy.getAccessToken), address);
+    if (opened.ok) {
+      switchTo("wallet");
       return;
     }
-    switchTo("wallet");
+    settle();
+    // A timeout can land after the cookie was set: re-read the hint so a live session shows its row.
+    wallet.refresh();
+    if (opened.refusal === "wallet_unlink_changed") refresh();
+    const [message, code] = OPEN_REFUSAL_NOTICE[opened.refusal ?? ""] ?? [SWITCH_FAILED, "account_switch_failed"];
+    notifyError(message, code);
   }
 
   /** Ends this browser's wallet session; a link on the account stays, so a linked row stays too. */
@@ -319,30 +336,21 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     }
     if (active !== "wallet") {
       setEnding(true);
-      try {
-        await wallet.end();
-      } catch {
-        notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
-      } finally {
-        setEnding(false);
-      }
+      const ended = await endSession(wallet.end);
+      setEnding(false);
+      if (!ended) notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
       return;
     }
     setPendingValue("privy");
     setAccountSwitchVerifying(true);
-    try {
-      await wallet.end();
-    } catch {
-      settle();
-      notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
+    if (await endSession(wallet.end)) {
+      switchTo("privy");
       return;
     }
-    switchTo("privy");
+    settle();
+    notifyError(DISCONNECT_FAILED, "wallet_disconnect_failed");
   }
 
-  const placeholderRow = sessionUnknown && outside.length === 0;
-  // Every row keeps a Disconnect column when one row has it, so copy icons and checks line up down the menu.
-  const disconnectSlot = placeholderRow || outside.some(({ address }) => walletValue(address) === liveValue);
   const rowProps = { home, pending: pending || ending, pendingValue, onChoose: choose, disconnectSlot, disconnectHidden: privyLoading } as const;
   const choices = (
     <>

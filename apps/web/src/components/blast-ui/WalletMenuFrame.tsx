@@ -9,7 +9,8 @@ import { PlusIcon } from "./Icons.tsx";
 import { accountMenuPlacement } from "./menu-placement.ts";
 import { usePhoneLayout } from "./use-shell-prefs.ts";
 
-import { AccountRow, ProviderMark, walletValue, type RowValue } from "#web/components/social/AccountSwitchItems.tsx";
+import { AccountRow, ProviderMark } from "#web/components/social/AccountSwitchItems.tsx";
+import { walletValue, type RowValue } from "#web/components/social/account-wallets.ts";
 import frameStyles from "./WalletMenuFrame.module.css";
 import walletStyles from "#web/components/social/HomeWalletSwitcher.module.css";
 
