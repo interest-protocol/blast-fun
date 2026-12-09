@@ -53,6 +53,7 @@ import { HOME_CLOSEST_CURVES } from "@blast/server/modules/social/home/sources.t
 import { createSocialHomeRoutes, type SocialHomeRouteDependencies } from "@blast/server/modules/social/home/route.ts";
 import { BudgetLapsed, optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import type { TraderPortfolioRead } from "@blast/server/modules/social/home/traders.ts";
+import { createHolderHealthHold, type HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 import { readPrices } from "@blast/server/modules/social/prices/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -177,6 +178,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
   cached?: boolean;
   trackedPoolMarket?: (now: number) => ReturnType<NonNullable<SocialHomeRouteDependencies["trackedPoolMarket"]>>;
   trackedPoolLaunches?: SocialHomeRouteDependencies["trackedPoolLaunches"];
+  /** The process's holder health hold, as `runtime.ts` wires it for the route and the Trending seed. */
+  holderHealth?: HolderHealthHold;
 }> = {}): Promise<void> {
   const database = await freshTestDatabase();
   const admin = createPool(database.url, { max: 4 });
@@ -344,7 +347,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
         return read({ read: (...args: Parameters<typeof db.read>) => { boundedReads.count += 1; return db.read(...args); } });
       }, startBy);
     };
-    const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
+    const common = { boundedRead, database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: readNow, terms, caches: options.holderHealth ? { ...caches, holderHealth: options.holderHealth } : caches, shared, trackedPoolMarket: trackedPoolMarket && (() => trackedPoolMarket(now)), trackedPoolLaunches };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.7", ...headers } });
@@ -2043,6 +2046,7 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
   const helmet = bySymbol.get("HELMET")!;
   const published = new Map<string, number>([[one.coinType, 1_700_000_000_000], [helmet.coinType, 1_690_000_000_000]]);
   const asked: string[] = [];
+  let nodeDown = false;
   return withFixture(async ({ admin, coins, discover, holders, now }) => {
     await seedChainRead(admin, {
       coin_balances: [
@@ -2060,6 +2064,11 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     assert.equal(oneRow?.top_holders.share_bps, 3_000);
     const oneStats = (await ok<HomeCoinsPage>(await discover("?limit=50&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
     assert.deepEqual([oneStats?.top10_bps, oneStats?.dev], [3_000, null], "an ecosystem coin: Top 10 of the node supply, no dev");
+    // The node's supply read fails: the hold's last good supply still places the Top 10, as the Trending seed renders it.
+    nodeDown = true;
+    const heldStats = (await ok<HomeCoinsPage>(await discover("?limit=49&trader_stats=1"), "home-coins-page")).coins.find((coin) => coin.coin_type === one.coinType)?.trader_stats;
+    assert.equal(heldStats?.top10_bps, 3_000, "the held supply places the Top 10");
+    nodeDown = false;
     // Its holders list (the coin page's Holders panel) has the same holders and shares, not a 404.
     const oneHolders = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(one.coinType)}&limit=10`), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(oneHolders.holders.map((holder) => [holder.balance, holder.share_bps]), [["3000000000", 2_000], ["1500000000", 1_000]]);
@@ -2074,7 +2083,11 @@ test("Tracked pool coins date Age from their package publish and share Top 10 of
     const tracked = new Set<string>(INDEXED_POOL_COINS.map((coin) => coin.coinType));
     assert.ok(asked.length > 0 && asked.every((coinType) => tracked.has(coinType)));
   }, {
-    trackedPoolMarket: async () => ({ [one.coinType]: { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000" } }),
+    trackedPoolMarket: async () => {
+      if (nodeDown) throw new Error("node supply read failed");
+      return { [one.coinType]: { totalSupplyAtoms: "20000000000", circulatingSupplyAtoms: "15000000000" } };
+    },
+    holderHealth: createHolderHealthHold(),
     trackedPoolLaunches: async (coinTypes) => {
       asked.push(...coinTypes);
       return new Map(coinTypes.flatMap((coinType) => (published.has(coinType) ? [[coinType, published.get(coinType)!] as const] : [])));
@@ -2208,6 +2221,13 @@ test("Standalone Cetus and Bluefin coins use Discover, without a presale or dupl
     });
     const sold = await statsAt("limit=49");
     assert.deepEqual(sold?.trader_stats, { top10_bps: 140, dev: { bps: 100, sold: true }, net_usd: "3.00", net_as_of_ms: sold?.activity.to_ms }, "the launcher's own sell marks the dev sold");
+    // A supply that cannot place the Top 10 (here all of it burned to 0x0, read as 0) is not "no Top 10 share": the row,
+    // as the Trending seed renders it, goes without trader_stats until the share can be placed.
+    await admin.query("UPDATE coins SET balance_0x0 = currency_supply WHERE coin_type = $1", [seventy]);
+    const unplaced = await statsAt("limit=48");
+    assert.ok(unplaced, "the row still lists");
+    assert.equal(unplaced.trader_stats, undefined, "no top10_bps: null for a supply the read cannot place");
+    await admin.query("UPDATE coins SET balance_0x0 = 0 WHERE coin_type = $1", [seventy]);
     // Curves traded in the last 24 hours lead by progress, then the rest: a dormant curve never tops a live one.
     assert.deepEqual(almost.coins.map((coin) => coin.symbol), ["SEVENTY", "LOW", "READY", "DORMANT"], "no presale token, dust target or unknown target");
     const seventyCoin = almost.coins[0];
