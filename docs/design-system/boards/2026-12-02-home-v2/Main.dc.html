@@ -1698,6 +1698,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <span class="k-tip" aria-hidden="true">Notifications</span>
 <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg>
 </a>
+<button type="button" class="nav press k-tip-host" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center; color: var(--c-muted,#98989F)" id="ky-b" aria-label="Hotkeys" aria-haspopup="dialog" aria-expanded="{{kyOpenStr}}" aria-keyshortcuts="{{kHelpKs}}" onClick="{{toggleKeys}}"><span class="k-tip" aria-hidden="true">Hotkeys</span><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"></path></svg></button>
 <a href="#" class="nav press k-tip-host" aria-label="Your profile" style="width: 48px; height: 48px; border-radius: var(--rd-m); display: flex; align-items: center; justify-content: center">
 <span class="k-tip" aria-hidden="true">Your profile</span>
 <span aria-hidden="true" style="width: 28px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
@@ -2273,9 +2274,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div class="bb-vol"><span>Volume</span><input id="snd-vol" type="range" min="0" max="100" step="5" aria-label="Volume" value="{{sndVol}}" onInput="{{setVol}}"><span class="num">{{sndVolText}}</span></div>
 </div>
 </sc-if>
-</div>
-<div>
-<button type="button" class="k-ib xs muted" id="ky-b" aria-label="Hotkeys" title="Hotkeys" aria-haspopup="dialog" aria-expanded="{{kyOpenStr}}" aria-keyshortcuts="{{kHelpKs}}" onClick="{{toggleKeys}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"></rect><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"></path></svg></button>
 </div>
 <a class="k-ib xs muted" href="#" aria-label="X" title="X"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.3L5.3 21H2.2l7.2-8.3L2 3h6.4l4.4 5.8L17.8 3Zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5Z"></path></svg></a>
 <a class="k-ib xs muted" href="#" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4 3 11l6 2.5M21 4l-3 16-9-6.5M21 4 9 13.5V19l3-3"></path></svg></a>

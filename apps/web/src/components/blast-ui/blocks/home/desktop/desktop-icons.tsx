@@ -80,3 +80,12 @@ export function ExternalArrow({ className }: IconProps) {
     </svg>
   );
 }
+
+export function KeyboardIcon() {
+  return (
+    <svg {...line}>
+      <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+      <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" />
+    </svg>
+  );
+}
