@@ -150,9 +150,14 @@ export const HOME_RECENT_BUY_MS = 30_000;
 /** A priced buy under this many dollars is too small to show on Home. */
 export const HOME_RECENT_BUY_MIN_USD = "0.1";
 
-/** Opt into physical swap counts and confirmed buy details on the Discover read. */
+/** Opt into a Trending row's figures: physical swap counts with their sides, the hour, live metrics and trader stats. */
+export function withHomeRowDetails(path: string): string {
+  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1`;
+}
+
+/** Opt into a Trending row's figures and confirmed buy details on the Discover read. */
 export function withHomeDiscoverDetails(path: string): string {
-  return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
+  return `${withHomeRowDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
 }
 
 /**

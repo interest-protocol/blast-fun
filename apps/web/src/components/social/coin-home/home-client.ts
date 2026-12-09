@@ -14,6 +14,7 @@ import {
   socialHomeTradersPath,
   withHomeDiscoverDetails,
   withHomeMarketDetails,
+  withHomeRowDetails,
   type HomeCoinsByIds,
   type HomeCoinsPage,
   type HomeDiscussionPage,
@@ -122,6 +123,21 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
   return queryOptions({
     queryKey: marketDetails ? [...key, "rolling_market_details"] : key,
     queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, marketDetails),
+    staleTime: PUBLIC_STALE_MS,
+    ...marketReadPolicy,
+    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
+    enabled: presaleIds.length > 0,
+  });
+}
+
+/**
+ * The coins the traders you follow bought, by id (at most `HOME_COINS_MAX_IDS`), with every figure their
+ * Trending row shows. Public and keyed by the ids, so a coin's figures match its Trending row.
+ */
+export function followedFiguresQuery(presaleIds: readonly string[], window: HomeV1Window) {
+  return queryOptions({
+    queryKey: [...queryKeys.home.coins(window, presaleIds), "row_details"],
+    queryFn: ({ signal }) => readHomeJson<HomeCoinsByIds>(withHomeRowDetails(socialHomeCoinsPath(presaleIds, window)), "Your traders' coins", homeCoinsByIdsReadSchema, signal),
     staleTime: PUBLIC_STALE_MS,
     ...marketReadPolicy,
     structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
