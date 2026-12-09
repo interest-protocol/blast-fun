@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import Ajv2020 from "ajv/dist/2020.js";
-
 import { v1Projection } from "@blast/server/modules/partner-api/v1/presales.ts";
 
 /**
@@ -16,20 +14,19 @@ import { v1Projection } from "@blast/server/modules/partner-api/v1/presales.ts";
 type Json = Record<string, unknown>;
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as Json;
-const contract = read("../../scripts/partner-api-live/contract.json") as {
-  operations: Record<string, { schema: Json }>;
-  components: Json;
-};
 const fixtures = read("../../scripts/partner-api-live/responses.fixture.json") as Record<string, Json>;
 
-const CONTRACT_ID = "https://blast.fun/test/partner-v1";
-const ajv = new Ajv2020({ strict: false, allErrors: true, validateFormats: false });
-ajv.addSchema({ $id: CONTRACT_ID, components: contract.components });
+type Validator = ((body: unknown) => boolean) & { errors?: unknown };
+// The release check's own compiler, strict. check.mjs is untyped JavaScript, so it loads by URL.
+const { compileContract } = (await import(new URL("../../scripts/partner-api-live/check.mjs", import.meta.url).href)) as {
+  compileContract: (options: { strict: boolean }) => Record<string, Validator>;
+};
+const validators = compileContract({ strict: true });
 /** A strict validator for one pinned operation's 200 body. */
 function strict(operation: string) {
-  const schema = contract.operations[operation]?.schema;
-  assert.ok(schema, `contract.json pins ${operation}`);
-  return ajv.compile(JSON.parse(JSON.stringify(schema).replaceAll('"#/components/', `"${CONTRACT_ID}#/components/`)));
+  const validate = validators[operation];
+  assert.ok(validate, `contract.json pins ${operation}`);
+  return validate;
 }
 
 function assertLeakClosed(operation: string, name: Parameters<typeof v1Projection>[0], path: string, published: Json, shared: Json) {
