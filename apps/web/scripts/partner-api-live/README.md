@@ -141,13 +141,16 @@ The check ignores fields the pin does not know: it drops `additionalProperties:
 false` when it compiles the pin, so a field blast-infra adds before the re-pin
 cannot fail a release. A missing required field, a wrong type or a bad value
 still fails. Tests of what we send partners need the opposite, to catch an
-internal field leaking out: they validate with `compileContract({ strict: true
-})`, which keeps the rule.
+internal field leaking out: validate them with `compileContract({ strict: true
+})`, which keeps the rule. The strip covers only `additionalProperties`; a test
+fails if the pin ever closes an object with `unevaluatedProperties` instead.
 
 ### When blast-infra changes a partner schema
 
-The blast-infra merge gate fails while a changed `docs/api/schemas` file that
-the docs vendor differs from docs main. Follow this order.
+Once blast-infra's partner contracts check lands (branch
+`ci/partner-contract-guard`), its merge gate fails while a changed
+`docs/api/schemas` file that the docs vendor differs from docs main. Follow
+this order.
 
 Adding a field:
 

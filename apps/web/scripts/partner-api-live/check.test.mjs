@@ -454,3 +454,8 @@ test('ignoring unknown fields still rejects a missing required field and a wrong
   wrong.pool.windows['1m'].trades = 'many';
   assert.throws(() => validateBody('pool', wrong), /pinned pool schema/);
 });
+
+test('the pin closes objects only with additionalProperties, the one rule the live check drops', () => {
+  const pin = readFileSync(new URL('./contract.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(pin, /"unevaluatedProperties"/);
+});
