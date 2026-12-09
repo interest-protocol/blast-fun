@@ -43,6 +43,7 @@ type BoundsRow = {
   has_tracked_dex_volume: boolean;
   has_coin_dex_volume: boolean;
   has_dex_trade_sides: boolean;
+  has_pool_sides: boolean;
 };
 
 const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
@@ -52,7 +53,8 @@ const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_check
   to_regclass('chain_read_v1.dex_swap_volume_coin_coverage') IS NOT NULL AS has_coin_dex_volume,
   EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
     WHERE attrelid = to_regclass('chain_read_v1.dex_swap_volume')
-      AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides
+      AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides,
+  coalesce(has_table_privilege(to_regclass('chain_read_v1.pool_activity_sides'), 'SELECT'), false) AS has_pool_sides
 FROM chain_read_v1.watermark`;
 assertChainReadThroughViews(BOUNDS_SQL);
 
@@ -69,6 +71,11 @@ export type HomeBounds = Readonly<{
   hasCoinDexVolume?: boolean;
   /** The swap view carries each swap's direction (`trade_side`), so a count can carry its buy/sell split. */
   hasDexTradeSides?: boolean;
+  /**
+   * This reader may read blast-infra's per-pool minute sides (`chain_read_v1.pool_activity_sides`), so a trading
+   * coin's net comes from them. A rollback of that view (blast-infra docs/deploy.md) turns it off.
+   */
+  hasPoolSides?: boolean;
 }>;
 
 /** The watermark's bounds, or `service_unavailable` when a pipeline has committed nothing readable. */
@@ -84,6 +91,7 @@ export async function readHomeBounds(db: ReadableDatabase, nowMs: number): Promi
     marketCheckpoint: Number(row.market_checkpoint),
     clockMs: Math.min(nowMs, Math.max(presaleMs, marketMs)),
     marketClockMs: Math.min(nowMs, marketMs),
+    ...(row.has_pool_sides && row.market_timestamp_ms !== null && { hasPoolSides: true }),
     ...(row.has_dex_volume && row.market_timestamp_ms !== null ? {
       dexClockMs: Math.min(nowMs, marketMs),
       hasTrackedDexVolume: row.has_tracked_dex_volume,

@@ -1,6 +1,6 @@
 {
   "source": "https://docs.blast.fun/openapi/partner-api-v1.json",
-  "sourceCommit": "200ee02abacb465630e4eef135a6bd10e3356981",
+  "sourceCommit": "012ee83f80ff13dc9e39a19a5ae926f882688b5f",
   "operations": {
     "presales": {
       "path": "/api/v1/presales",
@@ -5438,6 +5438,14 @@
           },
           "trades": {
             "$ref": "#/components/schemas/MarketCommonCount"
+          },
+          "buy_quote": {
+            "description": "Every window but `all`: the quote of the window's buys, in quote base units; `volume_quote` is `buy_quote` + `sell_quote`.",
+            "$ref": "#/components/schemas/MarketCommonUint"
+          },
+          "sell_quote": {
+            "description": "Every window but `all`: the quote of the window's sells, in quote base units.",
+            "$ref": "#/components/schemas/MarketCommonUint"
           },
           "net_quote_flow": {
             "description": "Curve pool summaries only: the trader-side Quote of the window's curve buys (creator pre-share buys included) less that of its curve sells, never the opening-round settlement or fills.",

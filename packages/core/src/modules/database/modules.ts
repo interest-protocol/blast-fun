@@ -370,6 +370,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.presale_pool_price_history",
   // Redesign data gap 8: each tracked sale pool's reserves.
   "chain_read_v1.pool_reserves",
+  // blast-infra #330: each pool minute's quote volume and its buy side, for Home's net.
+  "chain_read_v1.pool_activity_sides",
   "chain_read_v1.utility_vesting_schedules",
   "chain_read_v1.utility_vesting_events",
 ] as const;

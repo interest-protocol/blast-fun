@@ -122,6 +122,13 @@ export type RuntimeConfig = Readonly<{
   homeXFollowerDailyLookups: number;
   /** `BLAST_HOME_HOLDER_HEALTH_READS`, else `HOLDER_HEALTH_READS_DEFAULT` (2): holder health reads one process runs at once for Trending. */
   homeHolderHealthReads: number;
+  /**
+   * `BLAST_HOME_NET_FROM_SIDES`, on unless `0` or `false`: Home's net from blast-infra's per-pool buy/sell sides.
+   * Turn it off while blast-infra's writer runs below 4b54d4b (its buy side goes stale on reused slots); Home then
+   * counts the net from its per-trade reads. Revoking SELECT on `chain_read_v1.pool_activity_sides` from the reader
+   * role does the same without a deploy here.
+   */
+  homeNetFromSides: boolean;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
   cardImages: CardImageSettings;
@@ -195,6 +202,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     homeSocialDataKey: environment.SOCIAL_DATA_API_KEY?.trim() || null,
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
+    homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
     defillama: defillamaSettings(environment, deployment),
@@ -205,6 +213,15 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     },
     quotaNamespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
   };
+}
+
+/** An on/off setting: `1` or `true` on, `0` or `false` off, unset or empty its default; anything else fails boot. */
+export function switchFromEnvironment(environment: Environment, name: string, fallback: boolean): boolean {
+  const value = environment[name]?.trim().toLowerCase();
+  if (value === undefined || value === "") return fallback;
+  if (value === "1" || value === "true") return true;
+  if (value === "0" || value === "false") return false;
+  throw new Error(`${name} must be 1, true, 0 or false.`);
 }
 
 /** Runs a parser whose own message may repeat the value; boot sees only `message`. */
