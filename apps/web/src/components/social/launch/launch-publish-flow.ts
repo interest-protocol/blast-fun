@@ -137,6 +137,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
   return sendPublishTransaction(input, prepared, {
     cancelled: "Launching was cancelled in your wallet.",
     unconfirmed: "Blast could not confirm this step.",
+    fee: "wallet",
     keep: () => {
       checkpoint.transactions[step] = prepared;
       saveProgress(input, checkpoint);
@@ -155,12 +156,16 @@ function refusalMessage(code: string, error: Readonly<Record<string, unknown>>):
   if (code === "draft_conflict") return "This draft changed in another tab. Reload to see the latest version.";
   if (code === "blocked_term") return "The name, ticker or description uses a word Blast doesn’t allow. Change it and retry.";
   if (code === "publish_unavailable") return "Launching isn’t available right now.";
+  if (code === "insufficient_gas") return "Add SUI to this wallet to cover the network fees, then launch again.";
+  if (code === "insufficient_first_buy") return "Your wallet holds less than your first buy. Lower it or add funds, then launch again.";
+  if (code === "dry_run_failed" && error.reason === "gas_cap_exceeded") return "This launch’s network fee is more than Blast covers, so nothing was signed. Reload and launch again to pay it from your wallet.";
+  if (code === "dry_run_failed") return "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.";
   if (code === "rate_limited" || code === "budget_exceeded") {
     return error.reason === "daily_limit"
-      ? "You’ve reached today’s limit for Blast-paid network fees. Try again after 00:00 UTC."
-      : "Blast-paid network fees are limited right now. Try again shortly.";
+      ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
+      : "Launching is limited right now. Try again shortly.";
   }
-  if (code === "service_unavailable") return "Launching is temporarily unavailable. Retry in a few minutes.";
+  if (code === "service_unavailable") return "Blast couldn’t prepare this launch step. Try again.";
   return "Launching was refused.";
 }
 
@@ -173,7 +178,8 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
       return parsed.data;
     })
     .with({ status: "refused" }, ({ code, error, requestId }) => {
-      throw new PublicError(refusalMessage(code, error), { code, requestId });
+      // The refusal's reason (a sponsor's `gas_cap_exceeded`, say) rides on the code line.
+      throw new PublicError(refusalMessage(code, error), { code, requestId, reason: error.reason });
     })
     .with({ status: "error" }, ({ requestId, code, httpStatus }) => {
       if (code === "invalid_response") throw new PublicError("The server returned an invalid launch step.", { code });
@@ -186,11 +192,19 @@ async function prepare(input: LaunchPublishInput, step: LaunchPublishStepKind, c
   }
   const transaction = Transaction.from(planned.transaction);
   if (transaction.getData().sender !== input.creator) throw new PublicError("The launching wallet changed. Sign in with the original wallet.");
-  if (!planned.sponsorship) throw new PublicError("Blast did not sponsor this step. Nothing was signed.");
+  const packages = { package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id };
+  if (!planned.sponsorship) {
+    // The creator pays this step (owner ruling 2026-12-05), and the server
+    // returned a fully resolved transaction, so its own bytes are what the
+    // wallet signs. A draft part-published while Blast still paid keeps its
+    // sponsorship, so this follows the plan, not `input.fee`.
+    const own = await transaction.build({ client: input.client });
+    return { bytes: toBase64(own), digest: TransactionDataBuilder.getDigestFromBytes(own), ...packages };
+  }
   const kind = await transaction.build({ client: input.client, onlyTransactionKind: true });
   const bytes = readSponsoredBytes(planned.sponsorship.transaction_bytes, kind, input.creator);
   if (!bytes) throw new PublicError("The sponsor changed the launch transaction. Nothing was signed.");
-  return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id };
+  return { bytes: toBase64(bytes), digest: TransactionDataBuilder.getDigestFromBytes(bytes), reservationId: planned.sponsorship.reservation_id, ...packages };
 }
 
 function loadProgress(input: LaunchPublishInput): Checkpoint {

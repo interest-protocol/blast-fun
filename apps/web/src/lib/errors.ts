@@ -109,11 +109,14 @@ export function responseDiagnostic(response: Response): Readonly<{ httpStatus: n
   return { httpStatus: response.status, ...(requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(requestId) ? { requestId } : {}), ...(Number.isSafeInteger(retry) && retry > 0 ? { retryAfterSeconds: retry } : {}) };
 }
 
+/** Published refusal reasons safe to show beside their code: a budget's, and a sponsor dry run's. */
+const PUBLIC_REASONS: ReadonlySet<string> = new Set(["daily_limit", "open_reservations", "gas_cap_exceeded", "external_abort"]);
+
 /** Only fixed application copy belongs in message; server/wallet text never does. */
 export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic = {}): string {
   const code = safeErrorCode(diagnostic.code, diagnostic.httpStatus && diagnostic.httpStatus >= 500 ? "service_unavailable" : "request_failed");
   const reference = diagnostic.requestId && /^[a-zA-Z0-9_-]{1,128}$/.test(diagnostic.requestId) ? ` Reference: ${diagnostic.requestId}.` : "";
-  const reason = diagnostic.reason === "daily_limit" || diagnostic.reason === "open_reservations" ? `/${diagnostic.reason}` : "";
+  const reason = typeof diagnostic.reason === "string" && PUBLIC_REASONS.has(diagnostic.reason) ? `/${diagnostic.reason}` : "";
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 

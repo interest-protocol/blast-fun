@@ -301,10 +301,14 @@ function launchCostSentence(state: LaunchState): string | null {
   if (!rules || issuesOf(state).length > 0) return null;
   const feeMist = BigInt(rules.creation_fee);
   const fee = amountWith(coinQuantity(atomsValue(feeMist, 9) ?? 0), "SUI");
-  if (draft.first_buy <= 0) return feeMist === 0n ? LAUNCH_LOCK : `You pay a ${fee} creation fee. ${LAUNCH_LOCK}`;
+  // The creator pays launching's network fees (owner ruling 2026-12-05); with
+  // no creation fee and no first buy this line is the only place they are named
+  // before Launch. The amount is not known until the server builds each step.
+  const gas = state.networkFees === "wallet" ? "Network fees come from your wallet. " : "";
+  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} creation fee. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
   const buy = amountWith(fieldNumber(draft.first_buy), quoteLabel(draft.quote_type));
-  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${LAUNCH_LOCK}`;
+  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
 
 /**

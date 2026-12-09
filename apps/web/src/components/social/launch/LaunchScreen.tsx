@@ -18,7 +18,7 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { DoneIcon } from "../create/create-icons";
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
-import { networkFeesOf, selfAddressOf } from "../create/create-screen-model";
+import { selfAddressOf } from "../create/create-screen-model";
 import { stepDone } from "../create/create-steps";
 import { cx } from "../create/cx";
 import { AllocationStep } from "../create/fields";
@@ -144,9 +144,12 @@ function LaunchScreen({ pendingContext, account, api, resume, sessionPending, si
     };
   }, [launch]);
 
-  // The account's wallet and who pays launching's network fees.
+  // The account's wallet. The creator pays launching's network fees, whatever
+  // the wallet is (owner ruling 2026-12-05), so Review never credits Blast with
+  // them; Create's presale publishing keeps `networkFeesOf`.
   useEffect(() => {
-    launchStore.set({ selfAddress: selfAddressOf(account ?? null), networkFees: networkFeesOf(account ?? null) });
+    const selfAddress = selfAddressOf(account ?? null);
+    launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
   }, [account, context, resume]);
 
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;

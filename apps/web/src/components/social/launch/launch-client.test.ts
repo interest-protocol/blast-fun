@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Transaction } from "@mysten/sui/transactions";
-import type { ClientWithCoreApi } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { toBase64 } from "@mysten/sui/utils";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
 import { fetchLatestLaunchDraft, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
@@ -186,4 +187,77 @@ test("launch verifies the wallet before sponsorship, then refuses altered bytes 
     }), wrongSender ? /The launching wallet changed/ : /The sponsor changed the launch transaction. Nothing was signed/);
     assert.equal(signed, false);
   }
+});
+
+test("a wallet-paid launch step is built, signed and sent by the creator, with no sponsor", async () => {
+  // The creator pays launch gas (owner ruling 2026-12-05): the server answers a
+  // resolved transaction with no sponsorship, and the browser submits it itself.
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasPrice(1_000);
+  transaction.setGasBudget(1_080_000_000n);
+  transaction.setGasPayment([{ objectId: `0x${"c".repeat(64)}`, version: "7", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: `${address}::example::call` });
+  const own = await transaction.build();
+  const plan = { draft_id: id, version: 1, launchpad_original_package_id: address,
+    core_original_package_id: address, deployment_fingerprint: "a".repeat(64),
+    steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] };
+  const calls: string[] = [];
+  const saved: string[] = [];
+  const failed = { $kind: "FailedTransaction", FailedTransaction: { digest: "failed" } };
+  const client = {
+    core: {
+      async getTransaction({ digest }: { digest: string }) { throw new TransactionError("notFound", digest); },
+      async executeTransaction({ transaction: bytes }: { transaction: Uint8Array }) {
+        calls.push(`execute ${toBase64(bytes)}`);
+        return failed;
+      },
+      async waitForTransaction() { return failed; },
+    },
+  } as unknown as ClientWithCoreApi;
+
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async (url, init) => {
+      calls.push(`fetch ${String(url)} ${JSON.parse(String(init?.body)).fee}`);
+      return Response.json(plan);
+    } },
+    client,
+    storage: { getItem: () => null, setItem: (_key, value) => { saved.push(value); }, removeItem: () => {} },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: async (bytes) => {
+      calls.push(`sign ${toBase64(bytes)}`);
+      return { bytes: toBase64(bytes), signature: "signature" };
+    },
+  }), /failed on-chain/);
+
+  // One plan request, the server's own bytes signed and sent to Sui, and no sponsor call.
+  assert.deepEqual(calls, [
+    `fetch /api/social/me/launches/${id}/publish?creator_fee_recipient=1 wallet`,
+    `sign ${toBase64(own)}`,
+    `execute ${toBase64(own)}`,
+  ]);
+  const checkpoint = JSON.parse(saved[0]!) as { transactions: { publish_coin: Record<string, unknown> } };
+  assert.equal(checkpoint.transactions.publish_coin.bytes, toBase64(own));
+  assert.equal(checkpoint.transactions.publish_coin.reservationId, undefined);
+});
+
+test("a refused launch step names its reason, so a sponsor's gas cap is not a bare dry_run_failed", async () => {
+  const refuse = (error: Record<string, unknown>) => publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error }, { status: 422 }) },
+    client: {} as ClientWithCoreApi,
+    storage: { getItem: () => null, setItem: () => { throw new Error("unexpected checkpoint"); }, removeItem: () => {} },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: async () => { throw new Error("unexpected signing"); },
+  });
+
+  await assert.rejects(refuse({ code: "dry_run_failed", move_abort: null, reason: "gas_cap_exceeded" }), {
+    message: "This launch’s network fee is more than Blast covers, so nothing was signed. Reload and launch again to pay it from your wallet. Code: dry_run_failed/gas_cap_exceeded.",
+  });
+  await assert.rejects(refuse({ code: "insufficient_gas" }), {
+    message: "Add SUI to this wallet to cover the network fees, then launch again. Code: insufficient_gas.",
+  });
+  // Only published reasons reach the screen; any other server text stays off it.
+  await assert.rejects(refuse({ code: "dry_run_failed", reason: "node said <b>no</b>" }), {
+    message: "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry. Code: dry_run_failed.",
+  });
 });
