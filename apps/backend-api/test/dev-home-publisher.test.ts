@@ -2,14 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { onePassAtATime, PublisherBusyError } from "../src/app/api/dev-home-publisher.ts";
 
-test("a pass that finds the publisher connection busy is skipped and counted, never queued", async (t) => {
+test("a pass that finds the publisher connection busy waits briefly, then is skipped and counted", async (t) => {
   const info = console.info;
   const enabled = process.env.MISSION_CONTROL_METRICS;
-  const skips: unknown[] = [];
+  const skips: Record<string, unknown>[] = [];
   console.info = (value: unknown) => {
-    const metric = JSON.parse(String(value)) as { metric: string };
-    if (metric.metric === "social.home.publisher_skip") {
-      skips.push(metric);
+    try {
+      const metric = JSON.parse(String(value)) as Record<string, unknown>;
+      if (metric.metric === "social.home.publisher_skip") {
+        skips.push({ pass: metric.pass, busy: metric.busy });
+      }
+    } catch {
+      // Not a metric line.
     }
   };
   process.env.MISSION_CONTROL_METRICS = "on";
@@ -22,7 +26,7 @@ test("a pass that finds the publisher connection busy is skipped and counted, ne
     }
   });
 
-  const onePass = onePassAtATime();
+  const onePass = onePassAtATime(20);
   let finishRank!: (value: string) => void;
   const rank = onePass("rank", () => new Promise<string>((resolve) => (finishRank = resolve)));
   let lanesRan = false;
@@ -33,23 +37,27 @@ test("a pass that finds the publisher connection busy is skipped and counted, ne
     }),
     PublisherBusyError,
   );
-  assert.equal(lanesRan, false);
-  assert.deepEqual(
-    skips.map((skip) => ({ ...(skip as object), at: undefined, level: undefined })),
-    [
-      {
-        metric: "social.home.publisher_skip",
-        pass: "lanes",
-        busy: "rank",
-        at: undefined,
-        level: undefined,
-      },
-    ],
-  );
+  assert.equal(lanesRan, false, "a skipped pass never touches the connection");
+  assert.deepEqual(skips, [{ pass: "lanes", busy: "rank" }]);
 
   finishRank("rank");
   assert.equal(await rank, "rank");
-  // The connection is free again once the running pass settles, even after a failure.
+
+  // A pass ahead that ends within the wait hands over the connection at once instead of costing a tick.
+  const patient = onePassAtATime(10_000);
+  let finishSeed!: (value: string) => void;
+  const seed = patient("rank", () => new Promise<string>((resolve) => (finishSeed = resolve)));
+  const startedAt = performance.now();
+  const lanes = patient("lanes", async () => "lanes");
+  setTimeout(() => finishSeed("seed"), 10);
+  assert.equal(await seed, "seed");
+  assert.equal(await lanes, "lanes");
+  assert.ok(
+    performance.now() - startedAt < 1_000,
+    "the waiting pass runs as soon as the one ahead ends",
+  );
+
+  // The gate frees itself after a failure too.
   await assert.rejects(
     onePass("rank", () => Promise.reject(new Error("57014"))),
     /57014/,

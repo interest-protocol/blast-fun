@@ -120,25 +120,49 @@ export class PublisherBusyError extends Error {
   override readonly name = "PublisherBusy";
 }
 
+/** How long a pass waits for the running one before it is skipped: a short pass ahead never costs a whole tick. */
+export const PUBLISHER_PASS_WAIT_MS = 500;
+
 /**
- * Runs one pass at a time on the single publisher connection. A pass that finds it busy is skipped and
- * counted, instead of queueing on the pool, timing out, and making the pass behind it late as well.
+ * Runs one pass at a time on the single publisher connection. A pass that finds it busy waits briefly for the
+ * running one, then is skipped and counted, instead of queueing on the pool, timing out, and making the pass
+ * behind it late as well. The wait also shifts a skipped pass's next tick, so a slow pass cannot keep landing
+ * on the same busy half of the other's period.
  */
-export function onePassAtATime() {
-  let running: string | null = null;
-  return async <Value>(pass: string, run: () => Promise<Value>): Promise<Value> => {
-    if (running !== null) {
-      observeMetric("social.home.publisher_skip", { pass, busy: running });
-      throw new PublisherBusyError(
-        `${pass} skipped: ${running} still holds the publisher connection`,
-      );
-    }
-    running = pass;
-    try {
-      return await run();
-    } finally {
+export function onePassAtATime(waitMs = PUBLISHER_PASS_WAIT_MS) {
+  type Running = { pass: string; done: Promise<void> };
+  let running: Running | null = null;
+  const release = (pass: Running) => {
+    if (running === pass) {
       running = null;
     }
+  };
+  return async <Value>(pass: string, run: () => Promise<Value>): Promise<Value> => {
+    if (running !== null) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        running.done,
+        new Promise((resolve) => (timer = setTimeout(resolve, waitMs))),
+      ]);
+      clearTimeout(timer);
+    }
+    if (running !== null) {
+      observeMetric("social.home.publisher_skip", { pass, busy: running.pass });
+      throw new PublisherBusyError(
+        `${pass} skipped: ${running.pass} still holds the publisher connection`,
+      );
+    }
+    const done = run();
+    // The gate opens before anyone waiting on `done` resumes, so a waiter always sees it free.
+    const current: Running = {
+      pass,
+      done: done.then(
+        () => release(current),
+        () => release(current),
+      ),
+    };
+    running = current;
+    return done;
   };
 }
 
@@ -196,8 +220,8 @@ export function openDevHomePublisherSource(url: URL | undefined) {
       return onePass("rank", () => readRankPass(signal, window));
     },
     readLanes: async (window: HomeWindow) => {
-      const signal = AbortSignal.timeout(6_000);
       await warmTrackedMarket();
+      const signal = AbortSignal.timeout(6_000);
       return onePass("lanes", () => readLanesPass(signal, window));
     },
     close: () => pool.end(),
