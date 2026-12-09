@@ -25,7 +25,9 @@ const nullableText = z.xor([z.null(), z.string().min(1)])
 const millis = z.number().nonnegative().refine(Number.isInteger).meta({ type: "integer" })
   .register(meResponseSchemaMetadata, { id: "millis", type: "integer" });
 
-export const socialAccountWalletSchema = z.strictObject({
+// Response schemas drop fields they do not know (Jose, 2026-12-04), so the server can add one without
+// breaking a page that is already open or deployed: `z.object`, not `z.strictObject`, on everything `me` returns.
+export const socialAccountWalletSchema = z.object({
   address: socialAddressSchema,
   kind: z.enum(SOCIAL_WALLET_KINDS),
   linked_at_ms: millis,
@@ -33,7 +35,7 @@ export const socialAccountWalletSchema = z.strictObject({
 
 export type SocialAccountWallet = Readonly<z.infer<typeof socialAccountWalletSchema>>;
 
-export const socialMeAccountSchema = z.strictObject({
+export const socialMeAccountSchema = z.object({
   account_id: socialUuidSchema,
   kind: z.enum(SOCIAL_ACCOUNT_KINDS),
   callsign: socialCallsignSchema,
@@ -41,10 +43,13 @@ export const socialMeAccountSchema = z.strictObject({
   avatar_url: nullableText,
   x_handle: nullableText,
   verified: z.boolean().register(meResponseSchemaMetadata, { description: "OA-8: the account has a linked X account (a Mission Control member always has)." }),
-  onboarding: z.strictObject({ shown: z.boolean(), completed: z.boolean() }),
+  onboarding: z.object({ shown: z.boolean(), completed: z.boolean() }),
   privacy: z.enum(SOCIAL_PRIVACY),
   sharing_since_ms: z.xor([z.null(), millis]),
   wallets: z.array(socialAccountWalletSchema),
+  x_or_google_sign_in: z.boolean().optional().register(meResponseSchemaMetadata, {
+    description: "The account can sign in with X or Google (Privy), so unlinking its last wallet keeps it. Absent from older servers.",
+  }),
 }).register(meResponseSchemaMetadata, { id: "account" });
 
 export type SocialMeAccount = Readonly<Omit<z.infer<typeof socialMeAccountSchema>, "wallets"> & {
@@ -54,7 +59,7 @@ export type SocialMeAccount = Readonly<Omit<z.infer<typeof socialMeAccountSchema
 /** An account as routes see it once resolved: the `me` account without its wallets. */
 export type SocialAccount = Omit<SocialMeAccount, "wallets">;
 
-export const socialMeResponseSchema = z.strictObject({
+export const socialMeResponseSchema = z.object({
   account: z.xor([z.null(), socialMeAccountSchema]),
 }).register(meResponseSchemaMetadata, {
   title: "Social account of the caller",
