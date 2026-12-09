@@ -151,7 +151,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
   useSideDrawerFlag(isOpen);
   const viaDepositRef = usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
-    if (loading) return <span aria-hidden="true" className={`k-sk ${styles.pillSkeleton}`} data-header-balance="loading" />;
+    if (loading) return <span aria-hidden="true" className={`k-sk k-sk-visual ${styles.pillSkeleton}`} data-header-balance="loading" />;
     return (
       <KitButton data-header-balance="wallet" icon={<WalletIcon />} onClick={onWallet} size="sm" variant="line">Wallet</KitButton>
     );

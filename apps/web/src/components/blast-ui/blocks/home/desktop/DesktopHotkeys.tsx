@@ -6,8 +6,8 @@ import { Chip } from "../../../kit/Chip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import styles from "./DesktopHotkeys.module.css";
-import type { DesktopHomeTab } from "./DesktopTabs.tsx";
-import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
+import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "./desktop-tabs.ts";
+import { DEFAULT_HOTKEYS, HOME_ACTIONS, hotkeyName, hotkeyOf, hotkeysChanged, keysInOrder, setHotkey, type HomeAction, type HomeHotkeys, type HotkeyId } from "./hotkeys.ts";
 import keyStyles from "./key-capture.module.css";
 
 export type DesktopHotkeysProps = Readonly<{
@@ -71,6 +71,8 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
     setMessage(change.said);
   };
 
+  const resetKeys = { ...DEFAULT_HOTKEYS, tabs: keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DEFAULT_HOTKEYS.tabs) };
+  const canReset = hotkeysChanged(keys, resetKeys);
   const off = new Set(hidden);
   const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
     { title: "Home", rows: HOME_ACTIONS.filter((action) => !off.has(action)).map((action): HotkeyId => `a:${action}`) },
@@ -83,9 +85,10 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
         <KitDialogHeader>
           <div className={styles.hotkeysHeader}>
             <KitDialogTitle>Shortcuts</KitDialogTitle>
-            <KitButton aria-disabled={!hotkeysChanged(keys)} size="sm" variant="text"
+            <KitButton aria-disabled={!canReset} size="sm" variant="text"
               onClick={() => {
-                onChange(DEFAULT_HOTKEYS);
+                if (!canReset) return;
+                onChange(resetKeys);
                 setEditing(null);
                 setError(null);
                 setMessage("Shortcuts reset");

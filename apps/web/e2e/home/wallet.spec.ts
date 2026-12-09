@@ -44,6 +44,15 @@ async function pick(page: Page, frame: Frame, query: string) {
   await root.locator("#ws-wd-amt").waitFor();
 }
 
+/** Enough time to observe the closing drawer without racing its CSS transition. */
+async function slowDrawerExit(page: Page, duration: string) {
+  await page.route("**/__e2e/drawer-exit.css", (route) => route.fulfill({
+    contentType: "text/css",
+    body: `#pf-sheet[data-ending-style] { transition-duration: ${duration}; }`,
+  }));
+  await page.addStyleTag({ url: "/__e2e/drawer-exit.css" });
+}
+
 test("desktop: a drawer page's back arrow returns to your coins and to the button that opened it; Esc closes the drawer", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
@@ -62,6 +71,55 @@ test("desktop: a drawer page's back arrow returns to your coins and to the butto
   // Reopened, the drawer shows your coins again, not the last page.
   await page.locator('[data-header-balance="ready"]').click();
   await drawer(page).getByRole("list", { name: "Your coins" }).waitFor();
+});
+
+test("desktop: Escape cancels a withdrawal before the drawer finishes closing", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await openWallet(home, "desktop", "Withdraw");
+  const root = drawer(page);
+  await pick(page, "desktop", "sui");
+  await root.locator("#ws-wd-amt").fill("2");
+  await root.locator("#ws-wd-to").fill(FRIEND);
+  // Keep the exit visible even after the Undo window would have expired.
+  await slowDrawerExit(page, "2s");
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 250)));
+  const submit = root.locator(".ws-go .k-btn.pri");
+  await submit.dispatchEvent("click");
+  assert.match(await submit.innerText(), /Sending in 3/);
+  await page.clock.runFor(2_990);
+  assert.match(await submit.innerText(), /Sending in 1/);
+
+  await page.keyboard.press("Escape");
+  assert.equal(await root.getAttribute("data-closed"), "");
+  await page.clock.runFor(20);
+  assert.equal(await root.count(), 1, "the drawer is still animating");
+  assert.match(await submit.innerText(), /Withdraw 2 SUI/);
+  await page.clock.resume();
+  await root.waitFor({ state: "detached" });
+  assert.equal(home.wallet.requests().length, 0);
+});
+
+test("desktop: a withdrawal sent while the drawer closes shows its receipt", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true });
+  const { page } = home;
+  await openWallet(home, "desktop", "Withdraw");
+  const root = drawer(page);
+  await pick(page, "desktop", "sui");
+  await root.locator("#ws-wd-amt").fill("2");
+  await root.locator("#ws-wd-to").fill(FRIEND);
+  await slowDrawerExit(page, "30s");
+  await root.locator(".ws-go .k-btn.pri").click();
+  await home.wallet.next();
+  await page.keyboard.press("Escape");
+  assert.equal(await root.getAttribute("data-closed"), "");
+
+  await home.wallet.approve();
+  const receipt = page.locator("[data-sonner-toast]").filter({ hasText: "Sent 2 SUI" }).last();
+  await receipt.waitFor();
+  assert.ok(await receipt.getByRole("link", { name: "View" }).getAttribute("href"));
+  assert.equal(await root.count(), 1, "the receipt arrives while the drawer is still animating");
 });
 
 for (const frame of ["desktop", "phone"] as const) {

@@ -65,6 +65,8 @@ export type WalletHostProps = Readonly<{
   portfolio?: PortfolioWalletProps | null;
   /** Desktop: "drawer" renders just the open page's panel, for the portfolio drawer to show. */
   place?: WalletPlace;
+  /** Whether the drawer is still open while its page animates out. */
+  active?: boolean;
 }>;
 
 /**
@@ -73,7 +75,7 @@ export type WalletHostProps = Readonly<{
  * once per open (no polling), sends a withdrawal on the V1 path (`runWithdraw` with the wallet's own
  * signer and the per-request receipt) and opens sign-in instead for a visitor.
  */
-export function WalletHost({ frame, portfolio = null, place = "sheet" }: WalletHostProps) {
+export function WalletHost({ frame, portfolio = null, place = "sheet", active = true }: WalletHostProps) {
   const wallet = useWallet();
   // Each host shows only the wallet opened in its place.
   const view = wallet.place === place ? wallet.view : null;
@@ -100,7 +102,7 @@ export function WalletHost({ frame, portfolio = null, place = "sheet" }: WalletH
   }
 
   if (!signedIn) return null;
-  return <OpenWallet frame={frame} key={session} place={place} portfolio={portfolio} view={view} />;
+  return <OpenWallet active={active} frame={frame} key={session} place={place} portfolio={portfolio} view={view} />;
 }
 
 type WalletCreation = "idle" | "created" | "failed";
@@ -163,7 +165,7 @@ function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
 
-function OpenWallet({ frame, place, portfolio, view }: Readonly<{ frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
+function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; portfolio: PortfolioWalletProps | null; view: WalletView }>) {
   const viewer = useSocialViewer();
   const { refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
@@ -242,7 +244,7 @@ function OpenWallet({ frame, place, portfolio, view }: Readonly<{ frame: WalletH
     if (closing) showWallet(null);
   };
 
-  const withdraw = useWalletWithdraw({ active: view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
+  const withdraw = useWalletWithdraw({ active: active && view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
 
   const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
 

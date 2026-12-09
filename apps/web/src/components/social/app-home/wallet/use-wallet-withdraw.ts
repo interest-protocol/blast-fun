@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
@@ -107,7 +107,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
   /** Whether Withdraw is still open when a send lands (a send outlives leaving it). */
   const shown = useRef(active);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -115,7 +115,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     shown.current = active;
     if (active || timer.current === null) return;
     window.clearInterval(timer.current);

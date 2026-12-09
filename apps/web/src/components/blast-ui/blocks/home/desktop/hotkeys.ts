@@ -88,10 +88,10 @@ export function hotkeyOf(keys: HomeHotkeys, id: HotkeyId): string {
   return flat(keys).get(id) ?? "";
 }
 
-/** True while any key differs from the board's (Reset is on). */
-export function hotkeysChanged(keys: HomeHotkeys): boolean {
+/** True while any key differs from the reset keys. */
+export function hotkeysChanged(keys: HomeHotkeys, resetKeys: HomeHotkeys): boolean {
   const now = flat(keys);
-  return [...flat(DEFAULT_HOTKEYS)].some(([id, key]) => now.get(id) !== key);
+  return [...flat(resetKeys)].some(([id, key]) => now.get(id) !== key);
 }
 
 const LETTER_OR_DIGIT = /^[A-Z0-9]$/;

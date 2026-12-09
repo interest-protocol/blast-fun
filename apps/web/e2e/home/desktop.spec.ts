@@ -431,9 +431,9 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   await home.row("MOON").waitFor();
   const page = home.page;
   const pop = await openPopover(page, page.getByRole("button", { name: "Tabs", exact: true }), "Tabs");
-  await pop.getByRole("button", { name: "Move Launches, position 1 of 4" }).focus();
+  await pop.getByRole("button", { name: "Move Launches, position 1 of 3" }).focus();
   await page.keyboard.press("Alt+ArrowDown");
-  await pop.getByRole("button", { name: "Move Launches, position 2 of 4" }).waitFor();
+  await pop.getByRole("button", { name: "Move Launches, position 2 of 3" }).waitFor();
   await page.keyboard.press("Escape");
   const order = async () => (await page.getByRole("tab").allInnerTexts()).map((text) => text.replace(/\s+\S$/, "").trim()).join(" ");
   let last = "";
@@ -442,6 +442,20 @@ test("desktop: tab order moves by keys and is saved", async (t) => {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("tab").first().waitFor();
   await assertEventually(moved, () => `Trending first after a reload; tabs are ${last}`);
+
+  await page.locator("body").press("?");
+  const shortcuts = page.getByRole("dialog", { name: "Shortcuts", exact: true });
+  const reset = shortcuts.getByRole("button", { name: "Reset" });
+  const trending = shortcuts.getByRole("button", { name: "Trending hotkey, Q. Change" });
+  await trending.waitFor();
+  assert.equal(await reset.getAttribute("aria-disabled"), "true");
+  await trending.click();
+  await page.keyboard.press("a");
+  await shortcuts.getByRole("button", { name: "Trending hotkey, A. Change" }).waitFor();
+  await reset.click();
+  await trending.waitFor();
+  await shortcuts.getByRole("button", { name: "Launches hotkey, W. Change" }).waitFor();
+  assert.equal(await reset.getAttribute("aria-disabled"), "true");
 });
 
 test("desktop: List and Grid switch the view and the choice is kept", async (t) => {

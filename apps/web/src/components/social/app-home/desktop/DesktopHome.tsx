@@ -112,7 +112,7 @@ function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, onCashS
 }>) {
   const { amountsHidden } = useShellPrefs();
   const payBalances = usePayBalanceText(signedIn, balances);
-  const pages = useDrawerPages();
+  const pages = useDrawerPages(desktop?.open === true);
   const { quick } = home;
   const presetPop = (
     <DesktopPreset
@@ -134,12 +134,12 @@ function HeaderMoney({ home, keys, balances, desktop, loading, signedIn, onCashS
 }
 
 /** The portfolio drawer's money pages: the open one, and a wallet host of their own to draw its panel. */
-function useDrawerPages() {
+function useDrawerPages(open: boolean) {
   const wallet = useWallet();
   return {
     page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
     onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : showWallet(null)),
-    pageBody: <WalletHost frame="desktop" place="drawer" />,
+    pageBody: <WalletHost active={open} frame="desktop" place="drawer" />,
   };
 }
 

@@ -117,7 +117,7 @@ function withPreset(rows: readonly DesktopPortfolioCoin[], quick: string | null,
   return rows.map((coin) => coin.buy ? {
     ...coin,
     buy: quickBuy(coin.name, quick, pending?.key === coin.key && pending.side === "buy"),
-    sellBusy: pending?.key === coin.key && pending.side === "sell",
+    sellBusy: pending === null ? coin.sellBusy : pending.key === coin.key && pending.side === "sell",
   } : coin);
 }
 

@@ -178,6 +178,9 @@ test("the header balance shows the total with cents and today's move, or nothing
   const hidden = balanceFigures({ status: "ready", summary: { total_usd: 14251.95, today: null } }, true);
   assert.equal(hidden?.today, null);
   assert.equal(hidden?.empty, false);
+  const tinyBalance = balanceFigures({ status: "ready", summary: { total_usd: 0.004, today: null } }, false);
+  assert.equal(tinyBalance?.total, "<$0.01");
+  assert.equal(tinyBalance?.empty, false);
   // A read $0 offers Deposit; an unpriced balance is not $0.
   assert.equal(balanceFigures({ status: "ready", summary: { total_usd: 0, today: null } }, false)?.empty, true);
   assert.equal(balanceFigures({ status: "ready", summary: { total_usd: 0, unpriced_assets: true, today: null } }, false)?.empty, false);

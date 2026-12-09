@@ -233,7 +233,7 @@ export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): R
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
   if (total === null) return null;
   if (hidden) return { total: HIDDEN_AMOUNT, today: null, todayUsd: null, empty: false };
-  const exact = MONEY.format(total);
+  const exact = total > 0 && total < 0.005 ? "<$0.01" : MONEY.format(total);
   const usd = summary.today?.usd ?? null;
   const move = portfolioMove(summary.today?.pct ?? null);
   // A move too small to show in percent still has a direction when its dollars show a cent or more.
@@ -243,7 +243,7 @@ export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): R
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // Every balance is read and none is worth anything: the header offers Deposit instead.
-    empty: summary.total_usd !== null && summary.total_usd < 0.005 && summary.unpriced_assets !== true,
+    empty: summary.total_usd === 0 && summary.unpriced_assets !== true,
   };
 }
 
