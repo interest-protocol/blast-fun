@@ -70,10 +70,8 @@ test('it resolves constants, which is how this codebase writes an identity branc
     assert.ok(constants.has(name), `${name} was not recognised as an identity constant`);
   }
   // A lower-case local bound to a coin type is an identity too. Requiring ALL_CAPS here
-  // is exactly what hid the keeper path keyed on `kares.object.objectId`, so `lpType`
-  // next to it must now be recognised.
-  assert.ok(constants.has('lpType'), 'a lower-case local bound to a coin type was missed');
-  assert.ok(constants.has('kares'), 'an object of on-chain bindings was missed');
+  // is exactly what once hid a keeper path keyed on `kares.object.objectId`.
+  assert.ok(constants.has('builtInLogos'), 'a lower-case local bound to a coin type was missed');
   // An identity copied to a second name is the same identity. `CREATE_QUOTE_TYPE` is
   // written `= USDC_COIN_TYPE`, and before this the branches on it reported nothing.
   assert.ok(constants.has('CREATE_QUOTE_TYPE'), 'an identity copied to a second name was missed');
@@ -83,14 +81,11 @@ test('it resolves constants, which is how this codebase writes an identity branc
   assert.ok(constants.has('SUI_TYPE'), 'an identity imported under an alias was missed');
 
   // A name another file cannot import is not a name another file can branch on. Every
-  // lower-case local in the keeper file was importable before, so any file that imported
-  // something called `registry` or `sdk` got an identity into scope under that name.
+  // lower-case local was once importable, so any file that imported something with the
+  // same name got an identity into scope under that name.
   const importable = exportedIdentities();
   assert.ok(importable.has('SUI_COIN_TYPE'), 'an exported identity must stay importable');
-  assert.ok(!importable.has('registry'), 'an unexported local must not be importable');
-  assert.ok(!importable.has('sdk'), 'an unexported local must not be importable');
-  // `kares` itself IS exported, which is why the keeper's own branches stay in the ledger.
-  assert.ok(importable.has('kares'));
+  assert.ok(!importable.has('builtInLogos'), 'an unexported local must not be importable');
 });
 
 test('every file that writes a coin type as a literal is accounted for', () => {
@@ -216,7 +211,7 @@ test('the census seeds each file with the names that file can see', () => {
   assert.deepEqual(census.get('copy'), ['pinned.ts'],
     'a file can alias an identity it bound itself, which only the second pass resolves');
   // The probe must not become what every other caller sees.
-  assert.ok(identityDeclarations().size > 50, 'the real census is still the memoised one');
+  assert.ok(identityDeclarations().size > 20, 'the real census is still the memoised one');
 });
 
 test('nothing that ships imports a test-only module', () => {
@@ -334,19 +329,18 @@ test('the shapes a special case is actually written in', () => {
   assert.equal(declaredIdentities('const COIN_PHASES = ["LIVE", "ENDED"];').get('COIN_PHASES'), undefined);
 });
 
-test('the single-asset special cases are only the two we have accepted', () => {
+test('the single-asset special cases are only the one we have accepted', () => {
   // This list was `[]` with a comment saying JOEY's share card had been the last one.
   // That was false: the check could not see either of the two real ones, because one is
   // keyed on an object property and the other is never compared, only passed to a query.
   // Both are recorded here with their reason, and the list is capped so a third cannot be
   // added quietly.
   //
-  //  * The KARES keeper path (`apps/workers/.../blast-keeper`): one sale's migration,
-  //    already run on mainnet. Generalising or retiring it is its own change, tracked as
-  //    https://github.com/interest-protocol/blast-fun/issues/302. When that closes, these
-  //    eleven entries go and the ceiling drops to 1.
+  //  * The KARES keeper path was retired by
+  //    https://github.com/interest-protocol/blast-fun/issues/302: that sale is Cancelled
+  //    on chain, so its one-sale migration could never run again.
   //  * `HOME_FEATURED_COINS`: Jose's editorial pick for Home's carousel, 2026-12-03.
-  const owners = ['apps/workers/src/modules/blast-keeper/', 'featured-coins.ts'];
+  const owners = ['featured-coins.ts'];
   for (const entry of ledger.comparisons) {
     assert.ok(owners.some((owner) => entry.includes(owner)),
       `${entry} is a new single-asset special case. Fix the shared path instead.`);
@@ -415,9 +409,9 @@ test('an exemption covers only the declarations it was granted for', () => {
 // a uniqueness refinement, and the coin types beside it are never compared at all. The
 // line is 900 characters long, which is the only reason the two met.
 const CEILING = {
-  identityLiterals: 116,
-  identityDeclarations: 64,
-  quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 11,
+  identityLiterals: 113,
+  identityDeclarations: 55,
+  quoteAndProtocol: 27, quoteSymbols: 4, quoteSchemas: 0, assetRegistries: 4, comparisons: 1,
 };
 
 test('every ledger entry still applies, and the lists only shrink', () => {

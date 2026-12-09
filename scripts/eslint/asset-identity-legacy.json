@@ -8,7 +8,6 @@
     "apps/web/scripts/live-probe/run.mjs": 1,
     "apps/web/scripts/partner-api-live/responses.fixture.json": 9,
     "apps/web/src/components/social/coin-home/featured-coins.ts": 1,
-    "apps/workers/src/modules/blast-keeper/kares.ts": 3,
     "packages/core/src/lib/sui/coin-types.ts": 2,
     "packages/core/src/modules/defillama/frontend-fees.ts": 2,
     "packages/core/src/modules/social/contracts/create.ts": 20,
@@ -35,15 +34,6 @@
     "apps/web/src/components/social/commit/commit-view.ts COMMIT_COIN_TYPES",
     "apps/web/src/components/social/launch/launch-store.ts DEFAULT_QUOTE",
     "apps/web/src/modules/launchpad-coin/share-image.ts builtInLogos",
-    "apps/workers/src/modules/blast-keeper/kares.ts ares",
-    "apps/workers/src/modules/blast-keeper/kares.ts blast",
-    "apps/workers/src/modules/blast-keeper/kares.ts core",
-    "apps/workers/src/modules/blast-keeper/kares.ts kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts lpType",
-    "apps/workers/src/modules/blast-keeper/kares.ts product",
-    "apps/workers/src/modules/blast-keeper/kares.ts registry",
-    "apps/workers/src/modules/blast-keeper/kares.ts sdk",
-    "apps/workers/src/modules/blast-keeper/kares.ts vendor",
     "apps/workers/src/modules/fee-claims/value.ts SUI_TYPE",
     "apps/workers/src/modules/worker-runtime/address-balance.ts SUI",
     "packages/core/src/lib/sui/coin-types.ts SUI_COIN_TYPE",
@@ -219,16 +209,6 @@
     "packages/core/src/modules/social/portfolio/core-coins.ts:94 identity list MAJOR_POOL_KEYS"
   ],
   "comparisons": [
-    "apps/web/src/components/social/coin-home/featured-coins.ts:7 identity list HOME_FEATURED_COINS",
-    "apps/workers/src/modules/blast-keeper/jobs.ts:176 kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts:16 identity list registry",
-    "apps/workers/src/modules/blast-keeper/kares.ts:19 identity list kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts:27 kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts:28 kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts:29 kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts:34 product",
-    "apps/workers/src/modules/blast-keeper/kares.ts:35 identity list sdk",
-    "apps/workers/src/modules/blast-keeper/kares.ts:94 kares",
-    "apps/workers/src/modules/blast-keeper/kares.ts:97 kares"
+    "apps/web/src/components/social/coin-home/featured-coins.ts:7 identity list HOME_FEATURED_COINS"
   ]
 }

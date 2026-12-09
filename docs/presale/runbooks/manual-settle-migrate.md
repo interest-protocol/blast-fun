@@ -54,10 +54,9 @@ tx.add(calls.migrateCetus({
 }));
 ```
 
-**Aftermath DAO venue.** Neither build here fits a sale whose venue is the Aftermath DAO presale venue. Pick the build the way the keeper's `preparePresale` does (`apps/workers/src/modules/blast-keeper/jobs.ts`):
+**Aftermath DAO venue.** Neither build here fits a sale whose venue is the Aftermath DAO presale venue. Use the build the keeper's `preparePresale` uses (`apps/workers/src/modules/blast-keeper/jobs.ts`):
 
-- **The one reserved sale `kares.ts` names** (`karesReady(sale, pool_creation_id)` is true; the keeper's `kares-migrate`). Build `karesMigration` from `apps/workers/src/modules/blast-keeper/kares.ts` (`settle` true only while the sale is still `Open`), dry-run it, and pass its events to `karesPoolSimulated` from the same file. Send it only when that returns true: it checks every payout byte for byte and the pool's `Migrated` event. If it returns false, do not send; ask the owner. Never use this build for any other sale: its objects are fixed.
-- **Any other sale on that venue** (the keeper's `presale-vendor-migrate`). Read the sale's pool-creation reservation (`pool_creation_id`) and check that its sale token type and package witness match the sale; the keeper refuses on a mismatch. Then build, as `keeperTransaction` in `apps/workers/src/modules/blast-keeper/transactions.ts` does:
+- **Every sale on that venue** (the keeper's `presale-vendor-migrate`). Read the sale's pool-creation reservation (`pool_creation_id`) and check that its sale token type and package witness match the sale; the keeper refuses on a mismatch. Then build, as `keeperTransaction` in `apps/workers/src/modules/blast-keeper/transactions.ts` does:
 
   ```ts
   const tx = new PresaleTransactions(presaleDeployment(deployment)).migrate({
