@@ -220,6 +220,12 @@ test("holder health, liquidity, fees and curve flow stream in dollars, and reach
   assert.deepEqual([small.lq, small.fl?.["5m"]?.[2]], ["1.23", "0.00"], "a 6-decimal quote; a net sell under a cent shows 0.00, never -0.00");
   const unpriced = homeLaneStatOf({ ...frameOf(), liquidity_quote: "5", windows: { "5m": { buyers: 1, sellers: 0, net_quote_flow: "7" } } } as Parameters<typeof homeLaneStatOf>[0]);
   assert.deepEqual([unpriced.lq, unpriced.fl], [null, { "5m": [1, 0, null] }], "no quote price, no dollars");
+  // Past the curve the frame has no curve flow, but the tape's bought and sold over every pool give the net.
+  const graduated = homeLaneStatOf({ ...frameOf(), ...quote, windows: {
+    "5m": { buyers: null, sellers: null, net_quote_flow: null, buy_quote: "3000000000", sell_quote: "1500000000" },
+    "1h": { buyers: 9, sellers: 3, net_quote_flow: "12000000000", buy_quote: "1000000000", sell_quote: "4000000000" },
+  } } as Parameters<typeof homeLaneStatOf>[0]);
+  assert.deepEqual(graduated.fl, { "5m": [null, null, "5.17"], "1h": [9, 3, "-10.35"] }, "the tape's net wins over the curve's");
   assert.equal(homeLaneStatOf(frameOf() as Parameters<typeof homeLaneStatOf>[0]).t10, undefined, "a frame without health says nothing");
 
   const next = mergeHomeLaneStat(lane, { ...stat(0), k: 10, t: 11, t10: 1_900 });

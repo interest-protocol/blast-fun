@@ -2,7 +2,7 @@
 .header, .ends { display: flex; justify-content: space-between; gap: 0.5rem; }
 .header { align-items: baseline; }
 .label { color: var(--c-ink-3, #b4b4bb); font-size: 0.8125rem; font-weight: 600; }
-.value { color: var(--c-ink, #f5f5f7); font-size: 0.8125rem; line-height: 1.125rem; text-align: end; }
+.value { color: var(--c-ink, #f5f5f7); font-size: 0.8125rem; line-height: 1.25rem; text-align: end; }
 .ends { color: var(--c-muted, #98989f); font-size: 0.75rem; line-height: 1rem; }
 .slider { margin-inline: 1rem; }
 .control { display: flex; align-items: center; height: 2rem; cursor: pointer; touch-action: none; }
@@ -26,7 +26,7 @@
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 
 @media (pointer: coarse) {
-  .slider { margin-inline: 22px; }
+  .slider { margin-inline: 24px; }
   .control { height: 44px; }
   .thumb { width: 44px; height: 44px; }
   .range .input.input { min-height: 44px; font-size: 16px; }

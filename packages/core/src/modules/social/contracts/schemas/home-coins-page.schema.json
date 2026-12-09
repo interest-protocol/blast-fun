@@ -1009,7 +1009,7 @@
           ]
         },
         "dex_swaps": {
-          "description": "Physical Cetus and Bluefin swaps over the selected duration, from its first whole minute through to_ms. The count includes unpriced swaps and is null with incomplete coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
+          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
           "type": "object",
           "properties": {
             "scope": {
@@ -1166,7 +1166,7 @@
           "additionalProperties": false
         },
         "dex_swaps_1h": {
-          "description": "The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a swap in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start.",
+          "description": "The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a trade in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start.",
           "type": "object",
           "properties": {
             "scope": {
@@ -1217,6 +1217,90 @@
             "count",
             "market_checkpoint",
             "to_ms"
+          ],
+          "additionalProperties": false
+        },
+        "trader_stats": {
+          "description": "Last-known holder health and the window's net flow, as of the read's market checkpoint, so Trending shows Net, Top 10 and Dev before the coin's next live frame. Only a Discover read that asks with trader_stats=1 returns it; live `coin_stats` frames replace it.",
+          "type": "object",
+          "properties": {
+            "top10_bps": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The ten largest wallets' share, as the indexer's holders read counts it (pools, the sale and 0x0 left out). Null when the coin's holders are not tracked or its supply is unknown."
+            },
+            "dev": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bps": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The launcher wallet's share; null when the supply is unknown."
+                    },
+                    "sold": {
+                      "type": "boolean",
+                      "description": "The launcher wallet ever sold the coin (a curve or venue sell it signed)."
+                    }
+                  },
+                  "required": [
+                    "bps",
+                    "sold"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "The coin's dev: the wallet that launched it on Blast. Null for a coin with no launcher: a sale's coin or an ecosystem coin."
+            },
+            "net_usd": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                }
+              ],
+              "description": "Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."
+            },
+            "net_as_of_ms": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When net_usd was counted to: the DEX clock for a swap-sided net, the market pipeline's time (at most the activity window's end) otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."
+            }
+          },
+          "required": [
+            "top10_bps",
+            "dev",
+            "net_usd"
           ],
           "additionalProperties": false
         }

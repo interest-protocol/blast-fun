@@ -29,7 +29,7 @@
 [data-blast-ui] .firstBuy {
   display: inline-flex;
   align-items: center;
-  gap: .1875rem;
+  gap: .25rem;
   margin: 0;
   padding: 0;
   border: 0;

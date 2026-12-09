@@ -586,3 +586,63 @@ async function withHandleSync(
     Reflect.deleteProperty(globalThis, "t013Privy");
   }
 }
+
+test("leaving an unlinked wallet session keeps the browser's X sign-in to another account and sends no sign-out", async () => {
+  // X is signed in to account A; Slush runs account B in this tab. An unlink of B's Slush ended B's wallet session.
+  const dom = new JSDOM('<div id="mount"></div>', { url: "https://blast.test" });
+  let logouts = 0;
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+    t013Privy: { ...privy, user: { id: "principal-A" }, logout: async () => { logouts += 1; } },
+  });
+  const { rememberAccountSession, selectedAccountSession } = await import("./account-selection");
+  const root = createRoot(document.getElementById("mount")!);
+  const client = new QueryClient();
+  const original = globalThis.fetch;
+  const methods: string[] = [];
+  let viewer!: ReturnType<typeof useSocialViewer>;
+  document.cookie = "__Host-blast_wallet_hint=1; Path=/; Secure";
+  globalThis.fetch = async (url, init) => {
+    methods.push(`${init?.method ?? "GET"} ${String(url)}`);
+    if (String(url).endsWith("x-handle")) return Response.json({ updated: false });
+    const token = new Headers(init?.headers).get("authorization");
+    return Response.json({
+      account: {
+        account_id: token ? ACCOUNT_A : ACCOUNT_B,
+        kind: "new",
+        callsign: token ? "privy_pilot" : "slush_pilot",
+        display_name: null,
+        avatar_url: null,
+        x_handle: null,
+        verified: false,
+        onboarding: { shown: true, completed: true },
+        privacy: "public",
+        sharing_since_ms: null,
+        wallets: [],
+      },
+    });
+  };
+  function Probe() {
+    viewer = useSocialViewer();
+    return null;
+  }
+  try {
+    assert.equal(rememberAccountSession("wallet"), true);
+    await act(async () => root.render(<QueryProvider client={client}><SocialSession initialSelection="wallet"><Probe /></SocialSession></QueryProvider>));
+    await waitFor(() => viewer.callsign === "slush_pilot", "the Slush account");
+    methods.length = 0;
+    // jsdom does not navigate on reload; the choice it leaves behind is what the reloaded tab opens.
+    await act(async () => { await viewer.leaveWallet!(); });
+    assert.equal(selectedAccountSession(document.cookie), "privy", "the tab reloads into the X account");
+    assert.equal(logouts, 0, "X stays signed in");
+    assert.deepEqual(methods.filter((call) => call.startsWith("DELETE")), [], "no wallet sign-out that could end another tab's wallet");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    globalThis.fetch = original;
+    dom.window.close();
+    Reflect.deleteProperty(globalThis, "t013Privy");
+  }
+});

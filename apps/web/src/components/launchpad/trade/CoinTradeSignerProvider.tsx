@@ -23,6 +23,7 @@ import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerPro
 import { LaunchpadWalletSignerProvider } from "../transaction/LaunchpadWalletSignerProvider";
 import type { LaunchpadSigner } from "../transaction/signer";
 import { createSessionSignerSource } from "./session-signer";
+import { viewerSession } from "#web/components/social/viewer-session.ts";
 
 type WalletState = Readonly<{
   signedIn: boolean;
@@ -51,7 +52,7 @@ export function CoinTradeSignerProvider(props: Props) {
 
 function PrivyTradeSignerProvider({ network, children }: Props) {
   const privy = usePrivySession();
-  const walletSession = useSocialViewer().sessionIdentity === "wallet";
+  const walletSession = viewerSession(useSocialViewer()) === "wallet";
   const runtime = walletSession ? null : privy.runtime;
   let embedded: LaunchpadSigner | null = null;
   if (runtime?.authenticated) {

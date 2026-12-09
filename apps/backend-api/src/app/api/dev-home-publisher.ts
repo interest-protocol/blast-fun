@@ -16,7 +16,9 @@ import {
   HOME_TRENDING_SEED_QUERY,
   isLiveTrendingSeed,
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
 import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
 import { socialPortfolioDatabase } from "@blast/server/modules/social/portfolio/runtime.ts";
 import {
@@ -255,6 +257,10 @@ export function openDevHomePublisherSource(url: URL | undefined) {
     return settling;
   };
   const onePass = onePassAtATime();
+  const seedBoundedRead = boundedTransactionRead(
+    socialFeedPool,
+    "social.home.dev_seed_bounded_read",
+  );
   return {
     async readRank(signal: AbortSignal, window: HomeRankWindow) {
       await warmTrackedMarket();
@@ -269,7 +275,14 @@ export function openDevHomePublisherSource(url: URL | undefined) {
   };
 
   async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
-    const read = { ...context(signal), includePresales: true };
+    // The seed's holder health runs on the API's own pool, outside the publisher's one-connection transaction:
+    // a slow or failed health read then drops only the rows' trader stats, never the seed.
+    const read = {
+      ...context(signal),
+      includePresales: true,
+      includeTraderStats: true,
+      boundedRead: seedBoundedRead,
+    };
     const started = performance.now();
     const seedTrending =
       window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
@@ -340,13 +353,19 @@ export function openDevHomePublisherSource(url: URL | undefined) {
         const fresh = await readHomeDiscoverBase(replica, window, "new", read);
         const graduating = await readHomeDiscoverBase(replica, window, APP_GRADUATING_BASE, read);
         const all = await readHomeDiscoverBase(replica, window, "all", read);
-        // The creators' own links come from their launch drafts, which only the primary role reads (as the public
-        // route does): without it the board's curves had no links until the browser's own read replaced it.
-        return readAppHome({ replica, primary: socialPortfolioDatabase() }, window, read, {
-          new: fresh,
-          graduating,
-          all,
-        });
+        // The creators' own links come from their launch drafts, read through the replica's published-links view
+        // (0180) in this same transaction, so they reach the first paint. The primary still serves the creators'
+        // X follower counts, as on the public route (`readAppHomeCreators`).
+        return readAppHome(
+          { replica, primary: socialPortfolioDatabase(), draftLinks: "replica_view" },
+          window,
+          read,
+          {
+            new: fresh,
+            graduating,
+            all,
+          },
+        );
       },
       { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },
     );

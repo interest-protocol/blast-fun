@@ -12,7 +12,7 @@ import {
   withoutQuietChange,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { matchesAppHomeLaneFilter, type AppHomeFilters } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { HOME_DEFAULT_QUERY, HOME_WINDOW_MS, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { HOME_DEFAULT_QUERY, type HomeCoin, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { readStep } from "@blast/server/modules/social/read-steps.ts";
@@ -49,8 +49,8 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 /**
  * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
  * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no progress floor, but on a 24h read one under the cut with no trade that day is out: the column answers "closest to
- * graduating"), Graduated Discover's Graduated stage by Trending. A curve whose
+ * the fullest curves its base holds (no progress floor), Graduated
+ * Discover's Graduated stage by Trending. A curve whose
  * target is unknown has no progress and is in neither curve column.
  *
  * A coin shows in one column only. Past the cut it stays in its furthest column
@@ -85,21 +85,22 @@ export function appHomeColumns(
     ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
   }, null).page;
   const shown = new Set(graduated.map(keyOf));
+  // A graduated coin can keep an old curve pool row that still reads live; it is never a curve to fill,
+  // wherever Graduated ranks it and whatever key its row carries.
+  const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
+  const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
   // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
-  // A curve under the cut is only "closest to graduating" while it still trades (ours). Only a 24h read can tell:
-  // a candidate's last trade is its window's, so a shorter window keeps every curve.
-  const dayAgo = bases.graduating.bounds.clockMs - HOME_WINDOW_MS["24h"];
-  const trading = (candidate: Candidate) => window !== "24h" || (candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS
-    || (candidate.lastTradeMs != null && candidate.lastTradeMs > dayAgo);
+  // Every live curve qualifies, traded today or not: a rule on the last trade emptied the column a day
+  // after a lone curve's last trade and refilled it on the next one.
   const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && trading(candidate));
+    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && filling(candidate));
   // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
   for (const candidate of graduating) {
     if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
   }
   const fresh = bases.new.candidates.filter((candidate) =>
     candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null
-      && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS && !shown.has(keyOf(candidate)));
+      && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS && !shown.has(keyOf(candidate)) && filling(candidate));
   const newPage = pageOf(filters.new ? fresh.filter(matches("new", bases.new)) : fresh, "newest", null, APP_HOME_COLUMN_ROWS).page;
   // What New shows under the cut is New's alone, so neither column repeats the other's row.
   const listed = new Set(newPage.map(keyOf));
@@ -129,6 +130,25 @@ type ReplicaDetailsRow = LinkFields & {
   last_trade_ms: string | null;
 };
 type DraftRow = LinkFields & { launch_id: string };
+
+/**
+ * Where a published launch's own links are read. `primary` (the default, the
+ * live route): the drafts table, which only `blast_web` may read. `replica_view`:
+ * the same four fields of published drafts through `social_launch_draft_links`
+ * (0180), the one view over the table that `blast_replica` may read.
+ */
+export type DraftLinksSource = "primary" | "replica_view";
+export type AppHomeDatabases = Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase; draftLinks?: DraftLinksSource }>;
+
+/** One read either way: the same rows by the unique published launch id (0148's partial index). */
+const DRAFT_LINKS_SQL: Readonly<Record<DraftLinksSource, string>> = {
+  primary: `
+    SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
+    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`,
+  replica_view: `
+    SELECT published_launch_id AS launch_id, site, x_handle, telegram
+    FROM social_launch_draft_links WHERE published_launch_id = ANY($1::text[])`,
+};
 
 /** A row's links and the coin's latest trade, whatever the window. */
 export type AppHomeDetails = Readonly<{ links: AppHomeLinks; lastTradeMs: number | null }>;
@@ -164,6 +184,9 @@ const DETAILS_NO_TRADES_SQL = detailsSql(false);
 assertChainReadThroughViews(DETAILS_SQL);
 assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
 
+/** The primary's drafts are optional: a slow read must not hold the details open. */
+const DRAFTS_BUDGET_MS = 1_000;
+
 /**
  * The page coins' links and latest trades (new SQL: no Discover stage carries
  * either; at most three columns' coins, each read by key).
@@ -180,29 +203,33 @@ assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
  * and the primary for those, by their unique published launch id. The
  * replica role cannot read `social_launch_drafts` (only `blast_web` holds a
  * grant, as `launch/details.ts` reads it), and a draft's other columns are
- * private, so the role stays as it is. The drafts are optional: if the
- * primary fails, the rows keep their sale and on-chain links.
+ * private, so the role stays as it is; a reader without a primary of the
+ * same database opts into `draftLinks: "replica_view"`. On the primary the
+ * drafts are optional: if their read fails or runs late, the rows keep their
+ * sale and on-chain links. Through the view they are a plain replica read: it
+ * shares the caller's connection (the publisher's one-connection transaction),
+ * so a budget would also count the statements queued ahead of it, and a
+ * swallowed error would leave the transaction aborted for every later read.
  */
-/** The drafts are optional: a slow primary must not hold the details (or a publisher transaction) open. */
-const DRAFTS_BUDGET_MS = 1_000;
-
 export async function readAppHomeDetails(
-  db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>,
+  db: AppHomeDatabases,
   coins: readonly Readonly<{ coin_type: string; launch_id: string | null; presale_id: string | null }>[],
   read: Readonly<{ kinds: readonly string[]; marketCheckpoint: number }>,
 ): Promise<ReadonlyMap<string, AppHomeDetails>> {
   if (coins.length === 0) return new Map();
   const tradeKinds = read.kinds.filter((kind) => kind === "trade_buy" || kind === "trade_sell");
-  const { primary } = db;
+  const source = db.draftLinks ?? "primary";
+  const draftsDb = source === "primary" ? db.primary : db.replica;
   const launchIds = [...new Set(coins.flatMap((coin) => (coin.launch_id === null ? [] : [coin.launch_id])))];
   const keys = [coins.map((coin) => coin.coin_type), coins.map((coin) => coin.launch_id), coins.map((coin) => coin.presale_id)];
   const [{ rows }, drafts] = await Promise.all([
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 || !primary ? [] : optionalWithinBudget("app_home_launch_drafts", async () => (await primary.read<DraftRow>(`
-    SELECT published_launch_id AS launch_id, body ->> 'site' AS site, body ->> 'x_handle' AS x_handle, body ->> 'telegram' AS telegram
-    FROM social_launch_drafts WHERE published_launch_id = ANY($1::text[])`, [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
+    launchIds.length === 0 || !draftsDb ? [] : source === "replica_view"
+      ? draftsDb.read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds]).then((result) => result.rows)
+      : optionalWithinBudget("app_home_launch_drafts",
+        async () => (await draftsDb.read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
   ]);
   const draftOf = new Map(drafts.map((row) => [row.launch_id, row]));
   return new Map(rows.map((row) => {
@@ -298,7 +325,7 @@ async function readRecentTrades(db: ReadableDatabase, base: HomeDiscoverBase, se
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(db: Readonly<{ replica: ReadableDatabase; primary?: ReadableDatabase }>, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
+export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, filters: AppHomeFilters = {}): Promise<AppHome> {
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const seconds = filters.graduated?.trade_seconds;
   const cap = filters.graduated;

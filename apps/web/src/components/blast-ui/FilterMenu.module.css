@@ -6,12 +6,12 @@
 .trigger[data-quiet][data-ui-size="touch"][data-active]::after { inset: .625rem .625rem auto auto; box-shadow: 0 0 0 .125rem var(--bg); }
 @media (hover: hover) and (pointer: fine) { .trigger[data-quiet]:hover { color: var(--ink); } }
 .layer { z-index: 100; }
-.popup { width: min(18rem, calc(100vw - 1.5rem)); max-height: var(--available-height); overflow-y: auto; padding: 1rem; border-radius: var(--r-md); color: var(--ink); transform-origin: var(--transform-origin); transition: opacity var(--t2) var(--ease-std), transform var(--t2) var(--ease-std); }
+.popup { width: min(18rem, calc(100vw - 1.5rem)); max-height: var(--available-height); overflow-y: auto; padding: 1rem; border-radius: var(--rd-l); color: var(--ink); transform-origin: var(--transform-origin); transition: opacity var(--t2) var(--ease-std), transform var(--t2) var(--ease-std); }
 .popup[data-starting-style], .popup[data-ending-style] { opacity: 0; transform: scale(.98); }
 .title { margin: 0; font-size: 1rem; font-weight: 650; }
-.fields { display: grid; gap: .875rem; margin-top: 1rem; }
-.fields > label { display: grid; gap: .375rem; font-size: .875rem; font-weight: 550; }
-.fields > label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: 2.75rem; gap: .625rem; }
+.fields { display: grid; gap: 1rem; margin-top: 1rem; }
+.fields > label { display: grid; gap: .5rem; font-size: .875rem; font-weight: 550; }
+.fields > label:has(input[type="checkbox"]) { display: flex; align-items: center; min-height: 2.75rem; gap: .5rem; }
 .fields > button { justify-self: start; }
 @media (prefers-reduced-motion: reduce) { .popup { transition: none; } }
 :global(html[data-blast-input="keyboard"]) .popup { transition: none; }

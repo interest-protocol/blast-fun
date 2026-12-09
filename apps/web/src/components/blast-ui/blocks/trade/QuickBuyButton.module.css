@@ -12,7 +12,7 @@
 
 /* Phone: the pill stays on every row, so it drops the bolt and shows amount and coin a little larger. */
 @media (max-width: 760px) {
-  .button.button[data-ui-button] { --control-pad: .625rem; --control-gap: .3125rem; min-width: 3.75rem; }
+  .button.button[data-ui-button] { --control-pad: .75rem; --control-gap: .25rem; min-width: 3.75rem; }
   .bolt { display: none; }
   .coin > * { width: 1rem; height: 1rem; }
   .coin > svg { width: .78125rem; }

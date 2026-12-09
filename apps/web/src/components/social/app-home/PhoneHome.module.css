@@ -4,7 +4,7 @@
 .screen {
   position: relative;
   min-height: 100dvh;
-  padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Where the tabs row rests: once this line scrolls under the header, the row is stuck. */

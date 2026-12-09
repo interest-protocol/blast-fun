@@ -37,7 +37,7 @@
 
 @media (pointer: coarse) {
   :global([data-blast-ui]) .withBuy :global(.tr-r) {
-    padding-block: .375rem;
+    padding-block: .25rem;
   }
 
   :global([data-blast-ui]) .coinTitle .buyDock {
@@ -91,7 +91,7 @@
 .holderTotal {
   display: inline-flex;
   align-items: center;
-  gap: .1875rem;
+  gap: .25rem;
   color: var(--ink);
   font-weight: 600;
 }
@@ -105,7 +105,7 @@
   .coinSub {
     display: flex;
     align-items: center;
-    gap: .375rem;
+    gap: .5rem;
   }
   .identity {
     min-inline-size: 0;
@@ -275,7 +275,7 @@
 @container (width <= 740px) {
   :global([data-blast-ui]) .withStats :global(.tr-st) { display: none; }
   /* A rank-only row's Trades (and below 640 px its Volume) ride the byline in the creator's place. */
-  .withStats .narrowActivity { display: inline-flex; flex: none; gap: .375rem; }
+  .withStats .narrowActivity { display: inline-flex; flex: none; gap: .5rem; }
   .withStats .narrowTrades { display: inline; }
   .withStats .coinSub:has(.narrowActivity) .rowCreator { display: none; }
 }
@@ -294,7 +294,7 @@
 .old::before { content: "· "; }
 
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
-.withStats .coinSub { display: flex; align-items: center; gap: .375rem; min-inline-size: 0; white-space: nowrap; }
+.withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; white-space: nowrap; }
 .withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .rowCreator { flex: 0 1 auto; }
 .rowCreator::before { content: "·"; color: var(--c-muted, #98989F); }
