@@ -14,6 +14,7 @@ import {
   socialHomeTradersPath,
   withHomeDiscoverDetails,
   withHomeMarketDetails,
+  withHomeRowDetails,
   type HomeCoinsByIds,
   type HomeCoinsPage,
   type HomeDiscussionPage,
@@ -124,6 +125,26 @@ export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Win
     queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, marketDetails),
     staleTime: PUBLIC_STALE_MS,
     ...marketReadPolicy,
+    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
+    enabled: presaleIds.length > 0,
+  });
+}
+
+/**
+ * The coins the traders you follow bought, by id (at most `HOME_COINS_MAX_IDS`), with every figure their
+ * Trending row shows. Public and keyed by the ids, so a coin's figures match its Trending row.
+ */
+export function followedFiguresQuery(presaleIds: readonly string[], window: HomeV1Window) {
+  return queryOptions({
+    queryKey: [...queryKeys.home.coins(window, presaleIds), "row_details"],
+    queryFn: ({ signal }) => readHomeJson<HomeCoinsByIds>(withHomeRowDetails(socialHomeCoinsPath(presaleIds, window)), "Your traders' coins", homeCoinsByIdsReadSchema, signal),
+    // A followed trader's new coin changes the ids: the coins that stayed keep their figures meanwhile.
+    placeholderData: keepPreviousData,
+    staleTime: PUBLIC_STALE_MS,
+    ...marketReadPolicy,
+    // Back on the tab the Following read refreshes; these figures do too, so an older row (a coin that
+    // graduated meanwhile) never replaces its fresh one.
+    refetchOnWindowFocus: true,
     structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
     enabled: presaleIds.length > 0,
   });
