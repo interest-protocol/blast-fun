@@ -88,16 +88,34 @@ test("holder health reads: a fresh page reads nothing, and past the process cap 
 
 test("trader stats supply: untracked stands without one, a known share takes the last good supply, else the coin goes without", () => {
   const hold = createHolderHealthHold();
+  const snapshot = { checkpoint: 1, startedAtMs: 100 };
   const untracked = health("U", null);
-  assert.deepEqual(knownTraderStatsOf(untracked, hold.supply("U", null), null, 1), { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: null }, "untracked Top 10, no dev: as before");
+  assert.deepEqual(knownTraderStatsOf(untracked, hold.supply("U", null, snapshot), null, 1), { top10_bps: null, dev: null, net_usd: null, net_as_of_ms: null }, "untracked Top 10, no dev: as before");
 
-  assert.equal(hold.supply("A", "1000"), "1000", "a page that knows the supply holds it");
-  assert.deepEqual(knownTraderStatsOf(health("A", "100", "0xdev"), hold.supply("A", null), null, 1)?.top10_bps, 1_000, "a failed supply read takes the held one");
-  assert.deepEqual(knownTraderStatsOf(health("A", "100", "0xdev"), hold.supply("A", null), null, 1)?.dev, { bps: 50, sold: false });
+  assert.equal(hold.supply("A", "1000", snapshot), "1000", "a page that knows the supply holds it");
+  assert.deepEqual(knownTraderStatsOf(health("A", "100", "0xdev"), hold.supply("A", null, snapshot), null, 1)?.top10_bps, 1_000, "a failed supply read takes the held one");
+  assert.deepEqual(knownTraderStatsOf(health("A", "100", "0xdev"), hold.supply("A", null, snapshot), null, 1)?.dev, { bps: 50, sold: false });
 
-  assert.equal(knownTraderStatsOf(health("B", "100"), hold.supply("B", null), null, 1), undefined, "a Top 10 with no supply ever seen: no trader_stats, never a null share");
-  assert.equal(knownTraderStatsOf(health("D", null, "0xdev"), hold.supply("D", null), null, 1), undefined, "a dev with no supply: the same");
+  assert.equal(knownTraderStatsOf(health("B", "100"), hold.supply("B", null, snapshot), null, 1), undefined, "a Top 10 with no supply ever seen: no trader_stats, never a null share");
+  assert.equal(knownTraderStatsOf(health("D", null, "0xdev"), hold.supply("D", null, snapshot), null, 1), undefined, "a dev with no supply: the same");
   assert.equal(knownTraderStatsOf(undefined, "1000", null, 1), undefined, "no holder row: no trader_stats");
+});
+
+test("a late page keeps its own supply without replacing or extending the newer held supply", async () => {
+  let now = 1_800_000_000_000;
+  const hold = createHolderHealthHold({ now: () => now });
+  const latest = { checkpoint: 20, startedAtMs: 200 };
+  assert.equal(hold.supply("A", "800", latest), "800");
+
+  now += HOLDER_HEALTH_FRESH_MS;
+  assert.equal(hold.supply("A", "1000", { checkpoint: 10, startedAtMs: 300 }), "1000");
+  assert.equal(hold.supply("A", "900", { checkpoint: 20, startedAtMs: 100 }), "900");
+  const next = { checkpoint: 21, startedAtMs: 400 };
+  assert.equal(hold.supply("A", null, next), "800");
+
+  now += HOLDER_HEALTH_HOLD_MS - HOLDER_HEALTH_FRESH_MS + 1;
+  await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  assert.equal(hold.supply("A", null, next), null);
 });
 
 test("holder health reads: a busy page waits within its budget for the running read, then serves what it held", async () => {

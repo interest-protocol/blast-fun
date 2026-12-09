@@ -1099,6 +1099,7 @@ export async function assembleCoins(
   const candidateIds = new Set(ids);
   const sides = input.sides.filter((row) => candidateIds.has(row.sale));
   const perSale = participantsBySale(grouped, sides, people);
+  const supplySnapshot = { checkpoint: bounds.marketCheckpoint, startedAtMs: context.nowMs };
   return candidates.map((candidate) => {
     const id = candidate.facts.presale_id ?? candidate.facts.coin_type;
     const activity = activityOf({
@@ -1136,7 +1137,8 @@ export async function assembleCoins(
     const dexUnread = withTraderStats && dexVolumes === null && bounds.hasDexTradeSides === true;
     const coverage = holderCoverage?.get(candidate.facts.coin_type);
     const hour = hourSwaps?.get(candidate.coinType);
-    const statsSupply = traderStatsSupply(withTraderStats, context.holderHealth, candidate.facts, supply ?? trackedMarket?.circulatingSupplyAtoms ?? null);
+    const knownSupply = supply ?? trackedMarket?.circulatingSupplyAtoms ?? null;
+    const statsSupply = traderStatsSupply(withTraderStats, context.holderHealth, candidate.facts, knownSupply, supplySnapshot);
     const traderStats = rowTraderStats(holderHealth, candidate.facts, statsSupply, sides.filter((row) => row.sale === id), dex, Math.min(span.toMs, bounds.marketClockMs ?? span.toMs), dexUnread);
     if (!dex && !hour && !context.includeLiveMetrics) return traderStats ? { ...coin, trader_stats: traderStats } : coin;
     const poolKey = context.includeLiveMetrics ? livePoolKey(candidate.facts) : null;
@@ -1174,9 +1176,17 @@ export const HOUR_COUNT_STATEMENT_TIMEOUT_MS = 300;
  */
 export type BoundedRead = <Value>(statementTimeoutMs: number, read: (db: ReadableDatabase) => Promise<Value>, startBy?: AbortSignal) => Promise<Value>;
 
-/** A trading coin's supply for its shares. A tracked pool coin's comes only from optional node reads: one that failed takes the coin's last good supply. */
-function traderStatsSupply(withTraderStats: boolean, hold: HolderHealthHold | undefined, facts: FactsRow, knownSupply: string | null): string | null {
-  return withTraderStats && hold && facts.lifecycle === "migrated" ? hold.supply(facts.coin_type, knownSupply) : knownSupply;
+/** When a trading coin has no supply on this page, use the last supply its hold has seen. */
+function traderStatsSupply(
+  withTraderStats: boolean,
+  hold: HolderHealthHold | undefined,
+  facts: FactsRow,
+  knownSupply: string | null,
+  snapshot: Parameters<HolderHealthHold["supply"]>[2],
+): string | null {
+  return withTraderStats && hold && facts.lifecycle === "migrated"
+    ? hold.supply(facts.coin_type, knownSupply, snapshot)
+    : knownSupply;
 }
 
 /**

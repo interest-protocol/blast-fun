@@ -149,8 +149,16 @@ test("a pass that succeeds but owes a wait (an aborted step inside it) returns a
 test("the Trending seed reads trader stats through the holder health hold it is given", () => {
   const hold = createHolderHealthHold();
   const boundedRead: BoundedRead = () => Promise.reject(new Error("not read here"));
-  const read = trendingSeedRead({ nowMs: 0, hiddenKinds: [] } as unknown as HomeReadContext, boundedRead, hold);
-  assert.equal(read.holderHealth, hold, "a seed whose health read misses its budget serves the held Top 10 and Dev");
+  const read = trendingSeedRead(
+    { nowMs: 0, hiddenKinds: [] } as unknown as HomeReadContext,
+    boundedRead,
+    hold,
+  );
+  assert.equal(
+    read.holderHealth,
+    hold,
+    "a seed whose health read misses its budget serves the held Top 10 and Dev",
+  );
   assert.equal(read.boundedRead, boundedRead);
   assert.equal(read.includeTraderStats, true);
   assert.equal(read.includePresales, true);

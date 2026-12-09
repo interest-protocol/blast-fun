@@ -117,6 +117,8 @@ const SOURCE = "home_holder_health";
 /** A held row, when it was read, and the market checkpoint its read was as of. */
 type HeldHealth = Readonly<{ row: HolderHealthRow; atMs: number; checkpoint: number }>;
 type HealthRows = ReadonlyMap<string, HolderHealthRow>;
+type SupplySnapshot = Readonly<{ checkpoint: number; startedAtMs: number }>;
+type HeldSupply = SupplySnapshot & Readonly<{ atoms: string }>;
 
 /** Each coin's last good holder health and supply, and the holder health reads running now (one per coin set). */
 export type HolderHealthHold = Readonly<{
@@ -127,8 +129,8 @@ export type HolderHealthHold = Readonly<{
    * coin is held younger than `HOLDER_HEALTH_FRESH_MS`, or when `maxReads` reads already run: it serves what is held.
    */
   read(coins: readonly TraderStatsCoin[], read: (startBy: AbortSignal) => Promise<HealthRows>, budgetMs: number, checkpoint: number): Promise<HealthRows | null>;
-  /** The coin's supply for its shares: this page's when known (and then held), else its last good one, else null. */
-  supply(coinType: string, supply: string | null): string | null;
+  /** Use the page's supply when known and keep the latest known supply for pages that lack one. */
+  supply(coinType: string, supply: string | null, snapshot: SupplySnapshot): string | null;
 }>;
 
 export type HolderHealthHoldOptions = Readonly<{ maxReads?: number; slotMs?: number; now?: () => number }>;
@@ -136,7 +138,7 @@ export type HolderHealthHoldOptions = Readonly<{ maxReads?: number; slotMs?: num
 export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT, slotMs = HOLDER_HEALTH_SLOT_MS, now = Date.now }: HolderHealthHoldOptions = {}): HolderHealthHold {
   const options = { max: HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } };
   const rows = new LRUCache<string, HeldHealth>(options);
-  const supplies = new LRUCache<string, string>(options);
+  const supplies = new LRUCache<string, HeldSupply>(options);
   // Bounded by `maxReads`: a key enters only below the cap, and leaves when its read settles or after `slotMs`.
   const running = new Map<string, Promise<HealthRows>>();
   const start = (key: string, read: (startBy: AbortSignal) => Promise<HealthRows>, startBy: AbortSignal, checkpoint: number) => {
@@ -197,9 +199,13 @@ export function createHolderHealthHold({ maxReads = HOLDER_HEALTH_READS_DEFAULT,
       // The hold as it is now: a read that landed while this page waited may have filled it.
       return fresh ?? rowsOf(heldOf(types));
     },
-    supply(coinType, supply) {
-      if (supply === null) return supplies.get(coinType) ?? null;
-      supplies.set(coinType, supply);
+    supply(coinType, supply, snapshot) {
+      if (supply === null) return supplies.get(coinType)?.atoms ?? null;
+      const held = supplies.peek(coinType);
+      if (!held || snapshot.checkpoint > held.checkpoint ||
+          (snapshot.checkpoint === held.checkpoint && snapshot.startedAtMs > held.startedAtMs)) {
+        supplies.set(coinType, { ...snapshot, atoms: supply });
+      }
       return supply;
     },
   };

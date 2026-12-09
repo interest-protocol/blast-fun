@@ -228,7 +228,11 @@ export function onePassAtATime(
  * Staleness: the seed runs every `TRENDING_SEED_INTERVAL_MS` (10 s) and the hold serves a coin set read within
  * `HOLDER_HEALTH_FRESH_MS` (15 s) without reading again, so a seed's Top 10 and Dev can be about 20 s old.
  */
-export function trendingSeedRead(context: HomeReadContext, boundedRead: BoundedRead, holderHealth: HolderHealthHold): HomeReadContext {
+export function trendingSeedRead(
+  context: HomeReadContext,
+  boundedRead: BoundedRead,
+  holderHealth: HolderHealthHold,
+): HomeReadContext {
   return { ...context, includePresales: true, includeTraderStats: true, boundedRead, holderHealth };
 }
 
