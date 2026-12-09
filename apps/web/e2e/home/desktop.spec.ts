@@ -157,7 +157,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   assert.match(await pop.getByRole("status").innerText(), /Q is Launches\. Pick another key/);
   await page.keyboard.press("Escape");
 
-  // Sound takes K; its dock chip follows.
+  // Remap Sound to K.
   await pop.getByRole("button", { name: "Sound hotkey, M. Change" }).click();
   await page.keyboard.press("k");
   await pop.getByRole("button", { name: "Sound hotkey, K. Change" }).waitFor();
@@ -260,7 +260,7 @@ test("desktop: pay coin and wallet balance stay on one line inside each footer o
     }
     await assertEventually(() => footer.evaluate((dock) => dock.scrollWidth <= dock.clientWidth + 1), `footer fits at ${width}px`);
     // The corner's icons sit in the right margin, clear of the lists and the dock, at every width.
-    const corner = page.getByRole("group", { name: "Sound, links and hotkeys" });
+    const corner = page.getByRole("group", { name: "Sound and links" });
     const docs = corner.getByRole("link", { name: "Docs, opens in a new tab" });
     await docs.focus();
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
@@ -385,11 +385,11 @@ test("desktop: Sound toggles in one click and stays off after a reload", async (
   await dockButton(home.page, "Sound, off").waitFor();
 });
 
-test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => {
+test("desktop: the left rail opens Hotkeys and the corner retains its utilities", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
-  const corner = page.getByRole("group", { name: "Sound, links and hotkeys" });
+  const corner = page.getByRole("group", { name: "Sound and links" });
   for (const [name, href] of [
     ["Docs", "https://docs.blast.fun/"],
     ["X", "https://x.com/blastdotfun"],
@@ -399,14 +399,15 @@ test("desktop: Docs, X, Telegram and Hotkeys float in the corner", async (t) => 
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
     assert.equal(await link.getAttribute("href"), href);
   }
-  // The corner's key cap opens the Hotkeys dialog, the same one ? opens.
-  const hotkeys = corner.getByRole("button", { name: "Hotkeys", exact: true });
+  const rail = page.getByRole("navigation", { name: "Main" });
+  const hotkeys = rail.locator(".rail-foot").getByRole("button", { name: "Hotkeys", exact: true });
+  assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
   assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
   await hotkeys.click();
-  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor();
+  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
-  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the Hotkeys key cap");
+  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the rail's Hotkeys button");
 
   // Sound and the services dot live in the corner too, and the dot opens its status.
   await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
@@ -424,7 +425,7 @@ test("desktop: Home keeps primary actions on the rail", async (t) => {
   const rail = page.getByRole("navigation", { name: "Main" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
+    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications", "Hotkeys",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");

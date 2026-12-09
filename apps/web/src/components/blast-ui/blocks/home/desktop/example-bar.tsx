@@ -207,7 +207,7 @@ export function DockExample({ held = BOARD_HELD, total = BOARD_TOTAL, compactTot
           slippage, slippages: ["0.5", "1", "3", "5"], onSlippage: setSlippage, ...popover("quick-buy"),
         }}
       />
-      <DesktopCorner helpKey={keys.actions.help} links={{ docs: "#docs", x: "#x", telegram: "#telegram" }} onHotkeys={() => setOpen("hotkeys")}
+      <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
         sound={{ ...sound, onChange: changeSound, ...popover("sound") }} soundKey={keys.actions.sound}
         status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} />
     </div>

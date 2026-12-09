@@ -235,7 +235,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="">
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
+      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH}
+        hotkeys={{ shortcut: keys.actions.help, onOpen: openHotkeys }} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
@@ -304,7 +305,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
             onSlippage: (text) => home.setQuick({ ...quick, slippageBps: Math.round(Number(text) * 100) }), ...popover("quick-buy"),
           }}
         />
-        <DesktopCorner helpKey={keys.actions.help} links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }} onHotkeys={openHotkeys}
+        <DesktopCorner links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
           sound={{ on: soundOn, onChange: (on) => setSound(on), ...popover("sound") }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
       </div>
     </div>

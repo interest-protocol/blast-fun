@@ -76,8 +76,8 @@ const PAY_COINS: readonly PayCoin[] = ["SUI", "USDC"];
 
 /**
  * The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge,
- * then the quick-buy amount, the pay coin with your balances and Swap; Sound and the links float in the corner (`DesktopCorner`). Every key it shows comes from `hotkeys`, so a key changed in the Hotkeys dialog
- * shows here at once. The kit's bottom notices clear the dock.
+ * then the quick-buy amount, the pay coin with your balances, and Swap. The current
+ * bindings supply the accessible shortcuts for the dock controls.
  */
 export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, hotkeys, announce }: DesktopDockProps) {
   const keys = hotkeys.keys.actions;
@@ -94,7 +94,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, h
           {left}
           <div className="bb-right">
             <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
-            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" className={styles.paySegment} fit hotkey={{ key: keys.pay }} inGlass onValueChange={onPay} size="sm" value={pay}
+            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" className={styles.paySegment} fit inGlass onValueChange={onPay} size="sm" value={pay}
               items={PAY_COINS.map((coin) => {
                 const balance = account?.balances[coin];
                 return {
@@ -107,7 +107,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, h
                   className: "num",
                 };
               })} />
-            <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys.swap)} className="bb-swap" hotkey={keys.swap} icon={<SwapIcon />} onClick={onSwap} size="xs" variant="line">
+            <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys.swap)} className="bb-swap" icon={<SwapIcon />} onClick={onSwap} size="xs" variant="line">
               Swap
             </KitButton>
           </div>

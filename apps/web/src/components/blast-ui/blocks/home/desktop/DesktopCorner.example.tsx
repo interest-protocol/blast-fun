@@ -5,7 +5,7 @@ import { DockExample } from "./example-bar.tsx";
 const examples: KitExample[] = [
   {
     id: "desktop-corner",
-    title: "Corner: Sound, X, Telegram, Docs, Hotkeys and the live dot (a column under 1600 px)",
+    title: "Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px)",
     frame: "desktop",
     height: 260,
     render: () => <DockExample />,

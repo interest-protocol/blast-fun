@@ -447,18 +447,18 @@ A desktop Home lane row (`CoinRow`).
 
 [blocks/home/desktop/DesktopCorner.tsx](blocks/home/desktop/DesktopCorner.tsx) · examples [blocks/home/desktop/DesktopCorner.example.tsx](blocks/home/desktop/DesktopCorner.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopCorner`
 
-Desktop Home's corner: Sound, X, Telegram, Docs, the Hotkeys key and the live services dot, floating in the bottom-right corner with no bar behind them.
+Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, floating in the bottom-right corner with no bar behind them.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-corner` | Corner: Sound, X, Telegram, Docs, Hotkeys and the live dot (a column under 1600 px) | desktop |
+| `desktop-corner` | Corner: Sound, X, Telegram, Docs and the live dot (a column under 1600 px) | desktop |
 | `desktop-corner-sound-off` | Corner, sound off | desktop |
 
 ### DesktopDock
 
 [blocks/home/desktop/DesktopDock.tsx](blocks/home/desktop/DesktopDock.tsx) · examples [blocks/home/desktop/DesktopDock.example.tsx](blocks/home/desktop/DesktopDock.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopDock`
 
-The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances and Swap; Sound and the links float in the corner (`DesktopCorner`).
+The desktop Home dock: the portfolio total with today's change and Deposit, Withdraw and Bridge, then the quick-buy amount, the pay coin with your balances, and Swap.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -530,7 +530,7 @@ The dock's left side: the portfolio total with today's change (press it, or its 
 
 [blocks/home/desktop/DesktopRail.tsx](blocks/home/desktop/DesktopRail.tsx) · examples [blocks/home/desktop/DesktopRail.example.tsx](blocks/home/desktop/DesktopRail.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopRail`
 
-Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name and key (`useRailOpen`, the shell rail's behaviour).
+Launch under the helmet, then the primary actions, with notifications and optional utilities at the foot, on a flush 64 px strip that opens over the page to show each name (`useRailOpen`, the shell rail's behaviour).
 
 | Example | Title | Frame |
 | --- | --- | --- |
