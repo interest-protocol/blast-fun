@@ -8,6 +8,7 @@ import { verifyPersonalMessageSignature } from "@mysten/sui/verify";
 import {
   LINK_COPY,
   LINK_MESSAGES,
+  matchLinkedWallet,
   walletMonogram,
   runWalletLink,
   WalletNotInstalledError,
@@ -133,4 +134,15 @@ test("T-017 (UI): every way out is an outcome: not installed, cancelled, taken, 
     status: "failed",
     message: `${LINK_MESSAGES.failed} Code: service_unavailable.`,
   });
+});
+
+test("unlink finds the linked app among the installed wallets the way sign-in does, or none so the trader picks", () => {
+  const extension: LinkWalletChoice = { id: "com.mystenlabs.suiwallet", name: "Slush", kind: "slush" };
+  const web: LinkWalletChoice = { id: "com.mystenlabs.suiwallet.web", name: "Slush web", kind: "slush" };
+  assert.equal(matchLinkedWallet([SUIET, extension], "suiet"), SUIET);
+  assert.equal(matchLinkedWallet([SUIET, web], "Slush"), web);
+  assert.equal(matchLinkedWallet([SUIET, extension], "Slush web"), extension);
+  assert.equal(matchLinkedWallet([SUIET, web, extension], "Slush"), extension);
+  assert.equal(matchLinkedWallet([extension, web], "Phantom"), undefined);
+  assert.equal(matchLinkedWallet([SUIET], "Slush"), undefined);
 });

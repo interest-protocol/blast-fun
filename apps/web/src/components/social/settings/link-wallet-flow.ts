@@ -4,6 +4,7 @@ import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import type { SocialLinkedWalletKind } from "@blast/core/web/contracts/wallets.ts";
 
 import type { ApiResult, TokenSource } from "#web/components/social/social-api.ts";
+import { SLUSH_WEB_WALLET_ID, isSlushWalletId, suiWalletDisplayName } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import { linkWallet, requestWalletChallenge } from "./settings-client";
 
 /**
@@ -22,6 +23,23 @@ import { linkWallet, requestWalletChallenge } from "./settings-client";
  * id, so the adapter connects that exact one, never another with its id.
  */
 export type LinkWalletChoice = Readonly<{ id: string; name: string; kind: SocialLinkedWalletKind; icon?: string; wallet?: unknown }>;
+
+/**
+ * The installed wallet that signs for a linked address whose app is known: the
+ * app with that name, else, for Slush, its extension or its web wallet, since
+ * either signs for a Slush address (as at sign-in). Undefined when none is
+ * installed, so the trader picks the app instead.
+ */
+export function matchLinkedWallet(wallets: readonly LinkWalletChoice[], app: string): LinkWalletChoice | undefined {
+  const wanted = app.toLowerCase();
+  const named = wallets.find((wallet) => wallet.name.toLowerCase() === wanted);
+  if (named || !isSlushApp(app)) return named;
+  return wallets.find((wallet) => wallet.kind === "slush");
+}
+
+function isSlushApp(app: string): boolean {
+  return isSlushWalletId(app) || app === suiWalletDisplayName(SLUSH_WEB_WALLET_ID, app);
+}
 
 /**
  * A wallet's mark in the link sheet (OA-24): a neutral monogram, its name's

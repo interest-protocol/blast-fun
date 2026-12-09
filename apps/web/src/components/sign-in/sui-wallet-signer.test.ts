@@ -17,6 +17,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
+import type { LinkWalletChoice } from "../social/settings/link-wallet-flow.ts";
 import { forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
 import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
@@ -320,10 +321,17 @@ test("linking in Settings remembers the app that signed, so the Wallets menu nam
     removeItem: (key: string) => { stored.delete(key); },
   } });
   const nightly = walletFixture("Nightly", true, "test:nightly-link");
-  const { dappKitWalletAdapter } = await import("../social/settings/link-wallet-dapp-kit.ts");
-  t.after(async () => { await dappKitWalletAdapter.release?.(); nightly.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
+  const { dappKitWalletAdapter, subscribeLinkWallets } = await import("../social/settings/link-wallet-dapp-kit.ts");
+  let choices: readonly LinkWalletChoice[] = [];
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const unsubscribe = subscribeLinkWallets((next) => { choices = next; });
+  t.mock.timers.tick(WALLET_SETTLE_CAP_MS);
+  t.mock.timers.reset();
+  t.after(async () => { unsubscribe(); await dappKitWalletAdapter.release?.(); nightly.cleanup(); Reflect.deleteProperty(globalThis, "localStorage"); });
 
-  const linked = await dappKitWalletAdapter.connect({ id: "test:nightly-link", name: "Nightly", kind: "external" });
+  const choice = choices.find((candidate) => candidate.id === "test:nightly-link");
+  assert.ok(choice, "the link sheet lists Nightly");
+  const linked = await dappKitWalletAdapter.connect(choice);
   assert.equal(linked.address, ADDRESS);
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet-id:${ADDRESS}`), "test:nightly-link");
   assert.equal(stored.get(`blast:social:sign-in:v1:wallet:${ADDRESS}`), "Nightly");

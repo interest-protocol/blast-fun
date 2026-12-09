@@ -21,7 +21,7 @@ import { signInHref } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LinkWalletSheet, useLinkWalletSession, type LinkWallets } from "./LinkWalletSheet";
-import { runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
+import { matchLinkedWallet, runWalletLink, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 import { TOASTS } from "./settings-model";
 import { SettingsView, type SettingsMode } from "./SettingsView";
 import { UnlinkWalletSheet } from "./UnlinkWalletSheet";
@@ -40,13 +40,6 @@ const loadLinkWalletDappKit = () => import("./link-wallet-dapp-kit");
  * The last list stays between sheet opens, so a reopened sheet shows it at once; a failure
  * does not, so a reopened sheet loads the wallets again instead of opening on the alert.
  */
-/** The browser wallet whose name matches a linked wallet's known app; undefined when it is not installed. */
-function matchWallet(wallets: LinkWallets, app: string | null | undefined): LinkWalletChoice | undefined {
-  if (!app || !Array.isArray(wallets)) return undefined;
-  const wanted = app.toLowerCase();
-  return wallets.find((wallet) => wallet.name.toLowerCase() === wanted || wallet.id.toLowerCase() === wanted);
-}
-
 function useLinkWallets(active: boolean): Readonly<{ wallets: LinkWallets; retry(): void }> {
   const [wallets, setWallets] = useState<LinkWallets>(null);
   const [attempt, setAttempt] = useState(0);
@@ -210,7 +203,7 @@ export function SettingsScreen() {
         settings={settings}
         wallets={account?.wallets ?? []}
       />
-      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} onConfirm={(choice, attempt) => unlink.confirm(choice ?? matchWallet(linkWallets.wallets, unlink.target?.app), attempt)} onRetry={linkWallets.retry} wallets={linkWallets.wallets} /> : null}
+      {unlink.target ? <UnlinkWalletSheet {...unlink.target} onClose={unlink.close} known={unlink.target.app && Array.isArray(linkWallets.wallets) ? matchLinkedWallet(linkWallets.wallets, unlink.target.app) : undefined} onConfirm={unlink.confirm} onRetry={linkWallets.retry} wallets={linkWallets.wallets} /> : null}
       {link.session !== null ? (
         <LinkWalletSheet
           key={link.session}
