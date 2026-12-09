@@ -1617,15 +1617,15 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 /* The dock drops its least valuable controls when its row stops fitting, and takes them back the
    moment it fits again. `data-fit` names what has gone, and the dock sets it by measuring itself
    (`dock-fit.ts`, and `dockFit` in this board's script).
-   It used to hide at window widths instead: .pf-io and .pf-d at 900px, the links at 880px, the
-   hotkeys button at 840px. But the dock's width comes from the window while its content's width
+   It used to hide at window widths instead: .pf-io and .pf-d at 900px and the links at 880px.
+   But the dock's width comes from the window while its content's width
    comes from the data, and the window never knows the balance. A trader holding $225 needs 873px
    of row; one holding $1,284,000,000 needs 989px. So every balance had a band just above 900px
    where the row had already outgrown the dock and the X and Telegram links hung outside its glass
    edge with nothing hidden yet: 45px out at a 1024px window, 129px at 940px.
    The order is cheapest first. The two social links have nothing to do with a trade and sit in the
-   footer as well. The hotkeys button goes next; its own key still opens the panel. Then sound,
-   which also has a key. Then Deposit, Withdraw and Bridge, which the portfolio sheet repeats. Last
+   footer as well. Then sound, which also has a key. Then Deposit, Withdraw and Bridge, which
+   the portfolio sheet repeats. Last
    of all today's change, because it is the only figure here, and a trader can still read it in the
    sheet. */
 .k-dock[data-fit~="links"] .bb-tools>a{display:none}
@@ -3899,7 +3899,7 @@ class Component extends DCLogic {
   }
   openKeys(on) {
     this.setState({ kyPop: on, kyEdit: null, kyErr: null, kyMsg: '', sndPop: false, lanePop: null, srch: false, tabsPop: false, filters: false });
-    if (on) { this.tbFocus('#ky-dialog .tb-kb'); } else { this.tbFocus('.k-dock[data-fit~="sound"] .bb-swap, #ky-b'); }
+    if (on) { this.tbFocus('#ky-dialog .tb-kb'); } else { this.tbFocus('#ky-b'); }
   }
   // What each hotkey does. Returns false when there is nothing to do here (List / Grid on a tab without it).
   kyRun(act) {
