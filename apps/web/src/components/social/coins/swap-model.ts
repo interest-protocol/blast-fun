@@ -232,6 +232,11 @@ export function swapWalletFeeOf(fee: SocialTransferFee | null, reading: boolean)
   return fee ?? (reading ? "reading" : null);
 }
 
+/** A coin sheet wallet's fee payer: a placeholder while it is read or made, nothing without a wallet. */
+export function sheetWalletFee(wallet: Readonly<{ status: string; fee?: SocialTransferFee }>): SwapWalletFee {
+  return swapWalletFeeOf(wallet.status === "ready" ? wallet.fee ?? null : null, wallet.status === "loading" || wallet.status === "creating");
+}
+
 /** SUI from MIST, as the gate writes an amount: `0.00257`. */
 export function suiText(mist: string): string {
   return amtExact({ n: BigInt(mist), scale: 9 });
