@@ -9,7 +9,7 @@ import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
 import type { LaneChoice, PhoneChoices } from "./app-home-model.ts";
 import { filteredLaunchesQuery } from "./app-home-client.ts";
-import type { Board } from "./app-home-live.ts";
+import { liveBoard, type Board } from "./app-home-live.ts";
 import { hasCurrentHomeLane, type useHomeBoard } from "./use-home-board.ts";
 
 /** A lane's saved choice as the API's filter: Launches filters only inside each lane (one set per lane, phone and desktop). */
@@ -32,9 +32,9 @@ function launchFilter(column: AppHomeColumn, choice: LaneChoice): AppHomeLaneFil
   };
 }
 
-type BoardRead = Pick<ReturnType<typeof useHomeBoard>, "board" | "live" | "read">;
+type BoardRead = Pick<ReturnType<typeof useHomeBoard>, "board" | "live" | "read" | "stats">;
 
-export function useFilteredLaunches({ board, live, read: boardRead }: BoardRead, choices: PhoneChoices) {
+export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices) {
   const client = useAppQueryClient();
   const filters: AppHomeFilters = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     const filter = launchFilter(column, choices[column]);
@@ -49,11 +49,13 @@ export function useFilteredLaunches({ board, live, read: boardRead }: BoardRead,
   // A retry of the same filter keeps the live fallback until a filtered answer succeeds.
   const failed = !!path && path === settled && (read.isError || (!data && read.errorUpdatedAt > 0));
   const isFiltered = (column: AppHomeColumn) => Object.keys(filters[column] ?? {}).length > 0;
-  // The three response lanes share eligibility and de-duplication, so install them together.
-  // On the first read, only lanes with an active filter show a loading state.
-  const lanes = data?.columns ?? Object.fromEntries(APP_HOME_COLUMNS.map((column) => [
-    column, isFiltered(column) && !failed ? null : board?.[column] ?? null,
-  ])) as Record<AppHomeColumn, Board[AppHomeColumn] | null>;
+  const resolved = data && liveBoard(data.columns, [], stats);
+  const lanes = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
+    // Use current order for inactive lanes. A filtered Graduated lane needs the server's own predicates.
+    if (!isFiltered(column)) return [column, board?.[column] ?? resolved?.[column] ?? null];
+    if (!data || !resolved) return [column, failed ? board?.[column] ?? null : null];
+    return [column, column === "graduated" ? data.columns.graduated : resolved[column]];
+  })) as Record<AppHomeColumn, Board[AppHomeColumn] | null>;
 
   const status = (column: AppHomeColumn) => {
     const active = isFiltered(column);

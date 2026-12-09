@@ -6,8 +6,8 @@ import { openHome } from "../lib/home.ts";
 
 async function controls(page: Page) {
   const stages = page.getByRole("radiogroup", { name: "Launch stage" });
-  await stages.getByRole("radio", { name: "Graduating" }).click();
-  await stages.getByRole("radio", { name: "Graduating", checked: true }).waitFor();
+  await stages.getByRole("radio", { name: "Bonding" }).click();
+  await stages.getByRole("radio", { name: "Bonding", checked: true }).waitFor();
 
   return [
     { control: page.getByRole("link", { name: "Notifications" }), overlay: true },
@@ -51,7 +51,7 @@ test("phone layout: pointer hover tints the full Notifications, Sign in, and New
     assert.equal(hover.transform, "none");
   }
 
-  assert.equal(await page.getByRole("radio", { name: "Graduating", checked: true }).count(), 1);
+  assert.equal(await page.getByRole("radio", { name: "Bonding", checked: true }).count(), 1);
 });
 
 test("phone: touch down tints each control without shifting it or leaving hover behind", async (t) => {

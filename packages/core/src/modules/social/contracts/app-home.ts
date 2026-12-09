@@ -8,32 +8,20 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
- * columns of Blast coins picked by bonding progress (Jose's ruling,
- * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each.
+ * columns of Blast coins, at most `APP_HOME_COLUMN_ROWS` each.
  *
- * - `new`: live curves under `APP_HOME_PROGRESS_CUT_BPS`, newest launch first,
- *   taken from Discover's New: only launches of the last 7 days
- *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
- *   so a busy week can leave an older low curve out.
- * - `graduating`: the live curves and curves ready to migrate nearest their
- *   target, fullest first, with no fixed line — Discover's own Graduating
- *   set (`homeClosestCurveSources`). The column means "closest to
- *   graduating", so it fills from whatever curves exist, quiet ones
- *   included; a curve with no trade today still shows. A curve at or over the cut is Graduating's
- *   wherever it ranks and never New's; under the cut a curve New is showing
- *   stays New's and Graduating takes the next fullest instead, so no curve
- *   is listed twice.
+ * - `new`: live curves with known progress, newest launch first. Its default
+ *   source is Discover's newest `HOME_NEW_LIMIT` launches within seven days.
+ * - `graduating` (Bonding): live and migration-ready curves with positive
+ *   progress, fullest first. Launch age and recent trades do not affect rank.
+ *   A live coin can appear in both New and Bonding.
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
  *   Trending score (`sort=relevant`) for the window.
  *
- * Curves in neither curve column: a curve in its opening round (its price is
- * not public until the round closes), a curve whose graduation target is
- * unknown (no progress), a test-SUI curve, and in Graduating a dust curve
- * (target or market cap under the dust line, as Discover's Graduating).
- * A coin that already graduated is in neither curve column. Graduating reads
- * 40 curves (those past the cut or traded today take places first, then the
- * fullest) and keeps 20 after the dust test and New's claim, shown fullest
- * first, so it ends short of 20 only when fewer than 20 of those 40 are left.
+ * The curve lanes exclude opening rounds, unknown targets, test-SUI curves,
+ * and coins that already migrated. Bonding also applies the existing dust
+ * checks. Its default source reads 40 candidates before the market-cap dust
+ * check and shows up to 20.
  *
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
@@ -55,7 +43,7 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  *
  * The 24h Launches read also accepts lane-prefixed predicates (see
  * `app-home-filters.ts`). The server selects from eligible candidates before
- * the response limits, including outside the unfiltered New and Graduating
+ * the response limits, including outside the unfiltered New and Bonding
  * previews, and caches each normalized set of predicates independently.
  *
  * Public and the same for every caller: a 200 is cached
@@ -68,15 +56,18 @@ export const APP_HOME_PATH = "/api/app/home";
 export const DEV_HOME_BOARD_MAX_BYTES = 524_288;
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
 export const APP_HOME_LAUNCHES_WINDOW = "24h" satisfies HomeWindow;
-/**
- * The bonding progress (basis points) that moves a live curve out of New and
- * makes it Graduating's alone: 40 %. It is a boundary between the columns, not
- * a floor under Graduating, which lists the fullest curves whatever they read.
- */
-export const APP_HOME_PROGRESS_CUT_BPS = 4_000;
 export const APP_HOME_COLUMN_ROWS = 20;
 export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
+
+type BondingPosition = Readonly<{ coinType: string; progressBps?: number | null; marketCapUsd?: number | null }>;
+
+/** Rank by fill, then market cap, then coin type. Shared by the read, hints, and browser. */
+export function compareBondingProgress(a: BondingPosition, b: BondingPosition): number {
+  return (b.progressBps ?? -1) - (a.progressBps ?? -1)
+    || (b.marketCapUsd ?? -1) - (a.marketCapUsd ?? -1)
+    || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
+}
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
 export function appHomePath(window: HomeWindow = APP_HOME_DEFAULT_WINDOW, { dexSwaps = true, dexSides = false, liveMetrics = false } = {}): string {

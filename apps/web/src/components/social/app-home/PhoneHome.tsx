@@ -43,7 +43,7 @@ import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { heldLane, statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
@@ -74,12 +74,6 @@ import { openWallet, useWalletSheetOpen, WalletHost } from "./wallet/index.ts";
 import styles from "./PhoneHome.module.css";
 
 const LANES: readonly PhoneLane[] = APP_HOME_COLUMNS;
-/** An empty lane's one line: where its coins come from. */
-const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
-  new: "New launches land here live",
-  graduating: "Coins past 40% land here live",
-  graduated: "Graduations land here live",
-};
 
 export type PhoneHomeProps = Readonly<{
   initial: AppHomeRead | null;
@@ -337,7 +331,7 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
 
 function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoin[] | null, status: { current: boolean; active: boolean }) {
   if (!status.current || rows?.length !== 0) return undefined;
-  return status.active ? "No match" : EMPTY_WORD[column];
+  return status.active ? "No match" : LANE_EMPTY_WORD[column];
 }
 
 function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["view"], rows: readonly AppHomeCoin[] | null,
@@ -346,7 +340,7 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
   const failed = emptyLane && !status.current && status.failed;
   const loading = emptyLane && !status.current && !failed;
   const empty = failed ? (status.active ? "Filters did not load" : "Home did not load")
-    : view === "list" && status.current && rows?.length === 0 ? (status.active ? "No match" : EMPTY_WORD[column]) : null;
+    : view === "list" && status.current && rows?.length === 0 ? (status.active ? "No match" : LANE_EMPTY_WORD[column]) : null;
   return { empty, loading };
 }
 
@@ -361,10 +355,10 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
-  const { read, board, live, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
-  const filtered = useFilteredLaunches({ board, live, read }, choices);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
   const { lanes } = filtered;
 
   const { held, hold, releaseSoon } = useLaneHold(lanes, filtered.holdKey);
@@ -405,7 +399,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
             quickSell: rowSell(buy) ? quickSell(row.coin_type) : undefined,
-            pop: trades.pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, onBuy: tap,
+            pop: trades.pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, onBuy: tap,
           })}</div>;
         })}
       </RankMotion> : null,
@@ -422,7 +416,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    pill={<LanePill arrival={glow.lanes.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
+    pill={<LanePill arrival={glow.rows.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet}
       onReset={on ? () => choose(NO_CHOICE) : null}

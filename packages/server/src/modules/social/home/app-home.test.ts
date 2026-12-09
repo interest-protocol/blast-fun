@@ -30,14 +30,14 @@ const traded = (coinType: string, score: number, over: Record<string, unknown> =
 const base = (candidates: readonly Candidate[]) => ({ candidates, bounds } as never);
 const names = (rows: readonly Candidate[]) => rows.map((row) => row.coinType);
 
-test("New keeps the live curves under 40 %, Graduating the fullest, each ordered, 20 rows, no presales", () => {
-  // 25 live curves under the cut, launched 1..25: New keeps the 20 newest.
+test("New ranks live curves by launch time and Bonding by fill", () => {
+  // 25 live curves launched in order, followed by one with higher fill.
   const fresh = Array.from({ length: 25 }, (_, index) => curve(`new-${index + 1}`, 100 * index, index + 1));
   const columns = appHomeColumns({
-    new: base([...fresh, curve("at-cut", 4_000, 99), curve("unknown-target", null, 98)]),
+    new: base([...fresh, curve("recent", 4_500, 99), curve("unknown-target", null, 98), curve("ready", 10_000, 97)]),
     graduating: base([
-      curve("under-cut", 3_999, 1),
-      curve("at-cut", 4_000, 99),
+      curve("older", 3_999, 1),
+      curve("recent", 4_500, 99),
       curve("ready", 10_000, 2),
       curve("almost", 9_900, 3),
     ]),
@@ -49,57 +49,53 @@ test("New keeps the live curves under 40 %, Graduating the fullest, each ordered
       traded("catalog", 95, { tracked_pool_only: true, curve_lifecycle: null }),
     ]),
   }, "1h");
-  assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${25 - index}`));
-  // Fullest first, and "under-cut" is Graduating's: New's base never read it.
-  assert.deepEqual(names(columns.graduating), ["ready", "almost", "at-cut", "under-cut"]);
+  assert.deepEqual(names(columns.new), ["recent", ...Array.from({ length: 19 }, (_, index) => `new-${25 - index}`)]);
+  assert.deepEqual(names(columns.graduating), ["ready", "almost", "recent", "older"]);
   assert.deepEqual(names(columns.graduated), ["high", "low"]);
 });
 
-test("Graduating has no floor: with every curve under 40 % it lists the fullest New does not show", () => {
+test("Bonding ranks eligible positive progress independently of New", () => {
   const columns = appHomeColumns({
     new: base([curve("youngest", 100, 9), curve("older", 3_000, 1)]),
-    graduating: base([curve("fullest", 3_500, 2), curve("older", 3_000, 1)]),
+    graduating: base([curve("zero", 0, 3), curve("fullest", 3_500, 2), curve("older", 3_000, 1)]),
     all: base([]),
   }, "1h");
-  assert.deepEqual(names(columns.graduating), ["fullest"]);
+  assert.deepEqual(names(columns.graduating), ["fullest", "older"]);
   assert.deepEqual(names(columns.new), ["youngest", "older"]);
 });
 
-test("Graduating keeps a curve with no trade today: every window lists the same fullest curves", () => {
+test("Bonding keeps quiet curves ahead of less-filled curves", () => {
   const day = bounds.clockMs - 86_400_000;
   const read = (window: "24h" | "1h") => names(appHomeColumns({
     new: base([]),
-    graduating: base([curve("past-cut", 4_500, 2), curve("quiet", 3_500, 1, { lastTradeMs: day - 1 }), curve("never", 2_000, 4)]),
+    graduating: base([curve("traded-today", 4_500, 2), curve("quiet", 5_500, 1, { lastTradeMs: day - 1 }), curve("never", 2_000, 4)]),
     all: base([]),
   }, window).graduating);
-  assert.deepEqual(read("24h"), ["past-cut", "quiet", "never"]);
+  assert.deepEqual(read("24h"), ["quiet", "traded-today", "never"]);
   assert.deepEqual(read("1h"), read("24h"));
 });
 
-test("a coin two bases read at different times sits only in its furthest column, and the nearer one still fills", () => {
-  // New's base read "crossing" at 39.99 %; Graduating's later base reads it at 40 %. "moved" reads as a
-  // curve in Graduating's base and as migrated in the whole list's.
-  const fresh = Array.from({ length: 21 }, (_, index) => curve(`new-${index + 1}`, 100, index + 1));
+test("separately refreshed bases can show the same live coin", () => {
   const columns = appHomeColumns({
-    new: base([...fresh, curve("crossing", 3_999, 50)]),
+    new: base([curve("crossing", 3_999, 50)]),
     graduating: base([curve("crossing", 4_000, 50), curve("moved", 9_900, 3)]),
     all: base([traded("moved", 90)]),
   }, "1h");
   assert.deepEqual(names(columns.graduated), ["moved"]);
   assert.deepEqual(names(columns.graduating), ["crossing"]);
-  assert.deepEqual(names(columns.new), Array.from({ length: 20 }, (_, index) => `new-${21 - index}`));
+  assert.deepEqual(names(columns.new), ["crossing"]);
 });
 
-test("a coin past the cut but ranked below Graduating's 20 rows stays out of New", () => {
+test("a coin outside Bonding’s top 20 can still appear in New", () => {
   const full = Array.from({ length: 20 }, (_, index) => curve(`full-${index}`, 9_000 - index, index + 100));
   const columns = appHomeColumns({
-    new: base([curve("fresh", 100, 1), curve("lagging", 3_999, 2)]),
+    new: base([curve("fresh", 100, 1), curve("lagging", 4_000, 2)]),
     graduating: base([...full, curve("lagging", 4_000, 2)]),
     all: base([]),
   }, "1h");
   assert.equal(columns.graduating.length, 20);
   assert.equal(names(columns.graduating).includes("lagging"), false);
-  assert.deepEqual(names(columns.new), ["fresh"]);
+  assert.deepEqual(names(columns.new), ["lagging", "fresh"]);
 });
 
 test("a graduated coin whose cached curve row still reads live (cache skew) is in neither Graduating nor New", () => {
@@ -197,12 +193,9 @@ test("Launches filter keys are canonical and reject unsuitable lane parameters",
   }
 });
 
-test("Graduating's base puts curves past the cut or traded that day first, and only when asked to", () => {
-  const keep = { fromMs: 1, toMs: 2, marketCheckpoint: 3, kinds: ["trade_buy"] };
-  const kept = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40, keep } }, new Params());
-  assert.match(kept, /lp\.quote_reserve >= 0\.4 \* lp\.graduation_target OR EXISTS \(SELECT 1 FROM chain_read_v1\.activity a/);
-  assert.match(kept, /ORDER BY c\.recently_traded DESC,c\.filled DESC/);
-  assert.match(kept, /LIMIT 40/);
-  const plain = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40 } }, new Params());
-  assert.doesNotMatch(plain, /quote_reserve >= 0\.4/);
+test("Bonding takes the fullest candidates without a recent-trade boost", () => {
+  const sql = scopedHomeCoinsSql({ kind: "discover", progress: { limit: 40 } }, new Params());
+  assert.match(sql, /FALSE AS recently_traded/);
+  assert.match(sql, /ORDER BY c\.recently_traded DESC,c\.filled DESC/);
+  assert.match(sql, /LIMIT 40/);
 });

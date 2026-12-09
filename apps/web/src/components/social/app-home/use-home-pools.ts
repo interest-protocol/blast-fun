@@ -172,7 +172,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
         trailed = true;
       }
       const column = before ? statArrival(before, next) : null;
-      if (column && row && row.column !== column && !(column === "graduating" && row.column === "graduated")) pending.push({ key, column });
+      if (column && row && row.column !== column) pending.push({ key, column });
       schedule();
     };
     const subscription = hub.subscribe({

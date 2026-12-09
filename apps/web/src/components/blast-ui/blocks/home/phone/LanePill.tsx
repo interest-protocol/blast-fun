@@ -13,7 +13,7 @@ import styles from "./LanePill.module.css";
 /** `id` is kit.css's lane key, which sets each lane's colour. */
 const LANES: ReadonlyArray<Readonly<{ lane: PhoneLane; id: "new" | "almost" | "grad"; name: string }>> = [
   { lane: "new", id: "new", name: "New" },
-  { lane: "graduating", id: "almost", name: "Graduating" },
+  { lane: "graduating", id: "almost", name: "Bonding" },
   { lane: "graduated", id: "grad", name: "Graduated" },
 ];
 
@@ -29,7 +29,7 @@ export type LanePillProps = Readonly<{
 }>;
 
 /**
- * Launches' floating lane switch above the tab bar: New, Graduating, Graduated on glass, with a
+ * Launches' floating lane switch above the tab bar: New, Bonding, Graduated on glass, with a
  * thumb under the chosen lane that slides with the card while the user swipes.
  */
 export function LanePill({ lane, onLane, position = null, fresh = false, arrival = 0 }: LanePillProps) {

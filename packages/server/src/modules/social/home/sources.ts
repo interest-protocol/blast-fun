@@ -105,13 +105,9 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * after the facts read, so the list can end a few short of the limit. Same
  * columns as `homeCoinSources`, plus `recently_traded`.
  *
- * `progress` changes the limit alone, never the set: the app Home's
- * Graduating column passes it with `tradedIn` true for the curves past the cut
- * or traded in the last day, so those take the places first, fullest first,
- * and takes twice its 20 rows, so the market-cap dust test and New's
- * claim can drop some and still leave 20. No progress floor belongs here —
- * the column answers "closest to graduating", and a floor shows nothing at
- * all whenever no curve has reached it.
+ * App Home's Bonding call sets `tradedIn` to false and ranks all eligible
+ * curves by fill. The default board reads twice its 20 rows to allow for
+ * the market-cap dust check after the facts read.
  */
 export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ limit: number | null }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
   c.sale_decimals,c.lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,

@@ -181,7 +181,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const launches = tab === "launches";
   const tradeHistory = useHomeTradeHistory();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
-  const { read, board, live, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
+  const { read, board, live, stats, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -347,7 +347,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               : <div className={styles.kit} data-kit="">
                 {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
                 <div className={clsx("k-card list", home.view === "grid" && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
                   : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>

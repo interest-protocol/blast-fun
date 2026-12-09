@@ -574,7 +574,7 @@ Home's Search launcher and centered results dialog.
 
 [blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`
 
-Launches' floating lane switch above the tab bar: New, Graduating, Graduated on glass, with a thumb under the chosen lane that slides with the card while the user swipes.
+Launches' floating lane switch above the tab bar: New, Bonding, Graduated on glass, with a thumb under the chosen lane that slides with the card while the user swipes.
 
 | Example | Title | Frame |
 | --- | --- | --- |

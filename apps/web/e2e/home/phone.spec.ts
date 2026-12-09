@@ -14,7 +14,7 @@ import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-
 import { openHome, stub } from "../lib/home.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
-const lane = (page: Page, name: "New" | "Graduating" | "Graduated") => lanePill(page).getByRole("radio", { name: new RegExp(`^${name}`) });
+const lane = (page: Page, name: "New" | "Bonding" | "Graduated") => lanePill(page).getByRole("radio", { name: new RegExp(`^${name}`) });
 
 async function checkedLane(page: Page): Promise<string> {
   const checked = lanePill(page).locator('[role="radio"][aria-checked="true"]');
@@ -150,7 +150,7 @@ test("phone: a swipe changes the lane and the pill follows; a vertical scroll do
   assert.equal(await checkedLane(home.page), "New", "scrolling down keeps the lane");
 
   await swipe(home.page, x, y, -300, 0);
-  await laneBecomes(home.page, "Graduating");
+  await laneBecomes(home.page, "Bonding");
   await home.row("SNOW").waitFor({ timeout: 5_000 });
 
   await lane(home.page, "Graduated").click();
@@ -383,13 +383,13 @@ async function timeframeTo(page: Page, name: string) {
   await page.getByRole("radiogroup", { name: "Timeframe" }).getByRole("radio", { name }).click();
 }
 
-test("phone: New and Graduating lanes receive five-minute curve volume", async (t) => {
+test("phone: New and Bonding lanes receive five-minute curve volume", async (t) => {
   const { live, page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").waitFor();
   await live({ scope: "home:new" });
   await stub.tick({ symbol: "MOON", recentVolume: { usd: "16", usd_complete: true } });
   await row("MOON").getByTitle(/^\$16 volume from the first full minute/).waitFor();
-  await lane(page, "Graduating").click();
+  await lane(page, "Bonding").click();
   await row("STONE").waitFor();
   await live({ scope: "home:graduating" });
   await stub.tick({ symbol: "STONE", recentVolume: { usd: "34", usd_complete: true } });

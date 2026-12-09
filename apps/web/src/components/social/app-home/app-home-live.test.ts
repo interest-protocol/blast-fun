@@ -253,10 +253,10 @@ test("legacy lanes use committed pool observations for holders and volume while 
   assert.equal(seededFigures.holders, 7);
 });
 
-test("arrivals: a 40 % crossing and a migration; churn under the cut is none", () => {
+test("arrivals: a migration is announced; a change in fill is silent", () => {
   const live = { lifecycle: "live", progressBps: 3_900 };
-  assert.equal(statArrival(live, { lifecycle: "live", progressBps: 4_000 }), "graduating");
-  assert.equal(statArrival({ lifecycle: "live", progressBps: 4_100 }, { lifecycle: "live", progressBps: 4_500 }), null, "already past the cut");
+  assert.equal(statArrival(live, { lifecycle: "live", progressBps: 4_000 }), null);
+  assert.equal(statArrival({ lifecycle: "live", progressBps: 4_100 }, { lifecycle: "live", progressBps: 4_500 }), null);
   assert.equal(statArrival(live, { lifecycle: "live", progressBps: 3_950 }), null);
   assert.equal(statArrival({ lifecycle: "migration_ready", progressBps: 10_000 }, { lifecycle: "migrated", progressBps: 10_000 }), "graduated");
   assert.equal(statArrival({ lifecycle: "migrated", progressBps: 10_000 }, { lifecycle: "migrated", progressBps: 10_000 }), null);
@@ -345,7 +345,7 @@ test("curve lifecycle frames step live → ready → migrated", () => {
   assert.equal(advanceLifecycle(undefined, "migration_ready", 6, NOW).lifecycle, "migrated");
 });
 
-test("a New launch from the stream: a live curve under the cut with a real quote and a ticker", () => {
+test("a New launch from the stream: a live curve with known progress with a real quote and a ticker", () => {
   const row: DiscoveryRow = {
     launchId: ID(7), coinType: `${ID(8)}::m::M`, quoteType: CREATE_SUI_QUOTE_TYPE, lifecycle: "live", name: "Moon", symbol: "MOON", iconUrl: null,
     createdAtMs: NOW, graduatedAtMs: null, quoteRemaining: "5", quoteDecimals: 9, progressBps: 100, partner: null,
@@ -358,7 +358,8 @@ test("a New launch from the stream: a live curve under the cut with a real quote
   assert.equal(launchRowOf({ ...row, postQuantum }, "1h", NOW)?.post_quantum, postQuantum);
   assert.equal(launch.post_quantum, undefined);
   assert.equal(launchRowOf({ ...row, quoteType: CREATE_TEST_SUI_QUOTE_TYPE }, "1h", NOW), null);
-  assert.equal(launchRowOf({ ...row, progressBps: 4_000 }, "1h", NOW), null);
+  assert.equal(launchRowOf({ ...row, progressBps: 4_000 }, "1h", NOW)?.progress_bps, 4_000);
+  assert.equal(launchRowOf({ ...row, progressBps: null }, "1h", NOW), null);
   assert.equal(launchRowOf({ ...row, symbol: null }, "1h", NOW), null);
   assert.equal(launchRowOf({ ...row, lifecycle: "opening_round" } as DiscoveryRow, "1h", NOW), null);
 });
@@ -384,7 +385,7 @@ test("stream health follows the socket and the stream's freshness, not one pool"
   assert.equal(streamHealth([]), "live");
 });
 
-test("lane arrivals: a newer launch, a fresh graduation, a crossing; never rank churn", () => {
+test("lane arrivals: new launches and fresh graduations", () => {
   const before = view([laneCoin(1, 0, { born: 100 })]);
   const launch = laneCoin(2, 1, { born: 200 });
   const old = laneCoin(3, 2, { born: 50 });
@@ -394,23 +395,46 @@ test("lane arrivals: a newer launch, a fresh graduation, a crossing; never rank 
   assert.deepEqual(laneArrivals("graduated", view([]), view([fresh, stale]), 0, NOW), [{ key: statKey(fresh.coin), column: "graduated" }]);
   const crossing = laneCoin(6, 0, { s: stat({ k: 1, p: 3_900 }) });
   const crossed = { ...crossing, s: stat({ k: 2, p: 4_100 }) };
-  assert.deepEqual(laneArrivals("new", view([crossing]), view([crossed]), 0, NOW), [{ key: statKey(crossing.coin), column: "graduating" }]);
-  assert.deepEqual(laneArrivals("graduating", view([crossing]), view([crossed]), 0, NOW), [], "already in Graduating");
+  assert.deepEqual(laneArrivals("new", view([crossing]), view([crossed]), 0, NOW), []);
+  const migrated = { ...crossing, s: stat({ k: 3, p: 10_000, l: "migrated" }) };
+  assert.deepEqual(laneArrivals("new", view([crossing]), view([migrated]), 0, NOW), [{ key: statKey(crossing.coin), column: "graduated" }]);
+  assert.deepEqual(laneArrivals("graduating", view([crossing]), view([crossed]), 0, NOW), []);
 });
 
-test("live board: launches top New, a crossing joins Graduating by progress, a migration tops Graduated", () => {
-  const read = { new: [coin(1), coin(2)], graduating: [coin(3, { progress_bps: 6_000 })], graduated: [coin(4, { pool_key: "cetus:0x1", lifecycle: "migrated", curve: null })] };
-  const launch = coin(9);
-  const board = liveBoard(read, [launch, coin(1)], stats([
-    [2, live({ progressBps: 7_000 })],
-    [3, live({ lifecycle: "migrated", progressBps: 10_000 })],
-  ]));
-  assert.deepEqual(board.new.map((row) => row.symbol), ["C9", "C1"], "a launch leads; a launch also in the read shows once");
-  assert.deepEqual(board.graduating.map((row) => row.symbol), ["C2"]);
-  assert.deepEqual(board.graduated.map((row) => row.symbol), ["C3", "C4"]);
-  assert.equal(board.graduated[0].lifecycle, "migrated", "a migrated row trades by swap now");
-  assert.equal(board.graduated[0].curve?.lifecycle, "migrated");
-  assert.equal(liveBoard(read, [], new Map()).new.length, 2);
+test("live board: buys and sells re-rank Bonding while New stays in launch order", () => {
+  const pq = coin(2, { progress_bps: 3_900 });
+  const read = {
+    new: [coin(1), pq],
+    graduating: [coin(3, { progress_bps: 6_000 }), pq, coin(4, { progress_bps: 0 })],
+    graduated: [],
+  };
+  const columns = (progressBps: number) => liveBoard(read, [coin(9), coin(1)], stats([[2, live({ progressBps })]]));
+  const bought = columns(7_000);
+  const sold = columns(3_469);
+  assert.deepEqual(bought.new.map((row) => row.symbol), ["C9", "C1", "C2"]);
+  assert.deepEqual(bought.graduating.map((row) => row.symbol), ["C2", "C3"]);
+  assert.deepEqual(sold.new.map((row) => row.symbol), ["C9", "C1", "C2"]);
+  assert.deepEqual(sold.graduating.map((row) => row.symbol), ["C3", "C2"]);
+  assert.deepEqual(columns(0).graduating.map((row) => row.symbol), ["C3"]);
+});
+
+test("live board: migration-ready stays in Bonding and migration removes both copies", () => {
+  const pending = coin(2);
+  const migrated = coin(4, { pool_key: "cetus:0x1", lifecycle: "migrated", curve: null });
+  const read = { new: [coin(1), pending], graduating: [pending, coin(3)], graduated: [migrated] };
+  const ready = liveBoard(read, [], stats([[2, live({ lifecycle: "migration_ready", progressBps: 10_000 })]]));
+  assert.deepEqual(ready.new.map((row) => row.symbol), ["C1"]);
+  assert.deepEqual(ready.graduating.map((row) => row.symbol), ["C2", "C3"]);
+  const board = liveBoard(read, [], stats([[2, live({ lifecycle: "migrated", progressBps: 10_000 })]]));
+  assert.deepEqual(board.new.map((row) => row.symbol), ["C1"]);
+  assert.deepEqual(board.graduating.map((row) => row.symbol), ["C3"]);
+  assert.deepEqual(board.graduated.map((row) => row.symbol), ["C2", "C4"]);
+  assert.equal(board.graduated[0]?.lifecycle, "migrated");
+  assert.equal(board.graduated[0]?.curve?.lifecycle, "migrated");
+  const joined = liveBoard({ ...read, graduated: [migrated, coin(2, { lifecycle: "migrated", curve: null })] }, [], new Map());
+  assert.deepEqual(joined.new.map((row) => row.symbol), ["C1"]);
+  assert.deepEqual(joined.graduating.map((row) => row.symbol), ["C3"]);
+  assert.deepEqual(joined.graduated.map((row) => row.symbol), ["C4", "C2"]);
 });
 
 test("live board: the launch order keeps the committed metadata and holder baseline when HTTP catches up", () => {
@@ -422,12 +446,11 @@ test("live board: the launch order keeps the committed metadata and holder basel
 });
 
 test("the glow: only a visible arrival, never a filtered-out coin or rank churn", () => {
-  const shown = { new: [coin(1)], graduating: [coin(2)], graduated: [] };
+  const shown = { new: [coin(1)], graduating: [coin(1), coin(2)], graduated: [] };
   const key = (n: number) => statKey(`${ID(n)}::c::C`);
   const visible = visibleArrivals([{ key: key(1), column: "new" }, { key: key(5), column: "new" }, { key: key(2), column: "graduated" }], shown);
-  assert.deepEqual([...visible.rows], [key(1)], "coin 5 is filtered out; coin 2 is not in Graduated");
-  assert.deepEqual([...visible.lanes], ["new"]);
-  assert.equal(visibleArrivals([], shown).rows.size, 0, "a reorder brings no arrival, so nothing glows");
+  assert.deepEqual([...visible], [["new", new Set([key(1)])]], "only the New copy of coin 1 glows");
+  assert.equal(visibleArrivals([], shown).size, 0, "a reorder brings no arrival, so nothing glows");
 });
 
 test("held lane: keeps the order under the pointer with fresh data, and counts what waits", () => {

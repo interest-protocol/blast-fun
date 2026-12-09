@@ -4,7 +4,7 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
   HOME_ROLLING_WINDOWS, homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf,
@@ -177,21 +177,13 @@ const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, st
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
 const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((window) => a[window].join() === b[window].join());
-const mostFirst = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
-const cap = (stat: HomeLaneStat) => (stat.m === null ? null : Number(stat.m));
-
-/**
- * Graduating's order as the app Home read ranks it (`homeOrder("progress")`; the column passes no
- * "recently traded" span, so the fill alone leads): the fullest curve, then the largest market cap,
- * then the coin type. The relay ranks with the newest numbers, so a streamed trade moves a curve at
- * once; the read still decides which coins are in the lane.
- */
+/** Live hints re-rank the publisher's Bonding membership after a trade. */
 function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>) {
-  return (a: number, b: number) => {
-    const x = coins.get(a)!;
-    const y = coins.get(b)!;
-    return mostFirst(x.s.p, y.s.p) || mostFirst(cap(x.s), cap(y.s)) || (x.coin < y.coin ? -1 : x.coin > y.coin ? 1 : 0);
+  const position = (id: number) => {
+    const coin = coins.get(id)!;
+    return { coinType: coin.coin, progressBps: coin.s.p, marketCapUsd: coin.s.m === null ? null : Number(coin.s.m) };
   };
+  return (a: number, b: number) => compareBondingProgress(position(a), position(b));
 }
 
 const isRolling = (window: string) => (HOME_ROLLING_WINDOWS as readonly string[]).includes(window);

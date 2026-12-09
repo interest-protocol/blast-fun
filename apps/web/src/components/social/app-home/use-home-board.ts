@@ -202,7 +202,9 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   useEffect(() => setPools(viewed), [poolKey, setPools]);
 
   const hasBoard = board !== null;
-  const all = useMemo(() => board ? APP_HOME_COLUMNS.flatMap((column) => board[column]) : [], [board]);
+  const all = useMemo(() => board
+    ? [...new Map(APP_HOME_COLUMNS.flatMap((column) => board[column].map((row) => [statKey(row.coin_type), row] as const))).values()]
+    : [], [board]);
   const graduated = useMemo(() => board?.graduated ?? [], [board]);
   const { cues, onTradeCue, announcement } = useHomeSolid(all as unknown as readonly HomeListCoin[], hasBoard);
   const trades = useHomeTrades(all, hasBoard && trackTrades, tradeHistory);
@@ -340,24 +342,24 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
  */
 export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLElement | null) => (() => void) | undefined] {
   const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const seen = useRef(new Set<string>());
+  const seen = useRef(new Map<Element, string>());
   const observer = useRef<IntersectionObserver | null>(null);
-  const publish = useCallback(() => setKeys(new Set(seen.current)), []);
+  const publish = useCallback(() => setKeys(new Set(seen.current.values())), []);
   const observe = useCallback((node: HTMLElement | null) => {
     const key = node?.dataset.stat;
     if (!node || !key) return undefined;
     if (typeof IntersectionObserver !== "function") {
-      seen.current.add(key);
+      seen.current.set(node, key);
       publish();
-      return () => { seen.current.delete(key); publish(); };
+      return () => { if (seen.current.delete(node)) publish(); };
     }
     observer.current ??= new IntersectionObserver((entries) => {
       let changed = false;
-      for (const entry of entries) {
-        const at = (entry.target as HTMLElement).dataset.stat;
+      for (const { target, isIntersecting } of entries) {
+        const at = (target as HTMLElement).dataset.stat;
         if (!at) continue;
-        if (entry.isIntersecting && !seen.current.has(at)) { seen.current.add(at); changed = true; }
-        if (!entry.isIntersecting && seen.current.delete(at)) changed = true;
+        if (isIntersecting && !seen.current.has(target)) { seen.current.set(target, at); changed = true; }
+        if (!isIntersecting && seen.current.delete(target)) changed = true;
       }
       if (changed) publish();
     });
@@ -365,7 +367,7 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
     watching.observe(node);
     return () => {
       watching.unobserve(node);
-      if (seen.current.delete(key)) publish();
+      if (seen.current.delete(node)) publish();
     };
   }, [publish]);
   useEffect(() => () => observer.current?.disconnect(), []);
@@ -440,7 +442,7 @@ export function useLaneHold(lanes: HomeLanes, filter = "") {
   return { held, hold, release, releaseSoon };
 }
 
-export type HomeGlow = Readonly<{ rows: ReadonlySet<string>; lanes: ReadonlySet<AppHomeColumn>; seq: number }>;
+export type HomeGlow = Readonly<{ rows: ReadonlyMap<AppHomeColumn, ReadonlySet<string>>; seq: number }>;
 
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
@@ -450,16 +452,16 @@ export type HomeGlow = Readonly<{ rows: ReadonlySet<string>; lanes: ReadonlySet<
 export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes, held: AppHomeColumn | null): HomeGlow {
   const [seen, setSeen] = useState(0);
   const [waiting, setWaiting] = useState<readonly Arrival[]>([]);
-  const [glow, setGlow] = useState<HomeGlow>({ rows: new Set(), lanes: new Set(), seq: 0 });
+  const [glow, setGlow] = useState<HomeGlow>({ rows: new Map(), seq: 0 });
   const fresh = arrivals.seq !== seen ? arrivals.items : [];
   const released = waiting.filter((item) => item.column !== held);
   if (arrivals.seq !== seen || released.length) {
     setSeen(arrivals.seq);
     const visible = visibleArrivals([...released, ...fresh], lanes);
     const kept = waiting.filter((item) => item.column === held);
-    const wait = [...kept, ...fresh.filter((item) => item.column === held && !visible.rows.has(item.key))];
+    const wait = [...kept, ...fresh.filter((item) => item.column === held && !visible.get(item.column)?.has(item.key))];
     if (wait.length !== waiting.length || released.length) setWaiting(wait);
-    if (visible.rows.size) setGlow({ ...visible, seq: glow.seq + 1 });
+    if (visible.size) setGlow({ rows: visible, seq: glow.seq + 1 });
   }
   const { play } = useFeelSound();
   const chime = useEffectEvent(() => play({ kind: "notification" }));

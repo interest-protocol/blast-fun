@@ -1,3 +1,4 @@
+import { compareBondingProgress } from "@blast/core/modules/social/contracts/app-home.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { z } from "zod";
 import { socialCountSchema } from "@blast/core/modules/social/contracts/primitives.ts";
@@ -365,7 +366,7 @@ export function homeOrder(sort: HomeSort): (a: Rankable, b: Rankable) => number 
     case "progress":
       // A percent, never atoms: a SUI curve and a USDC curve compare fairly.
       return (a, b) => Number(Boolean(b.recentlyTraded)) - Number(Boolean(a.recentlyTraded))
-        || mostFirst(a.progressBps, b.progressBps) || mostFirst(a.marketCapUsd, b.marketCapUsd) || text(a.coinType, b.coinType);
+        || compareBondingProgress(a, b);
     case "market_cap":
       return (a, b) => mostFirst(a.marketCapUsd, b.marketCapUsd) || text(a.coinType, b.coinType);
     case "last_trade":

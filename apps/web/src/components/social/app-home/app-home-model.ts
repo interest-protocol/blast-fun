@@ -138,7 +138,13 @@ export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
 });
 
 /** Each lane's one-word title. */
-export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Graduating", graduated: "Graduated" });
+export const LANE_WORD: Readonly<Record<AppHomeColumn, string>> = Object.freeze({ new: "New", graduating: "Bonding", graduated: "Graduated" });
+
+export const LANE_EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
+  new: "New launches land here live",
+  graduating: "Curves with bonding progress appear here",
+  graduated: "Graduations land here live",
+};
 
 /**
  * The lane chips Home can apply, by lane: the phone's Filters sheet shows only these, and the desktop

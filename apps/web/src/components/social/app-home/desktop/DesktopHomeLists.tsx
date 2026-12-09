@@ -28,7 +28,7 @@ import { followedOrder, followingColumn } from "../app-home-following";
 import { heldLane, statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
-import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
+import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
@@ -42,33 +42,11 @@ import { FollowingEmpty, FollowingFailed } from "../FollowingEmpty";
 import { useFilteredLaunches } from "../use-filtered-launches";
 import styles from "./DesktopHome.module.css";
 
-/** An empty lane's one line: where its coins come from (the phone's words). */
-const EMPTY_WORD: Readonly<Record<AppHomeColumn, string>> = {
-  new: "New launches land here live",
-  graduating: "Coins past 40% land here live",
-  graduated: "Graduations land here live",
-};
-
-/**
- * The empty Graduating lane's line, with how far the closest curve has actually come.
- *
- * "Coins past 40% land here live" says the rule but not the answer: a reader looking at an empty
- * column wants to know whether anything is near. Every live curve under the cut is in New, and its
- * row carries its progress, so the figure is already on the page and costs nothing to read.
- */
-function graduatingEmpty(board: Board["board"]): string {
-  const closest = (board?.new ?? []).reduce<number | null>(
-    (best, row) => row.progress_bps === null || (best !== null && row.progress_bps <= best) ? best : row.progress_bps,
-    null,
-  );
-  if (closest === null) return EMPTY_WORD.graduating;
-  return `${EMPTY_WORD.graduating}. The closest is at ${Math.floor(closest / 100)}%.`;
-}
 /** Why a lane is empty: the read failed, the filters match nothing, or nothing has landed yet. */
 function emptyWord(failed: boolean, board: Board["board"], column: AppHomeColumn): string {
   if (failed) return "Home did not load";
   if ((board?.[column].length ?? 0) > 0) return "No match";
-  return column === "graduating" ? graduatingEmpty(board) : EMPTY_WORD[column];
+  return LANE_EMPTY_WORD[column];
 }
 
 /** A parked mouse stops holding its lane after this long (the wide Home's rule). */
@@ -180,10 +158,11 @@ function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
 }
 
 /** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
-export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   read: Board["read"];
   board: Board["board"];
   live: Board["live"];
+  stats: Board["stats"];
   staleLaneBoard: boolean;
   figuresOf: Board["figuresOf"];
   pops: Board["trades"]["pops"];
@@ -195,7 +174,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
   const { choices } = home;
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
-  const filtered = useFilteredLaunches({ board, live, read }, choices);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
   const { lanes } = filtered;
   const limit = shownRows("launches", presses);
   const { held, hold, release } = useLaneHold(lanes, filtered.holdKey);
@@ -225,7 +204,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
         ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
-        pop: pops.get(key) ?? null, arrival: glow.rows.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat), observe,
+        pop: pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, inactive: isInactive(column, stat), observe,
         standout: standout[index], inLane: true,
       });
     });
@@ -269,7 +248,7 @@ export function LaunchesPanel({ read, board, live, staleLaneBoard, figuresOf, po
             onPointerLeave={(event) => { if (mouse(event)) release(); }}
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
-              arrival={glow.lanes.has(column) ? glow.seq : undefined}
+              arrival={glow.rows.has(column) ? glow.seq : undefined}
               empty={launchesEmpty(column, status, board)}
               filter={laneFilterOf(column, home.choice(column))}
               failed={status.failed}

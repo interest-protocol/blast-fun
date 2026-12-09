@@ -43,6 +43,7 @@ function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readon
     quickSell={() => ({ disabled: true, onSell: noop })}
     read={read}
     staleLaneBoard={false}
+    stats={new Map()}
     tap={noop}
     trading={false}
     view="grid"
@@ -63,7 +64,7 @@ test("a remembered lane is the server's first frame: the desktop grid and the ph
   assert.match(html, /aria-label="Lane" data-i="2"/, "the lane control's thumb sits on Graduated");
   assert.match(html, /role="radio" aria-checked="true"[^>]*>Graduated</);
 
-  const pages = ["New", "Graduating", "Graduated"].map((label) => ({ key: label, label, rows: label }));
+  const pages = ["New", "Bonding", "Graduated"].map((label) => ({ key: label, label, rows: label }));
   const phone = renderToStaticMarkup(<PhoneListCard heading="Launches" page={2} pages={pages} view="grid" />);
   assert.match(phone, /class="ln-pg nosb [^"]+" data-start="2"/, "the pager is shifted to its page before any script runs");
   assert.doesNotMatch(phone, /style=/, "no inline style: the CSP drops it from server HTML");
@@ -73,13 +74,13 @@ test("a remembered lane is the server's first frame: the desktop grid and the ph
 test("the settled phone grid shows the mascot inside its swipeable lane", () => {
   const pages = [
     { key: "new", label: "New", rows: null },
-    { key: "graduating", label: "Graduating", rows: null, emptyGridTitle: "Coins past 40% land here live" },
+    { key: "graduating", label: "Bonding", rows: null, emptyGridTitle: "Curves with bonding progress appear here" },
   ];
   const props = { heading: "Launches", pages, page: 1 };
   const html = renderToStaticMarkup(<PhoneListCard {...props} view="grid" />);
   assert.match(html, mascot);
-  assert.match(html, /Coins past 40% land here live/);
-  assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Graduating"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
+  assert.match(html, /Curves with bonding progress appear here/);
+  assert.match(html, /class="ln-pg nosb[^"]*".*aria-label="Bonding"[^>]+role="tabpanel"><div[^>]+role="status"><picture/);
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} view="list" />), mascot);
   assert.doesNotMatch(renderToStaticMarkup(<PhoneListCard {...props} loading view="grid" />), mascot);
 });

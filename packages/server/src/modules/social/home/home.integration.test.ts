@@ -2523,7 +2523,7 @@ test("App Home: a coin launched for an X account counts that account's earlier l
     assert.equal((await readAppHomeMadeFor({ replica, primary }, page)).size, 0);
   }));
 
-test("App Home: Graduating is the fullest curves by fill with no floor; New the newest under 40 %; rows carry links and the latest trade", { skip }, () =>
+test("App Home: Bonding ranks by fill, New by launch date, and rows carry links and the latest trade", { skip }, () =>
   withFixture(async ({ admin, appHome, discover, now }) => {
     await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'USD Coin','USDC',6)", [QUOTE]);
     // Targets of 8,000 USDC: over the dust line.
@@ -2608,13 +2608,12 @@ test("App Home: Graduating is the fullest curves by fill with no floor; New the 
     assert.deepEqual(symbolsOf("graduating").slice(0, full.length), full);
     assert.deepEqual(page.columns.graduating.slice(0, full.length).map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), 4_500]);
     assert.deepEqual(symbolsOf("new"), Array.from({ length: APP_HOME_COLUMN_ROWS }, (_, i) => `LOW${i}`));
-    // No floor under Graduating: once the full curves run out, the low ones fill the column,
-    // all but the ones New is showing, so neither column repeats the other's row.
+    // Both lanes can list the same low curve.
     const rest = symbolsOf("graduating").slice(full.length);
     assert.ok(rest.length > 0 && page.columns.graduating.length <= APP_HOME_COLUMN_ROWS, `low curves fill Graduating: ${rest.join(", ")}`);
     assert.ok(rest.every((symbol) => /^LOW[0-9]+$/.test(symbol)), `only low curves follow the full ones: ${rest.join(", ")}`);
     assert.ok(page.columns.graduating.slice(full.length).every((coin) => coin.progress_bps === 1_000), "the low curves read 10 %");
-    assert.equal(rest.some((symbol) => symbolsOf("new").includes(symbol)), false, "a row New shows is not in Graduating too");
+    assert.ok(rest.some((symbol) => symbolsOf("new").includes(symbol)), "New and Bonding can both show the same curve");
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
     const row = (symbol: string) => page.columns.graduating.find((coin) => coin.symbol === symbol)!;
     assert.deepEqual(row("D95").links, { x: "https://x.com/d95", telegram: null, website: "https://d95.example/" });

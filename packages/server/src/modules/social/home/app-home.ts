@@ -3,7 +3,6 @@ import { httpsProjectUrl, poolCoinMetadata } from "@blast/core/modules/launchpad
 import {
   APP_HOME_COLUMN_ROWS,
   APP_HOME_COLUMNS,
-  APP_HOME_PROGRESS_CUT_BPS,
   type AppHome,
   type AppHomeColumn,
   type AppHomeCoin,
@@ -46,19 +45,7 @@ import { readProTraders } from "./pro-traders.ts";
 export type AppHomeBases = Readonly<{ new: HomeDiscoverBase; graduating: HomeDiscoverBase; all: HomeDiscoverBase }>;
 type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 
-/**
- * The three columns' coins from their bases (rules in `contracts/app-home.ts`):
- * New is the newest live curves under `APP_HOME_PROGRESS_CUT_BPS`, Graduating
- * the fullest curves its base holds (no progress floor), Graduated
- * Discover's Graduated stage by Trending. A curve whose
- * target is unknown has no progress and is in neither curve column.
- *
- * A coin shows in one column only. Past the cut it stays in its furthest column
- * (Graduated, then Graduating, then New) and the nearer one fills from the coins
- * after it; the bases are cached apart, so one can still read a curve under the
- * cut while another reads it over. Under the cut the curve is New's — the cut is
- * what moves a curve out of New — and Graduating fills with the next fullest.
- */
+/** Select New by launch age and Bonding by positive curve fill. Each can show the same live coin. */
 export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
   window: HomeWindow,
@@ -84,30 +71,17 @@ export function appHomeColumns(
   const graduated = selectHomeDiscoverPage(all, {
     ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
   }, null).page;
-  const shown = new Set(graduated.map(keyOf));
-  // A graduated coin can keep an old curve pool row that still reads live; it is never a curve to fill,
-  // wherever Graduated ranks it and whatever key its row carries.
+  // Separately cached bases can still contain a curve after its coin has migrated.
   const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
-  // The base holds the fullest curves, fullest first; a coin Graduated already shows is gone from it.
-  // Every live curve qualifies, traded today or not: a rule on the last trade emptied the column a day
-  // after a lone curve's last trade and refilled it on the next one.
-  const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && !shown.has(keyOf(candidate)) && filling(candidate));
-  // Every curve past the cut leaves New, also one ranked below Graduating's 20 rows.
-  for (const candidate of graduating) {
-    if ((candidate.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS) shown.add(keyOf(candidate));
-  }
   const fresh = bases.new.candidates.filter((candidate) =>
-    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null
-      && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS && !shown.has(keyOf(candidate)) && filling(candidate));
-  const newPage = pageOf(filters.new ? fresh.filter(matches("new", bases.new)) : fresh, "newest", null, APP_HOME_COLUMN_ROWS).page;
-  // What New shows under the cut is New's alone, so neither column repeats the other's row.
-  const listed = new Set(newPage.map(keyOf));
-  const matchesGraduating = matches("graduating", bases.graduating);
+    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && filling(candidate));
+  const bonding = bases.graduating.candidates.filter((candidate) =>
+    (candidate.facts.curve_lifecycle === "live" || candidate.facts.curve_lifecycle === "migration_ready")
+    && (candidate.progressBps ?? 0) > 0 && filling(candidate));
   return {
-    new: newPage,
-    graduating: pageOf(graduating.filter((candidate) => !listed.has(keyOf(candidate)) && (!filters.graduating || matchesGraduating(candidate))), "progress", null, APP_HOME_COLUMN_ROWS).page,
+    new: pageOf(filters.new ? fresh.filter(matches("new", bases.new)) : fresh, "newest", null, APP_HOME_COLUMN_ROWS).page,
+    graduating: pageOf(filters.graduating ? bonding.filter(matches("graduating", bases.graduating)) : bonding, "progress", null, APP_HOME_COLUMN_ROWS).page,
     graduated,
   };
 }
@@ -353,7 +327,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
   }));
   const columns = appHomeColumns(bases, window, filters, { holders: Object.fromEntries(holderEntries), lastTrades, presaleCaps });
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
-  const picked = APP_HOME_COLUMNS.flatMap((column) => columns[column]);
+  const picked = [...new Map(APP_HOME_COLUMNS.flatMap((column) => columns[column].map((candidate) => [keyOf(candidate), candidate] as const))).values()];
   const visible = visibleKinds(context.hiddenKinds);
   const marketCheckpoint = maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds));
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.

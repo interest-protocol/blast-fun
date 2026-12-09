@@ -1366,12 +1366,8 @@ function discoverScope(window: HomeTrendingWindow, stage: HomeBaseStage, context
     kind: "discover",
     // Graduating ranks the curves traded in the last 24 hours first, whatever the window.
     ...(baseSetOf(stage) === "almost" ? { almost: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
-    // The app Home's Graduating: twice its rows, so the dust test after the facts read and New's claim can drop some and leave 20.
-    ...(stage === APP_GRADUATING_BASE ? { progress: {
-      limit: 2 * APP_HOME_COLUMN_ROWS,
-      // Curves past the cut or traded today come first: a quiet low curve only fills what is left.
-      ...(tradeKinds.length > 0 ? { keep: { fromMs: bounds.clockMs - HOME_WINDOW_MS["24h"], toMs: bounds.clockMs, marketCheckpoint: bounds.marketCheckpoint, kinds: tradeKinds } } : {}),
-    } } : {}),
+    // Bonding reads extra candidates for the market-cap dust check after the facts read.
+    ...(stage === APP_GRADUATING_BASE ? { progress: { limit: 2 * APP_HOME_COLUMN_ROWS } } : {}),
     ...(stage === "app_graduating_filtered" ? { progress: { limit: null } } : {}),
     // New's widest age: the age filter then narrows the same base (`passesFilters`).
     ...(isNewBase(stage) ? { launched: { fromMs: bounds.clockMs - HOME_NEW_SPAN_MS, allRecent: stage === "app_new_filtered" } } : {}),

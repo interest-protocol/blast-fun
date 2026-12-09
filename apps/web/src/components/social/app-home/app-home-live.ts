@@ -1,6 +1,6 @@
 import { normalizeStructTag } from "@mysten/sui/utils";
 
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, APP_HOME_PROGRESS_CUT_BPS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_WINDOWS, HOME_WINDOWS, type HomeTrendingWindow, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import {
@@ -320,11 +320,9 @@ export function viewedPools(board: Board, inView: ReadonlySet<string>): readonly
 
 type Stage = Readonly<{ lifecycle: string | null; progressBps: number | null }>;
 
-/** The column a coin just arrived in: Graduating when its curve crosses 40 %, Graduated when it migrates. */
-export function statArrival(before: Stage, after: Stage): "graduating" | "graduated" | null {
-  if (after.lifecycle === "migrated") return before.lifecycle === "migrated" ? null : "graduated";
-  const crossed = (stage: Stage) => (stage.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS || stage.lifecycle === "migration_ready";
-  return crossed(after) && !crossed(before) ? "graduating" : null;
+/** A lifecycle update can announce a migration. Rank changes are silent. */
+export function statArrival(before: Stage, after: Stage): "graduated" | null {
+  return after.lifecycle === "migrated" && before.lifecycle !== "migrated" ? "graduated" : null;
 }
 
 const NO_ACTIVITY = { participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [], latest_ms: null, preview: [] };
@@ -336,13 +334,13 @@ export function readStage(coin: AppHomeCoin): Stage {
 
 /**
  * A launch from the stream's New page as a Home row (the pool fallback), or null when New would not
- * list it (Home's read rules: a live curve under the cut, a quote Create raises other than test SUI, a
+ * list it (Home's read rules: a live curve with known progress, a quote Create raises other than test SUI, a
  * ticker). Its numbers come from `coin_stats` once the curve streams; until then it shows its progress and age.
  */
 export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number): AppHomeCoin | null {
   const quote = createQuoteOf(row.quoteType);
   if (row.lifecycle !== "live" || !row.symbol || !quote || quote.quote_type === CREATE_TEST_SUI_QUOTE_TYPE) return null;
-  if (row.progressBps === null || row.progressBps >= APP_HOME_PROGRESS_CUT_BPS) return null;
+  if (row.progressBps === null) return null;
   return {
     presale_id: null, coin_type: row.coinType, symbol: row.symbol, name: row.name ?? row.symbol, icon_url: row.iconUrl,
     ...(row.verifiedTeam ? { verified_team: true } : {}),
@@ -435,7 +433,7 @@ function mergeLaneCoinStats(previous: HomeLaneStat | undefined, next: HomeLaneSt
   return older ? mergeHomeLaneStat(next, previous) : mergeHomeLaneStat(previous, next);
 }
 
-/** When a coin crosses lanes, keep observations from both until membership catches up. */
+/** Merge observations for coins that appear in more than one lane. */
 export function laneStats(views: LaneViews): LiveStats {
   const merged = new Map<string, HomeLaneStat>();
   for (const lane of APP_HOME_COLUMNS) for (const coin of views[lane]?.coins.values() ?? []) {
@@ -562,8 +560,10 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
   const lane = (column: AppHomeColumn) => {
     const view = views[column];
     if (!view) return read[column];
+    const ownRows = new Map(read[column].map((coin) => [statKey(coin.coin_type), coin]));
     return homeLaneRows(view, window).flatMap((coin) => {
-      const row = rows.get(statKey(coin.coin));
+      const key = statKey(coin.coin);
+      const row = ownRows.get(key) ?? rows.get(key);
       const shown = row ? fresherRow(row, coin, window) : laneRowOf(coin, window);
       return shown ? [shown] : [];
     });
@@ -571,41 +571,46 @@ export function laneBoard(read: Board, views: LaneViews, window: HomeWindow): Bo
   return { new: lane("new"), graduating: lane("graduating"), graduated: lane("graduated") };
 }
 
-/**
- * The columns as shown: the lanes' (or the read's), with each curve moved where its live stats put it.
- * New takes `launches` first (newest first); a curve that crosses 40 % joins Graduating, which stays in
- * order of live progress; a curve that migrates joins the top of Graduated. At most 20 each.
- *
- * A launch can appear before HTTP refreshes. Once the read includes it, use the indexed row
- * and its holder history and keep the live launch ordering within its committed stage.
- */
+/** Apply live lifecycle and fill to the read's independent lanes. */
 export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: LiveStats): Board {
-  const seen = new Set<string>();
-  const out: Record<AppHomeColumn, AppHomeCoin[]> = { new: [], graduating: [], graduated: [] };
-  const movedIn: AppHomeCoin[] = [];
-  const readRows = new Map<string, { coin: AppHomeCoin; column: AppHomeColumn }>();
-  for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) {
-    readRows.set(statKey(coin.coin_type), { coin, column });
+  const keyOf = (coin: AppHomeCoin) => statKey(coin.coin_type);
+  const graduated = new Map(read.graduated.map((coin) => [keyOf(coin), coin]));
+  const movedIn = new Map<string, AppHomeCoin>();
+  const ready = new Set<string>();
+  for (const coin of [...read.graduating, ...read.new, ...launches]) {
+    const key = keyOf(coin);
+    const indexed = readStage(coin).lifecycle;
+    const live = stats.get(key)?.lifecycle;
+    if (indexed === "migration_ready" || live === "migration_ready") ready.add(key);
+    if (!graduated.has(key) && !movedIn.has(key) && (indexed === "migrated" || live === "migrated")) {
+      movedIn.set(key, graduatedRow(coin));
+    }
   }
-  const place = (coin: AppHomeCoin, from: AppHomeColumn) => {
-    const key = statKey(coin.coin_type);
-    if (seen.has(key)) return;
-    seen.add(key);
-    const stat = stats.get(key);
-    if (from !== "graduated" && stat?.lifecycle === "migrated") return void movedIn.push(graduatedRow(coin));
-    const crossed = from === "new" && ((stat?.progressBps ?? 0) >= APP_HOME_PROGRESS_CUT_BPS || stat?.lifecycle === "migration_ready");
-    out[crossed ? "graduating" : from].push(coin);
-  };
-  for (const coin of launches) {
-    const committed = readRows.get(statKey(coin.coin_type));
-    place(committed?.coin ?? coin, committed?.column ?? "new");
+  const filling = (coin: AppHomeCoin) => !graduated.has(keyOf(coin)) && !movedIn.has(keyOf(coin));
+
+  // The discovery page arrives newest first. Prefer the richer committed row when it catches up.
+  const committed = new Map([...read.graduating, ...read.new].map((coin) => [keyOf(coin), coin]));
+  const fresh = new Map<string, AppHomeCoin>();
+  for (const coin of [...launches, ...read.new]) {
+    const key = keyOf(coin);
+    const row = committed.get(key) ?? coin;
+    if (filling(row) && !ready.has(key) && readStage(row).lifecycle === "live" && row.progress_bps !== null) fresh.set(key, row);
   }
-  for (const column of APP_HOME_COLUMNS) for (const coin of read[column]) place(coin, column);
-  const progress = (coin: AppHomeCoin) => stats.get(statKey(coin.coin_type))?.progressBps ?? coin.progress_bps ?? 0;
+
+  const bonding = read.graduating.filter(filling).map((coin) => {
+    const stat = stats.get(keyOf(coin));
+    const cap = stat && stat.atMs > (coin.price_as_of_ms ?? 0) ? stat.marketCapUsd ?? coin.market_cap_usd : coin.market_cap_usd;
+    return {
+      coin, coinType: coin.coin_type,
+      progressBps: ready.has(keyOf(coin)) ? 10_000 : stat?.progressBps ?? coin.progress_bps ?? 0,
+      marketCapUsd: cap == null ? null : Number(cap),
+    };
+  });
   return {
-    new: out.new.slice(0, APP_HOME_COLUMN_ROWS),
-    graduating: out.graduating.toSorted((a, b) => progress(b) - progress(a)).slice(0, APP_HOME_COLUMN_ROWS),
-    graduated: [...movedIn, ...out.graduated].slice(0, APP_HOME_COLUMN_ROWS),
+    new: [...fresh.values()].slice(0, APP_HOME_COLUMN_ROWS),
+    graduating: bonding.filter(({ progressBps }) => progressBps > 0).sort(compareBondingProgress)
+      .slice(0, APP_HOME_COLUMN_ROWS).map(({ coin }) => coin),
+    graduated: [...movedIn.values(), ...graduated.values()].slice(0, APP_HOME_COLUMN_ROWS),
   };
 }
 
@@ -642,22 +647,22 @@ export function extendTrail(trail: Trail | undefined, atMs: number, marketCapUsd
   return [...(trail ?? []), [atMs, value] as const].slice(-TRAIL_POINTS);
 }
 
-/** A real arrival: a coin entered a column (a new launch, a curve past 40 %, a migration). */
+/** A new launch or migration that entered a lane. */
 export type Arrival = Readonly<{ key: string; column: AppHomeColumn }>;
 
 /**
  * The arrivals a reader can see: each coin must be in that column's rows as shown (after filters).
  * A coin a filter hides, or one that only moved rank, never glows.
  */
-export function visibleArrivals(items: readonly Arrival[], lanes: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>): Readonly<{ rows: ReadonlySet<string>; lanes: ReadonlySet<AppHomeColumn> }> {
-  const rows = new Set<string>();
-  const shown = new Set<AppHomeColumn>();
+export function visibleArrivals(items: readonly Arrival[], lanes: Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>): ReadonlyMap<AppHomeColumn, ReadonlySet<string>> {
+  const rows = new Map<AppHomeColumn, Set<string>>();
   for (const item of items) {
     if (!lanes[item.column]?.some((coin) => statKey(coin.coin_type) === item.key)) continue;
-    rows.add(item.key);
-    shown.add(item.column);
+    const lane = rows.get(item.column) ?? new Set<string>();
+    lane.add(item.key);
+    rows.set(item.column, lane);
   }
-  return { rows, lanes: shown };
+  return rows;
 }
 
 /** The live layer's state on screen: the socket down, the numbers stopped, or live. */
@@ -708,12 +713,12 @@ function joined(lane: AppHomeColumn, coin: HomeLaneCoin, newest: number, nowMs: 
 function movedTo(lane: AppHomeColumn, was: HomeLaneCoin, coin: HomeLaneCoin): AppHomeColumn | null {
   if (coin.s.k <= was.s.k) return null;
   const column = statArrival(laneStage(was), laneStage(coin));
-  return column && lane !== column && !(column === "graduating" && lane === "graduated") ? column : null;
+  return column && lane !== column ? column : null;
 }
 
 /**
  * The arrivals between two views of one lane: a launch newer than any New coin seen (`newest`), a
- * graduation under a minute old, and a curve whose live numbers moved it to the next column. A coin
+ * graduation under a minute old, and a live migration. A coin
  * that only joined the top 20 or moved rank is none.
  */
 export function laneArrivals(lane: AppHomeColumn, before: HomeLaneView, after: HomeLaneView, newest: number, nowMs: number): readonly Arrival[] {
