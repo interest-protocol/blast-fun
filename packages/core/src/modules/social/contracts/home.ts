@@ -111,6 +111,11 @@ export const HOME_DEX_SIDES_PARAM = "dex_sides";
  */
 export const HOME_DEX_HOUR_PARAM = "dex_hour";
 /**
+ * Opts a Discover read into `HomeCoin.trader_stats`. A tab loaded before the field shipped rejects
+ * a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_TRADER_STATS_PARAM = "trader_stats";
+/**
  * Opts into `HomeCoin.curve` and `HomeCoin.graduated_ms`. A tab loaded
  * before the fields shipped rejects a field it does not know, so only a
  * client that sends this receives them.
