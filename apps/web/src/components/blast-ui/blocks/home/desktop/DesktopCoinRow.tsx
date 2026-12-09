@@ -84,7 +84,7 @@ type Before = Readonly<{ marketCap?: string; change?: string }>;
 type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arrived?: string; lane: DesktopLaneKey }>;
 
 /**
- * One row for every lane: one stretched link to the coin, the ringed tile with the verified helmet
+ * One row for every lane: one stretched link to the coin, the ringed tile with the verified check
  * on its corner, the ticker once with copy and the coin's own links beside it, one gray meta line,
  * and the live market cap and change. The name is not drawn: beside the ticker it repeated itself
  * ("Blast Cat / BCAT") and pushed Graduated rows to three lines (Jose, 2026-12-08); the link's
@@ -94,10 +94,10 @@ function CoinRow({ coin, before, tick, arrived, lane, firstBuy }: RowProps & Rea
   const graduated = lane === "graduated";
   return (
     <div className={clsx("k-row lr2", arrived)}>
-      <Link aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" data-row-link href={coin.href} />
+      <Link aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
-        {coin.verified ? <span className={styles.verified}><VerifiedMark size="s" tip /></span> : null}
+        {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
       </span>
       <span className="k-row-main">
         <span className={clsx("lr2-l1", styles.line)}>

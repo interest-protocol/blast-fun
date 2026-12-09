@@ -14,7 +14,8 @@ import { PresaleCalendar, PresaleRow, PresalesList } from "./PresalesList";
 import { SaleAside, SideBox } from "./SaleAside";
 import { SaleView, TrustBadges } from "./SaleView";
 
-const text = (html: string) => html.replace(/<style[^>]*>[^<]*<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+// What a reader hears: an image is read by its label (the Known deployer check), the rest by its text.
+const text = (html: string) => html.replace(/<style[^>]*>[^<]*<\/style>/g, " ").replace(/<(?=[^>]*\brole="img")[^>]*\baria-label="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const signedIn = (node: React.ReactNode, mine = fixtureMine()) => {
   const queries = createTestQueryClient();
   queries.setQueryData([...queryKeys.me.presaleViewerAll, "mine"], mine);

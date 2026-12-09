@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEventHandler, ReactNode } from "react";
+import { useId, type MouseEventHandler, type ReactNode } from "react";
 
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
@@ -32,7 +32,10 @@ export type QuickBuyProps = Readonly<{
   disabled?: boolean;
   /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
   signs?: boolean;
-  /** Desktop only: the tip shown on hover and keyboard focus in place of the browser's title. */
+  /**
+   * Desktop only: the words of the styled tip shown on hover and keyboard focus. Without them the
+   * tip says the label, so a desktop ⚡ never falls back to the browser's title.
+   */
   tip?: QuickBuyTip;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
@@ -46,10 +49,13 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
   const surface = form === "phone-post" ? "phone" : form;
   const variant = amount === undefined || form === "phone-post" ? " hp-qb" : form === "phone" ? " m-qb" : "";
   // While the signing wallet loads, the tip says so instead.
-  const shown = form === "desktop" && tip ? (wait ? { say: wait.text } : tip) : null;
+  const shown = form === "desktop" ? (wait ? { say: wait.text } : tip ?? { say: label }) : null;
+  // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
+  const hintId = useId();
+  const hint = shown?.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
   const button = (
     <button aria-busy={busy ? "true" : "false"} aria-disabled={(disabled && !onClick) || undefined}
-      aria-describedby={wait?.id}
+      aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
       data-unavailable={wait !== null || disabled || undefined}
       aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
       <span className={styles.in} data-form={surface} data-row={form === "phone" || undefined}>
@@ -58,7 +64,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       <Spinner />
     </button>
   );
-  return shown ? <HoverTip {...shown}>{button}</HoverTip> : button;
+  return shown ? <><HoverTip {...shown}>{button}</HoverTip>{hint}</> : button;
 }
 
 /** The Posts tab's button: a bolt, then "Buy". */

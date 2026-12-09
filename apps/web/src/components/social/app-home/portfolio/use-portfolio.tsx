@@ -417,6 +417,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const mark = ticks.marks[`gain:${coin.coin_type}`];
     const plan = planNow(coin);
     const bolt = boltOf(coin, heldBuy(coin, plan ?? { route: "swap" }, home.quick, balances));
+    // With trading off or no amount set, QuickBuy's styled tip says the button's label.
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,

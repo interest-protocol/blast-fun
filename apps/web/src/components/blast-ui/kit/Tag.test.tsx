@@ -5,7 +5,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
-import { CoinVerifiedMark } from "../Icons.tsx";
+import { CoinVerifiedMark } from "../CoinVerifiedMark.tsx";
 import { BOLT_PATH, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
 import { BlastTag, HotTag, VerifiedMark } from "./Tag.tsx";
 
@@ -45,13 +45,15 @@ test("the Blast coin mark is the helmet, never the buy bolt", () => {
   assert.match(tag, /viewBox="408\.5 396\.5 436\.5 289\.5"/);
 });
 
-test("a mark with a tip takes keyboard focus; one without stays out of the tab order", () => {
-  assert.match(renderToStaticMarkup(<BlastTag tip />), /tabindex="0"/);
-  assert.doesNotMatch(renderToStaticMarkup(<BlastTag />), /tabindex/);
-  const verified = renderToStaticMarkup(<VerifiedMark tip />);
-  assert.match(verified, /aria-label="Team verified by Blast"/);
-  assert.match(verified, /tabindex="0"/);
-  assert.doesNotMatch(renderToStaticMarkup(<VerifiedMark />), /tabindex/);
+/*
+ * A desktop mark rises above its row's stretched link to show its tip; in a row it is a link to the
+ * row's coin (MissingFigures.test.tsx covers Trending). Without a row it is plain and inert.
+ */
+test("a mark with a tip but no row is plain: no link, no tab stop", () => {
+  for (const mark of [renderToStaticMarkup(<BlastTag tip />), renderToStaticMarkup(<VerifiedMark size="s" tip />), renderToStaticMarkup(<BlastTag />), renderToStaticMarkup(<VerifiedMark />)]) {
+    assert.doesNotMatch(mark, /<a |href=|tabindex/);
+    assert.match(mark, /role="img"/);
+  }
 });
 
 test("an unlabelled verified mark stays silent even when asked for a tip", () => {
@@ -73,4 +75,13 @@ test("the verified mask and the Known deployer mark draw the same check", () => 
   const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
   assert.match(deployer, /aria-label="Known deployer"/);
   assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
+});
+
+/* Known deployer says its words in the same styled tip as Home's marks, never the browser's title. */
+test("the Known deployer mark carries the styled tip and no browser title", () => {
+  const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
+  assert.match(deployer, /data-base-ui-tooltip-trigger/);
+  assert.doesNotMatch(deployer, /<title>|tabindex/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinVerifiedMark tip={false} />), /data-base-ui-tooltip-trigger/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinVerifiedMark decorative />), /data-base-ui-tooltip-trigger|aria-label/);
 });

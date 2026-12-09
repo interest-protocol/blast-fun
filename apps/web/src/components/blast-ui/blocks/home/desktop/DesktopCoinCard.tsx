@@ -56,13 +56,13 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
   const before = useBefore(coin);
   return (
     <li className={clsx("gc", arrived)} data-list-row={coin.key} data-stat={watch?.key} inert={inactive} ref={watch?.ref}>
-      <Link aria-label={cardLabel(coin)} className="gc-a" data-row-link href={coin.href} />
+      <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className="gc-n">
           <span aria-hidden="true"><span>{coin.name}</span></span>
-          {coin.verified ? <VerifiedMark size="s" tip /> : null}
+          {coin.verified ? <VerifiedMark href={coin.href} size="s" tip /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
         </span>
         <CardSub age={coin.age} end={<CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />}

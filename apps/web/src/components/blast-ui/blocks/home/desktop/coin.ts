@@ -105,11 +105,14 @@ export const QUICK_BUY_SHIFT_HINT = "Shift-click to set the amount";
 
 /**
  * The ⚡'s hover and focus tip: one tap and what it spends ("Buy 5 SUI in one tap"), or the next move
- * when it cannot buy. `shift` adds the Shift-click line where a Shift press opens the buy dialog.
+ * when it cannot buy. On an open presale (`signs` false) the press opens the join sheet with that
+ * amount, so the tip says join, and Shift does the same, so it has no Shift line. `shift` adds that
+ * line where a Shift press opens the buy dialog.
  */
-export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough">, shift: boolean): QuickBuyTip {
+export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "enough" | "signs">, shift: boolean): QuickBuyTip {
   if (!setting.amount) return { say: "Set an amount to buy in one tap" };
   const amount = `${setting.amount} ${setting.coin}`;
+  if (!setting.signs) return { say: setting.enough ? `Join the presale with ${amount}` : `Top up ${setting.coin} to join with ${amount}` };
   const say = setting.enough ? `Buy ${amount} in one tap` : `Top up ${setting.coin} to buy ${amount}`;
   return shift ? { say, hint: QUICK_BUY_SHIFT_HINT } : { say };
 }

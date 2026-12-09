@@ -1,12 +1,33 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { HelmetMark } from "../Icons.tsx";
-import { HoverTip, hoverTipTrigger, passClickToRowLink } from "./HoverTip.tsx";
+import { HoverTip } from "./HoverTip.tsx";
+// Read from the sheet, not HoverTip.tsx: a server render sees that client module's exports as references.
+import hoverTipStyles from "./HoverTip.module.css";
 import { Flame, VERIFIED_CHECK_PATH } from "./icons-coin.tsx";
 
-/** What the Blast bolt and the verified helmet say on desktop hover and focus. */
+/** What the Blast helmet and the verified check say on desktop hover. */
 export const BLAST_TAG_TIP = "Launched on Blast";
 export const VERIFIED_MARK_LABEL = "Team verified by Blast";
+
+/**
+ * Where a name mark with a tip sits: `href` is its row's coin. The mark rises above the row's
+ * stretched link to answer hover, so in a row it is itself a link to the same coin: a press, a
+ * middle click or "Open in new tab" on it does what it does on the row. It is never its own tab
+ * stop, as the row's link already takes the keyboard there and the mark's words are its name.
+ * Without a row (a post's author) it is plain, and pressing it does nothing.
+ */
+type MarkTip = Readonly<{ tip?: boolean; href?: string }>;
+
+/** The mark itself: a link to its row's coin, or a plain image. Its words are its accessible name. */
+function MarkFace({ label, className, href, children }: Readonly<{ label: string; className: string; href?: string; children: ReactNode }>) {
+  return href ? (
+    <Link aria-label={label} className={className} href={href} prefetch={false} tabIndex={-1}>{children}</Link>
+  ) : (
+    <span aria-label={label} className={className} role="img">{children}</span>
+  );
+}
 
 /**
  * The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pink for
@@ -19,16 +40,17 @@ export function Tag({ variant = "default", children }: Readonly<{ variant?: "def
 /**
  * The Trending table's icon-only mark on a coin launched on Blast: the pink helmet in the pink tag
  * square (`k-tag live tr-bolt`; the class keeps the board's name). The bolt means buy only, so it
- * never marks a Blast coin (Jose, 2026-12-09). `tip` (desktop) says so on hover and keyboard focus.
+ * never marks a Blast coin (Jose, 2026-12-09). `tip` (desktop) says so on hover; see `MarkTip`.
  */
-export function BlastTag({ tip = false }: Readonly<{ tip?: boolean }>) {
-  // A tip's trigger takes focus so keyboard readers reach the tip too.
-  const tag = (
-    <span aria-label={BLAST_TAG_TIP} className={tip ? `k-tag live tr-bolt ${hoverTipTrigger}` : "k-tag live tr-bolt"} onClick={tip ? passClickToRowLink : undefined} role="img" tabIndex={tip ? 0 : undefined}>
-      <HelmetMark />
-    </span>
+export function BlastTag({ tip = false, href }: MarkTip) {
+  if (!tip) {
+    return <span aria-label={BLAST_TAG_TIP} className="k-tag live tr-bolt" role="img"><HelmetMark /></span>;
+  }
+  return (
+    <HoverTip say={BLAST_TAG_TIP}>
+      <MarkFace className={`k-tag live tr-bolt ${hoverTipStyles.trigger}`} href={href} label={BLAST_TAG_TIP}><HelmetMark /></MarkFace>
+    </HoverTip>
   );
-  return tip ? <HoverTip say={BLAST_TAG_TIP}>{tag}</HoverTip> : tag;
 }
 
 /**
@@ -82,17 +104,15 @@ export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" |
  * The pink check badge of a coin its team verified with Blast (`k-vb`), its shape a mask in kit.css:
  * `default` 18 x 12, `s` 16 x 11, `l` 24 x 16. `labelled` (the default) announces it; turn it
  * off where the surrounding text already says so, as on the grid cards. `tip` (desktop) shows the
- * label on hover and keyboard focus; an unlabelled mark stays silent and carries none.
+ * label on hover (see `MarkTip`); an unlabelled mark stays silent and carries none.
  */
-export function VerifiedMark({ size = "default", labelled = true, tip = false }: Readonly<{ size?: "default" | "s" | "l"; labelled?: boolean; tip?: boolean }>) {
+export function VerifiedMark({ size = "default", labelled = true, tip = false, href }: MarkTip & Readonly<{ size?: "default" | "s" | "l"; labelled?: boolean }>) {
   const className = size === "default" ? "k-vb" : `k-vb ${size}`;
   if (labelled && tip) {
+    // kit.css draws the check as the element's mask and hides its children, so the face can be a link.
     return (
-      // A tip's trigger takes focus so keyboard readers reach the tip too.
       <HoverTip say={VERIFIED_MARK_LABEL}>
-        <svg aria-label={VERIFIED_MARK_LABEL} className={`${className} ${hoverTipTrigger}`} onClick={passClickToRowLink} role="img" tabIndex={0} viewBox="0 0 24 24">
-          <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
-        </svg>
+        <MarkFace className={`${className} ${hoverTipStyles.trigger}`} href={href} label={VERIFIED_MARK_LABEL}><CheckShape /></MarkFace>
       </HoverTip>
     );
   }
@@ -103,6 +123,14 @@ export function VerifiedMark({ size = "default", labelled = true, tip = false }:
   ) : (
     <svg aria-hidden="true" className={className} viewBox="0 0 24 24">
       <circle cx="12" cy="12" r="11" />
+    </svg>
+  );
+}
+
+function CheckShape() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
     </svg>
   );
 }

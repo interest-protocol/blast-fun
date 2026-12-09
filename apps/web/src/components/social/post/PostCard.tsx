@@ -6,7 +6,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";

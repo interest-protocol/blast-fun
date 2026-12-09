@@ -245,7 +245,12 @@ test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
   assert.ok(rows[1]?.querySelector(".tr-bolt"), "and without one");
 });
 
-test("a press on a Trending name mark opens the coin, as a press on the name does", async (t) => {
+/*
+ * A Trending name mark sits above the row's stretched link to show its tip, so it is itself a link
+ * to its own row's coin: a press, a middle click or "Open in new tab" on it opens that coin. The
+ * coin name stays the row's one tab stop, where Enter opens the coin.
+ */
+test("a Trending name mark is a link to its own row's coin, and the name stays the row's one tab stop", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -257,17 +262,15 @@ test("a press on a Trending name mark opens the coin, as a press on the name doe
       rows={[{ ...first, blast: true, coin: { ...first.coin, verified: true } }, { ...second, blast: true }]} />,
   ));
   const rows = [...container.querySelectorAll("[data-tr]")];
-  const opened: string[] = [];
-  for (const link of container.querySelectorAll<HTMLAnchorElement>("a.tr-a")) {
-    // Stands in for the router: records which coin the click opens, and stops the test page leaving.
-    link.addEventListener("click", (event) => { event.preventDefault(); event.stopImmediatePropagation(); opened.push(link.getAttribute("href")!); });
-  }
   const marks = [rows[0]?.querySelector(".tr-bolt"), rows[0]?.querySelector(".k-vb"), rows[1]?.querySelector(".tr-bolt")];
-  for (const mark of marks) {
-    assert.ok(mark);
-    await act(async () => mark.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true })));
+  assert.deepEqual(marks.map((mark) => mark?.tagName), ["A", "A", "A"]);
+  assert.deepEqual(marks.map((mark) => mark?.getAttribute("href")), [first.coin.href, first.coin.href, second.coin.href], "each mark opens its own row's coin");
+  assert.deepEqual(marks.map((mark) => mark?.getAttribute("tabindex")), ["-1", "-1", "-1"]);
+  for (const [index, row] of rows.slice(0, 2).entries()) {
+    const coinLinks = [...row.querySelectorAll<HTMLAnchorElement>("a[href]")].filter((link) => link.getAttribute("href") === [first, second][index]!.coin.href);
+    const tabStops = coinLinks.filter((link) => link.tabIndex >= 0);
+    assert.deepEqual(tabStops.map((link) => link.className), ["tr-a"], "the name is the row's one tab stop to its coin");
   }
-  assert.deepEqual(opened, [first.coin.href, first.coin.href, second.coin.href], "each mark opens its own row's coin");
 });
 
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {

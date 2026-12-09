@@ -1,4 +1,4 @@
-/* The tile and the verified helmet on its corner: the helmet no longer takes a spot beside the ticker. */
+/* The tile and the verified check on its corner: the check no longer takes a spot beside the ticker. */
 [data-blast-ui] .tile {
   position: relative;
   display: inline-flex;

@@ -354,7 +354,9 @@ test("known deployers get an accessible badge beside the ticker without extra te
   const unverified = render(page).querySelector("header")!;
   const mark = verified.querySelector('h1 [role="img"][aria-label="Known deployer"]');
   assert.ok(mark);
-  assert.equal(mark.querySelector("title")?.textContent, "Known deployer");
+  // Its words show in the styled hover tip, not the browser's title.
+  assert.ok(mark.hasAttribute("data-base-ui-tooltip-trigger"));
+  assert.equal(mark.querySelector("title"), null);
   assert.equal(verified.querySelector("h1")?.textContent?.match(/\$FROGGY/g)?.length, 1);
   assert.equal(unverified.querySelector('[aria-label="Known deployer"]'), null);
   mark.remove();

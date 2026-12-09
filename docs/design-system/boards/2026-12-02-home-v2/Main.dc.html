@@ -1185,14 +1185,14 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .lr2-cp[data-on="true"],.hp-sh[data-on="true"]{color:var(--c-up,#3FD38B)}
 .k-chip .ps-coin{margin-left:4px}
 .k-qb>a.k-row:has(>.lr-ring){min-height:64px}
-.gc:has(.gc-a:active){transform:scale(.98)}
+.gc:has(.gc-a:active,a.k-vb:active){transform:scale(.98)}
 .gc::before{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px}
 .tr-r{transition:background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
-.tr-r:has(.tr-a:active){transform:scale(.99)}
+.tr-r:has(.tr-a:active,a.tr-bolt:active,a.k-vb:active){transform:scale(.99)}
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .ct-sort{transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .ct-sort:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active),.tr-r:has(.tr-a:active),.ct-sort:active,.lr2-cp:active{transform:none;opacity:.7}}
+@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active,a.k-vb:active),.tr-r:has(.tr-a:active,a.tr-bolt:active,a.k-vb:active),.ct-sort:active,.lr2-cp:active{transform:none;opacity:.7}}
 
 /* Swap (v59): either coin opens the picker; the get side shows five quick picks on hover; the arrow flips the two. */
 .sw-hd{display:flex;align-items:center;gap:8px;min-width:0}

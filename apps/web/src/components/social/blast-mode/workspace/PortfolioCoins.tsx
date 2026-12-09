@@ -24,7 +24,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import { terminalUsd } from "./panels/coin-facts";
 import { walletAmount } from "../../portfolio/portfolio-model";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { useWorkspace } from "./workspace-context";
 import { PanelAddButton, RefreshButton } from "./CoinsRows";
 import { LoadFailed, RefreshFailed } from "./DataStates";

@@ -6,7 +6,7 @@ import { useId } from "react";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";

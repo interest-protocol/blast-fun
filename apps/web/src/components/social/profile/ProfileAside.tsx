@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
+import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { SocialMePresales, SocialProfileCalls } from "@blast/core/web/contracts/profile-page.ts";

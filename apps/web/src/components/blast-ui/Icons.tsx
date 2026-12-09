@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 
 import brandPaths from "@blast/core/modules/mission-control/card-renderer/brand-paths.json" with { type: "json" };
 
-import { VERIFIED_CHECK_PATH } from "./kit/icons-coin.tsx";
-
 /**
  * The canonical UI's icons: 24px line icons, stroke 1.8, drawn in
  * `currentColor`, decorative (`aria-hidden`). The geometry is the approved
@@ -328,29 +326,6 @@ export function VerifiedBadge({ className }: IconProps) {
 }
 
 export const COIN_VERIFIED_LABEL = "Known deployer";
-
-/**
- * The pink check after a coin's ticker or name when Blast checked who is behind it: the kit
- * `VerifiedMark`'s shape (the helmet means only "Launched on Blast", Jose, 2026-12-09), padded so the
- * circle keeps the old mark's height in the same box. Its `<title>` is the hover tip: these older
- * screens load this module before a test DOM exists, and a Base UI tip here broke their Base UI
- * popovers in those tests.
- */
-export function CoinVerifiedMark({ size = "md", decorative = false, community = false }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean; community?: boolean }>) {
-  const label = community ? "Verified community" : COIN_VERIFIED_LABEL;
-  return (
-    <svg
-      aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : label}
-      className={`coinVerified ${size}`}
-      role={decorative ? undefined : "img"}
-      viewBox="-3 -3 30 30"
-    >
-      {decorative ? null : <title>{label}</title>}
-      <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
-    </svg>
-  );
-}
 
 export const PeopleIcon = (p: IconProps) => (
   <LineIcon {...p}>

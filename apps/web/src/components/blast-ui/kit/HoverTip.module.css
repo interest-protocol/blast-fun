@@ -65,13 +65,18 @@
 /*
  * A badge that carries a tip: the rows and cards stretch their link over the whole row (Trending's
  * `.tr-a::after` at z-index 1) or lay their content under it with `pointer-events: none`, so the
- * badge rises above the link and takes the pointer back to answer hover. Neither moves it.
+ * badge rises above the link and takes the pointer back to answer hover. Neither moves it. A badge
+ * in a row is itself a link to the same coin, so it shows the pointer the row link would.
  */
 :global([data-blast-ui]) .trigger {
   position: relative;
   z-index: 2;
   pointer-events: auto;
   cursor: default;
+}
+
+:global([data-blast-ui]) a.trigger {
+  cursor: pointer;
 }
 
 :global([data-blast-ui]) .trigger:focus-visible {

@@ -35,13 +35,19 @@ test("without a balance read it says only that the wallet is short", () => {
  * cannot buy, the next move. The Shift line shows only where Shift opens the buy dialog.
  */
 test("the desktop tip names the tap, the amount and the coin", () => {
-  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: true }, true),
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: true, signs: true }, true),
     { say: "Buy 5 SUI in one tap", hint: "Shift-click to set the amount" });
-  assert.deepEqual(quickBuyTip({ amount: "2.5", coin: "USDC", enough: true }, false), { say: "Buy 2.5 USDC in one tap" });
+  assert.deepEqual(quickBuyTip({ amount: "2.5", coin: "USDC", enough: true, signs: true }, false), { say: "Buy 2.5 USDC in one tap" });
 });
 
 test("a desktop tip that cannot buy says the next move", () => {
-  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: false }, true),
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: false, signs: true }, true),
     { say: "Top up SUI to buy 5 SUI", hint: "Shift-click to set the amount" });
-  assert.deepEqual(quickBuyTip({ amount: null, coin: "USDC", enough: true }, true), { say: "Set an amount to buy in one tap" });
+  assert.deepEqual(quickBuyTip({ amount: null, coin: "USDC", enough: true, signs: true }, true), { say: "Set an amount to buy in one tap" });
+});
+
+/* An open presale's ⚡ opens the join sheet (Shift too), so its tip says join and has no Shift line. */
+test("a presale ⚡'s tip says join, not one tap", () => {
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: true, signs: false }, true), { say: "Join the presale with 5 SUI" });
+  assert.deepEqual(quickBuyTip({ amount: "5", coin: "SUI", enough: false, signs: false }, true), { say: "Top up SUI to join with 5 SUI" });
 });
