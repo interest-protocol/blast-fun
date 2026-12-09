@@ -85,7 +85,7 @@ type Fixture = Readonly<{
   /** The public read, with optional headers (a token is never read). */
   read(callsign: string, headers?: Record<string, string>): Promise<Response>;
   /** The owner's own portfolio. */
-  own(token: string): Promise<Response>;
+  own(token: string, query?: string): Promise<Response>;
   settings(token: string, body: unknown): Promise<Response>;
 }>;
 
@@ -168,7 +168,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       replica,
       read: (callsign, headers = {}) =>
         publicRoute.GET(new Request(`${ORIGIN}/api/social/profiles/${callsign}/portfolio`, { headers: { "x-forwarded-for": "203.0.113.5", ...headers } }), testClient("203.0.113.5")),
-      own: (token) => ownRoute.GET(new Request(`${ORIGIN}/api/social/me/portfolio`, { headers: { authorization: token } }), testClient()),
+      own: (token, query = "") => ownRoute.GET(new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { authorization: token } }), testClient()),
       settings: (token, body) =>
         settingsRoute.PUT(new Request(`${ORIGIN}/api/social/me/settings`, {
           method: "PUT",
@@ -261,6 +261,110 @@ test("R3-32-AC-7 (amended by OA-30): a public portfolio carries the cost basis, 
     const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
     assert.deepEqual(shared.coins, mine.coins);
     assert.deepEqual(shared.positions, mine.positions);
+  }));
+
+test("an unavailable mark preserves the acquisition basis without valuing the coin or reporting gains", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await seedChainRead(admin, { presale_positions: [position(P.migratedLongAgo, KAI_SECOND, "300000000", 10)] });
+    await admin.query("INSERT INTO blast_infra_fixture.coin_unavailable (coin_type) VALUES ($1)", [AGED_COIN]);
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.deepEqual([aged.value_usd, aged.value_usd_exact], [null, null]);
+    assert.deepEqual([aged.basis_usd, aged.basis_complete], ["300.00", true]);
+    const summary = await portfolio(await own(KAI, "?view=summary"), "private, no-store");
+    for (const response of [mine, summary]) {
+      const row = response.positions?.find((item) => item.presale_id === P.migratedLongAgo);
+      assert.ok(row);
+      assert.deepEqual([row.basis_usd, row.basis_complete, row.pnl_usd, row.pnl_multiple], ["300.00", true, null, null]);
+    }
+    assert.deepEqual([aged.pnl_usd, aged.pnl_multiple], [null, null]);
+  }));
+
+test("the full portfolio does not price gain when a same-transaction buy and sell lack chain order", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    const row = {
+      checkpoint: 80_002, tx_slot: 0, part: 0, timestamp_ms: NOW - 30_000, digest: "Pb2".padEnd(44, "1"),
+      product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: P.migratedLongAgo,
+      coin_type: AGED_COIN, quote_type: USDC, quote_amount: "100000000", coin_amount: "200000000000", quote_refund: null,
+      usd_value: "100", usd_price_as_of_ms: NOW - 30_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+    } as const;
+    await seedChainRead(admin, {
+      activity: [
+        { ...row, event_slot: 1, kind: "trade_buy" },
+        { ...row, event_slot: 4294967295, kind: "trade_sell" },
+      ],
+    });
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.equal(aged.basis_unavailable_reason, undefined);
+    assert.equal(aged.balance, "1000000000000", "the two trades leave the same number of coins");
+    assert.equal(aged.value_usd, "500.00", "the known market value is still useful");
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
+  }));
+
+test("summary and full positions include untagged trades of the same sale coin", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await seedChainRead(admin, {
+      presale_positions: [position(P.migratedLongAgo, KAI_SECOND, "300000000", 10)],
+      activity: [{
+        checkpoint: 80_002, tx_slot: 0, event_slot: 1, part: 0, timestamp_ms: NOW - 30_000, digest: "Pb2".padEnd(44, "1"),
+        kind: "trade_buy", product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: null,
+        coin_type: AGED_COIN, quote_type: USDC, quote_amount: "100000000", coin_amount: "200000000000", quote_refund: null,
+        usd_value: "100", usd_price_as_of_ms: NOW - 30_000, venue: "cetus", participants_after: null, total_commitments_after: null,
+      }],
+    });
+    await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $1 WHERE coin_type = $2 AND owner = $3", ["1200000000000", AGED_COIN, KAI_SECOND]);
+    for (const query of ["?basis_reason=1", "?view=summary&basis_reason=1"]) {
+      const mine = await portfolio(await own(KAI, query), "private, no-store");
+      const sale = mine.positions?.find((row) => row.presale_id === P.migratedLongAgo);
+      assert.ok(sale);
+      assert.deepEqual([sale.basis_usd, sale.basis_complete, sale.pnl_usd], ["400.00", true, "200.00"]);
+    }
+  }));
+
+test("a raw synthetic buy before the PnL period names its missing classification", { skip }, () =>
+  withFixture(async ({ admin, own, settings, read }) => {
+    await admin.query(`
+      UPDATE blast_infra_fixture.activity SET event_slot = 4294967295 WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
+    `);
+    const legacy = await portfolio(await own(KAI), "private, no-store");
+    const legacyCoin = legacy.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(legacyCoin);
+    assert.equal("basis_unavailable_reason" in legacyCoin, false);
+    assert.equal((await settings(KAI, { public_portfolio: true })).status, 200);
+    const shared = await portfolio(await read("kai"), SOCIAL_PUBLIC_FRESH_CACHE_CONTROL);
+    assert.deepEqual(shared.coins, legacy.coins);
+    const mine = await portfolio(await own(KAI, "?basis_reason=1"), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.equal(aged.value_usd, "500.00");
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], [null, false, null, null]);
+    assert.equal(aged.basis_unavailable_reason, "missing_trade_classification");
+  }));
+
+test("PnL opening rows never multiply a real trade with the same chain coordinates", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    await admin.query(`
+      UPDATE blast_infra_fixture.activity SET event_slot = 0 WHERE checkpoint = 80001;
+      UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = 80002;
+      ALTER VIEW chain_read_v1.blast_pnl_activity RENAME TO fixture_pnl_activity;
+      CREATE VIEW chain_read_v1.blast_pnl_activity AS
+        SELECT * FROM chain_read_v1.fixture_pnl_activity
+        UNION ALL
+        SELECT opening.* FROM chain_read_v1.activity a
+        CROSS JOIN (VALUES ('pnl_opening_balance'), ('pnl_opening_commitment')) AS seed(kind)
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::chain_read_v1.fixture_pnl_activity,
+          to_jsonb(a) || jsonb_build_object('kind', seed.kind, 'accounting_complete', true)) opening
+        WHERE a.checkpoint = 80001 AND a.tx_slot = 0 AND a.event_slot = 0 AND a.part = 0;
+      GRANT SELECT ON chain_read_v1.blast_pnl_activity TO blast_web;
+    `);
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    const aged = mine.coins?.find((coin) => coin.coin_type === AGED_COIN);
+    assert.ok(aged);
+    assert.deepEqual([aged.basis_usd, aged.basis_complete, aged.pnl_usd, aged.pnl_multiple], ["300.00", true, "200.00", "1.6667"]);
   }));
 
 test("OA-30 (amending R3-32-AC-7): the opted-in portfolio is shared 10 s and never stale; /me/portfolio stays private, no-store; a refusal is never cached", { skip }, () =>
