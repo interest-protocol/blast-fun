@@ -1,6 +1,6 @@
 {
   "source": "https://docs.blast.fun/openapi/partner-api-v1.json",
-  "sourceCommit": "a02eed9b1c94c4b7e9090f5748bc5d2aa9e92484",
+  "sourceCommit": "200ee02abacb465630e4eef135a6bd10e3356981",
   "operations": {
     "presales": {
       "path": "/api/v1/presales",
