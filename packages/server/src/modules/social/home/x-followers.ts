@@ -9,7 +9,7 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
  *
  * SocialData's docs (docs.socialdata.tools, read 2026-12-08):
  * `POST /twitter/users-by-ids` takes up to 100 ids and returns
- * `users[].{id_str, followers_count}`; it bills $0.0002 per profile returned,
+ * `users[].{id_str, screen_name, followers_count}`; it bills $0.0002 per profile returned,
  * never a failed request (402 when the balance is empty); 120 requests a
  * minute per account, shared with every endpoint.
  *
@@ -22,7 +22,8 @@ import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
  * hour too. A failed call keeps its ids queued and the next request waits a
  * minute; a call SocialData refused (an error answer, nothing billed) gives
  * its count back, while one that broke after it may have reached SocialData
- * (a timeout) keeps it.
+ * (a timeout) keeps it. The same answer gives each id's current handle, for a
+ * coin launched for an X account that no member has linked.
  */
 export const X_USERS_URL = "https://api.socialdata.tools/twitter/users-by-ids";
 export const X_USERS_PER_REQUEST = 100;
@@ -33,14 +34,17 @@ export const X_FOLLOWERS_MAX_QUEUED = 1_000;
 /** Ours: at most this many counts are kept; the oldest read goes first. */
 export const X_FOLLOWERS_MAX_ENTRIES = 10_000;
 const X_ID = /^[1-9][0-9]{0,19}$/;
+export const X_HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 
-/** `followers` is null for an id SocialData answered without (suspended, deleted, protected): it waits like any other. */
-type Entry = Readonly<{ followers: number | null; readMs: number }>;
+/** `followers` and `handle` are null for an id SocialData answered without (suspended, deleted, protected): it waits like any other. */
+type Entry = Readonly<{ followers: number | null; handle: string | null; readMs: number }>;
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 
 export type XFollowerCache = Readonly<{
   /** The cached counts for `ids`; queues a refresh of the missing and stale ones. */
   read(ids: readonly string[]): ReadonlyMap<string, number>;
+  /** The cached handles for `ids`, queued like `read`. */
+  handles(ids: readonly string[]): ReadonlyMap<string, string>;
   /** Resolves when the queued refresh (if any) settles; for tests. */
   settled(): Promise<void>;
 }>;
@@ -82,16 +86,20 @@ export function createXFollowerCache(options: Readonly<{
       // Ours: SocialData's docs show a 404 "User not found" without saying when a batch gets it; read it as no users, so those ids wait an hour instead of retrying every minute.
       refused = !response.ok && response.status !== 404;
       if (refused) throw new Error(`socialdata_users_${response.status}`);
-      const body: { users?: readonly { id_str?: unknown; followers_count?: unknown }[] } = response.status === 404 ? {} : await response.json();
+      const body: { users?: readonly { id_str?: unknown; screen_name?: unknown; followers_count?: unknown }[] } = response.status === 404 ? {} : await response.json();
       const readMs = now();
-      const counts = new Map<string, number>();
+      const answers = new Map<string, Entry>();
       for (const user of body.users ?? []) {
+        if (typeof user.id_str !== "string") continue;
         const followers = user.followers_count;
-        if (typeof user.id_str === "string" && typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0) {
-          counts.set(user.id_str, followers);
-        }
+        const handle = user.screen_name;
+        answers.set(user.id_str, {
+          followers: typeof followers === "number" && Number.isSafeInteger(followers) && followers >= 0 ? followers : null,
+          handle: typeof handle === "string" && X_HANDLE.test(handle) ? handle : null,
+          readMs,
+        });
       }
-      for (const id of ids) keep(id, { followers: counts.get(id) ?? null, readMs });
+      for (const id of ids) keep(id, answers.get(id) ?? { followers: null, handle: null, readMs });
       observeMetric("social.home.x_followers", { outcome: "ok", ids: ids.length, status });
       return "ok";
     } catch (error) {
@@ -145,22 +153,27 @@ export function createXFollowerCache(options: Readonly<{
     }
   }
 
+  /** The cached `field` for `ids`; queues a refresh of the missing and stale ones. */
+  function lookup<Field extends "followers" | "handle">(ids: readonly string[], field: Field): Map<string, NonNullable<Entry[Field]>> {
+    const found = new Map<string, NonNullable<Entry[Field]>>();
+    if (!options.token || options.dailyLookups <= 0) return found;
+    for (const id of new Set(ids)) {
+      if (!X_ID.test(id)) continue;
+      const entry = entries.get(id);
+      const value = entry?.[field];
+      if (value !== undefined && value !== null) found.set(id, value);
+      if ((!entry || now() - entry.readMs >= X_FOLLOWERS_FRESH_MS) && queued.size < X_FOLLOWERS_MAX_QUEUED) queued.add(id);
+    }
+    if (queued.size > 0 && !busy) {
+      busy = true;
+      running = refresh().finally(() => { busy = false; });
+    }
+    return found;
+  }
+
   return {
-    read(ids) {
-      const found = new Map<string, number>();
-      if (!options.token || options.dailyLookups <= 0) return found;
-      for (const id of new Set(ids)) {
-        if (!X_ID.test(id)) continue;
-        const entry = entries.get(id);
-        if (entry && entry.followers !== null) found.set(id, entry.followers);
-        if ((!entry || now() - entry.readMs >= X_FOLLOWERS_FRESH_MS) && queued.size < X_FOLLOWERS_MAX_QUEUED) queued.add(id);
-      }
-      if (queued.size > 0 && !busy) {
-        busy = true;
-        running = refresh().finally(() => { busy = false; });
-      }
-      return found;
-    },
+    read: (ids) => lookup(ids, "followers"),
+    handles: (ids) => lookup(ids, "handle"),
     settled: () => running,
   };
 }
@@ -176,12 +189,19 @@ export function xFollowersEnabled(): boolean {
   }
 }
 
-/** The process's cache, from the runtime config. */
+const processCache = () => processSingleton("social.home.x-followers", () => {
+  const { homeSocialDataKey, homeXFollowerDailyLookups } = runtimeConfig();
+  return createXFollowerCache({ token: homeSocialDataKey, dailyLookups: homeXFollowerDailyLookups });
+});
+
+/** The process's cached follower counts. */
 export function xFollowersOf(ids: readonly string[]): ReadonlyMap<string, number> {
   const xIds = ids.filter((id) => X_ID.test(id));
-  if (xIds.length === 0) return new Map();
-  return processSingleton("social.home.x-followers", () => {
-    const { homeSocialDataKey, homeXFollowerDailyLookups } = runtimeConfig();
-    return createXFollowerCache({ token: homeSocialDataKey, dailyLookups: homeXFollowerDailyLookups });
-  }).read(xIds);
+  return xIds.length === 0 ? new Map() : processCache().read(xIds);
+}
+
+/** The process's cached handles, from the same lookups as the follower counts. */
+export function xHandlesOf(ids: readonly string[]): ReadonlyMap<string, string> {
+  const xIds = ids.filter((id) => X_ID.test(id));
+  return xIds.length === 0 ? new Map() : processCache().handles(xIds);
 }

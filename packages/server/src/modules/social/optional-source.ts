@@ -44,3 +44,17 @@ export async function withinBudget<Value>(source: string, read: (lapsed: AbortSi
     clearTimeout(timer);
   }
 }
+
+/**
+ * An optional read with its own budget: its value, or `unavailable` once `ms` pass or it fails. A failure that
+ * arrives after the budget lapsed is the lapse's, already counted as late, so it is not counted again.
+ */
+export function optionalWithinBudget<Value>(source: string, read: () => Promise<Value>, ms: number, unavailable: Value): Promise<Value> {
+  return withinBudget(source, (lapsed) => optionalSource(source, async () => {
+    try {
+      return await read();
+    } catch (error) {
+      throw lapsed.aborted ? new BudgetLapsed(`${source}: failed after its budget lapsed`, { cause: error }) : error;
+    }
+  }, unavailable), ms, unavailable);
+}
