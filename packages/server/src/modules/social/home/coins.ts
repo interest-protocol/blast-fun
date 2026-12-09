@@ -1000,7 +1000,10 @@ export async function assembleCoins(
   const withTraderStats = context.includeTraderStats === true && kinds.includes("trade_buy") && kinds.includes("trade_sell");
   // Every trading row's net counts to the market pipeline's time, at most the activity window's end.
   const netToMs = Math.min(span.toMs, bounds.marketClockMs ?? span.toMs);
-  const poolSidesRead = withTraderStats && context.netFromSides !== false && context.boundedRead !== undefined && bounds.hasPoolSides === true && trading.length > 0;
+  // The pool sides are a per-minute ring, so they cannot count 1m's 10 s slices: a 1m net would cover 0 to 60 s by the
+  // clock's second. 1m takes its net from the window's trades instead.
+  const poolSidesRead = withTraderStats && span.window !== "1m" && context.netFromSides !== false && context.boundedRead !== undefined
+    && bounds.hasPoolSides === true && trading.length > 0;
   const [grouped, holders, dexVolumes, hourSwaps, holderHealth, poolNets] = await Promise.all([
     // The window's activity again, for each coin's newest traders (the first scan is `readSides`).
     step("participants", () => readTopParticipants(db, { span, bounds, kinds, sales, actors }, HOME_PREVIEW_ROWS * 2)),

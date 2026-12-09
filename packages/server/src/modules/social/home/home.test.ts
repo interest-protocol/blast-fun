@@ -8,7 +8,7 @@ import { activityOf, addDecimal, amountOf, countsOf, participantOf, previewOf, q
 import { decodeCursor, encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { newHoldersOf, topHoldersOf } from "@blast/server/modules/social/home/coins.ts";
 import { fdvOf } from "@blast/server/modules/social/home/fdv.ts";
-import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, passesFilters, rankInputs, recencyOf, relevanceScore, whyShown, type Rankable } from "@blast/server/modules/social/home/rank.ts";
+import { decodeHomeCursor, encodeHomeCursor, homeOrder, pageOf, parseHomeQuery, passesFilters, rankInputs, recencyOf, relevanceScore, relevanceSlots, whyShown, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 import type { GroupedRow, SideRow } from "@blast/server/modules/social/home/sql.ts";
 import { eventOf, parseThreadQuery } from "@blast/server/modules/social/home/thread.ts";
 import { traderPortfolioOf } from "@blast/server/modules/social/home/traders.ts";
@@ -358,3 +358,11 @@ test("a trader's portfolio: the value of its sale coins at fresh prices, and the
   const outside = { rows: rows.map((row) => ({ ...row, actor: "external-wallet" })), truncated: false };
   assert.equal(portfolio(held, outside).pnl_usd, "5.00");
 });
+
+test("1m freshness ages a trade by the read's clock; the longer windows keep the whole-minute clock", () => {
+  const toMs = 60_000_000_000 + 30_000;
+  const candidate = { inputs: { breadth: 1, volume: 0 }, latestMs: toMs - 30_000 };
+  assert.equal(relevanceSlots(candidate, "1m", toMs).freshness, 0.5, "half the minute has passed, not all of it");
+  assert.equal(relevanceSlots(candidate, "1h", toMs).freshness, 1 - 60_000 / 3_600_000);
+});
+

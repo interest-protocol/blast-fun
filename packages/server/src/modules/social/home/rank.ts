@@ -183,8 +183,9 @@ export function relevanceSlots(
   toMs: number,
 ): RelevanceSlots {
   const { inputs, latestMs, holders, netInflow, newHolders } = candidate;
-  // It rounds up, so a trade this minute is never later than the clock (the clamp only catches clock skew).
-  const nowMs = minuteClock(toMs);
+  // It rounds up, so a trade this minute is never later than the clock (the clamp only catches clock skew). 1m keeps the
+  // read's own clock: a minute's round-up would age every trade by up to the whole window.
+  const nowMs = window === "1m" ? toMs : minuteClock(toMs);
   return {
     breadth: saturating(inputs.breadth, RELEVANCE_CAPS.breadth[window]),
     netInflow: saturating(netInflow ?? 0, RELEVANCE_CAPS.netInflow[window]),

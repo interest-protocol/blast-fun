@@ -1,13 +1,12 @@
 import { addExact, compareExact, exactAtoms, exactDecimal, fixedExact, multiplyExact, subtractExact, ZERO_EXACT, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
+import { volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { LRUCache } from "lru-cache";
 
-import { volumeWindowStartMs } from "./dex-volume.ts";
 import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_MS } from "./trader-stats.ts";
 
 /** Every tracked pool a coin trades in (its charted pool and any additional tape pool), with that pool's quote. */
@@ -84,9 +83,9 @@ export type CoinNet = Readonly<{ netUsd: string | null; asOfMs: number }>;
 
 /** Each coin's last good net per window, for a page whose pool sides read missed its budget. */
 export type PoolNetHold = Readonly<{
-  remember(window: HomeWindow, nets: PoolNets, asOfMs: number): void;
+  remember(window: HomeTrendingWindow, nets: PoolNets, asOfMs: number): void;
   /** The held nets counted to `toMs` or before: a newer one (a later page's) stays held but is not this page's. */
-  held(window: HomeWindow, coinTypes: readonly string[], toMs: number): ReadonlyMap<string, CoinNet>;
+  held(window: HomeTrendingWindow, coinTypes: readonly string[], toMs: number): ReadonlyMap<string, CoinNet>;
 }>;
 
 /**
@@ -95,8 +94,9 @@ export type PoolNetHold = Readonly<{
  * Only a known net is held: an unknown one never replaces it.
  */
 export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => number }> = {}): PoolNetHold {
+  // One entry per coin for each window this read serves: 5m, 1h, 6h and 24h (1m takes its net per trade, `coins.ts`).
   const nets = new LRUCache<string, CoinNet>({ max: 4 * HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } });
-  const key = (window: HomeWindow, coinType: string) => `${window} ${coinType}`;
+  const key = (window: HomeTrendingWindow, coinType: string) => `${window} ${coinType}`;
   return {
     remember(window, read, asOfMs) {
       for (const [coinType, netUsd] of read) {
@@ -122,7 +122,7 @@ export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => num
  */
 export async function poolNetsWithin(
   hold: PoolNetHold | undefined,
-  window: HomeWindow,
+  window: HomeTrendingWindow,
   coinTypes: readonly string[],
   toMs: number,
   read: (startBy: AbortSignal) => Promise<PoolNets>,
@@ -142,7 +142,7 @@ export async function poolNetsWithin(
 }
 
 /** The page's trading coins' nets in `window`, counted to `toMs`: one statement. */
-export async function readPoolNets(db: ReadableDatabase, coinTypes: readonly string[], window: HomeWindow, toMs: number): Promise<PoolNets> {
+export async function readPoolNets(db: ReadableDatabase, coinTypes: readonly string[], window: HomeTrendingWindow, toMs: number): Promise<PoolNets> {
   if (coinTypes.length === 0) return new Map();
   const asked = new Set(coinTypes);
   const tracked = TRACKED_POOLS.filter((pool) => asked.has(pool.coinType));

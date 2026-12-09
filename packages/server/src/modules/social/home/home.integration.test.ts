@@ -1038,6 +1038,11 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       .coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd, typeof coin.trader_stats?.net_as_of_ms]);
     assert.deepEqual(await pooled("24h"), [["BCAT", "-0.77", "number"], ["JOEY", "3.50", "number"]], "both pools; the stale slot adds nothing");
     assert.deepEqual((await pooled("1h")).find(([symbol]) => symbol === "JOEY"), ["JOEY", "-3.50", "number"], "the hour holds only the Cetus sell");
+    // A 4 SUI buy on Cetus in the clock's minute. 5m reads it from the pool sides; 1m never reads the sides (a per-minute ring
+    // cannot count 1m's 10 s slices), so its net is the per-trade one: unknown for JOEY, whose unsided swap leaves it open.
+    await admin.query("INSERT INTO blast_infra_fixture.pool_activity_sides VALUES ($1,$2,'4000000000','4000000000')", [joeyPools[1], minuteOf(now)]);
+    assert.deepEqual((await pooled("5m")).find(([symbol]) => symbol === "JOEY"), ["JOEY", "14.00", "number"], "5m takes the pool sides");
+    assert.deepEqual((await pooled("1m")).find(([symbol]) => symbol === "JOEY"), ["JOEY", null, "object"], "1m takes the per-trade net, not the minute ring");
     // BLAST_HOME_NET_FROM_SIDES=0 (a blast-infra writer rolled back below 4b54d4b): the per-trade net again, JOEY's unknown.
     const killed = await ok<HomeCoinsPage>(await discoverInstance({ netFromSides: false })("?sort=trending&dex_swaps=1&dex_sides=1&trader_stats=1&limit=2"), "home-coins-page");
     assert.deepEqual(killed.coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd]), [["BCAT", "-0.77"], ["JOEY", null]]);
