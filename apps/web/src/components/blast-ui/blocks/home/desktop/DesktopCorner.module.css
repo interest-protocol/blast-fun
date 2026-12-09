@@ -30,7 +30,8 @@
 /* A touch screen grows each kit button's hit area to 44 px (kit.css, pointer: coarse): space them 44 px apart so
    neighbours never share a tap, and keep the column, since a 44 px-pitch row no longer fits the margin. */
 @media (pointer: coarse) {
-  .corner { gap: 1rem; }
+  /* A 44 px hit area reaches 8 px past each 28 px button; 4 px from the edge keeps it inside the 40 px margin. */
+  .corner { right: .25rem; gap: 1rem; }
 }
 
 /* Repeated class: kit.css sizes `.k-ib.xs` at 32 px under `[data-blast-ui]`. */
