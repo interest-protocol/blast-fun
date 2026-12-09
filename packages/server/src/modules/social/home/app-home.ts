@@ -183,7 +183,7 @@ const DETAILS_NO_TRADES_SQL = detailsSql(false);
 assertChainReadThroughViews(DETAILS_SQL);
 assertChainReadThroughViews(DETAILS_NO_TRADES_SQL);
 
-/** The drafts are optional: a slow read must not hold the details (or a publisher transaction) open. */
+/** The primary's drafts are optional: a slow read must not hold the details open. */
 const DRAFTS_BUDGET_MS = 1_000;
 
 /**
@@ -203,8 +203,12 @@ const DRAFTS_BUDGET_MS = 1_000;
  * replica role cannot read `social_launch_drafts` (only `blast_web` holds a
  * grant, as `launch/details.ts` reads it), and a draft's other columns are
  * private, so the role stays as it is; a reader without a primary of the
- * same database opts into `draftLinks: "replica_view"`. The drafts are
- * optional: if their read fails, the rows keep their sale and on-chain links.
+ * same database opts into `draftLinks: "replica_view"`. On the primary the
+ * drafts are optional: if their read fails or runs late, the rows keep their
+ * sale and on-chain links. Through the view they are a plain replica read: it
+ * shares the caller's connection (the publisher's one-connection transaction),
+ * so a budget would also count the statements queued ahead of it, and a
+ * swallowed error would leave the transaction aborted for every later read.
  */
 export async function readAppHomeDetails(
   db: AppHomeDatabases,
@@ -221,8 +225,10 @@ export async function readAppHomeDetails(
     tradeKinds.length === 0
       ? db.replica.read<ReplicaDetailsRow>(DETAILS_NO_TRADES_SQL, keys)
       : db.replica.read<ReplicaDetailsRow>(DETAILS_SQL, [...keys, tradeKinds, read.marketCheckpoint]),
-    launchIds.length === 0 || !draftsDb ? [] : optionalWithinBudget("app_home_launch_drafts",
-      async () => (await draftsDb.read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
+    launchIds.length === 0 || !draftsDb ? [] : source === "replica_view"
+      ? draftsDb.read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds]).then((result) => result.rows)
+      : optionalWithinBudget("app_home_launch_drafts",
+        async () => (await draftsDb.read<DraftRow>(DRAFT_LINKS_SQL[source], [launchIds])).rows, DRAFTS_BUDGET_MS, [] as DraftRow[]),
   ]);
   const draftOf = new Map(drafts.map((row) => [row.launch_id, row]));
   return new Map(rows.map((row) => {
