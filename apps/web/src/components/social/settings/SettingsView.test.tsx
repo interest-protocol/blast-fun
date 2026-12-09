@@ -115,7 +115,7 @@ test("UI-07 (§7): the switches' lines follow their state; privacy is available 
 test("Settings offers unlink for every linked wallet, never the Blast wallet, on an active account", () => {
   const props = { onUnlinkWallet: noop };
   const labels = [...view(props).matchAll(/aria-label="(Unlink [^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(labels, ["Unlink Slush 0x88e1d0a4…35c907af", "Unlink External wallet 0x12ab9f03…c7d69f03"]);
+  assert.deepEqual(labels, ["Unlink Slush wallet 0x88e1d0a4…35c907af", "Unlink External wallet 0x12ab9f03…c7d69f03"]);
   assert.doesNotMatch(view({ ...props, mode: "error", settings: null }), /aria-label="Unlink/);
 });
 
