@@ -155,3 +155,11 @@ test("quota and public read namespaces hash exactly as their functions do", () =
     assert.equal(config.publicReadNamespaces[scope], publicReadNamespace(scope, identity, environment));
   }
 });
+
+test("Home's net from pool sides is on by default; BLAST_HOME_NET_FROM_SIDES=0 forces the per-trade net, and a typo stops boot", () => {
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: undefined }).homeNetFromSides, true);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "1" }).homeNetFromSides, true);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "0" }).homeNetFromSides, false);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: " false " }).homeNetFromSides, false);
+  assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "off" }), /^Error: BLAST_HOME_NET_FROM_SIDES must be 1, true, 0 or false\.$/);
+});

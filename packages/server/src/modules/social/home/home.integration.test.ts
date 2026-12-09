@@ -878,7 +878,7 @@ test("Home lists opt in to circulating market cap and rolling change from a know
   }, { cached: true }));
 
 test("Home volume and Trending share a committed, full-window Cetus and Bluefin sum", { skip }, () =>
-  withFixture(async ({ admin, discover, coins, following, appHome, now, replicaPool }) => {
+  withFixture(async ({ admin, discover, discoverInstance, coins, following, appHome, now, replicaPool }) => {
     const shadow = () => withTransaction(replicaPool, tx => readDiscoverShadow(tx.forModule("social"), { nowMs: now, hiddenKinds: [], terms }, 1), { isolationLevel: "REPEATABLE READ" });
     const joey = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const bcat = "0x2d540c00977909b5481b33d014cd6c5b683015cdfa0b2ed19efe20f8b803b46c::bcat::BCAT";
@@ -1027,6 +1027,9 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
       .coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd, typeof coin.trader_stats?.net_as_of_ms]);
     assert.deepEqual(await pooled("24h"), [["BCAT", "-0.77", "number"], ["JOEY", "3.50", "number"]], "both pools; the stale slot adds nothing");
     assert.deepEqual((await pooled("1h")).find(([symbol]) => symbol === "JOEY"), ["JOEY", "-3.50", "number"], "the hour holds only the Cetus sell");
+    // BLAST_HOME_NET_FROM_SIDES=0 (a blast-infra writer rolled back below 4b54d4b): the per-trade net again, JOEY's unknown.
+    const killed = await ok<HomeCoinsPage>(await discoverInstance({ netFromSides: false })("?sort=trending&dex_swaps=1&dex_sides=1&trader_stats=1&limit=2"), "home-coins-page");
+    assert.deepEqual(killed.coins.map((coin) => [coin.symbol, coin.trader_stats?.net_usd]), [["BCAT", "-0.77"], ["JOEY", null]]);
     await admin.query("DELETE FROM pools WHERE pool_key = ANY($1)", [joeyPools]);
     assert.deepEqual((await ok<HomeCoinsPage>(await discover("?sort=trending&dex_swaps=1&limit=2"), "home-coins-page")).coins.map((coin) => coin.dex_swaps),
       [expectedCount(1), expectedCount(3)], "a reader without dex_sides keeps the count alone");

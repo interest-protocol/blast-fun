@@ -4,9 +4,11 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
+import { BudgetLapsed, optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
+import { LRUCache } from "lru-cache";
 
 import { volumeWindowStartMs } from "./dex-volume.ts";
-import { HOLDER_HEALTH_BUDGET_MS } from "./trader-stats.ts";
+import { HOLDER_HEALTH_BUDGET_MS, HOLDER_HEALTH_HOLD_COINS, HOLDER_HEALTH_HOLD_MS } from "./trader-stats.ts";
 
 /** Every tracked pool a coin trades in (its charted pool and any additional tape pool), with that pool's quote. */
 const TRACKED_POOLS = INDEXED_POOL_COINS.flatMap((coin) =>
@@ -16,7 +18,7 @@ const TRACKED_POOLS = INDEXED_POOL_COINS.flatMap((coin) =>
  * Each pool of the page's coins with its quote and that quote's display price, and the quote atoms bought and sold
  * in it in the window, from blast-infra's per-pool minutes (`chain_read_v1.pool_activity_sides`, blast-infra #330):
  * bought is `bought_quote`, sold is `volume_quote - bought_quote`. A coin's pools are every pool blast-infra
- * registered for it (a curve and, once graduated, its DEX pool) and its tracked pools. The minutes are a ring of
+ * registered for it (a curve and, once graduated, its DEX pool) and its tracked pools the registry does not hold. The minutes are a ring of
  * slots an idle pool keeps, so the window is always cut by `minute`: from its first whole minute ($5) to the chain
  * clock ($6), as blast-infra's own windows count. `written` says whether blast-infra has written the pool at all,
  * so a pool it does not count reads as unknown, never as a quiet zero.
@@ -29,8 +31,9 @@ const POOL_SIDES_SQL = `SELECT p.coin_type, p.pool_key, p.quote_type, q.decimals
   coalesce(s.bought, 0)::text AS buy_quote, coalesce(s.sold, 0)::text AS sell_quote
 FROM (
   SELECT lp.coin_type, lp.pool_key, lp.quote_type FROM chain_read_v1.pools lp WHERE lp.coin_type = ANY($1::text[])
-  UNION
+  UNION ALL
   SELECT t.coin_type, t.pool_key, t.quote_type FROM unnest($2::text[], $3::text[], $4::text[]) AS t(coin_type, pool_key, quote_type)
+  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.pools rp WHERE rp.pool_key = t.pool_key)
 ) p
 CROSS JOIN LATERAL (
   SELECT sum(a.bought_quote) AS bought, sum(a.volume_quote - a.bought_quote) AS sold
@@ -65,8 +68,74 @@ export type PoolNets = ReadonlyMap<string, string | null>;
  * wait; past it the page's nets are unknown (the web holds its last net).
  */
 export const POOL_SIDES_BUDGET_MS = HOLDER_HEALTH_BUDGET_MS;
-/** Ours: the database cancels the read here, a little past the budget; its connection returns to the pool. */
+/**
+ * Ours: the database cancels the read here. Past the budget, so a read the page stopped waiting for still lands
+ * and fills the hold for the next page; its connection then returns to the pool.
+ */
 export const POOL_SIDES_STATEMENT_TIMEOUT_MS = 600;
+
+const SOURCE = "home_pool_sides";
+
+/** A coin's net and the time it was counted to. */
+export type CoinNet = Readonly<{ netUsd: string | null; asOfMs: number }>;
+
+/** Each coin's last good net per window, for a page whose pool sides read missed its budget. */
+export type PoolNetHold = Readonly<{
+  remember(window: HomeWindow, nets: PoolNets, asOfMs: number): void;
+  held(window: HomeWindow, coinTypes: readonly string[]): ReadonlyMap<string, CoinNet>;
+}>;
+
+/**
+ * Like the holder health's hold (#496): a coin's last good net per window stands in for
+ * `HOLDER_HEALTH_HOLD_MS` (30 s) when a page's read misses; the web's own hold and the live frames correct it after.
+ * Only a known net is held: an unknown one never replaces it.
+ */
+export function createPoolNetHold({ now = Date.now }: Readonly<{ now?: () => number }> = {}): PoolNetHold {
+  const nets = new LRUCache<string, CoinNet>({ max: 4 * HOLDER_HEALTH_HOLD_COINS, ttl: HOLDER_HEALTH_HOLD_MS, perf: { now } });
+  const key = (window: HomeWindow, coinType: string) => `${window} ${coinType}`;
+  return {
+    remember(window, read, asOfMs) {
+      for (const [coinType, netUsd] of read) {
+        if (netUsd === null) continue;
+        // Reads land out of order: an older count never replaces a newer one.
+        const prior = nets.get(key(window, coinType));
+        if (!prior || prior.asOfMs <= asOfMs) nets.set(key(window, coinType), { netUsd, asOfMs });
+      }
+    },
+    held(window, coinTypes) {
+      return new Map(coinTypes.flatMap((coinType) => {
+        const held = nets.get(key(window, coinType));
+        return held ? [[coinType, held] as const] : [];
+      }));
+    },
+  };
+}
+
+/**
+ * The page's nets: `answered` when this page's read landed within `budgetMs` (a coin it left out has no written
+ * pool), else each coin's held net (a coin with none is unknown). A read past the budget keeps running and fills
+ * the hold when it lands; its failure is the lapse's, counted once as late.
+ */
+export async function poolNetsWithin(
+  hold: PoolNetHold | undefined,
+  window: HomeWindow,
+  coinTypes: readonly string[],
+  toMs: number,
+  read: (startBy: AbortSignal) => Promise<PoolNets>,
+  budgetMs: number,
+): Promise<Readonly<{ answered: boolean; nets: ReadonlyMap<string, CoinNet> }>> {
+  const fresh = await withinBudget(SOURCE, (lapsed) => optionalSource(SOURCE, async () => {
+    try {
+      const nets = await read(lapsed);
+      hold?.remember(window, nets, toMs);
+      return nets;
+    } catch (error) {
+      throw lapsed.aborted ? new BudgetLapsed(`${SOURCE}: failed after its budget lapsed`, { cause: error }) : error;
+    }
+  }, null), budgetMs, null);
+  if (fresh) return { answered: true, nets: new Map([...fresh].map(([coinType, netUsd]) => [coinType, { netUsd, asOfMs: toMs }])) };
+  return { answered: false, nets: hold?.held(window, coinTypes) ?? new Map() };
+}
 
 /** The page's trading coins' nets in `window`, counted to `toMs`: one statement. */
 export async function readPoolNets(db: ReadableDatabase, coinTypes: readonly string[], window: HomeWindow, toMs: number): Promise<PoolNets> {
@@ -87,9 +156,12 @@ const ATOMS = /^(0|[1-9][0-9]*)$/;
  * at its price. A pool blast-infra never wrote adds nothing; a coin with no written pool is left out.
  */
 export function poolNetsUsd(rows: readonly PoolSidesRow[]): PoolNets {
+  // One row per pool: a pool that reached the read twice (its quote type written two ways) counts once.
   const written = new Map<string, PoolSidesRow[]>();
+  const seen = new Set<string>();
   for (const row of rows) {
-    if (!row.written) continue;
+    if (!row.written || seen.has(`${row.coin_type} ${row.pool_key}`)) continue;
+    seen.add(`${row.coin_type} ${row.pool_key}`);
     const pools = written.get(row.coin_type);
     if (pools) pools.push(row);
     else written.set(row.coin_type, [row]);
@@ -112,7 +184,8 @@ function netUsdOf(pools: readonly PoolSidesRow[]): string | null {
     if (net === 0n) continue;
     const amount = exactAtoms(net < 0n ? -net : net, decimals);
     const price = exactDecimal(usd);
-    if (!amount || !price) return null;
+    // A price of 0 is no price: the net would read as a quiet zero.
+    if (!amount || !price || price.n === 0n) return null;
     const dollars = multiplyExact(amount, price);
     if (net > 0n) bought = addExact(bought, dollars);
     else sold = addExact(sold, dollars);

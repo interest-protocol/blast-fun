@@ -5,7 +5,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
-import { poolNetsUsd, readPoolNets, type PoolSidesRow } from "./pool-sides.ts";
+import { createPoolNetHold, poolNetsUsd, poolNetsWithin, readPoolNets, type PoolSidesRow } from "./pool-sides.ts";
 
 const USDC = "0xusdc::usdc::USDC";
 const pool = (over: Partial<PoolSidesRow>): PoolSidesRow => ({
@@ -74,4 +74,38 @@ test("the read cuts the window at its first whole minute, asks for each coin's t
   // 1h before 30 s past a minute: the first minute that starts at or after it.
   assert.equal(fromMs, 1_800_000_030_000 - 3_600_000 + 30_000);
   assert.equal(to, toMs);
+});
+
+test("a quote priced at zero is unpriced: the net is unknown, never a quiet 0.00", () => {
+  assert.equal(poolNetsUsd([pool({ quote_usd: "0", buy_quote: "1000000000" })]).get("0x1::joey::JOEY"), null);
+  assert.equal(poolNetsUsd([pool({ quote_usd: "0.000", sell_quote: "1" })]).get("0x1::joey::JOEY"), null);
+});
+
+test("a pool that reaches the read twice, its quote type written two ways, counts once", () => {
+  const nets = poolNetsUsd([pool({ buy_quote: "1000000000" }), pool({ quote_type: "0x2::sui::SUI", buy_quote: "1000000000" })]);
+  assert.equal(nets.get("0x1::joey::JOEY"), "2.00");
+});
+
+test("a sides read past its budget serves each coin's last good net per window, and its late answer refills the hold", async () => {
+  let now = 1_800_000_000_000;
+  const hold = createPoolNetHold({ now: () => now });
+  const coins = ["0x1::a::A", "0x1::b::B"];
+  const answered = await poolNetsWithin(hold, "24h", coins, 100, async () => new Map([["0x1::a::A", "5.00"], ["0x1::b::B", null]]), 50);
+  assert.deepEqual(answered, { answered: true, nets: new Map([["0x1::a::A", { netUsd: "5.00", asOfMs: 100 }], ["0x1::b::B", { netUsd: null, asOfMs: 100 }]]) });
+  // A miss: A keeps its net and the time it was counted to; B had no good net, so it stays unknown; another window holds nothing.
+  let land!: (nets: ReadonlyMap<string, string | null>) => void;
+  const late = new Promise<ReadonlyMap<string, string | null>>((resolve) => { land = resolve; });
+  const missed = await poolNetsWithin(hold, "24h", coins, 200, () => late, 1);
+  assert.deepEqual(missed, { answered: false, nets: new Map([["0x1::a::A", { netUsd: "5.00", asOfMs: 100 }]]) });
+  assert.deepEqual((await poolNetsWithin(hold, "1h", coins, 200, async () => { throw new Error("down"); }, 50)).nets, new Map());
+  land(new Map([["0x1::a::A", "-1.00"], ["0x1::b::B", "2.00"]]));
+  await new Promise<void>((resolve) => { setImmediate(resolve); });
+  assert.deepEqual(hold.held("24h", coins), new Map([["0x1::a::A", { netUsd: "-1.00", asOfMs: 200 }], ["0x1::b::B", { netUsd: "2.00", asOfMs: 200 }]]));
+  // An older read landing later never replaces a newer net.
+  hold.remember("24h", new Map([["0x1::a::A", "9.00"]]), 150);
+  assert.equal(hold.held("24h", coins).get("0x1::a::A")?.netUsd, "-1.00");
+  now += 30_001;
+  // lru-cache reads its clock at most once a millisecond.
+  await new Promise<void>((resolve) => { setTimeout(resolve, 5); });
+  assert.deepEqual(hold.held("24h", coins), new Map(), "the hold lasts 30 s");
 });

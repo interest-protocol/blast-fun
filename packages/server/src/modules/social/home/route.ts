@@ -60,6 +60,7 @@ import {
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
 import { parseHoldersLimit, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
+import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 
 export type SocialHomeRouteDependencies = Readonly<{
@@ -96,7 +97,11 @@ export type SocialHomeRouteDependencies = Readonly<{
     trades?: ReadCache<HomeChartTradesPage>;
     /** Each coin's last good holder health, for a Discover page whose read misses its budget. */
     holderHealth?: HolderHealthHold;
+    /** Each coin's last good net per window, for a page whose pool sides read misses its budget. */
+    poolNets?: PoolNetHold;
   }>;
+  /** `BLAST_HOME_NET_FROM_SIDES`: false takes every net from the per-trade reads, never the pool sides (`HomeReadContext.netFromSides`). */
+  netFromSides?: boolean;
 }>;
 
 /**
@@ -135,6 +140,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
         includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats,
         boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
+        netFromSides: dependencies.netFromSides ?? true,
+        poolNets: includeTraderStats ? dependencies.caches?.poolNets : undefined,
       },
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: [...(includeDexSwaps ? [HOME_DEX_SWAPS_PARAM] : []), ...(includeDexSides ? [HOME_DEX_SIDES_PARAM] : []), ...(includeDexHour ? [HOME_DEX_HOUR_PARAM] : []),
