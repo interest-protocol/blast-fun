@@ -22,6 +22,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import {
   assembleCoins,
   curveOf,
+  isGraduated,
   isKnownDeployer,
   selectHomeDiscoverPage,
   type Candidate,
@@ -80,11 +81,16 @@ export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
   window: HomeWindow,
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
+  // A graduated coin can keep an old curve pool row that still reads live; it is never a curve to fill,
+  // wherever Graduated ranks it and whatever key its row carries.
+  const moved = new Set(bases.all.candidates.filter(({ facts }) => isGraduated(facts)).map(({ facts }) => facts.coin_type));
+  const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
   const fresh = bases.new.candidates.filter((candidate) =>
-    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS);
+    candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS
+      && filling(candidate));
   // The base already holds only these, fullest first; the test keeps the column right whatever the base holds.
   const graduating = bases.graduating.candidates
-    .filter((candidate) => candidate.progressBps != null && candidate.progressBps >= APP_HOME_PROGRESS_CUT_BPS);
+    .filter((candidate) => candidate.progressBps != null && candidate.progressBps >= APP_HOME_PROGRESS_CUT_BPS && filling(candidate));
   const graduated = selectHomeDiscoverPage(bases.all, {
     ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
   }, null).page;
