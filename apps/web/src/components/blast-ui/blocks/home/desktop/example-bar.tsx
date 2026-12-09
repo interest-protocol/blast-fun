@@ -14,7 +14,7 @@ import { DesktopDock } from "./DesktopDock.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
 import type { DesktopMove, DesktopPortfolioCoin } from "./DesktopPortfolio.tsx";
 import { DesktopRail, type DesktopRailItem, type DesktopRailMoreItem } from "./DesktopRail.tsx";
-import { DESKTOP_TAB_ORDER } from "./DesktopTabs.tsx";
+import { DESKTOP_TAB_ORDER } from "./desktop-tabs.ts";
 import styles from "./example-home.module.css";
 import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
 import type { QuickPreset } from "../quick-preset.ts";

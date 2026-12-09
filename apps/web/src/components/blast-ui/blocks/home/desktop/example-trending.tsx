@@ -4,6 +4,10 @@ import clsx from "clsx";
 import { useState } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { Seg } from "../../../kit/Seg.tsx";
+import { HomeGridEmpty } from "../BlastGirlDance.tsx";
+import { FollowingChip } from "../FollowingChip.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
 import { trendingShape } from "./trending-shape.ts";
 import { BOARD_TRENDING } from "./example-trending-data.ts";
@@ -16,7 +20,17 @@ const SORTABLE = new Set<TrendingColumn>(["c1", "vol", "mc"]);
  * The table with its header sort working on the sample figures (highest first; pressing the sorted
  * header again goes back to the read's order, as Home's Trending sort does), and each bolt busy for a moment.
  */
-export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiting = false }: Readonly<{ rows?: readonly DesktopTrendingRow[]; liquidity?: boolean; waiting?: boolean }>) {
+export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiting = false, following, empty }: Readonly<{
+  rows?: readonly DesktopTrendingRow[];
+  liquidity?: boolean;
+  waiting?: boolean;
+  /** Home's controls row over the table: 1h/24h and the Following chip. */
+  following?: Readonly<{ on: boolean; signedOut?: boolean }>;
+  /** The empty Following list's line, in place of the table. */
+  empty?: string;
+}>) {
+  const [frame, setFrame] = useState<"1h" | "24h">("1h");
+  const [on, setOn] = useState(following?.on ?? false);
   const [sort, setSort] = useState<TrendingColumn | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const figure = (entry: DesktopTrendingRow): number => {
@@ -31,14 +45,20 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
   return (
     <div className={clsx("tr", styles.table)}>
       <KitDefs />
-      <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
+      {following ? (
+        <div className="tr-ctl">
+          <Seg aria-label="Timeframe" fit items={[{ value: "1h", label: "1h" }, { value: "24h", label: "24h" }]} onValueChange={setFrame} size="sm" value={frame} />
+          <FollowingChip on={on} onPress={() => setOn((now) => !now)} signedOut={following.signedOut} />
+        </div>
+      ) : null}
+      {empty ? <HomeGridEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>} title={empty} /> : <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
         rows={waiting ? [] : shown.map((entry, n) => ({ ...entry, rank: n + 1, busy: busy === entry.coin.key }))}
         wait={waiting ? trendingShape(rows, liquidity) : undefined} sort={sort ? { key: sort, asc: false } : null} sortable={SORTABLE}
         onQuickBuy={(coin) => {
           setBusy(coin.key);
           setTimeout(() => setBusy(null), 1200);
         }}
-        onSort={(key) => setSort((now) => (now === key ? null : key))} />
+        onSort={(key) => setSort((now) => (now === key ? null : key))} />}
     </div>
   );
 }

@@ -1,0 +1,4 @@
+/* On, the chip carries the board's pink so the trader sees at once that the list is filtered. */
+[data-blast-ui] .chip[aria-pressed="true"] > svg {
+  color: var(--c-pink-text, #ff80b8);
+}

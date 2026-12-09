@@ -3,12 +3,12 @@
  * key another action or tab holds swaps the two. Pure, so the screen can keep the keys where it
  * likes (the board saves them to localStorage "blast.keys").
  */
-import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./DesktopTabs.tsx";
+import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
 /** What a Home hotkey does, in the Hotkeys dialog's order. */
-export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "help";
+export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "following" | "help";
 
-export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "help"];
+export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "following", "help"];
 
 export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   search: "Search",
@@ -19,6 +19,7 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   sound: "Sound",
   pay: "SUI / USDC",
   view: "List / Grid",
+  following: "Following",
   help: "Hotkeys",
 };
 
@@ -29,7 +30,8 @@ export type HomeHotkeys = Readonly<{
 
 /** The board's keys; Reset goes back to them. */
 export const DEFAULT_HOTKEYS: HomeHotkeys = {
-  actions: { search: "/", launch: "L", blast: "B", swap: "S", portfolio: "P", sound: "M", pay: "U", view: "G", help: "?" },
+  // E was the Following tab's key; it now opens Trending with the Following chip on.
+  actions: { search: "/", launch: "L", blast: "B", swap: "S", portfolio: "P", sound: "M", pay: "U", view: "G", following: "E", help: "?" },
   tabs: DESKTOP_TAB_KEYS,
 };
 
