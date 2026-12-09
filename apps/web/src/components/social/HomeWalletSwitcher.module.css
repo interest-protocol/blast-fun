@@ -18,7 +18,7 @@
 /* The menu: Home's kit menu (BlastMenu `surface="kit"`), compact: one line per wallet, quiet tools. */
 :global([data-blast-ui]) .picker.picker {
   inline-size: min(13.5rem, calc(100vw - 1rem));
-  padding: 4px;
+  padding: .25rem;
   max-block-size: var(--available-height, calc(100dvh - 1rem));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -75,10 +75,10 @@
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1.5rem;
-  column-gap: 4px;
+  column-gap: .25rem;
   align-items: center;
   block-size: 2.25rem;
-  padding-inline-end: 6px;
+  padding-inline-end: .375rem;
 }
 /* When one row can disconnect, every row keeps that column, so the copy controls line up. */
 .slotted { grid-template-columns: minmax(0, 1fr) 1.5rem 1.5rem; }
@@ -91,8 +91,8 @@
   block-size: 100%;
   min-block-size: 0;
   min-inline-size: 0;
-  padding: 0 8px;
-  gap: 10px;
+  padding: 0 .5rem;
+  gap: .625rem;
   background: none;
   color: var(--muted);
   transition: color .12s var(--ease-std);
@@ -109,7 +109,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: .8125rem;
   font-weight: 500;
   line-height: 1.25;
   font-variant-numeric: tabular-nums;
@@ -124,7 +124,7 @@
   block-size: 1.5rem;
   min-block-size: 0;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--rd-s);
   background: none;
   color: var(--muted);
   transition: background-color .12s var(--ease-std), color .12s var(--ease-std), transform .12s var(--ease-std);
@@ -141,13 +141,13 @@
 .tool > span > span { transition-duration: .15s; }
 
 /* The one action: + Connect wallet (or Add Blast account), under a hairline centred in a 9px gap. */
-.actionRule { block-size: 1px; margin: 4px 8px; background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+.actionRule { block-size: 1px; margin: .25rem .5rem; background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 :global([data-blast-ui]) .picker .action.action {
   block-size: 2.25rem;
   min-block-size: 0;
-  padding: 0 8px;
-  gap: 10px;
-  font-size: 13px;
+  padding: 0 .5rem;
+  gap: .625rem;
+  font-size: .8125rem;
   font-weight: 500;
   background: none;
   color: var(--ink-2);
@@ -159,14 +159,14 @@
 :global([data-blast-ui]) .picker .action:focus-visible { color: var(--ink); }
 :global([data-blast-ui]) .picker .action > svg { inline-size: .875rem; block-size: .875rem; flex: none; color: currentColor; }
 
-/* Touch: 44px rows and 36px tool targets; the icons stay 14px. */
+/* Touch: 44px rows and 44px Copy and Disconnect targets; the icons stay 14px. */
 @media (pointer: coarse) {
   .row, :global([data-blast-ui]) .picker .action.action { block-size: 2.75rem; }
-  .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
-  .slotted { grid-template-columns: minmax(0, 1fr) 2.25rem 2.25rem; }
-  :global([data-blast-ui]) .picker .tool.tool { inline-size: 2.25rem; block-size: 2.25rem; }
+  .row { grid-template-columns: minmax(0, 1fr) 2.75rem; }
+  .slotted { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
+  :global([data-blast-ui]) .picker .tool.tool { inline-size: 2.75rem; block-size: 2.75rem; }
 }
-/* Touch at desktop width: the 36px columns would squeeze the address, so the panel grows to keep it whole. */
+/* Touch at desktop width: the 44px columns would squeeze the address, so the panel grows to keep it whole. */
 @media (pointer: coarse) and (min-width: 760.02px) {
   :global([data-blast-ui]) .picker.picker { inline-size: min(15rem, calc(100vw - 1rem)); }
 }
@@ -175,6 +175,7 @@
 :global(html[data-blast-input="keyboard"]) .tool > span > span { transition: none; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
-  :global([data-blast-ui]) .picker .tool:active { transform: none; }
+  /* As heavy as the press rule (it carries `:not([data-disabled])`) and later, so it wins. */
+  :global([data-blast-ui]) .picker .tool.tool:active { transform: none; }
   .tool > span > span { transition: none; transform: none; filter: none; }
 }
