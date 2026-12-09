@@ -772,11 +772,11 @@ function withdrawLabel(check: ReturnType<typeof withdrawCheck>, funded: boolean,
 }
 
 /**
- * `fee` is null until the wallet read lands: who pays is not promised before it is known. A loading read
+ * `known` is false until the wallet read lands: who pays is not promised before it is known. A loading read
  * holds the line with a placeholder; with no wallet to read (a visitor, a failed read) the line is gone.
  */
-function WithdrawTerms({ coinType, fee, pending }: Readonly<{ coinType: string; fee: SocialTransferFee | null; pending: boolean }>) {
-  const value = coinType === USDC_COIN_TYPE ? "Free" : fee !== null ? (fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI") : pending ? <SkeletonText>Paid by Blast</SkeletonText> : null;
+function WithdrawTerms({ coinType, fee, known, pending }: Readonly<{ coinType: string; fee: SocialTransferFee; known: boolean; pending: boolean }>) {
+  const value = coinType === USDC_COIN_TYPE ? "Free" : known ? (fee === "sponsored" ? "Paid by Blast" : "Paid from your SUI") : pending ? <SkeletonText>Paid by Blast</SkeletonText> : null;
   return (
     <dl className={styles.terms}>
       {value === null ? null : <div>
@@ -993,7 +993,7 @@ function WithdrawForm({
           setTouched(true);
         }}
       />
-      <WithdrawTerms coinType={coin.coinType} fee={address === null ? null : fee} pending={listingPending} />
+      <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
       <WalletFundingSwitch draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
         funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
     </>
