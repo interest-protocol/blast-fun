@@ -108,7 +108,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, s
           {left}
           <div className="bb-right">
             <QuickBuyAmount pay={pay} quickBuy={quickBuy} />
-            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" className={styles.paySegment} fit hotkey={{ key: keys.pay }} inGlass onValueChange={onPay} size="sm" value={pay}
+            <Seg aria-keyshortcuts={keyShortcuts(keys.pay)} aria-label="Pay with" className={styles.paySegment} fit inGlass onValueChange={onPay} size="sm" value={pay}
               items={PAY_COINS.map((coin) => {
                 const balance = account?.balances[coin];
                 return {
@@ -121,7 +121,7 @@ export function DesktopDock({ account, pay, onPay, quickBuy, onSwap, onWallet, s
                   className: "num",
                 };
               })} />
-            <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys.swap)} className="bb-swap" hotkey={keys.swap} icon={<SwapIcon />} onClick={onSwap} size="xs" variant="line">
+            <KitButton aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(keys.swap)} className="bb-swap" icon={<SwapIcon />} onClick={onSwap} size="xs" variant="line">
               Swap
             </KitButton>
             <div className={styles.tools}>
@@ -236,7 +236,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
   const label = `Sound, ${sound.on ? "on" : "off"}`;
   if (sound.volume === undefined) {
     return (
-      <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} hotkey={{ key: hotkey }}
+      <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label}
         onClick={() => sound.onChange(!sound.on, undefined)} size="xs" title="Sound" tone="muted">
         {face}
       </IconButton>
@@ -245,7 +245,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopDockSound; hotk
   return (
     <KitPopover onOpenChange={(open) => { setOwn(open); sound.onOpenChange?.(open); }} open={shown}>
       <KitPopoverTrigger render={
-        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} hotkey={{ key: hotkey }} size="xs" title="Sound" tone="muted">
+        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} size="xs" title="Sound" tone="muted">
           {face}
         </IconButton>
       } />
