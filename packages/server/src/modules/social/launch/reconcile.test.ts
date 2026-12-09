@@ -25,7 +25,7 @@ function effect(version: string, inputDigest = DIGEST, transactionDigest = OTHER
   return { $kind: "Transaction", Transaction: { digest: transactionDigest, effects: { changedObjects: [{ objectId: ID, inputState: "Exists", inputVersion: version, inputDigest }] } } };
 }
 
-function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false, epoch = 1334n, calls = [] }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean; epoch?: bigint; calls?: string[] } = {}): SuiGrpcClient {
+function node(pages: ReturnType<typeof effect>[][], { floor = 100n, rangeError = false, currentGas = false, missingEpoch = false, epoch = 1334n, calls = [] }: { floor?: bigint; rangeError?: boolean; currentGas?: boolean; missingEpoch?: boolean; epoch?: bigint | undefined; calls?: string[] } = {}): SuiGrpcClient {
   return { ledgerService: {
     getServiceInfo: async () => {
       calls.push("epoch");
@@ -99,8 +99,10 @@ test("a pruned epoch still allows replacement evidence from retained history", a
 test("a closed window with untouched gas retires the plan, because those bytes can never run", async () => {
   const saved = await retained(true);
   const calls: string[] = [];
-  assert.equal(await walletPlanFailed(node([], { currentGas: true, calls }), saved), true);
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, calls, epoch: 1335n }), saved), true);
   assert.deepEqual(calls, ["epoch", "gas"], "the epoch is read first, so the gas check cannot race the window's last epoch");
   assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: 1333n }), saved), false, "the last valid epoch can still execute");
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: 1334n }), saved), false, "one epoch of margin, in case the gas read came from a lagging node");
+  assert.equal(await walletPlanFailed(node([], { currentGas: true, epoch: undefined }), saved), false, "no epoch, no proof");
   assert.equal(await walletPlanFailed(node([], { currentGas: true }), await retained()), false, "no window, no proof");
 });
