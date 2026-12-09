@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { countNoun, missingChange } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { BLAST_V1_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -438,4 +438,10 @@ test("pink change follows the move the row shows: Trending's timeframe picker, n
   // The timeframe has no move for the day's leader, so its cell is empty and nothing ranks it.
   const shown = listStandouts(rows, (row) => liveFigures(row), (row, figures) => (row === rows[3] ? null : figures.changeBps));
   assert.deepEqual(rows.map((row) => shown.get(homeCoinKey(row))?.change), [false, false, false, false]);
+});
+
+test("one buy or sell reads singular, in the label and on the row", () => {
+  assert.equal(tradeSidesLabel({ buys: 1, sells: 1 }, "1m"), "1 buy and 1 sell in the last 1 minute");
+  assert.equal(tradeSidesLabel({ buys: 1_204, sells: 0 }, "5m"), "1,204 buys and 0 sells in the last 5 minutes");
+  assert.deepEqual(["1", "2", "1.2K"].map((text) => countNoun(text, "buy", "buys")), ["buy", "buys", "buys"]);
 });

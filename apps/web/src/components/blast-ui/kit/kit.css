@@ -151,7 +151,7 @@
 [data-blast-ui] .k-qbuy.ct-bolt{position:relative}
 [data-blast-ui] .k-qbuy.ct-bolt[aria-busy="true"]>span{visibility:hidden}
 [data-blast-ui] .k-qbuy.ct-bolt>.k-spin{position:absolute;left:50%;top:50%;translate:-50% -50%}
-[data-blast-ui] .k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:50%;right:12px;translate:0 -50%;touch-action:manipulation;transform:none}
+[data-blast-ui] .k-qbuy.m-qb{height:28px;padding:0 8px;gap:4px;position:absolute;z-index:1;top:0;bottom:0;right:12px;margin-block:auto;touch-action:manipulation;transform:none}
 [data-blast-ui] .k-qbuy.m-qb svg{width:12px;height:12px}
 [data-blast-ui] .m-qb::after{content:"";position:absolute;inset:-8px -6px}
 [data-blast-ui] .k-x{position:relative}

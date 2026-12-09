@@ -2060,9 +2060,9 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <sc-if value="{{trOn}}" hint-placeholder-val="{{ false }}">
 <div role="tabpanel" aria-label="Trending" class="{{panelClass}} tr">
 <div class="tr-ctl">
-<div class="k-seg sm fit" role="radiogroup" aria-label="Timeframe" style="--n: 4; --i: {{trTi}}">
+<div class="k-seg sm fit" role="radiogroup" aria-label="Timeframe" style="--n: 5; --i: {{trTi}}">
 <span class="k-thumb" aria-hidden="true"></span>
-<sc-for list="{{trTfs}}" as="f" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{f.on}}" aria-label="{{f.aria}}" onClick="{{f.pick}}">{{f.label}}</button></sc-for>
+<sc-for list="{{trTfs}}" as="f" hint-placeholder-count="5"><button type="button" role="radio" aria-checked="{{f.on}}" aria-label="{{f.aria}}" onClick="{{f.pick}}">{{f.label}}</button></sc-for>
 </div>
 <div class="tr-sc" role="radiogroup" aria-label="Coins">
 <sc-for list="{{trScopes}}" as="f" hint-placeholder-count="3"><button type="button" class="k-chip" role="radio" aria-checked="{{f.on}}" onClick="{{f.pick}}">{{f.label}}</button></sc-for>
@@ -3547,7 +3547,7 @@ class Component extends DCLogic {
   }
 
   /* Trending (V149): one ranking of every coin Blast tracks, Blast coins and the Sui coins beside them.
-     Each timeframe (5m, 1h, 6h, 24h) has its own order, changes, volume and trades. A Blast coin shares its
+     Each timeframe (1m, 5m, 1h, 6h, 24h) has its own order, changes, volume and trades. A Blast coin shares its
      live moves with Launches (state.mv), so it shows the same price and market cap on both tabs. */
   trData() {
     if (this._tr) { return this._tr; }
@@ -3612,12 +3612,14 @@ class Component extends DCLogic {
     });
     // Trending order per timeframe (a blend of volume, trades, price moves and new holders), and the places each coin moved.
     T.ord = {
+      '1m': ['RAD', 'GLINT', 'SUI', 'SNOW', 'DRIFT', 'WAL', 'STONE', 'BLUE', 'DEEP', 'AUG', 'CETUS', 'VELA', 'NS', 'SUN', 'NIGHT', 'HAEDAL'],
       '5m': ['GLINT', 'SNOW', 'SUI', 'RAD', 'STONE', 'WAL', 'DEEP', 'AUG', 'BLUE', 'VELA', 'CETUS', 'DRIFT', 'SUN', 'NS', 'HAEDAL', 'NIGHT'],
       '1h': ['SNOW', 'SUI', 'GLINT', 'STONE', 'DEEP', 'AUG', 'RAD', 'WAL', 'VELA', 'CETUS', 'BLUE', 'SUN', 'NS', 'DRIFT', 'HAEDAL', 'NIGHT'],
       '6h': ['STONE', 'SUI', 'SNOW', 'GLINT', 'DEEP', 'AUG', 'RAD', 'VELA', 'WAL', 'CETUS', 'SUN', 'BLUE', 'NIGHT', 'DRIFT', 'HAEDAL', 'NS'],
       '24h': ['SUI', 'AUG', 'STONE', 'DEEP', 'SNOW', 'WAL', 'GLINT', 'VELA', 'CETUS', 'SUN', 'RAD', 'NIGHT', 'NS', 'BLUE', 'HAEDAL', 'DRIFT']
     };
     T.moves = {
+      '1m': { RAD: 3, DRIFT: 6, SNOW: -2, BLUE: 2, GLINT: -1 },
       '5m': { GLINT: 3, RAD: 4, STONE: -2, WAL: 1, DRIFT: -3 },
       '1h': { SNOW: 1, GLINT: 2, DEEP: -1, RAD: 3, BLUE: 2, SUN: -2 },
       '6h': { STONE: 2, GLINT: -1, VELA: 3, WAL: -2, NIGHT: 1 },
@@ -3626,7 +3628,7 @@ class Component extends DCLogic {
     this._tr = T;
     return T;
   }
-  trTi() { var i = ['5m', '1h', '6h', '24h'].indexOf(this.state.trTf); return i < 0 ? 1 : i; }
+  trTi() { var i = ['1m', '5m', '1h', '6h', '24h'].indexOf(this.state.trTf); return i < 0 ? 2 : i; }
   trOrder(tf) { var O = this._trOrd || (this._trOrd = {}); return O[tf] || (O[tf] = this.trData().ord[tf].slice()); }
   // Places each coin moved in this timeframe; live swaps add to it, so an arrow always agrees with the rank.
   trMoves(tf) { var O = this._trMv || (this._trMv = {}); return O[tf] || (O[tf] = Object.assign({}, this.trData().moves[tf])); }
@@ -3643,10 +3645,15 @@ class Component extends DCLogic {
   trLook(c, ti, i2) {
     var lv = (this._trL || {})[c.t] || { f: 1, dv: 0, b: 0, s: 0 }, m = (this.state.mv || {})[c.t], f = lv.f;
     if (c.blast) { f = m ? (c.mc0 / 1000 + m.dk) / (c.mc0 / 1000) : 1; }
-    var ch = function (n) { return Math.max(-60, Math.min(60, ((1 + c.ch[n] / 100) * f - 1) * 100)); };
-    var sh = [0.004 + Math.abs(c.ch[0]) * 0.0025, 0.04 + Math.abs(c.ch[1]) * 0.004, 0.25 + Math.abs(c.ch[2]) * 0.006, 1][ti];
-    var n0 = Math.max(1, Math.round(c.tx * sh)), nb = Math.round(n0 * Math.max(0.3, Math.min(0.75, 0.5 + c.ch[ti] / 40)));
-    return { f: f, pr: c.pr * f, mc: c.mc0 * f, c1: ch(ti), c2: ch(i2), c7: ch(4), vol: c.vol * sh + lv.dv, b: nb + lv.b, s: n0 - nb + lv.s, tx: n0 + lv.b + lv.s,
+    // c.ch has no 1m move: a minute is a slice of the 5m one.
+    var cx = function (n) { return n === 0 ? c.ch[0] * 0.3 : c.ch[n - 1]; };
+    var ch = function (x) { return Math.max(-60, Math.min(60, ((1 + x / 100) * f - 1) * 100)); };
+    // Each window's share of the day's volume and trades grows with the window: 1m never exceeds 5m, nor 5m 1h.
+    var s60 = 0.04 + Math.abs(c.ch[1]) * 0.004, s1 = Math.min(0.012 + Math.abs(c.ch[0]) * 0.001, s60 / 4);
+    var s5 = Math.min(s60, Math.max(0.004 + Math.abs(c.ch[0]) * 0.0025, s1 * 2.5));
+    var sh = [s1, s5, s60, 0.25 + Math.abs(c.ch[2]) * 0.006, 1][ti];
+    var n0 = Math.max(1, Math.round(c.tx * sh)), nb = Math.round(n0 * Math.max(0.3, Math.min(0.75, 0.5 + cx(ti) / 40)));
+    return { f: f, pr: c.pr * f, mc: c.mc0 * f, c1: ch(cx(ti)), c2: ch(cx(i2)), c7: ch(c.ch[4]), vol: c.vol * sh + lv.dv, b: nb + lv.b, s: n0 - nb + lv.s, tx: n0 + lv.b + lv.s,
       p: c.p == null ? null : Math.max(0.5, Math.min(99.9, c.p + (m ? m.dp : 0))) };
   }
   // A coin under 7 days old: its chart covers only its own life. It passes through the price at each timeframe
@@ -3677,11 +3684,11 @@ class Component extends DCLogic {
   }
   /* The rows on screen: o.n = how many. */
   trVals(o) {
-    var self = this, st = this.state, T = this.trData(), TF = ['5m', '1h', '6h', '24h'], ti = this.trTi(), tf = TF[ti], i2 = ti === 3 ? 1 : 3;
+    var self = this, st = this.state, T = this.trData(), TF = ['1m', '5m', '1h', '6h', '24h'], ti = this.trTi(), tf = TF[ti], i2 = ti === 4 ? 2 : 4;
     var sc = st.trScope || 'all', srt = st.sort, hot = st.trHot, MV = this.trMoves(tf), fmt = function (k, n, b) { return self.trFmt(k, n, b); };
     // A coin younger than a timeframe has no change for it yet: it shows a dash.
-    var TFH = [1 / 12, 1, 6, 24], young = function (c, i) { return c.age != null && c.age < TFH[i]; };
-    var TFS = ['5 minute', '1 hour', '6 hour', '24 hour'], TFL = ['5 minutes', '1 hour', '6 hours', '24 hours'];
+    var TFH = [1 / 60, 1 / 12, 1, 6, 24], young = function (c, i) { return c.age != null && c.age < TFH[i]; };
+    var TFS = ['1 minute', '5 minute', '1 hour', '6 hour', '24 hour'], TFL = ['1 minute', '5 minutes', '1 hour', '6 hours', '24 hours'];
     var say = function (y, i, n) { return y ? 'No ' + TFS[i] + ' change yet' : fmt('c', n) + ' in ' + TFL[i]; };
     var dir = function (n) { var r = Math.round(n * 10) / 10; return r > 0 ? 'up' : r < 0 ? 'down' : 'flat'; };
     var list = this.trOrder(tf).map(function (t) { return T.by[t]; }).concat(T.extra)
@@ -3718,7 +3725,7 @@ class Component extends DCLogic {
         vol: volS, volD: roll(volS, '$', 'vol'), mc: mcS, mcD: roll(mcS, '$', 'mc'),
         liq: fmt('$', c.liq), hold: fmt('n', c.hold),
         tx: txS, txD: roll(txS, 'n', 'tx'), buyW: Math.round(v.b / Math.max(1, v.tx) * 100) + '%',
-        txLabel: ': ' + fmt('n', v.b) + ' buys, ' + fmt('n', v.s) + ' sells'
+        txLabel: ': ' + fmt('n', v.b) + (v.b === 1 ? ' buy, ' : ' buys, ') + fmt('n', v.s) + (v.s === 1 ? ' sell' : ' sells')
       };
     });
     return { rows: rows, total: list.length, tf: tf, ti: ti, i2: i2 };
@@ -3744,7 +3751,7 @@ class Component extends DCLogic {
     var self = this, st = this.state, T = this.trData(), shown = (this._trShown || []).slice(0, 12);
     var t = shown[Math.floor(this.trRnd() * shown.length)], c = t && T.by[t];
     if (!c) { return; }
-    var ti = this.trTi(), was = this.trLook(c, ti, ti === 3 ? 1 : 3), buy = this.trRnd() < 0.62, n = (st.trN || 0) + 1, o = { trN: n, touched: false };
+    var ti = this.trTi(), was = this.trLook(c, ti, ti === 4 ? 2 : 4), buy = this.trRnd() < 0.62, n = (st.trN || 0) + 1, o = { trN: n, touched: false };
     var L = this._trL || (this._trL = {}), lv = L[t] = Object.assign({ f: 1, dv: 0, b: 0, s: 0 }, L[t] || {});
     if (c.blast) {
       var mv = Object.assign({}, st.mv || {}), m = mv[t] || { dp: 0, dk: 0 }, dp = 0, dk;
@@ -3778,7 +3785,7 @@ class Component extends DCLogic {
     k = 1 + Math.floor(this.trRnd() * (shown.length - 2));
     a = shown[k]; b = shown[k + 1];
     if (k === 1 && !T.by[shown[0]].blast && T.by[a].blast && !T.by[b].blast) { return; }
-    var tf = ['5m', '1h', '6h', '24h'][this.trTi()], M = this.trMoves(tf);
+    var tf = ['1m', '5m', '1h', '6h', '24h'][this.trTi()], M = this.trMoves(tf);
     ord = this.trOrder(tf); ia = ord.indexOf(a); ib = ord.indexOf(b);
     if (ia < 0 || ib < 0) { return; }
     ord[ia] = b; ord[ib] = a;
@@ -4404,9 +4411,9 @@ class Component extends DCLogic {
     // Verified teams only (Filters): keep coins with the Blast badge.
     var vkeep = function (r) { return !self.state.verOnly || !!r.v; };
     // Trending (V149): every coin Blast tracks, ranked for the timeframe; 12 rows, then 8 more per Show more.
-    var TFN = { '5m': '5 minutes', '1h': '1 hour', '6h': '6 hours', '24h': '24 hours' };
+    var TFN = { '1m': '1 minute', '5m': '5 minutes', '1h': '1 hour', '6h': '6 hours', '24h': '24 hours' };
     var trV = isTr ? this.trVals({ n: 12 + (moreMap.trending || 0) * STEP.trending }) : null;
-    var trTfs = ['5m', '1h', '6h', '24h'].map(function (f) {
+    var trTfs = ['1m', '5m', '1h', '6h', '24h'].map(function (f) {
       var on = trTf === f;
       return { label: f, aria: TFN[f], on: on ? 'true' : 'false', pick: function () { if (!on) { self.trFlip({ trTf: f, trHot: null }); } } };
     });
@@ -5136,7 +5143,7 @@ class Component extends DCLogic {
       setQb: function (e) { self.setState({ qbDraft: String((e && e.target && e.target.value) || '').replace(/[^0-9.]/g, '').slice(0, 10) }); },
       qbKey: function (e) { if (e && e.key === 'Enter') { e.preventDefault(); applyQb(); } },
       qbDone: function () { applyQb(); },
-      trOn: isTr, trList: isTr && view !== 'grid', trGrid: isTr && view === 'grid', trRows: trV ? trV.rows : [], trTfs: trTfs, trTi: trV ? trV.ti : 1, trScopes: trScopes,
+      trOn: isTr, trList: isTr && view !== 'grid', trGrid: isTr && view === 'grid', trRows: trV ? trV.rows : [], trTfs: trTfs, trTi: trV ? trV.ti : 2, trScopes: trScopes,
       trHeads: trHeads, trTblLabel: 'Trending coins, ' + TFN[trTf], sortOn: isTr, sortItems: sortItems,
       fltCls: 'k-glass-thick k-pop' + (this.state.fltIn ? '' : ' tb-still'),
       tabsOpen: !!this.state.tabsPop, tabsOpenStr: this.state.tabsPop ? 'true' : 'false', tabsCls: 'k-glass-thick k-pop tb-pop' + (this.state.tabsIn ? '' : ' tb-still'),

@@ -9,6 +9,7 @@ import styles from "./CoinActivity.module.css";
 import standoutStyles from "./Standout.module.css";
 import type { RecentHolderChange } from "./holder-count-text.ts";
 import { hasVolume } from "./card-figures.ts";
+import { countNoun } from "./desktop/coin.ts";
 
 export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
@@ -73,9 +74,9 @@ export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true
     <HolderChange change={holderChange} />
     {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} pink={pinkVolume} volume={activity.volume} /> : null}
     {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
-    {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> trades</Figure> : null}
+    {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> {countNoun(activity.trades.text, "trade", "trades")}</Figure> : null}
     {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
-      <LiveRollText key={`buys-${period}`} text={activity.tradeSides.buys} /> buys · <LiveRollText key={`sells-${period}`} text={activity.tradeSides.sells} /> sells
+      <LiveRollText key={`buys-${period}`} text={activity.tradeSides.buys} /> {countNoun(activity.tradeSides.buys, "buy", "buys")} · <LiveRollText key={`sells-${period}`} text={activity.tradeSides.sells} /> {countNoun(activity.tradeSides.sells, "sell", "sells")}
     </Figure> : null}
     {activity?.liquidity ? <Figure label={activity.liquidity.label}>Liq {activity.liquidity.text}</Figure> : null}
   </span>;
