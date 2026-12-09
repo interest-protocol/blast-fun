@@ -133,7 +133,7 @@ test("a list row shows nothing for a figure nobody knows: no dash, no New, no pr
   const empty = await row({ ...bare, young: false });
   assert.equal(empty.text, "", `no placeholder in the money column, got "${empty.text}"`);
   assert.match(empty.label, /No market cap read/, "the row's label says why the market cap is missing");
-  assert.match(empty.label, /unavailable|No trades/, "and why the change is missing");
+  assert.match(empty.label, /unavailable|No trades|no reading yet/, "and why the change is missing");
   const young = await row({ ...bare, young: true });
   assert.ok(!young.text.includes("New"), `a young coin's missing move is not a word in a number column, got "${young.text}"`);
   const full = await row(priced);
@@ -275,7 +275,7 @@ test("every desktop card draws the same stat rows, an empty cell where a figure 
   // With no trade count read, the card cannot claim the coin has no trades.
   assert.match(blank.querySelectorAll(".cell")[2]!.getAttribute("title")!, /24h trades: no reading yet/);
   const reasons = [...blank.querySelectorAll(".cap button[data-figure-explanation]")].map((button) => [button.textContent, button.getAttribute("aria-label")]);
-  assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "No trades in the last 24 hours"]]);
+  assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "Price change over the last 24 hours: no reading yet"]]);
 });
 
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {

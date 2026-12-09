@@ -275,7 +275,10 @@ function volumeFigure(activity: CoinActivityView | undefined, pending: boolean |
   // A "$0" volume says nothing: the cell stays empty, as for an unknown one. A shown volume is in
   // the card's link label already; a missing one says why here.
   const volume = shownVolume(activity);
-  const label = volume ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity, `No ${activity?.volume.window ?? "24h"} volume yet`);
+  // With no activity read the volume is unknown, not zero.
+  const window = activity?.volume.window ?? "24h";
+  const missing = activity ? `No ${window} volume yet` : `Vol ${window}: no reading yet`;
+  const label = volume ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity, missing);
   return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
 }
 
@@ -299,7 +302,7 @@ function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
     value: (
       <span className={styles.holders} data-holder-count={counted ?? undefined}>
         {counted === null ? figure(null, waiting, say) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
-        <HolderChange change={coin.holderChange} />
+        {counted === null ? null : <HolderChange change={coin.holderChange} />}
       </span>
     ),
   };
@@ -309,7 +312,8 @@ function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
 function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
   const { activity, stats, statsPending } = coin;
   const window = activity?.volume.window ?? "24h";
-  const trades = activity?.trades ?? (stats?.tx && !stats.tx.none ? { text: stats.tx.text, label: stats.tx.say } : undefined);
+  // A stats count with no figure still carries its own reason (`say`), which the empty cell shows.
+  const trades = activity?.trades ?? (stats?.tx ? { text: stats.tx.none ? undefined : stats.tx.text, label: stats.tx.say } : undefined);
   // The card's link label speaks `activity.trades`; only the stats' fallback count is spoken here.
   const tradesSaid = activity?.trades ? undefined : trades?.label;
   // A read with any trade count, zero included, fills `activity.trades`; with neither source the count
@@ -317,7 +321,8 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const noTrades = activity?.firstBuy ? `No ${window} trades yet` : `${window} trades: no reading yet`;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy) },
-    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, "No 5m volume yet") },
+    // The 5m view is dropped when zero, stale or unpriced alike, so only a never-traded coin is a known zero.
+    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") },
     { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
     { key: "holders", label: "Holders", ...holdersFigure(coin) },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending, "Top 10 share: no reading yet") },
