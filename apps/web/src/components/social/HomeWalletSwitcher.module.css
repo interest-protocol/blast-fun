@@ -15,9 +15,10 @@
   white-space: nowrap;
 }
 
-/* The menu: Home's kit menu (BlastMenu `surface="kit"`), its rows kit.css's `.mm-i`. */
-.picker {
-  inline-size: min(16.75rem, calc(100vw - 1rem));
+/* The menu: Home's kit menu (BlastMenu `surface="kit"`), compact: one line per wallet, quiet tools. */
+:global([data-blast-ui]) .picker.picker {
+  inline-size: min(13.5rem, calc(100vw - 1rem));
+  padding: 4px;
   max-block-size: var(--available-height, calc(100dvh - 1rem));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -30,15 +31,10 @@
   -webkit-touch-callout: none;
 }
 .picker :is([aria-disabled="true"], [data-disabled]) { cursor: default; opacity: .5; }
-:global([data-blast-ui]) .picker :is([aria-disabled="true"], [data-disabled]):not([aria-checked="true"]):is(:hover, :active) { background: none; }
-/* A wallet row has two lines (name over address), so it grows past `.mm-i`'s 40px, and past the 44px touch row. */
-:global([data-blast-ui]) .picker .choice.choice { block-size: auto; min-block-size: 3.25rem; padding-block: .5rem; }
-/* The wallet you are on: a tonal fill beside its check. */
-:global([data-blast-ui]) .choice[aria-checked="true"] { background: var(--track); }
-/* On a filled row (hovered, focused, pressed or yours), muted text on the tint over glass is too faint: step the address up. */
-:global([data-blast-ui]) .choice:is(:hover, :focus-visible, :active, [aria-checked="true"]) .detail { color: var(--ink-2); }
-/* Provider marks match the kit rows' 18px icons. */
-.picker .mark { inline-size: 1.125rem; block-size: 1.125rem; }
+:global([data-blast-ui]) .picker :is([aria-disabled="true"], [data-disabled]):is(:hover, :active) { background: none; }
+.picker .mark { inline-size: .875rem; block-size: .875rem; }
+/* A pending switch: the spinner takes the mark's place at the mark's size. */
+.picker .mark > span, .picker .mark > span > [aria-hidden="true"] { inline-size: 100%; block-size: 100%; }
 
 .mark {
   display: grid;
@@ -78,33 +74,99 @@
 /* A wallet row: the pick, then its own copy and disconnect controls (their own menu items, so they never pick the row). */
 .row {
   display: grid;
-  grid-auto-flow: column;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-columns: 2.75rem;
-  column-gap: .5rem;
-  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr) 1.5rem;
+  column-gap: 4px;
+  align-items: center;
+  block-size: 2.25rem;
+  padding-inline-end: 6px;
 }
-.row > .choice { min-inline-size: 0; }
-/* A long SuiNS name gives way to the short address: it truncates inside the text column, clear of the status. */
-/* The space after the name lives inside it, so a name squeezed to nothing leaves no gap before the address. */
-.detail { min-inline-size: 0; gap: 0; }
-.detail > :first-child:not(:last-child) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-.detail > :first-child:not(:last-child)::after { content: "\00a0"; }
-.detail > :last-child { flex-shrink: 0; }
-/* When one row can disconnect, every row keeps that column, so the checks and copy controls line up. */
-.slotted { grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem; }
+/* When one row can disconnect, every row keeps that column, so the copy controls line up. */
+.slotted { grid-template-columns: minmax(0, 1fr) 1.5rem 1.5rem; }
 .row > .copy { grid-column: 2; }
 .row > .disconnect { grid-column: 3; }
-/* 44px wide, the row's height tall: quiet until hovered or focused. */
-:global([data-blast-ui]) .picker .tool.tool {
-  block-size: auto;
-  inline-size: 2.75rem;
-  padding: 0;
-  justify-content: center;
+
+/* The pick: provider mark and short address on one line. No fill and no check: the wallet you are on
+   stays bright, the others are muted until pointed at (aria-checked still says which). */
+:global([data-blast-ui]) .picker .choice.choice {
+  block-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  padding: 0 8px;
+  gap: 10px;
+  background: none;
   color: var(--muted);
+  transition: color .12s var(--ease-std);
 }
-:global([data-blast-ui]) .picker .tool:is(:hover, :focus-visible) { color: var(--ink); }
+:global([data-blast-ui]) .picker .choice[aria-checked="true"],
+:global([data-blast-ui]) .picker .choice:focus-visible { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) .picker .choice:hover { background: none; color: var(--ink); }
+}
+.choice:not([aria-checked="true"]) .mark { opacity: .7; }
+.address {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Copy and Disconnect: 24px, the icon alone at rest, a soft square on hover, focus or press. */
+:global([data-blast-ui]) .picker .tool.tool {
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  min-block-size: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  transition: background-color .12s var(--ease-std), color .12s var(--ease-std), transform .12s var(--ease-std);
+}
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) .picker .tool:hover { background: rgba(255, 255, 255, .09); color: var(--ink); }
+}
+:global([data-blast-ui]) .picker .tool:is([data-highlighted], :focus-visible) { background: rgba(255, 255, 255, .09); color: var(--ink); }
+:global([data-blast-ui]) .picker .tool:active { background: rgba(255, 255, 255, .12); transform: scale(.92); }
 :global([data-blast-ui]) .picker .tool[data-copied] { color: var(--up); }
-.tool > :is(svg, span) { inline-size: 1rem; block-size: 1rem; }
-.action { gap: .5rem; }
-.action > svg { inline-size: 1rem; block-size: 1rem; flex: none; }
+/* Beats kit.css's 18px `.mm-i > svg`. */
+:global([data-blast-ui]) .picker .tool > :is(svg, span) { flex: none; inline-size: .875rem; block-size: .875rem; }
+.tool > span > span { transition-duration: .15s; }
+
+/* The one action: + Connect wallet (or Add Blast account), under a hairline centred in a 9px gap. */
+.actionRule { block-size: 1px; margin: 4px 8px; background: rgba(255, 255, 255, .08); }
+:global([data-blast-ui]) .picker .action.action {
+  block-size: 2.25rem;
+  min-block-size: 0;
+  padding: 0 8px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  transition: color .12s var(--ease-std);
+}
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) .picker .action:hover { background: none; color: var(--ink); }
+}
+:global([data-blast-ui]) .picker .action:focus-visible { color: var(--ink); }
+:global([data-blast-ui]) .picker .action > svg { inline-size: .875rem; block-size: .875rem; flex: none; color: currentColor; }
+
+/* Touch: 44px rows and 36px tool targets; the icons stay 14px. */
+@media (pointer: coarse) {
+  .row, :global([data-blast-ui]) .picker .action.action { block-size: 2.75rem; }
+  .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
+  .slotted { grid-template-columns: minmax(0, 1fr) 2.25rem 2.25rem; }
+  :global([data-blast-ui]) .picker .tool.tool { inline-size: 2.25rem; block-size: 2.25rem; }
+}
+
+:global(html[data-blast-input="keyboard"] [data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
+:global(html[data-blast-input="keyboard"]) .tool > span > span { transition: none; transform: none; filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  :global([data-blast-ui]) .picker :is(.choice.choice, .tool.tool, .action.action) { transition: none; }
+  :global([data-blast-ui]) .picker .tool:active { transform: none; }
+  .tool > span > span { transition: none; transform: none; filter: none; }
+}
