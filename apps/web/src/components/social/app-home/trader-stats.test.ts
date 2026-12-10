@@ -248,6 +248,8 @@ test("trader stats: a stat that can never have a figure stays empty with its rea
   assert.equal(stats.net?.say, "No trades in the last 24 hours");
   const even = coinStatsOf({}, { window: "24h", trades: { total: 4 }, health: { netUsd: 0, devBps: 0 } });
   assert.equal(even.net?.say, "Buys and sells even over the last 24 hours");
+  assert.equal(even.dev?.text, "0%", "a dev holding nothing is a reading, so Dev shows it");
+  assert.equal(even.dev?.none, undefined, "it fills the cell instead of leaving it empty");
   assert.equal(even.dev?.say, "The dev holds less than 0.01%");
   // No buy or sell side on the window's swaps: Net stays empty with its reason, like Top 10 and Dev.
   const unsided = coin("unsided", { venue: "cetus", trader_stats: { top10_bps: 2_000, dev: null, net_usd: null, net_as_of_ms: null } });
@@ -356,7 +358,8 @@ test("trader stats: a newer read beats an older frame's net, a lapsed frame give
   assert.equal(traderHealthOf(older, "1h", toMs, false, curve).netUsd, null, "the frame has no 1h flow and the read is the day's");
 
   const nobody = coinStatsOf({}, { window: "24h", health: traderHealthOf(undefined, "24h", NOW, false, coin("nobody", { trader_stats: { ...stats, top10_bps: 0 } })) });
-  assert.equal(nobody.top10?.text, "", "Top 10 of 0 stays empty");
+  assert.equal(nobody.top10?.text, "0%", "a floored zero is a reading, so Top 10 shows it");
+  assert.equal(nobody.top10?.none, undefined, "it fills the cell instead of leaving it empty");
   assert.equal(nobody.top10?.say, "Top 10 holders own less than 0.01%");
 });
 

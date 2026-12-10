@@ -13,7 +13,8 @@ import { countNoun } from "./desktop/coin.ts";
 
 export type CoinActivityView = Readonly<{
   volume: Readonly<{ window: string; text: string | null; label: string }>;
-  recentVolume?: Readonly<{ text: string; label: string }>;
+  /** `zero`: a complete count of nothing. The card's own Vol 5m cell draws it; the inline chip skips it. */
+  recentVolume?: Readonly<{ text: string; label: string; zero?: true }>;
   liquidity?: Readonly<{ text: string; label: string }>;
   /** The window's total trades: curve trades plus Cetus and Bluefin swaps. */
   trades?: Readonly<{ text: string; label: string }>;
@@ -22,7 +23,10 @@ export type CoinActivityView = Readonly<{
   firstBuy?: boolean;
 }>;
 
+/** The inline 5m chip. A complete count of nothing draws nothing here: a zero chip on every quiet
+ * row is the noise trader-arcade BULL-1 removes. The card's own labelled Vol 5m cell still shows $0. */
 export function RecentVolume({ volume }: Readonly<{ volume: NonNullable<CoinActivityView["recentVolume"]> }>) {
+  if (volume.zero) return null;
   return <span className={styles.recentVolume} title={volume.label}>
     <span aria-hidden="true">5m <LiveRollText text={volume.text} /></span>
     <span className="vh">{volume.label}</span>

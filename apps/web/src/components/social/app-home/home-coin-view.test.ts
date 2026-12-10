@@ -86,6 +86,52 @@ test("view: the latest five-minute volume is dated, discloses a priced subtotal 
   } }).recentVolume?.usd, "14.25", "an older frame cannot regress the indexed value");
 });
 
+test("view: a complete five-minute count of nothing reads $0, and a curve coin keeps its trade count", () => {
+  // The launch lifecycle reads "migrated" from the moment the coin exists on chain. Its curve is
+  // still live, so the coin trades on Blast, not on a DEX: its tracked count and a measured zero show.
+  const row = coin("a", {
+    lifecycle: "migrated", venue: "blast_curve", tradable: false,
+    curve: { lifecycle: "live", progress_bps: 431, quote_remaining: "4784284999998" },
+    volume_5m: { usd: "0", usd_complete: true, market_checkpoint: 100, as_of_ms: NOW },
+  });
+  const view = homeCoinView(row, liveFigures(row), { column: "new", hot: false, nowMs: NOW });
+  assert.equal(view.activity?.recentVolume?.text, "$0", "a covered zero is a reading, not a gap");
+  assert.match(view.activity?.recentVolume?.label ?? "", /No volume from the first full minute in the five-minute window/);
+  assert.equal(view.activity?.trades?.text, "7", "the read's tracked count fills the cell");
+
+  // A partial zero stays unknown: the priced part of the window covers none of it.
+  const partial = coin("b", { ...row, volume_5m: { usd: "0", usd_complete: false, market_checkpoint: 100, as_of_ms: NOW } });
+  assert.equal(homeCoinView(partial, liveFigures(partial), { column: "new", hot: false, nowMs: NOW }).activity?.recentVolume, undefined);
+
+  // A full curve waiting to migrate has no DEX pool either, so it keeps its count: the Graduating lane.
+  const ready = coin("r", { ...row, curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: "0" } });
+  assert.equal(homeCoinView(ready, liveFigures(ready), { column: "graduating", hot: false, nowMs: NOW }).activity?.trades?.text, "7");
+
+  // Once the curve is behind it, the coin is a DEX market again and has no tracked fallback.
+  const graduated = coin("c", { ...row, venue: "cetus", curve: null, pool_key: `cetus:0x${"d".repeat(64)}` });
+  assert.equal(homeCoinView(graduated, liveFigures(graduated), { column: "graduated", hot: false, nowMs: NOW }).activity?.trades, undefined);
+  const migratedCurve = coin("m", { ...row, venue: "cetus", curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" } });
+  assert.equal(homeCoinView(migratedCurve, liveFigures(migratedCurve), { column: "graduated", hot: false, nowMs: NOW }).activity?.trades, undefined);
+});
+
+test("view: a measured zero fills a card cell but never adds a line of its own", async () => {
+  const { shownStats } = await import("#web/components/blast-ui/blocks/home/coin-stats.ts");
+  const { coinStatsOf } = await import("./trader-stats.ts");
+  const row = coin("a", {
+    lifecycle: "migrated", venue: "blast_curve",
+    curve: { lifecycle: "live", progress_bps: 431, quote_remaining: "1" },
+    volume_5m: { usd: "0", usd_complete: true, market_checkpoint: 100, as_of_ms: NOW },
+  });
+  // The inline activity chip skips a zero five minutes; the card's own labelled cell still draws it.
+  assert.equal(homeCoinView(row, liveFigures(row), { column: "new", hot: false, nowMs: NOW }).activity?.recentVolume?.zero, true);
+  const zeroShares = coinStatsOf({}, { window: "24h", health: { devBps: 0, top10Bps: 0 } });
+  assert.equal(zeroShares.dev?.text, "0%");
+  assert.equal(zeroShares.top10?.text, "0%");
+  assert.deepEqual(shownStats(zeroShares, ["top10", "dev"]), [], "a floored zero makes no list line");
+});
+
+
+
 test("view: a coin nobody traded shows no percentage, whatever the dollar price did", () => {
   const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] }, ...over });
   const quiet = still();
