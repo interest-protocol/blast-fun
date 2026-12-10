@@ -371,6 +371,13 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     await setBalance(trader, 100);
     assert.deepEqual((await figures())[trader], ["4.00", true, "0.04", tokens(150), "18.00"]);
 
+    // A pool trade from before the P&L period is unclassified, so its holder is unknown; curve trades need no classification.
+    const periodFrom = (checkpoint: number) => admin.query("UPDATE blast_infra_fixture.pnl_accounting_period SET first_checkpoint = $1", [checkpoint]);
+    await periodFrom(57_011);
+    const unclassified = await figures();
+    assert.deepEqual([unclassified[trader], unclassified[keeper]], [unknown, filling[keeper]]);
+    await periodFrom(1);
+
     // One unpriced sale: the entry stands, the exits are unknown.
     await seedChainRead(admin, { activity: [offCurve(now - 5 * HOUR, "sell", trader, 1, 57_011, { usd_value: null })] });
     await setBalance(trader, 75);

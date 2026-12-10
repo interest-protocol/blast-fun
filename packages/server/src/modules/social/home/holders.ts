@@ -115,7 +115,7 @@ const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_account
 const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w`;
 
 /**
- * $1 account ids, $2 the sale (null for a standalone vault coin), $3 the coin, $4 the kinds the request hides:
+ * $1 account ids, $2 the sale (null for a coin with none), $3 the coin, $4 the kinds the request hides:
  * each account's latest active why (`social_whys_author_idx`) on its own post about the coin. The coin's posts
  * are the discussion's: whys stamped with the sale (0066, and trades since 0098), or unstamped on a trade of the
  * coin. Each candidate's activity row is one probe of the view's key, kept when the naming rule names its author
