@@ -934,7 +934,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
  * take it from the control beside it, which is how a press on copy used to open the explorer.
  */
 @media (any-pointer: coarse) {
-  [data-blast-ui] .coinPostQuantumLink::after { inset-block: calc((var(--coin-post-quantum-link-size, 1.375rem) - 44px) / 2); }
+  [data-blast-ui] .coinPostQuantumLink::after { inset-block: var(--coin-post-quantum-hit-coarse, calc((var(--coin-post-quantum-link-size, 1.375rem) - 44px) / 2)); }
 }
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .coinPostQuantumLink:hover {

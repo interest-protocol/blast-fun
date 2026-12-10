@@ -126,6 +126,8 @@
   --coin-post-quantum-link-size: 1rem;
   --coin-post-quantum-glyph-size: 0.75rem;
   --coin-post-quantum-hit-block: -0.25rem;
+  /* The ticker line sits right under this one, so the atom grows its box on touch, not an overlay. */
+  --coin-post-quantum-hit-coarse: 0;
   display: flex;
   align-items: center;
   gap: .25rem;
@@ -162,7 +164,7 @@
 
 /* The card's glyphs sit at the kit's 16 px (a 26 px hit area); a coarse pointer needs 44 px targets. */
 @media (pointer: coarse) {
-  .social:global(.gc-so), .copy:global(.lr2-cp) { min-inline-size: 44px; min-block-size: 44px; }
+  .social:global(.gc-so), .copy:global(.lr2-cp), .title :global(.coinPostQuantumLink) { min-inline-size: 44px; min-block-size: 44px; }
   [data-blast-ui] .social:global(.gc-so)::after, [data-blast-ui] :global(.gc-b) .copy:global(.lr2-cp)::after { content: none; }
 }
 
