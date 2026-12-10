@@ -1,32 +1,66 @@
-/*
- * The board's desktop page: the rail on the left (sticky, its own block), then the column with the
- * header and the 1180 px gutter holding the tabs and the open list.
- */
+/* The rail is followed by the workspace column and its sticky header. */
 .page { display: flex; min-height: 100vh; min-width: 0; }
 .column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
 .gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
+.page[data-launches] .gut {
+  container: launches / inline-size;
+  width: calc(100% - var(--blast-space-4) - 2.5rem);
+  max-width: 105rem;
+  margin-inline: var(--blast-space-4) auto;
+  padding-inline: 0;
+}
+/* Keep the corner controls in the reserved right gutter while the board fills the window. */
+@media (width < 125rem) {
+  .page[data-launches] :global([data-desktop-corner]) {
+    flex-direction: column;
+    right: .5rem;
+    bottom: .75rem;
+  }
+}
+@media (width < 125rem) and (pointer: coarse) {
+  .page[data-launches] :global([data-desktop-corner]) { right: .25rem; }
+}
 .lists { padding-top: 8px; }
 .body { margin-top: 24px; min-width: 0; }
-
-/*
- * Launches: three lanes side by side when each gets 21.25rem (340 px), otherwise two, never one; one
- * column put Graduating under the whole New list in a 761-870 px window. The floor is the smaller of
- * half the row (two always fit) and the larger of 21.25rem and a third (no fourth). That brings the
- * third lane at a 1220 px window, where Jose asked for it; 300 px squeezed all three to 308 px.
- */
-.lanes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min((100% - 0.5rem) / 2, max(21.25rem, (100% - 1rem) / 3)), 1fr));
-  gap: 0.5rem;
+.page[data-launches] .gut .body { margin-top: .5rem; }
+.page[data-launches] .gut .lists :global(.hm-lhd)::before {
+  inset-inline: calc(-1 * var(--blast-space-4));
+  bottom: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
-.lane { min-width: 0; }
-/*
- * Launches grid: the lane switch pins under the Home toolbar (kit `.hm-lhd`, sticky at 64px, z-index
- * 19) while the cards scroll. It sits one layer below the toolbar so the toolbar's own key hints,
- * which drop below it, stay on top.
- */
+
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.lane { display: flex; flex-direction: column; min-width: 0; }
+.lane > :global(.lane-col) { flex: 1; }
 .lanePanel { --pin-top: calc(64px + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
+.laneList { --lane-header-top: var(--pin-top); }
+.laneList .lane :global(.lane-hd) {
+  position: sticky;
+  top: var(--lane-header-top);
+  z-index: 16;
+}
+.laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
+.laneList .compactSwitch, .compactEnd { display: none; }
+
+/* Three 340px lanes, two 8px gaps, and 8px of list padding on both edges. */
+@container launches (width < calc(3 * 21.25rem + 2rem)) {
+  .laneList { --lane-header-top: calc(var(--pin-top) + 2.75rem); }
+  .lanes { grid-template-columns: minmax(0, 1fr); }
+  .lane:not([data-current="true"]), .wideEnd { display: none; }
+  .compactEnd { display: block; }
+  .laneList .compactSwitch {
+    display: flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding-block: 0;
+    background: var(--c-card, #121217);
+  }
+  .laneList .compactSwitch::after { display: none; }
+}
+
+/* The lane switch pins under the Home toolbar and its key hints (z-index 19). */
 /* A card control scrolled into view by keyboard lands below the pinned toolbar and switch, not under them. */
 .lanePanel :global(.gc) :is(a, button) { scroll-margin-top: calc(var(--pin-top) + 4rem); }
 .laneSwitch {
@@ -45,17 +79,6 @@
   pointer-events: none;
   background: linear-gradient(var(--bg), transparent);
 }
-/*
- * While the switch is on the page (DesktopHome sets the attribute), the toolbar's blurred backdrop
- * ends at its own edge, so it does not wash over the switch. An attribute, not `:has()`, so Firefox
- * 111-120 gets it too.
- */
-.lists[data-lane-switch] :global(.hm-lhd)::before {
-  bottom: 0;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
-
 /* Trending (every coin, or the followed ones): one list of rows. */
 .list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
 .note { margin: 0; padding: 16px 12px; }

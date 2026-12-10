@@ -392,6 +392,15 @@ test("Home: keyboard menus restore focus and a long wallet label stays in its sl
   assert.ok(await label.evaluate((node) => node.scrollWidth > node.clientWidth));
 });
 
+async function signOutFromPhoneSettings(page: Page) {
+  await page.goto("/settings", { waitUntil: "domcontentloaded" });
+  await page.locator("#settings-account > summary").click();
+  const logOut = page.getByRole("button", { name: /^Log out @/ });
+  await logOut.click();
+  await logOut.waitFor({ state: "hidden" });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+}
+
 for (const { path, frame } of [
   { path: "/", frame: "desktop" },
   { path: "/launch", frame: "desktop" },
@@ -428,12 +437,7 @@ for (const { path, frame } of [
         await logout.allow();
       }
     } else {
-      await page.goto("/settings", { waitUntil: "domcontentloaded" });
-      await page.locator("#settings-account > summary").click();
-      const logOut = page.getByRole("button", { name: /^Log out @/ });
-      await logOut.click();
-      await logOut.waitFor({ state: "hidden" });
-      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await signOutFromPhoneSettings(page);
     }
     await page.locator(signIn).waitFor();
     assert.equal(await page.locator("[data-header-wallet]:visible").count(), 0, "the signed-out header has no fake wallet");
@@ -467,6 +471,20 @@ for (const { path, frame } of [
     assertStable(frames, original);
   });
 }
+
+test("phone Home: the profile icon opens wallet sign-in after signing out", {
+  skip: process.env.E2E_HEADER_SIGN_IN !== "1",
+}, async (t) => {
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
+  await signOutFromPhoneSettings(page);
+  const homeUrl = page.url();
+  await page.getByRole("navigation", { name: "Main", exact: true })
+    .getByRole("button", { name: "Sign in to your profile", exact: true }).tap();
+  const sheet = page.getByRole("dialog", { name: "Join Blast" });
+  await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).waitFor();
+  assert.equal(await page.getByRole("menu", { name: "Profile menu" }).count(), 0);
+  assert.equal(page.url(), homeUrl);
+});
 
 for (const frame of ["desktop", "phone"] as const) {
   for (const path of ["/", "/launch"]) {

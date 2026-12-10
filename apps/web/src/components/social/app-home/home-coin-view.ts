@@ -36,7 +36,8 @@ export type HomeCoinView = Readonly<{
   marketCap: string | null;
   holders: number | null;
   holderChange?: RecentHolderChange;
-  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+  /** The move as shown, with the basis points it was drawn from, so a caller can rank by it. */
+  change: Readonly<{ text: string; dir: "up" | "down" | "flat"; bps: number }> | null;
   changeMissing: "no-trades" | "no-baseline";
   changePeriod: string;
   age: string | null;
@@ -91,7 +92,7 @@ export function isNewInWindow(launchedMs: number | null, nowMs: number, window: 
 export function changeView(bps: number | null): HomeCoinView["change"] {
   if (bps === null || !Number.isFinite(bps)) return null;
   const text = changeText(bps);
-  return { text, dir: text.startsWith("+") ? "up" : text.startsWith("\u2212") ? "down" : "flat" };
+  return { text, bps, dir: text.startsWith("+") ? "up" : text.startsWith("\u2212") ? "down" : "flat" };
 }
 
 /**

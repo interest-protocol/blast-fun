@@ -54,19 +54,19 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
 });
 
-test("the purple helmet opens the coin publication transaction and keeps the known-deployer mark", () => {
+test("the post-quantum badge opens the coin publication transaction and keeps the known-deployer mark", () => {
   const page = coinScreenFixture();
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   const doc = new JSDOM(renderToStaticMarkup(coinScreen(page, true, true, digest))).window.document;
   const selector = "a.coinPostQuantumLink";
-  const helmet = doc.querySelector<HTMLAnchorElement>(selector);
-  assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
-  assert.equal(helmet?.target, "_blank");
-  assert.match(helmet?.ariaLabel ?? "", /^Post-quantum publishing\. View .+ publication transaction$/);
-  assert.ok(helmet?.relList.contains("noopener"));
-  assert.ok(helmet?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
+  const publicationLink = doc.querySelector<HTMLAnchorElement>(selector);
+  assert.equal(publicationLink?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
+  assert.equal(publicationLink?.target, "_blank");
+  assert.match(publicationLink?.ariaLabel ?? "", /^Post-quantum publishing\. View .+ publication transaction$/);
+  assert.ok(publicationLink?.relList.contains("noopener"));
+  assert.ok(publicationLink?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
   assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));
-  assert.equal(helmet?.parentElement?.closest("a, button"), null);
+  assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
   assert.equal(render(page, true).querySelector(selector), null);
 });
 
@@ -177,6 +177,35 @@ test("graduated reading order groups market stats above the chart and recent tra
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
   assert.doesNotMatch(text, /Curve fees|Trade fee · Quote/);
+});
+
+test("coin fee splits show only funded shares, with exact percentages", () => {
+  const page = coinScreenFixture("live");
+  assert.ok(page.coin.state === "available" && page.curve.state === "available");
+  const observation = { cursor: "100:1:2:0", timestamp_ms: 1000 };
+  const doc = render({
+    ...page,
+    coin: { ...page.coin, data: { ...page.coin.data, feePolicy: {
+      curve: { ...observation, protocol_bps: "0" },
+      lp: { ...observation, policy_id: `0x${"a".repeat(64)}`, source: "default", meme_bps: "0", quote_bps: "1",
+        override_cursor: null, override_timestamp_ms: null },
+    } } },
+    curve: { ...page.curve, data: { ...page.curve.data, split: { routes: [
+      { destination: { kind: "Owner" }, bps: 9900n },
+      { destination: { kind: "HolderRewards" }, bps: 0n },
+      { destination: { kind: "Burn" }, bps: 100n },
+    ] } } },
+  });
+  const title = [...doc.querySelectorAll("h2")].find((heading) => heading.textContent === "Where money goes");
+  assert.ok(title);
+  const fees = title.parentElement!;
+  const value = (label: string) => fees.querySelector(`[data-market-fact="${label}"] dd`)?.textContent;
+  assert.equal(value("Curve fees"), "Creator 100%");
+  assert.equal(value("Blast’s share of pool fees (SUI)"), "0.01%");
+  assert.equal(value("Blast’s share of pool fees (FROGGY)"), undefined);
+  assert.equal(value("Creator"), "99%");
+  assert.equal(value("Holder rewards"), undefined);
+  assert.equal(value("Buyback & burn"), "1%");
 });
 
 test("venue facts remain visible when curve history cannot be read", () => {

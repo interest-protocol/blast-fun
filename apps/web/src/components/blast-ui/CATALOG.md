@@ -458,7 +458,7 @@ Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, float
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
+The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -486,7 +486,7 @@ The desktop Home bar: the live buy pill on the left; on the right, money (balanc
 
 [blocks/home/desktop/DesktopLane.tsx](blocks/home/desktop/DesktopLane.tsx) · examples [blocks/home/desktop/DesktopLane.example.tsx](blocks/home/desktop/DesktopLane.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopLane`
 
-One desktop Home lane: the coloured title with its Filters button, then the rows.
+One desktop Home lane: the stage heading with its Filters button, then the rows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -586,7 +586,7 @@ Launches' floating lane switch above the tab bar: New, Bonding, Graduated on gla
 
 [blocks/home/phone/PhoneCoinCard.tsx](blocks/home/phone/PhoneCoinCard.tsx) · examples [blocks/home/phone/PhoneCoinCard.example.tsx](blocks/home/phone/PhoneCoinCard.example.tsx) · `/dev/ui#blocks/home/phone/PhoneCoinCard`
 
-A coin in Launches' two-column grid, as a picture card: the 16:10 picture with its HOT pill and price line, the bonding bar, the name (its one identifier: the ticker is spoken, not drawn), `holders · age`, the creator's line, the live market cap with its change, and the coin's activity figures (an empty volume left out).
+Launches' picture grid is a discovery surface: square artwork, name and age, market cap and change, and bonding progress while a curve is filling.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -633,7 +633,7 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with today's move (or Sign in), and the bell on its glass dock.
+The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with today's move and notifications when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -715,7 +715,11 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
-| `phone-ticker-none` | Ticker, no trade yet (an empty slot at the pill's height) | phone |
+| `phone-ticker-none` | Ticker, no trade and no board yet (an empty slot at the pill's height) | phone |
+| `phone-ticker-movers` | Ticker, no trade yet: the coins moving now | phone |
+| `phone-ticker-one-mover` | Ticker, no trade yet and one coin moving | phone |
+| `phone-ticker-start` | Ticker, a board with nothing on it: the one thing to do | phone |
+| `phone-ticker-movers-worst` | Worst case: a 32-character ticker and a four-figure move with no trade yet | phone |
 | `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 

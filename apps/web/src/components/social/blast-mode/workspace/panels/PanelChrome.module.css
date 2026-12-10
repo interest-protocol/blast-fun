@@ -207,6 +207,13 @@ button.selector { cursor:pointer; }
 }
 
 /* Social links belong to the title, independent of its asset-selector button. */
+/* Follow the project links beside the publication link. */
+.identityTitle {
+  --coin-post-quantum-link-size:1.75rem;
+  --coin-post-quantum-glyph-size:0.875rem;
+  --coin-post-quantum-link-radius:var(--r-inner);
+  --coin-post-quantum-link-hover:var(--workspace-inset);
+}
 .identityTitle { display:flex; align-items:center; flex-wrap:wrap; gap:0.125rem 0.5rem; min-width:0; }
 .identityTitle .selector { flex:0 1 auto; min-width:0; }
 .identityTitle .socials { flex:none; }

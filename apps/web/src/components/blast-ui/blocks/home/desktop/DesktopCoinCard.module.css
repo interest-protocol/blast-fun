@@ -123,6 +123,9 @@
 }
 
 .title {
+  --coin-post-quantum-link-size: 1rem;
+  --coin-post-quantum-glyph-size: 0.75rem;
+  --coin-post-quantum-hit-block: -0.25rem;
   display: flex;
   align-items: center;
   gap: .25rem;

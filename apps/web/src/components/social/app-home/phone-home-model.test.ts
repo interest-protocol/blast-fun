@@ -3,7 +3,8 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
@@ -188,4 +189,27 @@ test("phone Launches loads holdings and offers Sell on a tradable coin, in eithe
   assert.equal(rowSell(buy("swap")), true);
   assert.equal(rowSell(buy("join")), false);
   assert.equal(rowSell(null), false);
+});
+
+type TickerView = Pick<HomeCoinView, "key" | "symbol" | "href" | "logo" | "change">;
+
+const view = (symbol: string, bps: number | null): TickerView => ({
+  key: symbol, symbol, href: `/c/${symbol}`, logo: null,
+  change: bps === null ? null : { text: `${bps > 0 ? "+" : "\u2212"}${Math.abs(bps) / 100}%`, dir: bps > 0 ? "up" : "down", bps },
+});
+const movers = (views: readonly TickerView[]) => tickerMovers(views as readonly HomeCoinView[]);
+
+test("with no trade yet the ticker names the coins moving now, the biggest rise first", () => {
+  const shown = movers([view("A", -4_000), view("B", 500), view("C", null), view("D", 40_000)]);
+  assert.deepEqual(shown.map((mover) => mover.symbol), ["D", "B", "A", "C"], "biggest rise, then the smaller one, then the fall, then a coin that has not moved");
+  assert.equal(shown[0]?.href, "/c/D");
+  assert.equal(shown[3]?.change, null, "a coin with no move in the window shows no figure");
+  assert.deepEqual(movers([]), [], "no board, no movers: the slot stays empty rather than report it");
+});
+
+test("the ticker names each coin once and stops at its limit", () => {
+  assert.deepEqual(movers([view("A", 100), view("A", 100), view("B", 50)]).map((mover) => mover.symbol), ["A", "B"], "a coin in two lanes is still one line");
+  const many = Array.from({ length: TICKER_MOVERS + 4 }, (_, index) => view(`S${index}`, index * 100 + 100));
+  assert.equal(movers(many).length, TICKER_MOVERS);
+  assert.equal(movers(many)[0]?.symbol, `S${TICKER_MOVERS + 3}`, "the biggest rise leads whatever the board order");
 });

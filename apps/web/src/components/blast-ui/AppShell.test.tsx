@@ -11,6 +11,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import { FeelProvider } from "#web/components/blast-feel/FeelProvider.tsx";
 import { CoinPageWallet } from "./CoinPageWallet";
 import { AppShell } from "./AppShell";
+import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import type { PortfolioSummaryState } from "./portfolio";
 import type { ShellViewer } from "./shell-viewer";
 import { shellViewerOf } from "./shell-viewer";
@@ -148,8 +149,18 @@ test("one notification bell in the account bar exposes unread state and retains 
   // The page link is the shared icon link at the chip size, the same control as the button form.
   assert.match(page, /<a(?=[^>]*aria-current="page")(?=[^>]*aria-label="Notifications")(?=[^>]*class="button iconButton nb")(?=[^>]*data-ui-size="chip")(?=[^>]*data-ui-variant="ghost")(?=[^>]*href="\/notifications")[^>]*>/);
   assert.ok(!page.includes('class="icon-btn nb"'), "the bell no longer uses the legacy square");
-  for (const props of [{ signedIn: false, viewer: null }, { signedIn: true, viewer: null, viewerLoading: true }]) {
-    assert.equal([...shell(props).matchAll(/title="Notifications"/g)].length, 1);
+  const guest = new JSDOM(shell({ signedIn: false, viewer: null })).window.document;
+  assert.equal(guest.querySelector('[data-shell-topbar] [aria-label^="Notifications"]'), null);
+  assert.ok(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'));
+});
+
+test("Home's phone header reserves notifications for signed-in accounts", () => {
+  for (const accountState of ["guest", "guest-pending", "loading", "signed-in"] as const) {
+    const wallet = accountState === "signed-in" ? { value: null, today: null } : null;
+    const header = new JSDOM(at("/", <PhoneHeader accountState={accountState} homeHref="/" notificationsHref="/notifications" unread wallet={wallet} />)).window.document.querySelector("header");
+    assert.ok(header);
+    assert.equal(Boolean(header.querySelector('a[href="/notifications"][aria-label="Notifications, unread"]')), accountState === "signed-in");
+    assert.equal(Boolean(header.querySelector("[data-header-sign-in]")), accountState === "guest" || accountState === "guest-pending");
   }
 });
 
@@ -198,7 +209,7 @@ test("unresolved authentication shows only a quiet, inaccessible account placeho
       const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
       assert.match(bar, /<div aria-hidden="true" class="accountPlaceholder"><\/div>/);
       assert.doesNotMatch(bar, /balancePlaceholder|avatarPlaceholder|Account menu|Sign in|data-nav-bal|\$0\.00|role="status"|Loading (?:account|balance|profile)/);
-      assert.equal([...bar.matchAll(/<button/g)].length, 2, "Home's top bar renders Search and Notifications (its dock has Audio)");
+      assert.equal([...bar.matchAll(/<button/g)].length, signedIn ? 2 : 1, "Search is visible in the markup and Notifications needs a signed-in session");
       assert.doesNotMatch(bar, />Launch</, "Launch stays in the rail while the account loads");
     }
   }

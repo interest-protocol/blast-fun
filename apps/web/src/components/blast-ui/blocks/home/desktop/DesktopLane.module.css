@@ -1,6 +1,23 @@
 /* Glue for the board's inline styles on the lane (the CSP drops inline style attributes). The
    popover rules out-rank kit.css's `[data-blast-ui] .k-actions` as the board's inline style does. */
 .lane { min-width: 0; }
+.lane .header[data-stage] {
+  min-block-size: 2.75rem;
+  padding-block: 0;
+  background: var(--c-card, #121217);
+}
+.title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 740;
+  line-height: 1.5rem;
+}
+/* Narrow embeds give the stage name and Filters priority over the metrics legend. */
+@container (width < 19rem) {
+  .header .metrics { display: none; }
+}
 .danceLane {
   display: flex;
   flex-direction: column;
