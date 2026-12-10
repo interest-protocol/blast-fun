@@ -75,9 +75,23 @@ test("keys saved while Following held one deal the three tabs Q W E again", () =
   assert.equal("following" in old.actions, false, "the Following key is gone");
   assert.equal(old.actions.launch, "K", "the reader's own action keys stay");
   assert.deepEqual(old.tabs, DEFAULT_HOTKEYS.tabs, "and the strip reads Q W E");
+  assert.deepEqual(hotkeyTarget(press("e"), old, false), { kind: "tab", tab: "posts" }, "E is Posts, never Following");
   const savedAsATab = keysFrom({ actions: DEFAULT_HOTKEYS.actions, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R", following: "E" } });
   assert.deepEqual(savedAsATab.tabs, DEFAULT_HOTKEYS.tabs);
-  assert.deepEqual(hotkeyTarget(press("e"), DEFAULT_HOTKEYS, false), { kind: "tab", tab: "posts" }, "E is Posts, never Following");
+});
+
+test("the migrated keys are dealt over the reader's own strip, and an action on Q W E is swapped, not dropped", () => {
+  const [launches, trending, posts] = DESKTOP_TAB_ORDER;
+  const turned = [posts!, launches!, trending!];
+  const saved = { actions: { ...DEFAULT_HOTKEYS.actions, following: "E" }, tabs: { [posts!]: "Q", [launches!]: "W", [trending!]: "R" } };
+  const dealt = keysFrom(saved, turned);
+  assert.deepEqual(turned.map((tab) => dealt.tabs[tab]), ["Q", "W", "E"], "the strip still reads Q W E left to right");
+  assert.deepEqual(hotkeyTarget(press("q"), dealt, false), { kind: "tab", tab: posts }, "Q reaches the tab in the first place");
+
+  const taken = keysFrom({ actions: { ...DEFAULT_HOTKEYS.actions, view: "E", following: "G" }, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R" } });
+  assert.deepEqual(taken.tabs, DEFAULT_HOTKEYS.tabs, "Posts takes E");
+  assert.equal(taken.actions.view, "R", "and the action that held E takes the key Posts gave up");
+  assert.equal(taken.actions.launch, DEFAULT_HOTKEYS.actions.launch, "the rest of the reader's keys are untouched");
 });
 
 test("a saved tab order holds only with each tab once; moves clamp", () => {

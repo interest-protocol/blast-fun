@@ -38,7 +38,7 @@ export const DEFAULT_HOTKEYS: HomeHotkeys = {
  * The tab keys after a move: the same keys, dealt again left to right.
  *
  * A key belongs to a place in the strip, not to a tab. Carried by the tab, moving Posts to the
- * front left the strip reading R Q W E, and a reader pressing Q to reach the first tab landed on
+ * front left the strip reading E Q W, and a reader pressing Q to reach the first tab landed on
  * the second. Dealt by place, the first tab is always the first key, whichever tab that now is,
  * and a reader who set their own keys keeps them in the order they put them in.
  */
