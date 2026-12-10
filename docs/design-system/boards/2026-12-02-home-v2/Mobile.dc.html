@@ -1148,6 +1148,9 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 }
 @media (prefers-contrast:no-preference) and (hover:hover) and (pointer:fine){.hp-coin:hover{background:rgba(var(--c-fg-rgb,255,255,255),.1)}}
 /* Bridge networks sit above the token search with the full grid reachable by touch. */
+/* A picker brings its own back arrow and title, so the sheet's "Back to wallet" row stands down
+   while one is open: one back arrow on the phone, as on the desktop drawer. */
+#ws-sheet:has(.ws-pn [data-ws-step="pick"],.ws-pn [data-ws-step="wallets"])>.rf-hd{display:none}
 #ws-sheet .ws-pkh{display:flex;align-items:center;gap:4px;min-height:44px}
 #ws-sheet .ws-pkh>.ws-bk{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:var(--rd-m);background:transparent;color:var(--c-ink,#F5F5F7)}
 #ws-sheet .ws-pkt{margin:0;color:var(--c-ink,#F5F5F7);font-size:17px;font-weight:600;line-height:24px}

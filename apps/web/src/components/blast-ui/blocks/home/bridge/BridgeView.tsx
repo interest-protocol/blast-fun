@@ -211,8 +211,15 @@ function useStepFocus(rootRef: RefObject<HTMLElement | null>, step: BridgePanelV
     lastRef.current = step;
     if (before === step) return;
     const picking = step === "pick" || step === "wallets";
-    const target = picking ? ".ws-cr[aria-current=true], .ws-cr" : step === "form" && openerRef.current ? `[data-ws-opens="${openerRef.current}"]` : null;
-    if (target) rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+    const root = rootRef.current;
+    // A selector list takes the first match in the document, not the first selector, so the coin you are
+    // on is asked for alone; only a list that does not hold it starts at the top.
+    const landing = picking
+      ? (root?.querySelector<HTMLElement>(".ws-cr[aria-current=true]") ?? root?.querySelector<HTMLElement>(".ws-cr"))
+      : step === "form" && openerRef.current
+        ? root?.querySelector<HTMLElement>(`[data-ws-opens="${openerRef.current}"]`)
+        : null;
+    landing?.focus({ preventScroll: true });
   }, [rootRef, step]);
 }
 
