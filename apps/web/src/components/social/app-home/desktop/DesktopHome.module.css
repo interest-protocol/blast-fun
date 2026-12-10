@@ -44,8 +44,12 @@
 .laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
 .laneList .compactSwitch, .compactEnd { display: none; }
 
-/* Three 340px lanes, two 8px gaps, and 8px of list padding on both edges. */
-@container launches (width < calc(3 * 21.25rem + 2rem)) {
+/*
+ * Three 340px lanes, two 8px gaps, and each lane's own 4px of card padding on both edges:
+ * 3 * (340 + 8) + 16 = 1060px. `.lane-col` is `container-type: inline-size`, which measures the
+ * content box, so a lane's padding comes out of the width its rows read.
+ */
+@container launches (width < calc(3 * 21.75rem + 1rem)) {
   .laneList { --lane-header-top: calc(var(--pin-top) + 2.75rem); }
   .lanes { grid-template-columns: minmax(0, 1fr); }
   .lane:not([data-current="true"]), .wideEnd { display: none; }

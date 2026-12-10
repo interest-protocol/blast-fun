@@ -202,6 +202,7 @@
 }
 
 @media (prefers-contrast: more) {
+  [data-blast-ui] { --card-sheen: none; }
   [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
 }
 
