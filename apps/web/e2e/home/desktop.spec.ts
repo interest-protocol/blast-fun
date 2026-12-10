@@ -186,7 +186,8 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   assert.deepEqual(await headings.allTextContents(), ["Bonding"]);
   await filters.getByRole("heading", { name: "Filters", exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await panel.getByRole("button", { name: "Filters for Bonding" }).evaluate((button) => document.activeElement === button), true);
+  await assertEventually(async () => await panel.getByRole("button", { name: "Filters for Bonding" })
+    .evaluate((button) => document.activeElement === button), "Escape returns focus to the visible Bonding filter");
 });
 
 test("desktop: a lane's own filter narrows only that lane", async (t) => {
