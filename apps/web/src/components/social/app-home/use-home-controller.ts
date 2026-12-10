@@ -89,8 +89,6 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     /** Trending's Following chip: only the coins the traders you follow bought. */
     following: prefs.following,
     setFollowing: (following: boolean) => update((now) => ({ ...now, following })),
-    /** Trending with the Following chip on (the old Following tab's link and hotkey). */
-    openFollowing: () => update((now) => ({ ...now, tab: "trending", following: true })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
     setQuick: (next: QuickBuy) => update((now) => withQuick(now, next)),

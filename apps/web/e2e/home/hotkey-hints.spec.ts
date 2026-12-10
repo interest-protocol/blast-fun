@@ -11,7 +11,7 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
   const guide = page.getByRole("dialog", { name: "Hotkeys", exact: true });
   const hotkeys = [
     { name: "Trending", key: "W" },
-    { name: "Posts", key: "R" },
+    { name: "Posts", key: "E" },
     { name: "Launches", key: "Q" },
   ];
 

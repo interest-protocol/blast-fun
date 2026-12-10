@@ -6,9 +6,9 @@
 import { DESKTOP_TAB_KEYS, DESKTOP_TAB_NAME, type DesktopHomeTab } from "./desktop-tabs.ts";
 
 /** What a Home hotkey does, in the Shortcuts dialog's order. */
-export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "following" | "help";
+export type HomeAction = "search" | "launch" | "blast" | "swap" | "portfolio" | "sound" | "pay" | "view" | "help";
 
-export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "following", "help"];
+export const HOME_ACTIONS: readonly HomeAction[] = ["search", "launch", "blast", "swap", "portfolio", "sound", "pay", "view", "help"];
 
 export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   search: "Search",
@@ -19,7 +19,6 @@ export const HOME_ACTION_NAME: Readonly<Record<HomeAction, string>> = {
   sound: "Sound",
   pay: "SUI / USDC",
   view: "List / Grid",
-  following: "Following",
   help: "Shortcuts",
 };
 
@@ -30,8 +29,8 @@ export type HomeHotkeys = Readonly<{
 
 /** The board's keys; Reset goes back to them. */
 export const DEFAULT_HOTKEYS: HomeHotkeys = {
-  // E was the Following tab's key; it now opens Trending with the Following chip on.
-  actions: { search: "/", launch: "L", blast: "B", swap: "S", portfolio: "P", sound: "M", pay: "U", view: "G", following: "E", help: "?" },
+  // Three tabs, three keys: Q W E. The Following chip is a press, not a key.
+  actions: { search: "/", launch: "L", blast: "B", swap: "S", portfolio: "P", sound: "M", pay: "U", view: "G", help: "?" },
   tabs: DESKTOP_TAB_KEYS,
 };
 
@@ -39,7 +38,7 @@ export const DEFAULT_HOTKEYS: HomeHotkeys = {
  * The tab keys after a move: the same keys, dealt again left to right.
  *
  * A key belongs to a place in the strip, not to a tab. Carried by the tab, moving Posts to the
- * front left the strip reading R Q W E, and a reader pressing Q to reach the first tab landed on
+ * front left the strip reading E Q W, and a reader pressing Q to reach the first tab landed on
  * the second. Dealt by place, the first tab is always the first key, whichever tab that now is,
  * and a reader who set their own keys keeps them in the order they put them in.
  */
