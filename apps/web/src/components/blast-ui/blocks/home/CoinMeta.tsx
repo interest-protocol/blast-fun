@@ -8,7 +8,7 @@ import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
-  /** Leads the line: the ticker on a line row, the coin's links on a rich row. */
+  /** Leads the line, before every figure: the ticker on a line row. */
   lead?: ReactNode;
   /**
    * Closes the line, after every figure. A narrow row (the phone's) clips from the end, so what goes
@@ -24,18 +24,19 @@ export type CoinMetaProps = Readonly<{
   standout?: Standouts;
   /**
    * Keep the line to one row, so every row in a lane has the same height. A part that does not fit
-   * drops whole, with its dot, rather than wrapping or being cut mid-figure; the parts are in order
-   * of importance, so the last ones (buys and sells, liquidity) go first.
+   * wraps onto a second line that is clipped away, so it drops whole, with its dot, rather than being
+   * cut mid-figure. The parts are in order of importance, so the last one goes first.
    */
   oneLine?: boolean;
   /** A never-traded coin's `First buy` press: the row's ⚡, outside the row's link. */
   onFirstBuy?: FirstBuyPress;
   /**
-   * A row with about 140px for the whole line (the phone's). Three figures is all that fits, so the
-   * line keeps how old it is, how many hold it and how much traded, and leaves the buys, sells,
-   * liquidity and the five-minute holder move to the coin page. Holders arriving fast still turn the
-   * count pink, which is the part of that move a scanning eye actually uses. Without this the extras
-   * are clipped away on every row anyway, while each still mounts a figure that re-renders on every trade.
+   * A row with about 140px for the whole line (the phone's). Two figures is about all that fits, so
+   * the line keeps how old it is and how much traded, then the holder count, and leaves the buys,
+   * sells, liquidity and the five-minute holder move to the coin page. Holders arriving fast still
+   * turn the count pink, and say so in the spoken label, since colour alone is not a signal everyone
+   * gets. Without this the extras are clipped away on every row anyway, while each still mounts a
+   * figure that re-renders on every trade.
    */
   compact?: boolean;
 }>;
@@ -53,14 +54,21 @@ function Fact({ label, children }: Readonly<{ label: string; children: ReactNode
 type Part = Readonly<{ key: string; node: ReactNode }>;
 
 function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined, top = false, compact = false): Part | null {
-  if (holders) return { key: "holders", node: (
-    <span className={styles.holders} title={holdersLabel(holders)}>
+  if (holders) {
+    // A narrow row draws the fast-growth signal as pink alone, having dropped the "+24 5m" that carries
+    // it in words. Colour is not a signal a reader or a colour-blind eye gets, so the words go in the
+    // spoken label instead of being lost with the figure.
+    const fast = fastHolderGrowth(holders, holderChange);
+    const spoken = fast && compact && holderChange ? `${holdersLabel(holders)}, ${holderChange.count} more in the last 5 minutes` : holdersLabel(holders);
+    return { key: "holders", node: (
+    <span className={styles.holders} title={spoken}>
       <HolderIcon />
-      <span aria-hidden="true" className={top || fastHolderGrowth(holders, holderChange) ? styles.standout : styles.strong}><LiveRollText text={holdersText(holders)} /></span>
-      <span className="vh">{holdersLabel(holders)}</span>
+      <span aria-hidden="true" className={top || fast ? styles.standout : styles.strong}><LiveRollText text={holdersText(holders)} /></span>
+      <span className="vh">{spoken}</span>
       {compact ? null : <HolderChange change={holderChange} />}
     </span>
   ) };
+  }
   if (compact || !holderChange) return null;
   return { key: "holders", node: <HolderChange change={holderChange} /> };
 }
@@ -105,20 +113,25 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
  * so a part that comes or goes never remounts its neighbours' live figures.
  */
 export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false }: CoinMetaProps) {
-  const agePart = age ? { key: "age", node: <span className="num">{age}</span> } : null;
+  // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
+  // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
+  const agePart = age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
   const holderCount = holderPart(holders, holderChange, standout.holders, compact);
   const traded = activityParts(activity, standout, onFirstBuy, compact);
-  // The press never gives way, and on a narrow line it and the links together leave the age nothing:
-  // it shrank to no width at all and left its dot behind. The links are what the row gives up first
-  // anyway, and the press is the one thing on that line worth a tap, so the press takes the room.
+  // The press never gives way, and on a narrow line anything after it is squeezed to nothing or pushed
+  // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
+  // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
+  // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
-  // A narrow line is cut from the back, so its order is what the row gives up last. How old it is and
+  // A narrow line drops from the back, so its order is what the row gives up last. How old it is and
   // how much traded decide whether a launch is worth a tap: one says whether you are early, the other
   // whether anyone is there. The holder count goes after them, because it moves with the volume.
+  // How many actually fit depends on the row: about two at 390px, and on the narrowest phones a rich
+  // row can be down to the age alone, so this order decides what a 320px screen shows at all.
   const parts = [
     lead ? { key: "lead", node: lead } : null,
     agePart,
-    ...(compact ? [...traded, holderCount] : [holderCount, ...traded]),
+    ...(compact ? [...traded, press ? null : holderCount] : [holderCount, ...traded]),
     trail && !press ? { key: "trail", node: trail } : null,
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;

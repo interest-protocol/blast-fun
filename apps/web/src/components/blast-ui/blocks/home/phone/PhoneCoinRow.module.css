@@ -147,17 +147,25 @@
   -webkit-line-clamp: 2;
 }
 
-/* The atom stays on the ticker's line and the ticker gives way, rather than the atom wrapping under
-   it: `.lr-l1` keeps `overflow: visible` here so the atom's 44px touch target is not clipped, which
-   means anything pushed onto a second flex line lands on the gray line below instead of being cut
-   away. The ticker clamps and ends in an ellipsis, so losing width costs it nothing it cannot say. */
+/* The atom keeps the ticker's line instead of wrapping under it onto the gray line below. kit.css
+   gives the ticker `flex-shrink: 0` and a 2rem floor; here it may give way, because on a touch
+   screen the atom is a fixed 44px box and something has to. But it gives way only to a floor: left
+   to shrink freely it reached 22px on a held row at 402px, where a five-letter ticker broke across
+   two lines and read as nonsense. The ticker is the row's one identifier, so it wins. Narrower than
+   the floor plus the atom, the atom goes instead of being clipped in half: it links to the
+   publishing transaction, which the coin page shows in full, and half an atom reads as a broken row.
+   kit.css already clips this line, so nothing here needs `overflow: visible`: #544 made the atom's
+   44px box horizontal only, and its 22px glyph clears a 20px line without being cut. */
 [data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) {
   flex-wrap: nowrap;
-  overflow: visible;
+  container-type: inline-size;
 }
 [data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) > :global(.lr-tk) {
   flex-shrink: 1;
-  min-inline-size: 0;
+  min-inline-size: 3.5rem;
+}
+@container (max-width: 6.5rem) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink) { display: none; }
 }
 
 /*

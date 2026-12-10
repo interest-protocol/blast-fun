@@ -40,25 +40,40 @@
   row-gap: 0;
 }
 
+/* Every other part drops whole by wrapping onto the clipped second line. The first part has nothing
+   to wrap past, so it stays on the first line however wide it is and was cut at the line's edge with
+   no ellipsis: "Vol $184.2M" read "Vol $184.2", a different number, and silently. It cannot be made
+   to drop (an oversized flex item holds its line even with an empty item before it), so instead it
+   gives way and says so. Measured on a graduated line row at 320px, the widest volume clears the
+   edge by 5px, so this is a guard rather than something seen today. The ellipsis sits on the inner
+   text because `.part` is an `inline-flex` box, where `text-overflow` draws nothing. */
+[data-blast-ui] .meta[data-one-line] > :first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-blast-ui] .meta[data-one-line] > :first-child > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* A one-line row with the First buy press: nothing is clipped around the press (its 44 px hit area and
    focus ring reach past the line), so the line stays on one row and the text before it truncates instead. */
 [data-blast-ui] .meta[data-one-line][data-press] {
   flex-wrap: nowrap;
   overflow: visible;
 }
-[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child):not([data-part="first"]) {
+/* Only the age comes before the press, and it is the part that gives way: without this it is `flex: none`
+   and the press is pushed out over the market cap instead. The ellipsis is on the inner text, because
+   `.part` is an `inline-flex` box and `text-overflow` draws nothing on one. */
+[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
-/* The press is the one part that never gives way, wherever it sits. It stopped being the last part
-   when the links moved to the end of the line, and the rule above would then have clipped the `::after`
-   that makes its 44px hit area and truncated the words "First buy". */
-[data-blast-ui] .meta[data-one-line][data-press] > [data-part="first"] {
-  flex: none;
-  min-width: auto;
-  overflow: visible;
+[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 [data-blast-ui] .holders {
