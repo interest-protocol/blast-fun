@@ -569,13 +569,14 @@ function ShellFrame({
             {/* Home's dock carries its own sound control. */}
             {home ? null : <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />}
           </span>
-          {signedIn && <NotificationsIconLink
+          <NotificationsIconLink
             count={unreadCount}
             subscribeArrivals={subscribeNotificationArrivals}
             current={current === "alerts"}
             href={notificationsHref}
             onAction={runOr("openNotifications")}
-          />}
+            visible={signedIn}
+          />
           <TopbarEnd
             account={account}
             current={current}
@@ -704,10 +705,12 @@ function NotificationsIconLink({
   onAction,
   rail = false,
   subscribeArrivals,
-}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; rail?: boolean; subscribeArrivals?: SubscribeNotificationArrivals }>) {
+  visible = true,
+}: Readonly<{ href: string | null; count: number; current: boolean; onAction: () => void; rail?: boolean; subscribeArrivals?: SubscribeNotificationArrivals; visible?: boolean }>) {
   const halo = useRef<HTMLSpanElement>(null);
   const badgeRef = useRef<HTMLElement>(null);
-  useNotificationFeedback(subscribeArrivals, halo, badgeRef);
+  useNotificationFeedback(visible ? subscribeArrivals : undefined, halo, badgeRef);
+  if (!visible) return null;
   const label = count > 0 ? `Notifications, ${count} unread` : "Notifications";
   const dot = <NotificationBadge count={count} ref={badgeRef} />;
   const pulse = <span aria-hidden="true" className={styles.notificationHalo} ref={halo} />;
