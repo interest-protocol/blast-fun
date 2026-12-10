@@ -1,12 +1,10 @@
-import type { StatGlyph } from "./StatIcon.tsx";
-
 /*
  * A coin's trader stats as the Home blocks draw them: one icon and one word each, in the order a
  * trader reads them. Every item is optional and absent means "nothing to show": a zero, an unknown
  * or a stat that does not apply draws no line at all (trader-arcade BULL-1).
  */
 
-/** The stats, in the order the phone's Stats list shows them. */
+/** The stats, in display order. */
 export const STAT_KEYS = ["tx", "net", "top10", "dev", "snipers", "insiders", "bundled", "liq", "fees", "pros"] as const;
 export type StatKey = (typeof STAT_KEYS)[number];
 
@@ -91,26 +89,9 @@ export function shownStats(stats: CoinStats | undefined, keys: readonly StatKey[
 }
 
 /**
- * The card's four, which are also the List view's four stat columns: busy, money flow, who holds
+ * The desktop card's four, which are also the List view's four stat columns: busy, money flow, who holds
  * it, and the dev. The List carries only these by decision (proposal PR 5, 2026-12-08): all eight
  * stats do not fit beside the table's own columns at 1280 px.
  */
 export const CARD_STAT_KEYS = ["tx", "net", "top10", "dev"] as const satisfies readonly StatKey[];
 export type CardStatKey = (typeof CARD_STAT_KEYS)[number];
-
-/** The phone Stats list: every stat, less Liq when the card's activity line already shows the pool's. */
-const PHONE_STAT_KEYS: readonly StatKey[] = STAT_KEYS.filter((key) => key !== "liq");
-
-export type StatLine = Readonly<{ key: string; icon: StatGlyph; word: string; text: string; say: string; tone?: "up" | "down"; sold?: true; old?: true }>;
-
-/** The Stats list's lines, in the order a trader reads them; each one is left out when it has nothing to say. */
-export function phoneStatLines(coin: Readonly<{ stats?: CoinStats; creator?: CoinCreator; activity?: Readonly<{ liquidity?: unknown }> }>): readonly StatLine[] {
-  // A bonding coin's curve liquidity is only in its stats: keep it unless the activity line shows a pool's.
-  const keys = coin.activity?.liquidity ? PHONE_STAT_KEYS : STAT_KEYS;
-  const lines: StatLine[] = shownStats(coin.stats, keys).map(([key, stat]) => ({ key, icon: key, word: STAT_WORD[key], ...stat }));
-  // The creator's two facts are already words ("48K followers", "4 launches · 1 graduated"), so they need no label.
-  const creator = coin.creator;
-  if (creator?.followers) lines.push({ key: "followers", icon: "followers", word: "", text: creator.followers, say: `${creator.followers} on X` });
-  if (creator?.launches) lines.push({ key: "launches", icon: "launches", word: "", text: creator.launches, say: `Earlier launches: ${creator.launches}` });
-  return lines;
-}

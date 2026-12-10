@@ -23,10 +23,8 @@
 [data-blast-ui] .img:has(> .logo[data-ready]) { background: transparent; }
 .logo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 
-/* The picture card: a 16:10 picture (the kit's is square) so about three rows fit a phone screen.
-   The letter sits a little high, clear of the price line along the foot. */
+/* Keep the kit's square image. The letter sits above the price line. */
 [data-blast-ui] .img.img {
-  aspect-ratio: 16 / 10;
   margin-bottom: .25rem;
   font-size: 2.5rem;
   --pop-r: .5rem;
@@ -34,6 +32,7 @@
 [data-blast-ui] .img.img > :global(.lg-l) { margin-top: -12%; }
 [data-blast-ui] .img.img > :global(.k-spark) { height: 40%; }
 [data-blast-ui] .img.img > :global(.hm-pop) { top: 42%; }
+[data-blast-ui] .img.img > :global(.lg-hot) { inset-inline: auto .25rem; }
 
 [data-blast-ui] .enter[data-enter="1"] {
   animation-delay: 28ms;
@@ -59,8 +58,8 @@
   animation-delay: 168ms;
 }
 
-:global([data-blast-ui]) .buy[data-unavailable="true"] > span > svg {
-  color: var(--c-muted, #98989f);
+:global([data-blast-ui]) .buy[data-unavailable="true"] > span .amount {
+  color: #b7b7bf;
 }
 
 :global([data-blast-ui]) .buy[data-unavailable="true"]:active > span {
@@ -69,19 +68,31 @@
 }
 
 /* The kit's phone card lines sit 2 px in; the shared card lines follow. */
-.card { --card-pad: .125rem; }
+.card { --card-pad: .125rem; isolation: isolate; }
 
-/* The headline and activity lines of a card with a missing reading, outside the link: the link's
-   own column (.125rem apart, in ink). */
-.explained { display: flex; flex-direction: column; gap: .125rem; margin-block-start: .125rem; color: var(--c-ink, #F5F5F7); }
+.identity { margin-block-start: .25rem; }
+.age {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 500;
+}
 
-/* With its lines outside, the link still covers the whole card (as desktop's `gc-a` does): a tap
-   anywhere opens the coin and presses the card, and the reason button and the actions sit above
-   it. The focus ring goes round the whole card. */
-.card:has(> .explained) > :global(.lg-card) { position: static; }
-.card:has(> .explained) > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; }
-.card:has(> .explained) > :global(.lg-card):focus-visible { outline: none; }
-.card:has(> .explained):has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--focus-color, var(--ink, var(--c-ink, #F5F5F7))); outline-offset: .125rem; }
+/* Match the link's vertical gap when a required figure uses its own button. */
+.explained { padding-block-start: .125rem; color: var(--ink); }
+
+/* One tap opens the coin from anywhere on the card. The separate controls sit above the link. */
+[data-blast-ui] .card > :global(.lg-card) { position: static; touch-action: manipulation; }
+.card > :global(.lg-card)::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+[data-blast-ui] .card > :global(.lg-card):focus-visible { outline: none; }
+.card:has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: .125rem; }
+
+.card > :global(.coinPostQuantumLink) {
+  position: absolute;
+  inset-block-start: .5rem;
+  inset-inline-start: .5rem;
+}
 
 /* Quick buy and Sell ride the picture's bottom-right corner: a box laid over the picture (same
    inset, same ratio), outside the link so the buttons are not nested in it. They fade in on hover
@@ -92,11 +103,14 @@
   top: .5rem;
   inset-inline: .5rem;
   z-index: 2;
-  aspect-ratio: 16 / 10;
+  inline-size: calc(100% - 1rem);
+  aspect-ratio: 1;
   display: flex;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: .25rem;
+  gap: .125rem .5rem;
   padding: .25rem;
   opacity: 0;
   pointer-events: none;
@@ -131,15 +145,21 @@
   position: static;
   width: auto;
   min-width: 2rem;
-  height: 2rem;
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
 }
 
 :global([data-blast-ui]) .actions > .buy > span {
   width: auto;
   min-width: 2rem;
-  height: 2rem;
-  gap: .125rem;
-  padding-inline: .25rem;
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding: .25rem;
+  /* The chip sits on artwork, not the page surface. Keep light ink on dark glass in both themes. */
+  background: rgb(10 10 13 / 76%);
+  color: #f5f5f7;
 }
 
 .amount {
@@ -147,121 +167,24 @@
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: center;
 }
-
-.amount:empty { display: none; }
 
 .sell { display: inline-flex; }
 .sell :global(.k-btn) { height: 2rem; }
 
 @media (hover: none) {
-  :global([data-blast-ui]) .actions > .buy { min-width: 44px; height: 44px; }
-  :global([data-blast-ui]) .actions > .buy > span { height: 2.25rem; }
+  :global([data-blast-ui]) .actions > .buy { min-width: 44px; min-height: 44px; }
+  :global([data-blast-ui]) .actions > .buy > span { min-height: 2.25rem; }
   .sell :global(.k-btn) { min-block-size: 44px; height: 44px; }
 }
 
-/* PortfolioSell hides a disabled card Sell on touch; drop its wrapper too (same query), so the bolt keeps the corner. */
+/* Leave 8 px between the 44 px badge and trading targets when the artwork gets narrow. */
+@media (any-pointer: coarse) {
+  .card :is(.img, .actions) { min-block-size: calc(44px + 8px + 44px + .25rem); }
+}
+
+/* PortfolioSell hides a disabled card Sell on touch; drop its wrapper so Quick Buy keeps the corner. */
 @media (hover: none) and (pointer: coarse) {
   .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }
-
-/*
- * Trader data. The card is a column whose last row is a 44 px slot (the Stats toggle, the First
- * buy cue, or empty), pushed to the foot, so every card in a grid row ends on the same line
- * whatever it has to say. The creator line keeps its 22 px row the same way.
- */
-[data-blast-ui] .card { display: flex; flex-direction: column; }
-
-/* The creator row keeps its 22 px even when the creator is unknown, so the slot below never moves up. */
-.creatorAndPublication { display: flex; align-items: center; gap: .25rem; }
-.creatorAndPublication > a { flex: none; }
-.creator { flex: 1; min-inline-size: 0; min-block-size: 1.375rem; margin: .125rem 0.125rem 0; }
-
-.slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-  min-block-size: 2.75rem;
-  margin-block-start: auto;
-  padding-block-start: .25rem;
-}
-
-/* Above the card link's cover (`::after`, a card with its lines outside), open or closed, so a tap toggles. */
-.statsToggle {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-  flex: 1 1 0;
-  min-inline-size: 0;
-  min-block-size: 2.75rem;
-  margin: 0;
-  padding: 0 .5rem;
-  border: 0;
-  border-radius: var(--rd-m, 0.5rem);
-  background: var(--c-fill, #1D1D23);
-  color: var(--c-ink-2, #D1D1D6);
-  font: inherit;
-  font-size: .8125rem;
-  font-weight: 500;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-.statsToggle[aria-expanded="true"] { z-index: 3; color: var(--c-ink, #F5F5F7); }
-.statsToggle:focus-visible { outline: 0.125rem solid var(--c-pink-text, #FF80B8); outline-offset: 0.125rem; }
-.chevron { transition: transform .16s cubic-bezier(.23, 1, .32, 1); }
-.statsToggle[aria-expanded="true"] > .chevron { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
-
-.firstBuy { flex: none; min-block-size: 2.75rem; font-size: .8125rem; }
-
-/* The open list draws over the card between the picture and the slot, so nothing on the page
-   moves and the picture's ⚡ (`.actions`, the same 16:10 box) stays in reach. */
-.card { container-type: inline-size; }
-.statList {
-  position: absolute;
-  inset: calc(.5rem + (100cqi - 1rem) * 10 / 16 + .5rem) .5rem calc(2.75rem + .75rem) .5rem;
-  z-index: 3;
-  /* Two columns of short lines, so a full set fits under the picture without scrolling; a line
-     with no word (followers, launches) takes the whole row. */
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  column-gap: .5rem;
-  row-gap: 1px;
-  margin: 0;
-  padding: .25rem .25rem;
-  overflow-y: auto;
-  border-radius: var(--rd-s, 0.5rem);
-  background: var(--c-raised, #18181E);
-  box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .08);
-  list-style: none;
-  color: var(--c-muted, #98989F);
-  font-size: .75rem;
-  line-height: 1rem;
-}
-.statList > li {
-  display: flex;
-  align-items: center;
-  gap: .25rem;
-  min-inline-size: 0;
-  white-space: nowrap;
-}
-.statList > li[data-wide] { grid-column: 1 / -1; }
-.statList > li > svg { display: none; }
-.statList > li[data-wide] > svg { display: block; flex: none; opacity: .85; }
-.statList > li > b {
-  margin-inline-start: auto;
-  color: var(--c-ink-2, #D1D1D6);
-  font-weight: 500;
-}
-.statList > li > span[aria-hidden] { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
-.statList b[data-tone="up"] { color: var(--c-up, #3FD38B); }
-.statList b[data-tone="down"] { color: var(--c-down, #FF6B7E); }
-.statList > li[data-sold] { color: var(--c-down, #FF6B7E); font-weight: 600; }
-.old { color: var(--c-muted, #98989F); font-weight: 400; }

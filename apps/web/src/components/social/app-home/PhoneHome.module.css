@@ -31,6 +31,10 @@
   gap: inherit;
 }
 
+.gridRank > [data-list-row] {
+  display: grid;
+}
+
 .retry {
   margin-top: 12px;
 }

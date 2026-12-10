@@ -4,7 +4,7 @@ import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { homeLaneStatSchema } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { BLAST_V1_COINS, CORE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { CARD_STAT_KEYS, phoneStatLines, shareText, shownStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+import { CARD_STAT_KEYS, shareText, shownStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import { laneStat } from "./app-home-live.ts";
 import { liveFigures, type LiveFigures } from "./app-home-model.ts";
@@ -54,7 +54,6 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   assert.deepEqual(shown(fresh.view.stats), {}, "new coin: no trades, no shares, no zeros");
   assert.deepEqual(fresh.view.creator && { name: fresh.view.creator.name, followers: fresh.view.creator.followers, launches: fresh.view.creator.launches },
     { name: "@frogdad", followers: "312 followers", launches: undefined }, "no earlier launches draws no launches item");
-  assert.deepEqual(phoneStatLines(fresh.view).map((line) => line.text), ["312 followers"]);
 
   const busy = view({
     row: coin("shibs", { pro_traders: 7, creator: creator({ x_handle: "shibmaxi", x_followers: 48_000, launches: 4, graduated: 1 }) }),
@@ -69,8 +68,6 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   assert.equal(busy.view.creator?.followers, "48K followers");
   assert.equal(busy.view.creator?.launches, "4 launches · 1 graduated");
   assert.deepEqual(shownStats(busy.view.stats, CARD_STAT_KEYS).map(([key]) => key), ["tx", "net", "top10", "dev"], "the card's four, in order");
-  assert.deepEqual(phoneStatLines(busy.view).map((line) => line.word || line.text),
-    ["TX", "Net", "Top 10", "Dev", "Snipers", "Insiders", "Bundled", "Fees", "Pros", "48K followers", "4 launches · 1 graduated"]);
 
   const quiet = view({ row: coin("ottr"), tape: { buys: 2, sells: 1 }, health: { netUsd: -120, top10Bps: 4_100, devBps: 900 } });
   assert.deepEqual(shown(statsOf(quiet)), { tx: "3", net: "−$120", top10: "41%", dev: "9%" });
@@ -81,7 +78,6 @@ test("trader stats: the eight fixture cases show what they have and nothing else
     dex: { count: 2_200, buys: 1_400, sells: 800 }, health: { top10Bps: 1_500, devBps: null, netUsd: 41_000 },
   }, "graduated");
   assert.deepEqual(shown(statsOf(graduated)), { tx: "2,200", net: "+$41K", top10: "15%", liq: "$310K", pros: "23" }, "no dev figure, no dev item");
-  assert.equal(phoneStatLines(graduated.view).some((line) => line.key === "liq"), false, "the phone Stats list leaves Liq to the activity line");
 
   const plain = view({ row: coin("plain", { creator: creator() }), tape: { buys: 200, sells: 12 }, health: { devBps: 500 } });
   assert.deepEqual(plain.view.creator && { name: plain.view.creator.name, named: plain.view.creator.named, address: plain.view.creator.address },
@@ -99,7 +95,6 @@ test("trader stats: the eight fixture cases show what they have and nothing else
   const sold = view({ row: coin("radar"), tape: { buys: 300, sells: 340 }, health: { devSold: true, devBps: 0, sniperBps: 600 } });
   assert.equal(statsOf(sold).dev?.text, "Dev sold");
   assert.equal(statsOf(sold).dev?.sold, true);
-  assert.equal(phoneStatLines(sold.view).find((line) => line.key === "dev")?.sold, true);
 
   const snipers = view({ row: coin("fast"), tape: { buys: 600, sells: 303 }, health: { sniperBps: 3_800, bundledBps: 1_100, insiderBps: 700 } });
   assert.deepEqual(shown(statsOf(snipers)), { tx: "903", snipers: "38%", insiders: "7%", bundled: "11%" }, "risk shares in plain numbers");
@@ -151,12 +146,6 @@ test("trader stats: with no feed health, every health stat hides", () => {
     assert.equal(stale[key]?.old, true, `${key} says old while the feed is not live`);
   }
   assert.equal(stale.dev?.text, "Dev sold");
-});
-
-test("phone Stats: curve liquidity stays in the list unless the activity line shows a pool's", () => {
-  const stats = { liq: { text: "$4.1K", value: 4_100, say: "Curve liquidity: $4.1K" } };
-  assert.deepEqual(phoneStatLines({ stats }).map((line) => line.key), ["liq"], "a bonding coin's only liquidity figure");
-  assert.deepEqual(phoneStatLines({ stats, activity: { liquidity: { text: "$310K", label: "Liquidity $310K" } } }).map((line) => line.key), [], "not twice");
 });
 
 test("trader stats: a List header sort puts rows with no value last, and a sold dev as the riskiest", () => {

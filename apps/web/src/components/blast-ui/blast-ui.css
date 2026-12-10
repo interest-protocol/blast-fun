@@ -897,6 +897,18 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   pointer-events: auto;
 }
 [data-blast-ui] .coinPostQuantumLink > span { display: grid; }
+[data-blast-ui] .coinPostQuantumLink[data-artwork] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-blast-ui] .coinPostQuantumLink[data-artwork] > span {
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--sh-1);
+}
 @media (any-pointer: coarse) {
   [data-blast-ui] .coinPostQuantumLink[data-ui-icon] { --control-height: 44px; }
 }

@@ -260,12 +260,10 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   const button = row("MOON").locator('button[data-unavailable="true"]');
   await button.waitFor({ timeout: 30_000 });
   assert.equal(await button.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
-  const muted = await button.evaluate((node) => getComputedStyle(node).color);
   await page.getByRole("button", { name: "Show as grid" }).tap();
-  const gridBuy = row("MOON").locator('.lg-qb[data-unavailable="true"]');
-  await gridBuy.waitFor();
-  assert.match(await gridBuy.getAttribute("aria-label") ?? "", /^You have 140\.10 SUI, this buy needs 200/);
-  assert.equal(await gridBuy.locator("svg").evaluate((node) => getComputedStyle(node).color), muted);
+  const gridBuy = row("MOON").getByRole("button", { name: /^You have 140\.10 SUI, this buy needs 200/ });
+  await gridBuy.getByText("200 SUI", { exact: true }).waitFor();
+  assert.equal(await gridBuy.getAttribute("data-unavailable"), "true");
   await gridBuy.tap();
   await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
 });
@@ -292,6 +290,9 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
   await sheet.waitFor({ state: "hidden" });
 
   await home.row("MOON").getByRole("button", { name: "Quick buy 7 USDC of Paper Moon" }).waitFor();
+  await home.page.getByRole("button", { name: "Show as grid" }).tap();
+  await home.row("MOON").getByText("7 USDC", { exact: true }).waitFor();
+  await home.page.getByRole("button", { name: "Show as list" }).tap();
   await lane(home.page, "Graduated").click();
   const buy = home.buyButton("AUG");
   await buy.waitFor();
