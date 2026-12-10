@@ -191,7 +191,7 @@ export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: n
   return quotePerToken(BigInt(cents[1]! + cents[2]!), 2, heldAtoms, decimals);
 }
 
-/** `hiddenKinds`: the activity kinds the request does not show (trades while trading is hidden); no why on one is a thesis. */
+/** `hiddenKinds`: the activity kinds the request does not show (trades while trading is hidden); no why on one is a thesis, and hidden sells answer unknown exits. */
 export type HoldersReadContext = Readonly<{
   nowMs: number;
   terms: PresaleTermsReader | null;
@@ -311,6 +311,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
   // The book's key, as each ledger statement names `asset_id`.
   const key = presaleId ?? coin.coin_type;
+  const sellsShown = !context.hiddenKinds.includes("trade_sell");
   const positions = rows.map((row): HomeHolderPosition => {
     const book = bookOf(row);
     const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
@@ -322,7 +323,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: row.account_id === null ? null : whyOf.get(row.account_id) ?? null,
       ...figures,
-      ...(context.exits ? coinExitFigures(book, key) : {}),
+      ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
     };
   });
   return {

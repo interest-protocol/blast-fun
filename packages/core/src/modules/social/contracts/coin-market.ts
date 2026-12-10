@@ -34,8 +34,9 @@ import type { z } from "zod";
  *   buy" and "Dev sell" marks. Same shape, `min_usd` null (a server from
  *   before the parameter answers the big trades, with a `min_usd`), and its
  *   own `HOME_CHART_TRADES_MAX`: past it the newest are kept and `truncated`
- *   is true, so a reader that wants the rest asks again with an earlier
- *   `to_ms`. Empty for a coin with no known creator. Round `from_ms` and
+ *   is true, so a reader that wants more asks again with an earlier `to_ms`.
+ *   Trades of one checkpoint share a timestamp, so a cut inside one can leave
+ *   some of them unreachable. Empty for a coin with no known creator. Round `from_ms` and
  *   `to_ms` up to a shared step (30 s, say) so every tab on the coin asks for,
  *   and shares, one cached answer; a `to_ms` ahead of the chain clock is cut
  *   to it.
@@ -114,8 +115,8 @@ export const HOME_CREATOR_TRADES_PARAM = "creator";
  * With `exits=1`: `sold_atoms` and `proceeds_usd`, every sale the holder made
  * and its dollars. Several holders' average exit price is the sum of their
  * dollars over the sum of their tokens. A holder that never sold answers `"0"`
- * and `"0.00"`. Both are null when one sale's amount or dollars is unknown, and
- * wherever the basis cannot be read at all. They do not follow
+ * and `"0.00"`. Both are null when one sale's amount or dollars is unknown,
+ * while trading is hidden, and wherever the basis cannot be read at all. They do not follow
  * `basis_complete`: tokens that arrived at no known cost still sell at a known
  * price.
  */

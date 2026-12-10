@@ -363,6 +363,8 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
       [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
     };
     assert.deepEqual(await figures(), filling);
+    const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`, false), "home-holders-page", "public, s-maxage=10");
+    assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
 
     await graduateCurve(admin);
     assert.deepEqual(await figures(), filling, "graduating changes nobody's history");
