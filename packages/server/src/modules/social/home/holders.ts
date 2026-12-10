@@ -63,6 +63,10 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  *   or graduated: the indexer logs every trade of those. A coin with neither
  *   (a tracked pool's) has only some of its trades logged, so its holders
  *   answer the unknown basis and exits rather than a low total.
+ * - **One chain state.** The bounds are read first and every balance after
+ *   them. The market pipeline commits balances, trades and its watermark
+ *   together, so a holder whose balance was set past the bound answers the
+ *   unknown basis and exits.
  * - **Thesis.** A named holder's `why`: its latest active why on one of its
  *   own posts about the coin (a commit, claim or trade the naming rule
  *   attributes to it now), as its theses and the coin's discussion count
@@ -306,7 +310,9 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const fresh = isFreshPrice(price ?? undefined, context.nowMs) ? price : null;
   // A sale's supply is in its terms; another coin's is on chain.
   const supply = terms?.supply.total ?? chainSupply;
+  // A balance set after the bounds were read is ahead of the ledger they cap: that holder's figures are unknown, never mixed.
   const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.unknown.has(row.who)
+    || Number(row.checkpoint) > bounds.marketCheckpoint
     ? null
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
   // The book's key, as each ledger statement names `asset_id`.

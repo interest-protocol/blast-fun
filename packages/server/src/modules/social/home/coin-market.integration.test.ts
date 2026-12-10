@@ -365,6 +365,12 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.deepEqual(await figures(), filling);
     const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`, false), "home-holders-page", "public, s-maxage=10");
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
+    // A balance committed after the read took its bounds is ahead of the ledger: that holder is unknown, the others stand.
+    const balanceAt = (owner: string, checkpoint: number) => admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = $3 WHERE coin_type = $1 AND owner = $2", [CURVE, owner, checkpoint]);
+    await balanceAt(keeper, 9_000_000_000);
+    const ahead = await figures();
+    assert.deepEqual([ahead[keeper], ahead[trader]], [unknown, filling[trader]]);
+    await balanceAt(keeper, 50_000);
 
     await graduateCurve(admin);
     assert.deepEqual(await figures(), filling, "graduating changes nobody's history");

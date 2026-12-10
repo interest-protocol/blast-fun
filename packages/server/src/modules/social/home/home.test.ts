@@ -322,7 +322,7 @@ test("a holder's share of the supply: basis points floored, null without a suppl
 
 test("top holders who together hold more than the live supply: each share stands, the total is unknown, and the contract accepts it", () => {
   // A supply below what the top holders hold together (ZTB live: 12785 bps, when 0x0 was counted).
-  const row = (who: string, balance: string) => ({ coin_type: "0x1::ztb::ZTB", who: `w:${who}`, account_id: null, wallet: hex(who), balance });
+  const row = (who: string, balance: string) => ({ coin_type: "0x1::ztb::ZTB", who: `w:${who}`, account_id: null, wallet: hex(who), balance, checkpoint: "1" });
   const top = topHoldersOf([row("1", "700"), row("2", "600")], "1000", new Map());
   assert.deepEqual([top.holders.map((holder) => holder.share_bps), top.share_bps], [[7000, 6000], null]);
   homeCoinSchema.shape.top_holders.parse(top);
