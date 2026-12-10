@@ -1116,11 +1116,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .gc-b .gc-so,.gc-b .lr2-cp{pointer-events:auto}
 /* The coin's own X, a real link on the card as it already is on the row. The hit area reaches a
    little past the 12px glyph without taking any width from the ticker beside it. */
-.gc-so{position:relative;flex:0 0 auto;width:16px;height:16px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1)}
-.gc-so::after{content:"";position:absolute;inset:-5px}
-.gc-so>svg{flex:0 0 auto;width:12px;height:12px}
+.gc-so,.gc-b .lr2-cp{position:relative;flex:0 0 auto;width:16px;height:16px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
+.gc-so::after,.gc-b .lr2-cp::after{content:"";position:absolute;inset:-5px}
+.gc-so>svg,.gc-b .lr2-cp svg{flex:0 0 auto;width:12px;height:12px}
+.gc-so:active,.gc-b .lr2-cp:active{transform:scale(.97)}
 .gc-so:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:1px}
-@media (hover:hover) and (pointer:fine){.gc-so:hover{color:var(--c-ink,#F5F5F7)} }
+@media (hover:hover) and (pointer:fine){.gc-so:hover{color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.08)} }
 /* How far along its curve the coin is, which the card left out altogether. The row carries it as
    the ring around its 40px tile; a card's picture is far too big to ring, so the card states the
    figure instead. The short track fills to the same percentage and takes the ring's own colour,
@@ -1186,7 +1187,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .ct-sort{transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .ct-sort:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active,a.k-vb:active),.tr-r:has(.tr-a:active,a.tr-bolt:active,a.k-vb:active),.ct-sort:active,.lr2-cp:active,.lr2-so:active{transform:none;opacity:.7}}
+@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active,a.k-vb:active),.tr-r:has(.tr-a:active,a.tr-bolt:active,a.k-vb:active),.ct-sort:active,.lr2-cp:active,.lr2-so:active,.gc-so:active{transform:none;opacity:.7}}
 
 /* Swap (v59): either coin opens the picker; the get side shows five quick picks on hover; the arrow flips the two. */
 .sw-hd{display:flex;align-items:center;gap:8px;min-width:0}
