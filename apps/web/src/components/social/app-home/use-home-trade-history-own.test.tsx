@@ -17,8 +17,10 @@ const coin = { presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", 
 /** Every trade here outlives the test, so the ticker's own 8 s timer never decides an assertion. */
 const trade = (over: Partial<Trade>): Trade => ({ id: "43:1:0:0", coin, side: "buy", atMs: 0, actor: null, amount: 12, pay: "SUI", big: false, expiresAt: Date.now() + 60_000, ...over });
 
-/** The viewer's own wallet, as the account reports it: the tape compares without case. */
-const MINE = new Set(["0xmine"]);
+/** The viewer's own wallet and another trader's, in the canonical form the account and the hints both carry. */
+const MINE_ADDRESS = `0x${"a".repeat(64)}`;
+const OTHER_ADDRESS = `0x${"b".repeat(64)}`;
+const MINE = new Set([MINE_ADDRESS]);
 
 /** Home as the phone builds it: the tape, plus the copy kept across tab switches. Both are judged the same way. */
 async function mount(own: ReadonlySet<string>) {
@@ -44,20 +46,11 @@ async function mount(own: ReadonlySet<string>) {
   };
 }
 
-test("the tape shows another trader's buy", async () => {
-  const home = await mount(MINE);
-  try {
-    await home.report(trade({ actor: "0xother" }));
-    assert.equal(home.latest?.actor, "0xother");
-  } finally {
-    await home.close();
-  }
-});
 
 test("the tape never takes the viewer's own buy", async () => {
   const home = await mount(MINE);
   try {
-    await home.report(trade({ actor: "0xMINE" }));
+    await home.report(trade({ actor: MINE_ADDRESS }));
     assert.equal(home.latest, null, "the viewer's own buy is confirmed by its receipt, not the tape");
   } finally {
     await home.close();
@@ -69,29 +62,19 @@ test("the viewer's own buy leaves the tape when its trader is reported late", as
   try {
     await home.report(trade({ actor: null }));
     assert.equal(home.latest?.amount, 12, "nobody knows whose fill it is yet");
-    await home.report(trade({ actor: "0xmine", amount: 10, position: "43:1:3:0" }));
+    await home.report(trade({ actor: MINE_ADDRESS, amount: 10, position: "43:1:3:0" }));
     assert.equal(home.latest, null, "the correction names the viewer, so it goes");
   } finally {
     await home.close();
   }
 });
 
-test("the viewer's own buy does not displace the trade already on the tape", async () => {
-  const home = await mount(MINE);
-  try {
-    await home.report(trade({ actor: "0xother" }));
-    await home.report(trade({ id: "44:1:0:0", actor: "0xmine", atMs: 1_000 }));
-    assert.equal(home.latest?.actor, "0xother", "the other trader's buy keeps the tape");
-  } finally {
-    await home.close();
-  }
-});
 
 test("with no account the tape shows every trade", async () => {
   const home = await mount(new Set());
   try {
-    await home.report(trade({ actor: "0xmine" }));
-    assert.equal(home.latest?.actor, "0xmine");
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.actor, MINE_ADDRESS);
   } finally {
     await home.close();
   }
@@ -100,9 +83,9 @@ test("with no account the tape shows every trade", async () => {
 test("the kept copy never holds the viewer's own buy either", async () => {
   const home = await mount(MINE);
   try {
-    await home.report(trade({ actor: "0xother" }));
-    await home.report(trade({ id: "44:1:0:0", actor: "0xmine", atMs: 1_000 }));
-    assert.deepEqual([home.latest?.actor, home.kept?.actor], ["0xother", "0xother"], "the phone shows the kept copy, so it is judged too");
+    await home.report(trade({ actor: OTHER_ADDRESS }));
+    await home.report(trade({ id: "44:1:0:0", actor: MINE_ADDRESS, atMs: 1_000 }));
+    assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS], "the phone shows the kept copy, so it is judged too");
   } finally {
     await home.close();
   }
@@ -111,8 +94,8 @@ test("the kept copy never holds the viewer's own buy either", async () => {
 test("the viewer's own buy leaves both copies when the account loads after it", async () => {
   const home = await mount(new Set());
   try {
-    await home.report(trade({ actor: "0xmine" }));
-    assert.equal(home.latest?.actor, "0xmine", "no account yet, so the tape has no reason to drop it");
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.actor, MINE_ADDRESS, "no account yet, so the tape has no reason to drop it");
     await home.signIn(MINE);
     assert.deepEqual([home.latest, home.kept], [null, null], "the wallets arrive and the viewer's own buy goes");
   } finally {
@@ -123,9 +106,9 @@ test("the viewer's own buy leaves both copies when the account loads after it", 
 test("the account loading leaves another trader's buy alone", async () => {
   const home = await mount(new Set());
   try {
-    await home.report(trade({ actor: "0xother" }));
+    await home.report(trade({ actor: OTHER_ADDRESS }));
     await home.signIn(MINE);
-    assert.deepEqual([home.latest?.actor, home.kept?.actor], ["0xother", "0xother"]);
+    assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS]);
   } finally {
     await home.close();
   }

@@ -65,10 +65,15 @@ export type HomeTickerTrade = Readonly<{
   expiresAt: number;
 }>;
 
+/** The two trades are the same fill: the ticker is correcting what it already shows, not rolling to a new trade. */
+export function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
+  return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
+}
+
 export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming: HomeTickerTrade | null): HomeTickerTrade | null {
   if (!incoming) return current;
   if (!current) return incoming;
-  if (current.id === incoming.id && current.side === incoming.side && homeCoinKey(current.coin) === homeCoinKey(incoming.coin)) {
+  if (sameHomeTrade(current, incoming)) {
     const actor = current.actor ?? incoming.actor;
     const position = incoming.position ?? current.position;
     const venue = (incoming.position ? incoming.venue : current.venue) ?? current.venue ?? incoming.venue;
@@ -95,11 +100,6 @@ export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
  */
 export type HomeTapeGuard = (current: HomeTickerTrade | null, value: HomeTickerTrade | null) => HomeTickerTrade | null;
 
-/** The two trades are the same fill: the ticker is correcting what it already shows, not rolling to a new trade. */
-function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
-  return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
-}
-
 /**
  * Keep trade IDs and the ticker's last trade when Home switches lists. Row pops belong to the mounted list.
  *
@@ -110,7 +110,9 @@ function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
  */
 export function useHomeTradeHistory(own: ReadonlySet<string> = EMPTY_WALLETS) {
   const [latest, setLatest] = useState<HomeTickerTrade | null>(null);
-  const mine = useCallback((trade: HomeTickerTrade | null) => trade?.actor != null && own.has(trade.actor.toLowerCase()), [own]);
+  // Both sides are canonical already: wallets through `socialAddressSchema`, actors through `SUI_OBJECT_ID_PATTERN`.
+  // The codebase compares those raw (`buy-alerts/followed-buys.ts`, `use-trading-portfolio.ts`), so this does too.
+  const mine = useCallback((trade: HomeTickerTrade | null) => trade?.actor != null && own.has(trade.actor), [own]);
   const guard = useCallback<HomeTapeGuard>((current, value) => {
     if (!mine(value)) return value;
     // Already on the tape and only now known to be the viewer's own: it goes. Otherwise the tape keeps what it shows.
