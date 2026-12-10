@@ -239,16 +239,18 @@ test("a busy coin never grows the phone row: one line, figures before links, det
   for (const gone of ["buys", "sells", "Liq", "5m"]) {
     assert.ok(!seen.includes(gone), `${gone} is left to the coin page, got "${seen}"`);
   }
-  for (const kept of ["31m", "Vol $1.7K"]) assert.ok(seen.includes(kept), `${kept} stays on the row, got "${seen}"`);
-  // The holder count is read off its own part, not matched loosely against the whole line, where a
-  // bare "10" also hides inside "$1.7K10".
-  const shownHolders = drawn.querySelector('[data-part="holders"]');
-  assert.equal((shownHolders?.textContent ?? "").trim(), "10", `the holder count stays on the row, got "${seen}"`);
+  assert.ok(seen.includes("31m"), `the age stays on the row, got "${seen}"`);
 
-  // The order is what the row gives up last, because a one-line row is clipped from the end.
+  // One figure fits after the age, so the row shows the figure that is most worth knowing about this
+  // coin and the rest take turns in that slot. Holders are arriving fast here, which beats an
+  // ordinary volume, so the holder count leads: this is the figure the old fixed order always cut.
+  const shownHolders = drawn.querySelector('[data-part="holders"]');
+  assert.equal((shownHolders?.textContent ?? "").trim(), "10", `the holder count leads, got "${seen}"`);
+  assert.equal(drawn.querySelector('[data-part="volume"]'), null, `the volume waits its turn, got "${seen}"`);
+
   // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
   const order = [...meta.children].map((part) => part.getAttribute("data-part"));
-  assert.deepEqual(order, ["age", "volume", "holders", "trail"]);
+  assert.deepEqual(order, ["age", "holders", "trail"]);
 
   // The row speaks what it shows, no less and no more: a reader gets the same figures a glance does,
   // with their full words. What the row leaves to the coin page it leaves there for everyone, so the

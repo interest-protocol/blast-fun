@@ -1,3 +1,5 @@
+"use client";
+
 import type { ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
@@ -5,6 +7,9 @@ import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinAc
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { useListsLate } from "../../service-status.ts";
+import { figuresThisTurn, rankFigures } from "./figure-rank.ts";
+import { useFigureTurn } from "./figure-turn.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
@@ -84,15 +89,15 @@ function sidesPart(activity: CoinActivityView, top = false): Part | null {
   return { key: "sides", node: <Fact label={sides.label}>{buys}{buys && sells ? " · " : null}{sells}</Fact> };
 }
 
-function activityParts(activity: CoinActivityView | undefined, standout: Standouts = {}, onFirstBuy?: FirstBuyPress, compact = false): Part[] {
+function activityParts(activity: CoinActivityView | undefined, standout: Standouts = {}, onFirstBuy?: FirstBuyPress): Part[] {
   if (!activity) return [];
   // Nobody has bought it yet: the line's activity is the First buy cue (a press where the row has a ⚡).
   if (activity.firstBuy) return [{ key: "first", node: <FirstBuyCue press={onFirstBuy} /> }];
   const { volume, liquidity } = activity;
   const parts: (Part | null)[] = [
     shownCount(volume.text) ? { key: "volume", node: <Fact label={volume.label}>Vol <span className={standout.volume ? styles.standout : styles.strong}><LiveRollText key={volume.window} text={volume.text} /></span></Fact> } : null,
-    compact ? null : sidesPart(activity, standout.buys),
-    !compact && shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq <span className={standout.liquidity ? styles.standout : undefined}>{liquidity!.text}</span></Fact> } : null,
+    sidesPart(activity, standout.buys),
+    shownCount(liquidity?.text) ? { key: "liq", node: <Fact label={liquidity!.label}>Liq <span className={standout.liquidity ? styles.standout : undefined}>{liquidity!.text}</span></Fact> } : null,
   ];
   return parts.filter((part): part is Part => part !== null);
 }
@@ -103,35 +108,49 @@ function activityParts(activity: CoinActivityView | undefined, standout: Standou
  * out (no age, no zero count, no figure without a value), so a row never shows a dash or a zero.
  * The parts run in order of worth, because a one-line row clips from the end, and `trail` is last of
  * all. A wide line reads how old it is, how many hold it, then how much traded and the rest. A
- * `compact` one swaps the last two, so that the volume outlives the holder count where only two fit.
- * The volume carries no window: the lane's header already names it. The trade count and the
- * 5-minute volume are left out: the first is noise beside the volume, and the second read as a
- * price (Jose, 2026-12-08). The holder count and the volume are the line's white figures, so they
+ * A `compact` one has room for about one figure after the age, so instead of a fixed field list it
+ * ranks this coin's own figures and lets the rest take turns in that slot (LEAN-5, HEAT-6, Jose
+ * 2026-12-10). That is what puts the holder count back on a coin that has traded: LONG with 11
+ * holders and PQ with 43 used to read the same, because the holder count was always the figure that
+ * fell off. A coin with only one figure worth showing never rotates at all.
+ * The volume carries no window: the lane's header already names it. The 5-minute volume is left
+ * out, because it read as a price (Jose, 2026-12-08). The holder count and the volume are the line's white figures, so they
  * read at a glance. Pink is signal: any figure at the top of its lane (`laneStandouts`), and holders
  * arriving fast (`fastHolderGrowth`). Each part draws its own dot,
  * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
  * so a part that comes or goes never remounts its neighbours' live figures.
  */
 export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false }: CoinMetaProps) {
+  // The figures stop taking turns while the lists are late: movement with no fresh data behind it is
+  // the one thing the standard calls fake, and a frozen row that still flips reads as a live market.
+  const turn = useFigureTurn(useListsLate());
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
   const agePart = age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
   const holderCount = holderPart(holders, holderChange, standout.holders, compact);
-  const traded = activityParts(activity, standout, onFirstBuy, compact);
+  const traded = activityParts(activity, standout, onFirstBuy);
   // The press never gives way, and on a narrow line anything after it is squeezed to nothing or pushed
   // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
   // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
-  // A narrow line drops from the back, so its order is what the row gives up last. How old it is and
-  // how much traded decide whether a launch is worth a tap: one says whether you are early, the other
-  // whether anyone is there. The holder count goes after them, because it moves with the volume.
-  // How many actually fit depends on the row: about two at 390px, and on the narrowest phones a rich
-  // row can be down to the age alone, so this order decides what a 320px screen shows at all.
+  // A wide line has room for every figure, so it keeps the familiar order and nothing is hidden.
+  // A narrow one has room for about one after the age, so it ranks this coin's own figures and the
+  // rest take turns in that slot. A press is a control, never a figure, so it is never in the cycle:
+  // rotating it would move a 44px target out from under a thumb (floor 3).
+  const figures: readonly Part[] = press
+    ? traded
+    : compact
+      ? figuresThisTurn(
+          rankFigures([...traded, holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange)),
+          1,
+          turn,
+        )
+      : [holderCount, ...traded].filter((part): part is Part => part !== null);
   const parts = [
     lead ? { key: "lead", node: lead } : null,
     agePart,
-    ...(compact ? [...traded, press ? null : holderCount] : [holderCount, ...traded]),
+    ...figures,
     trail && !press ? { key: "trail", node: trail } : null,
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;
