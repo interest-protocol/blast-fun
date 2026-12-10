@@ -140,7 +140,46 @@
   min-inline-size: 0;
 }
 
-[data-blast-ui] .row :global(.lr-l1) > :global(.coinPostQuantumLink) { flex: none; }
+[data-blast-ui] .tile {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+[data-blast-ui] .verified {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  padding: .125rem;
+  border-radius: var(--r-inner);
+  background: var(--card);
+  pointer-events: none;
+}
+
+[data-blast-ui] .row :global(.coinPostQuantumLink[data-ui-icon]) {
+  --control-height: 1.5rem;
+  --control-surface: transparent;
+  --control-shadow: none;
+  flex: none;
+}
+
+[data-blast-ui] .row :global(.coinPostQuantumLink) > span { margin-inline-end: auto; }
+
+@media (any-pointer: coarse) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink[data-ui-icon]) { --control-height: 44px; }
+
+  /* Only let the publication target extend into a detail line without its own links or buttons. */
+  [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) {
+    margin-block-end: calc(1.5rem - 44px);
+  }
+
+  [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) > span {
+    align-self: flex-start;
+    margin-block-start: .375rem;
+  }
+}
 
 [data-blast-ui] .rowLink:focus-visible {
   outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
@@ -178,19 +217,6 @@
 
   [data-blast-ui] .row .figures {
     min-inline-size: 3rem;
-  }
-
-  /* A held row on a narrow phone keeps the verified tick for screen readers only. */
-  [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .k-vb) {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border: 0;
   }
 }
 
