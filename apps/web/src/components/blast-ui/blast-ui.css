@@ -909,6 +909,47 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   pointer-events: auto;
 }
 [data-blast-ui] .coinPostQuantumLink > span { display: grid; }
+[data-blast-ui] .coinPostQuantumLink[data-artwork] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-blast-ui] .coinPostQuantumLink[data-artwork] > span {
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--sh-1);
+}
+/* Desktop publication links follow the nearby social icons. */
+@media (width > 760px) {
+  [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork])) {
+    --control-height: var(--coin-post-quantum-link-size, 1.25rem);
+    --control-radius: var(--coin-post-quantum-link-radius, var(--rd-xs));
+    --control-surface: transparent;
+    --control-hover: var(--coin-post-quantum-link-hover, transparent);
+    --control-shadow: none;
+    --coin-post-quantum-idle: var(--coin-post-quantum);
+  }
+  [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork])) .coinPostQuantum {
+    width: var(--coin-post-quantum-glyph-size, 0.8125rem);
+    height: var(--coin-post-quantum-glyph-size, 0.8125rem);
+  }
+  [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork]))::after {
+    /* Extend compact links into the surrounding gap without changing their layout. */
+    content: "";
+    position: absolute;
+    inset-block: max(var(--coin-post-quantum-hit-block, -0.125rem), calc((var(--control-height) - 1.75rem) / 2));
+    inset-inline: max(-0.25rem, calc((var(--control-height) - 1.75rem) / 2));
+  }
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  @media (width > 760px) and (hover: hover) and (pointer: fine) {
+    [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork])):hover .coinPostQuantum {
+      --coin-post-quantum: color-mix(in srgb, var(--coin-post-quantum-idle) 85%, var(--ink));
+    }
+  }
+}
 @media (any-pointer: coarse) {
   [data-blast-ui] .coinPostQuantumLink[data-ui-icon] { --control-height: 44px; }
 }

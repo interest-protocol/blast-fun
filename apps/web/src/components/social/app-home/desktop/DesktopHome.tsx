@@ -296,11 +296,11 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     home.setTrendingWindow(next);
     restartTrending();
   };
-  return <div className={styles.page} data-desktop-home="">
+  return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
       <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH}
-        hotkeys={{ shortcut: keys.actions.help, onOpen: openHotkeys }} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
+        items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
@@ -323,7 +323,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </div>
       <main className={`gut ${styles.gut}`}>
         <h1 className="vh">Home</h1>
-        <section aria-label="Lists" className={styles.lists} data-lane-switch={tab === "launches" && home.view === "grid" ? "" : undefined}>
+        <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
             <DesktopTabs
               filters={tabsRowFilters()}

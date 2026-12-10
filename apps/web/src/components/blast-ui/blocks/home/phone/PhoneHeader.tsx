@@ -53,9 +53,9 @@ function walletLabel(wallet: PhoneWallet): string {
 
 /**
  * The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with
- * today's move (or Sign in), and the bell on its glass dock.
+ * today's move and notifications when signed in, or Sign in for guests.
  */
-export function PhoneHeader({ homeHref, notificationsHref, unread = false, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, notificationsHref, unread, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
   return (
     <header className={`bar ${styles.bar}`}>
       <Link aria-label="Blast home" className="press hm-prod" href={homeHref}>
@@ -79,11 +79,19 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
           </Button>
         )}
       </div>
-      <Glass className="hm-bell" dock="md" render={
-        <IconButtonLink {...touchPress} aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} href={notificationsHref} size="sm">
-          <BellIcon />
-        </IconButtonLink>
-      } />
+      <PhoneNotifications accountState={accountState} notificationsHref={notificationsHref} unread={unread} wallet={wallet} />
     </header>
+  );
+}
+
+function PhoneNotifications({ accountState, notificationsHref, unread = false, wallet }: Pick<PhoneHeaderProps, "accountState" | "notificationsHref" | "unread" | "wallet">) {
+  const signedIn = accountState ? accountState === "signed-in" : wallet !== null;
+  if (!signedIn) return null;
+  return (
+    <Glass className="hm-bell" dock="md" render={
+      <IconButtonLink {...touchPress} aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} href={notificationsHref} size="sm">
+        <BellIcon />
+      </IconButtonLink>
+    } />
   );
 }
