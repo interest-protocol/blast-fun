@@ -297,8 +297,9 @@ test("a counted zero fills the Holders cell, an unread count leaves it empty", a
   };
   assert.equal(cell(0).querySelector(".label")?.textContent, "Holders");
   assert.equal(drawn(cell(0)), "0", "nobody holding reads 0");
-  assert.equal(cell(0).getAttribute("title"), "No holders yet");
-  assert.match(cell(0).querySelector(".value .vh")?.textContent ?? "", /No holders yet/, "a screen reader hears the zero too");
+  // A counted figure is spoken once, by the card's link label; the cell adds no title of its own.
+  assert.equal(cell(0).getAttribute("title"), null);
+  assert.match([...container.querySelectorAll("ul > li")][0]!.querySelector("a")?.getAttribute("aria-label") ?? "", /0 holders/, "the card's label says the zero");
   assert.equal(drawn(cell(1)), "", "an unread count draws nothing");
   assert.equal(cell(1).getAttribute("title"), "Holders: no reading yet");
 });

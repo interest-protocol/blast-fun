@@ -455,14 +455,18 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
   assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
 });
 
-test("lane: a rank-only row reads its venue, because its launch lifecycle says \"migrated\" from birth", () => {
+test("lane: a rank-only row needs both its lifecycle and its venue, because each one alone lies", () => {
   const ranked = (over: Record<string, unknown>) => ({ coin_type: "0xr::c::C", symbol: "R", name: "r coin", icon_url: null, presale_id: null, ...over }) as unknown as Parameters<typeof rankedHomeColumn>[0];
-  // Every Blast curve coin carries the launch lifecycle "migrated", so reading it filed a coin
-  // still filling its curve under Graduated.
+  // A Blast curve coin carries the source lifecycle "migrated" from birth, so reading that alone
+  // filed a coin still filling its curve under Graduated.
   assert.equal(rankedHomeColumn(ranked({ lifecycle: "migrated", venue: "blast_curve" })), "new");
-  assert.equal(rankedHomeColumn(ranked({ lifecycle: "opened", venue: "blast_curve" })), "new");
-  // A migrator venue comes from the graduated vault: this coin really has a DEX pool.
+  // A sale names the venue it will migrate to while it is still raising, so reading the venue
+  // alone files an open sale under Graduated.
+  assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "open", venue: "cetus" })), "new");
+  assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "funded", venue: "bluefin" })), "new");
+  // Migrated, and off the curve: a real market, whichever venue holds it.
   assert.equal(rankedHomeColumn(ranked({ lifecycle: "migrated", venue: "cetus" })), "graduated");
+  assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "migrated", venue: "aftermath" })), "graduated");
 });
 
 test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {

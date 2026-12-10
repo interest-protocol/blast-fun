@@ -23,24 +23,33 @@ const byKey = (key: string) => PICTURE_CARD_STATES.find((coin) => coin.key === k
 const ready = { onSell: () => {} };
 
 /**
- * Nothing to say draws no line: a quiet coin gets no "$0" volume and no "0%". A holder count is the
- * one zero that still shows, and only where a label asks for it. The desktop card's `Holders` cell
- * carries its own label, which is drawn whether or not a figure comes, so an empty one is the gap
- * BULL-1 forbids rather than the vanished line it asks for: Jose read that blank on dev
- * (2026-12-10) as missing data. So the cell shows the counted `0`, as the coin page and the List
- * table already do, and the inline holder line, whose only label is the count itself, keeps
- * dropping it. A count nobody has read stays empty on both.
+ * A zero shows where a label asks for it, and nowhere else. A labelled cell's label is drawn
+ * whether or not a figure comes, so an empty one is the gap BULL-1 forbids rather than the
+ * vanished line it asks for: Jose read exactly that blank on dev (2026-12-10) as missing data. So
+ * the desktop card's cells count their zeros — `Holders` reads `0` and `Vol 24h` reads `$0`, as
+ * the coin page and the List columns already do. The inline lines, where the figure is its own
+ * label, keep dropping a zero, which is what the phone card is here for. A figure nobody has read
+ * stays empty on both.
  */
-test("a card with nothing to say draws no zero line, and a counted zero shows only where a label asks", async () => {
+test("a counted zero fills a labelled cell and never an inline line", async () => {
   // Long Nap: no trades in the window, zero holders, "$0" volume.
   const quiet = byKey("NAP");
   const desktop = await draw(<ul><DesktopCoinCard coin={quiet} onQuickBuy={() => {}} quickBuy={null} /></ul>);
-  assert.doesNotMatch(desktop.text, /\$0\b|0%/, `no volume or 0% line, got "${desktop.text}"`);
   assert.match(desktop.text, /\$5\.2K/, "the market cap headline stays");
-  const cells = [...desktop.container.querySelectorAll(".cell")];
-  const holders = cells.find((cell) => cell.querySelector(".label")?.textContent === "Holders")!;
-  assert.equal(holders.querySelector("[data-holder-count]")?.getAttribute("data-holder-count"), "0", "the labelled cell counts the zero");
-  assert.equal(holders.getAttribute("title"), "No holders yet");
+  const cell = (label: string) => [...desktop.container.querySelectorAll(".cell")].find((one) => one.querySelector(".label")?.textContent === label)!;
+  assert.equal(cell("Holders").querySelector("[data-holder-count]")?.getAttribute("data-holder-count"), "0");
+  const shown = (one: Element) => {
+    const copy = one.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
+    return (copy.querySelector(".value")?.textContent ?? "").trim();
+  };
+  assert.equal(shown(cell("Holders")), "0", "nobody holding reads 0");
+  assert.equal(shown(cell("Vol 24h")), "$0", "a quiet window reads $0");
+  // Both are spoken once, by the card's link label.
+  const label = desktop.container.querySelector("a.gc-a")?.getAttribute("aria-label") ?? "";
+  assert.match(label, /0 holders/);
+  assert.match(label, /24h volume: \$0/);
+  assert.doesNotMatch(desktop.text, /0%/, `no 0% line, got "${desktop.text}"`);
   await desktop.done();
   const phone = await draw(<PhoneCoinCard coin={quiet} onQuickBuy={() => {}} quickBuy={null} />);
   assert.doesNotMatch(phone.text, /Vol|\$0\b|0%/, `no volume, zero or 0% line, got "${phone.text}"`);
