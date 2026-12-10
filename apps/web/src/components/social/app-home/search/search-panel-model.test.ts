@@ -22,7 +22,7 @@ import {
 function coin(symbol: string, name: string, over: Partial<HomeCoinView> = {}): HomeCoinView {
   return {
     key: symbol, href: `/coin/${symbol}`, symbol, name, address: `0x${symbol.toLowerCase().padEnd(8, "0")}::c::C`, logo: null, kind: "bonding",
-    progress: 40, priceUsd: "0.001", marketCap: "$52.1K", holders: null, change: { text: "+8.1%", dir: "up" }, age: "2m", young: false, links: {}, hot: false, verified: false,
+    progress: 40, priceUsd: "0.001", marketCap: "$52.1K", holders: null, change: { text: "+8.1%", dir: "up", bps: 810 }, age: "2m", young: false, links: {}, hot: false, verified: false,
     changePeriod: "24 hours", changeMissing: "no-baseline",
     ...over,
   };
@@ -64,7 +64,7 @@ test("a coin row carries its live market cap and move; without figures it has no
   const row = homeCoinRow(SNOW);
   assert.equal(row.key, `c:${SNOW.address}`);
   assert.equal(row.label, "Snowball, SNOW, market cap $52.1K, +8.1%");
-  assert.deepEqual(row.figures, { value: "$52.1K", change: { text: "+8.1%", dir: "up" } });
+  assert.deepEqual(row.figures, { value: "$52.1K", change: { text: "+8.1%", dir: "up", bps: 810 } });
   assert.equal(homeCoinRow(MOON).figures, undefined);
 });
 

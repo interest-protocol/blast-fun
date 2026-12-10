@@ -35,7 +35,7 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   const unpriced = coin("a", { market_cap_usd: null, price_usd: "0.0000094", post_quantum: postQuantum });
   const view = homeCoinView(unpriced, liveFigures(unpriced), { column: "new", hot: true, nowMs: NOW });
   assert.equal(view.marketCap, "$9.4K", "1B supply × $0.0000094");
-  assert.deepEqual(view.change, { text: "+1.8%", dir: "up" });
+  assert.deepEqual(view.change, { text: "+1.8%", dir: "up", bps: 180 });
   assert.deepEqual(view.links, { x: "https://x.com/a", telegram: "https://t.me/a" }, "a missing link is dropped, website is `web`");
   assert.equal(view.age, "2m");
   assert.equal(view.progress, 50);
@@ -47,10 +47,10 @@ test("view: a bonding coin with a price but no cap yet shows price × live suppl
   assert.equal(blank.postQuantum, undefined);
   assert.equal(blank.change, null);
   assert.equal(blank.progress, null, "graduated has no curve");
-  assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat" }, "zero is neutral");
-  assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down" });
-  assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down" }, "a move under 0.1% keeps its direction");
-  assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up" });
+  assert.deepEqual(changeView(0), { text: "0.0%", dir: "flat", bps: 0 }, "zero is neutral");
+  assert.deepEqual(changeView(-600), { text: "−6.0%", dir: "down", bps: -600 });
+  assert.deepEqual(changeView(-9), { text: "\u2212<0.1%", dir: "down", bps: -9 }, "a move under 0.1% keeps its direction");
+  assert.deepEqual(changeView(4), { text: "+<0.1%", dir: "up", bps: 4 });
 });
 
 test("view: elapsed holder history expires even when the stream is quiet", () => {
@@ -98,7 +98,7 @@ test("view: a coin nobody traded shows no percentage, whatever the dollar price 
     holders: null, holdersAtMs: null, progressBps: null, windows: { "24h": { volumeUsd: "120.00", changeBps: null } },
   } });
   assert.equal(live.liveTradeWindow, "24h");
-  assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up" });
+  assert.deepEqual(homeCoinView(traded, live, { column: "new", hot: false, nowMs: NOW }).change, { text: "+1.8%", dir: "up", bps: 180 });
 });
 
 test("the price chart adds the latest price after its history and ignores an older tick", () => {
@@ -268,7 +268,7 @@ test("confirmed one-hour buying supports a named day fallback without inventing 
   const figures = liveFigures(traded, { window: "1h" });
   const view = homeCoinView(traded, figures, { column: "graduated", hot: false, nowMs: NOW });
   assert.equal(view.changePeriod, "24 hours");
-  assert.deepEqual(view.change, { text: "+1.8%", dir: "up" });
+  assert.deepEqual(view.change, { text: "+1.8%", dir: "up", bps: 180 });
   assert.equal(trendingChange(traded, figures, "24h", NOW).text, "+1.8%");
   assert.equal(trendingChange(traded, figures, "1h", NOW).note, "Price comparison over the last 1 hour unavailable");
 });
@@ -348,7 +348,7 @@ test("view: a lane-only row's undated window cannot let a day-old trade vouch fo
   assert.equal(view.change, null, "a curve that sat still all day shows no change, not SUI's −1.6%");
   const traded = coin("h", { activity: undated, volume_usd: "0.00", last_trade_ms: NOW - 3_600_000, change_24h_bps: -164 });
   assert.deepEqual(homeCoinView(traded, liveFigures(traded, { window: "24h" }), { column: "graduating", hot: false, nowMs: NOW }).change,
-    { text: "−1.6%", dir: "down" }, "a trade inside the day, dated by the screen's clock, still shows its move");
+    { text: "−1.6%", dir: "down", bps: -164 }, "a trade inside the day, dated by the screen's clock, still shows its move");
 });
 
 test("view: a 1h change keeps the day's line when the hour holds too few points, drawn neutral", () => {
@@ -357,7 +357,7 @@ test("view: a 1h change keeps the day's line when the hour holds too few points,
   const row = coin("hour", { spark, mobile_market: { change_1h_bps: 250 } });
   const ctx = { column: "graduated", hot: false, nowMs: NOW } as const;
   const hour = homeCoinView(row, liveFigures(row, { window: "1h" }), ctx);
-  assert.deepEqual(hour.change, { text: "+2.5%", dir: "up" });
+  assert.deepEqual(hour.change, { text: "+2.5%", dir: "up", bps: 250 });
   assert.equal(hour.spark?.length, 48);
   assert.equal(hour.sparkPeriod, "24h");
   assert.equal(hour.sparkTrend, "flat", "a day line beside a 1h change takes neither the change's colour nor its own");

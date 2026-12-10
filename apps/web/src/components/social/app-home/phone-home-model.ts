@@ -99,21 +99,31 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
 
 /** Coins the quiet ticker names at once: enough to read the market, few enough to read at a glance. */
 export const TICKER_MOVERS = 6;
+/**
+ * How long the board read behind those movers counts as the market. Off Launches nothing refreshes
+ * it, so past this the slot goes quiet instead of showing a move that ages in silence.
+ */
+export const TICKER_MOVERS_FRESH_MS = 60_000;
 
 /**
- * What the ticker shows while no trade has landed: the board's own coins, rising ones first and
- * then the rest in the board's order, so the slot carries the market instead of reporting that
- * nothing happened. A coin with no move still counts: it is a coin a trader can open.
+ * What the ticker shows while no trade has landed: the board's coins ranked by the move the rows
+ * already show, biggest rise first, then the smallest fall, then coins that have not moved in the
+ * window (in the board's own order). The slot carries the market instead of reporting that nothing
+ * happened, and the label names the window, so a figure never claims to be "now".
+ *
+ * Each coin once: the same coin can sit in two lanes while a lane stream and the read disagree.
  */
 export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVERS): readonly PhoneTickerMover[] {
-  const rising = views.filter((view) => view.change?.dir === "up");
-  const rest = views.filter((view) => view.change?.dir !== "up");
-  return [...rising, ...rest].slice(0, limit).map((view) => ({
+  const seen = new Set<string>();
+  const once = views.filter((view) => !seen.has(view.key) && seen.add(view.key));
+  const moved = once.filter((view) => view.change !== null).sort((a, b) => b.change!.bps - a.change!.bps);
+  const still = once.filter((view) => view.change === null);
+  return [...moved, ...still].slice(0, limit).map((view) => ({
     key: view.key,
     symbol: view.symbol,
     href: view.href,
     logo: view.logo,
-    change: view.change,
+    change: view.change && { text: view.change.text, dir: view.change.dir },
   }));
 }
 

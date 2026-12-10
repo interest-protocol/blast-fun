@@ -348,7 +348,7 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
   assert.deepEqual(trendingSwapMarkets(ranked, now).map(({ coin }) => coin.symbol), ["B", "A"], "keeps Home's ranking after removing ineligible markets");
   assert.equal(markets[0]?.coin.launch_id, "0xlaunch", "the dialog routes a curve coin to its curve");
   assert.equal(markets[1]?.coin.launch_id, undefined);
-  assert.deepEqual(markets[0]?.change, { text: "+1.8%", dir: "up" });
+  assert.deepEqual(markets[0]?.change, { text: "+1.8%", dir: "up", bps: 180 });
   assert.equal(markets[0]?.marketCap, views[0]?.marketCap);
   assert.equal(markets[0]?.verified, true);
   assert.deepEqual(boardCoins(null, liveFigures, now), { views: [], markets: [] });

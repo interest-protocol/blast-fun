@@ -49,7 +49,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerMovers, tickerTrade, trendingRows,
+  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
@@ -113,6 +113,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   }, client);
   const read = board?.board ?? launchRead.data?.columns ?? null;
   const { markets, views } = useMemo(() => boardCoins(read, board?.figuresOf ?? liveFigures, nowMs), [read, board, nowMs]);
+  // Off Launches the board is gone and this read no longer refreshes, so its figures are only the
+  // market for as long as they are fresh. Past that the slot goes quiet rather than age in silence.
+  const liveBoard = board?.board != null || nowMs - launchRead.dataUpdatedAt < TICKER_MOVERS_FRESH_MS;
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
@@ -123,16 +126,22 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
   const postsHistory = { ...tradeHistory, seen: postsSeen };
   // One ticker for every tab, so the tabs row keeps its place across tabs.
-  // With no trade yet the slot carries the market instead: the coins moving now, and on a board with
-  // nothing on it the one thing to do. Before the board answers it stays the empty slot it is today.
-  const movers = useMemo(() => tickerMovers(views), [views]);
+  // With no trade yet the slot carries the market instead: the coins moving now, and on a board the
+  // read answered with nothing on it, the one thing to do. Until that read answers it stays the empty
+  // slot it is today, so a cue never asks for a coin while coins are on their way.
+  const trade = tickerTrade(keptTrade);
+  // The read, not the board: `useHomeBoard` puts an empty board up while its data is still out, and
+  // this query observes that same key, so its data is the one thing that says the read came back.
+  const answered = launchRead.data !== undefined;
+  const movers = useMemo(() => (trade || !liveBoard ? [] : tickerMovers(views)), [trade, liveBoard, views]);
   const ticker = (
     <PhoneTicker
-      buy={tickerTrade(keptTrade)}
+      buy={trade}
       fresh={tradeHistory.latestTrade !== null}
       movers={movers}
+      moversWindow={LAUNCHES_WINDOW}
       nowMs={nowMs}
-      startHref={read === null ? undefined : LAUNCH_PATH}
+      startHref={answered && views.length === 0 ? LAUNCH_PATH : undefined}
     />
   );
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
