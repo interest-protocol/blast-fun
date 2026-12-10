@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -61,7 +62,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   assert.equal(rail.querySelector('button[aria-label="More"]')?.getAttribute("aria-haspopup"), "menu");
   assert.equal(rail.querySelector('button[aria-label="Search"] kbd')?.textContent, "/", "Search shows its key in the open rail");
   assert.equal(rail.querySelectorAll("kbd").length, 1);
-  assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|href="\/bonding"|Profile|Settings|Collapse sidebar/);
+  assert.doesNotMatch(rail.outerHTML, /href="\/competitions"|href="\/presale"|Profile|Settings|Collapse sidebar/);
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
   // Home's dock carries the sound control; every other page has one Audio menu beside the top bar's Search.
@@ -102,7 +103,7 @@ test("the account bar puts the bell, then the wallet pill and the account; Launc
   for (const pathname of ["/feed", "/presale", "/portfolio", "/notifications", "/competitions", "/create"]) {
     assert.equal(new JSDOM(shell({}, pathname)).window.document.querySelector("main .pageWallet"), null);
   }
-  const coin = at("/coin/0x1", <AppShell portfolio={READY} signInHref="/sign-in" signedIn viewer={KAI}><div><a href="/bonding">Back</a><CoinPageWallet /></div><h1>Coin detail</h1></AppShell>);
+  const coin = at("/coin/0x1", <AppShell portfolio={READY} signInHref="/sign-in" signedIn viewer={KAI}><div><Link href="/">Back</Link><CoinPageWallet /></div><h1>Coin detail</h1></AppShell>);
   const coinMain = new JSDOM(coin).window.document.querySelector("main")!;
   const coinWallet = coinMain.querySelector(".pageWallet")!;
   assert.match(coinWallet.textContent!, /\$4,760\.34/);
@@ -246,7 +247,7 @@ test("the phone bar is Home, Swap, a raised Launch, Search and Profile", () => {
   assert.ok(nav.querySelector('a[aria-label="Your profile"] .tabAvatar .av'), "a signed-in profile tab shows the avatar");
   assert.doesNotMatch(tabsOf(shell()), /More|Bonding|Presales|href="\/presale"/);
   assert.equal(navOf(shell({}, "/launch")).querySelector("a.tabLaunch")?.getAttribute("aria-current"), "page");
-  assert.equal(navOf(shell({}, "/bonding")).querySelector('a[href="/"]')?.getAttribute("aria-current"), "page", "coin lists belong to Home");
+  assert.equal(navOf(shell({}, "/coin/0x1")).querySelector('a[href="/"]')?.getAttribute("aria-current"), "page", "coin pages belong to Home");
   // On Home, a signed-in Profile tab opens a menu: Profile, and the quick buy amount.
   const homeProfile = navOf(shell()).querySelector('button[aria-label="Profile menu"]')!;
   assert.equal(homeProfile.getAttribute("aria-haspopup"), "menu");

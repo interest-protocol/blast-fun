@@ -20,10 +20,6 @@ export const queryKeys = {
     swap: () => [ROOT, "public", "competitions", "swap"] as const,
     board: (slug: string | null, page: number, period: string) => [ROOT, "public", "competitions", slug, page, period] as const,
   },
-  bonding: {
-    featured: () => [ROOT, "public", "bonding-featured"] as const,
-    launch: (launchId: string) => [ROOT, "public", "launch-details", launchId] as const,
-  },
   workspace: {
     activity: (window: string, rows: number, cursor: string | null) => [ROOT, "public", "workspace-activity", window, rows, cursor] as const,
     feed: (rows: number, cursor: string | null) => [ROOT, "public", "workspace-feed", rows, cursor] as const,

@@ -140,6 +140,16 @@
   min-inline-size: 0;
 }
 
+/*
+ * Touched, the atom widens to 44px. It does not grow taller: the gray meta line sits right
+ * under this one, within reach, and the atom paints over it, so a tall box or a tall overlay
+ * takes presses meant for the line below. Sideways is free, as nothing on this line but the
+ * atom is a control.
+ */
+@media (pointer: coarse) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink) { min-inline-size: 44px; }
+}
+
 [data-blast-ui] .tile {
   position: relative;
   display: inline-flex;
@@ -156,30 +166,6 @@
   border-radius: var(--rd-s);
   background: var(--card);
   pointer-events: none;
-}
-
-[data-blast-ui] .row :global(.coinPostQuantumLink[data-ui-icon]) {
-  --control-height: 1.5rem;
-  --control-surface: transparent;
-  --control-shadow: none;
-  flex: none;
-}
-
-[data-blast-ui] .row :global(.coinPostQuantumLink) > span { margin-inline-end: auto; }
-
-@media (any-pointer: coarse) {
-  [data-blast-ui] .row :global(.coinPostQuantumLink[data-ui-icon]) { --control-height: 44px; }
-
-  /* Only let the publication target extend into a detail line without its own links or buttons. */
-  [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) {
-    margin-block-end: calc(1.5rem - var(--control-height));
-  }
-
-  [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) > span {
-    align-self: flex-start;
-    block-size: 1.5rem;
-    place-items: center;
-  }
 }
 
 [data-blast-ui] .rowLink:focus-visible {

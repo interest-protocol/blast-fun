@@ -434,6 +434,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-moon` | Rich row, New lane (board) | desktop |
 | `desktop-coin-row-hot` | HOT and falling (Radial, board) | desktop |
 | `desktop-coin-row-verified` | Verified, three links (Ember, board) | desktop |
+| `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
@@ -458,7 +459,7 @@ Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, float
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
+The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
 
 | Example | Title | Frame |
 | --- | --- | --- |

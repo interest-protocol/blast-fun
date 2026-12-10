@@ -29,8 +29,7 @@ const RETIRED_MISSION_CONTROL_API_PATHS = new Set([
   "/api/mission-control/owner/share",
 ]);
 const PUBLIC_PAGE_NAMESPACES = [
-  SOCIAL_PAGE_PATHS.coin, SOCIAL_PAGE_PATHS.launch, SOCIAL_PAGE_PATHS.bonding,
-  SOCIAL_PAGE_PATHS.presales, SOCIAL_PAGE_PATHS.signIn, SOCIAL_PAGE_PATHS.settings, "/vesting",
+  SOCIAL_PAGE_PATHS.coin, SOCIAL_PAGE_PATHS.launch, SOCIAL_PAGE_PATHS.presales, SOCIAL_PAGE_PATHS.signIn, SOCIAL_PAGE_PATHS.settings, "/vesting",
 ];
 const PUBLIC_API_NAMESPACES = ["/api/launchpad", "/api/presale", "/api/account", "/api/vesting"];
 

@@ -158,7 +158,7 @@ test("the proxy runs on every launchpad path, including dotted paths", () => {
     "/coin",
     `/coin/${LAUNCH_ID}`,
     `/coin/${LAUNCH_ID}.png`,
-    "/shared-page/bonding.rsc",
+    "/shared-page/feed.rsc",
     "/launch",
     "/launch/new",
     "/launch/fixture.json",

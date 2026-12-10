@@ -134,17 +134,6 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
   }
 }
 
-/** Update a list entry that already has a detail page in its forward history. */
-export function updateSavedList<T>(identity: string, value: T, root: HTMLElement | null): void {
-  const state = window.history.state;
-  const previous = state?.[STATE_KEY]?.[identity];
-  if (!previous || !root) return;
-  window.history.replaceState({
-    ...state,
-    [STATE_KEY]: { ...state[STATE_KEY], [identity]: { value, position: positionOf(root) } },
-  }, "");
-}
-
 function restorePosition(root: HTMLElement, position: Position): void {
   const scroll = scroller(root);
   const row = rowAt(root, position.row);

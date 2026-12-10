@@ -13,7 +13,6 @@ const NEXT_EXACT = [
   "/settings",
   "/create",
   "/launch",
-  "/bonding",
 ];
 
 function isAllowedPathname(pathname: string): boolean {

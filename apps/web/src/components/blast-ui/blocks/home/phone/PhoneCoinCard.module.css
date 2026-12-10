@@ -88,7 +88,7 @@
 [data-blast-ui] .card > :global(.lg-card):focus-visible { outline: none; }
 .card:has(> :global(.lg-card):focus-visible) { outline: .125rem solid var(--focus-color, var(--ink)); outline-offset: .125rem; }
 
-.card > :global(.coinPostQuantumLink) {
+[data-blast-ui] .card > :global(.coinPostQuantumLink) {
   position: absolute;
   inset-block-start: .5rem;
   inset-inline-start: .5rem;

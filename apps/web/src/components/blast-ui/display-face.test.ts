@@ -68,8 +68,6 @@ const ROLES = [
   // The upcoming sale's whitelist answer (2026-11-20): the viewer's amount, set like the raise above.
   ["components/presale-pages/presales.module.css", `${SCOPE}.access-figure > b`, { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/coins/coins.module.css", ".swapDialog.flow .head h2", { weight: "700", spacing: null, tabular: false }],
-  ["components/social/bonding/bonding.module.css", ".featuredTitle b", { weight: "650", spacing: "-.035em", tabular: false }],
-  ["components/social/bonding/bonding.module.css", ".featuredRaise", { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/bonding/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],
   ["components/social/bonding/bonding-coin.module.css", ".raised b", { weight: "650", spacing: "-.04em", tabular: false }],
   // Accepted I008 workspace roles retain their typography; the price explicitly preserves tabular figures after its font shorthand.

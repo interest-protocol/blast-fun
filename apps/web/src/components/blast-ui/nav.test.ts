@@ -8,7 +8,6 @@ test("UI-01: the current rail item, from the browser's path or the server's rewr
   assert.equal(shellNavKeyFor("/feed", null), "home");
   // V2: Launch is its own item; coins and their list belong to Home; presales have no item.
   assert.equal(shellNavKeyFor("/launch", null), "launch");
-  assert.equal(shellNavKeyFor("/bonding", null), "home");
   assert.equal(shellNavKeyFor("/coin/0xabc", null), "home");
   assert.equal(shellNavKeyFor("/presale", null), null);
   // OA-41 (R3-73): Portfolio is an item; Settings is not, and on it Profile is current (the gate's `curKey`).
