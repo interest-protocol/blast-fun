@@ -1724,7 +1724,6 @@
 [data-blast-ui] .lr2-so:active{transform:scale(.97)}
 [data-blast-ui] .lr2-so:first-of-type{margin-left:0}
 @media (hover:hover) and (pointer:fine){[data-blast-ui] .lr2-cp:hover,[data-blast-ui] .lr2-so:hover{color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.08)}}
-@media (any-pointer:coarse){[data-blast-ui] .lr2-cp::after,[data-blast-ui] .lr2-so::after{inset-block:-11px}}
 [data-blast-ui] .lr2 .lr-end .k-delta{padding:0 4px;margin-right:-4px;border-radius:var(--rd-xs)}
 [data-blast-ui] .lr2 .k-delta[data-fx="up-a"]{animation:pos-up-a .6s cubic-bezier(.23,1,.32,1)}
 [data-blast-ui] .lr2 .k-delta[data-fx="up-b"]{animation:pos-up-b .6s cubic-bezier(.23,1,.32,1)}

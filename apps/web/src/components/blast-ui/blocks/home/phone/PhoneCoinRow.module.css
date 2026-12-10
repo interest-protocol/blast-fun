@@ -140,6 +140,11 @@
   min-inline-size: 0;
 }
 
+/* Touched, the atom takes a 44px box; the name line above wraps for it rather than being covered. */
+@media (pointer: coarse) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink) { min-inline-size: 44px; min-block-size: 44px; }
+}
+
 [data-blast-ui] .tile {
   position: relative;
   display: inline-flex;
