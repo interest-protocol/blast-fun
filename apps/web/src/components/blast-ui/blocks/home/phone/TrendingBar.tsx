@@ -50,5 +50,5 @@ export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = 
     </div>
   );
   // The chip sits outside the board's bar, so a lone timeframe keeps the bar's own compact size.
-  return following ? <div className={styles.row}>{bar}<FollowingChip {...following} /></div> : bar;
+  return following ? <div className={styles.row}>{bar}<FollowingChip {...following} iconOnly /></div> : bar;
 }
