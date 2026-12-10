@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
@@ -83,22 +83,35 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       </>
     );
   }
-  // Nothing to put in the rail: the feed takes its track and the gap rather than sitting beside 324px
-  // of nothing. The rail comes back the moment either section has something to say.
-  const railEmpty = !props.calls?.length && !props.talk?.length;
+  const head = (
+    <div className="hp-head">
+      {sort}
+      <div aria-live="polite" className="np-slot">{pill}</div>
+    </div>
+  );
+  return <DesktopPanel {...props} head={head} list={list} moreRows={more} />;
+}
+
+/**
+ * The desktop panel: the feed, and the rail beside it. With nothing to put in the rail the feed takes
+ * its 300px track and the 24px gap, rather than sitting beside 324px of nothing; the rail returns the
+ * moment either section has something to say.
+ */
+function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
+  PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
+  const railCalls = calls ?? [];
+  const railTalk = talk ?? [];
+  const railEmpty = !railCalls.length && !railTalk.length;
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
         <div className={clsx("hp-wrap", railEmpty && styles.noRail)}>
           <div className="hp-feed">
-            <div className="hp-head">
-              {sort}
-              <div aria-live="polite" className="np-slot">{pill}</div>
-            </div>
+            {head}
             {list}
-            {more}
+            {moreRows}
           </div>
-          {railEmpty ? null : <PostsRail calls={props.calls ?? []} onOpenCall={props.onOpenCall ?? (() => undefined)} talk={props.talk ?? []} />}
+          {railEmpty ? null : <PostsRail calls={railCalls} onOpenCall={onOpenCall ?? (() => undefined)} talk={railTalk} />}
         </div>
       </div>
     </div>

@@ -117,7 +117,7 @@
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
     --card-lit: rgba(255, 255, 255, .028);
-    --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 72px, rgba(255, 255, 255, 0) 180px);
+    --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 4.5rem, rgba(255, 255, 255, 0) 11.25rem);
     --card-ground: #09090c;
     --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
@@ -155,7 +155,7 @@
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
   --card-lit: rgba(255, 255, 255, .028);
-  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 72px, rgba(255, 255, 255, 0) 180px);
+  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 4.5rem, rgba(255, 255, 255, 0) 11.25rem);
   --card-ground: #09090c;
   --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
