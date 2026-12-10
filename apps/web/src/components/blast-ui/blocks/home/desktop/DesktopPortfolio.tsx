@@ -4,7 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
@@ -12,13 +12,14 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
-import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
-import { PORTFOLIO_PATH } from "../../../nav.ts";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
+import { T3 } from "../../../motion-tokens.ts";
 import { blastUiRoot } from "../../../use-shell-prefs.ts";
+import { useSlideIn } from "../../../use-slide-in.ts";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import type { WalletTab } from "../wallet/wallet-icons.tsx";
@@ -78,7 +79,6 @@ export type DesktopPortfolioCoin = Readonly<{
 export type DesktopPortfolioProps = Readonly<{
   /** The whole portfolio in dollars ("$14,251.95"): the cents show small and grey. */
   total: string;
-  allWallets?: boolean;
   pricedSubtotal?: boolean;
   sellSlippagePct?: number;
   /** The 24-hour move as a percent ("2.1%"); null while unknown (the figure stays out). */
@@ -285,7 +285,8 @@ const pickedTab = (root: HTMLElement | null) => root?.querySelector<HTMLElement>
 
 /**
  * Focus follows the page: opening one lands on its picked tab, and the back arrow returns to the drawer
- * button that opened the page, even after a switch of tabs on the way.
+ * button that opened the page, even after a switch of tabs on the way. `preventScroll`: the page is still
+ * off to the right when its tab takes focus, and scrolling to it would cancel the slide.
  */
 function usePageFocus(root: React.RefObject<HTMLElement | null>, page: WalletTab | null) {
   const from = useRef<WalletTab | null>(page);
@@ -297,23 +298,40 @@ function usePageFocus(root: React.RefObject<HTMLElement | null>, page: WalletTab
     }
     if (page) {
       if (from.current === null) from.current = page;
-      pickedTab(root.current)?.focus();
+      pickedTab(root.current)?.focus({ preventScroll: true });
       return;
     }
-    root.current?.querySelector<HTMLElement>(`[data-pf-io="${from.current ?? "deposit"}"]`)?.focus();
+    root.current?.querySelector<HTMLElement>(`[data-pf-io="${from.current ?? "deposit"}"]`)?.focus({ preventScroll: true });
     from.current = null;
   }, [page, root]);
+}
+
+/**
+ * Going back keeps the page's live panel until its slide has ended, then drops it: `shown` is null from the
+ * press. Any page opened on the way keeps the panel and turns the slide around.
+ */
+function usePageExit(page: WalletTab | null, onPage: DesktopPortfolioProps["onPage"]) {
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && !page) setLeaving(false);
+  const drop = useEffectEvent(() => onPage(null));
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = window.setTimeout(drop, T3);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+  const go = (next: WalletTab | null) => {
+    setLeaving(next === null && page !== null);
+    if (next) onPage(next);
+  };
+  return { shown: leaving ? null : page, onPage: go };
 }
 
 function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: DesktopPortfolioProps; finalFocus: React.RefObject<HTMLButtonElement | null>; onClose: () => void }>) {
   const root = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const { hotkey, page } = portfolio;
-  usePageFocus(root, page);
-  // Only moves between the list and the funds pages slide. The first view comes in with the drawer.
-  const [openedOnPage] = useState(Boolean(page));
-  const [slides, setSlides] = useState(false);
-  if (!slides && Boolean(page) !== openedOnPage) setSlides(true);
+  const { shown, onPage } = usePageExit(page, portfolio.onPage);
+  usePageFocus(root, shown);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
@@ -331,47 +349,48 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     onSwap(key);
   });
   const returnFocus = () => (swapped.current ? false : finalFocus.current);
-  const shut = (
-    <Dialog.Close aria-label="Close portfolio" className="pf-x" ref={close}>
-      <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
-    </Dialog.Close>
-  );
+  // The coins and the money page are two layers that only trade places: the coins keep their scroll, the
+  // close button never moves, and a press partway through a slide turns it around where it is.
   return (
-    <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (page ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
-      {page ? <DrawerPage page={page} portfolio={portfolio} shut={shut} slides={slides} /> : <DrawerCoins onSwap={swap} portfolio={portfolio} shut={shut} slides={slides} />}
+    <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
+      <Dialog.Title className="vh">{shown ? WALLET_TAB_LABEL[shown] : "Portfolio"}</Dialog.Title>
+      <Dialog.Close aria-label="Close portfolio" className={`pf-x ${styles.close}`} ref={close}>
+        <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </Dialog.Close>
+      <div className={styles.coins} data-behind={shown ? "" : undefined} inert={Boolean(shown)}>
+        <DrawerCoins onPage={onPage} onSwap={swap} portfolio={portfolio} />
+      </div>
+      <div className={styles.page} data-open={shown ? "" : undefined} data-pf-page={page ?? undefined} inert={!shown}>
+        {page ? <DrawerPage body={portfolio.pageBody} onPage={onPage} page={page} /> : null}
+      </div>
     </Dialog.Popup>
   );
 }
 
-/** A money page inside the drawer: back to your coins, its name, the three pages as tabs, then its panel. */
-function DrawerPage({ page, portfolio, shut, slides }: Readonly<{ page: WalletTab; portfolio: DesktopPortfolioProps; shut: ReactNode; slides: boolean }>) {
-  const { onPage } = portfolio;
+/** A money page inside the drawer: back to your coins beside the three pages as tabs, which name it, then its panel. */
+function DrawerPage({ page, body, onPage }: Readonly<{ page: WalletTab; body: ReactNode; onPage: (page: WalletTab | null) => void }>) {
+  const panel = useRef<HTMLDivElement>(null);
+  useSlideIn(panel, PAGES.findIndex((each) => each.value === page));
   return (
-    <div className={styles.page} data-pf-page={page} data-slide={slides || undefined}>
+    <>
       <div className={styles.pageHead}>
-        <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} size="sm" square tone="raised"><BackIcon weight="bold" /></IconButton>
-        <Dialog.Title className={styles.pageName}>{WALLET_TAB_LABEL[page]}</Dialog.Title>
-        {shut}
+        <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} square tone="raised"><BackIcon weight="bold" /></IconButton>
+        <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
       </div>
-      <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
-      <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" role="tabpanel">
-        {portfolio.pageBody}
+      <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" ref={panel} role="tabpanel">
+        {body}
       </div>
-    </div>
+    </>
   );
 }
 
-/** The drawer's home: the total, the money buttons, then your coins. Back from a page, it slides in from the left. */
-function DrawerCoins({ portfolio, shut, slides, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; shut: ReactNode; slides: boolean; onSwap?: (key: string) => void }>) {
-  const { coins, onPage } = portfolio;
+/** The drawer's home: the total, the money buttons, then your coins. */
+function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onPage: (page: WalletTab) => void; onSwap?: (key: string) => void }>) {
+  const { coins } = portfolio;
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
   return (
-    <div className={styles.coins} data-slide={slides || undefined}>
-      <div className={styles.head}>
-        <Dialog.Title className="vh">Portfolio</Dialog.Title>
-        <Hero portfolio={portfolio} />
-        {shut}
-      </div>
+    <>
+      <div className={styles.head}><Hero portfolio={portfolio} /></div>
       {portfolio.pricedSubtotal ? <p className={`k-row-sub ${styles.note}`}>{PARTIAL_BALANCE_NOTE}</p> : null}
       {portfolio.presaleFunds ? <p className={`k-row-sub ${styles.note}`}>{portfolio.presaleFunds}</p> : null}
       <div className={styles.io}>
@@ -379,14 +398,9 @@ function DrawerCoins({ portfolio, shut, slides, onSwap }: Readonly<{ portfolio: 
           <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
         ))}
       </div>
-      {portfolio.allWallets ? (
-        <div className={styles.walletScope}>
-          <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink>
-        </div>
-      ) : null}
       <div aria-hidden="true" className={`pf-th ${styles.th}`}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
       <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />
-    </div>
+    </>
   );
 }
 

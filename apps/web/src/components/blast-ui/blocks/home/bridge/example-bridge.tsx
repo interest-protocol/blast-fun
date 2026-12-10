@@ -230,7 +230,7 @@ function payField(s: BridgeDemo, f: DemoFacts, payC: BridgeCoin): BridgeFormStep
   const has = f.payBal != null;
   return {
     coin: payC, label: (f.into ? "From " : "Send ") + payC.symbol + " on " + payC.chain + ". Change",
-    balance: has ? "Balance " + kfmt(f.payBal ?? 0) + " " : "", max: has && f.payMax > 0,
+    balance: has ? kfmt(f.payBal ?? 0) : "", max: has && f.payMax > 0,
     amount: s.amount, invalid: f.over || f.small, usd: "≈ " + usd(f.usdIn), wallet: f.into ? f.walletLine : "Blast wallet", locked: s.stage !== "",
   };
 }
@@ -265,7 +265,7 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
     step: "form",
     pay: payField(s, f, payC),
     get: getField(f, getC),
-    flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy, turned: !f.into },
+    flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     route: f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null,
     line: { text: busy ? "" : formLine(s, f, minT, err, payC, getC), err: !!(err || s.msg) },
     action: { label: formLabel(s, f), busy: busy || (live && f.quoting), off: busy || (live && !ready) },

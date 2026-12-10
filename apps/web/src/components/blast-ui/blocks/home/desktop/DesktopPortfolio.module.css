@@ -25,57 +25,93 @@
   bottom: 0;
   width: min(32.5rem, 100vw);
   box-sizing: border-box;
-  padding: 1rem 0.75rem 1rem 0.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   border-radius: var(--rd-l, 1rem) 0 0 var(--rd-l, 1rem);
-  overflow: hidden;
+  /* `clip`, not `hidden`: focus moving to a layer that is off to the side must not scroll the drawer. */
+  overflow: clip;
   transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) ease-out;
 }
 .drawer.drawer[data-starting-style],
 .drawer.drawer[data-ending-style] { transform: translateX(100%); }
 .drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
+/* Close, back and the tabs are one 40 px row, whichever layer shows. */
+.close.close { position: absolute; z-index: 1; inset-block-start: 1rem; inset-inline-end: 1rem; inline-size: 2.5rem; block-size: 2.5rem; }
+
+/*
+ * Two layers in one cell: your coins, and the money page (Deposit, Withdraw, Bridge) that slides over them
+ * from the right while they give way to the left. Transitions, so a press partway through turns them around.
+ */
+.coins,
+.page {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-block-start: 1rem;
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--t3) var(--ease-drawer), opacity var(--t2) var(--ease-std);
+}
+.coins { gap: 0.25rem; }
+.coins[data-behind] { transform: translateX(-25%); opacity: 0; }
+.page:not([data-open]) { transform: translateX(100%); opacity: 0; }
+
 @media (prefers-reduced-motion: reduce) {
   .drawer.drawer { transition: opacity 150ms linear; }
   .drawer.drawer[data-starting-style],
   .drawer.drawer[data-ending-style] { transform: none; opacity: 0; }
+  .coins,
+  .page { transition: opacity 150ms linear; }
+  .coins[data-behind],
+  .page:not([data-open]) { transform: none; }
 }
 
-.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding: 0.25rem 0.25rem 0.5rem 1rem; }
+/* Every block starts and ends on the gutter; the corner belongs to Close. */
+.head { padding: 0 4rem 0.5rem 1rem; }
 .hero { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
 .big small { font-size: 1.25rem; font-weight: 600; color: var(--c-muted, #98989F); }
 .today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .note { margin: 0; padding: 0 1rem; }
 
-/*
- * A money page (Deposit, Withdraw, Bridge) slides in from the right inside the drawer, on the drawer's own
- * curve; back to your coins slides them in from the left.
- */
-.page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.coins { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 0.25rem; }
-.page[data-slide] { animation: pf-page-in var(--t3) var(--ease-drawer); }
-.coins[data-slide] { animation: pf-coins-in var(--t3) var(--ease-drawer); }
-@keyframes pf-page-in { from { transform: translateX(100%); } }
-@keyframes pf-coins-in { from { transform: translateX(-100%); } }
-@keyframes pf-page-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .page[data-slide], .coins[data-slide] { animation: pf-page-fade 150ms linear; } }
-.pageHead { display: flex; align-items: center; gap: 0.75rem; padding: 0.25rem 0.25rem 0 0.75rem; }
-.pageName { flex: 1; margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 700; color: var(--c-ink, #F5F5F7); }
-.pageTabs { flex: none; margin: 0 0.25rem 0 0.75rem; }
-.pageBody { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 0.25rem 0.25rem 0.75rem; }
+.pageHead { flex: none; display: flex; align-items: center; gap: 0.5rem; padding: 0 4rem 0.75rem 1rem; }
+.pageTabs { flex: 1; min-inline-size: 0; }
+.pageBody { flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
+/* A tall list scrolls; it never squeezes the field above it. */
+.pageBody.pageBody > *,
+.pageBody [data-ws-step] > * { flex: none; }
+/* Max carries its own padding; its word ends on the field's edge. */
+.pageBody :global(.ws-bl > .ws-lk) { margin-inline-end: -0.25rem; }
+/* A picker pins its chains and search, and its list alone scrolls, to the drawer's foot. */
+.pageBody.pageBody > [data-ws-step="pick"],
+.pageBody.pageBody > [data-ws-step="wallets"] { flex: 1 0 auto; }
+.pageBody [data-ws-step="pick"] > :global(.ws-cl) {
+  flex: 1 1 0;
+  min-block-size: 12rem;
+  max-block-size: none;
+}
+.pageBody.pageBody > [data-ws-results] {
+  flex: 1 1 0;
+  min-block-size: 12rem;
+  margin-inline: -0.5rem;
+  scrollbar-gutter: auto;
+}
+/* A picker is one step deeper: its own back arrow and title take the head's place. */
+.page:has([data-ws-step="pick"], [data-ws-step="wallets"]) > .pageHead { display: none; }
+.pageBody [data-ws-step] > :global(.ws-pkh) { min-block-size: 2.5rem; padding-inline-end: 3rem; gap: 0.75rem; }
+/* The chains: the mark beside its name, so eleven take three short rows. */
+.pageBody [data-ws-step] :global(.ws-cht) { flex-direction: row; gap: 0.5rem; block-size: 2.5rem; padding: 0 0.5rem; }
 
 /* Deposit, Withdraw and Bridge: three equal labelled buttons under the total. */
-.io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.5rem 0.25rem 0.75rem 0.75rem; }
+.io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
 .io > * { min-width: 0; }
 
-.walletScope { display: flex; justify-content: flex-end; padding: 0 0.25rem 0.25rem 1rem; }
-
 /* One grid for the header and every row, so Value and Gain line up and never touch. */
-.th.th, .row.row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 8rem; column-gap: 0.75rem; }
-.th.th { padding-inline: 0.5rem; }
-.list.list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; }
+.th.th, .row.row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 8rem; column-gap: 0.75rem; padding-inline: 0 0.5rem; }
+.th.th { margin-inline: 0.5rem; }
+.th > :first-child { padding-inline-start: 0.5rem; }
+.list.list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 0.5rem 1rem; }
 /* Space, not a line, between cash and your coins. */
 .gap { margin-top: 0.75rem; }
 

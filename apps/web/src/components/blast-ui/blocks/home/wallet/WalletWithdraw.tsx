@@ -127,11 +127,11 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
  * The wallet's Withdraw tab (Main.dc.html `#ws-panel` when Withdraw is picked): pick a coin you hold,
  * then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
  */
-export function WalletWithdraw({ view }: Readonly<{ view: WalletWithdrawView }>) {
+export function WalletWithdraw({ view, from }: Readonly<{ view: WalletWithdrawView; /** The wallet it leaves from, where nothing else on screen names it. */ from?: string }>) {
   const announcement = view.step === "list" ? (view.rows === null ? "Loading your coins" : "") : view.announce;
   return (
     <>
-      {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm view={view} /> : <WithdrawDone view={view} />}
+      {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm from={from} view={view} /> : <WithdrawDone view={view} />}
       <span className="vh" role="status">{announcement}</span>
     </>
   );
@@ -157,7 +157,7 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           value={view.query}
         />
       </FieldBox>
-      <div className={styles.results} ref={results}>
+      <div className={styles.results} data-ws-results="" ref={results}>
         {view.rows === null ? (
           <div className="k-sk-visual"><SkeletonCoins /></div>
         ) : (
@@ -200,7 +200,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   );
 }
 
-function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }> }>) {
+function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: string }>) {
   // While it counts or sends, the amount, coin and address hold still.
   const held = view.counting || view.sending;
   return (
@@ -212,7 +212,7 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         label="Send"
         onChange={(event) => view.onAmount(event.currentTarget.value)}
         readOnly={held}
-        sub={<span>{view.usd}</span>}
+        sub={<><span>{view.usd}</span>{from ? <span className="num">From {from}</span> : null}</>}
         top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>

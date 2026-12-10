@@ -1,0 +1,48 @@
+/*
+ * The Bridge panel's own layout, over the board's `.ws-*` and `.sw-*` classes (kit.css). The doubled classes
+ * outrank the kit's `[data-blast-ui]` rules and stay under the phone sheet's `#ws-sheet` ones.
+ */
+
+/* One step of the panel: the form, a picker, the wallets or a bridge's status. */
+.step { display: flex; flex-direction: column; gap: 0.75rem; min-inline-size: 0; }
+
+/*
+ * From and To: one height, always. The balance, the wallet and the dollar value each keep their line while
+ * empty, so picking a coin you hold, flipping or a quote landing never moves what is under them.
+ */
+.step.step :global(.k-amt) { gap: 0.25rem; padding: 0.75rem 1rem; }
+.step.step :global(.k-amt-top) { min-block-size: 1.5rem; }
+.step.step :global(.k-amt-sub) { min-block-size: 1.25rem; }
+/* What you can spend reads as a figure, its label as a label. */
+.held { display: inline-flex; gap: 0.25rem; align-items: baseline; }
+/* Max is a press of its own, clear of the figure. */
+.step.step :global(.ws-bl) { gap: 0.5rem; }
+.step.step :global(.ws-bl > .ws-lk) { margin-inline-end: -0.25rem; }
+.held > b { font-weight: 600; color: var(--c-ink, #F5F5F7); }
+
+/* The two fields sit 8 px apart and the flip button straddles them. */
+.flipRow.flipRow { block-size: 0.5rem; margin-block: -0.75rem; }
+.flip.flip.flip {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 0;
+  background: var(--c-fill-hi, #24242B);
+  box-shadow: 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), .1), 0 0.125rem 0.5rem rgba(0, 0, 0, calc(.3 * var(--c-sh, 1)));
+}
+/* The tap area stays 44 px. */
+.flip::after { content: ""; position: absolute; inset: -0.25rem; }
+
+/* The reason line keeps its place above the button, so the button never moves under a finger. */
+.step.step :global(.ws-line) { margin-block: -0.25rem; }
+
+/*
+ * A coin with its chain's badge. The coin is cut away around the badge instead of the badge carrying a
+ * disc, so whatever is behind (a row, a hovered row, glass) shows through.
+ */
+.mark { mask: radial-gradient(circle at calc(100% - 0.25rem) calc(100% - 0.25rem), transparent 0.5625rem, #000 calc(0.5625rem + 0.5px)); }
+
+/* A coin's row: pressed, hovered or picked, its balance lights up with its name. */
+.step.step :global(.ws-cr) .amount { font-size: 0.9375rem; line-height: 1.25rem; font-weight: 500; color: var(--c-ink-2, #D1D1D6); transition: color var(--t1) var(--ease-std); }
+.step.step :global(.ws-cr:is(:hover, :active, [aria-current="true"])) .amount { color: var(--c-ink, #F5F5F7); }
+.step.step :global(.ws-cr[aria-current="true"]) { background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+.step.step :global(.ws-cr[aria-current="true"]) .amount { font-weight: 600; }

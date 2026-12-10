@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Component, lazy, Suspense, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 
 import { BridgeView } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 
 import { useBridge } from "../../bridge/bridge-context.tsx";
+import { walletCoinViews } from "../../coins/coin-model.ts";
 import { walletQuery } from "../../queries.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
 import { BRIDGE_IDLE, bridgeStartingView } from "./bridge-starting.ts";
@@ -32,6 +33,7 @@ export function BridgePanel({ onDone }: BridgePanelProps) {
   const signIn = useOpenSignIn();
   // The wallet's own read: shared by query key, so this adds nothing while the wallet has it.
   const wallet = useQuery({ ...walletQuery(viewer.getAccessToken ?? noToken), enabled: enabled && viewer.signedIn });
+  const coins = useMemo(() => walletCoinViews(wallet.data ?? null), [wallet.data]);
   const [Live, setLive] = useState(() => lazyLive);
   if (!enabled) return <BridgeView on={BRIDGE_IDLE} view={bridgeStartingView("off")} />;
   const retry = () => {
@@ -43,6 +45,7 @@ export function BridgePanel({ onDone }: BridgePanelProps) {
       <Suspense fallback={<BridgeView on={BRIDGE_IDLE} view={bridgeStartingView("loading")} />}>
         <Live
           blastAddress={wallet.data?.address ?? null}
+          coins={coins}
           onDone={onDone}
           onSignIn={signIn}
           signedIn={viewer.signedIn && !viewer.sessionPending}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 
 import {
   BridgeView,
@@ -34,6 +34,7 @@ import {
 import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
 import { useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
+import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
 import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
 import { BRIDGE_IDLE, bridgeStartingView } from "./bridge-starting.ts";
@@ -55,7 +56,11 @@ export type BridgeLiveProps = Readonly<{
   signedIn: boolean;
   onSignIn: () => void;
   onDone?: () => void;
+  /** The Blast wallet's coins, as already read for the wallet. */
+  coins?: readonly WalletCoinView[];
 }>;
+
+type DirectionProps = Readonly<{ card: BridgeCardView; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }>;
 
 /** Which screen of the panel shows: the form, a picker, the wallet list, or one bridge's status. */
 type Screen =
@@ -109,7 +114,10 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
     source: props.source,
   });
   const outgoing = card.outgoing && card.reverse;
-  return outgoing ? <Outbound card={card} onDone={props.onDone} /> : <Inbound card={card} onDone={props.onDone} />;
+  // Each direction is its own view, so what says "just flipped" lives above both.
+  const flippedRef = useRef(false);
+  const shared = { card, flippedRef, blast: props.blastAddress, onDone: props.onDone };
+  return outgoing ? <Outbound {...shared} coins={props.coins} /> : <Inbound {...shared} />;
 }
 
 /** The panel's own screen, the search, the open details and every bridge it watches. */
@@ -269,7 +277,7 @@ function flip(card: BridgeCardView) {
   } as unknown as MouseEvent<HTMLButtonElement>);
 }
 
-function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () => void }>) {
+function Inbound({ card, flippedRef, blast, onDone }: DirectionProps) {
   const form = useBridgeForm(card.form);
   const panel = usePanel(card.form.sdk, card.form.onArrived);
   const { selection, reads, send, action } = form;
@@ -354,11 +362,12 @@ function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () 
     shownRow,
     now,
     wallet,
+    blast,
     reverse: card.reverse,
   });
   return (
     <>
-      <BridgeView on={on} view={view} />
+      <BridgeView flippedRef={flippedRef} on={on} view={view} />
       {panel.watchers(form.rows)}
       {send.feeReview ? (
         <BridgeFeeSheet onBack={send.dismissFee} onClosed={() => send.clearFee(send.feeReview!)} onSend={send.confirmFee} open={send.feeOpen} />
@@ -372,6 +381,8 @@ type InboundExtras = Readonly<{
   shownRow: BridgeRow | undefined;
   now: number;
   wallet: Readonly<{ name: string; address: string }> | null;
+  /** The Blast wallet the coins land in. */
+  blast: string | null;
   /** Sui to another chain is on here (dev origin or flag): otherwise the flip stays off. */
   reverse: boolean;
 }>;
@@ -516,6 +527,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     outUsd: reads.facts ? usd.get : null,
     quoting: reads.waiting && !reads.facts && !form.error,
     wallet: extras.wallet,
+    blast: extras.blast,
     route:
       reads.facts || (reads.waiting && !form.error)
         ? {
@@ -537,7 +549,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   };
 }
 
-function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () => void }>) {
+function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & Pick<BridgeLiveProps, "coins">) {
   const form = useBridgeOut({
     ...card.form,
     chainChoice: card.form.chainChoice,
@@ -598,12 +610,12 @@ function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: ()
     },
   };
 
-  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel);
+  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel, { blast, holds: holdsOf(coins) });
   const { feeReview } = form;
   return (
     <>
       <PrivyCoinSignerBridge onChange={form.onPrivy} />
-      <BridgeView on={on} view={view} />
+      <BridgeView flippedRef={flippedRef} on={on} view={view} />
       {panel.watchers(form.rows)}
       {feeReview ? (
         <BridgeFeeSheet
@@ -620,7 +632,17 @@ function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: ()
   );
 }
 
-function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): BridgePanelView {
+type OutboundExtras = Readonly<{ blast: string | null; holds: Readonly<Record<string, string>> }>;
+
+/** What the wallet's own SUI and USDC hold, by the picker's keys. Matched on the coin's identity: any coin can call itself USDC. */
+function holdsOf(coins: BridgeLiveProps["coins"]): OutboundExtras["holds"] {
+  return Object.fromEntries((coins ?? []).flatMap((coin) => {
+    const symbol = coin.key === "sui" ? "SUI" : coin.key === "usdc" ? "USDC" : null;
+    return symbol ? [[symbol, `${bridgeBalanceText(coin.atoms, coin.decimals)} ${symbol}`]] : [];
+  }));
+}
+
+function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, extras: OutboundExtras): BridgePanelView {
   const { chain, info, from } = form;
   const announce = form.step ?? "";
   if (panel.screen.kind === "wallets")
@@ -669,13 +691,14 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): 
                 logo: option.logo,
               })),
               current: from,
+              holds: extras.holds,
               held: form.balance.status === "ready" ? `${bridgeBalanceText(form.balance.atoms, form.input.decimals)} ${from}` : "",
             },
       ),
       announce,
     };
   }
-  return { ...formStep(outboundForm(form, card, panel)), announce };
+  return { ...formStep(outboundForm(form, card, panel, extras.blast)), announce };
 }
 
 function outboundDetails(form: BridgeOutView): FormInputs["details"] {
@@ -689,7 +712,7 @@ function outboundDetails(form: BridgeOutView): FormInputs["details"] {
   };
 }
 
-function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel): FormInputs {
+function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, blast: string | null): FormInputs {
   const { chain, info, from, output } = form;
   const wallet = form.source.current;
   const atoms = form.balance.status === "ready" ? form.balance.atoms : null;
@@ -712,6 +735,7 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel): 
     outUsd: null,
     quoting: (form.waitingForAmount || form.quote.isFetching) && !form.estimated && Boolean(form.ask),
     wallet,
+    blast,
     route: form.estimated || form.quote.isFetching ? { type: null, eta: null } : null,
     line: outboundLine(form, card.form.signedIn),
     action: {

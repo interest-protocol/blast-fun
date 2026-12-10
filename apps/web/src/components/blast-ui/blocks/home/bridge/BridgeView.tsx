@@ -1,13 +1,19 @@
 "use client";
 
 import { Button } from "@base-ui/react/button";
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import clsx from "clsx";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, FlipArrowIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { BackIcon } from "../../../kit/icons-overlay.tsx";
+import { IconButton } from "../../../kit/IconButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
-import { ArrivedCheck, BackChevron, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
+import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
+import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
+import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
+import styles from "./BridgeView.module.css";
 
 /** The fields' ids, as the board names them: the host focuses them after a pick or an unready press. */
 export const BRIDGE_FIELD = { query: "ws-br-q", amount: "ws-br-amt", line: "ws-br-line", details: "ws-br-det" } as const;
@@ -88,7 +94,7 @@ export type BridgeFormStep = Readonly<{
     coin: BridgeCoin;
     /** "From USDC on Base. Change". */
     label: string;
-    /** "Balance 450 " (the board's trailing space before Max), or "". */
+    /** "450", or "". */
     balance: string;
     max: boolean;
     amount: string;
@@ -110,7 +116,7 @@ export type BridgeFormStep = Readonly<{
     usd: string;
     wallet: string;
   }>;
-  flip: Readonly<{ label: string; off: boolean; turned: boolean }>;
+  flip: Readonly<{ label: string; off: boolean }>;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
   line: Readonly<{ text: string; err: boolean }>;
@@ -157,27 +163,88 @@ export type BridgeViewActions = Readonly<{
   onStatusButton: () => void;
 }>;
 
+/** The picker and wallets open over the form and go back to it; so does a bridge's status. */
+const DEPTH: Readonly<Record<BridgePanelView["step"], number>> = { form: 0, pick: 1, wallets: 1, status: 1 };
+
 /**
  * The wallet's Bridge tab (Main.dc.html, `wsBr` inside `#ws-panel`): the coin and chain picker,
  * the wallet list, the From and To form with Mayan's route, and a bridge on its way or arrived.
- * Its children sit straight in the panel, as the board draws them.
+ * A step slides in over the one before it and takes the focus with it.
+ *
+ * `flippedRef` outlives this view for a host that mounts a new one per direction, so the flip still plays.
  */
-export function BridgeView({ view, on }: Readonly<{ view: BridgePanelView; on: BridgeViewActions }>) {
+export function BridgeView({ view, on, flippedRef }: Readonly<{ view: BridgePanelView; on: BridgeViewActions; flippedRef?: RefObject<boolean> }>) {
+  const stepRef = useRef<HTMLDivElement>(null);
+  const ownFlipRef = useRef(false);
+  useSlideIn(stepRef, DEPTH[view.step]);
+  useStepFocus(stepRef, view.step);
+  const markFlip = useFlip(stepRef, flippedRef ?? ownFlipRef, view.step === "form" ? view.flip.label : "");
+  const acts: BridgeViewActions = { ...on, onFlip: () => { markFlip(); on.onFlip(); } };
   return (
     <>
-      {view.step === "pick" ? <PickStep on={on} view={view} /> : null}
-      {view.step === "wallets" ? <WalletsStep on={on} view={view} /> : null}
-      {view.step === "form" ? <FormStep on={on} view={view} /> : null}
-      {view.step === "status" ? <StatusStep on={on} view={view} /> : null}
+      <div className={styles.step} data-ws-step={view.step} ref={stepRef}>
+        {view.step === "pick" ? <PickStep on={on} view={view} /> : null}
+        {view.step === "wallets" ? <WalletsStep on={on} view={view} /> : null}
+        {view.step === "form" ? <FormStep on={acts} view={view} /> : null}
+        {view.step === "status" ? <StatusStep on={on} view={view} /> : null}
+      </div>
       <span className="vh" role="status">{view.announce}</span>
     </>
   );
 }
 
+/** A picker opens on its picked row (or its first); going back returns to the button that opened it. */
+function useStepFocus(rootRef: RefObject<HTMLElement | null>, step: BridgePanelView["step"]) {
+  const lastRef = useRef(step);
+  const openerRef = useRef<string | null>(null);
+  useEffect(() => {
+    const note = (event: FocusEvent) => {
+      const button = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-ws-opens]") : null;
+      if (button) openerRef.current = button.dataset.wsOpens ?? null;
+    };
+    const element = rootRef.current;
+    element?.addEventListener("focusin", note);
+    return () => element?.removeEventListener("focusin", note);
+  }, [rootRef]);
+  useLayoutEffect(() => {
+    const before = lastRef.current;
+    lastRef.current = step;
+    if (before === step) return;
+    const picking = step === "pick" || step === "wallets";
+    const target = picking ? ".ws-cr[aria-current=true], .ws-cr" : step === "form" && openerRef.current ? `[data-ws-opens="${openerRef.current}"]` : null;
+    if (target) rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+  }, [rootRef, step]);
+}
+
+/** Returns what a press calls first. The flip, once the other direction is drawn: the two coins trade places and the arrow drops through, still pointing down. */
+function useFlip(rootRef: RefObject<HTMLElement | null>, flippedRef: RefObject<boolean>, direction: string) {
+  useLayoutEffect(() => {
+    const step = rootRef.current;
+    if (!direction || !flippedRef.current || !step) return;
+    flippedRef.current = false;
+    const button = step.querySelector<HTMLElement>(".sw-flip");
+    button?.focus({ preventScroll: true });
+    if (!button || reducedMotion() || typeof button.animate !== "function") return;
+    button.querySelector("svg")?.animate(
+      [
+        { transform: "none", opacity: 1 },
+        { transform: "translateY(0.5rem)", opacity: 0, offset: 0.45 },
+        { transform: "translateY(-0.5rem)", opacity: 0, offset: 0.46 },
+        { transform: "none", opacity: 1 },
+      ],
+      { duration: T3, easing: EASE_IN_OUT },
+    );
+    step.querySelectorAll(".k-amt-row").forEach((row, index) => {
+      row.animate([{ transform: `translateY(${index === 0 ? "1rem" : "-1rem"})`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: T3, easing: EASE_DRAWER });
+    });
+  }, [rootRef, flippedRef, direction]);
+  return () => { flippedRef.current = true; };
+}
+
 function StepHead({ title, onBack }: Readonly<{ title: string; onBack: () => void }>) {
   return (
     <div className="ws-pkh">
-      <Button aria-label="Back" className="k-x ws-bk" onClick={onBack}><BackChevron /></Button>
+      <IconButton aria-label="Back" className="ws-bk" onClick={onBack} square tone="raised"><BackIcon weight="bold" /></IconButton>
       <p className="ws-pkt">{title}</p>
     </div>
   );
@@ -218,7 +285,10 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
             <Button aria-current={row.current} aria-label={row.label} className="ws-cr" onClick={() => on.onPick(row.key)}>
               <CoinMark coin={row.coin} size={32} />
               <span className="ws-crn"><b>{row.coin.symbol}</b><span>{row.name}</span></span>
-              <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
+              <span className="num ws-crv">
+                {row.usd ? <b>{row.usd}</b> : null}
+                {row.amount ? <span className={row.usd ? undefined : styles.amount}>{row.amount}</span> : null}
+              </span>
             </Button>
           </li>
         ))}
@@ -250,10 +320,6 @@ function WalletsStep({ view, on }: Readonly<{ view: BridgeWalletsStep; on: Bridg
 
 function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewActions }>) {
   const { pay, get, flip, action, details } = view;
-  const flipRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    flipRef.current?.style.setProperty("--r", flip.turned ? "180deg" : "0deg");
-  }, [flip.turned]);
   return (
     <>
       <AmountField
@@ -266,15 +332,15 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         sub={<><span>{pay.usd}</span><span className="num">{pay.wallet}</span></>}
         top={(
           <span className="num ws-bl">
-            {pay.balance}
+            {pay.balance ? <span className={styles.held}>Balance <b>{pay.balance}</b></span> : null}
             {pay.max ? <Button className="ws-lk" onClick={on.onMax}>Max</Button> : null}
           </span>
         )}
-        trailing={<CoinButton coin={pay.coin} label={pay.label} onClick={on.onPickPay} />}
+        trailing={<CoinButton coin={pay.coin} label={pay.label} opens="pay" onClick={on.onPickPay} />}
         value={pay.amount}
       />
-      <div className="sw-flipw">
-        <Button aria-disabled={flip.off} aria-label={flip.label} className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }} ref={flipRef}>
+      <div className={clsx("sw-flipw", styles.flipRow)}>
+        <Button aria-disabled={flip.off} aria-label={flip.label} className={clsx("sw-flip", styles.flip)} onClick={() => { if (!flip.off) on.onFlip(); }}>
           <FlipArrowIcon />
         </Button>
       </div>
@@ -285,7 +351,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         label="To"
         sub={<><span>{get.usd}</span><span className="num">{get.wallet}</span></>}
         top={<span className="num" />}
-        trailing={<CoinButton coin={get.coin} label={get.label} onClick={on.onPickGet} />}
+        trailing={<CoinButton coin={get.coin} label={get.label} opens="get" onClick={on.onPickGet} />}
         value={get.amount}
         zero={get.zero}
       />
@@ -381,9 +447,9 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
   );
 }
 
-function CoinButton({ coin, label, onClick }: Readonly<{ coin: BridgeCoin; label: string; onClick: () => void }>) {
+function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin; label: string; opens: "pay" | "get"; onClick: () => void }>) {
   return (
-    <KitButton aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb ws-tk" onClick={onClick}>
+    <KitButton aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb ws-tk" data-ws-opens={opens} onClick={onClick}>
       <CoinMark coin={coin} size={28} />
       <span className="ws-tkn"><b>{coin.symbol}</b><span>{coin.chain}</span></span>
       <CoinCaretIcon />
@@ -395,28 +461,36 @@ function CoinButton({ coin, label, onClick }: Readonly<{ coin: BridgeCoin; label
 function CoinMark({ coin, size }: Readonly<{ coin: BridgeCoin; size: 28 | 32 }>) {
   const img = useRef<HTMLImageElement>(null);
   const fallback = useRef<HTMLSpanElement>(null);
+  /* The chain mark that would not load, so a coin on another chain still tries its own. */
+  const [badgeOff, setBadgeOff] = useState<string | null>(null);
+  const badge = badgeOff !== coin.chainLogo;
+  /* The cutout belongs to the badge: with no badge over it, a cut coin only looks bitten. */
+  const mark = badge ? styles.mark : undefined;
   return (
     <span className="ws-ic">
       {coin.img ? (
         <>
           {/* A token list logo can be on any HTTPS host; the place's rule sizes it. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img alt="" height={size} onError={() => { img.current?.setAttribute("hidden", ""); fallback.current?.removeAttribute("hidden"); }}
+          <img alt="" className={mark} height={size} onError={() => { img.current?.setAttribute("hidden", ""); fallback.current?.removeAttribute("hidden"); }}
             ref={img} referrerPolicy="no-referrer" src={coin.img} width={size} />
-          <BrandTile hidden spanRef={fallback} start="hidden" tile={coin.tile} />
+          <BrandTile className={mark} hidden spanRef={fallback} start="hidden" tile={coin.tile} />
         </>
-      ) : <BrandTile tile={coin.tile} />}
+      ) : <BrandTile className={mark} tile={coin.tile} />}
       {/* The coin's accessible label already includes the network. */}
+      {/* It stays in the tree while it is hidden: the phone sheet's `:has(>.ws-bdg)` rules size the coin. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- local chain mark */}
-      <img alt="" className="ws-bdg" height={16} key={coin.chainLogo} onError={(event) => { event.currentTarget.hidden = true; }}
+      <img alt="" className="ws-bdg" height={16} hidden={!badge} key={coin.chainLogo} onError={() => setBadgeOff(coin.chainLogo)}
         src={coin.chainLogo} width={16} />
     </span>
   );
 }
 
 /** A letter tile on brand colours; the colours go on through the CSSOM, never an inline style. */
-function BrandTile({ tile, hidden = false, start, spanRef }: Readonly<{
+function BrandTile({ tile, className, hidden = false, start, spanRef }: Readonly<{
   tile: BridgeTile;
+  /** The badge's cutout, while a badge is showing. */
+  className?: string;
   /** Decorative beside its name. */
   hidden?: boolean;
   /** `hidden`: kept for a logo that may fail. */
@@ -430,7 +504,7 @@ function BrandTile({ tile, hidden = false, start, spanRef }: Readonly<{
     ref.current?.style.setProperty("--k-tile-fg", tile.fg);
   }, [ref, tile.bg, tile.fg]);
   return (
-    <span aria-hidden={hidden || undefined} className="k-tile" hidden={start === "hidden"} ref={ref}>
+    <span aria-hidden={hidden || undefined} className={clsx("k-tile", className)} hidden={start === "hidden"} ref={ref}>
       {tile.letter}
     </span>
   );

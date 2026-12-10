@@ -11,15 +11,6 @@ const line = {
   viewBox: "0 0 24 24",
 } as const;
 
-/** Back, in the picker and wallet steps' head (18 px). */
-export function BackChevron() {
-  return (
-    <svg {...line} height="18" strokeWidth="1.8" width="18">
-      <path d="m15 6-6 6 6 6" />
-    </svg>
-  );
-}
-
 /** The route's bolt before "Fast" (16 px, filled). */
 export function RouteBolt() {
   return (

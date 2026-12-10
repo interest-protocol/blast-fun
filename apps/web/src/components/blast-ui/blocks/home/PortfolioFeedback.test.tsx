@@ -129,3 +129,34 @@ test("the Withdraw status announces loading and clears once the wallet list is r
     await dispose();
   }
 });
+
+test("going back keeps the money page's panel until its slide ends, and a page opened on the way turns it around", async () => {
+  const { root, dispose } = mountHome();
+  let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
+  const render = () => act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
+    total: "$44.00", today: null, hotkey: "P", open: true, coins: [], page,
+    onPage: (next) => { page = next; void render(); }, pageBody: page ? <p data-body="">{page}</p> : null, onSell: noop, onBuy: noop,
+  }} />));
+  const press = (find: (button: HTMLButtonElement) => boolean) => act(async () => {
+    [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(find)?.click();
+  });
+  try {
+    await render();
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
+    const layer = () => dialog.querySelector("[data-body]")?.closest("[inert]") ?? null;
+    assert.ok(![...dialog.querySelectorAll("a")].some((link) => link.textContent === "All wallets"));
+    assert.equal(layer(), null, "the open page takes presses");
+    await press((button) => button.getAttribute("aria-label") === "Back to your coins");
+    assert.equal(dialog.querySelector("[data-body]")?.textContent, "bridge", "the panel slides out with its content");
+    assert.ok(layer(), "and takes no presses on the way");
+    await press((button) => button.dataset.pfIo === "deposit");
+    assert.equal(dialog.querySelector("[data-body]")?.textContent, "deposit", "opening a page on the way keeps it open");
+    assert.equal(layer(), null);
+    await press((button) => button.getAttribute("aria-label") === "Back to your coins");
+    await waitFor(() => (page === null && !dialog.querySelector("[data-body]") ? dialog : null), "the panel to leave", 2_000);
+    assert.equal(page, null);
+    assert.equal(dialog.querySelector("[data-body]"), null, "the panel is dropped once it has left");
+  } finally {
+    await dispose();
+  }
+});
