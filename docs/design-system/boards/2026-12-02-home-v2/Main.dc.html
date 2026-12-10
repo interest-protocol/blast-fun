@@ -1064,7 +1064,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .lr2-l1{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;line-height:20px}
 .lr2-l1>b{min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lr2-cp{position:relative;flex:0 0 auto;width:22px;height:22px;margin:0 -4px;padding:0;border:0;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);background:transparent;cursor:pointer;transition:color .15s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
-.lr2-cp::after{content:"";position:absolute;inset:-6px}
+.lr2-cp::after{content:"";position:absolute;inset-block:-6px;inset-inline:-4px}
 .lr2-cp svg{width:13px;height:13px}
 .lr2-cp:active{transform:scale(.97)}
 .lr2-cp:focus-visible,.lr2-so:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:1px}
@@ -1073,7 +1073,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .lr2-l2{display:flex;align-items:center;gap:12px;min-width:0;font-size:13px;line-height:20px;color:var(--c-muted,#98989F);white-space:nowrap}
 .lr2-px .sb{font-size:10px;vertical-align:-2px}
 .lr2-so{position:relative;flex:0 0 auto;width:22px;height:22px;margin:0 -4px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
-.lr2-so::after{content:"";position:absolute;inset:-6px}
+.lr2-so::after{content:"";position:absolute;inset-block:-6px;inset-inline:-4px}
 .lr2-so svg{width:13px;height:13px}
 .lr2-so:active{transform:scale(.97)}
 .lr2-so:first-of-type{margin-left:0}
@@ -1117,7 +1117,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 /* The coin's own X, a real link on the card as it already is on the row. The hit area reaches a
    little past the 12px glyph without taking any width from the ticker beside it. */
 .gc-so,.gc-b .lr2-cp{position:relative;flex:0 0 auto;width:16px;height:16px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
-.gc-so::after,.gc-b .lr2-cp::after{content:"";position:absolute;inset:-5px}
+.gc-so::after,.gc-b .lr2-cp::after{content:"";position:absolute;inset-block:-5px;inset-inline:-4px}
 .gc-so>svg,.gc-b .lr2-cp svg{flex:0 0 auto;width:12px;height:12px}
 .gc-so:active,.gc-b .lr2-cp:active{transform:scale(.97)}
 .gc-so:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:1px}
