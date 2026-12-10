@@ -103,6 +103,10 @@ and a twin while a family has one), so a typo fails the deploy. It matters
 that the build reads it: the proxy reads the same config on every request, so
 a bad value that got past a build would answer nothing.
 
+`bonding` is no longer a family (2026-12-10). Clear it from the dev value
+before the next dev build, and from the Production value in the release that
+carries the removal to `main`: a value still naming it fails that build.
+
 ## Rollback
 
 - Fastest: Vercel Instant Rollback. Stored copies belong to a deployment.
