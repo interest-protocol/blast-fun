@@ -913,7 +913,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 @media (width > 760px) {
   [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork])) {
     --control-height: var(--coin-post-quantum-link-size, 1.25rem);
-    --control-radius: var(--coin-post-quantum-link-radius, var(--rd-xs, var(--r-inner)));
+    --control-radius: var(--coin-post-quantum-link-radius, var(--rd-xs));
     --control-surface: transparent;
     --control-hover: var(--coin-post-quantum-link-hover, transparent);
     --control-shadow: none;
