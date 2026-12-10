@@ -3,33 +3,10 @@
 .column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
 .gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
-.page[data-launches] .gut {
-  container: launches / inline-size;
-  width: calc(100% - var(--blast-space-4) - 2.5rem);
-  max-width: 105rem;
-  margin-inline: var(--blast-space-4) auto;
-  padding-inline: 0;
-}
-/* Keep the corner controls in the reserved right gutter while the board fills the window. */
-@media (width < 125rem) {
-  .page[data-launches] :global([data-desktop-corner]) {
-    flex-direction: column;
-    right: .5rem;
-    bottom: .75rem;
-  }
-}
-@media (width < 125rem) and (pointer: coarse) {
-  .page[data-launches] :global([data-desktop-corner]) { right: .25rem; }
-}
+/* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
+.page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
 .body { margin-top: 24px; min-width: 0; }
-.page[data-launches] .gut .body { margin-top: .5rem; }
-.page[data-launches] .gut .lists :global(.hm-lhd)::before {
-  inset-inline: calc(-1 * var(--blast-space-4));
-  bottom: 0;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
 
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .lane { display: flex; flex-direction: column; min-width: 0; }
