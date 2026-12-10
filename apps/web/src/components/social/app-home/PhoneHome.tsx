@@ -52,6 +52,7 @@ import {
   chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
+import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
@@ -432,7 +433,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
-  return <PhoneScreen
+  return <FeedLive live={live.health === "live"}><PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
     home={home}
@@ -464,7 +465,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     </div>
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
-  </PhoneScreen>;
+  </PhoneScreen></FeedLive>;
 }
 
 /** Opens sign-in: the shell's sheet, or the sign-in page where the shell has none. */
@@ -491,7 +492,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
   const shown = following ? followingWindow(window) : window;
   const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
-  return <PhoneScreen
+  return <FeedLive live={live}><PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
@@ -507,7 +508,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
       onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following ? FOLLOWING_UNAVAILABLE : undefined} />
     {following ? <FollowedList {...list} /> : <TrendingList {...list} live={live} />}
-  </PhoneScreen>;
+  </PhoneScreen></FeedLive>;
 }
 
 type TrendingListProps = Readonly<{

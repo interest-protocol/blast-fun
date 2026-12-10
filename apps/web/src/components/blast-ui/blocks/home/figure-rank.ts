@@ -1,7 +1,7 @@
 import type { Standouts } from "./desktop/coin.ts";
 
 /**
- * How a figure earns its place on a row that has room for about two.
+ * How a figure earns its place on a row with room for one or two of them.
  *
  * The old line carried a fixed list, so every coin spent its two slots on the same fields and the
  * holder count fell off whichever coin had traded: LONG with 11 holders and PQ with 43 both read
@@ -70,7 +70,7 @@ export function rankFigures<T extends { key: string }>(parts: readonly T[], stan
 export function figuresThisTurn<T>(ranked: readonly T[], slots: number, turn: number): readonly T[] {
   if (slots <= 0) return [];
   if (ranked.length <= slots) return ranked;
-  const step = Math.max(0, Math.trunc(turn));
+  const step = Number.isFinite(turn) ? Math.max(0, Math.trunc(turn)) : 0;
   if (slots === 1) {
     if (step % 2 === 0) return [ranked[0]!];
     const rest = ranked.slice(1);

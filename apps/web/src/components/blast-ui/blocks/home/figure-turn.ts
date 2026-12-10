@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 
+import { useReducedMotion } from "../../use-shell-prefs";
+
 /**
  * One clock for every row's rotating figure.
  *
@@ -9,16 +11,19 @@ import { useSyncExternalStore } from "react";
  * the rotation a Pulse, the one kind of effect allowed to loop, and it holds to the Pulse rules
  * (HEAT-6, Jose 2026-12-10):
  *
- * - **One clock.** Every row turns on this module's single timer, so a column still reads down and
- *   two coins are comparable at any instant. Per-row timers would drift apart within a minute and
- *   leave the lane looking like static.
- * - **It stops when the data does.** The caller passes `paused` from the health read, so movement
- *   never outlives the feed behind it. A row that keeps flipping over frozen prices is the exact
- *   thing the standard calls fake.
- * - **Reduced motion gets none of it.** The clock never starts, and the row keeps its ranked
- *   figures, so the information is the top of the ranking rather than nothing.
+ * - **One clock.** Every row turns on this module's single timer, so the lane changes as one board
+ *   rather than as a field of independent blinks. Two coins whose rankings differ still show
+ *   different figures at the same instant — ranking per coin and scanning a column are not both
+ *   possible in one slot, and the ranking is what puts the useful figure on screen — but the turns
+ *   themselves never drift apart.
+ * - **It stops when the data does.** The caller passes `paused`, which the row takes from the live
+ *   feed's own health. Movement must never outlive the data behind it.
+ * - **Reduced motion gets none of it.** The shared `useReducedMotion` is reactive, so turning the
+ *   setting on mid-session stops the clock and turning it off starts it, and the row simply keeps
+ *   the top of its ranking while it is still.
  *
- * The timer runs only while something is subscribed, so a page with no lanes on it costs nothing.
+ * The timer runs only while something is subscribed, so a page with no rotating rows costs nothing,
+ * and the count restarts from the leader once the last one goes.
  */
 
 /** Long enough to finish reading a figure you were not already looking at; short enough to feel live. */
@@ -28,58 +33,31 @@ let turn = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<() => void>();
 
-function motionQuery(): MediaQueryList | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
-  return window.matchMedia("(prefers-reduced-motion: reduce)");
-}
-
-function reducedMotion(): boolean {
-  return motionQuery()?.matches ?? false;
-}
-
-/**
- * Someone can turn reduced motion on while the lane is open, and a clock that only read the setting
- * once would keep turning for them. The listener lives as long as the clock does, so the switch
- * takes effect at once in both directions.
- */
-let watching: (() => void) | null = null;
-
-function watchMotion(): void {
-  const query = motionQuery();
-  if (watching || !query) return;
-  const onChange = () => { if (reducedMotion()) stop(); else if (listeners.size > 0) start(); };
-  query.addEventListener("change", onChange);
-  watching = () => query.removeEventListener("change", onChange);
-}
-
 function stop(): void {
   if (timer === null) return;
   clearInterval(timer);
   timer = null;
 }
 
-function start(): void {
-  if (timer !== null || reducedMotion()) return;
-  timer = setInterval(() => {
-    turn += 1;
-    for (const listener of listeners) listener();
-  }, FIGURE_TURN_MS);
-}
-
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  watchMotion();
-  start();
+  if (timer === null) {
+    timer = setInterval(() => {
+      turn += 1;
+      for (const each of listeners) each();
+    }, FIGURE_TURN_MS);
+  }
   return () => {
     listeners.delete(listener);
     if (listeners.size > 0) return;
     stop();
-    watching?.();
-    watching = null;
+    // Nothing is rotating any more, so the next lane to open starts on its leaders rather than
+    // wherever a lane the reader has already left happened to leave the count.
+    turn = 0;
   };
 }
 
-/** A paused row still subscribes to nothing, so it simply holds whatever the ranking put first. */
+/** A still row subscribes to nothing, so it simply holds whatever the ranking put first. */
 function holdStill(): () => void {
   return () => {};
 }
@@ -93,11 +71,13 @@ function none(): number {
 }
 
 /**
- * The turn this row should show. `paused` freezes it: pass the feed's own late flag, so the figures
- * stop taking turns the moment there is nothing new behind them.
+ * The turn this row should show. `paused` freezes it: the row passes its feed's health, so the
+ * figures stop taking turns the moment there is nothing new behind them. A row that has nothing to
+ * rotate should pass `true` as well, so it never joins the clock or re-renders on its ticks.
  */
 export function useFigureTurn(paused: boolean): number {
-  const still = paused || reducedMotion();
+  const reduced = useReducedMotion();
+  const still = paused || reduced;
   return useSyncExternalStore(still ? holdStill : subscribe, still ? none : current, none);
 }
 
@@ -105,7 +85,5 @@ export function useFigureTurn(paused: boolean): number {
 export function resetFigureTurn(): void {
   stop();
   listeners.clear();
-  watching?.();
-  watching = null;
   turn = 0;
 }

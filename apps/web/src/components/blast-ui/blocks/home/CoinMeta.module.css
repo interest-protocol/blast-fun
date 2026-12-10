@@ -60,6 +60,29 @@
   text-overflow: ellipsis;
 }
 
+/* A rotating row holds its trail still. The figure in the slot changes every few seconds, and the
+   figures are not the same width: a holder count is narrower than `Vol $1.7K`, so a wrapping line
+   would drop the links off the end on one turn and bring them back on the next. They would blink on the clock with
+   nothing behind them, which is the one thing a Pulse may not do. So the line stops wrapping, the
+   age and the links hold their width, and the figure gives way with an ellipsis instead: a figure
+   can lose its tail, but nothing on the row may move for no reason. The ellipsis sits on the inner
+   text because `.part` is an `inline-flex` box, where `text-overflow` draws nothing. */
+[data-blast-ui] .meta[data-one-line][data-rotating] {
+  flex-wrap: nowrap;
+}
+[data-blast-ui] .meta[data-one-line][data-rotating] > [data-part] {
+  flex: 0 0 auto;
+}
+[data-blast-ui] .meta[data-one-line][data-rotating] > [data-part]:not([data-part="age"]):not([data-part="trail"]):not([data-part="lead"]) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-blast-ui] .meta[data-one-line][data-rotating] > [data-part]:not([data-part="age"]):not([data-part="trail"]):not([data-part="lead"]) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* A one-line row with the First buy press: nothing is clipped around the press (its 44 px hit area and
    focus ring reach past the line), so the line stays on one row and the text before it truncates instead. */
 [data-blast-ui] .meta[data-one-line][data-press] {
