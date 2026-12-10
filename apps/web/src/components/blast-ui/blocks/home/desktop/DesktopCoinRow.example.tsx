@@ -102,6 +102,14 @@ const examples: KitExample[] = [
     render: () => <RowsExample coins={NEW_LANE.slice(5, 6)} lane="new" />,
   },
   {
+    // The three inline glyphs side by side: they share one box, hit area, hover, press and focus.
+    id: "desktop-coin-row-glyphs",
+    title: "Helmet, copy and links together (post-quantum)",
+    frame: "desktop",
+    height: 90,
+    render: () => <RowsExample coins={[{ ...NEW_LANE[5]!, postQuantum: "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L" }]} lane="new" />,
+  },
+  {
     id: "desktop-coin-row-graduating",
     title: "Graduating at 99%, gold ring, no age (Snowball, board)",
     frame: "desktop",

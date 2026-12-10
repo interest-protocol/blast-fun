@@ -64,7 +64,9 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
   assert.equal(publicationLink?.target, "_blank");
   assert.match(publicationLink?.ariaLabel ?? "", /^Post-quantum publishing\. View .+ publication transaction$/);
   assert.ok(publicationLink?.relList.contains("noopener"));
-  assert.ok(publicationLink?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
+  // Inline, the atom is one of the row's glyph controls, not a bordered button.
+  assert.ok(publicationLink?.matches(".coinPostQuantumLink:not([data-ui-button])"));
+  assert.ok(publicationLink?.querySelector("svg.coinPostQuantum"));
   assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));
   assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
   assert.equal(render(page, true).querySelector(selector), null);

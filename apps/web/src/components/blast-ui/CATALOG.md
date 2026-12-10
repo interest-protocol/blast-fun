@@ -434,6 +434,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-moon` | Rich row, New lane (board) | desktop |
 | `desktop-coin-row-hot` | HOT and falling (Radial, board) | desktop |
 | `desktop-coin-row-verified` | Verified, three links (Ember, board) | desktop |
+| `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
