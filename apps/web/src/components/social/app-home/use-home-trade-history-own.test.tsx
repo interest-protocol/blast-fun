@@ -1,0 +1,173 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { normalizeStructTag } = await import("@mysten/sui/utils");
+const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await import("./use-home-board.ts");
+const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
+const { useKeptTrade } = await import("./use-kept-trade.ts");
+
+type History = ReturnType<typeof useHomeTradeHistory>;
+type Trade = NonNullable<History["latestTrade"]>;
+
+const coin = { presale_id: null, launch_id: "0xlaunch", coin_type: "0xa::c::C", symbol: "CAT", name: "Cat" } as unknown as AppHomeCoin;
+/** Every trade here outlives the test, so the ticker's own 8 s timer never decides an assertion. */
+const trade = (over: Partial<Trade>): Trade => ({ id: "43:1:0:0", coin, side: "buy", atMs: 0, actor: null, amount: 12, pay: "SUI", big: false, expiresAt: Date.now() + 60_000, ...over });
+
+/** The viewer's own wallet and another trader's, in the canonical form the account and the hints both carry. */
+const MINE_ADDRESS = `0x${"a".repeat(64)}`;
+const OTHER_ADDRESS = `0x${"b".repeat(64)}`;
+const MINE = new Set([MINE_ADDRESS]);
+
+/** Home as the phone builds it: the tape, plus the copy kept across tab switches. Both are judged the same way. */
+async function mount(own: ReadonlySet<string>) {
+  let home!: ReturnType<typeof useKeptTrade>;
+  function Home({ wallets }: Readonly<{ wallets: ReadonlySet<string> }>) {
+    home = useKeptTrade(useHomeTradeHistory(wallets));
+    return null;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<Home wallets={own} />));
+  return {
+    get latest() { return home.history.latestTrade; },
+    get kept() { return home.kept; },
+    report: (next: Trade) => act(async () => home.history.setTrade((current) => latestHomeTickerTrade(current, next))),
+    /** The account loads: the viewer's wallets reach a Home that has been running without them. */
+    signIn: (wallets: ReadonlySet<string>) => act(async () => root.render(<Home wallets={wallets} />)),
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+
+test("the tape never takes the viewer's own buy", async () => {
+  const home = await mount(MINE);
+  try {
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest, null, "the viewer's own buy is confirmed by its receipt, not the tape");
+  } finally {
+    await home.close();
+  }
+});
+
+test("the viewer's own buy leaves the tape when its trader is reported late", async () => {
+  const home = await mount(MINE);
+  try {
+    await home.report(trade({ actor: null }));
+    assert.equal(home.latest?.amount, 12, "nobody knows whose fill it is yet");
+    await home.report(trade({ actor: MINE_ADDRESS, amount: 10, position: "43:1:3:0" }));
+    assert.equal(home.latest, null, "the correction names the viewer, so it goes");
+  } finally {
+    await home.close();
+  }
+});
+
+
+test("with no account the tape shows every trade", async () => {
+  const home = await mount(new Set());
+  try {
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.actor, MINE_ADDRESS);
+  } finally {
+    await home.close();
+  }
+});
+
+test("the kept copy never holds the viewer's own buy either", async () => {
+  const home = await mount(MINE);
+  try {
+    await home.report(trade({ actor: OTHER_ADDRESS }));
+    await home.report(trade({ id: "44:1:0:0", actor: MINE_ADDRESS, atMs: 1_000 }));
+    assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS], "the phone shows the kept copy, so it is judged too");
+  } finally {
+    await home.close();
+  }
+});
+
+test("the viewer's own buy leaves both copies when the account loads after it", async () => {
+  const home = await mount(new Set());
+  try {
+    await home.report(trade({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest?.actor, MINE_ADDRESS, "no account yet, so the tape has no reason to drop it");
+    await home.signIn(MINE);
+    assert.deepEqual([home.latest, home.kept], [null, null], "the wallets arrive and the viewer's own buy goes");
+  } finally {
+    await home.close();
+  }
+});
+
+test("the account loading leaves another trader's buy alone", async () => {
+  const home = await mount(new Set());
+  try {
+    await home.report(trade({ actor: OTHER_ADDRESS }));
+    await home.signIn(MINE);
+    assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS]);
+  } finally {
+    await home.close();
+  }
+});
+
+/** One SUI fill on the listed coin, as the market stream reports it: no trader named. */
+const SUI_TYPE = `0x${"0".repeat(63)}2::sui::SUI`;
+const cue = (over: Record<string, unknown> = {}) => ({
+  source: "coin_swap", coin_type: normalizeStructTag(coin.coin_type), cursor: "50:1:0:0", side: "buy",
+  timestamp_ms: Date.now(), quote_atoms: "400000000", quote_type: SUI_TYPE, pool_key: `cetus:0x${"c".repeat(64)}`, usd: "2", ...over,
+} as unknown as Parameters<ReturnType<typeof useHomeTrades>["onTrade"]>[0]);
+
+/** Home as a board runs it: the real path from a stream fill to the tape and the row's pop. */
+async function mountLive() {
+  let live!: ReturnType<typeof useHomeTrades>;
+  function Board() {
+    live = useHomeTrades([coin], true, useHomeTradeHistory());
+    return null;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<Board />));
+  return {
+    get latest() { return live.state.latestTrade; },
+    get pops() { return live.state.pops.size; },
+    trade: (fill: ReturnType<typeof cue>) => act(async () => live.onTrade(fill)),
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+test("a fill the feed never names is kept off the tape by the viewer's own receipt", async () => {
+  forgetOwnTrades();
+  const home = await mountLive();
+  try {
+    claimOwnTrade("quick-buy:cat", coin.coin_type, "buy");
+    await home.trade(cue());
+    assert.equal(home.latest, null, "the receipt is the proof it was the viewer's, so the tape leaves it to the receipt");
+    assert.equal(home.pops, 1, "the trade still happened, so the row still pops");
+    await home.trade(cue({ cursor: "50:1:0:0", actor: OTHER_ADDRESS }));
+    assert.equal(home.latest, null, "a later report of the same fill does not put it back");
+  } finally {
+    forgetOwnTrades();
+    await home.close();
+  }
+});
+
+test("a fill the viewer has no receipt for reaches the tape", async () => {
+  forgetOwnTrades();
+  const home = await mountLive();
+  try {
+    await home.trade(cue());
+    assert.equal(home.latest?.amount, 0.4, "another trader's buy is what the tape is for");
+  } finally {
+    await home.close();
+  }
+});

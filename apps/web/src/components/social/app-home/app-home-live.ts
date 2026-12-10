@@ -18,7 +18,11 @@ import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_TOKEN_DECIMALS, creat
 export const TRAIL_STEP_MS = 10_000;
 const TRAIL_POINTS = 60;
 
-export type HomeTradeGroup = Readonly<{ alias: string | null; firstFill: string | null }>;
+/**
+ * One transaction's trade, as this tab knows it: the identity its parts share, its trader once any part
+ * of it names one, and whether it is the viewer's own (a receipt on this tab claimed it).
+ */
+export type HomeTradeGroup = Readonly<{ alias: string | null; firstFill: string | null; actor?: string; own?: true }>;
 
 /** A whole-transaction hint can share a cue with the first fill. A residual has its own identity. */
 export function reconcileHomeTrade(group: HomeTradeGroup | undefined, cursor: string, physical: boolean) {
@@ -59,18 +63,33 @@ export type HomeTradeSeen = Map<string, Readonly<{ actor: string | null; venue?:
 export function noteHomeTrade(
   { seen, groups }: Readonly<{ seen: HomeTradeSeen; groups: Map<string, HomeTradeGroup> }>,
   row: string,
-  { cursor, side, quoteKey, venue, actor, physical }: Readonly<{ cursor: string; side: string; quoteKey: string; venue?: ActivityVenue; actor?: string; physical: boolean }>,
+  { cursor, side, quoteKey, venue, actor, physical, claimOwn }: Readonly<{
+    cursor: string; side: string; quoteKey: string; venue?: ActivityVenue; actor?: string; physical: boolean;
+    /** Whether a receipt on this tab says the viewer made this transaction (`checkpoint:slot`). */
+    claimOwn?: (tx: string) => boolean;
+  }>,
 ) {
   const [checkpoint, txSlot] = cursor.split(":", 2);
   const tx = `${row}:${side}:${checkpoint}:${txSlot}:${quoteKey}`;
-  const identity = reconcileHomeTrade(groups.get(tx), cursor, physical);
-  if (identity.group) rememberTrade(groups, tx, identity.group);
+  const transaction = groups.get(tx);
+  // A record that only carries the trader or the claim has no fill identity to reconcile against.
+  const prior = transaction && (transaction.alias !== null || transaction.firstFill !== null) ? transaction : undefined;
+  const identity = reconcileHomeTrade(prior, cursor, physical);
   const trade = `${row}:${side}:${identity.id}`;
   const known = seen.get(trade);
-  const trader = known?.actor ?? actor ?? null;
+  // The trader belongs to the whole transaction: a later fill or a residual of one buy is the same
+  // trader's, and the tab's other lists (phone Posts keeps its own `seen`) know it as soon as one does.
+  const trader = known?.actor ?? actor ?? transaction?.actor ?? null;
+  // Asked for a trade new to this tab, by transaction rather than by this key, which also carries the
+  // quote: a hint that names no quote coin is the same transaction as the fill that does.
+  const own = transaction?.own === true || (known === undefined && claimOwn?.(`${checkpoint}:${txSlot}`) === true);
   const tradeVenue = physical ? venue ?? known?.venue : known?.venue ?? venue;
   rememberTrade(seen, trade, { actor: trader, venue: tradeVenue });
-  return { id: identity.id, actorOnly: identity.actorOnly === true, trader, venue: tradeVenue, pop: known === undefined };
+  const group = identity.group ?? prior;
+  if (group || trader || own) {
+    rememberTrade(groups, tx, { alias: group?.alias ?? null, firstFill: group?.firstFill ?? null, ...(trader !== null && { actor: trader }), ...(own && { own: true }) });
+  }
+  return { id: identity.id, actorOnly: identity.actorOnly === true, trader, venue: tradeVenue, pop: known === undefined, own };
 }
 
 /** A coin's numbers from its newest `coin_stats` frame (and lifecycle frames), keyed by its normalized type. */
