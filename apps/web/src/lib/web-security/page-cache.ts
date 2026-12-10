@@ -15,8 +15,8 @@ export type PageCacheFamily = (typeof PAGE_CACHE_FAMILIES)[number];
  * Families that existed and are gone. A switch value still naming one is
  * ignored instead of throwing, so a deploy made before the variable is
  * cleaned up builds and serves as if the name were absent. `bonding` went
- * with the V1 catalog page (2026-12-10); its name is still in the dev and
- * Production values. Drop a name from here once no environment lists it.
+ * with the V1 catalog page (2026-12-10). Drop a name from here once no
+ * environment lists it; the page-cache doc says which still do.
  */
 const RETIRED_FAMILIES: readonly string[] = ["bonding"];
 

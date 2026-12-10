@@ -103,11 +103,56 @@ and a twin while a family has one), so a typo fails the deploy. It matters
 that the build reads it: the proxy reads the same config on every request, so
 a bad value that got past a build would answer nothing.
 
-`bonding` is no longer a family (2026-12-10). It is listed as retired in
-`page-cache.ts`, so a value still naming it is ignored rather than failing the
-build: the dev value (`bonding`) and the Production value (`bonding,home`) can
-be cleaned up whenever, and `home` keeps working meanwhile. Remove the name
-from both, then drop it from `RETIRED_FAMILIES`.
+`bonding` is no longer a family on `dev` (2026-12-10). It is listed as retired
+in `page-cache.ts`, so a value still naming it is ignored rather than failing
+the build, and no build waits on the cleanup.
+
+Cleaning the values up is a different question for each, because `main` still
+has the page:
+
+- Dev value (`bonding`): any time. The value becomes empty, which is what it
+  already amounts to.
+- Production value (`bonding,home`): in or after the release that carries the
+  removal to `main`, never before. On `main` the family is live and has a
+  twin, so dropping the name early switches `/bonding`'s stored copy off and
+  every anonymous visit renders per visit. `home` stays switched on
+  throughout.
+
+Do not leave the name in a value for good: if a later page ever reuses it, the
+stale value switches that family on at its first deploy with nobody deciding
+to. Once no environment lists it, drop it from `RETIRED_FAMILIES` too, so a
+stray `bonding` fails the build again like any other unknown name. The two
+assertions in `page-cache.test.ts` that expect it to be ignored go in the same
+change: they become unknown-name assertions, like the one beside them.
+
+### Carrying this to `main`
+
+The release merge conflicts in this module, and the resolution is not
+mechanical.
+
+- In `TWINS`, keep `main`'s entries for Home (`/` and `/feed` →
+  `/shared-page/feed`) and drop its `/bonding` entry. Taking the `dev` side
+  whole leaves `home` switched on with no twin, which quietly drops
+  Production Home's stored copy; keeping the `/bonding` entry fails the
+  suite, which asserts that `/bonding` has no twin and that
+  `/shared-page/bonding` is not a twin address.
+- Delete the bonding files again. The `/bonding` twin route and the files
+  the removal took with it come back as modify/delete conflicts, and Git
+  leaves `main`'s copy in the tree: `shared-page/bonding/page.tsx`,
+  `BondingScreen.tsx` and its test, `FeaturedCurve.tsx`,
+  `lib/backend-api/bonding.ts`. Kept, the dead twin still builds and is
+  prerendered on every deploy.
+
+  None of this is early: the merge that raises these conflicts is the one
+  that takes the page away. The Production switch value is the separate
+  question, and the Switch values section above answers it.
+- In the `page-cache.test.ts` conflict, take `main`'s Home assertions and drop
+  its `/bonding` ones. The `dev` side's `twins.length === 0` line merges in
+  cleanly and fails once Home's twin route is back; that failure is the
+  reminder to restore the twin assertions with Home's twin, as the comments
+  there and in `proxy-page-cache.test.ts` say.
+- `proxy-page-cache.test.ts`, `scripts/check-page-cache.mjs` and this document
+  conflict too; the Switch values section above is inside one of them.
 
 ## Rollback
 
