@@ -4,11 +4,10 @@
 .kit { display: contents; }
 .gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
 .page[data-launches] .gut {
-  --workspace-gutter: 1rem;
   container: launches / inline-size;
-  width: calc(100% - var(--workspace-gutter) - 2.5rem);
+  width: calc(100% - var(--blast-space-4) - 2.5rem);
   max-width: 105rem;
-  margin-inline: var(--workspace-gutter) auto;
+  margin-inline: var(--blast-space-4) auto;
   padding-inline: 0;
 }
 /* Keep the corner controls in the reserved right gutter while the board fills the window. */
@@ -26,7 +25,7 @@
 .body { margin-top: 24px; min-width: 0; }
 .page[data-launches] .gut .body { margin-top: .5rem; }
 .page[data-launches] .gut .lists :global(.hm-lhd)::before {
-  inset-inline: calc(-1 * var(--workspace-gutter));
+  inset-inline: calc(-1 * var(--blast-space-4));
   bottom: 0;
   -webkit-mask-image: none;
   mask-image: none;
@@ -42,7 +41,7 @@
   top: var(--lane-header-top);
   z-index: 16;
 }
-.laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.25rem); }
+.laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
 .laneList .compactSwitch, .compactEnd { display: none; }
 
 /* Three 340px lanes, two 8px gaps, and 8px of list padding on both edges. */
