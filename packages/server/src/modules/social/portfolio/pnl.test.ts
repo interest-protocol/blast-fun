@@ -213,3 +213,8 @@ test("curve all-venue PnL preserves launch identity while unknown costs and mark
   assert.deepEqual(missingMark.totals, { realized_usd: "40.00", unrealized_usd: null, total_usd: null });
   assert.deepEqual(validator.validate("pnl-response", missingMark).errors, []);
 });
+
+test("a sale of an unknown amount leaves the realised P&L unknown, never zero", () => {
+  const answer = pnl([row("trade_buy", "100", "100"), row("trade_sell", "0", "60", { coin_amount: null })], "100");
+  assert.deepEqual([answer.assets[0].realized_usd, answer.totals.realized_usd, answer.totals.total_usd], [null, null, null]);
+});

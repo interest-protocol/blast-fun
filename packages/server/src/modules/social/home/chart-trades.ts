@@ -72,7 +72,7 @@ export function parseChartTradesQuery(params: URLSearchParams, mine = false): Ch
  * $1 coin type, $2 from (exclusive), $3 to (inclusive), $4 the market
  * checkpoint, $5 the visible trade kinds, $6 the filter's value (the
  * smallest USD, or the wallets), $7 rows to read. One statement per filter,
- * so each plans for its own index: the coin's time range for big trades,
+ * so each can plan for its own index: the coin's time range for big trades,
  * each wallet's for the creator's and the viewer's own.
  */
 function chartTradesSql(filter: string): string {

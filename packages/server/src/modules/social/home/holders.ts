@@ -18,7 +18,7 @@ import { namedOwnerSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
+import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, readTopHolders, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
@@ -65,9 +65,9 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
 
 const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().max(HOME_HOLDERS_MAX));
 
-/** `exits=1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
+/** `exits`, at most once and only `1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
 export function parseHoldersExits(params: URLSearchParams): boolean {
-  return params.get(HOME_HOLDER_EXITS_PARAM) === "1";
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_EXITS_PARAM), HOME_HOLDER_EXITS_PARAM) !== null;
 }
 
 /** `limit`, at most once, 1 to `HOME_HOLDERS_MAX` (default `HOME_HOLDERS_DEFAULT`). */

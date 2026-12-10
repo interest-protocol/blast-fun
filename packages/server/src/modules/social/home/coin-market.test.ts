@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { averageEntryUsd, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
+import { averageEntryUsd, parseHoldersExits, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -57,6 +57,8 @@ test("the market and holders reads take one canonical coin type; holders' limit 
   assert.equal(parseHoldersLimit(new URLSearchParams()), HOME_HOLDERS_DEFAULT);
   assert.equal(parseHoldersLimit(new URLSearchParams("limit=100")), 100);
   for (const bad of ["limit=0", "limit=101", "limit=1.5", "limit=x", "limit=5&limit=6"]) assert.throws(() => parseHoldersLimit(new URLSearchParams(bad)), invalid("limit"), bad);
+  assert.deepEqual(["", "exits=1"].map((query) => parseHoldersExits(new URLSearchParams(query))), [false, true]);
+  for (const bad of ["exits=0", "exits=true", "exits=", "exits=1&exits=1"]) assert.throws(() => parseHoldersExits(new URLSearchParams(bad)), invalid("exits"), bad);
   assert.equal(socialHomeMarketPath(COIN), `/api/social/home/market?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN, 100), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&limit=100`);

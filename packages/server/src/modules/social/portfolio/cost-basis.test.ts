@@ -281,7 +281,9 @@ test("exits: every sale's tokens and dollars, known apart from what the tokens c
   // One unpriced sale, whichever comes first, leaves the whole unknown: never a low total.
   assert.deepEqual(exits(bought, sell("300", "60"), sell("100", null)), UNKNOWN_EXITS);
   assert.deepEqual(exits(bought, sell("100", null), sell("300", "60")), UNKNOWN_EXITS);
-  assert.deepEqual(exits(bought, row("trade_sell", { usd_value: "60" })), UNKNOWN_EXITS, "a sale of an unknown amount");
+  const unknownAmount = costBasisBook(ledger(bought, row("trade_sell", { usd_value: "60" })));
+  assert.deepEqual(coinExitFigures(unknownAmount, SALE), UNKNOWN_EXITS, "a sale of an unknown amount");
+  assert.equal(unknownAmount.coins.get(COIN)?.realised, null);
   assert.deepEqual(exits(bought, sell("300", "60"), row("trade_unresolved")), UNKNOWN_EXITS, "it may have been a sale");
   assert.deepEqual(exits(bought, sell("0", null)), never, "a sale of nothing is no sale");
   // No ledger, or one cut short.
