@@ -188,6 +188,9 @@
   overflow-wrap: anywhere;
 }
 .markTail {
+  /* A featured title carries large marks, so its atom keeps the large glyph `size="lg"` asks for. */
+  --coin-post-quantum-link-size: 1.5rem;
+  --coin-post-quantum-glyph-size: 1.25rem;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;

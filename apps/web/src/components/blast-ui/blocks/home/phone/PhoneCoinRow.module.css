@@ -158,9 +158,6 @@
   pointer-events: none;
 }
 
-/* On a wrapped name line the helmet keeps the rest of the line to its left. */
-[data-blast-ui] .row :global(.coinPostQuantumLink) { margin-inline-end: auto; }
-
 [data-blast-ui] .rowLink:focus-visible {
   outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
   outline-offset: -0.125rem;
