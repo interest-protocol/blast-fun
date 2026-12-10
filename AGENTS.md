@@ -60,3 +60,12 @@ Before adding a PR to the merge queue, the CodeRabbit check has passed on the
 head commit; no check or a pending one means wait. Fix every CodeRabbit review
 thread, or answer it in the thread with the reason it stays. Either Fable or Astra
 must review the diff.
+
+We review on one CodeRabbit seat, and that seat's hourly allowance shrinks the
+more reviews it spends in a rolling seven days, so one pull request should cost
+one review. Open a pull request as a draft while you are still pushing: drafts
+are not reviewed, and marking it ready reviews the finished work. A later push
+no longer starts a review by itself (`auto_incremental_review: false` in
+`.coderabbit.yaml`), so after your fix round ask once, by hand, with
+`@coderabbitai full review`, and only when the head is final — any push while
+that review runs cancels it. Never ask after every fix.
