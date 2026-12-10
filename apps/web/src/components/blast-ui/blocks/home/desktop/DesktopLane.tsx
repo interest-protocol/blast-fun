@@ -5,7 +5,7 @@ import { Children, useId, useState, type ChangeEvent, type ReactNode } from "rea
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { CheckIcon, FiltersIcon, PartialRingIcon, SparkIcon } from "../../../kit/icons.tsx";
+import { BondingOrbitIcon, FiltersIcon, GraduatedBadgeIcon, LaunchSparkIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -67,7 +67,7 @@ const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
   ],
 };
 
-const STAGE_ICON = { new: SparkIcon, graduating: PartialRingIcon, graduated: CheckIcon };
+const STAGE_ICON = { new: LaunchSparkIcon, graduating: BondingOrbitIcon, graduated: GraduatedBadgeIcon };
 
 const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
   new: ["5K", "50K"],

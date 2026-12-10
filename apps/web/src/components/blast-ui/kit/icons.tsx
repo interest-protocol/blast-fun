@@ -55,21 +55,33 @@ export function PlusIcon({ className }: IconProps) {
   );
 }
 
-/** New launches. */
-export function SparkIcon({ className }: IconProps) {
+/** Two sparks mark a new launch. */
+export function LaunchSparkIcon({ className }: IconProps) {
   return (
-    <svg {...line} className={className} strokeWidth="1.8">
-      <path d="M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" />
+    <svg {...line} className={className} fill="currentColor" stroke="none">
+      <path d="M9.5 2.5c.6 4.3 2.7 6.4 7 7-4.3.6-6.4 2.7-7 7-.6-4.3-2.7-6.4-7-7 4.3-.6 6.4-2.7 7-7Z" />
+      <path d="M18 12.5c.4 2.8 1.7 4.1 4.5 4.5-2.8.4-4.1 1.7-4.5 4.5-.4-2.8-1.7-4.1-4.5-4.5 2.8-.4 4.1-1.7 4.5-4.5Z" />
     </svg>
   );
 }
 
-/** Launches with a bonding curve in progress. */
-export function PartialRingIcon({ className }: IconProps) {
+/** An open orbit marks a launch that is still bonding. */
+export function BondingOrbitIcon({ className }: IconProps) {
   return (
-    <svg {...line} className={className} strokeWidth="2.2">
-      <circle cx="12" cy="12" opacity=".28" r="8" />
-      <path d="M12 4a8 8 0 1 1-8 8" />
+    <svg {...line} className={className} strokeWidth="2">
+      <path d="M12 4a8 8 0 1 1-7.5 5.2" />
+      <circle cx="12" cy="12" fill="currentColor" r="2" stroke="none" />
+      <circle cx="4.5" cy="9.2" fill="currentColor" r="1.75" stroke="none" />
+    </svg>
+  );
+}
+
+/** A checked hexagon marks completion of bonding. */
+export function GraduatedBadgeIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeWidth="2">
+      <path d="M12 2.75 20 7.4v9.2l-8 4.65-8-4.65V7.4Z" />
+      <path d="m8.25 12 2.5 2.5 5-5" />
     </svg>
   );
 }
