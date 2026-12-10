@@ -88,6 +88,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   const wait = useQuickBuyWait(quickBuy?.signs ?? false);
   if (!quickBuy && !sell) return null;
   const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
+  const [whole, fraction] = quickBuy?.amount.split(".") ?? [];
   return (
     <span className={styles.actions}>
       {quickBuy ? (
@@ -96,7 +97,11 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
           onClick={() => {
             if (!busy) onQuickBuy(coin);
           }} title={wait?.text ?? buyLabel}>
-          <span><span className={styles.amount}>{`${quickBuy.amount} ${quickBuy.coin}`}</span></span>
+          <span>
+            <span className={styles.amount}>
+              {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}{quickBuy.coin}
+            </span>
+          </span>
         </Button>
       ) : null}
       {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}

@@ -148,7 +148,7 @@ test("the phone card Quick Buy shows the configured amount and payment currency"
     try {
       const buy = container.querySelector<HTMLButtonElement>("button.lg-qb");
       assert.ok(buy);
-      assert.equal(buy.textContent, `2.5 ${currency}`);
+      assert.equal(buy.textContent, `2.5\u00a0${currency}`);
       assert.equal(buy.getAttribute("aria-label"), `Quick buy 2.5 ${currency} of ${phoneBase.name}`);
       assert.equal(buy.closest("a"), null);
       await act(async () => buy.click());
