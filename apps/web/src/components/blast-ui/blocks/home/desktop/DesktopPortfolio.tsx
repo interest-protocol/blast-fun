@@ -97,8 +97,12 @@ export type DesktopPortfolioProps = Readonly<{
   page: WalletTab | null;
   /** Opens a money page inside the drawer, or (null) goes back to your coins. */
   onPage: (page: WalletTab | null) => void;
-  /** The open page's panel: the wallet's own Deposit, Withdraw or Bridge. */
-  pageBody?: ReactNode;
+  /**
+   * The open page's panel: the wallet's own Deposit, Withdraw or Bridge. `live` is false once Back has
+   * been pressed and the page is only sliding out, so the panel stands its work down at the press
+   * rather than when it finally goes: a counting Undo must not send on its way out.
+   */
+  pageBody?: (live: boolean) => ReactNode;
   /** A cash row's Swap, starting from that coin. Left out: cash rows carry no action. */
   onSwap?: (key: string) => void;
   onSell: (key: string, pct: PortfolioSellPct) => void;
@@ -361,14 +365,14 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
         <DrawerCoins onPage={onPage} onSwap={swap} portfolio={portfolio} />
       </div>
       <div className={styles.page} data-open={shown ? "" : undefined} data-pf-page={page ?? undefined} inert={!shown}>
-        {page ? <DrawerPage body={portfolio.pageBody} onPage={onPage} page={page} /> : null}
+        {page ? <DrawerPage body={portfolio.pageBody} live={shown !== null} onPage={onPage} page={page} /> : null}
       </div>
     </Dialog.Popup>
   );
 }
 
 /** A money page inside the drawer: back to your coins beside the three pages as tabs, which name it, then its panel. */
-function DrawerPage({ page, body, onPage }: Readonly<{ page: WalletTab; body: ReactNode; onPage: (page: WalletTab | null) => void }>) {
+function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; body: DesktopPortfolioProps["pageBody"]; live: boolean; onPage: (page: WalletTab | null) => void }>) {
   const panel = useRef<HTMLDivElement>(null);
   useSlideIn(panel, PAGES.findIndex((each) => each.value === page));
   return (
@@ -378,7 +382,7 @@ function DrawerPage({ page, body, onPage }: Readonly<{ page: WalletTab; body: Re
         <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
       </div>
       <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" ref={panel} role="tabpanel">
-        {body}
+        {body?.(live)}
       </div>
     </>
   );

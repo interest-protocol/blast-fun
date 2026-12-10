@@ -135,7 +135,7 @@ test("going back keeps the money page's panel until its slide ends, and a page o
   let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
   const render = () => act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
     total: "$44.00", today: null, hotkey: "P", open: true, coins: [], page,
-    onPage: (next) => { page = next; void render(); }, pageBody: page ? <p data-body="">{page}</p> : null, onSell: noop, onBuy: noop,
+    onPage: (next) => { page = next; void render(); }, pageBody: () => (page ? <p data-body="">{page}</p> : null), onSell: noop, onBuy: noop,
   }} />));
   const press = (find: (button: HTMLButtonElement) => boolean) => act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(find)?.click();

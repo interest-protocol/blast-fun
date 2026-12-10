@@ -7,6 +7,7 @@ import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Fiel
 import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { CopyAddress } from "../../../CopyAddress.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { SentCheck } from "./wallet-icons.tsx";
@@ -127,7 +128,10 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
  * The wallet's Withdraw tab (Main.dc.html `#ws-panel` when Withdraw is picked): pick a coin you hold,
  * then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
  */
-export function WalletWithdraw({ view, from }: Readonly<{ view: WalletWithdrawView; /** The wallet it leaves from, where nothing else on screen names it. */ from?: string }>) {
+/** The wallet a withdrawal leaves from: its name for the line, its address for the copy. */
+export type WithdrawFrom = Readonly<{ name: string; address: string }>;
+
+export function WalletWithdraw({ view, from }: Readonly<{ view: WalletWithdrawView; /** The wallet it leaves from, where nothing else on screen names it. */ from?: WithdrawFrom }>) {
   const announcement = view.step === "list" ? (view.rows === null ? "Loading your coins" : "") : view.announce;
   return (
     <>
@@ -200,7 +204,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   );
 }
 
-function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: string }>) {
+function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: WithdrawFrom }>) {
   // While it counts or sends, the amount, coin and address hold still.
   const held = view.counting || view.sending;
   return (
@@ -212,7 +216,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         label="Send"
         onChange={(event) => view.onAmount(event.currentTarget.value)}
         readOnly={held}
-        sub={<><span>{view.usd}</span>{from ? <span className="num">From {from}</span> : null}</>}
+        sub={<><span>{view.usd}</span>{from ? <CopyAddress className={`num ${styles.from}`} copyLabel="Copy the sending wallet address" label="From" name={from.name} value={from.address} /> : null}</>}
         top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>

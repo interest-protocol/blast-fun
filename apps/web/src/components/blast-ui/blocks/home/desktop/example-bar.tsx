@@ -245,7 +245,7 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     todayUsd: empty || !view.today ? null : "$96.40",
     empty,
     coins: empty ? [] : view.coins,
-    pageBody: view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null,
+    pageBody: () => (view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null),
     onSwap: () => undefined,
     onSell: (key) => trade(key, "sell"),
     onBuy: (key) => trade(key, "buy"),

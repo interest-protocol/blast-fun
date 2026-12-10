@@ -13,6 +13,21 @@
 .step.step :global(.k-amt) { gap: 0.25rem; padding: 0.75rem 1rem; }
 .step.step :global(.k-amt-top) { min-block-size: 1.5rem; }
 .step.step :global(.k-amt-sub) { min-block-size: 1.25rem; }
+/* The wallet line under a field reads as words, so the reserved 1.25rem line holds and the field
+   under it never moves. */
+.wallet.wallet {
+  /* The kit's control sets its height and padding with `!important`, so the line is kept by its
+     custom properties: a plain line of words that happens to copy, not a chip. */
+  --control-height: 1.25rem;
+  --control-pad-block: 0;
+  --control-pad-start: 0;
+  --control-pad-end: 0;
+  --control-surface: transparent;
+  --control-shadow: none;
+  --control-gap: 0.25rem;
+  font: inherit;
+  text-align: end;
+}
 /* What you can spend reads as a figure, its label as a label. */
 .held { display: inline-flex; gap: 0.25rem; align-items: baseline; }
 /* Max is a press of its own, clear of the figure. */

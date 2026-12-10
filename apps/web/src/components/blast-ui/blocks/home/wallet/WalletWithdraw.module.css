@@ -15,3 +15,18 @@
 [data-blast-ui] .results .note {
   margin-block-start: 1rem;
 }
+
+/* The sending wallet reads as words on the sub row, so the field under it holds still. */
+.from.from {
+  /* The kit's control sets its height and padding with `!important`, so the line is kept by its
+     custom properties: a plain line of words that happens to copy, not a chip. */
+  --control-height: 1.25rem;
+  --control-pad-block: 0;
+  --control-pad-start: 0;
+  --control-pad-end: 0;
+  --control-surface: transparent;
+  --control-shadow: none;
+  --control-gap: 0.25rem;
+  font: inherit;
+  text-align: end;
+}

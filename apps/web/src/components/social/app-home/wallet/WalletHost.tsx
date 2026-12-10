@@ -252,7 +252,12 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
 
   const panel = (shown: WalletTab) => {
     if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
-    if (shown === "withdraw") return <WalletWithdraw from={place === "drawer" ? activeWallet?.label : undefined} view={withdraw} />;
+    // In the drawer nothing else on screen names the sending wallet, so the line carries it — and its
+    // full address, so one press copies the exact wallet.
+    if (shown === "withdraw") {
+      const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
+      return <WalletWithdraw from={from} view={withdraw} />;
+    }
     return <DepositPanel address={address} qr={qr} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
   };
 

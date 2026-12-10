@@ -96,7 +96,9 @@ export function pickStep({ title, chain, chains, query, tokens, current, held, h
   const matches = other ? matchTokens(tokens, query, other) : [...tokens];
   const rows: BridgePickRow[] = matches.slice(0, PICK_ROWS).map((token) => {
     const on = token.key === current;
-    const amount = (on ? held : "") || (holds?.[token.key] ?? "");
+    // `holds` is the other rows' reading. The coin you are on shows its own balance or stays blank
+    // until that read lands, so the row never names a figure the send does not check.
+    const amount = on ? held : (holds?.[token.key] ?? "");
     return {
       key: token.key,
       coin: bridgeCoin(token.symbol, token.logo, chain),
@@ -289,6 +291,9 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
   const other = CHAINS[input.chain].label;
   const line = walletLine(input.wallet);
   const blast = input.blast ? walletLine({ name: "Blast wallet", address: input.blast }) : "Blast wallet";
+  // The addresses travel beside their lines, so each line copies the exact wallet it names.
+  const blastAt = input.blast ?? null;
+  const lineAt = input.wallet?.address ?? null;
   return {
     step: "form",
     pay: {
@@ -300,6 +305,7 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
       invalid: input.invalid,
       usd: input.payUsd === null ? "" : `≈ ${usdText(input.payUsd)}`,
       wallet: input.into ? line : blast,
+      walletAddress: input.into ? lineAt : blastAt,
       locked: input.locked,
     },
     get: {
@@ -309,6 +315,7 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
       zero: input.out === null,
       usd: input.outUsd === null ? "" : `≈ ${usdText(input.outUsd)}`,
       wallet: input.into ? blast : line,
+      walletAddress: input.into ? blastAt : lineAt,
     },
     flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff },
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,

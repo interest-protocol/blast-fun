@@ -113,6 +113,7 @@ function demoFacts(s: BridgeDemo) {
     quoted: amount > 0 && !small && !quoting,
     eta: demoEta(ck),
     walletLine: wallet ? wallet.name + " · " + short(WALLET_ADDRESS[family]) : "",
+    walletAt: wallet ? WALLET_ADDRESS[family] : null,
   };
 }
 type DemoFacts = ReturnType<typeof demoFacts>;
@@ -231,7 +232,8 @@ function payField(s: BridgeDemo, f: DemoFacts, payC: BridgeCoin): BridgeFormStep
   return {
     coin: payC, label: (f.into ? "From " : "Send ") + payC.symbol + " on " + payC.chain + ". Change",
     balance: has ? kfmt(f.payBal ?? 0) : "", max: has && f.payMax > 0,
-    amount: s.amount, invalid: f.over || f.small, usd: "≈ " + usd(f.usdIn), wallet: f.into ? f.walletLine : "Blast wallet", locked: s.stage !== "",
+    amount: s.amount, invalid: f.over || f.small, usd: "≈ " + usd(f.usdIn), wallet: f.into ? f.walletLine : "Blast wallet",
+    walletAddress: f.into ? f.walletAt : null, locked: s.stage !== "",
   };
 }
 
@@ -240,6 +242,7 @@ function getField(f: DemoFacts, getC: BridgeCoin): BridgeFormStep["get"] {
   return {
     coin: getC, label: "Get " + getC.symbol + " on " + getC.chain + ". Change", amount: f.quoting ? "…" : quotedAmount, zero: !f.quoted,
     usd: "≈ " + usd(f.quoted ? f.outN * PX[f.getT] : 0), wallet: f.into ? "Blast wallet" : f.walletLine,
+    walletAddress: f.into ? null : f.walletAt,
   };
 }
 

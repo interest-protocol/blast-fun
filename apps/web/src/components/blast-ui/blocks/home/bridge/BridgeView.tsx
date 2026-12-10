@@ -10,6 +10,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
+import { CopyAddress } from "../../../CopyAddress.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
@@ -103,6 +104,8 @@ export type BridgeFormStep = Readonly<{
     usd: string;
     /** "MetaMask · 0x71C7…976F", "Blast wallet" or "". */
     wallet: string;
+    /** The full address behind that line, where there is one: the line copies it. */
+    walletAddress?: string | null;
     /** No typing while a wallet is asked. */
     locked: boolean;
   }>;
@@ -115,6 +118,8 @@ export type BridgeFormStep = Readonly<{
     zero: boolean;
     usd: string;
     wallet: string;
+    /** The full address behind that line, where there is one: the line copies it. */
+    walletAddress?: string | null;
   }>;
   flip: Readonly<{ label: string; off: boolean }>;
   /** Mayan's route and arrival time once quoting starts. */
@@ -336,7 +341,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         label="From"
         onChange={(event) => on.onAmount(event.target.value)}
         readOnly={pay.locked}
-        sub={<><span>{pay.usd}</span><span className="num">{pay.wallet}</span></>}
+        sub={<><span>{pay.usd}</span><WalletLine address={pay.walletAddress} text={pay.wallet} /></>}
         top={(
           <span className="num ws-bl">
             {pay.balance ? <span className={styles.held}>Balance <b>{pay.balance}</b></span> : null}
@@ -356,7 +361,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         fit
         key={`${get.coin.symbol}@${get.coin.chain}`}
         label="To"
-        sub={<><span>{get.usd}</span><span className="num">{get.wallet}</span></>}
+        sub={<><span>{get.usd}</span><WalletLine address={get.walletAddress} text={get.wallet} /></>}
         top={<span className="num" />}
         trailing={<CoinButton coin={get.coin} label={get.label} opens="get" onClick={on.onPickGet} />}
         value={get.amount}
@@ -462,6 +467,15 @@ function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin
       <CoinCaretIcon />
     </KitButton>
   );
+}
+
+/**
+ * The wallet under a field. Where we hold the address it is the shared copy control, so the whole line
+ * copies the exact wallet; where we do not ("Blast wallet", before one is linked) it stays plain words.
+ */
+function WalletLine({ text, address }: Readonly<{ text: string; address?: string | null }>) {
+  if (!text || !address) return <span className="num">{text}</span>;
+  return <CopyAddress className={`num ${styles.wallet}`} copyLabel="Copy the wallet address" name={text} value={address} />;
 }
 
 /** The coin's logo or letter tile, with its chain's badge (`ws-ic`). A logo that fails falls back to the tile. */
