@@ -1,8 +1,7 @@
-import brandPaths from "@blast/core/modules/mission-control/card-renderer/brand-paths.json" with { type: "json" };
-
-import { HELMET_VIEW_BOX } from "./helmet-art.ts";
-
 export const COIN_POST_QUANTUM_LABEL = "Post-quantum publishing";
+
+const BADGE_SIZE_PX = { sm: 12, md: 15, lg: 20 };
+const BADGE_COLOR = "var(--coin-post-quantum, var(--lp-coin-post-quantum, #6d35c5))";
 
 export function CoinPostQuantumMark({ size = "md", decorative = false }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean }>) {
   return (
@@ -10,11 +9,19 @@ export function CoinPostQuantumMark({ size = "md", decorative = false }: Readonl
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : COIN_POST_QUANTUM_LABEL}
       className={`coinVerified coinPostQuantum ${size}`}
+      fill={BADGE_COLOR}
+      height={BADGE_SIZE_PX[size]}
       role={decorative ? undefined : "img"}
-      viewBox={HELMET_VIEW_BOX}
+      viewBox="0 0 24 24"
+      width={BADGE_SIZE_PX[size]}
     >
       {decorative ? null : <title>{COIN_POST_QUANTUM_LABEL}</title>}
-      <path d={brandPaths.helmet} fillRule="evenodd" />
+      <g fill="none" stroke={BADGE_COLOR} strokeWidth="1.85">
+        <ellipse cx="12" cy="12" rx="10" ry="4.25" />
+        <ellipse cx="12" cy="12" rx="10" ry="4.25" transform="rotate(60 12 12)" />
+        <ellipse cx="12" cy="12" rx="10" ry="4.25" transform="rotate(-60 12 12)" />
+      </g>
+      <circle cx="12" cy="12" r="1.7" />
     </svg>
   );
 }
