@@ -19,30 +19,31 @@ const ONE_KEY = /^[A-Z0-9/?.,;'[\]\\=`-]$/;
 
 /**
  * Saved keys, when every action and tab has one key and no two share it; else the board's.
- * `tabOrder` is the reader's own strip (`tabsFrom`), because a key belongs to a place in it.
+ * `tabOrder` is the reader's own strip (`tabsFrom`), because a key belongs to a place in it: the
+ * board's keys are dealt over that strip, so Q always reaches the tab in the first place.
  */
 export function keysFrom(raw: unknown, tabOrder: readonly DesktopHomeTab[] = DESKTOP_TAB_ORDER): HomeHotkeys {
-  if (typeof raw !== "object" || raw === null) return DEFAULT_HOTKEYS;
+  const dealt = keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DESKTOP_TAB_KEYS);
+  const board: HomeHotkeys = { ...DEFAULT_HOTKEYS, tabs: dealt };
+  if (typeof raw !== "object" || raw === null) return board;
   const { actions, tabs } = raw as Record<string, unknown>;
-  if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return DEFAULT_HOTKEYS;
+  if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return board;
   const a = actions as Record<string, unknown>;
   const t = tabs as Record<string, unknown>;
   const all = [...HOME_ACTIONS.map((id) => a[id]), ...DESKTOP_TAB_ORDER.map((id) => t[id])];
-  if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return DEFAULT_HOTKEYS;
+  if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return board;
   const saved: HomeHotkeys = {
     actions: Object.fromEntries(HOME_ACTIONS.map((id) => [id, a[id]])) as Record<HomeAction, string>,
     tabs: Object.fromEntries(DESKTOP_TAB_ORDER.map((id) => [id, t[id]])) as Record<DesktopHomeTab, string>,
   };
   if (!("following" in a) && !("following" in t)) return saved;
-  // Saved while Following held a key: it is gone, and the three tabs take the board's Q W E, dealt
-  // over the reader's own strip so the first place still answers to Q. A tab key the reader set
-  // themselves goes with the four-key strip; an action sitting on Q, W or E takes the tab's old key,
-  // the swap the Shortcuts dialog would make.
-  const board = keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DESKTOP_TAB_KEYS);
+  // Saved while Following held a key: it is gone, and the three tabs take the board's Q W E. A tab
+  // key the reader set themselves goes with the four-key strip; an action sitting on Q, W or E takes
+  // the tab's old key, the swap the Shortcuts dialog would make.
   let keys = saved;
   for (const tab of DESKTOP_TAB_ORDER) {
-    const change = setHotkey(keys, `t:${tab}`, board[tab]);
-    if ("why" in change) return DEFAULT_HOTKEYS;
+    const change = setHotkey(keys, `t:${tab}`, dealt[tab]);
+    if ("why" in change) return board;
     keys = change.keys;
   }
   return keys;

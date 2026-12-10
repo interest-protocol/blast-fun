@@ -63,10 +63,13 @@ test("a key does nothing while typing, with a modifier, on a repeat or once take
 test("saved keys hold only when every key is one and unique", () => {
   const saved = JSON.parse(JSON.stringify({ ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, launch: "K" } }));
   assert.equal(keysFrom(saved).actions.launch, "K");
-  assert.equal(keysFrom({ ...saved, actions: { ...saved.actions, launch: "B" } }), DEFAULT_HOTKEYS);
-  assert.equal(keysFrom({ ...saved, actions: { ...saved.actions, launch: "KK" } }), DEFAULT_HOTKEYS);
-  assert.equal(keysFrom({ actions: saved.actions }), DEFAULT_HOTKEYS);
-  assert.equal(keysFrom("nope"), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "B" } }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "KK" } }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ actions: saved.actions }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom("nope"), DEFAULT_HOTKEYS);
+  // A set this device cannot use still leaves Q on the tab in the first place.
+  const turned = [...DESKTOP_TAB_ORDER].reverse();
+  assert.deepEqual(turned.map((tab) => keysFrom("nope", turned).tabs[tab]), ["Q", "W", "E"]);
 });
 
 test("keys saved while Following held one deal the three tabs Q W E again", () => {
