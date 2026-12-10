@@ -127,8 +127,66 @@ test("desktop: reaching the end of Launches loads more coins", async (t) => {
   await home.row("MOON").waitFor();
   const rows = laneRows(home.page, "New");
   const before = await rows.count();
-  await home.page.getByText("Loading more coins", { exact: true }).locator("..").scrollIntoViewIfNeeded();
+  await home.page.getByText("Loading more coins", { exact: true }).filter({ visible: true }).locator("..").scrollIntoViewIfNeeded();
   await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
+});
+
+test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true, theme: "light" });
+  await row("MOON").waitFor();
+  const panel = page.getByRole("tabpanel", { name: "Launches" });
+  const switcher = panel.getByRole("radiogroup", { name: "Lane" });
+  const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
+
+  for (const width of [1172, 1280, 1600, 1920, 3440]) {
+    await page.setViewportSize({ width, height: 768 });
+    assert.equal(await headings.count(), 3);
+    await switcher.waitFor({ state: "hidden" });
+    const geometry = await panel.evaluate((element) => {
+      const rail = document.querySelector(".rail")!.getBoundingClientRect();
+      const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
+      const board = element.closest(".k-card.list")!.getBoundingClientRect();
+      const dock = document.querySelector("[data-desktop-corner]")!.getBoundingClientRect();
+      return { x: board.x, toolbarX: toolbar.x, gap: board.y - toolbar.bottom, railGap: board.x - rail.right, width: board.width, dockClear: dock.left >= board.right };
+    });
+    assert.deepEqual(geometry, { x: 80, toolbarX: 80, gap: 8, railGap: 16, width: Math.min(width - 120, 1680), dockClear: true });
+  }
+
+  await page.setViewportSize({ width: 1024, height: 560 });
+  await switcher.waitFor();
+  assert.deepEqual(await headings.allTextContents(), ["New"]);
+  await switcher.getByRole("radio", { name: "New" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await panel.getByRole("heading", { name: "Bonding", exact: true }).waitFor();
+  assert.equal(await headings.count(), 1);
+  await row("SNOW").waitFor();
+  await row("MOON").waitFor({ state: "hidden" });
+  await openPopover(page, panel.getByRole("button", { name: "Filters for Bonding" }), "Filters");
+  await page.keyboard.press("Escape");
+
+  await page.evaluate(() => window.scrollTo(0, 320));
+  await assertEventually(async () => await panel.evaluate((element) => {
+    const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
+    const stage = element.querySelector<HTMLElement>(".lane-hd[data-stage='graduating']")!.getBoundingClientRect();
+    const selector = element.firstElementChild!.getBoundingClientRect();
+    return window.scrollY > 100 && Math.abs(selector.top - toolbar.bottom) <= 1
+      && Math.abs(stage.top - selector.bottom) <= 1 && stage.height === 44;
+  }), "the compact switch and stage heading pin beneath the toolbar");
+
+  await switcher.getByRole("radio", { name: "Graduated" }).click();
+  await panel.getByRole("heading", { name: "Graduated" }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await headings.count(), 3);
+  await page.setViewportSize({ width: 1024, height: 560 });
+  assert.deepEqual(await headings.allTextContents(), ["Graduated"]);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const filters = await openPopover(page, panel.getByRole("button", { name: "Filters for Bonding" }), "Filters");
+  await page.setViewportSize({ width: 1024, height: 560 });
+  assert.deepEqual(await headings.allTextContents(), ["Bonding"]);
+  await filters.getByRole("heading", { name: "Filters", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await panel.getByRole("button", { name: "Filters for Bonding" }).evaluate((button) => document.activeElement === button), true);
 });
 
 test("desktop: a lane's own filter narrows only that lane", async (t) => {

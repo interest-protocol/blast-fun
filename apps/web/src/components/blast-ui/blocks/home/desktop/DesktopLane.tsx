@@ -5,7 +5,7 @@ import { Children, useId, useState, type ChangeEvent, type ReactNode } from "rea
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { FiltersIcon } from "../../../kit/icons.tsx";
+import { CheckIcon, FiltersIcon, PartialRingIcon, SparkIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -67,8 +67,7 @@ const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
   ],
 };
 
-/** The board's lane keys, which kit.css colours the titles by. */
-const BOARD_LANE: Record<DesktopLaneKey, string> = { new: "new", graduating: "almost", graduated: "grad" };
+const STAGE_ICON = { new: SparkIcon, graduating: PartialRingIcon, graduated: CheckIcon };
 
 const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
   new: ["5K", "50K"],
@@ -78,7 +77,7 @@ const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
 
 export type DesktopLaneProps = Readonly<{
   lane: DesktopLaneKey;
-  /** The lane's one-word title: "New", "Graduating", "Graduated". */
+  /** The lane's one-word title: "New", "Bonding", "Graduated". */
   title: string;
   filter: DesktopLaneFilter;
   /** The lane's whole filter after a change, and which of its fields the trader changed. */
@@ -106,10 +105,11 @@ export type DesktopLaneProps = Readonly<{
 }>;
 
 /**
- * One desktop Home lane: the coloured title with its Filters button, then the rows. The title
+ * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
 export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, failed = false, hidden = [], empty: emptyLine, showEmptyDance = false, notice, children }: DesktopLaneProps) {
+  const StageIcon = STAGE_ICON[lane];
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   const dancing = empty && !loading && !failed && showEmptyDance && !on;
@@ -117,12 +117,15 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
     <div className={`lane-col ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
-      <div className="lane-hd">
-        <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
+      <div className={`lane-hd ${styles.header}`} data-stage={lane}>
+        <h3 className={`lane-h ${styles.title}`} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
+          <StageIcon className={styles.stageIcon} />
+          {title}
+        </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
             row already speaks "market cap" and "24 hours" in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
-        <span aria-hidden="true" className="lane-tf">MCap · 24h</span>
+        <span aria-hidden="true" className={`lane-tf ${styles.metrics}`}>MCap · 24h</span>
         <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
       </div>
       {notice}

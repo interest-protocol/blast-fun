@@ -1,6 +1,42 @@
 /* Glue for the board's inline styles on the lane (the CSP drops inline style attributes). The
    popover rules out-rank kit.css's `[data-blast-ui] .k-actions` as the board's inline style does. */
 .lane { min-width: 0; }
+.lane .header[data-stage] {
+  min-block-size: 2.75rem;
+  padding-block: 0;
+  background: var(--c-card, #121217);
+}
+.header[data-stage="new"] { --stage-color: var(--c-lane-new); }
+.header[data-stage="graduating"] { --stage-color: var(--c-lane-mid); }
+.header[data-stage="graduated"] { --stage-color: var(--series-1); }
+.title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: .5rem;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 740;
+  line-height: 1.1;
+}
+.title::before {
+  content: "";
+  flex: 0 0 0.125rem;
+  block-size: 1.25rem;
+  border-radius: 0.125rem;
+  background: var(--stage-color);
+}
+.stageIcon {
+  flex: 0 0 auto;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--stage-color);
+}
+/* Narrow embeds give the stage name and Filters priority over the metrics legend. */
+@container (width < 19rem) {
+  .header .metrics { display: none; }
+}
 .danceLane {
   display: flex;
   flex-direction: column;

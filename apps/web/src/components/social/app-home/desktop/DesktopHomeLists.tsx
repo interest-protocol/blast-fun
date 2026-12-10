@@ -121,9 +121,8 @@ function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows"
 }
 
 /**
- * Picks a lane from the switch in the Launches grid. When the switch is pinned under the toolbar
- * (the trader has scrolled into the grid), the new lane starts at its first card instead of
- * keeping the old lane's scroll depth.
+ * Picking a lane from the pinned switch starts it at the top, even when the previous lane
+ * was long enough to scroll.
  */
 function pickPinnedLane(panel: HTMLElement | null, pick: () => void) {
   pick();
@@ -136,16 +135,16 @@ function pickPinnedLane(panel: HTMLElement | null, pick: () => void) {
 }
 
 /**
- * Keeps a keyboard-focused card control clear of the pinned toolbar and lane switch. The cards'
+ * Keeps a keyboard-focused coin control clear of the pinned bars. The controls'
  * `scroll-margin` covers a control the browser scrolls in from off screen; a browser may not scroll one
  * that is already inside the viewport but under the pinned bars (Firefox and Safari may skip the margin
  * there), so this corrects the scroll after theirs. It measures the focused control itself and scrolls
  * only enough to clear the bars, with up to 16px of room that never pushes the control off the bottom.
  * Pointer focus is left alone: what was pressed is already in sight.
  */
-function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
-  const focused = target instanceof Element && target.matches(":focus-visible") && target.closest(".gc") ? target : null;
-  const bar = panel.firstElementChild;
+function revealBelowPinnedBar(panel: HTMLElement, target: EventTarget) {
+  const focused = target instanceof Element && target.matches(":focus-visible") && target.closest(".gc, [data-list-row]") ? target : null;
+  const bar = focused?.closest(".lane-col")?.querySelector(".lane-hd") ?? panel.firstElementChild;
   if (!focused || !bar) return;
   requestAnimationFrame(() => {
     const box = focused.getBoundingClientRect();
@@ -157,7 +156,9 @@ function revealBelowLaneSwitch(panel: HTMLElement, target: EventTarget) {
   });
 }
 
-/** Launches: New, Graduating and Graduated side by side and live, or one lane's cards in the grid view. */
+const LANE_ITEMS = APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }));
+
+/** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
 export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   read: Board["read"];
   board: Board["board"];
@@ -171,7 +172,7 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
 }>) {
   const ctx: DesktopListContext = rest;
   const { home } = ctx;
-  const { choices } = home;
+  const { choices, lane } = home;
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
@@ -210,17 +211,19 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
     });
   };
 
+  const laneSelector = <Seg aria-label="Lane" fit onValueChange={(next) => {
+    pickPinnedLane(lanePanel.current, () => home.pickLane(next));
+    release();
+    setFiltersOpen(null);
+  }} size="sm" value={lane} items={LANE_ITEMS} />;
+
   if (view === "grid") {
-    const lane = home.lane;
     const rows = visible(lane);
     const cards = rowsOf(lane, "grid", rows);
     const status = filtered.status(lane);
     const state = gridState(cards.length > 0, status.current, status.failed);
-    return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowLaneSwitch(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
-      <div className={`gc-tabs ${styles.laneSwitch}`}>
-        <Seg aria-label="Lane" fit onValueChange={(next) => pickPinnedLane(lanePanel.current, () => home.pickLane(next))} size="sm" value={lane}
-          items={APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }))} />
-      </div>
+    return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
+      <div className={`gc-tabs ${styles.laneSwitch}`}>{laneSelector}</div>
       {staleNotice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
@@ -237,14 +240,16 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
     </div>;
   }
 
-  return <div aria-label="Launches" role="tabpanel">
+  return <div aria-label="Launches" className={`${styles.lanePanel} ${styles.laneList}`}
+    onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
+    <div className={`${styles.laneSwitch} ${styles.compactSwitch}`}>{laneSelector}</div>
     {staleNotice}
     <div className={styles.lanes}>
       {APP_HOME_COLUMNS.map((column) => {
         const rows = visible(column);
         const status = filtered.status(column);
         return (
-          <div className={styles.lane} key={column}
+          <div className={styles.lane} data-current={column === lane ? "" : undefined} key={column}
             onPointerLeave={(event) => { if (mouse(event)) release(); }}
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
@@ -260,7 +265,11 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
                 hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
               showEmptyDance={status.current && column === "graduating" && !status.active && board?.[column].length === 0}
               onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
-              onFiltersOpenChange={(open) => setFiltersOpen(open ? column : null)}
+              onFiltersOpenChange={(open) => {
+                // Keep the filter trigger visible if the board switches to one lane while it is open.
+                if (open && column !== lane) home.pickLane(column);
+                setFiltersOpen(open ? column : null);
+              }}
               title={LANE_WORD[column]}
             >
               {rows.length ? <RankMotion {...rank(column, rows)}>
@@ -277,7 +286,12 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
         );
       })}
     </div>
-    <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} shown={limit} />
+    <div className={styles.wideEnd}>
+      <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} shown={limit} />
+    </div>
+    <div className={styles.compactEnd}>
+      <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
+    </div>
     <Retry failed={canRetryLaunches(read.isError, APP_HOME_COLUMNS.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;
 }

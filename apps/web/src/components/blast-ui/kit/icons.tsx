@@ -55,6 +55,25 @@ export function PlusIcon({ className }: IconProps) {
   );
 }
 
+/** New launches. */
+export function SparkIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeWidth="1.8">
+      <path d="M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6z" />
+    </svg>
+  );
+}
+
+/** Launches with a bonding curve in progress. */
+export function PartialRingIcon({ className }: IconProps) {
+  return (
+    <svg {...line} className={className} strokeWidth="2.2">
+      <circle cx="12" cy="12" opacity=".28" r="8" />
+      <path d="M12 4a8 8 0 1 1-8 8" />
+    </svg>
+  );
+}
+
 /** Done (sheet actions, 2.2 stroke); `thin` (1.8) is the success check inside a `k-btn` (`.k-ok`). */
 export function CheckIcon({
   className,
