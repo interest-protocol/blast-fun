@@ -78,10 +78,10 @@ test("Home shows the publication link separately from the coin link", async () =
   for (const view of views) {
     const { container, done } = await draw(view);
     try {
-      const helmet = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
-      assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
-      assert.equal(helmet?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
-      assert.equal(helmet?.parentElement?.closest("a, button"), null);
+      const publicationLink = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
+      assert.equal(publicationLink?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
+      assert.equal(publicationLink?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
+      assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
       assert.ok([...container.querySelectorAll("a")].some((link) => link.getAttribute("href") === view.props.coin.href));
     } finally {
       await done();
