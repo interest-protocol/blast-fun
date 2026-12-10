@@ -128,15 +128,22 @@ stray `bonding` fails the build again like any other unknown name.
 The release merge conflicts in this module, and the resolution is not
 mechanical.
 
-- Keep `main`'s `TWINS` entries for Home (`/` and `/feed` →
-  `/shared-page/feed`). Taking the `dev` side leaves `home` switched on with
-  no twin, which quietly drops Production Home's stored copy.
+- In `TWINS`, keep `main`'s entries for Home (`/` and `/feed` →
+  `/shared-page/feed`) and drop its `/bonding` entry. Taking the `dev` side
+  whole leaves `home` switched on with no twin, which quietly drops
+  Production Home's stored copy; keeping the `/bonding` entry fails the
+  suite, which asserts that `/bonding` has no twin and that
+  `/shared-page/bonding` is not a twin address.
 - Delete the bonding files again. The `/bonding` twin route and the files
   the removal took with it come back as modify/delete conflicts, and Git
   leaves `main`'s copy in the tree: `shared-page/bonding/page.tsx`,
   `BondingScreen.tsx` and its test, `FeaturedCurve.tsx`,
   `lib/backend-api/bonding.ts`. Kept, the dead twin still builds and is
-  prerendered on every deploy, and no test objects.
+  prerendered on every deploy.
+
+  None of this is early: the merge that raises these conflicts is the one
+  that takes the page away. The Production switch value is the separate
+  question, and the Switch values section above answers it.
 - In the `page-cache.test.ts` conflict, take `main`'s Home assertions and drop
   its `/bonding` ones. The `dev` side's `twins.length === 0` line merges in
   cleanly and fails once Home's twin route is back; that failure is the
