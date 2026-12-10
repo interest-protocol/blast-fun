@@ -88,7 +88,7 @@ export function CoinOverview(props: Readonly<{ page: CoinPage; fees?: ReactNode 
         );
     }),
     curveGroup("Fees", ({ launch, split }) => {
-        const routes = split.routes.filter(({ bps }) => bps > 0n);
+        const routes = split.routes.filter(({ bps }) => bps > 0);
         return (
           <>
             <Facts>
