@@ -153,7 +153,7 @@
   display: grid;
   place-items: center;
   padding: .125rem;
-  border-radius: var(--r-inner);
+  border-radius: var(--rd-s);
   background: var(--card);
   pointer-events: none;
 }
@@ -172,12 +172,13 @@
 
   /* Only let the publication target extend into a detail line without its own links or buttons. */
   [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) {
-    margin-block-end: calc(1.5rem - 44px);
+    margin-block-end: calc(1.5rem - var(--control-height));
   }
 
   [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) > span {
     align-self: flex-start;
-    margin-block-start: .375rem;
+    block-size: 1.5rem;
+    place-items: center;
   }
 }
 
