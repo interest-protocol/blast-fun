@@ -343,7 +343,10 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
 .hm-lhd::before{bottom:0;background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 }
-.hm-srch{flex:1 1 200px;max-width:300px;min-width:0}
+.hm-srch{flex:0 1 300px;max-width:300px;min-width:0;margin-left:auto}
+/* Search belongs with the controls on the right, not stranded after the tabs. Where a row has no
+   search, the right group keeps its own auto margin and nothing moves. */
+.hm-srch+.hm-lhd-r{margin-left:0}
 .hm-lhd-r{flex:0 0 auto;margin-left:auto;padding-left:8px;display:flex;align-items:center;gap:8px}
 .hm-tabs.k-seg{background:transparent;box-shadow:none}
 .hm-tabs.k-seg>.k-thumb{background:var(--track,var(--c-track,#1D1D23));box-shadow:none}
@@ -1486,7 +1489,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 .hp-x3{height:22px;padding:0 8px;border-radius:var(--rd-xs);font-size:13px;font-weight:700;line-height:24px;letter-spacing:0;color:var(--c-up,#3FD38B);background:color-mix(in srgb,var(--c-up,#3FD38B) 16%,transparent)}
 .hp-text{max-width:68ch;font-size:15px;line-height:20px;color:var(--c-ink-2,#D1D1D6);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .hp-x .hp-text{display:block;-webkit-line-clamp:unset}
-.hp-q{position:relative;z-index:1;margin-top:12px;padding:12px;border-radius:var(--rd-m);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.12);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;cursor:auto}
+.hp-q{position:relative;z-index:1;margin-top:12px;padding:12px 0 0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px;cursor:auto}
 .hp-qa{min-width:0;display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;border-radius:var(--rd-s);transition:transform .16s cubic-bezier(.23,1,.32,1)}
 .hp-qa:active{transform:scale(.98)}
 .hp-qa:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:4px}
