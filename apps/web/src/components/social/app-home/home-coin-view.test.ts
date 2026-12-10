@@ -96,7 +96,7 @@ test("view: a complete five-minute count of nothing reads $0, and a curve coin k
   });
   const view = homeCoinView(row, liveFigures(row), { column: "new", hot: false, nowMs: NOW });
   assert.equal(view.activity?.recentVolume?.text, "$0", "a covered zero is a reading, not a gap");
-  assert.match(view.activity?.recentVolume?.label ?? "", /No volume in the five-minute window/);
+  assert.match(view.activity?.recentVolume?.label ?? "", /No volume from the first full minute in the five-minute window/);
   assert.equal(view.activity?.trades?.text, "7", "the read's tracked count fills the cell");
 
   // A partial zero stays unknown: the priced part of the window covers none of it.

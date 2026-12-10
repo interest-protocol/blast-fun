@@ -362,7 +362,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   // A complete count of nothing is a reading, not a gap: a quiet five minutes shows $0, never "no reading yet".
   if (Number(volume.usd) === 0) {
     if (!volume.complete) return undefined;
-    return { text: "$0", zero: true, label: `No volume in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin` };
+    return { text: "$0", zero: true, label: `No volume from the first full minute in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin` };
   }
   // A partly priced total shows no `+`; the label calls it a priced subtotal.
   const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
