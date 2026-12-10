@@ -1,5 +1,6 @@
 .theme {
   color-scheme: light dark;
+  --coin-post-quantum: #6d35c5;
 
   background: var(--lp-canvas);
   color: var(--lp-ink);
@@ -13,6 +14,13 @@
 
 .theme[data-theme="dark"] {
   color-scheme: dark;
+  --coin-post-quantum: #c3a1ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme:not([data-theme="light"]) {
+    --coin-post-quantum: #c3a1ff;
+  }
 }
 
 /* Outranks the site-wide Mission Control ring in globals.css, whose pink is too light here. */
