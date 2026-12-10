@@ -121,7 +121,9 @@ has the page:
 Do not leave the name in a value for good: if a later page ever reuses it, the
 stale value switches that family on at its first deploy with nobody deciding
 to. Once no environment lists it, drop it from `RETIRED_FAMILIES` too, so a
-stray `bonding` fails the build again like any other unknown name.
+stray `bonding` fails the build again like any other unknown name. The two
+assertions in `page-cache.test.ts` that expect it to be ignored go in the same
+change: they become unknown-name assertions, like the one beside them.
 
 ### Carrying this to `main`
 
