@@ -1,16 +1,7 @@
 /*
- * The one Blast 404 (Jose, 2026-12-10). It fills whatever frame it is given — the root layout, the
- * launchpad shell or the app shell — and centres itself, so the page never reads as a half-loaded
- * screen. The figures are bigger than `EmptyState`'s box figures because here the message is the
- * whole page, not a slot inside one: 16px body text is the readability floor.
+ * The one Blast 404 (Jose, 2026-12-10). The column, the type and the spacing come from
+ * `EmptyState`'s `page` variant; what is here is the mark, the code and the two actions.
  */
-.panel {
-  min-block-size: min(32rem, 70dvh);
-  justify-content: center;
-  gap: 1.5rem;
-  padding: 2rem 1rem;
-  background: transparent;
-}
 
 /* The mark sits in its own pink glow. The glow is decoration: no figure rides on it. */
 .mark {
@@ -47,7 +38,6 @@
   font-size: 6.5rem;
   line-height: 6rem;
   letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
   color: transparent;
   background: linear-gradient(180deg, var(--ink) 18%, var(--muted) 130%);
   background-clip: text;
@@ -55,24 +45,9 @@
 }
 
 /*
- * `EmptyState` owns its title and sentence classes, so the two rules below reach them by shape
- * instead: with `heading={1}` the title is the panel's own `h1`, and the sentence is its only
- * direct `p` that is not the code above. Both grow past the box figures, since here the message is
- * the page.
+ * `Controls.module.css` owns a control's geometry and sets its height and padding `!important`, so
+ * the only way to a 44px target is its own custom properties.
  */
-.panel > h1 {
-  font-family: var(--display);
-  font-size: 1.75rem;
-  font-weight: 600;
-  line-height: 2rem;
-  letter-spacing: -0.01em;
-}
-.panel > p:not(.code) {
-  max-width: min(32ch, 100%);
-  font-size: 1rem;
-  line-height: 1.5rem;
-}
-
 .acts {
   display: flex;
   flex-wrap: wrap;
@@ -80,19 +55,16 @@
   justify-content: center;
 }
 .acts a {
-  min-block-size: 2.75rem;
-  padding-inline: 1.5rem;
+  --control-height: 2.75rem;
+  --control-pad: 1.5rem;
   font-size: 0.9375rem;
 }
 
 @media (max-width: 760px) {
-  .panel { gap: 1rem; }
   .code { font-size: 4rem; line-height: 3.5rem; }
-  .panel > h1 { font-size: 1.5rem; line-height: 1.75rem; }
-  .acts { inline-size: 100%; flex-direction: column; }
-  .acts a { inline-size: 100%; }
+  .acts { flex-direction: column; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mark::before { animation: none; opacity: 0.24; transform: none; }
+  .mark::before { animation: none; opacity: 0.24; }
 }

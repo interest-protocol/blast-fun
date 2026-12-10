@@ -32,3 +32,34 @@
   grid-row: 1 / span 2;
   margin: 0;
 }
+
+/*
+ * `page`: the message IS the page — a 404, a load that failed — not a slot inside one. No tonal
+ * box, figures a reader takes at page distance (28/16 against the box's 15/13), and an action row
+ * that spans the column so a phone can stack full-width buttons.
+ */
+.page {
+  min-block-size: min(32rem, 70dvh);
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 2rem 1rem;
+  background: transparent;
+}
+.page .title {
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 650;
+  line-height: 2rem;
+  letter-spacing: -0.04em;
+}
+.page .body {
+  max-width: min(32ch, 100%);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.page .action { align-self: stretch; }
+
+@media (max-width: 760px) {
+  .page { gap: 1rem; }
+  .page .title { font-size: 1.5rem; line-height: 1.75rem; }
+}

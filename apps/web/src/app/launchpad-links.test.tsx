@@ -38,8 +38,10 @@ test("the not-found page uses the app's title form and the one Blast 404", () =>
   // The tab title still reads "Page not found", which is what a browser history and a search
   // engine want; the page itself is `NotFoundPanel`, whose own test holds its copy and floors.
   const html = renderToStaticMarkup(<LaunchpadNotFound />);
-  assert.match(html, /<h1[^>]*>Off the board<\/h1>/);
+  assert.match(html, /<h1[^>]*>Off the board<span class="vh"> — page not found<\/span><\/h1>/);
   assert.match(html, /href="\/"[^>]*>Back to Home</);
+  // Outside `BlastUiRoot` the panel carries its own token root, or it draws with no tokens at all.
+  assert.match(html, /^<div data-blast-ui="">/);
   assert.doesNotMatch(html, /terminal/i);
 });
 

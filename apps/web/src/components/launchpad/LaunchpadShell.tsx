@@ -40,14 +40,3 @@ export function LaunchpadShell({
 }
 
 /** Honest interim content for a reserved launchpad route. */
-export function LaunchpadPlaceholder({
-  title,
-  children,
-}: Readonly<{ title: string; children: ReactNode }>) {
-  return (
-    <section className={styles.placeholder}>
-      <h1>{title}</h1>
-      {children}
-    </section>
-  );
-}
