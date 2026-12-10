@@ -61,11 +61,25 @@ head commit; no check or a pending one means wait. Fix every CodeRabbit review
 thread, or answer it in the thread with the reason it stays. Either Fable or Astra
 must review the diff.
 
-We review on one CodeRabbit seat, and that seat's hourly allowance shrinks the
-more reviews it spends in a rolling seven days, so one pull request should cost
-one review. Open a pull request as a draft while you are still pushing: drafts
-are not reviewed, and marking it ready reviews the finished work. A later push
-no longer starts a review by itself (`auto_incremental_review: false` in
-`.coderabbit.yaml`), so after your fix round ask once, by hand, with
-`@coderabbitai full review`, and only when the head is final — any push while
-that review runs cancels it. Never ask after every fix.
+We review on one CodeRabbit seat, and that seat's hourly allowance shrinks with
+the number of reviews it spends in a rolling seven days, so a pull request should
+cost one review, or two when it needs a fix round — never one per push. Open a
+pull request as a draft while you are still pushing: drafts are not reviewed, and
+marking it ready reviews the finished work. A later push no longer starts a review
+by itself (`auto_incremental_review: false` in `.coderabbit.yaml`), so when a fix
+round changes the head, ask once, by hand, with `@coderabbitai full review`, and
+only when the head is final — any push while that review runs cancels it. Never
+ask after every fix.
+
+The gate is a review that read the head, not a green check. With automatic
+incremental review off, the CodeRabbit check reads skipped on a later push and
+still counts as passing, and a rate-limited request leaves no review at all. So
+before you queue, check that the newest CodeRabbit review names the head commit:
+
+```bash
+gh api repos/interest-protocol/blast-fun/pulls/<n>/reviews \
+  --jq '.[] | select(.user.login | test("coderabbit";"i")) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
+```
+
+A kilobyte-sized body against the head commit is a review; anything else means
+ask again and wait for it.
