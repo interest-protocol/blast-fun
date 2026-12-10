@@ -486,7 +486,7 @@ The desktop Home bar: the live buy pill on the left; on the right, money (balanc
 
 [blocks/home/desktop/DesktopLane.tsx](blocks/home/desktop/DesktopLane.tsx) · examples [blocks/home/desktop/DesktopLane.example.tsx](blocks/home/desktop/DesktopLane.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopLane`
 
-One desktop Home lane: the coloured title with its Filters button, then the rows.
+One desktop Home lane: the stage heading with its Filters button, then the rows.
 
 | Example | Title | Frame |
 | --- | --- | --- |
