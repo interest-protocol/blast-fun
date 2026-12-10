@@ -211,6 +211,32 @@ async function ok<T>(response: Response, schema: Parameters<typeof validator.val
 
 const coin = `?coin=${encodeURIComponent(ORBIT)}`;
 
+const CURVE = `${hex("c0de")}::coin::CURVE`;
+const CURVE_POOL = `blast_curve:${hex("c701")}`;
+
+/** CURVE: a coin launched on a bonding curve that is still filling, no sale anywhere. */
+async function launchCurve(admin: Fixture["admin"], now: number, launcher: string, creator = launcher): Promise<void> {
+  await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'CURVE','CURVE',9),($2,'USDC','USDC',6) ON CONFLICT DO NOTHING", [CURVE, QUOTE]);
+  await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+    VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'7000000000',$5)`, [CURVE_POOL, CURVE, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
+  await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+    VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [CURVE, launcher, creator, CURVE_POOL, now - DAY]);
+}
+
+/** CURVE graduates: its curve is done and the coin has a launch vault. */
+async function graduateCurve(admin: Fixture["admin"]): Promise<void> {
+  await admin.query("UPDATE pools SET lifecycle = 'migrated' WHERE pool_key = $1", [CURVE_POOL]);
+  await admin.query(`INSERT INTO blast_infra_fixture.vaults
+    (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
+    VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,42000,0)`, [hex("fa01"), CURVE, `${hex("f")}::cetus::Venue`, QUOTE]);
+}
+
+/** A trade on CURVE's own curve: no sale, at its event's slot. */
+const onCurve = (at: number, side: "buy" | "sell", actor: string, dollars: number, checkpoint: number, extra: Partial<ChainActivityRow> = {}): ChainActivityRow =>
+  ({ ...trade(side, actor, dollars, at), checkpoint, coin_type: CURVE, presale_id: null, venue: "blast_curve", ...extra });
+/** A trade of CURVE on another venue, read from the transaction's balance changes. */
+const offCurve = (...args: Parameters<typeof onCurve>): ChainActivityRow => ({ ...onCurve(...args), event_slot: 4_294_967_295, venue: "cetus" });
+
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>
   withFixture(async ({ market, now }) => {
     const answer = await ok<HomeCoinMarket>(await market(coin), "home-coin-market");
@@ -301,6 +327,73 @@ test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio 
     assert.ok(plain.holders.every((holder) => !("sold_atoms" in holder) && !("proceeds_usd" in holder)));
   }));
 
+test("a curve coin's holders have their entry and exits, filling and graduated, by the portfolio's rule", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const [trader, keeper, gifted] = [hex("cc01"), hex("cc02"), hex("cc03")];
+    const tokens = (count: number) => String(count * 1_000_000_000);
+    const balance = (owner: string, count: number) => ({ coin_type: CURVE, owner, balance: tokens(count), updated_checkpoint: 50_000 });
+    const setBalance = (owner: string, count: number) => admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = $3 WHERE coin_type = $1 AND owner = $2", [CURVE, owner, tokens(count)]);
+    const figures = async () => {
+      const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address,
+        [holder.basis_usd, holder.basis_complete, holder.average_entry_usd, holder.sold_atoms, holder.proceeds_usd]]));
+    };
+    const unknown = [null, false, null, null, null];
+    await launchCurve(admin, now, hex("de02"));
+    await seedChainRead(admin, {
+      activity: [
+        // $10 for 250 tokens, then 100 of them for $8: 150 left at $0.04.
+        onCurve(now - 9 * HOUR, "buy", trader, 10, 57_000),
+        onCurve(now - 8 * HOUR, "sell", trader, 8, 57_001, { coin_amount: tokens(100) }),
+        onCurve(now - 8 * HOUR, "buy", keeper, 4, 57_002),
+        // Maya's two wallets are one holder: bought on one, sold from the other.
+        onCurve(now - 8 * HOUR, "buy", W.mayaA, 2, 57_003),
+        onCurve(now - 7 * HOUR, "sell", W.mayaB, 1, 57_004),
+        onCurve(now - 7 * HOUR, "buy", W.leo, 1, 57_005),
+        // Another coin's trades by the same wallet are not this one's.
+        { ...trade("sell", trader, 500, now - 7 * HOUR), checkpoint: 57_006 },
+      ],
+      coin_balances: [balance(trader, 150), balance(keeper, 100), balance(W.mayaA, 25), balance(W.leo, 24), balance(gifted, 10)],
+    });
+    const filling = {
+      [trader]: ["6.00", true, "0.04", tokens(100), "8.00"],
+      [keeper]: ["4.00", true, "0.04", "0", "0.00"],
+      maya: ["1.00", true, "0.04", tokens(25), "1.00"],
+      leo: unknown, // keeps his portfolio private
+      [gifted]: [null, false, null, "0", "0.00"], // a transfer in: no known cost, and nothing sold
+    };
+    assert.deepEqual(await figures(), filling);
+
+    await graduateCurve(admin);
+    assert.deepEqual(await figures(), filling, "graduating changes nobody's history");
+    // After it: 50 more sold on a pool for $10, one position with the curve's trades.
+    await seedChainRead(admin, { activity: [offCurve(now - 6 * HOUR, "sell", trader, 10, 57_010, { coin_amount: tokens(50) })] });
+    await setBalance(trader, 100);
+    assert.deepEqual((await figures())[trader], ["4.00", true, "0.04", tokens(150), "18.00"]);
+
+    // One unpriced sale: the entry stands, the exits are unknown.
+    await seedChainRead(admin, { activity: [offCurve(now - 5 * HOUR, "sell", trader, 1, 57_011, { usd_value: null })] });
+    await setBalance(trader, 75);
+    assert.deepEqual((await figures())[trader], ["3.00", true, "0.04", null, null]);
+    // A pool buy in one transaction with a curve sell: the net amounts cannot say what was paid, so nothing is claimed.
+    await seedChainRead(admin, { activity: [onCurve(now - 4 * HOUR, "sell", keeper, 1, 57_012), offCurve(now - 4 * HOUR, "buy", keeper, 1, 57_012)] });
+    assert.deepEqual((await figures())[keeper], unknown);
+    // A trade the indexer could not resolve.
+    await seedChainRead(admin, { activity: [offCurve(now - 3 * HOUR, "buy", W.mayaB, 0, 57_013, { kind: "trade_unresolved", coin_amount: null, usd_value: null })] });
+    assert.deepEqual((await figures()).maya, unknown);
+  }));
+
+test("a tracked pool's coin, launched on no curve, claims no entry or exits from its partial trades", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const { coinType } = INDEXED_POOL_COINS[0]!;
+    await seedChainRead(admin, {
+      activity: [{ ...trade("buy", W.anon, 10, now - HOUR), checkpoint: 57_000, coin_type: coinType, presale_id: null }, { ...trade("sell", W.anon, 4, now - HOUR), checkpoint: 57_001, coin_type: coinType, presale_id: null }],
+      coin_balances: [{ coin_type: coinType, owner: W.anon, balance: "150000000000", updated_checkpoint: 50_000 }],
+    });
+    const page = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(coinType)}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(page.holders.map((holder) => [holder.basis_usd, holder.average_entry_usd, holder.sold_atoms, holder.proceeds_usd]), [[null, null, null, null]]);
+  }));
+
 test("parity: a named holder's why is its latest active why on its own post about the coin, whatever its portfolio setting", { skip }, () =>
   withFixture(async ({ admin, activity, holders }) => {
     const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
@@ -373,28 +466,16 @@ test("creator=1: a sale creator's trades at any size but dust, newest first, cut
 
 test("creator=1: a curve coin answers its launcher's trades, filling or graduated; a coin nobody launched here has none, an unknown one is not found", { skip }, () =>
   withFixture(async ({ admin, now, trades }) => {
-    const curve = `${hex("c0de")}::coin::CURVE`;
     const launcher = hex("de02");
     const claimer = hex("de03");
-    const poolKey = `blast_curve:${hex("c701")}`;
-    await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'CURVE','CURVE',9),($2,'USDC','USDC',6) ON CONFLICT DO NOTHING`, [curve, QUOTE]);
-    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
-      VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'7000000000',$5)`, [poolKey, curve, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
-    await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
-      VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [curve, launcher, claimer, poolKey, now - DAY]);
-    const onCurve = (side: "buy" | "sell", actor: string, dollars: number, checkpoint: number): ChainActivityRow =>
-      ({ ...trade(side, actor, dollars, now - HOUR), checkpoint, coin_type: curve, presale_id: null, venue: "blast_curve" });
-    await seedChainRead(admin, { activity: [onCurve("buy", launcher, 20, 57_000), onCurve("sell", launcher, 15, 57_001), onCurve("buy", claimer, 9, 57_002), onCurve("buy", W.anon, 30, 57_003)] });
+    await launchCurve(admin, now, launcher, claimer);
+    await seedChainRead(admin, { activity: [onCurve(now - HOUR, "buy", launcher, 20, 57_000), onCurve(now - HOUR, "sell", launcher, 15, 57_001), onCurve(now - HOUR, "buy", claimer, 9, 57_002), onCurve(now - HOUR, "buy", W.anon, 30, 57_003)] });
     const span = `&from_ms=${now - DAY}&to_ms=${now}&creator=1`;
     const sides = async (coinType: string) => (await ok<HomeChartTradesPage>(await trades(`?coin=${encodeURIComponent(coinType)}${span}`), "home-chart-trades-page")).trades.map((row) => [row.side, row.usd]);
     const launched = [["sell", "15.00"], ["buy", "20.00"]];
-    assert.deepEqual(await sides(curve), launched, "the launcher's, not the wallet that claimed the creator's rights");
-    // Graduated: the curve is done and the coin has a launch vault.
-    await admin.query("UPDATE pools SET lifecycle = 'migrated' WHERE pool_key = $1", [poolKey]);
-    await admin.query(`INSERT INTO blast_infra_fixture.vaults
-      (vault_id,origin_kind,origin_id,meme_type,venue_type,venue,pool_id,quote_type,created_checkpoint,created_tx_slot)
-      VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,42000,0)`, [hex("fa01"), curve, `${hex("f")}::cetus::Venue`, QUOTE]);
-    assert.deepEqual(await sides(curve), launched);
+    assert.deepEqual(await sides(CURVE), launched, "the launcher's, not the wallet that claimed the creator's rights");
+    await graduateCurve(admin);
+    assert.deepEqual(await sides(CURVE), launched);
     assert.deepEqual(await sides(INDEXED_POOL_COINS[0]!.coinType), []);
     assert.equal((await trades(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}${span}`)).status, 404);
   }));

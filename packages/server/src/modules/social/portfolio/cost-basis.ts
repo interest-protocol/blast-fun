@@ -94,6 +94,28 @@ export type CostBasisRow = Readonly<{
 export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean }>;
 
 /**
+ * Chain PnL's completeness flag for the ledger row `r`, and the join that reads it: false for an unresolved trade or a
+ * balance-derived one that shares its transaction with an opposite curve trade, null for a balance-derived one chain
+ * PnL has not classified. Either makes the position's figures unknown (`isAccounted`).
+ */
+export const ACCOUNTING_COMPLETE_SQL = `CASE WHEN r.kind = 'trade_unresolved' THEN false
+      WHEN r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
+        THEN flow.accounting_complete
+      ELSE true END`;
+export const ACCOUNTING_FLOW_JOIN_SQL = `LEFT JOIN LATERAL (
+    SELECT p.accounting_complete FROM chain_read_v1.blast_pnl_activity p
+    WHERE r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
+      AND p.kind = r.kind AND p.checkpoint = r.checkpoint AND p.tx_slot = r.tx_slot
+      AND p.event_slot = r.event_slot AND p.part = r.part
+    LIMIT 1
+  ) flow ON true`;
+
+/** Whether the row can establish a basis; a ledger that does not read the flag (undefined) takes every row. */
+export function isAccounted(row: CostBasisRow): boolean {
+  return row.accounting_complete !== false && row.accounting_complete !== null;
+}
+
+/**
  * Each wallet's oldest rows of the four kinds, in chain order: a backward
  * scan of blast-infra's `(actor, timestamp_ms DESC)` index per wallet,
  * stopped at the cap, so an account's read is bounded by its wallets. Only a
@@ -115,10 +137,7 @@ export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncate
 const LEDGER_SQL = `
   SELECT r.kind, coalesce(launch.coin_type, r.coin_type, r.presale_id) AS asset_id, r.presale_id, r.actor,
     r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
-    CASE WHEN r.kind = 'trade_unresolved' THEN false
-      WHEN r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
-        THEN flow.accounting_complete
-      ELSE true END AS accounting_complete,
+    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
@@ -136,13 +155,7 @@ const LEDGER_SQL = `
   ) r
   LEFT JOIN (SELECT c.presale_id, c.coin_type FROM ${BLAST_LAUNCH_COINS} c WHERE c.presale_id IS NOT NULL) launch
     ON launch.presale_id = r.presale_id
-  LEFT JOIN LATERAL (
-    SELECT p.accounting_complete FROM chain_read_v1.blast_pnl_activity p
-    WHERE r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
-      AND p.kind = r.kind AND p.checkpoint = r.checkpoint AND p.tx_slot = r.tx_slot
-      AND p.event_slot = r.event_slot AND p.part = r.part
-    LIMIT 1
-  ) flow ON true
+  ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 
 export const COST_BASIS_STATEMENTS = Object.freeze({ ledger: LEDGER_SQL });
@@ -544,7 +557,7 @@ export function costBasisFiguresOf(
   for (const row of ledger.rows) {
     if (row.accounting_complete === null && includeUnavailableReason) {
       unaccounted.set(row.asset_id, { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
-    } else if ((row.accounting_complete === false || row.accounting_complete === null) && !unaccounted.has(row.asset_id)) {
+    } else if (!isAccounted(row) && !unaccounted.has(row.asset_id)) {
       unaccounted.set(row.asset_id, UNKNOWN_BASIS);
     }
   }

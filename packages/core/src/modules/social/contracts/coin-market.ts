@@ -107,8 +107,9 @@ export const HOME_CREATOR_TRADES_PARAM = "creator";
  * `pnl_multiple` at the coin's fresh price. `average_entry_usd` is the
  * basis per whole token, twelve significant digits, null whenever the basis
  * is incomplete. `value_usd` is the balance at the price now, two places.
- * Only a sale's coin has a basis (its trades carry the sale): every holder
- * of a standalone vault coin answers the unknown basis.
+ * A sale's coin and a coin launched on a Blast curve, filling or graduated,
+ * have a basis. Every holder of any other coin (a tracked pool's) answers the
+ * unknown basis: only some of its trades are indexed.
  *
  * With `exits=1`: `sold_atoms` and `proceeds_usd`, every sale the holder made
  * and its dollars. Several holders' average exit price is the sum of their
