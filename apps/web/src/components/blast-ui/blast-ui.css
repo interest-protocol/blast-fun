@@ -931,9 +931,11 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
     inset-inline: max(-0.25rem, calc((var(--control-height) - 1.75rem) / 2));
   }
 }
-@media (width > 760px) and (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork])):hover .coinPostQuantum {
-    --coin-post-quantum: color-mix(in srgb, var(--coin-post-quantum-idle) 85%, var(--ink));
+@supports (color: color-mix(in srgb, black, white)) {
+  @media (width > 760px) and (hover: hover) and (pointer: fine) {
+    [data-blast-ui] .coinPostQuantumLink[data-ui-icon]:where(:not([data-artwork])):hover .coinPostQuantum {
+      --coin-post-quantum: color-mix(in srgb, var(--coin-post-quantum-idle) 85%, var(--ink));
+    }
   }
 }
 @media (any-pointer: coarse) {
