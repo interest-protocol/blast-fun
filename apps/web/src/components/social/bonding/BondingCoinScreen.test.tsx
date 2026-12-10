@@ -54,18 +54,18 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.equal(doc.querySelector('[aria-label="Launch history"] button')?.getAttribute("aria-expanded"), "false");
 });
 
-test("the purple helmet opens the coin publication transaction and keeps the known-deployer mark", () => {
+test("the post-quantum badge opens the coin publication transaction and keeps the known-deployer mark", () => {
   const page = coinScreenFixture();
   const digest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
   const doc = new JSDOM(renderToStaticMarkup(coinScreen(page, true, true, digest))).window.document;
   const selector = 'a[aria-label="Post-quantum publishing. View coin publication transaction"]';
-  const helmet = doc.querySelector<HTMLAnchorElement>(selector);
-  assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
-  assert.equal(helmet?.target, "_blank");
-  assert.ok(helmet?.relList.contains("noopener"));
-  assert.ok(helmet?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
+  const publicationLink = doc.querySelector<HTMLAnchorElement>(selector);
+  assert.equal(publicationLink?.href, `https://suiscan.xyz/mainnet/tx/${digest}`);
+  assert.equal(publicationLink?.target, "_blank");
+  assert.ok(publicationLink?.relList.contains("noopener"));
+  assert.ok(publicationLink?.matches('[data-ui-icon][data-ui-size="xs"][data-ui-variant="secondary"]'));
   assert.ok(doc.querySelector('svg[aria-label="Known deployer"]'));
-  assert.equal(helmet?.parentElement?.closest("a, button"), null);
+  assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
   assert.equal(render(page, true).querySelector(selector), null);
 });
 
