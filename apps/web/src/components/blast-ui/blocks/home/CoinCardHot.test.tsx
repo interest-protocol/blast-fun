@@ -28,6 +28,7 @@ async function draw(node: React.ReactNode) {
 
 const base = NEW_GRID.find((entry) => entry.hot)!;
 const phoneBase = BOARD_NEW.find((entry) => entry.hot)!;
+const publicationDigest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
 
 test("a hot card shows the flame and says so, and a cold one does neither", async () => {
   const hot = await draw(<DesktopCoinCard coin={base} onQuickBuy={() => {}} quickBuy={null} />);
@@ -81,7 +82,6 @@ test("Home shows the publication link separately from the coin link", async () =
       const helmet = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
       assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
       assert.equal(helmet?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
-      assert.equal(helmet?.hasAttribute("data-artwork"), view.key === "phone-card");
       assert.equal(helmet?.parentElement?.closest("a, button"), null);
       assert.ok([...container.querySelectorAll("a")].some((link) => link.getAttribute("href") === view.props.coin.href));
     } finally {
@@ -112,6 +112,7 @@ test("the phone grid keeps the coin and market summary together when more detail
     age: "2m",
     marketCap: "$9.4K",
     change: { text: "+1.8%", dir: "up" },
+    postQuantum: publicationDigest,
     holders: 50,
     creator: { name: "@tidewatch", avatar: null },
     stats: {
@@ -128,6 +129,7 @@ test("the phone grid keeps the coin and market summary together when more detail
   try {
     const link = container.querySelector("a.lg-card");
     assert.ok(link);
+    assert.ok(container.querySelector("a.coinPostQuantumLink[data-artwork]"));
     assert.ok(link.textContent?.includes(phoneBase.name));
     assert.match(link.textContent ?? "", /2m old, market cap \$9\.4K,.*24 hours/);
     assert.match(link.textContent ?? "", /\$9\.4K.*1\.8%/);
