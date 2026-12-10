@@ -103,9 +103,11 @@ and a twin while a family has one), so a typo fails the deploy. It matters
 that the build reads it: the proxy reads the same config on every request, so
 a bad value that got past a build would answer nothing.
 
-`bonding` is no longer a family (2026-12-10). Clear it from the dev value
-before the next dev build, and from the Production value in the release that
-carries the removal to `main`: a value still naming it fails that build.
+`bonding` is no longer a family (2026-12-10). It is listed as retired in
+`page-cache.ts`, so a value still naming it is ignored rather than failing the
+build: the dev value (`bonding`) and the Production value (`bonding,home`) can
+be cleaned up whenever, and `home` keeps working meanwhile. Remove the name
+from both, then drop it from `RETIRED_FAMILIES`.
 
 ## Rollback
 
