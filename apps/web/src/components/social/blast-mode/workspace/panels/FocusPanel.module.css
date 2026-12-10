@@ -232,6 +232,13 @@
 .coinMark { display:block; flex:none; width:2rem; height:2rem; overflow:hidden; border-radius:0.625rem; }
 .coinMark > * { width:100%; height:100%; }
 .coinNames { display:flex; flex-direction:column; align-items:flex-start; row-gap:0.25rem; min-width:0; }
+/* Follow the project links beside the publication link. */
+.coinTitle {
+  --coin-post-quantum-link-size:1.75rem;
+  --coin-post-quantum-glyph-size:0.875rem;
+  --coin-post-quantum-link-radius:var(--r-inner);
+  --coin-post-quantum-link-hover:var(--workspace-inset);
+}
 .coinTitle { display:flex; flex-wrap:wrap; align-items:center; gap:0.25rem; min-width:0; max-width:100%; min-height:1.25rem; }
 .coinTitle > nav { flex:none; margin-block:-0.25rem; }
 /* Change coin is 20px with no padding (BlastMode.dc.html); the 28px links count as 20px so the row keeps its height. When the row is short of room the links move under the name, a long name ends in an ellipsis, and the ticker is never cut: it wraps only when it alone is wider than the card. */

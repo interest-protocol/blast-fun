@@ -6,25 +6,13 @@
   padding-block: 0;
   background: var(--c-card, #121217);
 }
-.header[data-stage="new"] { --stage-color: var(--c-lane-new); }
-.header[data-stage="graduating"] { --stage-color: var(--c-lane-mid); }
-.header[data-stage="graduated"] { --stage-color: var(--series-1); }
 .title {
-  display: flex;
   flex: 1 1 auto;
-  align-items: center;
-  gap: .5rem;
   min-inline-size: 0;
   margin: 0;
   font-size: 1.25rem;
   font-weight: 740;
   line-height: 1.5rem;
-}
-.stageIcon {
-  flex: 0 0 auto;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  color: var(--stage-color);
 }
 /* Narrow embeds give the stage name and Filters priority over the metrics legend. */
 @container (width < 19rem) {

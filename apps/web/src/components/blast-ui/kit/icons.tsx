@@ -55,37 +55,6 @@ export function PlusIcon({ className }: IconProps) {
   );
 }
 
-/** Two sparks mark a new launch. */
-export function LaunchSparkIcon({ className }: IconProps) {
-  return (
-    <svg {...line} className={className} fill="currentColor" stroke="none">
-      <path d="M9.5 2.5c.6 4.3 2.7 6.4 7 7-4.3.6-6.4 2.7-7 7-.6-4.3-2.7-6.4-7-7 4.3-.6 6.4-2.7 7-7Z" />
-      <path d="M18 12.5c.4 2.8 1.7 4.1 4.5 4.5-2.8.4-4.1 1.7-4.5 4.5-.4-2.8-1.7-4.1-4.5-4.5 2.8-.4 4.1-1.7 4.5-4.5Z" />
-    </svg>
-  );
-}
-
-/** An open orbit marks a launch that is still bonding. */
-export function BondingOrbitIcon({ className }: IconProps) {
-  return (
-    <svg {...line} className={className} strokeWidth="2">
-      <path d="M12 4a8 8 0 1 1-7.5 5.2" />
-      <circle cx="12" cy="12" fill="currentColor" r="2" stroke="none" />
-      <circle cx="4.5" cy="9.2" fill="currentColor" r="1.75" stroke="none" />
-    </svg>
-  );
-}
-
-/** A checked hexagon marks completion of bonding. */
-export function GraduatedBadgeIcon({ className }: IconProps) {
-  return (
-    <svg {...line} className={className} strokeWidth="2">
-      <path d="M12 2.75 20 7.4v9.2l-8 4.65-8-4.65V7.4Z" />
-      <path d="m8.25 12 2.5 2.5 5-5" />
-    </svg>
-  );
-}
-
 /** Done (sheet actions, 2.2 stroke); `thin` (1.8) is the success check inside a `k-btn` (`.k-ok`). */
 export function CheckIcon({
   className,

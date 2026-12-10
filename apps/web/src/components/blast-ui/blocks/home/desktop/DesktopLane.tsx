@@ -5,7 +5,7 @@ import { Children, useId, useState, type ChangeEvent, type ReactNode } from "rea
 import { Chip } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { BondingOrbitIcon, FiltersIcon, GraduatedBadgeIcon, LaunchSparkIcon } from "../../../kit/icons.tsx";
+import { FiltersIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -67,8 +67,6 @@ const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
   ],
 };
 
-const STAGE_ICON = { new: LaunchSparkIcon, graduating: BondingOrbitIcon, graduated: GraduatedBadgeIcon };
-
 const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
   new: ["5K", "50K"],
   graduating: ["5K", "50K"],
@@ -109,7 +107,6 @@ export type DesktopLaneProps = Readonly<{
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
 export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, failed = false, hidden = [], empty: emptyLine, showEmptyDance = false, notice, children }: DesktopLaneProps) {
-  const StageIcon = STAGE_ICON[lane];
   const on = isFilterOn(filter);
   const empty = Children.toArray(children).length === 0;
   const dancing = empty && !loading && !failed && showEmptyDance && !on;
@@ -119,7 +116,6 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     <div className={`lane-col ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
       <div className={`lane-hd ${styles.header}`} data-stage={lane}>
         <h3 className={`lane-h ${styles.title}`} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
-          <StageIcon className={styles.stageIcon} />
           {title}
         </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every

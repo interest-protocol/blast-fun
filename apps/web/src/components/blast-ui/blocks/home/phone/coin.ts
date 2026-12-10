@@ -47,14 +47,14 @@ export type PhoneCoin = Readonly<{
   spark?: readonly number[];
   /** The line's colour: the change's when both cover one window, neutral over another window. */
   sparkTrend?: "up" | "down" | "flat";
-  /** Who launched it: `name` is shown as is ("@handle", a callsign or a short wallet). */
+  /** Who launched it, as a handle, callsign, or short wallet address. */
   creator?: CoinCreator;
   /** Counts live updates; each new value rolls the digits that changed. */
   tick?: number;
   activity?: CoinActivityView;
-  /** Trader stats, behind the card's Stats toggle. */
+  /** Trader stats supplied by the Home feed. */
   stats?: CoinStats;
-  /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
+  /** The Home feed is still loading trader stats and creator information. */
   statsPending?: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
   standout?: Standouts | undefined;
