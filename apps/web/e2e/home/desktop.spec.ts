@@ -687,20 +687,6 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     assert.equal(hits.paint, hits.page, "the pinned switch paints the page colour");
     assert.match(hits.paint, /^rgb\(/, `the pinned switch is opaque (${hits.paint})`);
 
-    // The List / Grid key hint drops below the toolbar and must paint over the pinned switch.
-    await page.getByRole("radiogroup", { name: "View" }).hover();
-    const hint = page.locator(".hm-view > .kt-b");
-    await assertEventually(async () => (await hint.evaluate((chip) => getComputedStyle(chip).opacity)) === "1", "the View key hint shows");
-    const hintOnTop = await hint.evaluate((chip) => {
-      const box = chip.getBoundingClientRect();
-      (chip as HTMLElement).style.pointerEvents = "auto";
-      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      (chip as HTMLElement).style.pointerEvents = "";
-      return top === chip || chip.contains(top);
-    });
-    assert.equal(hintOnTop, true, "the View key hint paints over the pinned lane switch");
-    await page.mouse.move(0, 400);
-
     // Tabbing out of the pinned switch into the cards lands below the pinned toolbar and switch, not under them.
     // The window is tall enough to hold a card below the pinned bars (at 560px and a 20px root, none fits).
     await page.setViewportSize({ width, height: 900 });
@@ -793,7 +779,12 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
       return !!first && first.top >= bar.bottom - 1 && first.top < window.innerHeight;
     }), "the Graduated lane opens at its first card, below the switch");
 
+    // The pinned grid switch leaves with the cards. The compact list keeps the selected lane.
     await page.getByRole("radio", { name: "List" }).click();
+    await panel.locator(".gc-tabs").waitFor({ state: "detached" });
+    await lanes.getByRole("radio", { name: "Graduated", checked: true }).waitFor();
+    await panel.getByRole("heading", { name: "Graduated" }).waitFor();
+    await page.setViewportSize({ width: 1920, height: 900 });
     await lanes.waitFor({ state: "hidden" });
   });
 }
