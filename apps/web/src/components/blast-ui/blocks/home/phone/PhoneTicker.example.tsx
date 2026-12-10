@@ -1,7 +1,7 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { ArrivingTickerExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
-import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
+import { PhoneTicker, type PhoneTickerBuy, type PhoneTickerMover } from "./PhoneTicker.tsx";
 
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
 const RHO: PhoneTickerBuy = {
@@ -13,6 +13,14 @@ const RHO: PhoneTickerBuy = {
   big: false,
   coin: { symbol: "STONE", name: "Stone Cut", href: "#stone", logo: null, tone: "cyan" },
 };
+
+/** What the slot shows while no trade has landed: the board's own order, each coin's own move. */
+const MOVERS: PhoneTickerMover[] = [
+  { key: "seed", symbol: "SEED", href: "#seed", logo: null, tone: "cyan", change: { text: "+21.8%", dir: "up" } },
+  { key: "mq", symbol: "MQ", href: "#mq", logo: null, tone: "warn", change: { text: "+10.6%", dir: "up" } },
+  { key: "qntm", symbol: "QNTM", href: "#qntm", logo: null, change: { text: "−2.7%", dir: "down" } },
+  { key: "wire", symbol: "WIRE", href: "#wire", logo: null, change: null },
+];
 
 const examples: KitExample[] = [
   { id: "phone-ticker", title: "Ticker, latest buy", frame: "phone", height: 844, render: () => <PhoneStage><PhoneTicker buy={RHO} /></PhoneStage> },
@@ -50,7 +58,17 @@ const examples: KitExample[] = [
       coin: { ...RHO.coin, symbol: "AUG", name: "August" },
     }} fresh={false} nowMs={3 * 60_000} />,
   },
-  { id: "phone-ticker-none", title: "Ticker, no trade yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
+  { id: "phone-ticker-none", title: "Ticker, no trade and no board yet (an empty slot at the pill's height)", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} /> },
+  { id: "phone-ticker-movers", title: "Ticker, no trade yet: the coins moving now", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} movers={MOVERS} startHref="#create" /> },
+  { id: "phone-ticker-one-mover", title: "Ticker, no trade yet and one coin moving", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} movers={[MOVERS[0]!]} startHref="#create" /> },
+  { id: "phone-ticker-start", title: "Ticker, a board with nothing on it: the one thing to do", frame: "phone", height: 60, render: () => <PhoneTicker buy={null} movers={[]} startHref="#create" /> },
+  {
+    id: "phone-ticker-movers-worst",
+    title: "Worst case: a 32-character ticker and a four-figure move with no trade yet",
+    frame: "phone",
+    height: 60,
+    render: () => <PhoneTicker buy={null} movers={[{ key: "giga", symbol: "GIGACHADSUPERCYCLE2026EDITIONMAX", href: "#giga", logo: null, change: { text: "+9,999%", dir: "up" } }, ...MOVERS]} startHref="#create" />,
+  },
   {
     id: "phone-ticker-worst",
     title: "Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy",

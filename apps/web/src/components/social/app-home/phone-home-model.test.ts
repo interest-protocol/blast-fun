@@ -3,7 +3,8 @@ import test from "node:test";
 
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import { chipSort, filterLabel, launchHoldings, payAtoms, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS, tickerMovers, tickerTrade, trendingRows, trendingSort, viewSort } from "./phone-home-model.ts";
+import type { HomeCoinView } from "./home-coin-view.ts";
 import { latestHomeTickerTrade } from "./use-home-board.ts";
 
 const NOW = 1_800_000_000_000;
@@ -188,4 +189,16 @@ test("phone Launches loads holdings and offers Sell on a tradable coin, in eithe
   assert.equal(rowSell(buy("swap")), true);
   assert.equal(rowSell(buy("join")), false);
   assert.equal(rowSell(null), false);
+});
+
+const view = (symbol: string, dir: "up" | "down" | "flat" | null): HomeCoinView =>
+  ({ key: symbol, symbol, href: `/c/${symbol}`, logo: null, change: dir === null ? null : { text: dir === "up" ? "+5%" : "−5%", dir } }) as unknown as HomeCoinView;
+
+test("with no trade yet the ticker names the coins moving now, risers first", () => {
+  const movers = tickerMovers([view("A", "down"), view("B", "up"), view("C", null), view("D", "up")]);
+  assert.deepEqual(movers.map((mover) => mover.symbol), ["B", "D", "A", "C"], "rising coins lead; the board's order holds inside each group");
+  assert.equal(movers[0]?.href, "/c/B");
+  assert.deepEqual(tickerMovers([]), [], "no board, no movers: the slot stays empty rather than report it");
+  const many = Array.from({ length: TICKER_MOVERS + 4 }, (_, index) => view(`S${index}`, "up"));
+  assert.equal(tickerMovers(many).length, TICKER_MOVERS);
 });

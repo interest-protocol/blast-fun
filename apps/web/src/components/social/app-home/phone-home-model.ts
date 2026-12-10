@@ -16,7 +16,7 @@ import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/c
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
-import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import type { PhoneTickerBuy, PhoneTickerMover } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
@@ -24,6 +24,7 @@ import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { PRESETS, presetText } from "./wallet/wallet-model";
 import { portfolioMove } from "./desktop/desktop-home-model";
+import type { HomeCoinView } from "./home-coin-view";
 import type { HomeTickerTrade } from "./use-home-board";
 
 /**
@@ -94,6 +95,26 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
     ...(fee && { fee }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
+}
+
+/** Coins the quiet ticker names at once: enough to read the market, few enough to read at a glance. */
+export const TICKER_MOVERS = 6;
+
+/**
+ * What the ticker shows while no trade has landed: the board's own coins, rising ones first and
+ * then the rest in the board's order, so the slot carries the market instead of reporting that
+ * nothing happened. A coin with no move still counts: it is a coin a trader can open.
+ */
+export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVERS): readonly PhoneTickerMover[] {
+  const rising = views.filter((view) => view.change?.dir === "up");
+  const rest = views.filter((view) => view.change?.dir !== "up");
+  return [...rising, ...rest].slice(0, limit).map((view) => ({
+    key: view.key,
+    symbol: view.symbol,
+    href: view.href,
+    logo: view.logo,
+    change: view.change,
+  }));
 }
 
 const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };

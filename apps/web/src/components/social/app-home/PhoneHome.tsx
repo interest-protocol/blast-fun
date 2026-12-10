@@ -49,7 +49,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
-  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerTrade, trendingRows,
+  chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
@@ -111,8 +111,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     initialData: initial?.window === LAUNCHES_WINDOW ? initial : undefined,
     initialDataUpdatedAt: initialAt,
   }, client);
-  const markets = useMemo(() => boardCoins(board?.board ?? launchRead.data?.columns ?? null, board?.figuresOf ?? liveFigures, nowMs).markets,
-    [board, launchRead.data, nowMs]);
+  const read = board?.board ?? launchRead.data?.columns ?? null;
+  const { markets, views } = useMemo(() => boardCoins(read, board?.figuresOf ?? liveFigures, nowMs), [read, board, nowMs]);
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
     home, tap, board, balances, trading, nowMs,
@@ -123,7 +123,18 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
   const postsHistory = { ...tradeHistory, seen: postsSeen };
   // One ticker for every tab, so the tabs row keeps its place across tabs.
-  const ticker = <PhoneTicker buy={tickerTrade(keptTrade)} fresh={tradeHistory.latestTrade !== null} nowMs={nowMs} />;
+  // With no trade yet the slot carries the market instead: the coins moving now, and on a board with
+  // nothing on it the one thing to do. Before the board answers it stays the empty slot it is today.
+  const movers = useMemo(() => tickerMovers(views), [views]);
+  const ticker = (
+    <PhoneTicker
+      buy={tickerTrade(keptTrade)}
+      fresh={tradeHistory.latestTrade !== null}
+      movers={movers}
+      nowMs={nowMs}
+      startHref={read === null ? undefined : LAUNCH_PATH}
+    />
+  );
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
