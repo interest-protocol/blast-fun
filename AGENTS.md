@@ -74,12 +74,20 @@ ask after every fix.
 The gate is a review that read the head, not a green check. With automatic
 incremental review off, the CodeRabbit check reads skipped on a later push and
 still counts as passing, and a rate-limited request leaves no review at all. So
-before you queue, check that the newest CodeRabbit review names the head commit:
+before you queue, check that CodeRabbit's newest real review names the head
+commit:
 
 ```bash
-gh api repos/interest-protocol/blast-fun/pulls/<n>/reviews \
-  --jq '.[] | select(.user.login | test("coderabbit";"i")) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
+gh api --paginate repos/interest-protocol/blast-fun/pulls/<n>/reviews \
+  --jq '.[] | select(.user.login | test("coderabbit";"i")) | select((.body|length) > 800) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
 ```
 
-A kilobyte-sized body against the head commit is a review; anything else means
-ask again and wait for it.
+`--paginate` because GitHub returns 30 reviews a page, and the length filter
+because CodeRabbit also files near-empty review records when it answers a thread.
+The last line must name the head commit; anything else means ask again and wait
+for it.
+
+One exception: a pull request whose only changed files are excluded by
+`path_filters` — a lock file on its own — has nothing for CodeRabbit to review,
+so it is skipped and a manual request cannot override that. Say so in the pull
+request and merge on the other gates.
