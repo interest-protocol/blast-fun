@@ -592,3 +592,28 @@ test("a coin's own frame hands its rolling windows their buckets, so the tab rol
   const bare = mergeStat(undefined, frame(3, { windows: { "5m": { volume_usd: "9.00", change_bps: "5", trades: 3 } } } as Partial<CoinStatsFrame>)).windows["5m"]!;
   assert.deepEqual([bare.volumeUsd, bare.buckets, bare.untilMs, bare.rolled], ["9.00", undefined, undefined, undefined]);
 });
+
+test("one transaction's trader covers every part of it, on every list", () => {
+  const groups = new Map();
+  const list = new Map();
+  const posts = new Map();
+  const first = { cursor: "43:1:3:0", side: "buy", quoteKey: "sui", actor: "0xabc", physical: true } as const;
+  const second = { cursor: "43:1:4:0", side: "buy", quoteKey: "sui", physical: true } as const;
+
+  noteHomeTrade({ seen: list, groups }, "coin", first);
+  assert.equal(noteHomeTrade({ seen: list, groups }, "coin", second).trader, "0xabc", "a later fill of one buy is the same trader's");
+  assert.equal(noteHomeTrade({ seen: posts, groups }, "coin", second).trader, "0xabc", "and Posts, which keeps its own record, knows it too");
+});
+
+test("a trade the viewer's receipt claims stays theirs for every part of it", () => {
+  const groups = new Map();
+  const list = new Map();
+  let asked = 0;
+  const claimOwn = () => (asked += 1) === 1;
+  const fill = { cursor: "43:1:3:0", side: "buy", quoteKey: "sui", physical: true, claimOwn } as const;
+  const residual = { cursor: "43:1:4294967295:1", side: "buy", quoteKey: "sui", physical: false, claimOwn } as const;
+
+  assert.equal(noteHomeTrade({ seen: list, groups }, "coin", fill).own, true, "the receipt claims the fill");
+  assert.equal(noteHomeTrade({ seen: list, groups }, "coin", residual).own, true, "the residual of the viewer's own buy is theirs too");
+  assert.equal(asked, 1, "one receipt is spent once");
+});

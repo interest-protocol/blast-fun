@@ -7,7 +7,9 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { latestHomeTickerTrade, useHomeTradeHistory } = await import("./use-home-board.ts");
+const { normalizeStructTag } = await import("@mysten/sui/utils");
+const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await import("./use-home-board.ts");
+const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
 const { useKeptTrade } = await import("./use-kept-trade.ts");
 
 type History = ReturnType<typeof useHomeTradeHistory>;
@@ -109,6 +111,62 @@ test("the account loading leaves another trader's buy alone", async () => {
     await home.report(trade({ actor: OTHER_ADDRESS }));
     await home.signIn(MINE);
     assert.deepEqual([home.latest?.actor, home.kept?.actor], [OTHER_ADDRESS, OTHER_ADDRESS]);
+  } finally {
+    await home.close();
+  }
+});
+
+/** One SUI fill on the listed coin, as the market stream reports it: no trader named. */
+const SUI_TYPE = `0x${"0".repeat(63)}2::sui::SUI`;
+const cue = (over: Record<string, unknown> = {}) => ({
+  source: "coin_swap", coin_type: normalizeStructTag(coin.coin_type), cursor: "50:1:0:0", side: "buy",
+  timestamp_ms: Date.now(), quote_atoms: "400000000", quote_type: SUI_TYPE, pool_key: `cetus:0x${"c".repeat(64)}`, usd: "2", ...over,
+} as unknown as Parameters<ReturnType<typeof useHomeTrades>["onTrade"]>[0]);
+
+/** Home as a board runs it: the real path from a stream fill to the tape and the row's pop. */
+async function mountLive() {
+  let live!: ReturnType<typeof useHomeTrades>;
+  function Board() {
+    live = useHomeTrades([coin], true, useHomeTradeHistory());
+    return null;
+  }
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => root.render(<Board />));
+  return {
+    get latest() { return live.state.latestTrade; },
+    get pops() { return live.state.pops.size; },
+    trade: (fill: ReturnType<typeof cue>) => act(async () => live.onTrade(fill)),
+    async close() {
+      await act(async () => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+test("a fill the feed never names is kept off the tape by the viewer's own receipt", async () => {
+  forgetOwnTrades();
+  const home = await mountLive();
+  try {
+    claimOwnTrade("quick-buy:cat", coin.coin_type, "buy");
+    await home.trade(cue());
+    assert.equal(home.latest, null, "the receipt is the proof it was the viewer's, so the tape leaves it to the receipt");
+    assert.equal(home.pops, 1, "the trade still happened, so the row still pops");
+    await home.trade(cue({ cursor: "50:1:0:0", actor: OTHER_ADDRESS }));
+    assert.equal(home.latest, null, "a later report of the same fill does not put it back");
+  } finally {
+    forgetOwnTrades();
+    await home.close();
+  }
+});
+
+test("a fill the viewer has no receipt for reaches the tape", async () => {
+  forgetOwnTrades();
+  const home = await mountLive();
+  try {
+    await home.trade(cue());
+    assert.equal(home.latest?.amount, 0.4, "another trader's buy is what the tape is for");
   } finally {
     await home.close();
   }

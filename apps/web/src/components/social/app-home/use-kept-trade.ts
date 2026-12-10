@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import type { HomeTickerTrade, HomeTradeHistory } from "./use-home-board";
+import { tapeTrade, type HomeTickerTrade, type HomeTradeHistory } from "./use-home-board";
 
 /**
  * The newest ticker trade, kept after its timer runs out (the history's `latestTrade` goes null then). Held above
@@ -10,11 +10,17 @@ import type { HomeTickerTrade, HomeTradeHistory } from "./use-home-board";
  */
 export function useKeptTrade(history: HomeTradeHistory): Readonly<{ history: HomeTradeHistory; kept: HomeTickerTrade | null }> {
   const [kept, setKept] = useState<HomeTickerTrade | null>(null);
-  const { setTrade, guard } = history;
-  // The kept copy runs the tape's own guard, so the viewer's own trade is no more kept here than it is shown there.
+  const { setTrade, mine } = history;
+  // Judged the same way as the tape, and dropped the same way when the account loads late: the kept copy
+  // has no timer, so a trade left here would otherwise outlast every chance to take it back.
+  const [judged, setJudged] = useState(() => mine);
+  if (judged !== mine) {
+    setJudged(() => mine);
+    if (mine(kept)) setKept(null);
+  }
   const both = useCallback<typeof setTrade>((next) => {
     setTrade(next);
-    setKept((current) => guard(current, typeof next === "function" ? next(current) : next));
-  }, [setTrade, guard]);
-  return { history: { ...history, setTrade: both }, kept: guard(kept, kept) };
+    setKept((current) => tapeTrade(mine, current, typeof next === "function" ? next(current) : next));
+  }, [setTrade, mine]);
+  return { history: { ...history, setTrade: both }, kept };
 }

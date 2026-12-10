@@ -64,7 +64,6 @@ import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useSignedOut } from "../use-following-rows";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
-import { useOwnWallets } from "../use-own-wallets.ts";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -180,7 +179,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
-  const tradeHistory = useHomeTradeHistory(useOwnWallets());
+  const tradeHistory = useHomeTradeHistory();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 

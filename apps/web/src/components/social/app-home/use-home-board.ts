@@ -28,6 +28,8 @@ import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
 import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen, type LiveStats } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
+import { takeOwnTrade } from "./own-trades.ts";
+import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
 
@@ -65,8 +67,11 @@ export type HomeTickerTrade = Readonly<{
   expiresAt: number;
 }>;
 
+/** What tells one fill from another on the tape: the trade, its side and its coin. */
+type HomeTradeIdentity = Pick<HomeTickerTrade, "id" | "side" | "coin">;
+
 /** The two trades are the same fill: the ticker is correcting what it already shows, not rolling to a new trade. */
-export function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
+export function sameHomeTrade(a: HomeTradeIdentity, b: HomeTradeIdentity) {
   return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
 }
 
@@ -90,37 +95,48 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
 
 type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, TradePop>; seq: number }>;
 const NO_POPS: HomeTradePops = { pops: new Map(), seq: 0 };
-const EMPTY_WALLETS: ReadonlySet<string> = new Set();
 
 export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 
+/** Whether this trade is one of the viewer's own, by the wallets the account reports. */
+export type HomeOwnTrade = (trade: HomeTickerTrade | null) => boolean;
+
 /**
- * `value` as the tape may hold it, given what it shows now. Passing the same trade as both re-judges what the
- * tape already holds, which is how a copy of the tape catches up when the viewer's wallets arrive late.
+ * `value` as a copy of the tape may hold it, beside the `current` trade that copy shows. The viewer's own
+ * trade is never taken; one already on the tape and only now known to be the viewer's leaves it.
  */
-export type HomeTapeGuard = (current: HomeTickerTrade | null, value: HomeTickerTrade | null) => HomeTickerTrade | null;
+export function tapeTrade(mine: HomeOwnTrade, current: HomeTickerTrade | null, value: HomeTickerTrade | null): HomeTickerTrade | null {
+  if (!mine(value)) return value;
+  return current && value && sameHomeTrade(current, value) ? null : current;
+}
 
 /**
  * Keep trade IDs and the ticker's last trade when Home switches lists. Row pops belong to the mounted list.
  *
- * The ticker is the tape of what other traders are doing, so it never holds one of `own`'s trades: the viewer's
- * own buy is confirmed by its own receipt, and showing it here as well put the same buy on screen twice (both
- * land top centre). A fill whose trader is only reported later leaves the ticker the moment it is known to be
- * the viewer's own.
+ * The ticker is the tape of what other traders are doing, so it never holds one of the viewer's own trades:
+ * the viewer's own buy is confirmed by its own receipt, and showing it here as well put the same buy on
+ * screen twice (both land top centre). A fill whose trader is only reported later leaves the ticker the
+ * moment it is known to be the viewer's own, and one the feed never names is caught by its receipt
+ * (`own-trades.ts`). `own` is for tests: every surface uses the account's wallets.
  */
-export function useHomeTradeHistory(own: ReadonlySet<string> = EMPTY_WALLETS) {
+export function useHomeTradeHistory(own?: ReadonlySet<string>) {
+  const account = useOwnWallets();
+  const wallets = own ?? account;
   const [latest, setLatest] = useState<HomeTickerTrade | null>(null);
   // Both sides are canonical already: wallets through `socialAddressSchema`, actors through `SUI_OBJECT_ID_PATTERN`.
   // The codebase compares those raw (`buy-alerts/followed-buys.ts`, `use-trading-portfolio.ts`), so this does too.
-  const mine = useCallback((trade: HomeTickerTrade | null) => trade?.actor != null && own.has(trade.actor), [own]);
-  const guard = useCallback<HomeTapeGuard>((current, value) => {
-    if (!mine(value)) return value;
-    // Already on the tape and only now known to be the viewer's own: it goes. Otherwise the tape keeps what it shows.
-    return current && value && sameHomeTrade(current, value) ? null : current;
-  }, [mine]);
+  const mine = useCallback<HomeOwnTrade>((trade) => trade?.actor != null && wallets.has(trade.actor), [wallets]);
+  // The account loads after the first trades, so a trade the tape took before it knew whose it was leaves
+  // the moment the wallets arrive. Dropped here, in render, rather than hidden on the way out: the tape
+  // then holds only what it shows, so signing out cannot bring it back.
+  const [judged, setJudged] = useState(() => mine);
+  if (judged !== mine) {
+    setJudged(() => mine);
+    if (mine(latest)) setLatest(null);
+  }
   const setTrade = useCallback((next: SetStateAction<HomeTickerTrade | null>) => {
-    setLatest((current) => guard(current, typeof next === "function" ? next(current) : next));
-  }, [guard]);
+    setLatest((current) => tapeTrade(mine, current, typeof next === "function" ? next(current) : next));
+  }, [mine]);
   const [expired, setExpired] = useState<string | null>(null);
   const [seen] = useState((): HomeTradeSeen => new Map());
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
@@ -131,10 +147,7 @@ export function useHomeTradeHistory(own: ReadonlySet<string> = EMPTY_WALLETS) {
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [key, expiresAt]);
-  // Judged again on the way out, not only on the way in: the account loads after the first trades, so a buy the
-  // tape took before the viewer's wallets were known leaves it as soon as they are.
-  const shown = guard(latest, latest);
-  return { latestTrade: key === expired ? null : shown, setTrade, guard, seen, groups };
+  return { latestTrade: key === expired ? null : latest, setTrade, mine, seen, groups };
 }
 
 export type HomeBoardInput = Readonly<{
@@ -307,7 +320,13 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     physical?: boolean;
   }>) => {
     const key = homeCoinKey(row);
-    const { id, actorOnly, trader, venue: tradeVenue, pop } = noteHomeTrade({ seen, groups }, key, { cursor, side, quoteKey: coinKey(quoteType) ?? "", venue, actor, physical });
+    const { id, actorOnly, trader, venue: tradeVenue, pop, own } = noteHomeTrade({ seen, groups }, key, {
+      cursor, side, quoteKey: coinKey(quoteType) ?? "", venue, actor, physical,
+      // Asked only for a trade new to this tab: the receipt names no wallet, so the claim is spent on the
+      // first report of that coin and side. Its answer is kept with the transaction, so every later part
+      // of the viewer's own buy stays off the tape too.
+      claimOwn: () => takeOwnTrade(row.coin_type, side),
+    });
 
     const quote = quoteType ? createQuoteOf(quoteType) : null;
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
@@ -319,8 +338,8 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
         ...(fees && { fees: { ...fees, quoteDecimals: quote.decimals, quoteSymbol: quote.symbol } }),
       }
       : null;
-    if (tickerTrade || trader || tradeVenue) setTrade((current) => {
-      const matching = current?.id === id && current.side === side && homeCoinKey(current.coin) === key;
+    if (!own && (tickerTrade || trader || tradeVenue)) setTrade((current) => {
+      const matching = current !== null && sameHomeTrade(current, { id, side, coin: row });
       const observed = tickerTrade ?? (matching ? { ...current, actor: trader, venue: tradeVenue } : null);
       return latestHomeTickerTrade(current, observed);
     });

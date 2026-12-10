@@ -8,6 +8,8 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { KitToastStrong } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 
+import { claimOwnTrade } from "./own-trades.ts";
+
 type ReceiptCoin = Readonly<{ coinType: string; symbol: string; iconUrl: string | null }>;
 
 type Receipt = Readonly<{
@@ -24,6 +26,9 @@ type Receipt = Readonly<{
 export function useTradeReceiptToast() {
   const { explorer } = useDevicePrefs();
   return useCallback(({ id, coin, side, status, digest, paid, top }: Receipt) => {
+    // This receipt is the trader's own proof of the trade, so the live tape leaves it to the receipt even
+    // if the feed reports the fill without naming a wallet (`own-trades.ts`).
+    claimOwnTrade(id, coin.coinType, side);
     const href = digest && explorerTransactionUrl(explorer, digest);
     const verb = side === "buy"
       ? status === "confirmed" ? "Bought" : "Buying"

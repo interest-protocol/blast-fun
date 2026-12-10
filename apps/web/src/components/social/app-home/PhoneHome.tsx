@@ -58,7 +58,6 @@ import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
 import { useKeptTrade } from "./use-kept-trade";
-import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
 import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
@@ -98,7 +97,7 @@ export type PhoneHomeProps = Readonly<{
 export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, home, live, unreadPosts, tap }: PhoneHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
-  const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory(useOwnWallets()));
+  const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.

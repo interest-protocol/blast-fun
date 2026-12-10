@@ -25,6 +25,7 @@ import { FeedOverlaysProvider } from "./feed-ui/shell-bridge";
 import { CelebrationHost } from "./celebration/CelebrationHost";
 import { LiveQueries } from "./LiveQueries";
 import { FollowedBuyAlerts } from "./buy-alerts/FollowedBuyAlerts";
+import { ownWalletAddresses } from "./app-home/use-own-wallets.ts";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { useSoundSwitch } from "./settings/use-sound-switch";
@@ -143,7 +144,8 @@ function SocialShellContent({
   // deployment: the route builds, and the wallet pays when Blast cannot sponsor.
   const trade = useTradeHost({ balances });
   const accountWallets = viewer.signedIn ? account?.wallets : undefined;
-  const ownWallets = useMemo(() => accountWallets?.map((wallet) => wallet.address) ?? [], [accountWallets]);
+  // The same derivation the Home tape uses to tell the viewer's own trades apart (`use-own-wallets.ts`).
+  const ownWallets = useMemo(() => ownWalletAddresses(accountWallets), [accountWallets]);
   const overlays = useMemo(
     () => ({ ...commit.overlays, claimPath: claim.claimPath, tradeKit: trade.tradeKit }),
     [claim.claimPath, commit.overlays, trade.tradeKit],
