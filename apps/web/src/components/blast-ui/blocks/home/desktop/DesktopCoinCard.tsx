@@ -297,16 +297,28 @@ function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefine
   return { value: figure(null, waiting, say), say };
 }
 
+/**
+ * The labelled `Holders` cell. A counted zero is a finished read with nobody holding, so it shows
+ * its `0`, the same figure the coin page gives; only an unknown count leaves the cell empty with its
+ * reason. The inline holder line on a card drops a zero instead (`CardSub`): there the label is the
+ * count itself, so nothing to say means nothing to draw.
+ */
 function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
-  const counted = coin.holders != null && coin.holders > 0 ? coin.holders : null;
-  const waiting = Boolean(coin.statsPending) && coin.holders == null;
-  // A counted zero is a finished read with nobody holding yet, not a missing one.
-  const say = counted === null ? emptyReason(undefined, waiting, coin.holders === 0 ? "No holders yet" : "Holders: no reading yet") : undefined;
+  const counted = coin.holders ?? null;
+  const waiting = Boolean(coin.statsPending) && counted === null;
+  // The card's link label speaks a count it has, so only a zero, which that label leaves out, says
+  // itself here.
+  const say = counted === null ? emptyReason(undefined, waiting, "Holders: no reading yet") : counted === 0 ? "No holders yet" : undefined;
   return {
     say,
     value: (
       <span className={styles.holders} data-holder-count={counted ?? undefined}>
-        {counted === null ? figure(null, waiting, say) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
+        {counted === null ? figure(null, waiting, say) : (
+          <>
+            <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>
+            {say ? <span className="vh">{say}</span> : null}
+          </>
+        )}
         {counted === null ? null : <HolderChange change={coin.holderChange} />}
       </span>
     ),
