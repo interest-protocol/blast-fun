@@ -279,7 +279,7 @@ async function bench() {
   const plans: Record<string, string> = {};
   const problems: string[] = [];
   const nowMs = Date.now();
-  const terms = async (id: string) => (id === hotPresale ? { presaleId: id, supply: { total: "1000000000000000000" } } as unknown as PresaleTerms : null);
+  const terms = async (id: string) => (id === hotPresale ? { presaleId: id, supply: { total: "1000000000000000000" }, burnable: false } as unknown as PresaleTerms : null);
 
   // The answers first.
   const market = await readHomeMarket(replica, hotCoin, { nowMs, terms, hiddenKinds: [] });
