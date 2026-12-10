@@ -1,14 +1,26 @@
 .bar { position: sticky; top: 0; z-index: 20; }
-.in { max-width: 73.75rem; height: 4rem; margin: 0 auto; padding: 0.75rem 2.5rem 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 1.5rem; }
+/*
+ * Three tracks: an empty gutter, the live buy pill, then money and you. Both gutters are `1fr`, so
+ * grid sizes them alike and the pill sits in the middle of the bar, not in the room left over beside
+ * the money. `minmax(0, …)` lets each track shrink past its content, so a wide pill wraps out
+ * (see `.live`) instead of pushing the money off the bar.
+ */
+.in { max-width: 73.75rem; height: 4rem; margin: 0 auto; padding: 0.75rem 2.5rem 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: start; gap: 1.5rem; }
 /*
  * The live buy pill's room: one 2.25rem line. The pill never shrinks; when it no longer fits beside the
  * zero-width `.liveLine` it wraps to the second line, which the room clips, so it steps out whole
  * before the money beside it gives up anything.
  */
-/* 0.125rem of padding keeps the 0.125rem focus ring inside the clip; the row gap keeps the second line fully out of it. */
-.live { flex: 1 1 0; min-width: 0; height: 2.5rem; margin: 0.25rem 0 0 -0.125rem; padding: 0.125rem; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; row-gap: 0.5rem; overflow: hidden; }
+/* The padding keeps the focus ring and the pill's lift inside the clip; the row gap keeps the second line, and its own lift, fully out of it. */
+.live { grid-column: 2; min-width: 0; height: 4.5rem; margin: -0.625rem 0 0; padding: 0.875rem 0.875rem 1.375rem; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; row-gap: 2.5rem; overflow: hidden; }
 .liveLine { width: 0; height: 2.25rem; }
 [data-blast-ui] .live .ticker:global(.tk) { flex: none; margin: 0; }
+/*
+ * The pill floats over the board below: a lift and a soft fade around its edge, so it reads as
+ * above the content and not pasted onto it. A filter, not a box-shadow: the arrival flash
+ * animates `box-shadow`, and a base with a different number of layers would make it jump.
+ */
+[data-blast-ui] .live .ticker:global(.tk) { filter: drop-shadow(0 0.375rem 0.75rem rgba(0, 0, 0, 0.5)) drop-shadow(0 0 0.75rem rgba(0, 0, 0, 0.32)); }
 [data-blast-ui] .live .ticker:global(.tk):focus-visible { outline-offset: 0; }
 /* Money (balance, ⚡ Preset) and you (address, avatar): two groups, the gap between them wider than inside. */
 .money { display: flex; align-items: center; gap: var(--header-gap); }
@@ -20,7 +32,8 @@
 [data-blast-ui] .actions:global(.hd-r) {
   --header-action-height: 2.25rem;
   --header-gap: 0.5rem;
-  flex: none;
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 1rem;
