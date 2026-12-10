@@ -443,7 +443,7 @@ test("desktop: Sound toggles in one click and stays off after a reload", async (
   await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
 });
 
-test("desktop: the left rail opens Hotkeys and the corner retains its utilities", async (t) => {
+test("desktop: the corner retains its utilities", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
@@ -457,15 +457,7 @@ test("desktop: the left rail opens Hotkeys and the corner retains its utilities"
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
     assert.equal(await link.getAttribute("href"), href);
   }
-  const rail = page.getByRole("navigation", { name: "Main" });
-  const hotkeys = rail.locator(".rail-foot").getByRole("button", { name: "Hotkeys", exact: true });
   assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
-  assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
-  await hotkeys.click();
-  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
-  await page.keyboard.press("Escape");
-  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
-  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the rail's Hotkeys button");
 
   // Sound and the services dot live in the corner too, and the dot opens its status.
   await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
@@ -476,14 +468,14 @@ test("desktop: the left rail opens Hotkeys and the corner retains its utilities"
   await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
 });
 
-test("desktop: the rail holds primary actions and the account menu opens Hotkeys", async (t) => {
+test("desktop: the rail holds primary actions and guest preferences open Hotkeys", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Main" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications", "Hotkeys",
+    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
@@ -511,6 +503,16 @@ test("desktop: the rail holds primary actions and the account menu opens Hotkeys
   await trigger.click();
   await preferences.getByRole("menuitem", { name: "Feedback" }).click();
   await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
+});
+
+test("desktop: the profile dropdown opens Hotkeys", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menu", { name: "Account", exact: true }).getByRole("menuitem", { name: "Hotkeys", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  await dialog.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
 });
 
 test("desktop: tab order moves by keys and is saved", async (t) => {

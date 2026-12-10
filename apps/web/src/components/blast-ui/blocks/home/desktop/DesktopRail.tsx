@@ -11,9 +11,8 @@ import { FeedbackIcon, ProfileIcon } from "../../../kit/icons-overlay.tsx";
 import { KitMenu, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "../../../kit/KitPopover.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { useRailOpen } from "../../../use-rail-open.ts";
-import { BlastModeBolt, ExternalArrow, KeyboardIcon, SoundOffIcon } from "./desktop-icons.tsx";
+import { BlastModeBolt, ExternalArrow, SoundOffIcon } from "./desktop-icons.tsx";
 import styles from "./DesktopRail.module.css";
-import { keyShortcuts } from "./hotkeys.ts";
 import { useLandFocus } from "./land-focus.ts";
 
 type RailItemBase = Readonly<{
@@ -53,8 +52,6 @@ export type DesktopRailProps = Readonly<{
   /** The theme now showing, when the rail owns the toggle. */
   theme?: Readonly<{ current: "dark" | "light"; onToggle: () => void }>;
   notificationsHref: string;
-  /** Opens the keyboard shortcuts dialog. */
-  hotkeys?: Readonly<{ shortcut: string; onOpen: () => void }>;
   /** Signed in: the profile ball. Null leaves it out. */
   profileHref: string | null;
   /** Where the helmet at the top goes. */
@@ -69,7 +66,7 @@ export type DesktopRailProps = Readonly<{
  * utilities at the foot, on a flush 64 px strip that opens over the page to show each name
  * (`useRailOpen`, the shell rail's behaviour).
  */
-export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, hotkeys, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
+export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMoreOpenChange, feedbackHref, onFeedback, blastMode, theme, notificationsHref, profileHref, homeHref = "/", avatar, avatarCard }: DesktopRailProps) {
   const [own, setOwn] = useState(false);
   const open = moreOpen ?? own;
   const railOpen = useRailOpen();
@@ -122,13 +119,6 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
             <BellIcon />
             <Name>Notifications</Name>
           </Link>
-          {hotkeys ? (
-            <Button aria-haspopup="dialog" aria-keyshortcuts={keyShortcuts(hotkeys.shortcut)} aria-label="Hotkeys"
-              className={clsx("nav press", styles.nav, styles.muted)} onClick={hotkeys.onOpen}>
-              <KeyboardIcon />
-              <Name>Hotkeys</Name>
-            </Button>
-          ) : null}
           <RailSound sound={sound} />
           {more.length ? (
             <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
