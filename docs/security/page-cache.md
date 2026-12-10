@@ -103,11 +103,33 @@ and a twin while a family has one), so a typo fails the deploy. It matters
 that the build reads it: the proxy reads the same config on every request, so
 a bad value that got past a build would answer nothing.
 
-`bonding` is no longer a family (2026-12-10). It is listed as retired in
-`page-cache.ts`, so a value still naming it is ignored rather than failing the
-build: the dev value (`bonding`) and the Production value (`bonding,home`) can
-be cleaned up whenever, and `home` keeps working meanwhile. Remove the name
-from both, then drop it from `RETIRED_FAMILIES`.
+`bonding` is no longer a family on `dev` (2026-12-10). It is listed as retired
+in `page-cache.ts`, so a value still naming it is ignored rather than failing
+the build, and nothing has to be timed around a deploy.
+
+Cleaning the values up is a different question for each, because `main` still
+has the page:
+
+- Dev value (`bonding`): any time. `home` stays switched on and, until a twin
+  reaches `dev`, switching it on changes nothing.
+- Production value (`bonding,home`): in or after the release that carries the
+  removal to `main`, never before. On `main` the family is live and has a
+  twin, so dropping the name early switches `/bonding`'s stored copy off and
+  every anonymous visit renders per visit.
+
+Once no environment lists it, drop it from `RETIRED_FAMILIES` too. Leaving it
+there is not free: if a later page ever reuses the name, a stale value would
+switch that family on at its first deploy with nobody deciding to.
+
+### Carrying this to `main`
+
+The release merge conflicts in this module, and the resolution is not
+mechanical. Keep `main`'s `TWINS` entries for Home (`/` and `/feed` →
+`/shared-page/feed`): taking the `dev` side leaves `home` switched on with no
+twin, which quietly drops Production Home's stored copy. A leftover
+`/bonding` twin entry is harmless, since its family is gone and the address
+404s. The twin tests in `page-cache.test.ts` and `proxy-page-cache.test.ts`
+carry comments saying what to restore with it.
 
 ## Rollback
 
