@@ -27,9 +27,10 @@
 /*
  * `k-card` brings `[data-blast-ui] .k-card{display:block}` at (0,2,0), which outranks a lone
  * module class, so the empty lane needs three classes to stay a flex column and let
- * `.danceBody` grow into the lane.
+ * `.danceBody` grow into the lane. Every class here is this module's own: `.laneList` belongs
+ * to DesktopHome's module, so naming it here would compile to a class no element carries.
  */
-.laneList .lane.danceLane {
+.lane.danceLane.danceLane {
   display: flex;
   flex-direction: column;
   block-size: 100%;

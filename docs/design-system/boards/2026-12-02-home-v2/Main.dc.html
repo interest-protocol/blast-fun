@@ -178,7 +178,9 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 .lane-col{container-type:inline-size}
 .k-spark.lr-spark{flex:0 20 64px;width:64px;height:24px;min-width:40px}
 .k-row:has(>.k-spark)>.k-row-main{flex:1 1 auto;min-width:76px}
-@container (max-width:365px){.k-row>.k-spark.lr-spark{display:none} }
+/* A lane on the shared measure is at most (1100-16)/3 = 361px wide, so a 365px cut-off took
+   the row chart out of every three-lane window. */
+@container (max-width:300px){.k-row>.k-spark.lr-spark{display:none} }
 .lr-end{flex:0 0 auto;min-width:72px;display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
 .lr-mc{font-size:15px;font-weight:600;line-height:20px}
 .lr-ago{font-size:13px;line-height:20px;color:var(--c-muted,#98989F)}
@@ -338,14 +340,17 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 /* Pinned under the 64px bar, so the lists, the search and the filters stay reachable down a long
    list. Its ::before carries the glass for the whole pinned stack: up 8px to meet the bar, out to
    the 1180px gutter edge, and 20px below where the mask fades the rows out instead of cutting them. */
-.hm-lhd{position:sticky;top:64px;z-index:19;display:flex;flex-wrap:wrap;align-items:center;gap:12px 8px}
+.hm-lhd{position:sticky;top:64px;z-index:19;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px 8px}
 .hm-lhd::before{content:"";position:absolute;z-index:-1;inset:-8px -40px -20px;pointer-events:none;background:rgba(var(--c-bg-rgb,10,10,13),.78);-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);-webkit-mask-image:linear-gradient(180deg,#000 0,#000 64%,rgba(0,0,0,.55) 84%,transparent);mask-image:linear-gradient(180deg,#000 0,#000 64%,rgba(0,0,0,.55) 84%,transparent)}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
 .hm-lhd::before{bottom:0;background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 }
-.hm-lhd>.hm-srch{flex:0 1 300px;max-width:300px;min-width:0;margin-left:auto}
+/* The tabs take the slack, so search and the controls travel right together. Pushing from the
+   tabs also survives `.k-field{margin:0}`, which beat an auto margin on the field itself. */
+.hm-lhd>.hm-tabs{margin-right:auto}
+.hm-lhd>.hm-srch{flex:0 1 300px;max-width:300px;min-width:0}
 /* The board wraps search in .hm-sw; the app puts .hm-srch straight in .hm-lhd. Both go right. */
-.hm-lhd>.hm-sw{flex:0 1 300px;max-width:300px;min-width:0;margin-left:auto}
+.hm-lhd>.hm-sw{flex:0 1 300px;max-width:300px;min-width:0}
 /* Search belongs with the controls on the right, not stranded after the tabs. Where a row has no
    search, the right group keeps its own auto margin and nothing moves. */
 .hm-srch+.hm-lhd-r,.hm-sw+.hm-lhd-r{margin-left:0}
@@ -400,7 +405,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tr-sc{display:flex;align-items:center;gap:8px}
 .tr-tbl{--tr:40px minmax(0,1fr) 96px 68px 68px 80px 84px 84px 80px 72px 84px}
 .tr-hd,.tr-r{display:grid;grid-template-columns:var(--tr);align-items:center;gap:8px;padding:0 12px}
-.tr-hd{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:3;min-height:40px;margin:0 -8px;padding:0 16px;font-size:13px;line-height:20px;color:var(--c-muted,#98989F);background:var(--c-card,#121217);box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
+.tr-hd{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:3;min-height:40px;margin:0 -8px;padding:0 16px;font-size:13px;line-height:20px;color:var(--c-muted,#98989F);background:var(--card-ground,#09090c);box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
 .tr-hd>span{min-width:0;white-space:nowrap}
 .tr-h{display:flex;justify-content:flex-end}
 .tr-h.tr-sp{justify-content:flex-end}
@@ -1456,9 +1461,9 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
    Each card answers: who, what they did in dollars, why, and the coin with Buy right there. Surfaces by tone, no hairlines. */
 .hp-cq{container-type:inline-size}
 .hp-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
-/* Two 19rem post columns plus the 300px rail and its 24px gap need ~948px; under that the
+/* Two 19rem post columns plus the 300px rail and its 24px gap need 2 * 304 + 8 + 324 = 940px; under that the
    rail would cost grid view its second column, so the feed takes the whole measure. */
-@container (max-width:960px){.hp-wrap{grid-template-columns:minmax(0,1fr)}.hp-rail{display:none}}
+@container (max-width:960px){.hp-wrap{grid-template-columns:minmax(0,1fr)}.hp-wrap>.hp-rail{display:none}}
 .hp-feed{min-width:0}
 .hp-head{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:var(--c-bg,#0A0A0D)}
 .hp-head::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:72px;background:var(--c-bg,#0A0A0D);pointer-events:none}

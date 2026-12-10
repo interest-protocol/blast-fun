@@ -2,7 +2,9 @@
 .page { display: flex; min-height: 100vh; min-width: 0; }
 .column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
-.gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
+/* In rem, so the measure grows with the reader's text size and keeps clearing the lane
+ * threshold below (66.25rem): 73.75rem - 5rem of padding = 68.75rem of content. */
+.gut { width: 100%; max-width: 73.75rem; margin: 0 auto; padding: 0 2.5rem 6rem; }
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
 .page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
@@ -36,7 +38,8 @@
     align-items: center;
     min-block-size: 2.75rem;
     padding-block: 0;
-    background: var(--c-card, #121217);
+    /* The lane panel is `bare` here, so the switch covers the page, not a card surface. */
+    background: var(--c-bg, #0a0a0d);
   }
   .laneList .compactSwitch::after { display: none; }
 }

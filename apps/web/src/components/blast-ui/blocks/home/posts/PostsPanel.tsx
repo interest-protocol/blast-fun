@@ -97,24 +97,21 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
  * its 300px track and the 24px gap, rather than sitting beside 324px of nothing; the rail returns the
  * moment either section has something to say.
  */
-function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows, loading }:
+function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
   PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
-  const railCalls = calls ?? [];
-  const railTalk = talk ?? [];
-  // While the first page is on its way the rail still might arrive, so its track stays: the
-  // skeleton takes the populated layout and the feed does not narrow when the posts land. The
-  // space is given back only once the read has settled with nothing to put there.
-  const railEmpty = !loading && !railCalls.length && !railTalk.length;
+  // The rail keeps its track whether or not it has anything in it. Giving the space back when it
+  // is empty re-measures every post the moment a later page adds a call or a second post about
+  // one coin, and that read lands mid-scroll.
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className={clsx("hp-wrap", railEmpty && styles.noRail)}>
+        <div className="hp-wrap">
           <div className="hp-feed">
             {head}
             {list}
             {moreRows}
           </div>
-          {railEmpty ? null : <PostsRail calls={railCalls} onOpenCall={onOpenCall ?? (() => undefined)} talk={railTalk} />}
+          <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />
         </div>
       </div>
     </div>
