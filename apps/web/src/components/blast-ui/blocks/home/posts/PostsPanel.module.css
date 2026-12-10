@@ -27,3 +27,6 @@
   align-items: start;
   margin-inline: 0;
 }
+
+/* An empty rail gives its 300px track and the 24px gap back to the feed. */
+.panel .noRail:global(.hp-wrap) { grid-template-columns: minmax(0, 1fr); }

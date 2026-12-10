@@ -83,10 +83,13 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       </>
     );
   }
+  // Nothing to put in the rail: the feed takes its track and the gap rather than sitting beside 324px
+  // of nothing. The rail comes back the moment either section has something to say.
+  const railEmpty = !props.calls?.length && !props.talk?.length;
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className="hp-wrap">
+        <div className={clsx("hp-wrap", railEmpty && styles.noRail)}>
           <div className="hp-feed">
             <div className="hp-head">
               {sort}
@@ -95,7 +98,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
             {list}
             {more}
           </div>
-          <PostsRail calls={props.calls ?? []} onOpenCall={props.onOpenCall ?? (() => undefined)} talk={props.talk ?? []} />
+          {railEmpty ? null : <PostsRail calls={props.calls ?? []} onOpenCall={props.onOpenCall ?? (() => undefined)} talk={props.talk ?? []} />}
         </div>
       </div>
     </div>
