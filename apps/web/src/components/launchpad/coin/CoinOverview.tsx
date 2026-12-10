@@ -87,24 +87,29 @@ export function CoinOverview(props: Readonly<{ page: CoinPage; fees?: ReactNode 
           </Facts>
         );
     }),
-    curveGroup("Fees", ({ launch, split }) => (
-        <>
-          <Facts>
-            <Fact term="Creation fee">{formatQuantity(launch.launch.creationFee, 9, "SUI")}</Fact>
-            <Fact term="Curve trade fee">
-              {fresh
-                ? `${bpsPercent(fresh.launch.quoteFeeBps)} ${quote} · ${bpsPercent(fresh.launch.memeFeeBps)} ${meme}`
-                : "Unavailable"}
-            </Fact>
-          </Facts>
-          <p className={styles.subhead}>LP fee split</p>
-          <Facts label="LP fee split">
-            {split.routes.filter(({ bps }) => bps > 0).map(({ destination, bps }) => (
-              <Fact key={destination.kind === "Address" ? destination.address : destination.kind} term={feeRouteLabel(destination)}>{bpsPercent(bps)}</Fact>
-            ))}
-          </Facts>
-        </>
-    )),
+    curveGroup("Fees", ({ launch, split }) => {
+        const routes = split.routes.filter(({ bps }) => bps > 0n);
+        return (
+          <>
+            <Facts>
+              <Fact term="Creation fee">{formatQuantity(launch.launch.creationFee, 9, "SUI")}</Fact>
+              <Fact term="Curve trade fee">
+                {fresh
+                  ? `${bpsPercent(fresh.launch.quoteFeeBps)} ${quote} · ${bpsPercent(fresh.launch.memeFeeBps)} ${meme}`
+                  : "Unavailable"}
+              </Fact>
+            </Facts>
+            {routes.length > 0 ? <>
+              <p className={styles.subhead}>LP fee split</p>
+              <Facts label="LP fee split">
+                {routes.map(({ destination, bps }) => (
+                  <Fact key={destination.kind === "Address" ? destination.address : destination.kind} term={feeRouteLabel(destination)}>{bpsPercent(bps)}</Fact>
+                ))}
+              </Facts>
+            </> : null}
+          </>
+        );
+    }),
     curveGroup("Allocation", ({ plan }) => (
         <Facts>
           <Fact term="Curve">{bpsPercent(plan.curveMemeBps)}</Fact>

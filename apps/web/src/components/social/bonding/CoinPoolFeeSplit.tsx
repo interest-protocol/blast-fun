@@ -83,10 +83,14 @@ export function CoinPoolFeeSplit(props: Props) {
 }
 
 function SplitRows({ split }: Readonly<{ split: FeeSplit }>) {
+  const creatorBps = splitShare(split, "Owner");
+  const holderBps = splitShare(split, "HolderRewards");
+  const otherRoutes = split.routes.filter(({ destination, bps }) =>
+    bps > ZERO_BPS && destination.kind !== "Owner" && destination.kind !== "HolderRewards");
   return <dl className={styles.facts}>
-    <Fact label="Creator">{bpsPercent(splitShare(split, "Owner"))}</Fact>
-    <Fact label="Holder rewards">{bpsPercent(splitShare(split, "HolderRewards"))}</Fact>
-    {split.routes.filter(({ destination }) => destination.kind !== "Owner" && destination.kind !== "HolderRewards").map(({ destination, bps }) => (
+    {creatorBps > ZERO_BPS && <Fact label="Creator">{bpsPercent(creatorBps)}</Fact>}
+    {holderBps > ZERO_BPS && <Fact label="Holder rewards">{bpsPercent(holderBps)}</Fact>}
+    {otherRoutes.map(({ destination, bps }) => (
       destination.kind === "Address"
         ? <div key={destination.address}><dt><CopyAddress value={destination.address} label="Recipient" copyLabel="Copy fee recipient address" /></dt><dd>{bpsPercent(bps)}</dd></div>
         : <Fact key={destination.kind} label={feeRouteLabel(destination)}>{bpsPercent(bps)}</Fact>
@@ -246,10 +250,10 @@ function CurrentSplit({ vault, memeSymbol, quoteSymbol }: Pick<Props, "memeSymbo
   const { quote_bps, meme_bps } = vault.protocolBps;
   const sameShare = meme_bps === quote_bps;
   return <>
-    <dl className={styles.facts}>
-      <Fact label={sameShare ? "Blast’s share" : `Blast’s share (${quoteSymbol})`}>{bpsPercent(quote_bps)}</Fact>
-      {!sameShare && <Fact label={`Blast’s share (${memeSymbol})`}>{bpsPercent(meme_bps)}</Fact>}
-    </dl>
+    {quote_bps > ZERO_BPS || meme_bps > ZERO_BPS ? <dl className={styles.facts}>
+      {quote_bps > ZERO_BPS && <Fact label={sameShare ? "Blast’s share" : `Blast’s share (${quoteSymbol})`}>{bpsPercent(quote_bps)}</Fact>}
+      {meme_bps > ZERO_BPS && !sameShare && <Fact label={`Blast’s share (${memeSymbol})`}>{bpsPercent(meme_bps)}</Fact>}
+    </dl> : null}
     <p className={styles.note}>Current split after Blast’s fee</p>
     <SplitRows split={vault.feeSplit} />
   </>;
@@ -310,6 +314,7 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onDraft
   </div>;
 
   const next = editHolderShare(draft.current, draft.value);
+  const nextCreatorBps = next ? splitShare(next, "Owner") : ZERO_BPS;
   const changed = next !== null && !sameFeeSplit(next, current);
   const canSchedule = !locked && changed;
   return (
@@ -321,7 +326,7 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onDraft
       <TextField id={id} size="lg" inputMode="decimal" autoComplete="off" disabled={locked} value={draft.value}
         onChange={(event) => onDraft({ ...draft, value: event.target.value })} aria-describedby={`${id}-fee-range`} aria-invalid={Boolean(draft.value && !next)} />
       <div id={`${id}-fee-range`} className={styles.feeNote}>Enter 0 to {bpsPercent(editable)} with up to two decimals. {next && !changed ? "Change the share to schedule an update." : null}</div>
-      {next && <dl className={styles.facts}><Fact label="New creator share">{bpsPercent(splitShare(next, "Owner"))}</Fact></dl>}
+      {nextCreatorBps > ZERO_BPS && <dl className={styles.facts}><Fact label="New creator share">{bpsPercent(nextCreatorBps)}</Fact></dl>}
       <p className={styles.note}>{formatDuration(delay)} notice before the new split can be applied. Your wallet pays the Sui network fee.</p>
       <div className={styles.feeActions}>
         <Button size="lg" variant="primary" type="submit" disabled={!canSchedule} aria-describedby={`${id}-fee-range`}>Schedule split</Button>
