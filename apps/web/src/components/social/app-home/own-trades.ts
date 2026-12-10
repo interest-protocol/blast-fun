@@ -10,37 +10,48 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
  * takes. A receipt is this tab's own proof that the viewer traded that coin a moment ago, so the first
  * report of a trade on the same coin and side, within the window, is taken as that trade.
  *
- * One receipt covers one report: a second trade on the same coin needs its own receipt, and the worst a
- * wrong match can do is leave one other trader's trade off the tape for one coin the viewer just traded.
+ * One receipt covers one transaction, and then that transaction only: once a report has matched it, the
+ * receipt answers for every later report of the same transaction (the parts of one buy are not always
+ * reported alike) and for no other trade. So the worst a wrong match can do is leave one other trader's
+ * trade off the tape for one coin the viewer just traded.
  */
 const OWN_TRADE_MS = 60_000;
 
-type OwnTrade = Readonly<{ key: string; atMs: number }>;
+/** A receipt: the coin and side it is for, when it was shown, and the transaction it turned out to be. */
+type OwnTrade = Readonly<{ key: string; atMs: number; tx?: string }>;
 
 /** By receipt id, so a trade whose receipt shows twice (pending, then confirmed) is still one trade. */
 const claims = new Map<string, OwnTrade>();
 
 const tradeKey = (coinType: string, side: string) => `${coinKey(coinType) ?? coinType}:${side}`;
 
-/** Records that the viewer traded this coin: the receipt for it is on screen. */
+/**
+ * Records that the viewer traded this coin: the receipt for it is on screen. The same receipt again (the
+ * pending one, then the confirmed one) is the same trade, so it never arms a second claim.
+ */
 export function claimOwnTrade(receiptId: string, coinType: string, side: "buy" | "sell", atMs = Date.now()) {
-  claims.set(receiptId, { key: tradeKey(coinType, side), atMs });
+  const key = tradeKey(coinType, side);
+  if (claims.get(receiptId)?.key === key) return;
+  claims.set(receiptId, { key, atMs });
 }
 
 /**
- * Whether this reported trade is one the viewer just made, going by the receipts on this tab. Takes the
- * claim with it, so the next trade on that coin is somebody else's until the viewer trades it again.
+ * Whether this reported trade is one the viewer just made, going by the receipts on this tab. `tx`
+ * identifies the transaction reported (`checkpoint:slot`): the receipt that matches it keeps it, so every
+ * later report of that same transaction is the viewer's too, and no other trade can take that receipt.
  */
-export function takeOwnTrade(coinType: string, side: string, atMs = Date.now()): boolean {
+export function takeOwnTrade(coinType: string, side: string, tx: string, atMs = Date.now()): boolean {
   const key = tradeKey(coinType, side);
+  let free: string | undefined;
   for (const [id, claim] of claims) {
     if (claim.atMs < atMs - OWN_TRADE_MS) claims.delete(id);
-    else if (claim.key === key) {
-      claims.delete(id);
-      return true;
-    }
+    else if (claim.key !== key) continue;
+    else if (claim.tx === tx) return true;
+    else if (claim.tx === undefined) free ??= id;
   }
-  return false;
+  if (free === undefined) return false;
+  claims.set(free, { ...claims.get(free)!, tx });
+  return true;
 }
 
 /** Tests only: no claim outlives its test. */

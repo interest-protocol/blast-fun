@@ -322,10 +322,10 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     const key = homeCoinKey(row);
     const { id, actorOnly, trader, venue: tradeVenue, pop, own } = noteHomeTrade({ seen, groups }, key, {
       cursor, side, quoteKey: coinKey(quoteType) ?? "", venue, actor, physical,
-      // Asked only for a trade new to this tab: the receipt names no wallet, so the claim is spent on the
-      // first report of that coin and side. Its answer is kept with the transaction, so every later part
-      // of the viewer's own buy stays off the tape too.
-      claimOwn: () => takeOwnTrade(row.coin_type, side),
+      // Asked only for a trade new to this tab: the receipt names no wallet, so it is matched by the coin
+      // and side the viewer just traded. Its answer is kept with the transaction, so every later part of
+      // the viewer's own buy stays off the tape too.
+      claimOwn: (tx) => takeOwnTrade(row.coin_type, side, tx),
     });
 
     const quote = quoteType ? createQuoteOf(quoteType) : null;

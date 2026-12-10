@@ -65,8 +65,8 @@ export function noteHomeTrade(
   row: string,
   { cursor, side, quoteKey, venue, actor, physical, claimOwn }: Readonly<{
     cursor: string; side: string; quoteKey: string; venue?: ActivityVenue; actor?: string; physical: boolean;
-    /** Asked once per trade new to this tab: whether a receipt here says the viewer made it. */
-    claimOwn?: () => boolean;
+    /** Whether a receipt on this tab says the viewer made this transaction (`checkpoint:slot`). */
+    claimOwn?: (tx: string) => boolean;
   }>,
 ) {
   const [checkpoint, txSlot] = cursor.split(":", 2);
@@ -80,7 +80,9 @@ export function noteHomeTrade(
   // The trader belongs to the whole transaction: a later fill or a residual of one buy is the same
   // trader's, and the tab's other lists (phone Posts keeps its own `seen`) know it as soon as one does.
   const trader = known?.actor ?? actor ?? transaction?.actor ?? null;
-  const own = transaction?.own === true || (known === undefined && claimOwn?.() === true);
+  // Asked for a trade new to this tab, by transaction rather than by this key, which also carries the
+  // quote: a hint that names no quote coin is the same transaction as the fill that does.
+  const own = transaction?.own === true || (known === undefined && claimOwn?.(`${checkpoint}:${txSlot}`) === true);
   const tradeVenue = physical ? venue ?? known?.venue : known?.venue ?? venue;
   rememberTrade(seen, trade, { actor: trader, venue: tradeVenue });
   const group = identity.group ?? prior;

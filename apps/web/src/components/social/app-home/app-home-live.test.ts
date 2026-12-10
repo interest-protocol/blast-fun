@@ -609,11 +609,11 @@ test("a trade the viewer's receipt claims stays theirs for every part of it", ()
   const groups = new Map();
   const list = new Map();
   let asked = 0;
-  const claimOwn = () => (asked += 1) === 1;
+  const claimOwn = (tx: string) => tx === "43:1" && (asked += 1) === 1;
   const fill = { cursor: "43:1:3:0", side: "buy", quoteKey: "sui", physical: true, claimOwn } as const;
   const residual = { cursor: "43:1:4294967295:1", side: "buy", quoteKey: "sui", physical: false, claimOwn } as const;
 
   assert.equal(noteHomeTrade({ seen: list, groups }, "coin", fill).own, true, "the receipt claims the fill");
   assert.equal(noteHomeTrade({ seen: list, groups }, "coin", residual).own, true, "the residual of the viewer's own buy is theirs too");
-  assert.equal(asked, 1, "one receipt is spent once");
+  assert.equal(asked, 1, "the receipt answers for the whole transaction, so it is asked once");
 });
