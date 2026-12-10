@@ -22,12 +22,23 @@ import type { z } from "zod";
  *   holders (an account's wallets summed) with each one's cost basis: what it
  *   paid for what it holds, its average entry, value and P&L
  *   (`HomeHoldersPage`). `limit` 1 to `HOME_HOLDERS_MAX`, default
- *   `HOME_HOLDERS_DEFAULT`.
+ *   `HOME_HOLDERS_DEFAULT`. With `exits=1` each holder also carries what it
+ *   sold (`sold_atoms`, `proceeds_usd`).
  * - `GET /api/social/home/trades?coin=&from_ms=&to_ms=&min_usd=`: the coin's
  *   trades of at least `min_usd` (default and minimum
  *   `HOME_BIG_TRADE_USD`) in `(from_ms, to_ms]`, newest first, at most
  *   `HOME_CHART_TRADES_MAX`: the chart's "Big trades" overlay
  *   (`HomeChartTradesPage`).
+ * - The same with `creator=1` and no `min_usd`: the trades of the wallet that
+ *   made the coin, at any size from `TINY_TRADE_USD`, for the chart's "Dev
+ *   buy" and "Dev sell" marks. Same shape, `min_usd` null (a server from
+ *   before the parameter answers the big trades, with a `min_usd`), and its
+ *   own `HOME_CHART_TRADES_MAX`: past it the newest are kept and `truncated`
+ *   is true, so a reader that wants the rest asks again with an earlier
+ *   `to_ms`. Empty for a coin with no known creator. Round `from_ms` and
+ *   `to_ms` up to a shared step (30 s, say) so every tab on the coin asks for,
+ *   and shares, one cached answer; a `to_ms` ahead of the chain clock is cut
+ *   to it.
  * - `GET /api/social/me/home/trades?coin=&from_ms=&to_ms=`: the signed-in
  *   viewer's own trades of the coin from every wallet linked to the account,
  *   same shape: the chart's "My swaps" overlay. Account required,
@@ -84,6 +95,10 @@ export type HomeCoinMarket = HomeWire<
 /** The holders read's page sizes. */
 export const HOME_HOLDERS_DEFAULT = 50;
 export const HOME_HOLDERS_MAX = 100;
+/** `exits=1` on the holders read. Opt-in: open tabs from before these fields parse a holder strictly and refuse the page. */
+export const HOME_HOLDER_EXITS_PARAM = "exits";
+/** `creator=1` on the public trades read: the coin creator's own trades. */
+export const HOME_CREATOR_TRADES_PARAM = "creator";
 
 /**
  * One holder with its cost basis, measured against its balance by the
@@ -94,6 +109,14 @@ export const HOME_HOLDERS_MAX = 100;
  * is incomplete. `value_usd` is the balance at the price now, two places.
  * Only a sale's coin has a basis (its trades carry the sale): every holder
  * of a standalone vault coin answers the unknown basis.
+ *
+ * With `exits=1`: `sold_atoms` and `proceeds_usd`, every sale the holder made
+ * and its dollars. Several holders' average exit price is the sum of their
+ * dollars over the sum of their tokens. A holder that never sold answers `"0"`
+ * and `"0.00"`. Both are null when one sale's amount or dollars is unknown, and
+ * wherever the basis cannot be read at all. They do not follow
+ * `basis_complete`: tokens that arrived at no known cost still sell at a known
+ * price.
  */
 export type HomeHolderPosition = HomeWire<
   z.infer<typeof homeHolderPositionSchema>
@@ -137,23 +160,26 @@ export function socialHomeMarketPath(coinType: string): string {
 export function socialHomeHoldersPath(
   coinType: string,
   limit: number = HOME_HOLDERS_DEFAULT,
+  exits = false,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
+  if (exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
 
-/** `GET /api/social/home/trades` (big trades) or, with `mine`, `GET /api/social/me/home/trades`. */
+/** `GET /api/social/home/trades` for the `big` trades or the `creator`'s, or `GET /api/social/me/home/trades` for `mine`. */
 export function socialHomeChartTradesPath(
   coinType: string,
   fromMs: number,
   toMs: number,
-  mine = false,
+  whose: "big" | "creator" | "mine" = "big",
 ): string {
   const params = new URLSearchParams({
     coin: coinType,
     from_ms: String(fromMs),
     to_ms: String(toMs),
   });
-  return `${mine ? SOCIAL_HOME_MY_TRADES_PATH : SOCIAL_HOME_TRADES_PATH}?${params.toString()}`;
+  if (whose === "creator") params.set(HOME_CREATOR_TRADES_PARAM, "1");
+  return `${whose === "mine" ? SOCIAL_HOME_MY_TRADES_PATH : SOCIAL_HOME_TRADES_PATH}?${params.toString()}`;
 }

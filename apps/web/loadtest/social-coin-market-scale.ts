@@ -31,7 +31,7 @@ import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/dat
 import { PRESALE_BACKER_SAMPLE_COMMITS } from "@blast/core/modules/social/contracts/presales.ts";
 import type { PresaleTerms } from "@blast/core/modules/presale/terms/index.ts";
 import { COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { BIG_TRADES_SQL, MY_TRADES_SQL, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
+import { BIG_TRADES_SQL, COIN_CREATOR_SQL, WALLET_TRADES_SQL, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
 import { HOLDER_LEDGER_SQL, HOLDER_WHYS_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { CALL_WHYS_SQL, readCalls } from "@blast/server/modules/social/profiles/calls.ts";
 import { readStatusCounts } from "@blast/server/modules/social/presales/summary.ts";
@@ -293,8 +293,8 @@ async function bench() {
   console.log(`holders: ${holders.holders.length}, ${shared.length} with a basis`);
   if (holders.holders.length !== 100 || shared.length === 0) problems.push(`holders: ${holders.holders.length} rows, ${shared.length} with a basis`);
   const [big, mine] = await Promise.all([
-    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000 }, null, { nowMs, hiddenKinds: [] }),
-    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - 7 * DAY, toMs: clock, minUsd: 1_000 }, HEAVY.wallets, { nowMs, hiddenKinds: [] }),
+    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000, creator: false }, null, { nowMs, hiddenKinds: [] }),
+    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - 7 * DAY, toMs: clock, minUsd: 1_000, creator: false }, HEAVY.wallets, { nowMs, hiddenKinds: [] }),
   ]);
   console.log(`chart: ${big.trades.length} big trades (truncated ${big.truncated}), ${mine.trades.length} of the heavy wallet's`);
   if (big.trades.length === 0 || mine.trades.length === 0) problems.push("chart: an overlay is empty");
@@ -323,14 +323,17 @@ async function bench() {
   timings.push(await explained(replicaPool, "holders' ledger statement, the hot coin's 100 largest (400 rows each)", HOLDER_LEDGER_SQL, [holderWallets, hotPresale, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, marketCp, marketCp], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 24 h", BIG_TRADES_SQL, [hotCoin, clock - DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 30 days", BIG_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
-  timings.push(await explained(replicaPool, "my trades statement, a holder's wallet, 7 days", MY_TRADES_SQL, [hotCoin, clock - 7 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets, 201], plans));
+  timings.push(await explained(replicaPool, "my trades statement, a holder's wallet, 7 days", WALLET_TRADES_SQL, [hotCoin, clock - 7 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets, 201], plans));
+  timings.push(await explained(replicaPool, "creator lookup statement, the hot coin", COIN_CREATOR_SQL, [hotCoin], plans));
+  timings.push(await explained(replicaPool, "creator trades statement, the hot coin, 30 days", WALLET_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets.slice(0, 1), 201], plans));
   timings.push(await explained(replicaPool, "facepile statement, a 20-sale list page", BACKER_SAMPLE_SQL, [OPEN_PAGE, PRESALE_BACKER_SAMPLE_COMMITS], plans));
   timings.push(await explained(replicaPool, "parity: holders' whys statement, the hot coin's 100 largest", HOLDER_WHYS_SQL, [holderAccounts, hotPresale, hotCoin, []], plans));
   timings.push(await explained(replicaPool, "parity: calls' whys statement, the heavy holder's calls", CALL_WHYS_SQL, [HEAVY.account, calledSales], plans));
   timings.push(await explained(replicaPool, "parity: tab counts statement, 2,000 sales, verified_team=true", countStatements[0]!.text, countStatements[0]!.values, plans));
   timings.push(await timed("whole read: /home/market, the hot coin", () => readHomeMarket(replica, hotCoin, { nowMs, terms, hiddenKinds: [] })));
   timings.push(await timed("whole read: /home/holders?limit=100, the hot coin", () => readHomeHolders(replica, hotCoin, 100, { nowMs, terms, hiddenKinds: [] })));
-  timings.push(await timed("whole read: /home/trades, the hot coin, 24 h", () => readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000 }, null, { nowMs, hiddenKinds: [] })));
+  timings.push(await timed("whole read: /home/holders?limit=100&exits=1, the hot coin", () => readHomeHolders(replica, hotCoin, 100, { nowMs, terms, hiddenKinds: [], exits: true })));
+  timings.push(await timed("whole read: /home/trades, the hot coin, 24 h", () => readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000, creator: false }, null, { nowMs, hiddenKinds: [] })));
   timings.push(await timed("whole read: tab counts, unfiltered", () => readStatusCounts(replica, { nowMs })));
   timings.push(await timed("whole read: /profiles/{callsign}/calls, the heavy holder", () => readCalls(replica, HEAVY.account, nowMs)));
 

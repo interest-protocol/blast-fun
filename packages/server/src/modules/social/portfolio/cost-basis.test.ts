@@ -4,10 +4,12 @@ import test from "node:test";
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import {
   coinBasisFigures,
+  coinExitFigures,
   costBasisBook,
   costBasisFiguresOf,
   presaleCallMultiple,
   UNKNOWN_BASIS,
+  UNKNOWN_EXITS,
   type CoinHolding,
   type CostBasisLedger,
   type CostBasisRow,
@@ -259,4 +261,30 @@ test("R3-32: a bonding-curve coin has a basis too: the ledger keys it by the coi
   });
   // A coin of another launch stays apart, and an unheld curve coin reads as no basis, not a wrong one.
   assert.deepEqual(figures(bought, holding("0"), COIN), NO_COST_BASIS);
+});
+
+test("exits: every sale's tokens and dollars, known apart from what the tokens cost, unknown once one sale is", () => {
+  const exits = (...rows: CostBasisRow[]) => coinExitFigures(costBasisBook(ledger(...rows)), SALE);
+  const bought = buy("1000", "100");
+  assert.deepEqual(exits(bought, sell("300", "60.004"), sell("100", "40.004")), { sold_atoms: "400", proceeds_usd: "100.01" }, "summed exactly, rounded once");
+  // A sell-out, a buy back and another sale: every sale counts, not only those of the tokens held now.
+  assert.deepEqual(exits(bought, sell("1000", "150"), buy("10", "2"), sell("5", "3")), { sold_atoms: "1005", proceeds_usd: "153.00" });
+  // Never sold is a known zero, with a history or without one.
+  const never = { sold_atoms: "0", proceeds_usd: "0.00" };
+  assert.deepEqual(exits(bought), never);
+  assert.deepEqual(exits(), never);
+  // Tokens that came at no known cost leave the realised part unknown, not what they sold for.
+  const transferredIn = costBasisBook(ledger(sell("10", "7")));
+  assert.equal(transferredIn.coins.get(COIN)?.realised, null);
+  assert.deepEqual(coinExitFigures(transferredIn, SALE), { sold_atoms: "10", proceeds_usd: "7.00" });
+  assert.deepEqual(exits(buy("10", null), sell("10", "7")), { sold_atoms: "10", proceeds_usd: "7.00" });
+  // One unpriced sale, whichever comes first, leaves the whole unknown: never a low total.
+  assert.deepEqual(exits(bought, sell("300", "60"), sell("100", null)), UNKNOWN_EXITS);
+  assert.deepEqual(exits(bought, sell("100", null), sell("300", "60")), UNKNOWN_EXITS);
+  assert.deepEqual(exits(bought, row("trade_sell", { usd_value: "60" })), UNKNOWN_EXITS, "a sale of an unknown amount");
+  assert.deepEqual(exits(bought, sell("300", "60"), row("trade_unresolved")), UNKNOWN_EXITS, "it may have been a sale");
+  assert.deepEqual(exits(bought, sell("0", null)), never, "a sale of nothing is no sale");
+  // No ledger, or one cut short.
+  assert.deepEqual(coinExitFigures(null, SALE), UNKNOWN_EXITS);
+  assert.deepEqual(coinExitFigures({ ...costBasisBook(ledger(bought)), truncated: true }, SALE), UNKNOWN_EXITS);
 });

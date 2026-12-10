@@ -7,9 +7,11 @@ import {
   HOME_BIG_TRADE_USD,
   HOME_CHART_TRADES_MAX,
   HOME_CHART_TRADES_SPAN_MS,
+  HOME_CREATOR_TRADES_PARAM,
   type HomeChartTrade,
   type HomeChartTradesPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -17,7 +19,7 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 import { actorOf } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople } from "@blast/server/modules/social/home/coins.ts";
 import { parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
-import { HOME_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_COIN_SOURCES, HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 
@@ -25,17 +27,20 @@ import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
  * Redesign gap 7: the chart's trade overlays (`HomeChartTradesPage`,
  * `contracts/coin-market.ts`). "Big trades" are the coin's trades of at
  * least `min_usd` in the chart's span; "My swaps" are the viewer's own trades
- * of the coin from every wallet linked to the account. Both are one range of
+ * of the coin from every wallet linked to the account; "Dev trades"
+ * (`creator=1`) are the trades of the wallet that made the coin, at any size
+ * a trades list shows (`TINY_TRADE_USD` still applies). Each is one range of
  * blast-infra's `activity` indexes, bounded by the span (at most
  * `HOME_CHART_TRADES_SPAN_MS`), the market pipeline's checkpoint and the
- * chain clock, newest first, at most `HOME_CHART_TRADES_MAX`. Each actor is
+ * chain clock, newest first, at most `HOME_CHART_TRADES_MAX`: past it the
+ * newest are kept and the page says `truncated`. Each actor is
  * named by the naming rule at its trade's time (`read-model/naming.ts`).
  */
 
 const TRADE_KINDS = ["trade_buy", "trade_sell"] as const;
 const MS = z.string().regex(/^(0|[1-9][0-9]{0,15})$/).transform(Number);
 
-export type ChartTradesQuery = Readonly<{ coinType: string; fromMs: number; toMs: number; minUsd: number }>;
+export type ChartTradesQuery = Readonly<{ coinType: string; fromMs: number; toMs: number; minUsd: number; creator: boolean }>;
 
 function single(params: URLSearchParams, name: string): string | null {
   const values = params.getAll(name);
@@ -45,18 +50,22 @@ function single(params: URLSearchParams, name: string): string | null {
 
 /**
  * `coin`, `from_ms` and `to_ms` (the span, at most 30 days, `from_ms < to_ms`), and for big trades
- * `min_usd` (at least `HOME_BIG_TRADE_USD`); the viewer's own trades (`mine`) keep every trade and refuse it.
+ * `min_usd` (at least `HOME_BIG_TRADE_USD`). One wallet's trades, the creator's (`creator=1`) or the viewer's own
+ * (`mine`), keep every trade and refuse it; the viewer's own also refuse `creator`.
  */
 export function parseChartTradesQuery(params: URLSearchParams, mine = false): ChartTradesQuery {
   const coinType = parseMarketCoin(params);
   const fromMs = socialParameter(MS, single(params, "from_ms"), "from_ms");
   const toMs = socialParameter(MS, single(params, "to_ms"), "to_ms");
   if (toMs <= fromMs || toMs - fromMs > HOME_CHART_TRADES_SPAN_MS) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "from_ms" } });
+  const rawCreator = single(params, HOME_CREATOR_TRADES_PARAM);
+  if (rawCreator !== null && (mine || rawCreator !== "1")) throw new SocialRouteError("invalid_parameter", { extra: { parameter: HOME_CREATOR_TRADES_PARAM } });
+  const creator = rawCreator !== null;
   const rawMin = single(params, "min_usd");
-  if (mine && rawMin !== null) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "min_usd" } });
+  if ((mine || creator) && rawMin !== null) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "min_usd" } });
   const minUsd = rawMin === null ? HOME_BIG_TRADE_USD
     : socialParameter(z.string().regex(/^[1-9][0-9]{0,8}$/).transform(Number).pipe(z.number().min(HOME_BIG_TRADE_USD)), rawMin, "min_usd");
-  return { coinType, fromMs, toMs, minUsd };
+  return { coinType, fromMs, toMs, minUsd, creator };
 }
 
 /**
@@ -64,7 +73,7 @@ export function parseChartTradesQuery(params: URLSearchParams, mine = false): Ch
  * checkpoint, $5 the visible trade kinds, $6 the filter's value (the
  * smallest USD, or the wallets), $7 rows to read. One statement per filter,
  * so each plans for its own index: the coin's time range for big trades,
- * each wallet's for the viewer's own.
+ * each wallet's for the creator's and the viewer's own.
  */
 function chartTradesSql(filter: string): string {
   return `SELECT t.* FROM (
@@ -90,12 +99,27 @@ ORDER BY t.timestamp_ms::bigint DESC, t.checkpoint::bigint DESC, t.tx_slot::bigi
 }
 
 export const BIG_TRADES_SQL = chartTradesSql("a.usd_value >= $6::numeric");
-export const MY_TRADES_SQL = chartTradesSql("a.actor = ANY($6::text[])");
+export const WALLET_TRADES_SQL = chartTradesSql("a.actor = ANY($6::text[])");
 assertChainReadThroughViews(BIG_TRADES_SQL);
-assertChainReadThroughViews(MY_TRADES_SQL);
+assertChainReadThroughViews(WALLET_TRADES_SQL);
 
 const KNOWN_COIN_SQL = `SELECT 1 FROM ${HOME_COIN_SOURCES} c WHERE c.sale_token = $1 LIMIT 1`;
 assertChainReadThroughViews(KNOWN_COIN_SQL);
+
+/**
+ * $1 coin type: the wallet that made the coin, by the rule each kind of coin already has. A sale's is its creator, as
+ * the sale's page names it; any other Blast coin's is its launcher, the wallet Home's Dev figures count
+ * (`trader-stats.ts`). Null for a coin nobody launched here. Only that wallet is read, never others its owner linked.
+ * A curve still filling is known here too (`HOME_LIST_COIN_SOURCES`), looked up by id as the holders read does.
+ */
+export const COIN_CREATOR_SQL = `SELECT CASE WHEN c.presale_id IS NULL THEN k.launcher ELSE p.creator END AS creator
+  FROM ${HOME_LIST_COIN_SOURCES} c
+  LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = c.presale_id
+  LEFT JOIN chain_read_v1.coins k ON k.coin_type = c.sale_token
+  WHERE c.source_id = coalesce((SELECT s.presale_id FROM ${SHOWN_PRESALES} s WHERE s.sale_token = $1 LIMIT 1), $1)
+    AND c.sale_token = $1
+  LIMIT 1`;
+assertChainReadThroughViews(COIN_CREATOR_SQL);
 
 type ChartRow = Readonly<{
   checkpoint: string;
@@ -115,27 +139,30 @@ type ChartRow = Readonly<{
 export type ChartTradesContext = Readonly<{ nowMs: number; hiddenKinds: readonly string[] }>;
 
 /**
- * The span's trades of the coin: big trades when `wallets` is null (at least
- * `minUsd`), else every trade of those wallets (the viewer's own). `not_found`
- * when no shown sale or standalone vault trades the coin.
+ * The span's trades of the coin: every trade of `viewerWallets` (the viewer's
+ * own) or of the coin's creator (`query.creator`), else the big trades (at
+ * least `minUsd`). `not_found` when no shown sale or standalone vault trades
+ * the coin; the creator's trades are also answered for a curve still filling.
  */
 export async function readChartTrades(
   db: ReadableDatabase,
   query: ChartTradesQuery,
-  wallets: readonly string[] | null,
+  viewerWallets: readonly string[] | null,
   context: ChartTradesContext,
 ): Promise<HomeChartTradesPage> {
-  const [bounds, asOf, known] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read(KNOWN_COIN_SQL, [query.coinType])]);
+  const [bounds, asOf, known] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<{ creator?: string | null }>(query.creator ? COIN_CREATOR_SQL : KNOWN_COIN_SQL, [query.coinType])]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   if (known.rows.length === 0) throw new SocialRouteError("not_found");
   const toMs = Math.min(query.toMs, bounds.clockMs);
   const kinds = visibleKinds(context.hiddenKinds).filter((kind) => (TRADE_KINDS as readonly string[]).includes(kind));
-  const mine = wallets !== null;
-  const empty = (truncated = false): HomeChartTradesPage => ({ coin_type: query.coinType, from_ms: query.fromMs, to_ms: toMs, min_usd: mine ? null : query.minUsd, trades: [], truncated, as_of: asOf });
-  if (toMs <= query.fromMs || kinds.length === 0 || (mine && wallets.length === 0)) return empty();
-  const { rows } = await db.read<ChartRow>(mine ? MY_TRADES_SQL : BIG_TRADES_SQL, [
+  const creator = known.rows[0]!.creator ?? null;
+  const creatorWallets = creator === null ? [] : [creator];
+  const wallets = query.creator ? creatorWallets : viewerWallets;
+  const empty = (truncated = false): HomeChartTradesPage => ({ coin_type: query.coinType, from_ms: query.fromMs, to_ms: toMs, min_usd: wallets === null ? query.minUsd : null, trades: [], truncated, as_of: asOf });
+  if (toMs <= query.fromMs || kinds.length === 0 || wallets?.length === 0) return empty();
+  const { rows } = await db.read<ChartRow>(wallets === null ? BIG_TRADES_SQL : WALLET_TRADES_SQL, [
     query.coinType, query.fromMs, toMs, bounds.marketCheckpoint, kinds,
-    mine ? [...new Set(wallets)] : String(query.minUsd), HOME_CHART_TRADES_MAX + 1,
+    wallets === null ? String(query.minUsd) : [...new Set(wallets)], HOME_CHART_TRADES_MAX + 1,
   ]);
   const kept = rows.slice(0, HOME_CHART_TRADES_MAX);
   const people = await readPeople(db, kept.flatMap((row) => (row.account_id === null ? [] : [row.account_id])));

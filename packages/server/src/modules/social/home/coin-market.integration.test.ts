@@ -13,6 +13,7 @@ import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
+import { HOME_CHART_TRADES_MAX } from "@blast/core/modules/social/contracts/coin-market.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
@@ -276,6 +277,29 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     assert.equal(anon.share_bps, 0);
   }));
 
+test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio and a reader that did not ask stay without", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    const exits = async () => {
+      const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
+      return Object.fromEntries(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.sold_atoms, holder.proceeds_usd]]));
+    };
+    // Maya sold 250 for $10 from her second wallet; the whale 50,000 for $2,000, before any buy the ledger saw. Leo is private.
+    assert.deepEqual(await exits(), { [W.anon]: ["50000000000000", "2000.00"], maya: ["250000000000", "10.00"], leo: [null, null] });
+    // A newcomer that bought and never sold: a known zero.
+    const newcomer = hex("bb02");
+    await seedChainRead(admin, {
+      activity: [{ ...trade("buy", newcomer, 1, now - HOUR), checkpoint: 59_000 }],
+      coin_balances: [{ coin_type: ORBIT, owner: newcomer, balance: "25000000000", updated_checkpoint: 50_000 }],
+    });
+    assert.deepEqual((await exits())[newcomer], ["0", "0.00"]);
+    // One more sale by the whale, unpriced: its exits are unknown, not $2,000 over fewer tokens.
+    await seedChainRead(admin, { activity: [{ ...trade("sell", W.anon, 5, now - HOUR, null), checkpoint: 59_001 }] });
+    assert.deepEqual((await exits())[W.anon], [null, null]);
+    // Open tabs from before the fields refuse a holder that carries them.
+    const plain = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.ok(plain.holders.every((holder) => !("sold_atoms" in holder) && !("proceeds_usd" in holder)));
+  }));
+
 test("parity: a named holder's why is its latest active why on its own post about the coin, whatever its portfolio setting", { skip }, () =>
   withFixture(async ({ admin, activity, holders }) => {
     const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
@@ -315,6 +339,54 @@ test("gap 7: big trades are the span's trades of at least $1,000; my swaps are e
     assert.ok(own.trades.every((row) => row.actor.type === "account" && row.actor.callsign === "maya"));
     assert.equal(own.min_usd, null);
     assert.equal((await mine(null, span)).status, 401);
+  }));
+
+test("creator=1: a sale creator's trades at any size but dust, newest first, cut at the cap and said so", { skip }, () =>
+  withFixture(async ({ admin, now, trades }) => {
+    const dev = hex("de01");
+    const span = `${coin}&from_ms=${now - 2 * DAY}&to_ms=${now}`;
+    const creatorTrades = async () => ok<HomeChartTradesPage>(await trades(`${span}&creator=1`), "home-chart-trades-page");
+    assert.deepEqual((await creatorTrades()).trades, [], "no creator indexed: none, not everyone's");
+    await admin.query("UPDATE blast_infra_fixture.presales SET creator = $2 WHERE presale_id = $1", [ORBIT_ID, dev]);
+    const at = (row: ChainActivityRow, checkpoint: number): ChainActivityRow => ({ ...row, checkpoint });
+    await seedChainRead(admin, { activity: [
+      at(trade("buy", dev, 3, now - 5 * HOUR), 58_000),
+      at(trade("sell", dev, 400, now - 4 * HOUR), 58_001),
+      at(trade("sell", dev, 0.005, now - 3 * HOUR, "0.005"), 58_002),
+      at(trade("sell", dev, 50, now - 3 * DAY), 58_003),
+    ] });
+    const page = await creatorTrades();
+    assert.deepEqual(page.trades.map((row) => [row.side, row.usd]), [["sell", "400.00"], ["buy", "3.00"]], "under $1,000 kept; dust, other wallets and the span's outside left out");
+    assert.deepEqual([page.min_usd, page.truncated], [null, false]);
+    const big = await ok<HomeChartTradesPage>(await trades(span), "home-chart-trades-page");
+    assert.deepEqual(big.trades.map((row) => row.usd), ["1500.00", "2000.00"], "everyone else's floor stands");
+    // As many more as a page holds, all newer: the page keeps the newest and says it was cut.
+    await seedChainRead(admin, { activity: Array.from({ length: HOME_CHART_TRADES_MAX }, (_, i) => at(trade("sell", dev, 2, now - 2 * HOUR + i * 1_000), 58_100 + i)) });
+    const cut = await creatorTrades();
+    assert.deepEqual([cut.trades.length, cut.truncated], [HOME_CHART_TRADES_MAX, true]);
+    assert.ok(cut.trades.every((row) => row.usd === "2.00"));
+    const rest = await ok<HomeChartTradesPage>(await trades(`${coin}&from_ms=${now - 2 * DAY}&to_ms=${cut.trades.at(-1)!.timestamp_ms - 1}&creator=1`), "home-chart-trades-page");
+    assert.deepEqual([rest.trades.map((row) => row.usd), rest.truncated], [["400.00", "3.00"], false], "an earlier to_ms reads on");
+  }));
+
+test("creator=1: a curve still filling answers its launcher's trades, not its claimed creator's; an unknown coin is not found", { skip }, () =>
+  withFixture(async ({ admin, now, trades }) => {
+    const curve = `${hex("c0de")}::coin::CURVE`;
+    const launcher = hex("de02");
+    const claimer = hex("de03");
+    const poolKey = `blast_curve:${hex("c701")}`;
+    await admin.query(`INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'CURVE','CURVE',9),($2,'USDC','USDC',6) ON CONFLICT DO NOTHING`, [curve, QUOTE]);
+    await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+      VALUES ($1,'blast_curve',$2,$3,'live',41000,$4,'7000000000',$5)`, [poolKey, curve, QUOTE, now - DAY, { graduation_target: "8000000000" }]);
+    await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+      VALUES ($1,9,$2,$3,'{}',$4,41000,$5,1000000000000,0)`, [curve, launcher, claimer, poolKey, now - DAY]);
+    const onCurve = (side: "buy" | "sell", actor: string, dollars: number, checkpoint: number): ChainActivityRow =>
+      ({ ...trade(side, actor, dollars, now - HOUR), checkpoint, coin_type: curve, presale_id: null, venue: "blast_curve" });
+    await seedChainRead(admin, { activity: [onCurve("buy", launcher, 20, 57_000), onCurve("sell", launcher, 15, 57_001), onCurve("buy", claimer, 9, 57_002), onCurve("buy", W.anon, 30, 57_003)] });
+    const span = `&from_ms=${now - DAY}&to_ms=${now}&creator=1`;
+    const page = await ok<HomeChartTradesPage>(await trades(`?coin=${encodeURIComponent(curve)}${span}`), "home-chart-trades-page");
+    assert.deepEqual(page.trades.map((row) => [row.side, row.usd]), [["sell", "15.00"], ["buy", "20.00"]]);
+    assert.equal((await trades(`?coin=${encodeURIComponent(`${hex("dead")}::coin::NOPE`)}${span}`)).status, 404);
   }));
 
 

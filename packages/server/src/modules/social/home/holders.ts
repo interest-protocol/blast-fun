@@ -4,6 +4,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
+  HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDERS_DEFAULT,
   HOME_HOLDERS_MAX,
   type HomeHolderPosition,
@@ -27,8 +28,8 @@ import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import {
   COST_BASIS_KINDS,
   COST_BASIS_ROWS_PER_WALLET,
-  UNKNOWN_BASIS,
   coinBasisFigures,
+  coinExitFigures,
   costBasisBook,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
@@ -45,6 +46,8 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  *   figures a wallet's Positions table shows), applied to each holder on its
  *   own: an account over every wallet the naming rule gives it (a transfer
  *   between its wallets changes nothing), an unnamed wallet over itself.
+ * - **Exits** (`exits=1`) come from the same ledger rows: what each holder
+ *   sold and the dollars it got. No statement is added.
  * - **Privacy.** A named account's figures are shown only when it shares its
  *   portfolio (`portfolio_public`, not private), as Home's traders are; the
  *   others answer the unknown basis, so its P&L is never derived from its
@@ -61,6 +64,11 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  */
 
 const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().max(HOME_HOLDERS_MAX));
+
+/** `exits=1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
+export function parseHoldersExits(params: URLSearchParams): boolean {
+  return params.get(HOME_HOLDER_EXITS_PARAM) === "1";
+}
 
 /** `limit`, at most once, 1 to `HOME_HOLDERS_MAX` (default `HOME_HOLDERS_DEFAULT`). */
 export function parseHoldersLimit(params: URLSearchParams): number {
@@ -161,6 +169,8 @@ export type HoldersReadContext = Readonly<{
   hiddenKinds: readonly string[];
   /** The node's tracked pool supplies (shared, cached), for a tracked coin's shares when the index has no supply. */
   trackedPoolMarket?: typeof readTrackedPoolMarket;
+  /** Add each holder's exits (`HOME_HOLDER_EXITS_PARAM`). */
+  exits?: boolean;
 }>;
 
 /**
@@ -255,11 +265,14 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const fresh = isFreshPrice(price ?? undefined, context.nowMs) ? price : null;
   // A sale's supply is in its terms; another coin's is on chain.
   const supply = terms?.supply.total ?? chainSupply;
-  const figuresOf = (row: HolderRow) => (presaleId === null || ledgers === null || !walletsOf.has(row.who) || ledgers.truncated.has(row.who)
-    ? UNKNOWN_BASIS
-    : coinBasisFigures(costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }), presaleId, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs));
+  const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.truncated.has(row.who)
+    ? null
+    : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
+  // The book's key: the sale (null has no ledger, so no book either).
+  const key = presaleId ?? coin.coin_type;
   const positions = rows.map((row): HomeHolderPosition => {
-    const figures = figuresOf(row);
+    const book = bookOf(row);
+    const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
       balance: row.balance,
@@ -268,6 +281,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: row.account_id === null ? null : whyOf.get(row.account_id) ?? null,
       ...figures,
+      ...(context.exits ? coinExitFigures(book, key) : {}),
     };
   });
   return {
