@@ -46,13 +46,16 @@
    to drop (an oversized flex item holds its line even with an empty item before it), so instead it
    gives way and says so. Measured on a graduated line row at 320px, the widest volume clears the
    edge by 5px, so this is a guard rather than something seen today. The ellipsis sits on the inner
-   text because `.part` is an `inline-flex` box, where `text-overflow` draws nothing. */
-[data-blast-ui] .meta[data-one-line] > :first-child {
+   text because `.part` is an `inline-flex` box, where `text-overflow` draws nothing. The First buy
+   press is spared: a coin with no age leaves the press as the only part, so it is the first part
+   too, and clipping it would cut away the `::after` that makes its 44px hit area and its focus ring.
+   A figure can afford to lose its tail; a control cannot lose the finger that reaches it. */
+[data-blast-ui] .meta[data-one-line] > :first-child:not([data-part="first"]) {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
 }
-[data-blast-ui] .meta[data-one-line] > :first-child > * {
+[data-blast-ui] .meta[data-one-line] > :first-child:not([data-part="first"]) > * {
   overflow: hidden;
   text-overflow: ellipsis;
 }

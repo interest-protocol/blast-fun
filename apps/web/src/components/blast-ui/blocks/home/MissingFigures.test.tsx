@@ -327,6 +327,26 @@ test("a never-traded coin with links keeps the First buy press whole, not squeez
   assert.equal(meta.querySelector(".lr-soc"), null, "the links give way to the press on this line");
 });
 
+test("a never-traded coin with no age leaves the First buy press alone on the line, still whole", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // With no age the press is the line's only part, so it is the first part as well as the last. The
+  // rule that truncates a too-wide first figure must not reach it: clipping a control cuts away the
+  // `::after` that makes its 44px hit area and its focus ring, which a figure losing its tail does not.
+  const fresh = { ...priced, age: null, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  await act(async () => root.render(
+    <PhoneCoinRow coin={fresh} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />,
+  ));
+  const meta = container.querySelector("[data-one-line]");
+  assert.ok(meta, "the phone row's line is held to one row");
+  const parts = [...meta.children].map((part) => part.getAttribute("data-part"));
+  assert.deepEqual(parts, ["first"], "the press is the only part, so it is both first and last");
+  assert.ok(meta.querySelector('[data-part="first"] button'), "and it is still a press");
+});
+
 test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
