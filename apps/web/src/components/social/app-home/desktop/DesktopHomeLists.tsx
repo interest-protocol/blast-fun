@@ -187,6 +187,7 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
   const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
+  const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
   const staleNotice = <LaunchesStaleNotice className={styles.note} visible={staleLaneBoard} />;
 
@@ -232,7 +233,7 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
         onPointerLeave: (event) => { if (mouse(event)) release(); },
       } }}>{cards}</DesktopCoinGrid> : null}
       {state === "empty" ? <HomeGridEmpty title={launchesEmpty(lane, status, board)} /> : null}
-      <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
+      <ListEnd key={lane} label="Loading more coins" more={hasMore(lane)} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
       {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">{launchesEmpty(lane, status, board)}</p> : null}
       <Retry key={`retry:${lane}`} failed={!status.active && canRetryLaunches(read.isError, state !== "failed", staleLaneBoard)}
@@ -249,7 +250,7 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
         const rows = visible(column);
         const status = filtered.status(column);
         return (
-          <div className={styles.lane} data-current={column === lane ? "" : undefined} key={column}
+          <div className={styles.lane} data-current={column === lane} key={column}
             onPointerLeave={(event) => { if (mouse(event)) release(); }}
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
@@ -287,10 +288,10 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
       })}
     </div>
     <div className={styles.wideEnd}>
-      <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some((column) => (shown[column]?.length ?? 0) > limit)} onMore={onMore} shown={limit} />
+      <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
     </div>
     <div className={styles.compactEnd}>
-      <ListEnd key={lane} label="Loading more coins" more={(shown[lane]?.length ?? 0) > limit} onMore={onMore} shown={limit} />
+      <ListEnd key={lane} label="Loading more coins" more={hasMore(lane)} onMore={onMore} shown={limit} />
     </div>
     <Retry failed={canRetryLaunches(read.isError, APP_HOME_COLUMNS.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;

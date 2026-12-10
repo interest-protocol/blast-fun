@@ -49,7 +49,7 @@
 @container launches (width < calc(3 * 21.25rem + 2rem)) {
   .laneList { --lane-header-top: calc(var(--pin-top) + 2.75rem); }
   .lanes { grid-template-columns: minmax(0, 1fr); }
-  .lane:not([data-current]), .wideEnd { display: none; }
+  .lane:not([data-current="true"]), .wideEnd { display: none; }
   .compactEnd { display: block; }
   .laneList .compactSwitch {
     display: flex;
