@@ -10,10 +10,11 @@ import type { HomeTickerTrade, HomeTradeHistory } from "./use-home-board";
  */
 export function useKeptTrade(history: HomeTradeHistory): Readonly<{ history: HomeTradeHistory; kept: HomeTickerTrade | null }> {
   const [kept, setKept] = useState<HomeTickerTrade | null>(null);
-  const { setTrade } = history;
+  const { setTrade, guard } = history;
+  // The kept copy runs the tape's own guard, so the viewer's own trade is no more kept here than it is shown there.
   const both = useCallback<typeof setTrade>((next) => {
     setTrade(next);
-    setKept(next);
-  }, [setTrade]);
-  return { history: { ...history, setTrade: both }, kept };
+    setKept((current) => guard(current, typeof next === "function" ? next(current) : next));
+  }, [setTrade, guard]);
+  return { history: { ...history, setTrade: both }, kept: guard(kept, kept) };
 }

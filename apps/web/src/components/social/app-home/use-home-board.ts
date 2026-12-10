@@ -89,6 +89,12 @@ const EMPTY_WALLETS: ReadonlySet<string> = new Set();
 
 export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 
+/**
+ * `value` as the tape may hold it, given what it shows now. Passing the same trade as both re-judges what the
+ * tape already holds, which is how a copy of the tape catches up when the viewer's wallets arrive late.
+ */
+export type HomeTapeGuard = (current: HomeTickerTrade | null, value: HomeTickerTrade | null) => HomeTickerTrade | null;
+
 /** The two trades are the same fill: the ticker is correcting what it already shows, not rolling to a new trade. */
 function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
   return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
@@ -105,14 +111,14 @@ function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
 export function useHomeTradeHistory(own: ReadonlySet<string> = EMPTY_WALLETS) {
   const [latest, setLatest] = useState<HomeTickerTrade | null>(null);
   const mine = useCallback((trade: HomeTickerTrade | null) => trade?.actor != null && own.has(trade.actor.toLowerCase()), [own]);
-  const setTrade = useCallback((next: SetStateAction<HomeTickerTrade | null>) => {
-    setLatest((current) => {
-      const value = typeof next === "function" ? next(current) : next;
-      if (!mine(value)) return value;
-      // Already on the tape and only now known to be the viewer's own: it goes. Otherwise the tape keeps what it shows.
-      return current && value && sameHomeTrade(current, value) ? null : current;
-    });
+  const guard = useCallback<HomeTapeGuard>((current, value) => {
+    if (!mine(value)) return value;
+    // Already on the tape and only now known to be the viewer's own: it goes. Otherwise the tape keeps what it shows.
+    return current && value && sameHomeTrade(current, value) ? null : current;
   }, [mine]);
+  const setTrade = useCallback((next: SetStateAction<HomeTickerTrade | null>) => {
+    setLatest((current) => guard(current, typeof next === "function" ? next(current) : next));
+  }, [guard]);
   const [expired, setExpired] = useState<string | null>(null);
   const [seen] = useState((): HomeTradeSeen => new Map());
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
@@ -123,7 +129,10 @@ export function useHomeTradeHistory(own: ReadonlySet<string> = EMPTY_WALLETS) {
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
   }, [key, expiresAt]);
-  return { latestTrade: key === expired ? null : latest, setTrade, seen, groups };
+  // Judged again on the way out, not only on the way in: the account loads after the first trades, so a buy the
+  // tape took before the viewer's wallets were known leaves it as soon as they are.
+  const shown = guard(latest, latest);
+  return { latestTrade: key === expired ? null : shown, setTrade, guard, seen, groups };
 }
 
 export type HomeBoardInput = Readonly<{
