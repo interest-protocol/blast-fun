@@ -28,6 +28,7 @@ async function draw(node: React.ReactNode) {
 
 const base = NEW_GRID.find((entry) => entry.hot)!;
 const phoneBase = BOARD_NEW.find((entry) => entry.hot)!;
+const publicationDigest = "6gJ7oVjq42Gw4LQ9nnts9zHk6HQpsXkn1VJWbMKyZ38L";
 
 test("a hot card shows the flame and says so, and a cold one does neither", async () => {
   const hot = await draw(<DesktopCoinCard coin={base} onQuickBuy={() => {}} quickBuy={null} />);
@@ -78,10 +79,10 @@ test("Home shows the publication link separately from the coin link", async () =
   for (const view of views) {
     const { container, done } = await draw(view);
     try {
-      const helmet = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
-      assert.equal(helmet?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
-      assert.equal(helmet?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
-      assert.equal(helmet?.parentElement?.closest("a, button"), null);
+      const publicationLink = container.querySelector<HTMLAnchorElement>("a.coinPostQuantumLink");
+      assert.equal(publicationLink?.href, `https://suiscan.xyz/mainnet/tx/${postQuantum}`);
+      assert.equal(publicationLink?.getAttribute("aria-label"), `Post-quantum publishing. View ${view.props.coin.name} publication transaction`);
+      assert.equal(publicationLink?.parentElement?.closest("a, button"), null);
       assert.ok([...container.querySelectorAll("a")].some((link) => link.getAttribute("href") === view.props.coin.href));
     } finally {
       await done();
@@ -99,6 +100,60 @@ test("phone Home rows place the verification mark on the coin tile and name it o
       assert.ok(tile?.parentElement?.querySelector(".k-vb"), "the mark shares its anchor with the coin artwork");
       const labels = row?.querySelector("a")?.getAttribute("aria-labelledby")?.split(" ") ?? [];
       assert.ok(labels.some((id) => document.getElementById(id)?.textContent === "Team verified by Blast"));
+    } finally {
+      await done();
+    }
+  }
+});
+
+test("the phone grid keeps the coin and market summary together when more detail is available", async () => {
+  const { container, done } = await draw(<PhoneCoinCard coin={{
+    ...phoneBase,
+    age: "2m",
+    marketCap: "$9.4K",
+    change: { text: "+1.8%", dir: "up" },
+    postQuantum: publicationDigest,
+    holders: 50,
+    creator: { name: "@tidewatch", avatar: null },
+    stats: {
+      tx: { text: "9", value: 9, say: "9 transactions, 6 buys and 3 sells" },
+      dev: { text: "Dev sold", value: 0, say: "Deployer sold", sold: true },
+      fees: { text: "$8", value: 8, say: "8 dollars in fees" },
+    },
+    activity: {
+      volume: { window: "24h", text: "$420", label: "420 dollars in volume" },
+      trades: { text: "9", label: "9 trades in 24 hours" },
+    },
+  }} onQuickBuy={() => {}} quickBuy={null} />);
+
+  try {
+    const link = container.querySelector("a.lg-card");
+    assert.ok(link);
+    assert.ok(container.querySelector("a.coinPostQuantumLink[data-artwork]"));
+    assert.ok(link.textContent?.includes(phoneBase.name));
+    assert.match(link.textContent ?? "", /2m old, market cap \$9\.4K,.*24 hours/);
+    assert.match(link.textContent ?? "", /\$9\.4K.*1\.8%/);
+    assert.doesNotMatch(container.textContent ?? "", /420 dollars|9 trades|9 transactions|Deployer sold|8 dollars|50 holders|@tidewatch/);
+  } finally {
+    await done();
+  }
+});
+
+test("the phone card Quick Buy shows the configured amount and payment currency", async () => {
+  for (const currency of ["SUI", "USDC"] as const) {
+    let buys = 0;
+    const { container, done } = await draw(<PhoneCoinCard coin={phoneBase} onQuickBuy={() => { buys++; }}
+      quickBuy={{ amount: "2.5", coin: currency, enough: true, signs: true }} />);
+
+    try {
+      const buy = container.querySelector<HTMLButtonElement>("button.lg-qb");
+      assert.ok(buy);
+      assert.equal(buy.textContent?.trim(), currency === "SUI" ? "2.5" : "2.5\u00a0USDC");
+      assert.equal(buy.querySelector("img")?.getAttribute("src"), currency === "SUI" ? "/blast-ui/coins/sui.svg" : undefined);
+      assert.equal(buy.getAttribute("aria-label"), `Quick buy 2.5 ${currency} of ${phoneBase.name}`);
+      assert.equal(buy.closest("a"), null);
+      await act(async () => buy.click());
+      assert.equal(buys, 1);
     } finally {
       await done();
     }

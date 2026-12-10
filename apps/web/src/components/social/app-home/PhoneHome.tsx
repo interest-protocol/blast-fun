@@ -240,7 +240,6 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   const walletOpen = useWalletSheetOpen();
   const unread = useUnreadNotifications().count > 0;
   const [over, setOver] = useState<HTMLDivElement | null>(null);
-  const [menu, setMenu] = useState(false);
   const [stuck, stuckAt] = useStuck();
   const section = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -277,7 +276,8 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       <PhoneTabBar
         current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
-          container={over} onOpenChange={setMenu} onQuickBuySettings={() => run("openQuickBuy")} open={menu}
+          container={over} onQuickBuySettings={() => run("openQuickBuy")}
+          onSignIn={accountState === "guest" ? signIn : undefined}
           avatar={avatar.src} avatarCard={avatar.card}
           pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}
           profileHref={viewer.callsign ? profilePath(viewer.callsign) : gate.signInHref}

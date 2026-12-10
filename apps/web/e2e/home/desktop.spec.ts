@@ -127,8 +127,67 @@ test("desktop: reaching the end of Launches loads more coins", async (t) => {
   await home.row("MOON").waitFor();
   const rows = laneRows(home.page, "New");
   const before = await rows.count();
-  await home.page.getByText("Loading more coins", { exact: true }).locator("..").scrollIntoViewIfNeeded();
+  await home.page.getByText("Loading more coins", { exact: true }).filter({ visible: true }).locator("..").scrollIntoViewIfNeeded();
   await assertEventually(async () => (await rows.count()) >= before + 4, "four more coins in New");
+});
+
+test("desktop: Launches keeps readable lanes from compact windows to ultrawide", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true, theme: "light" });
+  await row("MOON").waitFor();
+  const panel = page.getByRole("tabpanel", { name: "Launches" });
+  const switcher = panel.getByRole("radiogroup", { name: "Lane" });
+  const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
+
+  for (const width of [1172, 1280, 1600, 1920, 3440]) {
+    await page.setViewportSize({ width, height: 768 });
+    assert.equal(await headings.count(), 3);
+    await switcher.waitFor({ state: "hidden" });
+    const geometry = await panel.evaluate((element) => {
+      const rail = document.querySelector(".rail")!.getBoundingClientRect();
+      const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
+      const board = element.closest(".k-card.list")!.getBoundingClientRect();
+      const dock = document.querySelector("[data-desktop-corner]")!.getBoundingClientRect();
+      return { x: board.x, toolbarX: toolbar.x, gap: board.y - toolbar.bottom, railGap: board.x - rail.right, width: board.width, dockClear: dock.left >= board.right };
+    });
+    assert.deepEqual(geometry, { x: 80, toolbarX: 80, gap: 8, railGap: 16, width: Math.min(width - 120, 1680), dockClear: true });
+  }
+
+  await page.setViewportSize({ width: 1024, height: 560 });
+  await switcher.waitFor();
+  assert.deepEqual(await headings.allTextContents(), ["New"]);
+  await switcher.getByRole("radio", { name: "New" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await panel.getByRole("heading", { name: "Bonding", exact: true }).waitFor();
+  assert.equal(await headings.count(), 1);
+  await row("SNOW").waitFor();
+  await row("MOON").waitFor({ state: "hidden" });
+  await openPopover(page, panel.getByRole("button", { name: "Filters for Bonding" }), "Filters");
+  await page.keyboard.press("Escape");
+
+  await page.evaluate(() => window.scrollTo(0, 320));
+  await assertEventually(async () => await panel.evaluate((element) => {
+    const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
+    const stage = element.querySelector<HTMLElement>(".lane-hd[data-stage='graduating']")!.getBoundingClientRect();
+    const selector = element.firstElementChild!.getBoundingClientRect();
+    return window.scrollY > 100 && Math.abs(selector.top - toolbar.bottom) <= 1
+      && Math.abs(stage.top - selector.bottom) <= 1 && stage.height === 44;
+  }), "the compact switch and stage heading pin beneath the toolbar");
+
+  await switcher.getByRole("radio", { name: "Graduated" }).click();
+  await panel.getByRole("heading", { name: "Graduated" }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await headings.count(), 3);
+  await page.setViewportSize({ width: 1024, height: 560 });
+  assert.deepEqual(await headings.allTextContents(), ["Graduated"]);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const filters = await openPopover(page, panel.getByRole("button", { name: "Filters for Bonding" }), "Filters");
+  await page.setViewportSize({ width: 1024, height: 560 });
+  assert.deepEqual(await headings.allTextContents(), ["Bonding"]);
+  await filters.getByRole("heading", { name: "Filters", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await assertEventually(async () => await panel.getByRole("button", { name: "Filters for Bonding" })
+    .evaluate((button) => document.activeElement === button), "Escape returns focus to the visible Bonding filter");
 });
 
 test("desktop: a lane's own filter narrows only that lane", async (t) => {
@@ -384,7 +443,7 @@ test("desktop: Sound toggles in one click and stays off after a reload", async (
   await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
 });
 
-test("desktop: the left rail opens Hotkeys and the corner retains its utilities", async (t) => {
+test("desktop: the corner retains its utilities", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
@@ -398,15 +457,7 @@ test("desktop: the left rail opens Hotkeys and the corner retains its utilities"
     assert.equal(await link.getAttribute("target"), "_blank", `${name} opens in a new tab`);
     assert.equal(await link.getAttribute("href"), href);
   }
-  const rail = page.getByRole("navigation", { name: "Main" });
-  const hotkeys = rail.locator(".rail-foot").getByRole("button", { name: "Hotkeys", exact: true });
   assert.equal(await corner.getByRole("button", { name: "Hotkeys", exact: true }).count(), 0);
-  assert.equal(await hotkeys.getAttribute("aria-keyshortcuts"), "Shift+?");
-  await hotkeys.click();
-  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
-  await page.keyboard.press("Escape");
-  await page.getByRole("dialog", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
-  await assertEventually(() => hotkeys.evaluate((button) => document.activeElement === button), "focus returns to the rail's Hotkeys button");
 
   // Sound and the services dot live in the corner too, and the dot opens its status.
   await corner.getByRole("button", { name: /^Sound, (on|off)$/ }).waitFor();
@@ -417,14 +468,14 @@ test("desktop: the left rail opens Hotkeys and the corner retains its utilities"
   await assertEventually(() => status.evaluate((button) => document.activeElement === button), "focus returns to the services dot");
 });
 
-test("desktop: the rail holds primary actions and the account menu opens Hotkeys", async (t) => {
+test("desktop: the rail holds primary actions and guest preferences open Hotkeys", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
   const rail = page.getByRole("navigation", { name: "Main" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications", "Hotkeys",
+    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
@@ -452,6 +503,16 @@ test("desktop: the rail holds primary actions and the account menu opens Hotkeys
   await trigger.click();
   await preferences.getByRole("menuitem", { name: "Feedback" }).click();
   await page.getByRole("dialog", { name: "Send feedback" }).waitFor();
+});
+
+test("desktop: the profile dropdown opens Hotkeys", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menu", { name: "Account", exact: true }).getByRole("menuitem", { name: "Hotkeys", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Hotkeys", exact: true });
+  await dialog.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
 });
 
 test("desktop: tab order moves by keys and is saved", async (t) => {
@@ -628,20 +689,6 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     assert.equal(hits.paint, hits.page, "the pinned switch paints the page colour");
     assert.match(hits.paint, /^rgb\(/, `the pinned switch is opaque (${hits.paint})`);
 
-    // The List / Grid key hint drops below the toolbar and must paint over the pinned switch.
-    await page.getByRole("radiogroup", { name: "View" }).hover();
-    const hint = page.locator(".hm-view > .kt-b");
-    await assertEventually(async () => (await hint.evaluate((chip) => getComputedStyle(chip).opacity)) === "1", "the View key hint shows");
-    const hintOnTop = await hint.evaluate((chip) => {
-      const box = chip.getBoundingClientRect();
-      (chip as HTMLElement).style.pointerEvents = "auto";
-      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      (chip as HTMLElement).style.pointerEvents = "";
-      return top === chip || chip.contains(top);
-    });
-    assert.equal(hintOnTop, true, "the View key hint paints over the pinned lane switch");
-    await page.mouse.move(0, 400);
-
     // Tabbing out of the pinned switch into the cards lands below the pinned toolbar and switch, not under them.
     // The window is tall enough to hold a card below the pinned bars (at 560px and a 20px root, none fits).
     await page.setViewportSize({ width, height: 900 });
@@ -734,7 +781,12 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
       return !!first && first.top >= bar.bottom - 1 && first.top < window.innerHeight;
     }), "the Graduated lane opens at its first card, below the switch");
 
+    // The pinned grid switch leaves with the cards. The compact list keeps the selected lane.
     await page.getByRole("radio", { name: "List" }).click();
+    await panel.locator(".gc-tabs").waitFor({ state: "detached" });
+    await lanes.getByRole("radio", { name: "Graduated", checked: true }).waitFor();
+    await panel.getByRole("heading", { name: "Graduated" }).waitFor();
+    await page.setViewportSize({ width: 1920, height: 900 });
     await lanes.waitFor({ state: "hidden" });
   });
 }

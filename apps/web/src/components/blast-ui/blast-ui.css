@@ -426,7 +426,7 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] .verifiedCheck { stroke: var(--bg); }
 /* The helmet is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
 [data-blast-ui] .coinVerified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; fill: var(--coin-verified); }
-[data-blast-ui] .coinPostQuantum { fill: currentColor; color: var(--coin-post-quantum); }
+[data-blast-ui] .coinPostQuantum { fill: var(--coin-post-quantum); }
 [data-blast-ui] .coinVerified.sm { width: 0.75rem; height: 0.75rem; vertical-align: -0.0625rem; }
 [data-blast-ui] .coinVerified.lg { width: 1.25rem; height: 1.25rem; vertical-align: -0.25rem; }
 /* A coin's name or ticker with the mark after it: the text ellipsises, the mark never shrinks. */
@@ -893,37 +893,73 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui] .coinPrimaryAction { position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
 [data-blast-ui] button.coinPrimaryAction { cursor: pointer; }
 /*
- * The helmet is one of the row's inline glyph controls, beside the copy button (`.lr2-cp`)
- * and the project links (`.lr2-so`): same 22px box, same 34px hit area, same hover wash,
- * press and focus ring. Only its colour is its own, because the colour is what says
- * "post-quantum"; the kit's two classes carry these same values.
+ * Inline, the atom is one of the row's glyph controls, beside the copy button (`.lr2-cp`)
+ * and the project links (`.lr2-so`): the same box, hit area, hover wash, press and focus
+ * ring, which those two kit classes carry too. Only the colour is its own, because the
+ * purple is what says post-quantum; the mark paints its rings from `--coin-post-quantum`,
+ * so hover moves that token rather than `color`.
+ *
+ * A surface that runs a different scale says so with `--coin-post-quantum-link-size` and
+ * its companions: the grid card at 16px, a Blast-mode panel at 28px.
  */
 [data-blast-ui] .coinPostQuantumLink {
   position: relative;
   z-index: 2;
   flex: 0 0 auto;
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: var(--coin-post-quantum-link-size, 22px);
+  block-size: var(--coin-post-quantum-link-size, 22px);
   margin: 0 -4px;
-  border-radius: var(--rd-xs);
+  border-radius: var(--coin-post-quantum-link-radius, var(--rd-xs));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--coin-post-quantum);
   pointer-events: auto;
-  transition: color .15s var(--ease-std), background-color .15s var(--ease-std), transform .16s var(--ease-std);
+  transition: background-color .15s var(--ease-std), transform .16s var(--ease-std);
 }
-[data-blast-ui] .coinPostQuantumLink::after { content: ""; position: absolute; inset: -6px; }
-/* A finger needs the full 44px; the glyph and its wash stay 22px. */
-@media (any-pointer: coarse) {
-  [data-blast-ui] .coinPostQuantumLink::after { inset: -11px; }
-}
-[data-blast-ui] .coinPostQuantumLink > .coinPostQuantum { inline-size: .8125rem; block-size: .8125rem; vertical-align: 0; }
+[data-blast-ui] .coinPostQuantumLink::after { content: ""; position: absolute; inset-block: var(--coin-post-quantum-hit-block, -6px); inset-inline: -6px; }
+[data-blast-ui] .coinPostQuantumLink > .coinPostQuantum { inline-size: var(--coin-post-quantum-glyph-size, .8125rem); block-size: var(--coin-post-quantum-glyph-size, .8125rem); vertical-align: 0; }
+/* The rings carry their colour on the inner group, so the fade has to reach it too. */
+[data-blast-ui] .coinPostQuantumLink .coinPostQuantum, [data-blast-ui] .coinPostQuantumLink .coinPostQuantum * { transition: fill .15s var(--ease-std), stroke .15s var(--ease-std); }
 [data-blast-ui] .coinPostQuantumLink:active { transform: scale(.97); }
 [data-blast-ui] .coinPostQuantumLink:focus-visible { outline: 2px solid var(--focus-color, var(--ink)); outline-offset: 1px; }
+
+/* A finger needs the full 44px; the glyph and its wash keep their size. */
+@media (any-pointer: coarse) {
+  [data-blast-ui] .coinPostQuantumLink::after { inset: calc((var(--coin-post-quantum-link-size, 22px) - 44px) / 2); }
+}
 @media (hover: hover) and (pointer: fine) {
-  [data-blast-ui] .coinPostQuantumLink:hover { color: var(--coin-post-quantum-hover); background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
+  [data-blast-ui] .coinPostQuantumLink:hover {
+    background: var(--coin-post-quantum-link-hover, rgba(var(--c-fg-rgb, 255, 255, 255), .08));
+    --coin-post-quantum: var(--coin-post-quantum-hover);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-blast-ui] .coinPostQuantumLink:active { transform: none; opacity: .7; }
+}
+
+/*
+ * The round badge over a coin's artwork is the other place the atom appears. It sits alone
+ * on an image rather than in a row of glyphs, so it keeps its own surface and hit area.
+ */
+[data-blast-ui] .coinPostQuantumLink[data-artwork] {
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  background: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-blast-ui] .coinPostQuantumLink[data-artwork]::after { content: none; }
+[data-blast-ui] .coinPostQuantumLink[data-artwork] > span {
+  display: grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--sh-1);
+}
+@media (any-pointer: coarse) {
+  [data-blast-ui] .coinPostQuantumLink[data-artwork] { --control-height: 44px; }
+}
 }
