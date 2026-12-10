@@ -170,6 +170,8 @@
   text-align: center;
 }
 
+.payIcon { object-fit: contain; vertical-align: -.125em; }
+
 .sell { display: inline-flex; }
 .sell :global(.k-btn) { height: 2rem; }
 

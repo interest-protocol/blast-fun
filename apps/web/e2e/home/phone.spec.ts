@@ -262,7 +262,8 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   assert.equal(await button.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
   await page.getByRole("button", { name: "Show as grid" }).tap();
   const gridBuy = row("MOON").getByRole("button", { name: /^You have 140\.10 SUI, this buy needs 200/ });
-  await gridBuy.getByText("200 SUI", { exact: true }).waitFor();
+  await gridBuy.getByText("200", { exact: true }).waitFor();
+  assert.equal(await gridBuy.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
   assert.equal(await gridBuy.getAttribute("data-unavailable"), "true");
   await gridBuy.tap();
   await page.locator(".k-toast-text").filter({ hasText: "Not enough SUI." }).waitFor();
