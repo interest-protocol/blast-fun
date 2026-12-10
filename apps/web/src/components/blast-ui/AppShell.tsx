@@ -569,13 +569,13 @@ function ShellFrame({
             {/* Home's dock carries its own sound control. */}
             {home ? null : <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />}
           </span>
-          <NotificationsIconLink
+          {signedIn && <NotificationsIconLink
             count={unreadCount}
             subscribeArrivals={subscribeNotificationArrivals}
             current={current === "alerts"}
             href={notificationsHref}
             onAction={runOr("openNotifications")}
-          />
+          />}
           <TopbarEnd
             account={account}
             current={current}

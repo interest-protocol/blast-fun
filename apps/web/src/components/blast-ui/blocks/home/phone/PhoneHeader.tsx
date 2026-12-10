@@ -53,9 +53,10 @@ function walletLabel(wallet: PhoneWallet): string {
 
 /**
  * The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with
- * today's move (or Sign in), and the bell on its glass dock.
+ * today's move and notifications when signed in, or Sign in for guests.
  */
 export function PhoneHeader({ homeHref, notificationsHref, unread = false, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+  const signedIn = accountState ? accountState === "signed-in" : wallet !== null;
   return (
     <header className={`bar ${styles.bar}`}>
       <Link aria-label="Blast home" className="press hm-prod" href={homeHref}>
@@ -79,11 +80,11 @@ export function PhoneHeader({ homeHref, notificationsHref, unread = false, walle
           </Button>
         )}
       </div>
-      <Glass className="hm-bell" dock="md" render={
+      {signedIn && <Glass className="hm-bell" dock="md" render={
         <IconButtonLink {...touchPress} aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} href={notificationsHref} size="sm">
           <BellIcon />
         </IconButtonLink>
-      } />
+      } />}
     </header>
   );
 }
