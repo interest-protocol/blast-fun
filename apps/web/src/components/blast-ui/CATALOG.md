@@ -458,7 +458,7 @@ Desktop Home's corner: Sound, X, Telegram, Docs and the live services dot, float
 
 [blocks/home/desktop/DesktopHeader.tsx](blocks/home/desktop/DesktopHeader.tsx) · examples [blocks/home/desktop/DesktopHeader.example.tsx](blocks/home/desktop/DesktopHeader.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopHeader`
 
-The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
+The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset), then you (the address pill and the account menu).
 
 | Example | Title | Frame |
 | --- | --- | --- |
