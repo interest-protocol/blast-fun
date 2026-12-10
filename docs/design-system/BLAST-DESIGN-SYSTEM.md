@@ -103,10 +103,12 @@ Competitions, Swap, phones and the shared library sheet.
     (docs.blast.fun), each `IconButtonLink variant="nav"`, opening a new tab and
     named in a tooltip. Full rail: one row of 44px links. Collapsed: a 2 × 2 grid
     of 28px links (one column of 44px on touch). Phones show none.
-  - The rail shows Home, Swap, Presales, Portfolio and Create.
-    Presales uses the ticket icon and links to `/presale`, and has its own title.
-    The Bonding item and its `/bonding` catalog are gone: Home lists every coin,
-    and Home is current on `/launch` and on coin pages. On a not-found page,
+  - The rail shows Home, Swap, Presales, Portfolio and Create. Presales uses
+    the ticket icon and links to `/presale`, and has its own title. The Bonding
+    item and its `/bonding` catalog are gone (2026-12-10): Home lists every
+    coin and is current on a coin page. This row describes the V1 rail; the
+    shipped V2 rail is Launch, Home, Swap, Portfolio, Search and More
+    (`AppShell.test.tsx`). On a not-found page,
     `MissingPageMarker` clears the current item from the first paint.
     Search exposes its `/` shortcut through `title` and `aria-keyshortcuts`.
   - Top bar: 64px, 28px sides, right-aligned 8px apart, all `size="chip"`: the

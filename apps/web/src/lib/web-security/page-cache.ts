@@ -45,9 +45,10 @@ export function pageCacheFamily(pathname: string): PageCacheFamily | null {
 
 /**
  * The stored twin of a public address, or null while the family has none.
- * No family has one today: the spike's `/bonding` twin went with the V1
- * bonding catalog page. The proxy keeps serving twins, so adding a family's
- * twin route and its entry here is all the next one needs.
+ * No family has one on this branch: the spike's `/bonding` twin went with the
+ * V1 bonding catalog page. Home's twin (`/shared-page/feed`) is on `main` and
+ * arrives with the next merge. The proxy keeps serving twins, so a family's
+ * twin route and its entry here are all a twin needs.
  */
 const TWINS: Readonly<Record<string, string>> = {};
 

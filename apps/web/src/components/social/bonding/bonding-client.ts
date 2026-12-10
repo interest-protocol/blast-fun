@@ -1,15 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { bondingCatalogPath } from "#web/lib/bonding-catalog.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { parseDiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
-
-export function pageOf(answer: DiscoveryResponse | undefined) {
-  const section = answer?.section;
-  return section && (section.state === "available" || section.state === "stale")
-    ? section.data
-    : null;
-}
 
 async function fetchBondingCatalog(path: string, signal?: AbortSignal) {
   const response = await gatedFetch(path, {

@@ -65,8 +65,11 @@ test("a shared copy's render is forwarded only allowlisted request headers", () 
 
 test("every twin route is built with no request and reads the backend only through readShared* readers", () => {
   const appRoot = new URL("../../app/", import.meta.url);
-  // There is no twin route today; these are the rules the next one must keep.
   const twins = globSync("**/shared-page/**/page.tsx", { cwd: appRoot });
+  // This branch has no twin route: the /bonding twin went with its page, and
+  // Home's (`/shared-page/feed`) is on main. When one arrives, drop this line
+  // and restore the twin-rewrite assertions in proxy-page-cache.test.ts.
+  assert.equal(twins.length, 0, "a twin route is back: restore the twin tests with it");
   for (const twin of twins) {
     const source = readFileSync(new URL(twin, appRoot), "utf8");
     assert.match(source, /export const dynamic = "force-static";/, twin);

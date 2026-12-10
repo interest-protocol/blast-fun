@@ -104,6 +104,8 @@ before(async () => {
 
 test("with the switch off, every page is built per visit with its own nonce and a twin address is 404", () => {
   for (const name of PAGES) assert.ok(hasNonce(off[name]!), name);
+  // The competitions cases are served under the address asked for, never rewritten.
+  for (const name of ["anonymous", "head", "member", "query", "navigation"]) assert.equal(off[name]!.next, true, name);
   for (const name of TWIN_ADDRESSES) notFoundPage(off[name]!, name);
 });
 

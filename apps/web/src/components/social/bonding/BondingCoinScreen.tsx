@@ -408,7 +408,7 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
   </div>;
 }
 
-/** `place`: a graduated coin goes back to Home's Graduated tab, a coin without a Blast curve (SUI, USDC, an ecosystem coin) to Home. */
+/** `place`: a graduated coin goes back to Home's Graduated tab, every other coin to Home. */
 function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
   const from = coinBackOrigin(origin);
   const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
