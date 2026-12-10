@@ -6,7 +6,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
+import { DESKTOP_TAB_KEYS, DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
 import { DEFAULT_HOTKEYS, HOME_ACTIONS, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 
 export const KEYS_KEY = "blast.keys";
@@ -22,9 +22,10 @@ export function keysFrom(raw: unknown): HomeHotkeys {
   if (typeof raw !== "object" || raw === null) return DEFAULT_HOTKEYS;
   const { actions, tabs } = raw as Record<string, unknown>;
   if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return DEFAULT_HOTKEYS;
-  const t = tabs as Record<string, unknown>;
-  // Keys saved while Following was a tab keep its key on the Following action that replaced it.
-  const a: Record<string, unknown> = { following: t.following, ...actions };
+  const a = actions as Record<string, unknown>;
+  // Saved while Following held a key: it is gone, and the three tabs take the board's Q W E again.
+  const retired = "following" in a || "following" in tabs;
+  const t: Readonly<Record<string, unknown>> = retired ? DESKTOP_TAB_KEYS : tabs as Record<string, unknown>;
   const all = [...HOME_ACTIONS.map((id) => a[id]), ...DESKTOP_TAB_ORDER.map((id) => t[id])];
   if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return DEFAULT_HOTKEYS;
   return {

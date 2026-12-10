@@ -226,20 +226,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
     keys, home, sheet: walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
-    onFollowing: () => {
-      if (signedOut) {
-        signIn();
-        return null;
-      }
-      // On Trending with the chip on, the key turns it off; anywhere else it opens Trending with it on.
-      if (tab === "trending" && home.following) {
-        setFollowing(false);
-        return "Following off";
-      }
-      home.openFollowing();
-      restartTrending();
-      return "Following on";
-    },
     onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
@@ -398,8 +384,6 @@ type HomeKeysInput = Readonly<{
   onPortfolio: () => void;
   onSwap: () => void;
   onHelp: () => void;
-  /** The Following key: what it did, for the dock to read out (null when it only opened sign-in). */
-  onFollowing: () => string | null;
 }>;
 
 /**
@@ -417,7 +401,7 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
  * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the page to read out.
  */
-function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowing }: HomeKeysInput): string {
+function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();
@@ -436,7 +420,6 @@ function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowi
         home.setPay(next);
         return `Pay with ${PAY_COIN[next]}`;
       }
-      case "following": return onFollowing();
       case "view":
         home.setView(home.view === "list" ? "grid" : "list");
         return home.view === "list" ? "Grid" : "List";
