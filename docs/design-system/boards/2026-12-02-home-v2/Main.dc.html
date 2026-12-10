@@ -1072,11 +1072,12 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .lr2-hot svg{width:12px;height:12px}
 .lr2-l2{display:flex;align-items:center;gap:12px;min-width:0;font-size:13px;line-height:20px;color:var(--c-muted,#98989F);white-space:nowrap}
 .lr2-px .sb{font-size:10px;vertical-align:-2px}
-.lr2-so{position:relative;flex:0 0 auto;width:20px;height:20px;margin:0 -4px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1)}
-.lr2-so::after{content:"";position:absolute;inset:-4px}
+.lr2-so{position:relative;flex:0 0 auto;width:22px;height:22px;margin:0 -4px;border-radius:var(--rd-xs);display:inline-flex;align-items:center;justify-content:center;color:var(--c-muted,#98989F);transition:color .15s cubic-bezier(.23,1,.32,1),background-color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
+.lr2-so::after{content:"";position:absolute;inset:-6px}
 .lr2-so svg{width:13px;height:13px}
+.lr2-so:active{transform:scale(.97)}
 .lr2-so:first-of-type{margin-left:0}
-@media (hover:hover) and (pointer:fine){.lr2-cp:hover{color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.08)}.lr2-so:hover{color:var(--c-ink,#F5F5F7)} }
+@media (hover:hover) and (pointer:fine){.lr2-cp:hover,.lr2-so:hover{color:var(--c-ink,#F5F5F7);background:rgba(var(--c-fg-rgb,255,255,255),.08)} }
 .lr2 .lr-end .k-delta{padding:0 4px;margin-right:-4px;border-radius:var(--rd-xs)}
 .lr2 .k-delta[data-fx="up-a"]{animation:pos-up-a .6s cubic-bezier(.23,1,.32,1)}
 .lr2 .k-delta[data-fx="up-b"]{animation:pos-up-b .6s cubic-bezier(.23,1,.32,1)}
@@ -1185,7 +1186,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .mm-i:active{background-color:rgba(var(--c-fg-rgb,255,255,255),.1)}
 .ct-sort{transition:color .15s cubic-bezier(.23,1,.32,1),transform .16s cubic-bezier(.23,1,.32,1)}
 .ct-sort:active{transform:scale(.97)}
-@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active,a.k-vb:active),.tr-r:has(.tr-a:active,a.tr-bolt:active,a.k-vb:active),.ct-sort:active,.lr2-cp:active{transform:none;opacity:.7}}
+@media (prefers-reduced-motion:reduce){.ok-in{animation:none}.gc:has(.gc-a:active,a.k-vb:active),.tr-r:has(.tr-a:active,a.tr-bolt:active,a.k-vb:active),.ct-sort:active,.lr2-cp:active,.lr2-so:active{transform:none;opacity:.7}}
 
 /* Swap (v59): either coin opens the picker; the get side shows five quick picks on hover; the arrow flips the two. */
 .sw-hd{display:flex;align-items:center;gap:8px;min-width:0}
