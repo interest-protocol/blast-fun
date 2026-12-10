@@ -78,7 +78,7 @@ export type DesktopHeaderProps = Readonly<{
 }>;
 
 /**
- * The desktop Home bar: the live buy pill on the left; on the right, money (balance and ⚡ Preset),
+ * The desktop Home bar: the live buy pill centred on it; on the right, money (balance and ⚡ Preset),
  * then you (the address pill and the account menu). Signed out, Sign in and optional preferences
  * stand in for you. When the bar narrows, the buy pill steps out first.
  */
@@ -99,7 +99,7 @@ export function DesktopHeader({
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
         {/*
-          * The live buy pill, on the left. The zero-width first item keeps the line, so a pill too
+          * The live buy pill, centred on the bar. The zero-width first item keeps the line, so a pill too
           * wide for the room left wraps to the hidden second line instead of squeezing the money.
           */}
         <div className={styles.live} ref={live}>
