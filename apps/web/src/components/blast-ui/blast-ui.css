@@ -929,12 +929,12 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui] .coinPostQuantumLink:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0.0625rem; }
 
 /*
- * Where touch is the pointer, the glyph stands alone on its line and can take the full 44px
- * both ways. A touchscreen laptop keeps the tight desktop geometry, as the card's own glyphs
- * do (DesktopCoinCard.module.css), so a mouse click never lands on the wrong control.
+ * A finger gets the full 44px down the line, on a touchscreen laptop too. Across the line it
+ * cannot: three glyphs 8px apart cannot each own 44px, and the only way to claim one is to
+ * take it from the control beside it, which is how a press on copy used to open the explorer.
  */
-@media (pointer: coarse) {
-  [data-blast-ui] .coinPostQuantumLink::after { inset: calc((var(--coin-post-quantum-link-size, 1.375rem) - 44px) / 2); }
+@media (any-pointer: coarse) {
+  [data-blast-ui] .coinPostQuantumLink::after { inset-block: calc((var(--coin-post-quantum-link-size, 1.375rem) - 44px) / 2); }
 }
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .coinPostQuantumLink:hover {
