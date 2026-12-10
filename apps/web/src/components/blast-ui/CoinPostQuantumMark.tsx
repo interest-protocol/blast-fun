@@ -1,7 +1,7 @@
 export const COIN_POST_QUANTUM_LABEL = "Post-quantum publishing";
 
 const BADGE_SIZE_PX = { sm: 12, md: 15, lg: 20 };
-const BADGE_COLOR = "var(--coin-post-quantum, #6d35c5)";
+const BADGE_COLOR = "var(--coin-post-quantum, var(--lp-coin-post-quantum, #6d35c5))";
 
 export function CoinPostQuantumMark({ size = "md", decorative = false }: Readonly<{ size?: "sm" | "md" | "lg"; decorative?: boolean }>) {
   return (
