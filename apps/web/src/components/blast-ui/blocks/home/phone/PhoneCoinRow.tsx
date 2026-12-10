@@ -91,6 +91,12 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
 /**
  * The rich row's link: tile with its bonding ring, the ticker, one gray meta line, and the live market
  * cap and change. The price lives on the coin page: at this size it is a row of zeros nobody can say.
+ * The meta line is held to one row (`oneLine`), as the desktop row and the board both hold it: a busy
+ * coin carries links, age, holders, volume, buys, sells and liquidity, and left to wrap it stood four
+ * lines tall and broke the lane (2026-12-10). About 140px carries that line here, so the row leaves
+ * buys, sells, liquidity and the five-minute holder move to the coin page (`compact`) and puts the
+ * links last (`trail`), where a busy coin gives them up first: how old it is and how much traded
+ * are what stay.
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
 function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: LinkProps & Readonly<{ showAge: boolean; firstBuy?: FirstBuyPress }>) {
@@ -107,8 +113,8 @@ function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: Lin
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} standout={coin.standout}
-          lead={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
+        <CoinMeta activity={coin.activity} age={showAge ? coin.age : null} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout}
+          trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
@@ -121,7 +127,7 @@ function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: Lin
   );
 }
 
-/** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. */
+/** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. Its line is held to one row too. */
 function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
@@ -135,7 +141,7 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
           <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout} />
+        <CoinMeta activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />

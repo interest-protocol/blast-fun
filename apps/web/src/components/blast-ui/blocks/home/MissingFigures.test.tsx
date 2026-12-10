@@ -9,7 +9,7 @@ const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
 const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
-const { BOARD_NEW, BOARD_GRADUATED } = await import("./phone/example-phone-coins.ts");
+const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
@@ -205,6 +205,59 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   const zeroLine = (seen.textContent ?? "").replace(/\s+/g, " ");
   assert.ok(zeroLine.includes("3 buys"), `a real count stays, got "${zeroLine}"`);
   assert.ok(!/\$0|\b0 (trades|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
+});
+
+/**
+ * A phone row has about 140px for its gray line, and a coin trading hard fills it many times over.
+ * Left to wrap, the reported row stood four lines tall while its neighbours stood one, and the lane
+ * came apart (2026-12-10). So the line is held to one row and the row carries only what fits: how
+ * old it is, how much traded and how many hold it, with the links last because they are the first
+ * thing worth giving up. Everything left out is still spoken, and the desktop row, which has the
+ * width, still draws all of it.
+ */
+test("a busy coin never grows the phone row: one line, figures before links, detail left to the coin page", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const busy = {
+    ...BOARD_NEW[0]!,
+    age: "31m",
+    holders: 10,
+    holderChange: BUSY_HOLDER_CHANGE,
+    links: { x: "#x", web: "#web", telegram: "#tg" },
+    activity: BUSY_ACTIVITY,
+  };
+  await act(async () => root.render(<PhoneCoinRow coin={busy} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  assert.ok(meta.hasAttribute("data-one-line"), "the phone row's line is held to one row");
+
+  const drawn = meta.cloneNode(true) as Element;
+  for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
+  const seen = (drawn.textContent ?? "").replace(/\s+/g, " ");
+  for (const gone of ["buys", "sells", "Liq", "5m"]) {
+    assert.ok(!seen.includes(gone), `${gone} is left to the coin page, got "${seen}"`);
+  }
+  for (const kept of ["31m", "Vol $1.7K", "10"]) assert.ok(seen.includes(kept), `${kept} stays on the row, got "${seen}"`);
+
+  // The order is what the row gives up last, because a one-line row is clipped from the end.
+  const order = [...meta.children].map((part) => {
+    if (part.querySelector(".lr-soc")) return "links";
+    const words = (part.textContent ?? "");
+    return words.includes("Vol") ? "volume" : words.includes("holder") ? "holders" : "age";
+  });
+  assert.deepEqual(order, ["age", "volume", "holders", "links"]);
+
+  // Nothing the eye loses is lost to a reader: the whole fact stays in the spoken labels.
+  const said = (meta.textContent ?? "").replace(/\s+/g, " ");
+  assert.ok(said.includes("10 holders"), `the holder count is spoken, got "${said}"`);
+
+  // The desktop row has the width, so it still draws every figure.
+  const wideCoin = { ...priced, age: busy.age, holders: busy.holders, holderChange: busy.holderChange, activity: busy.activity };
+  await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
+  for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
 });
 
 test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {

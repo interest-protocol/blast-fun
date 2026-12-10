@@ -131,8 +131,28 @@
   border-radius: inherit;
 }
 
+/* kit.css breaks a ticker too wide for the row across lines on purpose (`overflow-wrap: break-word`),
+   so that none of it is cut. Two lines fit the row; a third grew it, and one taller row in a lane
+   reads as a broken board (2026-12-10). The clamp sits on the ticker itself, not on `.lr-l1`, because
+   a row with the post-quantum atom gives that line `overflow: visible` and a cap there would only let
+   the third line fall across the row below. */
+[data-blast-ui] .row :global(.lr-l1) {
+  max-block-size: 2.5rem;
+}
+
+[data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The atom stays on the ticker's line and the ticker gives way, rather than the atom wrapping under
+   it: `.lr-l1` keeps `overflow: visible` here so the atom's 44px touch target is not clipped, which
+   means anything pushed onto a second flex line lands on the gray line below instead of being cut
+   away. The ticker clamps and ends in an ellipsis, so losing width costs it nothing it cannot say. */
 [data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   overflow: visible;
 }
 [data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) > :global(.lr-tk) {
