@@ -31,3 +31,8 @@
 @container (width < 21.25rem) {
   [data-blast-ui] .line > :global(.lr2-so) ~ :global(.lr2-hot) { display: none; }
 }
+
+/* The line's glyphs close the 8px gap between them; the atom joins them rather than sitting apart. */
+[data-blast-ui] .line > :global(.coinPostQuantumLink) {
+  --coin-post-quantum-link-margin: 0 -0.25rem;
+}

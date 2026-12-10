@@ -140,6 +140,11 @@
   min-inline-size: 0;
 }
 
+/* Touched, the atom takes a 44px box; the name line above wraps for it rather than being covered. */
+@media (pointer: coarse) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink) { min-inline-size: 44px; min-block-size: 44px; }
+}
+
 [data-blast-ui] .tile {
   position: relative;
   display: inline-flex;
@@ -156,30 +161,6 @@
   border-radius: var(--rd-s);
   background: var(--card);
   pointer-events: none;
-}
-
-[data-blast-ui] .row :global(.coinPostQuantumLink[data-ui-icon]) {
-  --control-height: 1.5rem;
-  --control-surface: transparent;
-  --control-shadow: none;
-  flex: none;
-}
-
-[data-blast-ui] .row :global(.coinPostQuantumLink) > span { margin-inline-end: auto; }
-
-@media (any-pointer: coarse) {
-  [data-blast-ui] .row :global(.coinPostQuantumLink[data-ui-icon]) { --control-height: 44px; }
-
-  /* Only let the publication target extend into a detail line without its own links or buttons. */
-  [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) {
-    margin-block-end: calc(1.5rem - var(--control-height));
-  }
-
-  [data-blast-ui] .row:has(:global(.k-row-sub)):not(:has(:global(.k-row-sub) :is(a, button))) :global(.coinPostQuantumLink) > span {
-    align-self: flex-start;
-    block-size: 1.5rem;
-    place-items: center;
-  }
 }
 
 [data-blast-ui] .rowLink:focus-visible {
