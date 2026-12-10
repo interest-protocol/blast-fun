@@ -715,7 +715,11 @@ The phone Home ticker links to the traded coin.
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |
-| `phone-ticker-none` | Ticker, no trade yet (an empty slot at the pill's height) | phone |
+| `phone-ticker-none` | Ticker, no trade and no board yet (an empty slot at the pill's height) | phone |
+| `phone-ticker-movers` | Ticker, no trade yet: the coins moving now | phone |
+| `phone-ticker-one-mover` | Ticker, no trade yet and one coin moving | phone |
+| `phone-ticker-start` | Ticker, a board with nothing on it: the one thing to do | phone |
+| `phone-ticker-movers-worst` | Worst case: a 32-character ticker and a four-figure move with no trade yet | phone |
 | `phone-ticker-worst` | Worst case: longest buyer handle, a 32-character ticker (wraps, never cut), a nine-figure buy | phone |
 | `phone-ticker-worst-rtl` | Worst case: an RTL buyer and coin, a one-letter handle | phone |
 

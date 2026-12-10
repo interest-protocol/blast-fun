@@ -84,7 +84,71 @@
     gap: .25rem;
   }
 
-  [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)) {
+  [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)),
+  [data-blast-ui] .mover > :global(.k-tile) {
     display: none;
   }
+}
+
+/* The quiet slot (no trade yet): the same row and the same height as the pill, so the tabs never move.
+   No block size of its own: `.tk-hit` already holds the slot at 44px, and a size here would load after
+   the kit's rule, win on equal specificity and shorten the row by 8px whenever the slot went quiet. */
+[data-blast-ui] .quiet {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+[data-blast-ui] .quietLabel {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--c-pink-text, var(--pink-text));
+}
+
+/* `overflow-x: auto` makes the block axis scroll too, which would clip a focus ring; the padding and
+   the matching negative margin give the ring its room without moving the row. */
+[data-blast-ui] .movers {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: -0.25rem;
+  margin-inline: 0;
+  padding-block: 0.25rem;
+  padding-inline: 0;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .movers::-webkit-scrollbar { display: none; }
+
+/* A touch target, so 44px like every other control the thumb reaches (design floor 2). */
+[data-blast-ui] .mover {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 44px;
+}
+
+/* The movers line scrolls, so a long symbol runs on whole rather than wrapping the row taller: a
+   ticker is never clipped or cut to an ellipsis, and the row carries it sideways instead. */
+[data-blast-ui] .moverSymbol {
+  white-space: nowrap;
+}
+
+[data-blast-ui] .move[data-dir="up"] { color: var(--c-up, var(--up)); }
+[data-blast-ui] .move[data-dir="down"] { color: var(--c-down, var(--down)); }
+
+[data-blast-ui] .start {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  font-weight: 600;
+  color: var(--c-pink-text, var(--pink-text));
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type FocusEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
@@ -35,6 +35,16 @@ export type PhoneTickerBuy = Readonly<{
   coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; tone?: TileTone }>;
 }>;
 
+/** A coin the slot names while no trade has landed: the board's order, its own move. */
+export type PhoneTickerMover = Readonly<{
+  key: string;
+  symbol: string;
+  href: string;
+  logo: string | null;
+  tone?: TileTone;
+  change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
+}>;
+
 export type PhoneTickerProps = Readonly<{
   /** The newest trade, kept after its timer runs out; null before the first one. */
   buy: PhoneTickerBuy | null;
@@ -42,6 +52,18 @@ export type PhoneTickerProps = Readonly<{
   fresh?: boolean;
   /** The clock for that age. */
   nowMs?: number;
+  /**
+   * With no trade to show, the coins moving now instead. The slot never reports its own
+   * emptiness: a board with trades shows them, a quiet board shows what is moving.
+   */
+  movers?: readonly PhoneTickerMover[];
+  /**
+   * With no trade and no mover, where "Launch a coin" goes. Left out until the board has
+   * answered, so a late read keeps the empty slot instead of asking for a coin that exists.
+   */
+  startHref?: string;
+  /** The window those moves are measured over, named on the row ("24h") so no figure reads as "now". */
+  moversWindow?: string;
 }>;
 
 type Seen = Readonly<{ id: string | null; current: PhoneTickerBuy | null; previous: PhoneTickerBuy | null; count: number }>;
@@ -67,11 +89,16 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
 
 /**
  * The phone Home ticker links to the traded coin. Each new trade slides in,
- * and buys flash green or gold. kit.css respects reduced motion. Before the
- * first trade the slot stays empty, at the pill's height, so the tabs never move.
+ * and buys flash green or gold. kit.css respects reduced motion. With no trade
+ * to show, the same slot carries the coins moving now, or the one thing to do on
+ * an empty board (`Quiet`); it keeps the pill's height either way, so the tabs
+ * never move.
  */
-export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: PhoneTickerProps) {
+export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, movers, startHref, moversWindow = "24h" }: PhoneTickerProps) {
   const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
+  // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
+  // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
+  const [held, setHeld] = useState(false);
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
   const roll = useRoll(buy);
@@ -80,7 +107,7 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
   const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
   return (
     <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="">
-      {buy && roll.current ? (
+      {buy && roll.current && !held ? (
         <Link
           aria-description={[buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
           aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
@@ -91,10 +118,61 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs }: P
         >
           <Pill buy={buy} fresh={fresh} roll={roll} />
         </Link>
-      ) : <div aria-hidden="true" className="tk-hit" />}
+      ) : <Quiet movers={movers} onHold={setHeld} startHref={startHref} window={moversWindow} />}
       <TradeDetails trade={trade} />
     </div>
   );
+}
+
+/**
+ * The slot with no trade in it: the coins moving now, else the one thing to do on a board
+ * with nothing on it, else the empty slot at the pill's height (the board has not answered
+ * yet). It never says that nothing happened.
+ */
+function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
+  movers: readonly PhoneTickerMover[] | undefined;
+  startHref: string | undefined;
+  window: string;
+  onHold: (held: boolean) => void;
+}>) {
+  // The row is held while a link inside it has keyboard focus or a finger on it (`held` above).
+  const hold = {
+    onBlur: (event: FocusEvent<HTMLDivElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) onHold(false); },
+    onFocus: (event: FocusEvent<HTMLDivElement>) => { if (event.target instanceof HTMLElement && event.target.matches(":focus-visible")) onHold(true); },
+    onPointerCancel: () => onHold(false),
+    onPointerDown: () => onHold(true),
+    onPointerUp: () => onHold(false),
+  };
+  if (movers && movers.length > 0) {
+    const name = `Coins moving, last ${period}`;
+    return (
+      <div className={`tk-hit ${styles.quiet}`} {...hold}>
+        <span className={styles.quietLabel}>{period}</span>
+        <ul aria-label={name} className={styles.movers} role="list">
+          {movers.map((mover) => (
+            <li key={mover.key}>
+              <Link aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={`press ${styles.mover}`} href={mover.href}>
+                <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} />
+                <b className={`ticker ${styles.moverSymbol}`} dir="auto">{mover.symbol}</b>
+                {mover.change ? <span className={`num ${styles.move}`} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  if (startHref) {
+    return (
+      <div className={`tk-hit ${styles.quiet}`} {...hold}>
+        <Link className={`press ${styles.start}`} href={startHref}>Launch a coin</Link>
+      </div>
+    );
+  }
+  // The same release handlers on the empty slot: content can run out while the row is held (the
+  // movers went stale under a finger), and without them the hold would never end and the slot would
+  // stay empty through every later trade.
+  return <div aria-hidden="true" className="tk-hit" {...hold} />;
 }
 
 /** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */

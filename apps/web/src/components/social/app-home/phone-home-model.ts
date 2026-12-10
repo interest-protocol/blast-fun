@@ -16,7 +16,7 @@ import type { PhoneQuickBuy } from "#web/components/blast-ui/blocks/home/phone/c
 import type { PhoneWallet } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import type { PhoneQuickBuySheetProps } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { isQuickAmount, type QuickPreset } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
-import type { PhoneTickerBuy } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
+import type { PhoneTickerBuy, PhoneTickerMover } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-filters.ts";
 
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
@@ -24,6 +24,7 @@ import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { PRESETS, presetText } from "./wallet/wallet-model";
 import { portfolioMove } from "./desktop/desktop-home-model";
+import type { HomeCoinView } from "./home-coin-view";
 import type { HomeTickerTrade } from "./use-home-board";
 
 /**
@@ -94,6 +95,36 @@ export function tickerTrade(trade: HomeTickerTrade | null): PhoneTickerBuy | nul
     ...(fee && { fee }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
   };
+}
+
+/** Coins the quiet ticker names at once: enough to read the market, few enough to read at a glance. */
+export const TICKER_MOVERS = 6;
+/**
+ * How long the board read behind those movers counts as the market. Off Launches nothing refreshes
+ * it, so past this the slot goes quiet instead of showing a move that ages in silence.
+ */
+export const TICKER_MOVERS_FRESH_MS = 60_000;
+
+/**
+ * What the ticker shows while no trade has landed: the board's coins ranked by the move the rows
+ * already show, biggest rise first, then the smallest fall, then coins that have not moved in the
+ * window (in the board's own order). The slot carries the market instead of reporting that nothing
+ * happened, and the label names the window, so a figure never claims to be "now".
+ *
+ * Each coin once: the same coin can sit in two lanes while a lane stream and the read disagree.
+ */
+export function tickerMovers(views: readonly HomeCoinView[], limit = TICKER_MOVERS): readonly PhoneTickerMover[] {
+  const seen = new Set<string>();
+  const once = views.filter((view) => !seen.has(view.key) && seen.add(view.key));
+  const moved = once.filter((view) => view.change !== null).sort((a, b) => b.change!.bps - a.change!.bps);
+  const still = once.filter((view) => view.change === null);
+  return [...moved, ...still].slice(0, limit).map((view) => ({
+    key: view.key,
+    symbol: view.symbol,
+    href: view.href,
+    logo: view.logo,
+    change: view.change && { text: view.change.text, dir: view.change.dir },
+  }));
 }
 
 const PAY_COIN: Readonly<Record<QuickPay, PayCoin>> = { sui: "SUI", usdc: "USDC" };
