@@ -110,7 +110,7 @@
   align-content: flex-start;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: .5rem;
+  gap: .125rem .5rem;
   padding: .25rem;
   opacity: 0;
   pointer-events: none;
