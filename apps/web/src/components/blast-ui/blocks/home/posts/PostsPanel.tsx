@@ -86,7 +86,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className={clsx("hp-wrap", grid && styles.gridWrap)}>
+        <div className="hp-wrap">
           <div className="hp-feed">
             <div className="hp-head">
               {sort}

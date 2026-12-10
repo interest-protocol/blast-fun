@@ -57,7 +57,9 @@
 }
 
 /* Trending (every coin, or the followed ones): one list of rows. */
-.list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
+/* Reached only with no rows (list view hands rows to `DesktopTrending`), so it carries no width cap:
+   every Home body is the gutter's full measure. */
+.list { display: grid; gap: 0; min-width: 0; }
 .note { margin: 0; padding: 16px 12px; }
 .retry { display: flex; justify-content: center; padding: 1rem 0; }
 .retry:empty { display: none; }

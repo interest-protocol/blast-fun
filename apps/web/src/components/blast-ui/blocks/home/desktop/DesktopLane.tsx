@@ -116,7 +116,9 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
-    <div className={`lane-col ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
+    // `k-card m list` is the board's module surface at its 4px padding: 8px would move every
+    // row-level container query by that much and cost the third lane its 1220px window.
+    <div className={`lane-col k-card m list ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
       <div className="lane-hd">
         <h3 className="k-h3 lane-h" data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""} data-lane={BOARD_LANE[lane]}>{title}</h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
