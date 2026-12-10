@@ -3,7 +3,7 @@
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 
 import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -85,12 +85,34 @@ export function latestHomeTickerTrade(current: HomeTickerTrade | null, incoming:
 
 type HomeTradePops = Readonly<{ pops: ReadonlyMap<string, TradePop>; seq: number }>;
 const NO_POPS: HomeTradePops = { pops: new Map(), seq: 0 };
+const EMPTY_WALLETS: ReadonlySet<string> = new Set();
 
 export type HomeTradeHistory = ReturnType<typeof useHomeTradeHistory>;
 
-/** Keep trade IDs and the ticker's last trade when Home switches lists. Row pops belong to the mounted list. */
-export function useHomeTradeHistory() {
-  const [latest, setTrade] = useState<HomeTickerTrade | null>(null);
+/** The two trades are the same fill: the ticker is correcting what it already shows, not rolling to a new trade. */
+function sameHomeTrade(a: HomeTickerTrade, b: HomeTickerTrade) {
+  return a.id === b.id && a.side === b.side && homeCoinKey(a.coin) === homeCoinKey(b.coin);
+}
+
+/**
+ * Keep trade IDs and the ticker's last trade when Home switches lists. Row pops belong to the mounted list.
+ *
+ * The ticker is the tape of what other traders are doing, so it never holds one of `own`'s trades: the viewer's
+ * own buy is confirmed by its own receipt, and showing it here as well put the same buy on screen twice (both
+ * land top centre). A fill whose trader is only reported later leaves the ticker the moment it is known to be
+ * the viewer's own.
+ */
+export function useHomeTradeHistory(own: ReadonlySet<string> = EMPTY_WALLETS) {
+  const [latest, setLatest] = useState<HomeTickerTrade | null>(null);
+  const mine = useCallback((trade: HomeTickerTrade | null) => trade?.actor != null && own.has(trade.actor.toLowerCase()), [own]);
+  const setTrade = useCallback((next: SetStateAction<HomeTickerTrade | null>) => {
+    setLatest((current) => {
+      const value = typeof next === "function" ? next(current) : next;
+      if (!mine(value)) return value;
+      // Already on the tape and only now known to be the viewer's own: it goes. Otherwise the tape keeps what it shows.
+      return current && value && sameHomeTrade(current, value) ? null : current;
+    });
+  }, [mine]);
   const [expired, setExpired] = useState<string | null>(null);
   const [seen] = useState((): HomeTradeSeen => new Map());
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
