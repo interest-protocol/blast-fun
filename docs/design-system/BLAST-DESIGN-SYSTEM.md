@@ -465,7 +465,11 @@ prior styling frozen.
     its line and breaks anywhere only when it cannot. It is never clipped, cut
     to an ellipsis or pushed past its card. `Ticker` renders one; `TickerText`
     sets each ticker inside a sentence (the money sentences), whose box takes
-    `min-width: 0`. Write it as `$PIP` in every flow
+    `min-width: 0`. One exception, the phone Home row (Jose, 2026-12-10: a coin
+    carrying a lot of data must not break the row): its name line is held to two
+    lines and a long ticker clamps with an ellipsis there, because the only other
+    way to fit it is to grow that one row past its neighbours. The whole ticker
+    stays in the accessible name and on the coin page. Write it as `$PIP` in every flow
     ("Create $PIP", "Publish $MRDN"), and a signing step reads the same in the review list and the signing sheet (one label source per flow). A money amount is never cut either: its
     type scales to the width available in the swap field (`AmountFit`). An amount and its unit
     or ticker never wrap apart: a no-break space joins them ("9.5M PIP",

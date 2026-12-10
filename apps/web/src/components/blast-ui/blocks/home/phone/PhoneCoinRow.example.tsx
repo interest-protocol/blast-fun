@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { PhoneCoin } from "./coin.ts";
-import { BOARD_GRADUATED, BOARD_NEW, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE, HEAVY_ACTIVITY, LOST_HOLDER_CHANGE } from "./example-phone-coins.ts";
+import { BOARD_GRADUATED, BOARD_NEW, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE, FIRST_BUY_ACTIVITY, HEAVY_ACTIVITY, LOST_HOLDER_CHANGE } from "./example-phone-coins.ts";
 import { TabsExample } from "./example-phone-live.tsx";
 import { LaunchesExample, LiveRowExample, RowsExample, type RowsExampleRow } from "./example-phone-lists.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
@@ -42,6 +42,10 @@ const STATES: readonly RowsExampleRow[] = [
   // The same line with every figure at the top of its scale, and the bolt and Sell both taking room.
   { coin: { ...MOON, key: "loaded-heavy", symbol: "HEAVY", name: "Heavy", age: "1,284h", holders: 18_412, holderChange: BUSY_HOLDER_CHANGE,
     links: { x: "#x", web: "#web", telegram: "#tg" }, activity: HEAVY_ACTIVITY, hot: true }, lane: "new", held: true },
+  // Nobody has bought it yet and it carries links: the First buy press and the links share the line,
+  // which is the one case where the press is not the line's last part (2026-12-10).
+  { coin: { ...MOON, key: "first-buy-links", symbol: "FIRST", name: "First Buy With Links", age: "2m", young: true,
+    links: { x: "#x", web: "#web", telegram: "#tg" }, activity: FIRST_BUY_ACTIVITY }, lane: "new" },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "graduating", quickBuy: null },
   { coin: { ...AUG, key: "gradv", verified: true, priceUsd: null, change: null }, lane: "graduated" },
 ];

@@ -76,6 +76,12 @@ export const HEAVY_ACTIVITY: CoinActivityView = {
   liquidity: { text: "$12.4M", label: "$12,432,900 of liquidity" },
 };
 
+/** Nobody has traded it: the line carries the First buy press instead of figures. */
+export const FIRST_BUY_ACTIVITY: CoinActivityView = {
+  volume: { window: "24h", text: null, label: "No trades yet" },
+  firstBuy: true,
+};
+
 /** Holders arriving fast enough to draw the count pink (`fastHolderGrowth`), far in the future so it never expires mid-capture. */
 export const BUSY_HOLDER_CHANGE = { count: 24, expiresAtMs: 4_102_444_800_000 } as const;
 

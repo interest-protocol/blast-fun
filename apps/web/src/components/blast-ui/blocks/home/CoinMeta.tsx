@@ -108,6 +108,10 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
   const agePart = age ? { key: "age", node: <span className="num">{age}</span> } : null;
   const holderCount = holderPart(holders, holderChange, standout.holders, compact);
   const traded = activityParts(activity, standout, onFirstBuy, compact);
+  // The press never gives way, and on a narrow line it and the links together leave the age nothing:
+  // it shrank to no width at all and left its dot behind. The links are what the row gives up first
+  // anyway, and the press is the one thing on that line worth a tap, so the press takes the room.
+  const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
   // A narrow line is cut from the back, so its order is what the row gives up last. How old it is and
   // how much traded decide whether a launch is worth a tap: one says whether you are early, the other
   // whether anyone is there. The holder count goes after them, because it moves with the volume.
@@ -115,12 +119,12 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
     lead ? { key: "lead", node: lead } : null,
     agePart,
     ...(compact ? [...traded, holderCount] : [holderCount, ...traded]),
-    trail ? { key: "trail", node: trail } : null,
+    trail && !press ? { key: "trail", node: trail } : null,
   ].filter((part): part is Part => part !== null);
   if (!parts.length) return null;
   return (
     <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined}>
-      {parts.map(({ key, node }) => <span className={styles.part} key={key}>{node}</span>)}
+      {parts.map(({ key, node }) => <span className={styles.part} data-part={key} key={key}>{node}</span>)}
     </span>
   );
 }

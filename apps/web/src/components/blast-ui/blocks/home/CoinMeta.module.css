@@ -46,11 +46,19 @@
   flex-wrap: nowrap;
   overflow: visible;
 }
-[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) {
+[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child):not([data-part="first"]) {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The press is the one part that never gives way, wherever it sits. It stopped being the last part
+   when the links moved to the end of the line, and the rule above would then have clipped the `::after`
+   that makes its 44px hit area and truncated the words "First buy". */
+[data-blast-ui] .meta[data-one-line][data-press] > [data-part="first"] {
+  flex: none;
+  min-width: auto;
+  overflow: visible;
 }
 
 [data-blast-ui] .holders {

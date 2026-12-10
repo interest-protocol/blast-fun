@@ -242,14 +242,12 @@ test("a busy coin never grows the phone row: one line, figures before links, det
   for (const kept of ["31m", "Vol $1.7K", "10"]) assert.ok(seen.includes(kept), `${kept} stays on the row, got "${seen}"`);
 
   // The order is what the row gives up last, because a one-line row is clipped from the end.
-  const order = [...meta.children].map((part) => {
-    if (part.querySelector(".lr-soc")) return "links";
-    const words = (part.textContent ?? "");
-    return words.includes("Vol") ? "volume" : words.includes("holder") ? "holders" : "age";
-  });
-  assert.deepEqual(order, ["age", "volume", "holders", "links"]);
+  // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
+  const order = [...meta.children].map((part) => part.getAttribute("data-part"));
+  assert.deepEqual(order, ["age", "volume", "holders", "trail"]);
 
-  // Nothing the eye loses is lost to a reader: the whole fact stays in the spoken labels.
+  // The row speaks what it shows, no less and no more: a reader gets the same two figures a glance
+  // does, with their full words. What the row leaves to the coin page it leaves there for everyone.
   const said = (meta.textContent ?? "").replace(/\s+/g, " ");
   assert.ok(said.includes("10 holders"), `the holder count is spoken, got "${said}"`);
 
@@ -279,6 +277,32 @@ test("lane rows give a never-traded coin the First buy press, the row's own ⚡"
     await act(async () => cue.click());
   }
   assert.deepEqual(pressed, [`desktop ${fresh.key}`, `phone ${fresh.key}`]);
+});
+
+test("a never-traded coin with links keeps the First buy press whole, not squeezed by the links after it", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // Links moved to the end of the line, so the press stopped being its last part. The line's rule
+  // truncates every part but the last to keep one row, which clipped away the `::after` that makes
+  // the press's 44px hit area and cut the words "First buy"; and with both on a 130px line the age
+  // shrank to no width at all, leaving its dot behind. The press is spared the rule and takes the room.
+  const fresh = { ...priced, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true }, links: { x: "https://x.com/paper" } };
+  await act(async () => root.render(
+    <PhoneCoinRow coin={fresh} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />,
+  ));
+  const meta = container.querySelector("[data-one-line]");
+  assert.ok(meta, "the phone row's line is held to one row");
+  const parts = [...meta.children].map((part) => part.getAttribute("data-part"));
+  // The press and the links together left the age no width at all, and its dot behind. The press wins
+  // the room: the links are what this row gives up first, and the coin page still shows them.
+  assert.deepEqual(parts, ["age", "first"]);
+  const press = meta.querySelector('[data-part="first"]');
+  assert.ok(press?.querySelector("button"), "the press is inside its own marked part, which the CSS spares");
+  assert.ok((meta.textContent ?? "").startsWith(String(fresh.age)), `the age keeps its place before the press, got "${meta.textContent}"`);
+  assert.equal(meta.querySelector(".lr-soc"), null, "the links give way to the press on this line");
 });
 
 test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
