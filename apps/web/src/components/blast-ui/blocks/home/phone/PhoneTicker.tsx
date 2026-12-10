@@ -169,7 +169,10 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
       </div>
     );
   }
-  return <div aria-hidden="true" className="tk-hit" />;
+  // The same release handlers on the empty slot: content can run out while the row is held (the
+  // movers went stale under a finger), and without them the hold would never end and the slot would
+  // stay empty through every later trade.
+  return <div aria-hidden="true" className="tk-hit" {...hold} />;
 }
 
 /** The pill: the trade's timer bar, its line rolling in, and the line it replaced rolling out. */

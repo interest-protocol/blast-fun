@@ -66,7 +66,7 @@ const examples: KitExample[] = [
     id: "phone-ticker-movers-worst",
     title: "Worst case: a 32-character ticker and a four-figure move with no trade yet",
     frame: "phone",
-    height: 60,
+    height: 844,
     render: () => <PhoneStage><PhoneTicker buy={null} movers={[{ key: "giga", symbol: "GIGACHADSUPERCYCLE2026EDITIONMAX", href: "#giga", logo: null, change: { text: "+9,999%", dir: "up" } }, ...MOVERS]} startHref="#create" /></PhoneStage>,
   },
   {

@@ -136,14 +136,10 @@
   min-block-size: 44px;
 }
 
-/* The movers line scrolls, so a long symbol runs on rather than wrapping the row taller. */
-/* The movers line scrolls, so a long symbol runs on rather than wrapping the row taller. Past the
-   width of the row it ends in an ellipsis; the link's name carries the symbol whole. */
+/* The movers line scrolls, so a long symbol runs on whole rather than wrapping the row taller: a
+   ticker is never clipped or cut to an ellipsis, and the row carries it sideways instead. */
 [data-blast-ui] .moverSymbol {
   white-space: nowrap;
-  max-inline-size: 12ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 [data-blast-ui] .move[data-dir="up"] { color: var(--c-up, var(--up)); }

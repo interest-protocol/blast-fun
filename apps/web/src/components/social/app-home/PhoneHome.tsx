@@ -133,7 +133,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // The read, not the board: `useHomeBoard` puts an empty board up while its data is still out, and
   // this query observes that same key, so its data is the one thing that says the read came back.
   const answered = launchRead.data !== undefined;
-  const movers = useMemo(() => (trade || !liveBoard ? [] : tickerMovers(views)), [trade, liveBoard, views]);
+  // Named even while a trade holds the slot: a trade landing under a finger hands the slot back to
+  // the quiet row, which must still have its coins to show (it costs one pass over the rows in view).
+  const movers = useMemo(() => (liveBoard ? tickerMovers(views) : []), [liveBoard, views]);
   const ticker = (
     <PhoneTicker
       buy={trade}
