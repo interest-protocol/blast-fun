@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { PhoneCoin } from "./coin.ts";
-import { BOARD_GRADUATED, BOARD_NEW } from "./example-phone-coins.ts";
+import { BOARD_GRADUATED, BOARD_NEW, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE, FIRST_BUY_ACTIVITY, HEAVY_ACTIVITY, LOST_HOLDER_CHANGE } from "./example-phone-coins.ts";
 import { TabsExample } from "./example-phone-live.tsx";
 import { LaunchesExample, LiveRowExample, RowsExample, type RowsExampleRow } from "./example-phone-lists.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
@@ -36,6 +36,16 @@ const STATES: readonly RowsExampleRow[] = [
   { coin: { ...RAD, key: "share" }, lane: "new", quickBuy: { amount: "105.075", coin: "SUI", enough: true, signs: true } },
   { coin: { ...EMBER, key: "usdc" }, lane: "new", quickBuy: { amount: "1930.12", coin: "USDC", enough: true, signs: true } },
   { coin: { ...EMBER, key: "pop" }, lane: "new", pop: { id: 1, side: "buy", usd: 250 } },
+  // The reported row (2026-12-10): links, age, holders falling, volume, buys and sells, all at once.
+  { coin: { ...EMBER, key: "loaded", symbol: "LONG", name: "Long Data", age: "31m", holders: 10, holderChange: LOST_HOLDER_CHANGE,
+    links: { x: "#x", web: "#web", telegram: "#tg" }, activity: BUSY_ACTIVITY, hot: false }, lane: "new" },
+  // The same line with every figure at the top of its scale, and the bolt and Sell both taking room.
+  { coin: { ...MOON, key: "loaded-heavy", symbol: "HEAVY", name: "Heavy", age: "1,284h", holders: 18_412, holderChange: BUSY_HOLDER_CHANGE,
+    links: { x: "#x", web: "#web", telegram: "#tg" }, activity: HEAVY_ACTIVITY, hot: true }, lane: "new", held: true },
+  // Nobody has bought it yet and it carries links: the First buy press and the links share the line,
+  // which is the one case where the press is not the line's last part (2026-12-10).
+  { coin: { ...MOON, key: "first-buy-links", symbol: "FIRST", name: "First Buy With Links", age: "2m", young: true,
+    links: { x: "#x", web: "#web", telegram: "#tg" }, activity: FIRST_BUY_ACTIVITY }, lane: "new" },
   { coin: { ...BOARD_NEW[12]!, key: "sui", symbol: "SUI", name: "Sui" }, lane: "graduating", quickBuy: null },
   { coin: { ...AUG, key: "gradv", verified: true, priceUsd: null, change: null }, lane: "graduated" },
 ];
@@ -54,6 +64,7 @@ export const WORST_PHONE: readonly PhoneCoin[] = [
   { key: "w-long", href: "#w-long", symbol: "GIGACHADSUPERCYCLE2026", name: "Gigachad Super Cycle Twenty Twenty Six Edition",
     logo: null, kind: "bonding", progress: 57, priceUsd: "0.0001234", marketCap: "$123.4K", change: { text: "+1284%", dir: "up" },
     age: "12h", links: { x: "#x", web: "#web", telegram: "#tg" }, hot: true, verified: true, spark: [0, 9, 4, 25],
+    postQuantum: "8kZkqTkEwhPp9kZkqTkEwhPp9kZkqTkEwhPp9kZkqTkE",
     creator: { name: "@averyveryverylongcreatorhandle2026", avatar: null }, tone: "warn" },
   // One letter, and a logo that 404s: the tile must fall back to the letter.
   { key: "w-one", href: "#w-one", symbol: "X", name: "A", logo: "/worst-case-logo-404.png", kind: "bonding", progress: 100,
@@ -93,9 +104,21 @@ export const WORST_PHONE_GRADUATED: readonly PhoneCoin[] = WORST_PHONE.map((coin
   progress: null,
 }));
 
-// Every worst-case coin held, so Sell and Buy both squeeze the longest names.
-const WORST_ROWS: readonly RowsExampleRow[] = WORST_PHONE.map((coin) => ({ coin, lane: "new" as const, held: true }));
-const WORST_GRADUATED_ROWS: readonly RowsExampleRow[] = WORST_PHONE_GRADUATED.map((coin) => ({ coin, lane: "graduated" as const, held: true }));
+/**
+ * The worst name and the worst meta line together, on a held row, so Sell and Buy both squeeze them.
+ * The line is what decides the row's height, so a worst case without holders, volume and trade
+ * counts never tested it (2026-12-10). The first coin keeps its empty line, because a launch with
+ * nothing to say is its own case.
+ */
+const worstMeta = (coin: PhoneCoin, index: number): PhoneCoin => index === 0 ? coin : {
+  ...coin,
+  holders: index % 2 ? 18_412 : 10,
+  holderChange: index % 2 ? BUSY_HOLDER_CHANGE : LOST_HOLDER_CHANGE,
+  activity: index % 2 ? HEAVY_ACTIVITY : BUSY_ACTIVITY,
+};
+
+const WORST_ROWS: readonly RowsExampleRow[] = WORST_PHONE.map((coin, index) => ({ coin: worstMeta(coin, index), lane: "new" as const, held: true }));
+const WORST_GRADUATED_ROWS: readonly RowsExampleRow[] = WORST_PHONE_GRADUATED.map((coin, index) => ({ coin: worstMeta(coin, index), lane: "graduated" as const, held: true }));
 
 const examples: KitExample[] = [
   { id: "phone-coin-row", title: "Launches, New lane, as on the board", frame: "phone", height: 844, render: () => launches(0, "New") },
@@ -103,7 +126,7 @@ const examples: KitExample[] = [
   { id: "phone-coin-row-graduated", title: "Launches, Graduated lane: line rows", frame: "phone", height: 844, render: () => launches(2, "Graduated") },
   {
     id: "phone-coin-row-states",
-    title: "Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, pay coin, graduated without a price",
+    title: "Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price",
     frame: "phone",
     height: 844,
     render: () => (
@@ -129,7 +152,7 @@ const examples: KitExample[] = [
   },
   {
     id: "phone-coin-row-worst",
-    title: "Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T",
+    title: "Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once",
     frame: "phone",
     height: 844,
     render: () => (

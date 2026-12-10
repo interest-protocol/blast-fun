@@ -131,13 +131,41 @@
   border-radius: inherit;
 }
 
+/* kit.css breaks a ticker too wide for the row across lines on purpose (`overflow-wrap: break-word`),
+   so that none of it is cut. Two lines fit the row; a third grew it, and one taller row in a lane
+   reads as a broken board (2026-12-10). The clamp sits on the ticker itself, not on `.lr-l1`, because
+   a row with the post-quantum atom gives that line `overflow: visible` and a cap there would only let
+   the third line fall across the row below. */
+[data-blast-ui] .row :global(.lr-l1) {
+  max-block-size: 2.5rem;
+}
+
+[data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The atom keeps the ticker's line instead of wrapping under it onto the gray line below. kit.css
+   gives the ticker `flex-shrink: 0` and a 2rem floor; here it may give way, because on a touch
+   screen the atom is a fixed 44px box and something has to. But it gives way only to a floor: left
+   to shrink freely it reached 22px on a held row at 402px, where a five-letter ticker broke across
+   two lines and read as nonsense. The ticker is the row's one identifier, so it wins. Narrower than
+   the floor plus the atom, the atom goes instead of being clipped in half: it links to the
+   publishing transaction, which the coin page shows in full, and half an atom reads as a broken row.
+   kit.css already clips this line, so nothing here needs `overflow: visible`: #544 made the atom's
+   44px box horizontal only, and its 22px glyph clears a 20px line without being cut. */
 [data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) {
-  flex-wrap: wrap;
-  overflow: visible;
+  flex-wrap: nowrap;
+  container-type: inline-size;
 }
 [data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) > :global(.lr-tk) {
   flex-shrink: 1;
-  min-inline-size: 0;
+  min-inline-size: 3.5rem;
+}
+@container (max-width: 6.5rem) {
+  [data-blast-ui] .row :global(.coinPostQuantumLink) { display: none; }
 }
 
 /*

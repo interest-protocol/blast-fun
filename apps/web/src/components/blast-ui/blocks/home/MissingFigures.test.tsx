@@ -9,7 +9,7 @@ const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
 const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
-const { BOARD_NEW, BOARD_GRADUATED } = await import("./phone/example-phone-coins.ts");
+const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
@@ -207,6 +207,77 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   assert.ok(!/\$0|\b0 (trades|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
+/**
+ * A phone row has about 140px for its gray line, and a coin trading hard fills it many times over.
+ * Left to wrap, the reported row stood four lines tall while its neighbours stood one, and the lane
+ * came apart (2026-12-10). So the line is held to one row and the row carries only what fits: how
+ * old it is, how much traded and how many hold it, with the links last because they are the first
+ * thing worth giving up. What the row leaves out it leaves out for a reader too, so a glance and a
+ * screen reader get the same row; the desktop row, which has the width, still draws all of it.
+ */
+test("a busy coin never grows the phone row: one line, figures before links, detail left to the coin page", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const busy = {
+    ...BOARD_NEW[0]!,
+    age: "31m",
+    holders: 10,
+    holderChange: BUSY_HOLDER_CHANGE,
+    links: { x: "#x", web: "#web", telegram: "#tg" },
+    activity: BUSY_ACTIVITY,
+  };
+  await act(async () => root.render(<PhoneCoinRow coin={busy} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  assert.ok(meta.hasAttribute("data-one-line"), "the phone row's line is held to one row");
+
+  const drawn = meta.cloneNode(true) as Element;
+  for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
+  const seen = (drawn.textContent ?? "").replace(/\s+/g, " ");
+  for (const gone of ["buys", "sells", "Liq", "5m"]) {
+    assert.ok(!seen.includes(gone), `${gone} is left to the coin page, got "${seen}"`);
+  }
+  for (const kept of ["31m", "Vol $1.7K"]) assert.ok(seen.includes(kept), `${kept} stays on the row, got "${seen}"`);
+  // The holder count is read off its own part, not matched loosely against the whole line, where a
+  // bare "10" also hides inside "$1.7K10".
+  const shownHolders = drawn.querySelector('[data-part="holders"]');
+  assert.equal((shownHolders?.textContent ?? "").trim(), "10", `the holder count stays on the row, got "${seen}"`);
+
+  // The order is what the row gives up last, because a one-line row is clipped from the end.
+  // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
+  const order = [...meta.children].map((part) => part.getAttribute("data-part"));
+  assert.deepEqual(order, ["age", "volume", "holders", "trail"]);
+
+  // The row speaks what it shows, no less and no more: a reader gets the same figures a glance does,
+  // with their full words. What the row leaves to the coin page it leaves there for everyone, so the
+  // dropped figures must not linger as spoken-only text either.
+  const said = (meta.textContent ?? "").replace(/\s+/g, " ");
+  assert.ok(said.includes("10 holders"), `the holder count is spoken, got "${said}"`);
+  for (const gone of ["buys and sells", "of liquidity", "27 trades"]) {
+    assert.ok(!said.includes(gone), `"${gone}" is left to the coin page for a reader too, got "${said}"`);
+  }
+  // Holders arriving fast are pink to the eye; colour is no signal to a reader, so the words are spoken.
+  assert.ok(said.includes("more in the last 5 minutes"), `fast growth is spoken, not colour alone, got "${said}"`);
+
+  // The row's own label says "31m old" in words, so the bare figure here is for the eye only and a
+  // reader hears the age once.
+  const row = container.querySelector(".k-row")!;
+  const spokenRow = [...row.querySelectorAll("[id$='-main'], [id$='-facts']")].map((part) => {
+    const copy = part.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll("[aria-hidden='true']")) hidden.remove();
+    return copy.textContent ?? "";
+  }).join(" ").replace(/\s+/g, " ");
+  assert.equal(spokenRow.match(/31m/g)?.length, 1, `the age is spoken once, got "${spokenRow}"`);
+
+  // The desktop row has the width, so it still draws every figure.
+  const wideCoin = { ...priced, age: busy.age, holders: busy.holders, holderChange: busy.holderChange, activity: busy.activity };
+  await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
+  for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
+});
+
 test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -226,6 +297,54 @@ test("lane rows give a never-traded coin the First buy press, the row's own ⚡"
     await act(async () => cue.click());
   }
   assert.deepEqual(pressed, [`desktop ${fresh.key}`, `phone ${fresh.key}`]);
+});
+
+test("a never-traded coin with links keeps the First buy press whole, not squeezed by the links after it", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // Links moved to the end of the line, so the press stopped being its last part. The line's rule
+  // truncates every part but the last to keep one row, which clipped away the `::after` that makes
+  // the press's 44px hit area and cut the words "First buy"; and with both on a 130px line the age
+  // shrank to no width at all, leaving its dot behind. The press ends the line now, so nothing
+  // after it is squeezed to nothing or pushed out over the market cap. Holders are here too,
+  // because the component must not rely on the lane's mapper to keep a bought coin from this state.
+  const fresh = { ...priced, holders: 7, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true }, links: { x: "https://x.com/paper" } };
+  await act(async () => root.render(
+    <PhoneCoinRow coin={fresh} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />,
+  ));
+  const meta = container.querySelector("[data-one-line]");
+  assert.ok(meta, "the phone row's line is held to one row");
+  const parts = [...meta.children].map((part) => part.getAttribute("data-part"));
+  // The press and the links together left the age no width at all, and its dot behind. The press wins
+  // the room: the links are what this row gives up first, and the coin page still shows them.
+  assert.deepEqual(parts, ["age", "first"]);
+  const press = meta.querySelector('[data-part="first"]');
+  assert.ok(press?.querySelector("button"), "the press is inside its own marked part, which the CSS spares");
+  assert.ok((meta.textContent ?? "").startsWith(String(fresh.age)), `the age keeps its place before the press, got "${meta.textContent}"`);
+  assert.equal(meta.querySelector(".lr-soc"), null, "the links give way to the press on this line");
+});
+
+test("a never-traded coin with no age leaves the First buy press alone on the line, still whole", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // With no age the press is the line's only part, so it is the first part as well as the last. The
+  // rule that truncates a too-wide first figure must not reach it: clipping a control cuts away the
+  // `::after` that makes its 44px hit area and its focus ring, which a figure losing its tail does not.
+  const fresh = { ...priced, age: null, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  await act(async () => root.render(
+    <PhoneCoinRow coin={fresh} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />,
+  ));
+  const meta = container.querySelector("[data-one-line]");
+  assert.ok(meta, "the phone row's line is held to one row");
+  const parts = [...meta.children].map((part) => part.getAttribute("data-part"));
+  assert.deepEqual(parts, ["first"], "the press is the only part, so it is both first and last");
+  assert.ok(meta.querySelector('[data-part="first"] button'), "and it is still a press");
 });
 
 test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
