@@ -8,9 +8,9 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react"
 import { Delta, RollText } from "../../../kit/Delta.tsx";
 import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
+import { HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
-import { TileRing } from "../../../kit/Tile.tsx";
+import { TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
@@ -96,14 +96,14 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
 function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: LinkProps & Readonly<{ showAge: boolean; firstBuy?: FirstBuyPress }>) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
+  const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-labelledby={[id + "-main", id + "-figures", id + "-facts"].join(" ")} className={styles.rowLink} href={coin.href} />
-      <TileRing form="rich" progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <Link aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
           <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
-          {coin.verified ? <VerifiedMark /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
@@ -125,14 +125,14 @@ function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: Lin
 function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
+  const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-labelledby={[id + "-main", id + "-figures", id + "-facts"].join(" ")} className={styles.rowLink} href={coin.href} />
-      <TileRing form="line" progress={coin.progress ?? "graduated"} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      <Link aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
           <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
-          {coin.verified ? <VerifiedMark /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         <CoinMeta activity={coin.activity} holderChange={coin.holderChange} holders={coin.holders} standout={coin.standout} />
@@ -151,6 +151,20 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
       </span>
       <LineLabel coin={coin} id={id + "-facts"} />
     </div>
+  );
+}
+
+function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; form: Extract<TileRingForm, "line" | "rich">; verificationId?: string }>) {
+  return (
+    <span className={styles.tile}>
+      <TileRing form={form} progress={coin.progress} src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />
+      {verificationId ? (
+        <span className={styles.verified}>
+          <VerifiedMark labelled={false} size="s" />
+          <span className="vh" id={verificationId}>{VERIFIED_MARK_LABEL}</span>
+        </span>
+      ) : null}
+    </span>
   );
 }
 

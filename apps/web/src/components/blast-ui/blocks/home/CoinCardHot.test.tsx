@@ -88,3 +88,19 @@ test("Home shows the publication link separately from the coin link", async () =
     }
   }
 });
+
+test("phone Home rows place the verification mark on the coin tile and name it on the row link", async () => {
+  for (const lane of ["new", "graduated"] as const) {
+    const coin = { ...phoneBase, verified: true };
+    const { container, done } = await draw(<PhoneCoinRow coin={coin} lane={lane} onQuickBuy={() => {}} quickBuy={null} />);
+    try {
+      const row = container.querySelector(".k-row");
+      const tile = row?.querySelector(".lr-r40, .lr-ring");
+      assert.ok(tile?.parentElement?.querySelector(".k-vb"), "the mark shares its anchor with the coin artwork");
+      const labels = row?.querySelector("a")?.getAttribute("aria-labelledby")?.split(" ") ?? [];
+      assert.ok(labels.some((id) => document.getElementById(id)?.textContent === "Team verified by Blast"));
+    } finally {
+      await done();
+    }
+  }
+});
