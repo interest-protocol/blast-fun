@@ -20,7 +20,30 @@
 # match `dev-2` and `development`. `main` is not listed because the default branch needs no entry.
 #
 # Reference: https://docs.coderabbit.ai/configuration/branch and .../configuration/resolution
+#
+# Review budget (2026-12-10). We have one seat, and CodeRabbit slows a seat down the more
+# reviews it runs in a rolling seven days: on our plan 10 an hour up to 49 reviews, 8 at
+# 50-59, 4 at 60-69, 2 at 70-79, and 1 an hour past 80
+# (https://docs.coderabbit.ai/management/rate-limits). In the seven days to 2026-12-10 this
+# repository alone used 106, so every pull request was queueing behind a one-an-hour refill.
+# `auto_incremental_review: false` is what stops that: without it every push to an open pull
+# request spends another review, so a pull request that is worked for a day can spend five or
+# six. With it, a pull request is reviewed once when it opens, and the fix rounds are covered
+# by one `@coderabbitai full review` asked for by hand when the head is final. Ask only when
+# you are done pushing: any push while a requested review runs cancels it.
 reviews:
   auto_review:
     base_branches:
       - "^dev$"
+    auto_incremental_review: false
+  # Nothing here is worth a review's attention, and the files are large.
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/*.generated.ts"
+  # Walkthrough sections we never act on. The findings themselves are unaffected.
+  sequence_diagrams: false
+  related_issues: false
+  related_prs: false
+  finishing_touches:
+    unit_tests:
+      enabled: false
