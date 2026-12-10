@@ -1,0 +1,98 @@
+/*
+ * The one Blast 404 (Jose, 2026-12-10). It fills whatever frame it is given — the root layout, the
+ * launchpad shell or the app shell — and centres itself, so the page never reads as a half-loaded
+ * screen. The figures are bigger than `EmptyState`'s box figures because here the message is the
+ * whole page, not a slot inside one: 16px body text is the readability floor.
+ */
+.panel {
+  min-block-size: min(32rem, 70dvh);
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 2rem 1rem;
+  background: transparent;
+}
+
+/* The mark sits in its own pink glow. The glow is decoration: no figure rides on it. */
+.mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 8.25rem;
+  block-size: 8.25rem;
+}
+.mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--pink) 0%, transparent 68%);
+  opacity: 0.22;
+  animation: notFoundBreathe 3.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+.helmet {
+  position: relative;
+  inline-size: 5.25rem;
+  block-size: auto;
+}
+
+@keyframes notFoundBreathe {
+  0%, 100% { opacity: 0.16; transform: scale(0.94); }
+  50% { opacity: 0.3; transform: scale(1.04); }
+}
+
+.code {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 6.5rem;
+  line-height: 6rem;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: transparent;
+  background: linear-gradient(180deg, var(--ink) 18%, var(--muted) 130%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+/*
+ * `EmptyState` owns its title and sentence classes, so the two rules below reach them by shape
+ * instead: with `heading={1}` the title is the panel's own `h1`, and the sentence is its only
+ * direct `p` that is not the code above. Both grow past the box figures, since here the message is
+ * the page.
+ */
+.panel > h1 {
+  font-family: var(--display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 2rem;
+  letter-spacing: -0.01em;
+}
+.panel > p:not(.code) {
+  max-width: min(32ch, 100%);
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+.acts a {
+  min-block-size: 2.75rem;
+  padding-inline: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 760px) {
+  .panel { gap: 1rem; }
+  .code { font-size: 4rem; line-height: 3.5rem; }
+  .panel > h1 { font-size: 1.5rem; line-height: 1.75rem; }
+  .acts { inline-size: 100%; flex-direction: column; }
+  .acts a { inline-size: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark::before { animation: none; opacity: 0.24; transform: none; }
+}

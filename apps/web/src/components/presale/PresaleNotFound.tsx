@@ -1,12 +1,6 @@
-import Link from "next/link";
+import { NotFoundPanel } from "#web/components/blast-ui/NotFoundPanel.tsx";
 
-/** The shared presale not-found view: unknown or malformed presale paths. */
+/** An unknown or malformed presale path: the one Blast not-found page. */
 export function PresaleNotFound() {
-  return (
-    <main>
-      <h1>Presale not found</h1>
-
-      <Link href="/presale">See all presales</Link>
-    </main>
-  );
+  return <NotFoundPanel />;
 }

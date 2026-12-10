@@ -1,6 +1,7 @@
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { MissingPageMarker } from "#web/components/blast-ui/shell-missing-page.tsx";
+import { NotFoundPanel } from "#web/components/blast-ui/NotFoundPanel.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import styles from "./SocialPlaceholder.module.css";
@@ -14,15 +15,7 @@ export function SocialNotFound() {
   // The shell marks no rail item current: a missing page belongs to no section.
   return (<>
     <MissingPageMarker />
-    <EmptyState
-      action={<ButtonLink href="/" size="sm">Back home</ButtonLink>}
-      className={styles.missing}
-      framed
-      heading={1}
-      title="Nothing here"
-    >
-      This page doesn’t exist.
-    </EmptyState>
+    <NotFoundPanel />
   </>);
 }
 

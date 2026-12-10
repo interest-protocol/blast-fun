@@ -33,10 +33,13 @@ test("the not-found page includes the launchpad shell, search, Boosts link and m
   assert.ok(isValidElement(page.props.children) && page.props.children.type === LaunchpadNotFound);
 });
 
-test("the not-found page uses the app's title form and plain copy back to Home", () => {
+test("the not-found page uses the app's title form and the one Blast 404", () => {
   assert.deepEqual(notFoundMetadata.title, { absolute: "Page not found · Blast" });
+  // The tab title still reads "Page not found", which is what a browser history and a search
+  // engine want; the page itself is `NotFoundPanel`, whose own test holds its copy and floors.
   const html = renderToStaticMarkup(<LaunchpadNotFound />);
-  assert.match(html, /<a href="\/">Back to Home<\/a>/);
+  assert.match(html, /<h1[^>]*>Off the board<\/h1>/);
+  assert.match(html, /href="\/"[^>]*>Back to Home</);
   assert.doesNotMatch(html, /terminal/i);
 });
 

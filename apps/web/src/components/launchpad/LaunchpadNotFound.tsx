@@ -1,12 +1,6 @@
-import Link from "next/link";
+import { NotFoundPanel } from "#web/components/blast-ui/NotFoundPanel.tsx";
 
-import { LaunchpadPlaceholder } from "./LaunchpadShell";
-
-/** The launchpad's 404 message: what happened and the way back. */
+/** The launchpad's 404: the one Blast not-found page, inside the launchpad shell. */
 export function LaunchpadNotFound() {
-  return (
-    <LaunchpadPlaceholder title="Page not found">
-      <p><Link href="/">Back to Home</Link></p>
-    </LaunchpadPlaceholder>
-  );
+  return <NotFoundPanel />;
 }
