@@ -138,8 +138,23 @@ function hourCountVerdict(row: AppHomeCoin, start: number, end: number, nowMs: n
 /** How long a zero hour count stands on screen: one 30 s board refresh (`use-home-board.ts`) and a margin for a slow one. */
 const HOUR_ZERO_FRESH_MS = 45_000;
 
-function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle">): boolean {
-  return isMigratorVenue(row.venue) || row.lifecycle === "migrated";
+/**
+ * The coin trades on a DEX pool rather than on its Blast curve. A migrator venue says so outright.
+ * A launch otherwise keeps `lifecycle` `"migrated"` from the moment its coin exists on chain, so
+ * that alone never says the curve is behind it: a curve still filling (`opening_round` or `live`)
+ * is a Blast curve market, whatever the launch lifecycle reads. Without this every live curve coin
+ * on Home loses its Txns cell, since a DEX market has no tracked trade count to fall back on
+ * (`trackedTrades`). The server draws the same line (`home/coins.ts`, `isFillingCurve`).
+ */
+function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle" | "curve">): boolean {
+  if (isMigratorVenue(row.venue)) return true;
+  return row.lifecycle === "migrated" && !isFillingCurve(row);
+}
+
+/** The coin's bonding curve is still taking trades: it has not reached its migration yet. */
+function isFillingCurve(row: Pick<AppHomeCoin, "curve">): boolean {
+  const lifecycle = row.curve?.lifecycle;
+  return lifecycle === "opening_round" || lifecycle === "live";
 }
 
 /** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
@@ -337,7 +352,12 @@ function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityVie
 
 function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
-  if (!volume?.usd || Number(volume.usd) <= 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
+  if (!volume?.usd || Number(volume.usd) < 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
+  // A complete count of nothing is a reading, not a gap: a quiet five minutes shows $0, never "no reading yet".
+  if (Number(volume.usd) === 0) {
+    if (!volume.complete) return undefined;
+    return { text: "$0", label: `No volume in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin` };
+  }
   // A partly priced total shows no `+`; the label calls it a priced subtotal.
   const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
   if (!text) return undefined;
