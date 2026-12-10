@@ -7,6 +7,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
+import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import { useQuickBuyWait } from "../../../kit/quick-buy-wallet.ts";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -99,7 +100,12 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
           }} title={wait?.text ?? buyLabel}>
           <span>
             <span className={styles.amount}>
-              {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}{quickBuy.coin}
+              {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+              {quickBuy.coin === "SUI" ? (
+                // The shared Sui mark has a fixed paint size. The button already names the currency.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
+              ) : quickBuy.coin}
             </span>
           </span>
         </Button>
