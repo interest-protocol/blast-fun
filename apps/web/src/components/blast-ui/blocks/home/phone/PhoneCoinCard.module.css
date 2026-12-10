@@ -143,15 +143,17 @@
   position: static;
   width: auto;
   min-width: 2rem;
-  height: 2rem;
+  height: auto;
+  min-height: 2rem;
 }
 
 :global([data-blast-ui]) .actions > .buy > span {
   width: auto;
   min-width: 2rem;
   max-width: 100%;
-  height: 2rem;
-  padding-inline: .375rem;
+  height: auto;
+  min-height: 2rem;
+  padding: .25rem;
   /* The chip sits on artwork, not the page surface. Keep light ink on dark glass in both themes. */
   background: rgb(10 10 13 / 76%);
   color: #f5f5f7;
@@ -170,8 +172,8 @@
 .sell :global(.k-btn) { height: 2rem; }
 
 @media (hover: none) {
-  :global([data-blast-ui]) .actions > .buy { min-width: 44px; height: 44px; }
-  :global([data-blast-ui]) .actions > .buy > span { height: 2.25rem; }
+  :global([data-blast-ui]) .actions > .buy { min-width: 44px; min-height: 44px; }
+  :global([data-blast-ui]) .actions > .buy > span { min-height: 2.25rem; }
   .sell :global(.k-btn) { min-block-size: 44px; height: 44px; }
 }
 
