@@ -15,16 +15,21 @@ export type FollowingChipProps = Readonly<{
 }>;
 
 /** Trending's Following filter: an on/off chip beside the timeframe, on both boards. */
-export function FollowingChip({ on, onPress, signedOut = false }: FollowingChipProps) {
+export function FollowingChip({
+  on,
+  onPress,
+  signedOut = false,
+  iconOnly = false,
+}: FollowingChipProps & Readonly<{ iconOnly?: boolean }>) {
   return (
     <Chip
-      aria-label={signedOut ? "Following, sign in first" : undefined}
+      aria-label={signedOut ? "Following, sign in first" : "Following"}
       className={styles.chip}
       onClick={onPress}
       pressed={signedOut ? false : on}
     >
       <FollowingIcon />
-      Following
+      {!iconOnly && "Following"}
     </Chip>
   );
 }
