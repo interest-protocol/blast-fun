@@ -344,9 +344,11 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 .hm-lhd::before{bottom:0;background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 }
 .hm-lhd>.hm-srch{flex:0 1 300px;max-width:300px;min-width:0;margin-left:auto}
+/* The board wraps search in .hm-sw; the app puts .hm-srch straight in .hm-lhd. Both go right. */
+.hm-lhd>.hm-sw{flex:0 1 300px;max-width:300px;min-width:0;margin-left:auto}
 /* Search belongs with the controls on the right, not stranded after the tabs. Where a row has no
    search, the right group keeps its own auto margin and nothing moves. */
-.hm-srch+.hm-lhd-r{margin-left:0}
+.hm-srch+.hm-lhd-r,.hm-sw+.hm-lhd-r{margin-left:0}
 .hm-lhd-r{flex:0 0 auto;margin-left:auto;padding-left:8px;display:flex;align-items:center;gap:8px}
 .hm-tabs.k-seg{background:transparent;box-shadow:none}
 .hm-tabs.k-seg>.k-thumb{background:var(--track,var(--c-track,#1D1D23));box-shadow:none}
@@ -1454,7 +1456,9 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
    Each card answers: who, what they did in dollars, why, and the coin with Buy right there. Surfaces by tone, no hairlines. */
 .hp-cq{container-type:inline-size}
 .hp-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
-@container (max-width:800px){.hp-wrap{grid-template-columns:minmax(0,1fr)}.hp-rail{display:none}}
+/* Two 19rem post columns plus the 300px rail and its 24px gap need ~948px; under that the
+   rail would cost grid view its second column, so the feed takes the whole measure. */
+@container (max-width:960px){.hp-wrap{grid-template-columns:minmax(0,1fr)}.hp-rail{display:none}}
 .hp-feed{min-width:0}
 .hp-head{position:sticky;top:calc(64px + var(--home-tabs-height,0px));z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:var(--c-bg,#0A0A0D)}
 .hp-head::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:72px;background:var(--c-bg,#0A0A0D);pointer-events:none}

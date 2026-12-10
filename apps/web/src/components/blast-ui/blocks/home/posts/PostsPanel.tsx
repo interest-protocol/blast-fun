@@ -97,11 +97,14 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
  * its 300px track and the 24px gap, rather than sitting beside 324px of nothing; the rail returns the
  * moment either section has something to say.
  */
-function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
+function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows, loading }:
   PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
   const railCalls = calls ?? [];
   const railTalk = talk ?? [];
-  const railEmpty = !railCalls.length && !railTalk.length;
+  // While the first page is on its way the rail still might arrive, so its track stays: the
+  // skeleton takes the populated layout and the feed does not narrow when the posts land. The
+  // space is given back only once the read has settled with nothing to put there.
+  const railEmpty = !loading && !railCalls.length && !railTalk.length;
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">

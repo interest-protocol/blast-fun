@@ -24,7 +24,12 @@
 @container (width < 19rem) {
   .header .metrics { display: none; }
 }
-.danceLane {
+/*
+ * `k-card` brings `[data-blast-ui] .k-card{display:block}` at (0,2,0), which outranks a lone
+ * module class, so the empty lane needs three classes to stay a flex column and let
+ * `.danceBody` grow into the lane.
+ */
+.laneList .lane.danceLane {
   display: flex;
   flex-direction: column;
   block-size: 100%;
