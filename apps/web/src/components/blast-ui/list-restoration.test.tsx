@@ -90,7 +90,7 @@ test("a router refresh keeps the list origin without giving it to another entry 
     return <span data-version={version}>{useListOrigin("coin") ?? "Browse"}</span>;
   }
 
-  const from = new URL("/bonding", window.location.href).href;
+  const from = new URL("/", window.location.href).href;
   window.history.replaceState({}, "", "/coin/example");
   window.history.pushState({ blastOrigin: from, blastOriginEntry: "source-entry" }, "");
   await act(async () => root.render(<Coin version={1} />));
@@ -133,7 +133,7 @@ test("a list can restore the browser's back entry after the router replaces its 
         position: { top: 0, left: 0, row: null, offset: 0, focus: null },
       },
     },
-  }, "", "/bonding");
+  }, "", "/");
   window.history.pushState({ blastOrigin: window.location.href }, "", "/coin/example");
   await act(async () => root.render(<Coin />));
   await act(async () => {

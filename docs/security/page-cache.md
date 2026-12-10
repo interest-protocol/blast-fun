@@ -3,7 +3,7 @@
 Some public pages can be answered from one stored copy that many visitors get,
 built by Vercel's Incremental Static Regeneration (ISR) instead of one render
 per visit. The switch is `BLAST_PAGE_CACHE`, a comma-separated list of page
-families (`home`, `bonding`, `coin`, `presale`, `competitions`, `profile`,
+families (`home`, `coin`, `presale`, `competitions`, `profile`,
 `post`). It is empty by default: every family is off and every page is built
 per visit, as before. An env change is live only after a redeploy.
 

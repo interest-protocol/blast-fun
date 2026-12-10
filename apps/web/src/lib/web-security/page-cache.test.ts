@@ -14,22 +14,23 @@ import {
 test("BLAST_PAGE_CACHE is off by default and refuses an unknown family", () => {
   assert.deepEqual([...parsePageCacheFamilies(undefined)], []);
   assert.deepEqual([...parsePageCacheFamilies(" ")], []);
-  assert.deepEqual([...parsePageCacheFamilies("bonding, home")], ["bonding", "home"]);
-  assert.throws(() => parsePageCacheFamilies("bonding,bondng"), /BLAST_PAGE_CACHE/);
+  assert.deepEqual([...parsePageCacheFamilies("coin, home")], ["coin", "home"]);
+  assert.throws(() => parsePageCacheFamilies("home,hom"), /BLAST_PAGE_CACHE/);
+  // The V1 catalog page and its family are gone.
+  assert.throws(() => parsePageCacheFamilies("bonding"), /BLAST_PAGE_CACHE/);
 });
 
 test("each public page address maps to its family; every other path to none", () => {
   const cases: Record<string, string | null> = {
-    "/": "home", "/feed": "home", "/bonding": "bonding", "/coin/0xabc": "coin", "/presale": "presale",
+    "/": "home", "/feed": "home", "/coin/0xabc": "coin", "/presale": "presale",
     "/presale/7": "presale", "/competitions": "competitions", "/competitions/s1": "competitions",
     "/@kai": "profile", "/crew/kai": "profile", "/p/a-1": "post",
-    "/crew/kai/followers": null, "/portfolio": null, "/settings": null, "/bonding/x": null, "/api/social/me": null,
+    "/crew/kai/followers": null, "/portfolio": null, "/settings": null, "/bonding": null, "/api/social/me": null,
   };
   for (const [path, family] of Object.entries(cases)) assert.equal(pageCacheFamily(path), family, path);
-  assert.equal(sharedPageTwin("/bonding"), "/shared-page/bonding");
-  assert.equal(sharedPageTwin("/feed"), null);
-  assert.equal(sharedPagePublicPath("/shared-page/bonding"), "/bonding");
-  assert.equal(sharedPagePublicPath("/shared-page/feed"), null);
+  // No family has a stored twin: the spike's `/bonding` twin went with its page.
+  for (const path of ["/", "/feed", "/coin/0xabc", "/bonding"]) assert.equal(sharedPageTwin(path), null, path);
+  for (const path of ["/shared-page/feed", "/shared-page/bonding"]) assert.equal(sharedPagePublicPath(path), null, path);
 });
 
 test("a page request is anonymous only with no query, no credential and only allowlisted cookies", () => {
@@ -64,8 +65,8 @@ test("a shared copy's render is forwarded only allowlisted request headers", () 
 
 test("every twin route is built with no request and reads the backend only through readShared* readers", () => {
   const appRoot = new URL("../../app/", import.meta.url);
+  // There is no twin route today; these are the rules the next one must keep.
   const twins = globSync("**/shared-page/**/page.tsx", { cwd: appRoot });
-  assert.ok(twins.length > 0, "the /bonding twin exists");
   for (const twin of twins) {
     const source = readFileSync(new URL(twin, appRoot), "utf8");
     assert.match(source, /export const dynamic = "force-static";/, twin);

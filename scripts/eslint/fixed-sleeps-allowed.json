@@ -35,7 +35,6 @@
   "apps/web/src/components/social/blast-mode/workspace/panels/graduation.test.tsx",
   "apps/web/src/components/social/blast-mode/workspace/panels/live-actions.test.tsx",
   "apps/web/src/components/social/blast-mode/workspace/panels/submitted-lifetime.test.tsx",
-  "apps/web/src/components/social/bonding/BondingScreen.test.tsx",
   "apps/web/src/components/social/celebration/CelebrationHost.test.tsx",
   "apps/web/src/components/social/coin-home/PostsSection.test.tsx",
   "apps/web/src/components/social/coins/CoinSheet.loading.test.tsx",

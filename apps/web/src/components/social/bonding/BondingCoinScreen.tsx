@@ -409,7 +409,7 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
 }
 
 /** `place`: a graduated coin goes back to Home's Graduated tab, a coin without a Blast curve (SUI, USDC, an ecosystem coin) to Home. */
-function CoinBackLink({ origin, tradeJump = true, place = "bonding" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
+function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
   const from = coinBackOrigin(origin);
   const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
 
@@ -443,9 +443,7 @@ function coinBackOrigin(origin: string | null | undefined): URL | null {
   }
   try {
     const from = new URL(origin);
-    return from.origin === window.location.origin && (from.pathname === "/" || from.pathname === "/bonding")
-      ? from
-      : null;
+    return from.origin === window.location.origin && from.pathname === "/" ? from : null;
   } catch {
     return null;
   }
@@ -456,7 +454,7 @@ function CoinPageHeader({ page, view, details, verified, marketCatchingUp, compa
 }>) {
   const origin = useListOrigin(page.launchId);
   return <>
-    <CoinBackLink origin={origin} place={view.lifecycle === "migrated" ? "graduated" : "bonding"} />
+    <CoinBackLink origin={origin} place={view.lifecycle === "migrated" ? "graduated" : "home"} />
     {!compact && <Identity page={page} view={view} details={details} verified={verified} compact={false} />}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<ButtonLink href={`/coin/${page.launchId}`}>Reload</ButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
     {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
