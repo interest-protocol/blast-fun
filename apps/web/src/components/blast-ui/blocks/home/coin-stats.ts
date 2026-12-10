@@ -2,8 +2,10 @@ import type { StatGlyph } from "./StatIcon.tsx";
 
 /*
  * A coin's trader stats as the Home blocks draw them: one icon and one word each, in the order a
- * trader reads them. Every item is optional and absent means "nothing to show": a zero, an unknown
- * or a stat that does not apply draws no line at all (trader-arcade BULL-1).
+ * trader reads them. Every item is optional and absent means "nothing to show": an unknown or a
+ * stat that does not apply draws no line at all (trader-arcade BULL-1), and neither does a share
+ * that floors to zero (`zero`). A card's fixed stat cells are the exception: they draw a measured
+ * zero as "0%", because an empty cell in a labelled grid reads as broken rather than as nothing.
  */
 
 /** The stats, in the order the phone's Stats list shows them. */
@@ -43,6 +45,12 @@ export type CoinStat = Readonly<{
    * hover title (design system, "Missing optional metrics"). `text` is empty; a sort skips it.
    */
   none?: true;
+  /**
+   * A measured share that floors to zero. The card's fixed stat cells draw it as "0%", since an
+   * empty cell there reads as broken; a list of lines leaves it out, because a zero line adds
+   * nothing (trader-arcade BULL-1). A sort still compares it: it ranks under every real share.
+   */
+  zero?: true;
 }>;
 
 export type CoinStats = Readonly<Partial<Record<StatKey, CoinStat>>>;
@@ -86,7 +94,7 @@ export function shownStats(stats: CoinStats | undefined, keys: readonly StatKey[
   if (!stats) return [];
   return keys.flatMap((key) => {
     const stat = stats[key];
-    return stat && !stat.none ? [[key, stat] as const] : [];
+    return stat && !stat.none && !stat.zero ? [[key, stat] as const] : [];
   });
 }
 

@@ -326,7 +326,7 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const noTrades = activity?.firstBuy ? `No ${window} trades yet` : `${window} trades: no reading yet`;
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy), pink: coin.standout?.volume },
-    // The 5m view is dropped when zero, stale or unpriced alike, so only a never-traded coin is a known zero.
+    // A complete 5m count of nothing reads $0; stale or unpriced alike stay unknown.
     { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") },
     { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
     { key: "holders", label: "Holders", ...holdersFigure(coin), pink: coin.standout?.holders },

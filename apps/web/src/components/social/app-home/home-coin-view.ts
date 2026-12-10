@@ -139,22 +139,28 @@ function hourCountVerdict(row: AppHomeCoin, start: number, end: number, nowMs: n
 const HOUR_ZERO_FRESH_MS = 45_000;
 
 /**
- * The coin trades on a DEX pool rather than on its Blast curve. A migrator venue says so outright.
+ * The coin trades on a DEX pool rather than on its Blast curve. A migrator venue says so outright:
+ * the venue comes from the graduated vault and is the stronger fact when the two disagree.
  * A launch otherwise keeps `lifecycle` `"migrated"` from the moment its coin exists on chain, so
- * that alone never says the curve is behind it: a curve still filling (`opening_round` or `live`)
- * is a Blast curve market, whatever the launch lifecycle reads. Without this every live curve coin
- * on Home loses its Txns cell, since a DEX market has no tracked trade count to fall back on
- * (`trackedTrades`). The server draws the same line (`home/coins.ts`, `isFillingCurve`).
+ * that alone never says the curve is behind it. Without this every coin still on its curve loses
+ * its Txns cell, since a DEX market has no tracked trade count to fall back on (`trackedTrades`)
+ * and the server sends a filling curve no `dex_swaps` to count instead.
  */
 function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle" | "curve">): boolean {
   if (isMigratorVenue(row.venue)) return true;
-  return row.lifecycle === "migrated" && !isFillingCurve(row);
+  return row.lifecycle === "migrated" && !onItsOwnCurve(row);
 }
 
-/** The coin's bonding curve is still taking trades: it has not reached its migration yet. */
-function isFillingCurve(row: Pick<AppHomeCoin, "curve">): boolean {
+/**
+ * The coin still trades on its Blast curve: it has one, and that curve has not migrated. A curve
+ * filling (`opening_round`, `live`) and one full and waiting to migrate (`migration_ready`) both
+ * count, because neither has a DEX pool yet. Only a `migrated` curve, or none at all, is behind the
+ * coin. Named apart from the server's `isFillingCurve` (`home/coins.ts`), which excludes
+ * `opening_round` and is used for a different question.
+ */
+function onItsOwnCurve(row: Pick<AppHomeCoin, "curve">): boolean {
   const lifecycle = row.curve?.lifecycle;
-  return lifecycle === "opening_round" || lifecycle === "live";
+  return lifecycle !== undefined && lifecycle !== null && lifecycle !== "migrated";
 }
 
 /** Only full-pool counts from the exact period say nobody traded; a DEX market needs its own zero. */
@@ -356,7 +362,7 @@ function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): C
   // A complete count of nothing is a reading, not a gap: a quiet five minutes shows $0, never "no reading yet".
   if (Number(volume.usd) === 0) {
     if (!volume.complete) return undefined;
-    return { text: "$0", label: `No volume in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin` };
+    return { text: "$0", zero: true, label: `No volume in the five-minute window through ${utcTime.format(volume.atMs)} UTC on Blast curves, Cetus and Bluefin` };
   }
   // A partly priced total shows no `+`; the label calls it a priced subtotal.
   const text = usdVolumeText({ usd: volume.usd, usd_complete: volume.complete });
