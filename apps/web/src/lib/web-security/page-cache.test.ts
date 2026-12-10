@@ -16,8 +16,10 @@ test("BLAST_PAGE_CACHE is off by default and refuses an unknown family", () => {
   assert.deepEqual([...parsePageCacheFamilies(" ")], []);
   assert.deepEqual([...parsePageCacheFamilies("coin, home")], ["coin", "home"]);
   assert.throws(() => parsePageCacheFamilies("home,hom"), /BLAST_PAGE_CACHE/);
-  // The V1 catalog page and its family are gone.
-  assert.throws(() => parsePageCacheFamilies("bonding"), /BLAST_PAGE_CACHE/);
+  // A retired family is ignored, so a deploy made before the variable is
+  // cleaned up builds; every other unknown name still fails the deploy.
+  assert.deepEqual([...parsePageCacheFamilies("bonding")], []);
+  assert.deepEqual([...parsePageCacheFamilies("bonding,home")], ["home"]);
 });
 
 test("each public page address maps to its family; every other path to none", () => {
