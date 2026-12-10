@@ -300,7 +300,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     <div className={styles.kit} data-kit="">
       <KitDefs />
       <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH}
-        hotkeys={{ shortcut: keys.actions.help, onOpen: openHotkeys }} items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
+        items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
       <div className={styles.kit} data-kit="">
