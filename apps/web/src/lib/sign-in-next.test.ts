@@ -24,10 +24,10 @@ test("T-042-AC-1: the social gate's next for / and /@kai is kept", () => {
   }
 });
 
-test("bonding My launches sign-in returns to the catalog", () => {
-  assert.equal(signInReturnPath(nextFromGate("/bonding")), "/bonding");
-  assert.equal(allowedSignInNext("/bonding-admin"), null);
-  assert.equal(allowedSignInNext("/bonding/other"), null);
+test("a path that is no page, or only looks like an allowed one, is refused", () => {
+  assert.equal(signInReturnPath(nextFromGate("/bonding")), "/");
+  assert.equal(allowedSignInNext("/launch-admin"), null);
+  assert.equal(allowedSignInNext("/launch/other"), null);
 });
 
 test("OA-4: a profile rendered under /crew/kai (the rewrite target) returns to /@kai, its address", () => {

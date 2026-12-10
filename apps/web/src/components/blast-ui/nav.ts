@@ -41,8 +41,8 @@ export function shellNavKeyFor(pathname: string | null, ownCallsign: string | nu
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
   if (pathname === LAUNCH_PATH) return "launch";
-  // Coins and their list belong to Home: V2 has no separate launch lists.
-  if (pathname === BONDING_PATH || pathname.startsWith(`${SOCIAL_PAGE_PATHS.coin}/`)) return "home";
+  // Coins belong to Home: V2 has no separate launch lists.
+  if (pathname.startsWith(`${SOCIAL_PAGE_PATHS.coin}/`)) return "home";
   if (pathname === NOTIFICATIONS_PATH || pathname.startsWith(`${NOTIFICATIONS_PATH}/`)) return "alerts";
   if (pathname === PORTFOLIO_PATH || pathname.startsWith(`${PORTFOLIO_PATH}/`)) return "portfolio";
   if (pathname === INVITES_PATH) return "profile";
@@ -69,7 +69,6 @@ export const {
   settings: SETTINGS_PATH,
   create: CREATE_PATH,
   launch: LAUNCH_PATH,
-  bonding: BONDING_PATH,
 } = SOCIAL_PAGE_PATHS;
 /** Vesting schedules (the app route, outside the social pages). */
 export const VESTING_PATH = "/vesting";
@@ -77,7 +76,6 @@ export const VESTING_PATH = "/vesting";
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
   [PRESALES_PATH, "Presales"],
-  [BONDING_PATH, "Bonding"],
   [NOTIFICATIONS_PATH, "Notifications"],
   [PORTFOLIO_PATH, "Portfolio"],
   [SETTINGS_PATH, "Settings"],

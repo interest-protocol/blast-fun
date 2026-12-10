@@ -1,6 +1,6 @@
 import type { BondingSort } from "@blast/core/modules/launchpad-discovery/bonding.ts";
 
-export const BONDING_CATALOG_PAGE_SIZE = 12;
+const BONDING_CATALOG_PAGE_SIZE = 12;
 
 export function bondingCatalogPath(
   stage: "bonding" | "graduated",

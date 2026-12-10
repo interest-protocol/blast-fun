@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Checks a deployed site's shared page copies (docs/security/page-cache.md):
-//   node scripts/check-page-cache.mjs --origin https://dev.blast.fun --family bonding
+//   node scripts/check-page-cache.mjs --origin https://dev.blast.fun --family home
+// No family has a twin route today, so U1 fails until one is added back.
 // U4 here covers only the request rule; the browser pass in the doc covers the rest.
 // Prints one pass/fail line per check and exits with the number of failures.
 // It sends only anonymous requests and made-up cookies: no account is needed.
@@ -11,7 +12,6 @@ import { parseArgs } from "node:util";
 
 const FAMILY_PATHS = {
   home: "/",
-  bonding: "/bonding",
   presale: "/presale",
   competitions: "/competitions",
 };
@@ -19,7 +19,7 @@ const FAMILY_PATHS = {
 const { values } = parseArgs({
   options: {
     origin: { type: "string" },
-    family: { type: "string", default: "bonding" },
+    family: { type: "string", default: "home" },
     path: { type: "string" },
     revalidate: { type: "string", default: "10" },
   },

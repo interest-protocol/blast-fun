@@ -3,7 +3,7 @@
 Some public pages can be answered from one stored copy that many visitors get,
 built by Vercel's Incremental Static Regeneration (ISR) instead of one render
 per visit. The switch is `BLAST_PAGE_CACHE`, a comma-separated list of page
-families (`home`, `bonding`, `coin`, `presale`, `competitions`, `profile`,
+families (`home`, `coin`, `presale`, `competitions`, `profile`,
 `post`). It is empty by default: every family is off and every page is built
 per visit, as before. An env change is live only after a redeploy.
 
@@ -40,6 +40,11 @@ stored copy it would get through the rewrite. So it does not matter whether a
 rewrite re-enters the proxy.
 
 ## The twin
+
+No family has a twin on `dev`: the `/bonding` twin went with the V1 catalog
+page it copied (2026-12-10), and Home's twin lives on `main` (#271). The
+spike's remaining items below are parked until a twin is back on the branch
+being measured.
 
 Each cached family gets a twin route inside the same route groups as its
 strict page, so the shell and providers are the same layout instances. A twin
@@ -93,8 +98,14 @@ real anonymous share is known before any family is on.
 ## Switch values
 
 An unknown name in `BLAST_PAGE_CACHE` throws when the config is read. The
-build prerenders the twin through that config, so a typo fails the deploy, not
-the live site.
+build reads it through the pages it prerenders (`robots.ts`, `not-found.tsx`,
+and a twin while a family has one), so a typo fails the deploy. It matters
+that the build reads it: the proxy reads the same config on every request, so
+a bad value that got past a build would answer nothing.
+
+`bonding` is no longer a family (2026-12-10). Clear it from the dev value
+before the next dev build, and from the Production value in the release that
+carries the removal to `main`: a value still naming it fails that build.
 
 ## Rollback
 

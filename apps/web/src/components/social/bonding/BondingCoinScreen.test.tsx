@@ -72,21 +72,21 @@ test("the post-quantum badge opens the coin publication transaction and keeps th
   assert.equal(render(page, true).querySelector(selector), null);
 });
 
-// This fails if a graduated coin's page sends the trader back to the bonding board it left.
-test("opened directly, a graduated page goes back to Home's Graduated tab and a filling curve to Bonding", () => {
+// This fails if a graduated coin's page sends the trader somewhere other than the tab it belongs to.
+test("opened directly, a graduated page goes back to Home's Graduated tab and a filling curve to Home", () => {
   const back = (page: CoinPage) => render(page).querySelector("a")!;
   const graduated = back(coinScreenFixture("migrated"));
   assert.equal(graduated.textContent, "Graduated");
   assert.equal(graduated.getAttribute("href"), "/?stage=graduated");
   const live = back(coinScreenFixture("live"));
-  assert.equal(live.textContent, "Bonding");
-  assert.equal(live.getAttribute("href"), "/bonding");
+  assert.equal(live.textContent, "Home");
+  assert.equal(live.getAttribute("href"), "/");
 });
 
-test("back from a list names where the viewer came from: Bonding, Home, or the Home tab its link named", () => {
+test("back from a list names where the viewer came from: Home, or the Home tab its link named", () => {
   const label = (path: string) => originLabel(new URL(path, "https://blast.test"));
-  assert.deepEqual(["/bonding", "/bonding?sort=progress", "/", "/?stage=almost", "/?stage=graduated", "/?src=following&stage=almost"].map(label),
-    ["Bonding", "Bonding", "Home", "Graduating", "Graduated", "Home"]);
+  assert.deepEqual(["/", "/?stage=almost", "/?stage=graduated", "/?src=following&stage=almost"].map(label),
+    ["Home", "Graduating", "Graduated", "Home"]);
 });
 
 test("the creator byline uses the wallet’s SuiNS name when available", () => {

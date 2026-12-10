@@ -16,6 +16,5 @@ export const SOCIAL_PAGE_PATHS = {
   signIn: "/sign-in",
   create: "/create",
   launch: "/launch",
-  bonding: "/bonding",
   coin: "/coin",
 } as const;

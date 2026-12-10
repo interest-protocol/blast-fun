@@ -16,20 +16,21 @@ const ORIGIN = "https://www.blast.fun";
 
 type Case = Readonly<{ path: string; method?: string; headers?: Record<string, string> }>;
 const CASES: Record<string, Case> = {
-  anonymous: { path: "/bonding", headers: { cookie: "__Host-blast_gate=x", referer: "https://x.example/", "x-nonce": "client", "sec-fetch-dest": "document" } },
-  head: { path: "/bonding", method: "HEAD" },
-  member: { path: "/bonding", headers: { cookie: "blast_member=1" } },
-  privy: { path: "/bonding", headers: { cookie: "privy-token=x" } },
-  bearer: { path: "/bonding", headers: { authorization: "Bearer x" } },
-  query: { path: "/bonding?ref=kai" },
+  anonymous: { path: "/competitions", headers: { cookie: "__Host-blast_gate=x", referer: "https://x.example/", "x-nonce": "client", "sec-fetch-dest": "document" } },
+  head: { path: "/competitions", method: "HEAD" },
+  member: { path: "/competitions", headers: { cookie: "blast_member=1" } },
+  privy: { path: "/competitions", headers: { cookie: "privy-token=x" } },
+  bearer: { path: "/competitions", headers: { authorization: "Bearer x" } },
+  query: { path: "/competitions?ref=kai" },
   // A client navigation or prefetch: Next has already hidden `?_rsc=` and `rsc: 1` from the proxy.
-  navigation: { path: "/bonding", headers: { "sec-fetch-dest": "empty" } },
-  twinDirect: { path: "/shared-page/bonding" },
-  twinDirectSignedIn: { path: "/shared-page/bonding", headers: { cookie: "privy-token=x" } },
-  unknownTwin: { path: "/shared-page/feed" },
-  twinPayload: { path: "/shared-page/bonding.rsc" },
+  navigation: { path: "/competitions", headers: { "sec-fetch-dest": "empty" } },
+  twinDirect: { path: "/shared-page/feed" },
+  twinDirectSignedIn: { path: "/shared-page/feed", headers: { cookie: "privy-token=x" } },
+  twinPayload: { path: "/shared-page/feed.rsc" },
   prefix: { path: "/shared-page" },
   home: { path: "/" },
+  feed: { path: "/feed" },
+  coin: { path: "/coin/0x2::sui::SUI" },
 };
 
 type Answer = Readonly<{
@@ -95,45 +96,30 @@ function notFoundPage(answer: Answer, name: string) {
 }
 let off: Record<string, Answer>;
 let on: Record<string, Answer>;
+const PAGES = ["anonymous", "head", "member", "privy", "bearer", "query", "navigation", "home", "feed", "coin"];
+const TWIN_ADDRESSES = ["twinDirect", "twinDirectSignedIn", "twinPayload", "prefix"];
 before(async () => {
-  [off, on] = await Promise.all([throughProxy(undefined), throughProxy("bonding,home")]);
+  [off, on] = await Promise.all([throughProxy(undefined), throughProxy("home,competitions,coin")]);
 });
 
-test("with the switch off, every request takes today's strict page and the twin address is 404", () => {
-  for (const name of ["anonymous", "head", "member", "query", "navigation"]) {
-    assert.equal(off[name]!.next, true, name);
-    assert.ok(hasNonce(off[name]!), name);
+test("with the switch off, every page is built per visit with its own nonce and a twin address is 404", () => {
+  for (const name of PAGES) assert.ok(hasNonce(off[name]!), name);
+  // The competitions cases are served under the address asked for, never rewritten.
+  for (const name of ["anonymous", "head", "member", "query", "navigation"]) assert.equal(off[name]!.next, true, name);
+  for (const name of TWIN_ADDRESSES) notFoundPage(off[name]!, name);
+});
+
+/**
+ * No family has a twin route today: the spike's `/bonding` twin went with the
+ * V1 catalog page it copied. Until a family gets one, the switch can change
+ * nothing, and every `/shared-page` address is a 404. `page-cache.test.ts`
+ * keeps the rules a new twin has to meet.
+ */
+test("with no twin, switching a family on changes nothing and the twin addresses stay 404", () => {
+  for (const name of PAGES) {
+    assert.equal(on[name]!.rewrite, off[name]!.rewrite, name);
+    assert.equal(on[name]!.next, off[name]!.next, name);
+    assert.ok(hasNonce(on[name]!), name);
   }
-  for (const name of ["twinDirect", "twinDirectSignedIn", "unknownTwin", "twinPayload", "prefix"]) notFoundPage(off[name]!, name);
-});
-
-test("with bonding on, an anonymous visit is rewritten to the twin with allowlisted headers, no nonce, and a fresh gate cookie", () => {
-  for (const name of ["anonymous", "head"]) {
-    const answer = on[name]!;
-    assert.equal(answer.rewrite, `${ORIGIN}/shared-page/bonding`, name);
-    assert.ok(!hasNonce(answer), name);
-    assert.match(answer.csp ?? "", /'unsafe-inline'/, name);
-    assert.equal(answer.forwardedCookie, null, `${name}: no cookie reaches the twin`);
-    assert.equal(answer.forwardedReferer, null, `${name}: no referer reaches the twin`);
-    assert.equal(answer.forwardedNonce, null, `${name}: a client-sent x-nonce never reaches the twin`);
-    assert.ok(answer.gateCookie, `${name}: the proxy still issues the gate cookie`);
-  }
-  // A rewrite that re-enters the proxy under the twin's address is served too.
-  assert.equal(on.twinDirect!.next, true);
-  assert.ok(!hasNonce(on.twinDirect!));
-});
-
-test("with bonding on, any credential, cookie off the allowlist, query or client navigation keeps the strict page", () => {
-  for (const name of ["member", "privy", "bearer", "query", "navigation"]) {
-    const answer = on[name]!;
-    assert.equal(answer.rewrite, null, name);
-    assert.equal(answer.next, true, name);
-    assert.ok(hasNonce(answer), name);
-  }
-  for (const name of ["twinDirectSignedIn", "unknownTwin", "twinPayload", "prefix"]) notFoundPage(on[name]!, name);
-});
-
-test("a family with no twin yet keeps today's routing even when switched on", () => {
-  assert.equal(on.home!.rewrite, off.home!.rewrite);
-  assert.ok(hasNonce(on.home!));
+  for (const name of TWIN_ADDRESSES) notFoundPage(on[name]!, name);
 });
