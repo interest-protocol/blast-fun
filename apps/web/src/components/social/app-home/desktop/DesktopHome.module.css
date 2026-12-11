@@ -12,8 +12,8 @@
 /* Why 2560. Jose asked for the width the trading sites he compares us with use, and left the
  * number to a recommendation, which he then told us to apply (2026-12-11); the figure is the
  * reviewing session's, not his. Measured in his browser at his 1861px window, the lanes screen
- * closest to this one has no cap at all (about 25px of air each side), so Home is full bleed at
- * every common width: nothing caps at 1920 or 2560. The measure only bites on an ultrawide, where
+ * closest to this one shows no cap at that width (about 25px of air each side); a wider window
+ * was not measured. So Home is full bleed at every common width: nothing caps at 1920 or 2560. The measure only bites on an ultrawide, where
  * it stops a lane at about 820px. Two readings went wrong on the way and are worth remembering: a
  * cap read from one page says nothing about another page of the same site, and a cap cannot be
  * seen at all from a window narrower than it. Body and header share max-width and auto margins,
