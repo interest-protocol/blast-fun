@@ -58,11 +58,17 @@ export function testEvent(type: string, init: EventInit & Record<string, unknown
   return event;
 }
 
-/** A browser edit changes the native value before React sees its input event. */
+/**
+ * A browser edit changes the native value before React sees its input event.
+ * Assigning `element.value` instead goes through the setter React installed on
+ * the node, which updates the value React tracks, so React sees no change and
+ * holds `onChange` back. The setter comes from the field's own prototype, so a
+ * test with a jsdom window of its own works the same.
+ */
 export function setInputValue(element: HTMLElement, value: string): void {
-  if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) throw new TypeError("Expected a text field");
-  const prototype = element instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-  Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")?.set;
+  if (!setter) throw new TypeError("Expected a text field");
+  setter.call(element, value);
 }
 
 /** One `element.animate()` call, as `recordAnimations` keeps it: it runs until the test finishes or something cancels it. */

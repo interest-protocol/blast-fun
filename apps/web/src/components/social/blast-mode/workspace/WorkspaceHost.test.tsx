@@ -14,6 +14,7 @@ import type {
 import { createWorkspaceStore } from "./model";
 import { encodeWorkspace } from "@blast/core/modules/social/blast-workspace/codec.ts";
 import { workspaceJournalKey } from "./journal";
+import { setInputValue } from "../../../../../test/fixtures/social/test-dom.ts";
 
 let WorkspaceHost: typeof import("./WorkspaceHost")["WorkspaceHost"];
 let useWorkspace: typeof import("./workspace-context")["useWorkspace"];
@@ -211,7 +212,7 @@ test("mounted adapters journal the final input and restore a saved setup with no
   try {
     const input = page.dom.window.document.querySelector("input")!;
     await act(async () => {
-      input.value = "00042.";
+      setInputValue(input, "00042.");
       input.dispatchEvent(
         new page.dom.window.Event("input", { bubbles: true }),
       );
@@ -364,7 +365,7 @@ test("a StrictMode guest recovers available storage and retains edits through su
     assert.doesNotMatch(doc.body.textContent!, /could not be read/);
     const input = doc.querySelector("input")!;
     await act(async () => {
-      input.value = "00042.";
+      setInputValue(input, "00042.");
       input.dispatchEvent(
         new page.dom.window.Event("input", { bubbles: true }),
       );
@@ -554,7 +555,7 @@ test("a failed draft write retains current input, exposes retry and preserves th
   try {
     const input = page.dom.window.document.querySelector("input")!;
     await act(async () => {
-      input.value = "7.000";
+      setInputValue(input, "7.000");
       input.dispatchEvent(
         new page.dom.window.Event("input", { bubbles: true }),
       );
@@ -673,7 +674,7 @@ test("a failed draft survives ordinary exit and same-tab re-entry while adapters
     const input = doc.querySelector("input")!;
     assert.equal(input.value, "1.000");
     await act(async () => {
-      input.value = "00042.";
+      setInputValue(input, "00042.");
       input.dispatchEvent(
         new page.dom.window.Event("input", { bubbles: true }),
       );
@@ -767,7 +768,7 @@ test("retained guest drafts stay separate from other networks, storage sources a
   try {
     await act(async () => {
       const input = doc.querySelector("input")!;
-      input.value = "00042.";
+      setInputValue(input, "00042.");
       input.dispatchEvent(
         new page.dom.window.Event("input", { bubbles: true }),
       );
@@ -1646,7 +1647,7 @@ test("account save recovery keeps its deadline and write identity through docume
     t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
     await act(async () => {
       const input = doc.querySelector("input")!;
-      input.value = "00042.";
+      setInputValue(input, "00042.");
       input.dispatchEvent(new page.dom.window.Event("input", { bubbles: true }));
       Object.defineProperty(doc, "visibilityState", { value: "hidden", configurable: true });
       doc.dispatchEvent(new page.dom.window.Event("visibilitychange"));

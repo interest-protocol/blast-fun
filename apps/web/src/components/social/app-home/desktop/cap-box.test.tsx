@@ -120,7 +120,7 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   assert.equal(box().value, "1M");
   assert.equal(saved.choice.rows.mcMin, "1000000");
 
-  // A comma keypad's decimal mark is the decimal mark: "1,5M" is 1.5M, never 15M (#570).
+  // A comma keypad's decimal mark is the decimal mark: "1,5M" is 1.5M, never 15M (#1033).
   await key("1");
   await keyed("1,", ",");
   assert.equal(box().value, "1.");

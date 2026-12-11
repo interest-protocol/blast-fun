@@ -209,7 +209,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         aria-describedby={lineId}
         id={payId}
         label="Sell"
-        onChange={(event) => on.onAmount(event.target.value)}
+        {...decimalFieldProps(on.onAmount, { locked: view.locked })}
         readOnly={view.locked}
         ref={payRef}
         sub={<Dollars usd={pay.usd} />}
