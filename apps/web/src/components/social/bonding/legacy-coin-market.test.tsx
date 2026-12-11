@@ -379,9 +379,9 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
  * the counter at one with no scope open, and every later `act` believes it is nested and skips the
  * flush. Renders stop committing from there to the end of the process.
  *
- * This test uses about 8.5 seconds of an idle box and far more of a busy one. Under the 12-second budget
- * it once carried, a loaded machine failed it and the five tests after it, while CI, with the box to
- * itself, stayed green.
+ * The tape test below is where this bit: about 8.5 seconds of an idle box and far more of a busy one,
+ * under the 12-second budget it once carried. A loaded machine failed it and the five tests after it,
+ * while CI, with the box to itself, stayed green.
  */
 test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", async (t) => {
   const { document, window } = installTestDom();

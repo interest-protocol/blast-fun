@@ -14,8 +14,8 @@ const OUTER_TIMEOUT = /\btest\(\s*(?:"[^"]*"|`[^`]*`)\s*,\s*\{[^}]*\btimeout\s*:
  * A test that mounts a React root must not carry an outer `timeout`.
  *
  * Node's runner has no default timeout, so one is always a deliberate addition, and on a test that
- * renders it buys nothing: the waits inside are bounded by `waitFor` and `settleQueries`, which name
- * what they waited for. What it adds is a failure mode, and it reaches past the test that carries it.
+ * renders it buys nothing: the waits inside are bounded, and `waitFor` names what it waited for.
+ * What an outer timeout adds is a failure mode, and it reaches past the test that carries it.
  *
  * When the budget runs out the runner stops awaiting the body but never cancels it. The body keeps
  * running, and its `act` scopes now interleave with the next test's. React restores its scope depth to
@@ -27,8 +27,8 @@ const OUTER_TIMEOUT = /\btest\(\s*(?:"[^"]*"|`[^`]*`)\s*,\s*\{[^}]*\btimeout\s*:
  * failed the next five tests in its file whenever the machine was busy. CI, with a box to itself, never
  * crossed the line, so the suite only ever broke on a developer's machine.
  *
- * Keyed on mounting a root rather than on `installTestDom`, because the hazard is React's act state and
- * 39 files build their own DOM without that helper.
+ * Keyed on React, not on `installTestDom`, because the hazard is the act state: 39 files build their own
+ * DOM without that helper, and two mount through a shared fixture that names no React import at all.
  */
 test("no test that mounts a React root carries an outer timeout", async () => {
   // The matcher itself, so a change in house style cannot make this check quietly find nothing.
@@ -41,11 +41,11 @@ test("no test that mounts a React root carries an outer timeout", async () => {
     const path = resolve(WEB_ROOT, file);
     if (path === HERE) continue; // this file quotes offending samples on purpose
     const source = await readFile(path, "utf8");
-    if (!source.includes("react-dom/client")) continue;
+    if (!source.includes("react-dom/client") && !/\bact\(/.test(source)) continue;
     withRoot += 1;
     for (const match of source.matchAll(OUTER_TIMEOUT)) offenders.push(`${file}: ${source.slice(match.index, match.index + 90).split("\n")[0]}`);
   }
   // Without this the check passes by scanning the wrong tree, which is how a guard stops guarding.
-  assert.ok(withRoot > 100, `only ${withRoot} test files mount a root, so the scan found the wrong tree`);
+  assert.ok(withRoot > 100, `only ${withRoot} test files reach React, so the scan found the wrong tree`);
   assert.deepEqual(offenders, [], `give the waits inside the test their own budget instead:\n${offenders.join("\n")}`);
 });
