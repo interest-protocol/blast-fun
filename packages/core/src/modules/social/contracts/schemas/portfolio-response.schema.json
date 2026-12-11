@@ -109,6 +109,7 @@
         "has_priced_holdings": { "type": "boolean" },
         "known_value_usd": { "$ref": "#/$defs/usd" },
         "known_value_usd_exact": { "type": "number", "exclusiveMinimum": 0 },
+        "move_24h": {"anyOf": [{"type": "object", "properties": {"usd": {"type": "number"}, "pct": {"type": "number"}}, "required": ["usd", "pct"], "additionalProperties": false}, {"type": "null"}]},
         "today": {
           "oneOf": [{ "type": "null" }, {
             "type": "object",
