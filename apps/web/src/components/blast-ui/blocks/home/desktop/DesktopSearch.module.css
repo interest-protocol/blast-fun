@@ -31,7 +31,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .searchTrigger:hover {
-    background: var(--track);
+    background: var(--c-fill-hi, #24242b);
     color: var(--ink);
   }
 }

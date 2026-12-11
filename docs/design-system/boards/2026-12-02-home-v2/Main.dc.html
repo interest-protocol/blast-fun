@@ -10,7 +10,7 @@
 <helmet>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap">
 <style>
-:root{--rd-xs:4px;--rd-s:6px;--rd-m:8px;--rd-l:12px;--rd-f:16px;--card-ground:#0A0A0D;--card-sheen:none;--card-edge-a:.08;--card-edge-a-hover:.14;--tone-hover-a:.06;--glass-ground:#131318}
+:root{--rd-xs:4px;--rd-s:6px;--rd-m:8px;--rd-l:12px;--rd-f:16px;--card-sheen:none;--card-edge-a:.08;--card-edge-a-hover:.14;--tone-hover-a:.06}
 
 body{margin:0;background:var(--c-bg,#0A0A0D)}
 *{box-sizing:border-box}
@@ -53,7 +53,7 @@ sc-for,sc-if{display:contents}
 .k-qbo.row.ct-qbo{right:48px;padding-left:0;background:none;-webkit-mask-image:none;mask-image:none}
 .ct-open svg{width:16px;height:16px;transition:transform .22s cubic-bezier(.23,1,.32,1)}
 .ct.on .ct-open svg{transform:rotate(180deg)}
-.ct.on>.k-qb>.k-row{background-color:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06)}
+.ct.on>.k-qb>.k-row{background-color:rgba(var(--c-fg-rgb,255,255,255),var(--tone-hover-a,.06))}
 .ct.on>.k-qb>.k-qbo{opacity:1;pointer-events:auto}
 .ct.on .k-qbuy{transform:none}
 .ct-card{margin:4px 0 8px;padding:16px;border-radius:var(--rd-l);background-color:var(--card-ground,#0A0A0D);background-image:var(--card-sheen,none);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),var(--card-edge-a,.08));display:flex;flex-direction:column;gap:24px;animation:swap .2s cubic-bezier(.23,1,.32,1)}
@@ -63,7 +63,7 @@ sc-for,sc-if{display:contents}
 .ct-sort:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px;border-radius:var(--rd-xs)}
 .ct-av{flex:0 0 auto;border-radius:999px}
 /* Quick buy: the row or card under the overlay keeps its hover look. */
-.k-qb:focus-within>.k-row{background-color:var(--c-fill,#1D1D23);box-shadow:inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.06)}
+.k-qb:focus-within>.k-row{background-color:rgba(var(--c-fg-rgb,255,255,255),var(--tone-hover-a,.06))}
 @media (hover:hover) and (pointer:fine){
 .nav:hover{background-color:rgba(var(--c-fg-rgb,255,255,255),var(--tone-hover-a,.06))}
 .go:hover .chv{transform:translateX(3px)}
@@ -478,7 +478,7 @@ span[aria-hidden="true"]{-webkit-user-select:none;user-select:none}
 .tb-err:empty{display:none}
 @media (hover:hover) and (pointer:fine){.tb-h:hover{color:var(--c-ink,#F5F5F7);background:var(--c-fill,#1D1D23)}.tb-kb:hover{background:var(--c-fill-2,#26262D)} }
 /* theme v1 start: light tokens, written by handoff/theme-pass.mjs; do not edit by hand */
-[data-theme="light"]{color-scheme:light;--card-ground:#FFFFFF;--card-sheen:none;--c-bg:#F5F5F7;--c-card:#FFFFFF;--c-raised:#F9F9FB;--c-fill:#F0F0F3;--c-fill-2:#E8E8ED;--c-fill-hi:#EBEBEF;--c-track:#E3E3E8;--c-track-hi:#D9D9DF;--c-thumb-hi:#FFFFFF;--c-thumb-lo:#FAFAFB;--c-btn-hi:#FFFFFF;--c-btn-lo:#F7F7F9;--c-ball-hi:#FFFFFF;--c-ball-lo:#E3E3E8;--c-knob:#FFFFFF;--c-knob-ink:#1D1D1F;--c-ink:#1D1D1F;--c-ink-2:#3A3A3E;--c-ink-3:#4E4E53;--c-muted:#67676C;--c-muted-2:#6C6C71;--c-faint-ink:#6E6E73;--c-faint:#707076;--c-line:#E5E5EA;--c-line-2:#D9D9DF;--c-line-3:#C7C7CC;--c-line-4:#AEAEB2;--c-on-ink:#FFFFFF;--c-pink-ink:#D61B70;--c-pink-text:#C0125E;--c-pink-line:#F6BCD6;--c-bolt:#EFA7C7;--c-up:#0F7F48;--c-down:#C62A40;--c-warn:#8F5400;--c-cyan:#019CB6;--c-cyan-ink:#006C82;--c-violet:#8571E0;--c-violet-ink:#5B45C7;--c-fg-rgb:29,29,31;--c-bg-rgb:245,245,247;--c-glass-rgb:255,255,255;--c-sh:.3;--c-scrim:.6;--c-well:.15;--c-text-k:1.3}
+[data-theme="light"]{color-scheme:light;--card-ground:#FFFFFF;--glass-ground:#FFFFFF;--card-sheen:none;--c-bg:#F5F5F7;--c-card:#FFFFFF;--c-raised:#F9F9FB;--c-fill:#F0F0F3;--c-fill-2:#E8E8ED;--c-fill-hi:#EBEBEF;--c-track:#E3E3E8;--c-track-hi:#D9D9DF;--c-thumb-hi:#FFFFFF;--c-thumb-lo:#FAFAFB;--c-btn-hi:#FFFFFF;--c-btn-lo:#F7F7F9;--c-ball-hi:#FFFFFF;--c-ball-lo:#E3E3E8;--c-knob:#FFFFFF;--c-knob-ink:#1D1D1F;--c-ink:#1D1D1F;--c-ink-2:#3A3A3E;--c-ink-3:#4E4E53;--c-muted:#67676C;--c-muted-2:#6C6C71;--c-faint-ink:#6E6E73;--c-faint:#707076;--c-line:#E5E5EA;--c-line-2:#D9D9DF;--c-line-3:#C7C7CC;--c-line-4:#AEAEB2;--c-on-ink:#FFFFFF;--c-pink-ink:#D61B70;--c-pink-text:#C0125E;--c-pink-line:#F6BCD6;--c-bolt:#EFA7C7;--c-up:#0F7F48;--c-down:#C62A40;--c-warn:#8F5400;--c-cyan:#019CB6;--c-cyan-ink:#006C82;--c-violet:#8571E0;--c-violet-ink:#5B45C7;--c-fg-rgb:29,29,31;--c-bg-rgb:245,245,247;--c-glass-rgb:255,255,255;--c-sh:.3;--c-scrim:.6;--c-well:.15;--c-text-k:1.3}
 :where([data-theme="light"] .th-stop-color-down){stop-color:var(--c-down,#FF6B7E)}
 :where([data-theme="light"] .th-stop-color-muted){stop-color:var(--c-muted,#98989F)}
 :where([data-theme="light"] .th-stop-color-up){stop-color:var(--c-up,#3FD38B)}
@@ -927,7 +927,7 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 .k-tip.data{left:auto;top:4px;height:auto;padding:8px 12px;border-radius:var(--rd-m);flex-direction:column;align-items:flex-start;gap:2px;transform:translateX(-50%);opacity:1;transition:none}
 .k-qb{position:relative;min-width:0}
 .k-qbo{position:absolute;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:8px;opacity:0;pointer-events:none;transition:opacity .14s cubic-bezier(.23,1,.32,1) 0s}
-.k-qbo.row{top:1px;bottom:1px;right:8px;padding-left:24px;background:var(--c-fill,#1D1D23);-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px);mask-image:linear-gradient(90deg,transparent,#000 16px)}
+.k-qbo.row{top:1px;bottom:1px;right:8px;padding-left:24px;background:linear-gradient(rgba(var(--c-fg-rgb,255,255,255),var(--tone-hover-a,.06)),rgba(var(--c-fg-rgb,255,255,255),var(--tone-hover-a,.06))) var(--card-ground,#0A0A0D);-webkit-mask-image:linear-gradient(90deg,transparent,#000 16px);mask-image:linear-gradient(90deg,transparent,#000 16px)}
 .k-qbuy{height:32px;min-width:88px;padding:0 12px;border:0;margin:0;border-radius:var(--rd-m);display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;color:#FFFFFF;background:linear-gradient(180deg,#E3307F,#D1196B);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 14px -8px rgba(0,0,0,calc(.8*var(--c-sh,1)));cursor:pointer;transform:translateX(4px);transition:transform .18s cubic-bezier(.23,1,.32,1),filter .15s cubic-bezier(.23,1,.32,1),opacity .15s cubic-bezier(.23,1,.32,1)}
 .k-qbuy>.k-spin{display:none;width:14px;height:14px}
 .k-qbuy[aria-busy="true"]{cursor:progress}
@@ -987,7 +987,8 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
    its own quick-buy amount and its own filters. A coin landing in a lane makes its title glow once for 1 s; reduced motion: no glow. */
 [data-theme]{--c-lane-new:#6FB1FF;--c-lane-mid:#FF80B8;--c-lane-done:#F5C451}
 [data-theme="light"]{--c-lane-new:#0A5BC4;--c-lane-mid:#C0125E;--c-lane-done:#8F5400}
-.lane-hd{position:relative;display:flex;align-items:center;gap:8px;margin:0 -4px;padding:8px 8px 4px 16px;box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.08)}
+.lane-hd{position:relative;display:flex;align-items:center;gap:8px;padding:8px 4px 4px 12px}
+.lane-hd::after{content:"";position:absolute;left:-4px;right:-4px;bottom:0;height:1px;background:rgba(var(--c-fg-rgb,255,255,255),.08);pointer-events:none}
 .lane-hd>.k-h3{flex:1 1 auto;min-width:0}
 /* What the two figures at the end of every row are. They carried no label at all, so the
    percentage could have been an hour's move or a day's, and the figure above it could have
@@ -1469,7 +1470,9 @@ img.sr-av{width:32px;height:32px;border-radius:var(--rd-s);object-fit:cover}
 /* Posts v2 (Jose 2026-12-02: "a lot, a lot of work"). A feed of cards plus a rail.
    Each card answers: who, what they did in dollars, why, and the coin with Buy right there. Surfaces by tone, no hairlines. */
 .hp-cq{container-type:inline-size}
-.hp-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+/* A post is read, not scanned: the feed keeps the 776px column it had under the old page cap, with
+   the rail beside it, however wide the page grows. */
+.hp-wrap{display:grid;grid-template-columns:minmax(0,776px) 300px;justify-content:start;gap:24px;align-items:start}
 /* Two 19rem post columns plus the 300px rail and its 24px gap need 2 * 304 + 8 + 324 = 940px; under that the
    rail would cost grid view its second column, so the feed takes the whole measure. */
 @container (max-width:960px){.hp-wrap{grid-template-columns:minmax(0,1fr)}.hp-wrap>.hp-rail{display:none}}
@@ -1732,7 +1735,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; min-height: 100vh">
 
 <header class="{{barCls}}" style="position: sticky; top: 0; z-index: 20">
-<div class="gut wrap-s" style="max-width: none; height: 64px; margin: 0; padding: 12px 60px 0 24px; display: flex; align-items: flex-start; justify-content: space-between">
+<div class="gut wrap-s" style="max-width: 2560px; height: 64px; margin: 0 auto; padding: 12px 60px 0 24px; display: flex; align-items: flex-start; justify-content: space-between">
 <a href="Main.dc.html" class="press hm-logo" aria-label="Blast home">
 <svg aria-hidden="true" viewBox="408.5 396.5 436.5 289.5" width="34" height="23"><path fill="#FF4C98" fill-rule="evenodd" d="M592.67,685.01C582.57,684.71 570.86,684.14 565.50,683.68C563.48,683.50 560.41,683.27 558.67,683.15C551.22,682.67 538.55,681.41 528.67,680.17C526.38,679.88 522.62,679.43 520.33,679.16C518.04,678.89 514.67,678.44 512.83,678.16C511.00,677.88 508.38,677.49 507.00,677.30C502.48,676.67 489.24,674.38 484.00,673.32C471.22,670.73 466.07,669.54 453.16,666.18C449.26,665.16 435.74,661.14 433.83,660.42C433.10,660.15 431.97,659.73 431.33,659.49C415.69,653.71 410.79,650.22 409.68,644.07C408.93,639.91 410.13,636.44 413.47,633.17C415.44,631.23 431.36,619.07 439.46,613.32C448.47,606.92 447.78,609.02 448.04,587.17C448.31,563.88 449.32,553.92 453.15,536.67C455.17,527.57 459.45,514.19 462.72,506.77C463.06,506.00 463.33,505.30 463.33,505.20C463.33,504.46 469.20,492.70 472.08,487.67C491.93,453.02 519.87,427.89 555.67,412.49C558.51,411.26 561.21,410.14 561.67,409.99C562.12,409.84 563.32,409.40 564.33,409.01C565.34,408.62 567.07,408.01 568.17,407.65C569.27,407.30 571.37,406.61 572.83,406.13C574.30,405.65 576.02,405.14 576.67,405.00C577.31,404.86 580.16,404.14 583.00,403.41C608.08,396.91 639.93,396.38 665.37,402.03C667.09,402.42 669.10,402.86 669.83,403.01C670.57,403.16 672.37,403.61 673.83,404.01C675.30,404.41 677.27,404.93 678.20,405.18C679.14,405.43 681.24,406.11 682.87,406.68C684.50,407.26 686.28,407.85 686.83,408.00C692.62,409.58 705.97,415.57 716.00,421.09C736.26,432.24 758.01,451.71 770.61,470.00C777.52,480.02 778.32,481.29 782.03,488.00C790.57,503.46 798.26,524.59 801.02,540.17C801.18,541.08 801.55,543.11 801.85,544.67C804.60,559.34 805.95,575.80 805.99,595.19C806.01,607.55 805.67,606.92 816.87,615.24C818.54,616.49 821.76,618.94 824.04,620.69C826.31,622.45 828.78,624.32 829.53,624.86C839.62,632.10 841.64,634.02 843.02,637.63C844.53,641.61 843.37,646.96 840.34,649.99C838.08,652.26 825.44,657.84 817.33,660.15C816.51,660.39 814.11,661.11 812.00,661.75C808.02,662.97 800.97,664.95 797.50,665.82C792.88,666.99 775.85,670.74 773.17,671.19C772.62,671.28 771.57,671.50 770.83,671.66C762.11,673.66 738.21,677.59 725.00,679.19C698.83,682.37 689.67,683.17 665.67,684.35C650.21,685.11 608.75,685.48 592.67,685.01ZM610.69,619.99C611.46,619.60 612.54,618.58 613.26,617.57C613.94,616.62 616.15,613.63 618.17,610.94C620.18,608.25 622.81,604.65 624.00,602.94C625.19,601.23 628.19,597.12 630.67,593.80C633.14,590.49 636.48,585.99 638.09,583.80C639.69,581.62 643.49,576.46 646.52,572.33C649.55,568.21 652.53,564.16 653.14,563.33C660.00,553.97 668.88,542.02 673.47,535.96C675.58,533.19 674.79,528.88 671.86,527.16C670.44,526.33 670.44,526.33 655.90,526.33C642.39,526.33 641.34,526.29 641.05,525.75C640.75,525.16 640.82,524.72 643.01,514.00C644.65,505.97 644.92,504.64 647.48,491.67C650.81,474.74 650.87,474.34 650.39,472.74C649.11,468.46 643.57,466.82 640.38,469.77C639.55,470.55 633.56,478.73 628.31,486.26C626.56,488.78 623.50,493.08 621.50,495.83C619.51,498.58 616.98,502.11 615.89,503.67C614.80,505.22 613.24,507.40 612.44,508.50C611.63,509.60 609.59,512.46 607.90,514.85C606.21,517.25 603.51,521.07 601.90,523.35C600.28,525.63 597.45,529.68 595.59,532.33C593.74,534.99 590.25,539.94 587.84,543.33C579.24,555.43 578.59,556.47 578.41,558.30C578.22,560.33 579.34,562.54 581.12,563.64C582.21,564.31 582.63,564.33 596.40,564.33C610.21,564.33 610.58,564.35 611.18,565.01C611.71,565.60 611.74,565.88 611.41,567.26C611.21,568.13 610.79,570.11 610.49,571.67C609.76,575.48 608.75,580.25 607.49,585.83C607.24,586.93 606.80,589.03 606.52,590.50C605.40,596.20 604.92,598.58 604.48,600.67C604.23,601.86 603.72,604.33 603.34,606.17C602.96,608.00 602.42,610.55 602.15,611.83C601.49,614.97 601.53,615.93 602.42,617.68C603.83,620.48 607.64,621.54 610.69,619.99Z"></path></svg>
 </a>
@@ -1758,7 +1761,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </div>
 </header>
 
-<main class="gut" style="width: 100%; max-width: none; margin: 0; padding: 0 60px 96px 24px">
+<main class="gut" style="width: 100%; max-width: 2560px; margin: 0 auto; padding: 0 60px 96px 24px">
 
 <h1 class="vh">Home</h1>
 
@@ -2209,7 +2212,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 
 </main>
 
-<div class="gut gut-dock" style="position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: none; margin: auto 0 0; padding: 20px 60px 12px 24px">
+<div class="gut gut-dock" style="position: sticky; bottom: 0; z-index: 25; width: 100%; max-width: 2560px; margin: auto auto 0; padding: 20px 60px 12px 24px">
 <div style="position: relative">
 <div class="k-toast-dock" role="status" aria-live="polite" style="position: absolute; z-index: 37; left: 0; right: 0; bottom: calc(100% + 10px)">
 <sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">

@@ -1,11 +1,11 @@
 /* The rail is followed by the workspace column and its sticky header. */
 /*
  * Home's one measure, read by the header (DesktopHeader.module.css) and the body (.gut below),
- * so the two can never drift apart again. Full bleed, no cap: 24px past the rail, and 24px clear
+ * so the two can never drift apart again. Full bleed up to 2560px: 24px past the rail, and 24px clear
  * of the corner dock, which holds the last 36px of the window. AppShell.module.css repeats the
  * three values on the header skeleton, which renders outside this element.
  */
-.page { display: flex; min-height: 100vh; min-width: 0; --home-measure: none; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
+.page { display: flex; min-height: 100vh; min-width: 0; --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
 .column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
 /* Full bleed, measured against Axiom (Jose, 2026-12-11: "the same width as Axiom and Pump.fun").
@@ -13,9 +13,12 @@
  * 1421px -- a 24px gutter past its rail on the left and 24px to the window edge on the right.
  * Ours is the same 24px past our 64px rail. On the right the floating dock occupies the last
  * 36px (28px of icons, 8px from the edge), so 3.75rem leaves that same 24px of air beside it:
- * equal air to the nearest chrome on both sides. No cap, so Launches, Trending and Posts all
- * grow with the window instead of stopping at 1100. */
-.gut { width: 100%; max-width: var(--home-measure); margin: 0; padding: 0 var(--home-gutter-right) 6rem var(--home-gutter-left); }
+ * equal air to the nearest chrome on both sides. Launches, Trending and Posts all grow with the
+ * window instead of stopping at 1100. */
+/* The measure stops at 2560px: past that a lane is wider than a trader can scan in one look.
+ * Up to a 2560 window nothing changes. Wider, the body centres in its column exactly as the
+ * header does (same max-width, same auto margins), so the two keep their edges together. */
+.gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding: 0 var(--home-gutter-right) 6rem var(--home-gutter-left); }
 /* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
 .page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
