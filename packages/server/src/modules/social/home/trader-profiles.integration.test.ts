@@ -45,15 +45,20 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     assert.equal(missing.status, 404, "a trade this tab has but the reader does not");
     assert.match(missing.headers.get("cache-control") ?? "", /no-store/, "and it is never cached, so the next ask recovers");
 
-    // A coin Home does not show is out too, and for the same reason it is 404 rather than null: the
-    // activity view keeps rows for a hidden sale, and the id is guessable, so naming the actor of a
-    // trade the tape never shows would answer a question nobody on the site can ask.
-    const hidden = await one("104:0:0:0");
-    assert.equal(hidden.status, 404, "a trade on a hidden sale names nobody");
-    assert.match(hidden.headers.get("cache-control") ?? "", /no-store/);
-    assert.equal((await one("105:0:0:0")).status, 404, "nor one on an excluded coin");
-    // And a row that is not a trade at all.
-    assert.equal((await one("103:0:0:0")).status, 404, "a launchpad buy is not a tape trade");
+    // A row that exists but is not one the tape shows is the other kind of non-answer, and it is a
+    // settled one: `null`, cached like any other. The activity view keeps rows for a hidden sale and
+    // the id is guessable, so the actor's name is withheld -- but the row is there, and saying it is
+    // not would be false and would invite the caller to keep asking for something that cannot change.
+    for (const [activityId, what] of [
+      ["104:0:0:0", "a trade on a hidden sale names nobody"],
+      ["105:0:0:0", "nor one on an excluded coin"],
+      ["103:0:0:0", "a launchpad buy is not a tape trade"],
+    ] as const) {
+      const settled = await one(activityId);
+      assert.equal(settled.status, 200, what);
+      assert.equal(await settled.json(), null, what);
+      assert.equal(settled.headers.get("cache-control"), "public, s-maxage=10", `${what}, and it is shared`);
+    }
     // A malformed id never reaches the database, and such an answer is never shared.
     for (const path of ["/api/social/home/trade/nope/trader", "/api/social/home/trade/150:2:2/trader", `${tradeTraderPath(tradeId(23))}?x=1`]) {
       const bad = await fixture.routes().TRADE_TRADER(new Request(activityOrigin + path, { headers: { "x-forwarded-for": "203.0.113.92" } }), testClient("203.0.113.92"));

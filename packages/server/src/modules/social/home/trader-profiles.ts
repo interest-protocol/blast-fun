@@ -52,7 +52,7 @@ for (const text of [TRADE_ACTOR_SQL, SHOWN_SALE_SQL, SHOWN_TYPE_SQL]) assertChai
 type TradeRow = Readonly<{ kind: string; actor: string; presale_id: string | null; coin_type: string | null; timestamp_ms: string }>;
 
 /** The kinds the tape shows as a buy or a sell. A presale commitment or a launchpad buy is neither. */
-const TAPE_TRADE_KINDS: ReadonlySet<string> = new Set(["trade_buy", "trade_sell"]);
+export const TAPE_TRADE_KINDS: ReadonlySet<string> = new Set(["trade_buy", "trade_sell"]);
 
 /**
  * Who made one trade, for the live tape. `null` when nothing names its trader; `not_found` when the

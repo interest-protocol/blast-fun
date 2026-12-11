@@ -1,5 +1,5 @@
 import { TRADER_PROFILES_PATH, TRADE_TRADER_ROUTE, parseTradeTraderRequest, parseTraderProfilesRequest, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
+import { TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -313,6 +313,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     TRADE_TRADER: kit.route({ name: TRADE_TRADER_ROUTE, auth: "none", bucket: "social_read", cache: "public-fresh" }, async (ctx) => {
       const activityId = parseTradeTraderRequest(new URL(ctx.request.url));
       if (!activityId) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "trade" } });
+      // While trading is hidden a trade is not a thing this deployment shows at all, so it names
+      // nobody, exactly as the sibling trade reads leave the trade kinds out. Resolved once per
+      // request from the environment rather than from the caller, so the shared answer stays shared.
+      if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) return ctx.json(null);
       // Coalesced per cursor, like every other shared read here, because the edge is not a guarantee:
       // its cache is per region and best-effort, every tab gets the fill in the same instant, and a
       // miss is uncached by design while the replica catches up. This is what actually holds the
