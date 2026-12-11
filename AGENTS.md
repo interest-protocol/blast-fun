@@ -56,7 +56,35 @@ Before shipping a changed interaction, try it at normal speed on desktop and a p
 Target `main`. Use the [contributor checks](README.md#check-a-change) to verify
 the affected workspace.
 
-Before adding a PR to the merge queue, the CodeRabbit check has passed on the
-head commit; no check or a pending one means wait. Fix every CodeRabbit review
-thread, or answer it in the thread with the reason it stays. Either Fable or Astra
-must review the diff.
+Either Fable or Astra must review every PR.
+
+CodeRabbit is a second reviewer we ask for, not an automatic one. One seat covers
+this repository and blast-infra, and its hourly allowance shrinks with the reviews
+spent in a rolling seven days — 10 an hour while we stay under 50 a week, 1 an hour
+past 80 — so spend it where a bug costs money.
+
+Ask for it when the PR touches `packages/server`, `packages/core`, `apps/workers`,
+a database migration, or a money path (sponsor, launch, bridge, trading), and on
+any PR over about 400 changed lines. Put the `deep-review` label on the PR, or type
+`@coderabbitai full review` once the head is final — any push while that review
+runs cancels it, so ask when you are done pushing. Never ask again after each fix:
+one review for the finished branch, a second only if the fix round changes it.
+
+Do not ask on anything smaller — web UI, CSS, copy, docs, config, the registry.
+Those merge on the gates and the model review.
+
+When you did ask, CodeRabbit has to agree before you queue: fix every CodeRabbit
+thread, or answer it in the thread with the reason it stays, and check that its
+newest real review names the head commit. The check alone proves nothing — it
+reads skipped, and still passes, when no review ran:
+
+```bash
+gh api --paginate repos/interest-protocol/blast-fun/pulls/<n>/reviews \
+  --jq '.[] | select(.user.login | test("coderabbit";"i")) | select((.body|length) > 800) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
+```
+
+`--paginate` because GitHub returns 30 reviews a page, and the length filter
+because CodeRabbit files near-empty review records when it answers a thread. The
+last line must name the head commit; anything else means ask again and wait for
+it. A PR whose only changed files are excluded by `path_filters` — a lock file on
+its own — cannot be reviewed at all: say so in the PR and merge on the gates.
