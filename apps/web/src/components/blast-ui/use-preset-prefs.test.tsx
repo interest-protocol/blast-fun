@@ -97,6 +97,26 @@ test("a window gaining focus takes another tab's newer preset", async () => {
   }
 });
 
+test("a reader who has never set a preset gains no cookie, so the edge keeps caching for them", async () => {
+  // A cookie beyond the gate's takes a response off the public cache (`cache-policy.ts`), and the
+  // page cache likewise, so the provider must never seed one: it writes on a real change only.
+  const tab = freshTab();
+  const { view, dom } = tab;
+  try {
+    await tab.render(PRESET_DEFAULT_PREFS);
+    await act(async () => dom.window.document.dispatchEvent(new dom.window.Event("visibilitychange")));
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    assert.equal(tab.writes.length, 0, "mounting, focus and coming back into view write nothing");
+    assert.equal(dom.window.document.cookie, "", "a first-time reader carries no preset cookie");
+    // A press that lands on the figures already shown is not a change either.
+    await act(async () => view.update((now) => ({ ...now })));
+    assert.equal(tab.writes.length, 0, "a press that changes nothing writes nothing");
+    assert.equal(dom.window.document.cookie, "");
+  } finally {
+    await tab.close();
+  }
+});
+
 test("the first mount takes a stored preset that differs from the server's, without writing", async () => {
   const tab = freshTab();
   const { view } = tab;
