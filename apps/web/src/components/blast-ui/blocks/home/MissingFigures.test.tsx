@@ -251,7 +251,10 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   // as its widest figure. That is what keeps the links from blinking and sliding on the clock: the
   // first attempt let the figure shrink instead, and spent the row's width on link glyphs.
   const sharing = [...meta.querySelectorAll('[data-part="turn"] > span > *')];
-  assert.equal(sharing.length, 3, "volume, holders and liquidity share the slot");
+  assert.equal(sharing.length, 4, "volume, holders, the trade count and liquidity share the slot");
+  const inSlot = sharing.map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim());
+  assert.ok(inSlot.some((text) => text.includes("27 trades")), `the narrow line takes the pair as one count, got ${JSON.stringify(inSlot)}`);
+  assert.ok(!inSlot.some((text) => text.includes("buys")), `and never the pair itself, got ${JSON.stringify(inSlot)}`);
   assert.deepEqual(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "exactly one of them is shown");
 
   // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
@@ -295,6 +298,8 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
   for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
+  // The count is the narrow line's stand-in for the pair. Showing both would say one thing twice.
+  assert.ok(!wide.includes("27 trades"), `the wide row keeps the pair and not its total, got "${wide}"`);
 });
 
 test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {

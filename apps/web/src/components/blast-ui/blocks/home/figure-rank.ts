@@ -18,6 +18,8 @@ const BASE: Readonly<Record<string, number>> = {
   volume: 3,
   holders: 2,
   sides: 1,
+  // The narrow line's stand-in for the pair, so it is worth what the pair is worth.
+  trades: 1,
   liq: 0,
 };
 
@@ -31,7 +33,7 @@ export type Ranked = Readonly<{ key: string; weight: number }>;
 function topOfLane(key: string, standout: Standouts): boolean {
   if (key === "volume") return Boolean(standout.volume);
   if (key === "holders") return Boolean(standout.holders);
-  if (key === "sides") return Boolean(standout.buys);
+  if (key === "sides" || key === "trades") return Boolean(standout.buys);
   if (key === "liq") return Boolean(standout.liquidity);
   return false;
 }

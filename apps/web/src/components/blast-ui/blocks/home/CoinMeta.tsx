@@ -80,6 +80,17 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
 }
 
 /** Buys and sells, each only when someone made one. */
+/**
+ * The window's trades as one count. The narrow line cannot take `19 buys · 8 sells`, which is wider
+ * than the whole row, so it takes the same fact in the width it has. The wide line keeps the pair,
+ * which says more; showing both there would say one thing twice (LEAN-5).
+ */
+function tradesPart(activity: CoinActivityView | undefined, top = false): Part | null {
+  const trades = activity?.trades;
+  if (!shownCount(trades?.text)) return null;
+  return { key: "trades", speak: trades!.label, node: <Fact label={trades!.label}><span className={top ? styles.standout : undefined}><LiveRollText text={trades!.text} /></span> {countNoun(trades!.text, "trade", "trades")}</Fact> };
+}
+
 function sidesPart(activity: CoinActivityView, top = false): Part | null {
   const sides = activity.tradeSides;
   if (!sides) return null;
@@ -136,7 +147,8 @@ function still(parts: readonly Part[]): FigurePlan {
  * page's width: only the New lane spends a slot on the age, so the lanes without one show two
  * figures where New shows one (LEAN-7).
  */
-function planFigures({ age, compact, holderChange, holders, holderCount, standout, traded }: Readonly<{
+function planFigures({ activity, age, compact, holderChange, holders, holderCount, standout, traded }: Readonly<{
+  activity?: CoinActivityView;
   age?: string | null;
   compact: boolean;
   holderChange?: RecentHolderChange;
@@ -154,7 +166,7 @@ function planFigures({ age, compact, holderChange, holders, holderCount, standou
   // Buys and sells never ride the narrow slot whatever they rank: `19 buys \u00b7 8 sells` is wider than
   // the whole line, so its turn would show an empty slot. It keeps its place on the wide line.
   const fits = traded.filter((part) => part.key !== "sides");
-  const candidates = rankFigures([...fits, holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange));
+  const candidates = rankFigures([...fits, tradesPart(activity, standout.buys), holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange));
   const slots = age ? 1 : 2;
   if (candidates.length <= slots) return still(candidates);
   return { candidates, slots, rotating: true, fixed: null, spoken: candidates.slice(0, 2).map((part) => part.speak).filter(Boolean).join(", ") };
@@ -229,7 +241,7 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
   // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
-  const plan = planFigures({ age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, traded });
+  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
