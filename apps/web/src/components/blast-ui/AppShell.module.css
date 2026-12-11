@@ -63,7 +63,7 @@
   /* The skeleton header sits outside DesktopHome's .page, so it repeats Home's measure
      (DesktopHome.module.css): without it the header jumps from the capped width to full bleed
      when the board arrives. */
-  .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); --home-measure: 96rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
+  .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
 }
 
