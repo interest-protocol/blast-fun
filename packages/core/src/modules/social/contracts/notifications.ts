@@ -41,7 +41,18 @@ export const NOTIFICATION_KINDS = [
   "soon",
   "unlock",
   "call_up",
+  "graduated",
 ] as const;
+
+/**
+ * The kinds V2 writes and reads (Jose, 2026-12-11). V2 launches bonding
+ * curves and no presales, so the presale kinds (`fill`, `claim`, `funded`,
+ * `soon`, `unlock`) are no longer generated, and neither is `call_up`, whose
+ * entry price came from a sale's claims; rows written before that stay in
+ * the table until retention clears them and the reads leave them out.
+ */
+export const LIVE_NOTIFICATION_KINDS = ["follow", "graduated"] as const;
+export type LiveNotificationKind = (typeof LIVE_NOTIFICATION_KINDS)[number];
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const SOCIAL_NOTIFICATIONS_ROUTE = "GET /api/social/me/notifications";
@@ -73,6 +84,11 @@ export function isNotificationId(value: unknown): value is string {
 
 export type NotificationPresale = FeedReadonly<
   z.infer<(typeof socialNotificationSchema.shape.presale.options)[1]>
+>;
+
+/** The coin a notification is about, on its curve or past it. */
+export type NotificationCoin = FeedReadonly<
+  z.infer<ReturnType<(typeof socialNotificationSchema.shape.coin)["unwrap"]>["options"][1]>
 >;
 
 /** The account a `follow` notification is about (its public identity). */
@@ -115,7 +131,7 @@ export const socialNotificationPageSchema = z
       .array(
         z.strictObject({
           id: z.string().regex(/^[1-9][0-9]{0,18}$/),
-          kind: z.enum(["fill", "follow", "claim", "funded", "soon", "unlock", "call_up"]),
+          kind: z.enum(NOTIFICATION_KINDS),
           title: z
             .string()
             .min(1)
@@ -144,6 +160,23 @@ export const socialNotificationPageSchema = z
                 .optional(),
             }),
           ]),
+          /**
+           * The coin the notification is about, on its bonding curve or past
+           * it: `coin_key` addresses its page (`/coin/<coin_key>`). Absent on
+           * a row written before V2, which carries `presale` instead.
+           */
+          coin: z
+            .xor([
+              z.null(),
+              z.strictObject({
+                coin_key: z.string().regex(SUI_OBJECT_ID_PATTERN),
+                name: z.string(),
+                symbol: z.string(),
+                icon_url: z.string(),
+                coin_type: z.string().min(1).optional(),
+              }),
+            ])
+            .optional(),
           actor: z.xor([
             z.null(),
             z.strictObject({

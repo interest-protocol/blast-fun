@@ -25,7 +25,7 @@ import { proofHistory, proofMarket } from "./redesign-fixtures.ts";
 /**
  * Visual proof for the redesign data gaps' page surfaces: the Settings
  * switch "Up since your call", a `call_up` notification row beside the other
- * kinds, Create's cover note read from a stored cover's upload size after
+ * V2 kinds, Create's cover note read from a stored cover's upload size after
  * a reload, the coin page's market tiles with Liquidity (in the price chart's card, as production draws them;
  * `?volume=coins` gives a volume no trade of which was priced), and an open sale's page (its Momentum tiles).
  * Production views with invented data, inside the page wrapper production gives them; `?surface=` picks one and
@@ -37,10 +37,13 @@ const param = (name: string, fallback: string) => () => new URLSearchParams(wind
 const NOW = Date.now();
 const MINUTE = 60_000;
 const presale = (symbol: string, name: string) => ({ presale_id: `0x${symbol.toLowerCase().padEnd(64, "0").slice(0, 64).replace(/[^0-9a-f]/g, "a")}`, name, symbol, icon_url: "" });
+const coin = (symbol: string, name: string) => ({ coin_key: presale(symbol, name).presale_id, name, symbol, icon_url: "" });
+const person = (callsign: string, display_name: string) => ({ callsign, display_name, avatar_url: null, verified: false });
+/** V2 kinds (Jose, 2026-12-11): a buy by somebody you follow, a graduation, and a coin up since your call. */
 const NOTIFICATIONS: readonly SocialNotification[] = [
-  { id: "3", kind: "call_up", title: "WAL is up 100% since your call", sub: "Called at $0.3100 · now $0.6240", occurred_at_ms: NOW - 4 * MINUTE, read: false, href: "/presale/wal", presale: presale("WAL", "Walrus"), actor: null },
-  { id: "2", kind: "fill", title: "Meridian is 80% filled", sub: "You have 1,000 SUI in · 1d 4h left", occurred_at_ms: NOW - 60 * MINUTE, read: false, href: "/presale/mrdn", presale: presale("MRDN", "Meridian"), actor: null },
-  { id: "1", kind: "funded", title: "Lumen is funded", sub: "Trading opens soon", occurred_at_ms: NOW - 6 * 60 * MINUTE, read: true, href: "/presale/lumn", presale: presale("LUMN", "Lumen"), actor: null },
+  { id: "3", kind: "call_up", title: "WAL is up 100% since your call", sub: "Called at $0.3100 · now $0.6240", occurred_at_ms: NOW - 4 * MINUTE, read: false, href: `/coin/${coin("WAL", "Walrus").coin_key}`, presale: null, coin: coin("WAL", "Walrus"), actor: null },
+  { id: "2", kind: "follow", title: "Mira blasted $2,000 into Meridian", sub: "“Been using their app for months”", occurred_at_ms: NOW - 60 * MINUTE, read: false, href: `/coin/${coin("MRDN", "Meridian").coin_key}`, presale: null, coin: coin("MRDN", "Meridian"), actor: person("mirachen", "Mira Chen") },
+  { id: "1", kind: "graduated", title: "Lumen graduated", sub: "Now trading on Bluefin", occurred_at_ms: NOW - 6 * 60 * MINUTE, read: true, href: `/coin/${coin("LUMN", "Lumen").coin_key}`, presale: null, coin: coin("LUMN", "Lumen"), actor: null },
 ];
 
 function readyCreate() {

@@ -86,7 +86,7 @@ test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the worker runs the intent ste
       "wallet-registration",
       "intent-resolve", "intent-expiry", "claim-settle", "claim-vesting-settle", "claim-creator-settle", "claim-launch-settle",
       "claim-expiry",
-      "milestone-commits", "milestone-holders", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls", "notify-retention",
+      "milestone-commits", "milestone-holders", "notify-activity", "notify-graduations", "notify-retention",
       "portfolio-snapshot",
     ]);
   } finally {
