@@ -129,7 +129,7 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
   const first = /id="([^"]+-row-0)"/.exec(html)?.[1];
   assert.ok(first);
   assert.match(html, new RegExp(`aria-activedescendant="${first}"`));
-  // Rows link where they go; the official account gets the helmet; verified people the rosette.
+  // Rows link where they go; the official account gets the helmet; verified people the check.
   assert.match(html, new RegExp(`href="/presale/${hex(1)}"`));
   assert.match(html, /href="\/@blast"/);
   assert.doesNotMatch(html, /href="\/@kaimoreno"/);

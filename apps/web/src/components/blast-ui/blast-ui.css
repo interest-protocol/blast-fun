@@ -447,10 +447,9 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 /* Cards (System board): one flat surface everywhere, 12px corners, a hairline and a lit top edge instead of a flat slab. */
 [data-blast-ui] .card { background: var(--card); border-radius: var(--rd-l); box-shadow: var(--sh-1); }
 [data-blast-ui] .verified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; }
-/* A person's badge is neutral: an ink seal with a background-coloured check. Classes, not inline styles, so the CSP allows them.
+/* A person's badge is neutral: an ink circle with the check knocked out of it. Classes, not inline styles, so the CSP allows them.
    The pink Known deployer helmet sits after the ticker or name so it stays distinct from the person's seal and the coin artwork. */
 [data-blast-ui] .verifiedSeal { fill: var(--ink); }
-[data-blast-ui] .verifiedCheck { stroke: var(--bg); }
 /* The helmet is 12px in tables and chips, 15px in cards and 20px in featured and presale headings. */
 [data-blast-ui] .coinVerified { width: 0.9375rem; height: 0.9375rem; flex: none; display: inline-block; vertical-align: -0.125rem; fill: var(--coin-verified); }
 [data-blast-ui] .coinPostQuantum { fill: var(--coin-post-quantum); }

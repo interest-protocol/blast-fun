@@ -77,7 +77,7 @@ function at(node: ReactNode, viewer?: { callsign: string | null }): string {
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
 
-test("UI-06, KA-2: the server HTML is the public profile with no back bar: identity, rosette, X chip, Follow, three tiles and the calls", () => {
+test("UI-06, KA-2: the server HTML is the public profile with no back bar: identity, check, X chip, Follow, three tiles and the calls", () => {
   const html = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={KAI} />);
   assert.doesNotMatch(html, /data-back-bar/);
   // Names render as text, never markup.
