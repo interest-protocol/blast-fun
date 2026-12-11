@@ -40,6 +40,12 @@ test("pasteDecimal reads the pasted text over the real selection", () => {
   const limited = { value: "", selectionStart: 0, selectionEnd: 0, maxLength: 8 } as HTMLInputElement;
   pasteDecimal({ currentTarget: limited, clipboardData: { getData: () => "0,123456789" }, preventDefault: () => undefined } as unknown as ClipboardEvent<HTMLInputElement>, (text) => { capped = text; });
   assert.equal(capped, "0.123456");
+  // The cut falls on the arriving text, never on the field: replacing the leading zero of a 1.25% slippage
+  // draft must not take its `.25` with it, or the box quotes 1.2% (#567 review).
+  let kept: string | null = null;
+  const box = { value: "00001.25", selectionStart: 0, selectionEnd: 1, maxLength: 8 } as HTMLInputElement;
+  pasteDecimal({ currentTarget: box, clipboardData: { getData: () => "0,0" }, preventDefault: () => undefined } as unknown as ClipboardEvent<HTMLInputElement>, (text) => { kept = text; });
+  assert.equal(kept, "00001.25");
 });
 
 // Fails if a comma typed into the middle of a figure sends the caret to the end, where the next digit lands in the wrong place.
