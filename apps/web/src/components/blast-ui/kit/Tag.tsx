@@ -105,7 +105,9 @@ export function HotTag({ form }: Readonly<{ form: "phone" | "desktop" | "card" |
 
 /**
  * The pink check badge of a coin its team verified with Blast (`k-vb`), its shape a mask in kit.css:
- * `default` 18 x 12, `s` 16 x 11, `l` 24 x 16. `labelled` (the default) announces it; turn it
+ * `default` 12, `s` 11, `l` 16, square. The mask is a circle, and `center/contain` fits it to the
+ * shorter side, so a box wider than it is tall renders the same circle with dead width beside it:
+ * that dead width is what made the dark plate behind the mark on a coin's artwork read as a capsule. `labelled` (the default) announces it; turn it
  * off where the surrounding text already says so, as on the grid cards. `tip` (desktop) shows the
  * label on hover (see `MarkTip`); an unlabelled mark stays silent and carries none.
  */

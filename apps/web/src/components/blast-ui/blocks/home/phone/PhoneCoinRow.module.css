@@ -191,7 +191,7 @@
   display: grid;
   place-items: center;
   padding: .125rem;
-  border-radius: var(--rd-s);
+  border-radius: 50%;
   background: var(--card-ground, #0a0a0d);
   pointer-events: none;
 }

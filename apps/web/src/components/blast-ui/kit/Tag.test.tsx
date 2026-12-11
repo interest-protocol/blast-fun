@@ -69,7 +69,7 @@ test("an unlabelled verified mark stays silent even when asked for a tip", () =>
  */
 test("the verified mask and the Known deployer mark draw the same check", () => {
   const css = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
-  const masks = css.match(/\.k-vb\{width:18px;height:12px;[^}]*\}/g) ?? [];
+  const masks = css.match(/\.k-vb\{background:#FF4C98;[^}]*\}/g) ?? [];
   assert.ok(masks.length > 0);
   for (const mask of masks) assert.ok(mask.includes(`d='${VERIFIED_CHECK_PATH}'`), "the kit mask is the shared check");
   const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
