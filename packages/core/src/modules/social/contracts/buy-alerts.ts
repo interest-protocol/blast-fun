@@ -10,15 +10,18 @@ import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * viewer's open tabs show that buy on the live tape under the person's name
  * and face ("Maya bought $120 of ORBIT") rather than a short wallet address.
  *
- * The public activity hint carries the trader's wallet (`actor`). Each tab
- * keeps the wallets of the people it follows and ignores every other hint; on
- * a match it reads the trade's card. Nothing per viewer runs on the server
- * when a trade lands.
+ * A trade on the tape carries the trader's wallet and nothing else. Each tab
+ * reads who it follows once, by wallet, and names a trade from the record it
+ * already holds, because a trade is on screen for eight seconds and a name
+ * fetched per trade arrives after it has gone. Nothing per viewer runs on the
+ * server when a trade lands.
  *
  * - `GET /api/social/me/following/wallets`: the wallets of the accounts the
  *   caller follows that the naming rule names now (public, sharing, wallet
- *   linked). Signed-in account required, bucket `social_read`, read on the
- *   primary (a follow just written counts), `private, no-store`. Schema
+ *   linked), and the person behind each one, so a tab can name a trade the
+ *   moment it lands rather than reading a card per buy. Signed-in account
+ *   required, bucket `social_read`, read on the primary (a follow just
+ *   written counts), `private, no-store`. Schema
  *   `following-wallets-response`.
  * - `GET /api/social/activity/{activity_id}/alert`: one trade's card. Public,
  *   no authentication, bucket `social_read`, `public-fresh` (`public,
@@ -54,11 +57,23 @@ export const socialFollowingWalletsSchema = z
       .max(SOCIAL_FOLLOW_LIMIT)
       .refine((wallets) => new Set(wallets).size === wallets.length)
       .meta({ uniqueItems: true }),
+    people: z
+      .array(
+        z.strictObject({
+          wallet: z.string().regex(SUI_OBJECT_ID_PATTERN),
+          actor: feedItemDefinitions.accountActor,
+        }),
+      )
+      .max(SOCIAL_FOLLOW_LIMIT)
+      .meta({
+        description:
+          "The person behind each wallet in `wallets`, by the same naming rule: who a trade from it is by. One entry per wallet.",
+      }),
   })
   .meta({
     title: "Following wallets",
     description:
-      "GET /api/social/me/following/wallets 200: the wallets the naming rule names now for the accounts the caller follows (private, never cached).",
+      "GET /api/social/me/following/wallets 200: the wallets the naming rule names now for the accounts the caller follows, and the person behind each (private, never cached).",
   });
 
 export type SocialFollowingWallets = z.infer<typeof socialFollowingWalletsSchema>;
@@ -84,7 +99,7 @@ export const socialBuyAlertSchema = z
   .meta({
     title: "Buy alert",
     description:
-      "One named buy of a shown coin, as the followed buy card shows it.",
+      "One named buy of a shown coin: the trade, the person and the coin, for a surface that shows a single buy on its own.",
   });
 
 export type SocialBuyAlert = z.infer<typeof socialBuyAlertSchema>;

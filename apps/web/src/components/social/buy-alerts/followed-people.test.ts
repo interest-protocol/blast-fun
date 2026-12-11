@@ -1,50 +1,79 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { SocialBuyAlert } from "@blast/core/modules/social/contracts/buy-alerts.ts";
+import type { SocialFollowingWallets } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 
-import { followedPeopleNow, forgetFollowedPeople, rememberFollowedPerson } from "./followed-people.ts";
+import { followedPeopleNow, forgetFollowedPeople, setFollowedPeople, subscribeFollowedPeople } from "./followed-people.ts";
 
 const MAYA = `0x${"a".repeat(64)}`;
 const SAM = `0x${"b".repeat(64)}`;
 
-const card = (wallet: string, actor: Record<string, unknown>) => ({
-  activity_id: "43:1:0:0",
+type People = SocialFollowingWallets["people"];
+
+const person = (wallet: string, actor: Record<string, unknown> = {}): People[number] => ({
   wallet,
-  actor: { callsign: "maya", display_name: "Maya", avatar_url: "https://img/maya.png", path: "/maya", ...actor },
-} as unknown as SocialBuyAlert);
+  actor: {
+    type: "account", callsign: "maya", display_name: "Maya", avatar_url: "https://img/maya.png",
+    x_handle: null, verified: false, path: "/@maya", ...actor,
+  },
+} as People[number]);
 
-test("a card puts a name and a face to the buying wallet", (t) => {
-  forgetFollowedPeople();
+const SAM_ACTOR = { callsign: "sam", display_name: "Sam", avatar_url: null, path: "/@sam" };
+
+test("the read names each followed wallet", (t) => {
   t.after(forgetFollowedPeople);
-  rememberFollowedPerson(card(MAYA, {}));
-  assert.deepEqual(followedPeopleNow().get(MAYA), { name: "Maya", avatar: "https://img/maya.png" });
-  assert.equal(followedPeopleNow().get(SAM), undefined, "a wallet no card has named is still a stranger");
+  setFollowedPeople([person(MAYA)]);
+  const maya = followedPeopleNow().get(MAYA);
+  assert.equal(maya?.name, "Maya");
+  assert.equal(maya?.avatar, "https://img/maya.png");
+  assert.equal(followedPeopleNow().get(SAM), undefined, "a wallet the viewer does not follow is a stranger");
 });
 
-test("the map is a new one for every change, so what shows a name redraws", (t) => {
-  forgetFollowedPeople();
+test("a person with no picture still gets a colour, so the phone draws their initial", (t) => {
   t.after(forgetFollowedPeople);
-  rememberFollowedPerson(card(MAYA, {}));
+  setFollowedPeople([person(SAM, SAM_ACTOR)]);
+  const sam = followedPeopleNow().get(SAM);
+  assert.equal(sam?.avatar, null);
+  assert.ok(sam?.tone, "a person always has a tone");
+  setFollowedPeople([person(SAM, SAM_ACTOR)]);
+  assert.equal(followedPeopleNow().get(SAM)?.tone, sam?.tone, "and keeps the same one");
+});
+
+test("unfollowing takes the name off the tape", (t) => {
+  t.after(forgetFollowedPeople);
+  setFollowedPeople([person(MAYA), person(SAM, SAM_ACTOR)]);
+  setFollowedPeople([person(SAM, SAM_ACTOR)]);
+  assert.deepEqual([...followedPeopleNow().keys()], [SAM], "the read is the whole list, so Maya is gone");
+});
+
+test("only a real change redraws what shows a name", (t) => {
+  t.after(forgetFollowedPeople);
+  let told = 0;
+  t.after(subscribeFollowedPeople(() => { told += 1; }));
+
+  setFollowedPeople([person(MAYA)]);
+  assert.equal(told, 1, "the first read names somebody");
   const first = followedPeopleNow();
-  rememberFollowedPerson(card(MAYA, {}));
-  assert.equal(followedPeopleNow(), first, "the same card again changes nothing");
-  rememberFollowedPerson(card(SAM, { callsign: "sam", display_name: "Sam", avatar_url: null }));
-  assert.notEqual(followedPeopleNow(), first, "a second person is a change");
-  assert.deepEqual(followedPeopleNow().get(SAM), { name: "Sam", avatar: null });
+  setFollowedPeople([person(MAYA)]);
+  assert.equal(told, 1, "the same answer again changes nothing");
+  assert.equal(followedPeopleNow(), first, "and the map keeps its identity, so React redraws nothing");
+
+  setFollowedPeople([person(MAYA, { display_name: "Maya Two" })]);
+  assert.equal(told, 2, "a rename is a change");
+  assert.equal(followedPeopleNow().get(MAYA)?.name, "Maya Two");
+
+  forgetFollowedPeople();
+  assert.equal(told, 3, "and so is signing out");
+  assert.equal(followedPeopleNow().size, 0);
+  forgetFollowedPeople();
+  assert.equal(told, 3, "forgetting nobody tells nobody");
 });
 
-test("a renamed person takes their new name", (t) => {
-  forgetFollowedPeople();
+test("the switch off, or no account, leaves nobody named", (t) => {
   t.after(forgetFollowedPeople);
-  rememberFollowedPerson(card(MAYA, {}));
-  rememberFollowedPerson(card(MAYA, { display_name: "Maya Two", avatar_url: null }));
-  assert.deepEqual(followedPeopleNow().get(MAYA), { name: "Maya Two", avatar: null });
-});
-
-test("signing out leaves nobody behind for the next viewer", () => {
-  forgetFollowedPeople();
-  rememberFollowedPerson(card(MAYA, {}));
+  setFollowedPeople([person(MAYA)]);
   forgetFollowedPeople();
   assert.equal(followedPeopleNow().size, 0);
+  setFollowedPeople([]);
+  assert.equal(followedPeopleNow().size, 0, "a viewer who follows nobody named is the same as nobody");
 });

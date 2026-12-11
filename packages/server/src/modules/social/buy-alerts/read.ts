@@ -11,9 +11,14 @@ import { namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/r
 import { actorOf, type IdentityRow } from "@blast/server/modules/social/home/aggregate.ts";
 import { HOME_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 
-/** $1 viewer, $2 cap: the wallets the naming rule names now for the accounts the viewer follows. */
-const FOLLOWING_WALLETS_SQL = `SELECT n.address FROM (${namedWalletsSql(`named_account.account_id IN (SELECT f.target_id::uuid FROM social_follows f
+/**
+ * $1 viewer, $2 cap: the wallets the naming rule names now for the accounts the viewer
+ * follows, each with the person it names, so a tab can name their trade as it lands.
+ */
+const FOLLOWING_WALLETS_SQL = `SELECT n.address, n.account_id, i.callsign, i.display_name, i.avatar_url, i.x_handle, i.verified
+  FROM (${namedWalletsSql(`named_account.account_id IN (SELECT f.target_id::uuid FROM social_follows f
     WHERE f.follower_account_id = $1::uuid AND f.target_kind = 'account')`)}) n
+  JOIN social_account_identities i ON i.account_id = n.account_id
   ORDER BY n.address LIMIT $2::int`;
 
 /** $1..$4 the row's key: one activity row by its primary key. */
@@ -38,10 +43,17 @@ const IDENTITY_SQL = `SELECT account_id, callsign, display_name, avatar_url, x_h
 
 for (const text of [FOLLOWING_WALLETS_SQL, ROW_SQL, SALE_COIN_SQL, TYPE_COIN_SQL, IDENTITY_SQL]) assertChainReadThroughViews(text);
 
-/** The followed wallets a tab filters activity hints by, at most the follow limit. */
+/** The followed wallets a tab names trades by, at most the follow limit, with the person behind each. */
 export async function readFollowingWallets(db: ReadableDatabase, viewerAccountId: string): Promise<SocialFollowingWallets> {
-  const { rows } = await db.read<{ address: string }>(FOLLOWING_WALLETS_SQL, [viewerAccountId, SOCIAL_FOLLOW_LIMIT]);
-  return { wallets: [...new Set(rows.map((row) => row.address))] };
+  const { rows } = await db.read<IdentityRow & Readonly<{ address: string }>>(FOLLOWING_WALLETS_SQL, [viewerAccountId, SOCIAL_FOLLOW_LIMIT]);
+  const named = new Map(rows.map((row) => [row.address, row] as const));
+  const people: SocialFollowingWallets["people"] = [];
+  for (const [address, row] of named) {
+    const actor = actorOf({ account_id: row.account_id, wallet: address }, new Map([[row.account_id, row]]));
+    // A wallet the naming rule names has an account with a callsign; one without names nobody.
+    if (actor.type === "account") people.push({ wallet: address, actor });
+  }
+  return { wallets: [...named.keys()], people };
 }
 
 type Row = Readonly<{

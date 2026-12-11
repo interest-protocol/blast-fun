@@ -2,41 +2,58 @@
 
 import { useSyncExternalStore } from "react";
 
-import { personName } from "@blast/core/web/format.ts";
-import type { SocialBuyAlert } from "@blast/core/modules/social/contracts/buy-alerts.ts";
+import { personName } from "@blast/core/lib/format.ts";
+import type { SocialFollowingWallets } from "@blast/core/modules/social/contracts/buy-alerts.ts";
+import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 
 /**
- * The people this tab has put to a wallet: everyone the viewer follows whose buy has landed here.
+ * The people behind the wallets the viewer follows, by wallet address.
  *
- * A trade on the tape names its wallet and nothing else, so a followed person used to get a card of their
- * own. The tape now carries them instead: once a buy of theirs has been read (`FollowedBuyAlerts` reads
- * the public card for it), their name and face stand in for the short address, on that buy and on every
- * later trade of theirs. Nobody else's trade changes.
+ * A trade on the tape names its wallet and nothing else, so a followed person used to get a card of
+ * their own. The tape carries them instead: their name and face stand in for the short address, on the
+ * desktop pill and the phone ticker, from the first trade of theirs that lands. The names come with the
+ * followed-wallets read (`FollowedPeople.tsx`), before any trade, because a trade is on the pill for
+ * eight seconds and a name fetched per trade would arrive after it had gone.
  *
- * One record per tab, kept in memory: a reload reads the cards again.
+ * One record per tab, kept in memory and replaced whole by each read, so unfollowing somebody, or their
+ * account going private, takes their name off the tape within the read's window.
  */
-export type FollowedPerson = Readonly<{ name: string; avatar: string | null }>;
+export type FollowedPerson = Readonly<{ name: string; avatar: string | null; tone: AvatarTone }>;
 
-const people = new Map<string, FollowedPerson>();
-const listeners = new Set<() => void>();
-/** A new identity on every change, so React re-renders what shows a name. */
-let shown: ReadonlyMap<string, FollowedPerson> = new Map();
-/** The server has read no card, and `useSyncExternalStore` must have one stable value for it. */
 const NOBODY: ReadonlyMap<string, FollowedPerson> = new Map();
+const listeners = new Set<() => void>();
+/** A new identity on every change, so React redraws what shows a name; `NOBODY` until a read lands. */
+let shown: ReadonlyMap<string, FollowedPerson> = NOBODY;
 
-/** The person behind a buying wallet, from the card read for one of their buys. */
-export function rememberFollowedPerson(card: SocialBuyAlert): void {
-  const known = people.get(card.wallet);
-  const person: FollowedPerson = { name: personName(card.actor), avatar: card.actor.avatar_url };
-  if (known && known.name === person.name && known.avatar === person.avatar) return;
-  people.set(card.wallet, person);
-  shown = new Map(people);
+function publish(next: ReadonlyMap<string, FollowedPerson>) {
+  shown = next;
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+/** True when both maps hold the same people, so a read that changes nothing redraws nothing. */
+function same(a: ReadonlyMap<string, FollowedPerson>, b: ReadonlyMap<string, FollowedPerson>) {
+  if (a.size !== b.size) return false;
+  for (const [wallet, person] of a) {
+    const other = b.get(wallet);
+    if (!other || other.name !== person.name || other.avatar !== person.avatar || other.tone !== person.tone) return false;
+  }
+  return true;
+}
+
+/** The people the viewer follows now, as the read reports them. It replaces whoever was known. */
+export function setFollowedPeople(people: SocialFollowingWallets["people"]): void {
+  const next = new Map<string, FollowedPerson>();
+  for (const { wallet, actor } of people) {
+    // A tint of their own, from their callsign: the phone draws no ball at all without one, and a
+    // person with no picture would be a bare name (`PhoneTicker`). The desktop pill already tints by name.
+    next.set(wallet, { name: personName(actor), avatar: actor.avatar_url, tone: buyerTone(actor.callsign) });
+  }
+  if (!same(next, shown)) publish(next);
+}
+
+/** Nobody: signing out, switching account, or turning the switch off. */
+export function forgetFollowedPeople(): void {
+  if (shown.size !== 0) publish(NOBODY);
 }
 
 /** The people known by wallet at this moment. The hook below is how a component should read them. */
@@ -44,15 +61,13 @@ export function followedPeopleNow(): ReadonlyMap<string, FollowedPerson> {
   return shown;
 }
 
-/** The people known by wallet now; it changes as their cards are read. */
-export function useFollowedPeople(): ReadonlyMap<string, FollowedPerson> {
-  return useSyncExternalStore(subscribe, followedPeopleNow, () => NOBODY);
+/** Tests: the notification the hook is built on, without React. */
+export function subscribeFollowedPeople(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
-/** Tests only, and a sign-out: the next viewer follows their own people. */
-export function forgetFollowedPeople(): void {
-  if (people.size === 0) return;
-  people.clear();
-  shown = NOBODY;
-  for (const listener of listeners) listener();
+/** The people known by wallet now; it changes as the read lands. */
+export function useFollowedPeople(): ReadonlyMap<string, FollowedPerson> {
+  return useSyncExternalStore(subscribeFollowedPeople, followedPeopleNow, () => NOBODY);
 }

@@ -7,13 +7,10 @@ import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts
 import { SocialAccountContext } from "../use-social-account";
 
 /**
- * The addresses of the viewer's wallets, as the account reports them. One derivation, shared by every
- * surface that asks whose trade this is (the Home tape, the shell's followed-buy alerts).
- *
- * The addresses are canonical (`socialAddressSchema`), so callers compare them raw, as the rest of the
- * app does.
+ * The addresses of the viewer's wallets, as the account reports them. They are canonical
+ * (`socialAddressSchema`), so callers compare them raw, as the rest of the app does.
  */
-export function ownWalletAddresses(wallets: SocialMeAccount["wallets"] | undefined): readonly string[] {
+function ownWalletAddresses(wallets: SocialMeAccount["wallets"] | undefined): readonly string[] {
   return wallets?.map((wallet) => wallet.address) ?? [];
 }
 

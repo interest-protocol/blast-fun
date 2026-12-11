@@ -479,6 +479,8 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
+| `desktop-header-followed` | Header, somebody you follow: their name and picture, not a wallet address | desktop |
+| `desktop-header-followed-no-picture` | Header, a followed person with no picture, and the longest display name | desktop |
 | `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
@@ -713,6 +715,9 @@ The phone Home ticker links to the traded coin.
 | --- | --- | --- |
 | `phone-ticker` | Ticker, latest buy | phone |
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
+| `phone-ticker-followed` | Ticker, somebody you follow (name and picture) | phone |
+| `phone-ticker-followed-no-picture` | Ticker, somebody you follow with no picture: their initial on their own tint | phone |
+| `phone-ticker-followed-long` | Worst case: a followed person with the longest display name | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |

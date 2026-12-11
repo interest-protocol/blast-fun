@@ -82,11 +82,11 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
  * The ticker shows the latest real trade and uses the reported wallet and venue when present. A wallet
  * `people` knows is a person the viewer follows: their name and face stand in for the short address.
  */
-export function tickerTrade(trade: HomeTickerTrade | null, people?: ReadonlyMap<string, FollowedPerson>): PhoneTickerBuy | null {
+export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<string, FollowedPerson>): PhoneTickerBuy | null {
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
   const fee = tickerFee(trade);
-  const person = actor ? people?.get(actor) : undefined;
+  const person = actor ? people.get(actor) : undefined;
   return {
     id,
     expiresAt,
