@@ -18,6 +18,8 @@ export const MISSION_CONTROL_MODULES = [
   // Launchpad identity: Wallet Proof challenges for protected launchpad writes.
   "launchpad-identity",
   "launchpad-discovery",
+  // Paid promotions: the orders that bought Trending's paid spots, and what was paid.
+  "launchpad-promoted",
   // Read-only: chain joins over blast-infra's `chain_read_v1` views and the replica lag probe.
   "chain-read",
   // Shared worker runtime (`blast_watcher`): leases, job state, open submissions.
@@ -129,6 +131,7 @@ export const TABLE_OWNERSHIP = {
   ],
   "launchpad-identity": ["mission_control_launchpad_wallet_challenges"],
   "launchpad-discovery": ["mission_control_bonding_feature"],
+  "launchpad-promoted": ["mission_control_promoted_coin"],
   "chain-read": [],
   "worker-runtime": [
     "mission_control_worker_leases",

@@ -143,6 +143,12 @@ export const SPONSOR_INTENTS = {
   vesting: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: true },
   creator_caps: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: true },
   launch_claim: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: true },
+  /**
+   * A promoted coin's payment (Jose 2026-12-11): SUI from the buyer to the promotions
+   * treasury, built by the server so the order is bound to the transaction before the
+   * money moves. It calls no Blast package, so it needs no signing identity.
+   */
+  promote: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: false },
 } as const satisfies Record<string, SponsorIntentRule>;
 
 type Intents = typeof SPONSOR_INTENTS;
