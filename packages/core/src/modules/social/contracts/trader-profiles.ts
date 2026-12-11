@@ -4,16 +4,21 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 export const TRADER_PROFILES_PATH = "/api/social/home/trader-profiles";
 /**
- * One wallet's public identity at one moment: `/api/social/home/trader/<address>/<atMs>`.
+ * Who made one trade: `/api/social/home/trade/<activity_id>/trader`.
  *
  * The batch read above is a list's: a tab asks about the four traders it is showing, so its URL is
- * that tab's own and no two tabs share an answer. The live tape asks about one wallet the instant its
- * trade lands, from every tab at once, so the URL carries one wallet and the trade's own chain time —
- * the same URL in every tab, cached `public, s-maxage=10`. One stranger's fill then costs the
- * origin one read per region however many tabs are watching.
+ * that tab's own and no two tabs share an answer. The live tape asks about one fill the instant it
+ * lands, from every tab at once, so the URL is the fill's own cursor — the same URL in every tab,
+ * cached `public, s-maxage=10`, and coalesced to one load per cursor per process behind that.
  *
- * `atMs` is the time the naming rule is evaluated at, as `namedOwnerSql` evaluates it. A chain time
- * may lead this server's clock, so a time in the future is read as now rather than refused.
+ * The cursor, and not the wallet, because the trade already holds both the wallet and the moment. So
+ * **no wallet address goes into the path**, which every CDN and proxy on the way records, and which
+ * `T-009-AC-2` forbids for a social route. It also means no clock is sent: the naming rule is
+ * evaluated at the trade's own time, so there is no skew between a tab and this server to resolve.
+ *
+ * `null` is an answer — this trade is one the tape shows and nobody is named — and is cached.
+ * `404 not_found` means the reader has no row at that cursor yet, which is not an answer and is never
+ * cached, so a tab that asked during replica lag can ask again. See `readTradeTrader`.
  */
 export const TRADE_TRADER_PREFIX = "/api/social/home/trade/";
 export const TRADE_TRADER_SUFFIX = "/trader";
@@ -32,9 +37,14 @@ const trader = z.object({
   timestampMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 }).strict();
 const request = z.array(trader).min(1).max(RECENT_TRADES_LIMIT);
-const profile = z.object({ callsign: z.string().refine(isSocialCallsign), avatarUrl: z.string().nullable() }).strict();
+/**
+ * Not `.strict()`: a response schema rejects a *wrong* field, never an unknown one. The server
+ * deploys from `main` ahead of the web, so a strict parse here would make a tab already open throw on
+ * the first field we add and drop every name on the tape.
+ */
+const profile = z.object({ callsign: z.string().refine(isSocialCallsign), avatarUrl: z.string().nullable() });
 export const traderProfilesSchema = z.record(z.string(), profile.nullable());
-/** One wallet's answer: the person, or `null` when the naming rule names nobody. */
+/** One trade's answer: the person who made it, or `null` when the naming rule names nobody. */
 export const traderProfileSchema = profile.nullable();
 export type TraderProfileRequest = z.infer<typeof trader>;
 export type TraderProfile = z.infer<typeof profile>;
@@ -57,8 +67,13 @@ export function traderProfilesPath(traders: readonly TraderProfileRequest[]): st
  * One trade per URL, so the URL is the same in every tab watching that fill and the answer is shared
  * at the edge: the origin reads a fill once, however many tabs are open.
  */
+/**
+ * The one URL for a trade. The id is spelled out, not percent-encoded: `ACTIVITY_ID_PATTERN` allows
+ * only digits and colons, both of which a path segment carries as they are, and `%3A` for a colon
+ * would be a second cache key for one answer. `parseTradeTraderRequest` accepts only this spelling.
+ */
 export function tradeTraderPath(activityId: string): string {
-  return `${TRADE_TRADER_PREFIX}${encodeURIComponent(activityId)}${TRADE_TRADER_SUFFIX}`;
+  return `${TRADE_TRADER_PREFIX}${activityId}${TRADE_TRADER_SUFFIX}`;
 }
 
 /** The activity id of such a path, or `null` when it is not one. */
@@ -71,6 +86,9 @@ export function parseTradeTraderRequest(url: URL): string | null {
   } catch {
     return null;
   }
+  // One trade, one URL, literally: `150%3A2%3A3%3A1` is the same fill as `150:2:3:1` but a second
+  // cache key for it, so only the spelling `tradeTraderPath` produces is an ask.
+  if (raw !== activityId) return null;
   return ACTIVITY_ID_PATTERN.test(activityId) ? activityId : null;
 }
 
