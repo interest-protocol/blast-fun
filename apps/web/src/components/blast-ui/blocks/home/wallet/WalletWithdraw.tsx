@@ -216,7 +216,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         label="Send"
         onChange={(event) => view.onAmount(event.currentTarget.value)}
         readOnly={held}
-        sub={<><span>{view.usd}</span>{from ? <CopyAddress className={`num ${styles.from}`} copyLabel="Copy the sending wallet address" label="From" name={from.name} value={from.address} /> : null}</>}
+        sub={<><span>{view.usd}</span>{from ? <CopyAddress className="num" copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}</>}
         top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>
@@ -252,14 +252,14 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
       </FieldBox>
       {/* Once there is an address to look up, the name it resolves to has its row waiting, so the button
           never drops when the lookup lands. With no address there is nothing coming, and no empty row. */}
-      {view.to ? <p className={`ws-res num ${styles.resolved}`}>{view.resolved}</p> : null}
+      {/* Reserved, not conditional: the first character typed or pasted into the address must not move
+          the button. Empty it is a blank 20px line. */}
+      <p className={`ws-res num ${styles.resolved}`}>{view.to ? view.resolved : null}</p>
       <dl className="ws-rows">
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      {view.to || view.line.text ? (
-        <p aria-live="polite" className={`ws-line ${styles.line}`} data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
-      ) : null}
+      <p aria-live="polite" className={`ws-line ${styles.line}`} data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
       <div className="ws-go">
         {/* Base UI's Button, not KitButton: an unready press still runs, to focus the field that needs work. */}
         <Button aria-busy={view.sending} aria-disabled={view.off} className="k-btn pri xl" onClick={view.onPress}>

@@ -77,7 +77,7 @@ test("status moves with the clock, then lands with a receipt or a refund", () =>
 test("the form shows the quote, route and USD only where the quote states them", () => {
   const input: FormInputs = {
     into: true, chain: "base", pay: { symbol: "USDC", logo: null, chain: "base" }, get: { symbol: "USDC", logo: null, chain: "sui" },
-    amount: "100", balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false,
+    amount: "100", balance: "450", max: true, invalid: false, payUsd: null, out: "99.8", outUsd: 99.8, quoting: false, fees: true,
     wallet: { name: "MetaMask", address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F" }, route: { type: "SWIFT", eta: 35 },
     line: { text: "", err: false }, action: { label: "Bridge 100 USDC", off: false, busy: false }, locked: false, flipOff: false,
     details: null, detailsOpen: false, recent: [],

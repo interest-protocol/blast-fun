@@ -14,11 +14,13 @@ import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 
+import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
+
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
 import { bridgeOutReadyLine, useBridgeOut, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
 import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
-import { quoteFacts } from "../../bridge/bridge-guard.ts";
+import { estimatesBridgeInReceipt, quoteFacts } from "../../bridge/bridge-guard.ts";
 import {
   actionDisabled,
   actionLabel,
@@ -452,6 +454,9 @@ function inboundLine(form: BridgeFormView): FormInputs["line"] {
   const { facts } = form.reads;
   const { to } = form.selection;
   if (form.amountError) return { text: plainLine(form.amountError), err: true };
+  /* Outbound says this; inbound only changed the button label, which left the two directions wording
+     the same refusal differently and the worst case on screen for an amount the trader cannot send. */
+  if (form.action.kind === "short") return { text: `Not enough ${form.selection.token.symbol}.`, err: true };
   if (form.send.rateChanged && facts)
     return {
       text: `Rate moved. You now get at least ${facts.minimum} ${to.symbol}.`,
@@ -493,6 +498,7 @@ function inboundDetails(form: BridgeFormView): FormInputs["details"] {
   return {
     rate: per === null ? "" : `1 ${to.symbol} = ${amountText(per, token.decimals)} ${token.symbol}`,
     minimum: `${facts.minimum} ${to.symbol}`,
+    mayChange: estimatesBridgeInReceipt(shown),
     fee: facts.fee,
     slippage: `${shown.slippageBps / 100}%`,
     // Mayan's refunds page: a Blink order refunds on the source chain; an auction route refunds USDC on Sui.
@@ -519,6 +525,8 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     out: reads.facts?.amount ?? null,
     outUsd: reads.facts ? usd.get : null,
     quoting: reads.waiting && !reads.facts && !form.error,
+    // Inbound quotes a Mayan fee as its own figure, so the row is there from the first rate.
+    fees: true,
     wallet: extras.wallet,
     blast: extras.blast,
     route:
@@ -531,7 +539,8 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     line: inboundLine(form),
     action: {
       label: inboundLabel(form, extras),
-      off: form.switchingNetwork || actionDisabled(form.action),
+      /* The same rule as outbound: no worst case on screen, nothing to press. */
+      off: form.switchingNetwork || actionDisabled(form.action) || (form.action.kind === "bridge" && !form.reads.facts),
       busy: pending,
     },
     locked: form.inputsDisabled,
@@ -699,6 +708,7 @@ function outboundDetails(form: BridgeOutView): FormInputs["details"] {
   return {
     rate: "",
     minimum: `${form.minimum} ${form.output.symbol}`,
+    mayChange: form.ask ? estimatesBridgeOutReceipt(form.ask) : false,
     fee: "",
     slippage: form.slippageBps === undefined ? "" : `${form.slippageBps / 100}%`,
     refund: form.refund ? `${form.refund} USDC back on Sui` : "USDC back on Sui",
@@ -727,13 +737,21 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, b
     out: form.estimated,
     outUsd: null,
     quoting: (form.waitingForAmount || form.quote.isFetching) && !form.estimated && Boolean(form.ask),
+    // Mayan takes its fees out of the minimum above, so outbound has no fee of its own to state.
+    fees: false,
     wallet,
     blast,
     route: form.estimated || form.quote.isFetching ? { type: null, eta: null } : null,
     line: outboundLine(form, card.form.signedIn),
     action: {
       label: form.step ?? form.actionLabel,
-      off: form.locked || form.disableSend,
+      /*
+       * A send needs only the approval, while the worst case needs a minimum, and Mayan may answer
+       * with neither a positive expected amount nor a minimum -- on a fresh quote or on the reply to
+       * a moved rate. That left "Bridge" live with no route, no worst case, no fee and "0" to come.
+       * Nothing is pressable until the form can say what it commits to.
+       */
+      off: form.locked || form.disableSend || (Boolean(form.ask) && !form.minimum),
       busy: form.busy,
     },
     locked: form.locked,

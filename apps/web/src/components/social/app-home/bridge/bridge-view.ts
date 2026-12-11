@@ -277,8 +277,10 @@ export type FormInputs = Readonly<{
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   locked: boolean;
   flipOff: boolean;
-  details: Readonly<{ rate: string; minimum: string; fee: string; slippage: string; refund: string | null }> | null;
+  details: Readonly<{ rate: string; minimum: string; /** True where a redemption fee can still move the figure, so it is not a floor. */ mayChange: boolean; fee: string; slippage: string; refund: string | null }> | null;
   detailsOpen: boolean;
+  /** Whether this direction states a fee of its own (inbound does; outbound folds it into the minimum). */
+  fees: boolean;
   recent: readonly BridgeRecentRow[];
 }>;
 
@@ -320,6 +322,7 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
     flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff },
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
     quoting: input.quoting,
+    fees: input.fees,
     line: input.line,
     action: input.action,
     cancel: false,

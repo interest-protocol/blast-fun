@@ -58,6 +58,8 @@ export type BridgeDemo = Readonly<{
   wallets: boolean;
   approving: string | null;
   details: boolean;
+  /** A route whose fee is set at redemption, so the figure above the button is not a floor. */
+  mayChange: boolean;
   job: BridgeDemoJob | null;
   show: boolean;
 }>;
@@ -66,7 +68,7 @@ type BridgeDemoJob = Readonly<{ fromCh: string; toCh: string; tile: BridgeTile; 
 
 const BRIDGE_DEMO: BridgeDemo = {
   chain: "base", dir: "in", ext: "USDC", sui: "SUI", wallet: null, amount: "", quoting: false, repriced: false, msg: "", stage: "",
-  pick: null, query: "", wallets: false, approving: null, details: false, job: null, show: false,
+  pick: null, query: "", wallets: false, approving: null, details: false, mayChange: false, job: null, show: false,
 };
 
 const fmt = (n: number, dp: number) => n.toLocaleString("en-US", { maximumFractionDigits: dp, minimumFractionDigits: 0 });
@@ -252,7 +254,7 @@ function detailsRows(s: BridgeDemo, f: DemoFacts, minT: string): BridgeFormStep[
   const price = f.getT === "USDC" ? kfmt(1 / PX[f.payT]) + " " + f.payT : usd(PX[f.getT]);
   return {
     rate: "1 " + f.getT + " = " + price, open: s.details,
-    minimum: minT, fee: usd(f.feeUsd), slippage: "Auto", refund: f.into ? "Refund on " + f.chainName : "USDC back on Sui",
+    minimum: minT, mayChange: s.mayChange, fee: usd(f.feeUsd), slippage: "Auto", refund: f.into ? "Refund on " + f.chainName : "USDC back on Sui",
   };
 }
 
@@ -272,6 +274,8 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     route: f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null,
     quoting: live && f.quoting,
+    // The fixture bridges in both directions; only the inbound one states a fee.
+    fees: f.into,
     line: { text: busy ? "" : formLine(s, f, minT, err), err: !!(err || s.msg) },
     action: { label: formLabel(s, f), busy: busy || (live && f.quoting), off: busy || (live && !ready) },
     cancel: s.stage === "sign",

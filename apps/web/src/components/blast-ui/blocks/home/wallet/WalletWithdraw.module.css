@@ -16,20 +16,6 @@
   margin-block-start: 1rem;
 }
 
-/* The sending wallet reads as words on the sub row, so the field under it holds still. */
-.from.from {
-  /* The kit's control sets its height and padding with `!important`, so the line is kept by its
-     custom properties: a plain line of words that happens to copy, not a chip. */
-  --control-height: 1.25rem;
-  --control-pad-block: 0;
-  --control-pad-start: 0;
-  --control-pad-end: 0;
-  --control-surface: transparent;
-  --control-shadow: none;
-  --control-gap: 0.25rem;
-  font: inherit;
-  text-align: end;
-}
 
 /*
  * The same rule as the bridge: nothing between the amount and the button moves. The resolved name keeps
@@ -38,8 +24,6 @@
 .resolved.resolved { min-block-size: 1.25rem; }
 .line.line { min-block-size: 2.5rem; }
 @media (pointer: coarse) {
-  /* The same as the bridge's wallet line: a 44px control floor would move the field under it, so the
-     words keep their 20px line and the touch target is grown out of flow. */
-  .from.from { position: relative; min-block-size: 1.25rem !important; }
-  .from.from::after { content: ""; position: absolute; inset: -12px 0; }
+  /* As on the bridge: the `inline` copy line takes its 44px floor and this row reserves the height. */
+  .step.step :global(.k-amt-sub) { min-block-size: 2.75rem; }
 }

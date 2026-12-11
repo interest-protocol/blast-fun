@@ -1,6 +1,5 @@
 "use client";
 
-import { NO_VALUE } from "@blast/core/web/format.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -128,11 +127,17 @@ export type BridgeFormStep = Readonly<{
   route: Readonly<{ name: string; eta: string }> | null;
   /** A rate is on its way: the facts rows stand in their places, waiting for their figures. */
   quoting: boolean;
+  /**
+   * Whether this direction states a fee of its own. Inbound does; outbound's fees are already taken
+   * out of the minimum, so it has none to show. It comes from the direction rather than from the
+   * quote so that the rows waiting for a first rate are the same rows that land.
+   */
+  fees: boolean;
   line: Readonly<{ text: string; err: boolean }>;
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   cancel: boolean;
   /** The rate and, when open, its rows. */
-  details: Readonly<{ rate: string; open: boolean; minimum: string; fee: string; slippage: string; /** Where the money goes if it fails; null when the route states none. */ refund: string | null }> | null;
+  details: Readonly<{ rate: string; open: boolean; minimum: string; /** True where a fee set at redemption can still move the figure, so it is not a floor. */ mayChange: boolean; fee: string; slippage: string; /** Where the money goes if it fails; null when the route states none. */ refund: string | null }> | null;
   recent: readonly BridgeRecentRow[];
 }>;
 
@@ -387,18 +392,15 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         </KitButton>
         {view.cancel ? <KitButton className="swap" onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
-      {/* Once a rate is on its way this row holds its place, so Recent under it stays put; with nothing
-          coming it is not there, rather than a band of empty under the button. */}
-      {details || view.quoting ? (
-        <div className={styles.rate}>
-          {details ? (
-            <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
-              <span className="num">{details.rate}</span>
-              <span className="ws-dtl">Details<CoinCaretIcon /></span>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
+      <div className={styles.rate}>
+        {details ? (
+          <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
+            <span className="num">{details.rate}</span>
+            <span className="ws-dtl">Details<CoinCaretIcon /></span>
+          </Button>
+        ) : null}
+      </div>
       {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}
       {details?.open ? (
         <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
@@ -485,29 +487,33 @@ function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin
  */
 function WalletLine({ text, address }: Readonly<{ text: string; address?: string | null }>) {
   if (!text || !address) return <span className="num">{text}</span>;
-  return <CopyAddress className={`num ${styles.wallet}`} copyLabel="Copy the wallet address" name={text} value={address} />;
+  return <CopyAddress className="num" copyLabel="Copy the wallet address" inline name={text} value={address} />;
 }
 
 /** The coin's logo or letter tile, with its chain's badge (`ws-ic`). A logo that fails falls back to the tile. */
 /**
- * What the trader is about to agree to, directly above the button: the route, the worst case and the
- * fee. Before an amount there is nothing on its way, so this is not there at all rather than standing
- * empty; from the moment a rate is asked for it holds its height through waiting, the quote landing, a
- * flip and an error, and the button never travels under a finger. A message joins the rows rather than
- * replacing them: the worst case and the cost are the terms of the trade, so a moved rate or a refusal
- * never takes them off the screen. With a quote and a message at once the slot grows past its reserved
- * height, which only happens where the trader has just pressed and must read the new terms anyway.
+ * What the trader is about to agree to, directly above the button: the route, the worst case, the fee
+ * and anything that needs saying. Every slot here is reserved on the form step and never withdrawn,
+ * so the button sits at one height in every state of either direction — nothing typed, a rate on its
+ * way, a quote landed, a flip, an amount larger than the balance, a moved rate, a wallet that said no.
+ *
+ * It is reserved unconditionally because every cheaper rule leaked. Holding it only once a rate was
+ * asked for moved the button when a signed-in trader opened the form, since "Enter an amount." already
+ * fills the message line inbound while outbound renders nothing. Holding it only when a quote existed
+ * moved the button on a flip, which lands on an empty amount because each direction is its own
+ * component. Holding the message line only after a press moved it when a balance read finished. The
+ * brief asks that flipping move neither field nor the button, so the cost is paid once, here.
  */
 function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const { action, details, get, line, route } = view;
-  if (!line.text && !details && !view.quoting) return null;
   /*
    * The rows are the terms of a trade the trader can make, so they stay through a moved rate or a
    * wallet that said no, where the button is still live and those terms are what it commits to. They
-   * go when the amount itself is the problem: the button is dead, nothing can be agreed to, and a
-   * worst case for an amount the trader does not hold would only mislead.
+   * go when the button is dead, because nothing can be agreed to and a worst case for an amount the
+   * trader cannot send would only mislead. Judged on the button rather than on the message, since
+   * the two directions do not word the same refusal the same way.
    */
-  const terms = (details !== null || view.quoting) && !(line.err && action.off);
+  const terms = (details !== null || view.quoting) && !action.off;
   return (
     <>
       <div aria-live="polite" className={`ws-rt ${styles.route}`}>
@@ -519,7 +525,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
         ) : null}
       </div>
       <div aria-live="polite" className={styles.line}>
-        {terms ? <FactRows coin={get.coin} details={details} /> : null}
+        {terms ? <FactRows coin={get.coin} details={details} fees={view.fees} quoting={view.quoting} /> : null}
         {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
       </div>
     </>
@@ -527,18 +533,28 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
 }
 
 /** The two figures, or their places while the rate is still coming. */
-function FactRows({ coin, details }: Readonly<{ coin: BridgeCoin; details: BridgeFormStep["details"] }>) {
+function FactRows({ coin, details, fees, quoting }: Readonly<{ coin: BridgeCoin; details: BridgeFormStep["details"]; fees: boolean; quoting: boolean }>) {
+  /* A rate in flight makes the figures on screen the previous amount's, so they wait rather than lie. */
+  const shown = quoting ? null : details;
   return (
-    <dl aria-label={details ? undefined : "Getting the rate"} className={`ws-rows ${styles.facts}`} role={details ? undefined : "status"}>
+    <dl aria-label={shown ? undefined : "Getting the rate"} className={`ws-rows ${styles.facts}`} role={shown ? undefined : "status"}>
       <div>
-        <dt>At least</dt>
-        <dd className="num">{details ? <><RowCoin coin={coin} />{details.minimum}</> : <SkeletonText>0.000 SUI</SkeletonText>}</dd>
+        {/* Only a route that cannot be re-priced at redemption gets to promise a floor. The two
+            predicates that decide it are the same ones V1 uses, so the label cannot drift from the
+            figure. V1 words the floor case "Minimum received"; this keeps the shorter label Jose
+            approved for a key/value row and changes only the case where it would be untrue. */}
+        <dt>{shown?.mayChange ? "Estimated after fees" : "At least"}</dt>
+        <dd className="num">{shown ? <><RowCoin coin={coin} />{shown.minimum}</> : <SkeletonText>0.000 SUI</SkeletonText>}</dd>
       </div>
-      <div>
-        <dt>Fee</dt>
-        {/* A confirmed zero fee is a real figure and stays; only an unknown one becomes the dash. */}
-        <dd className="num">{details ? (details.fee || NO_VALUE) : <SkeletonText>$0.00</SkeletonText>}</dd>
-      </div>
+      {/* Outbound states no fee of its own: Mayan's fees are already taken out of the minimum above,
+          so the row would be a dash in every outbound state. It is left out rather than shown empty,
+          and because the slot above the button is reserved, leaving it out moves nothing. */}
+      {fees ? (
+        <div>
+          <dt>Fee</dt>
+          <dd className="num">{shown ? shown.fee : <SkeletonText>$0.00</SkeletonText>}</dd>
+        </div>
+      ) : null}
     </dl>
   );
 }

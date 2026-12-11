@@ -133,9 +133,13 @@ test("the Withdraw status announces loading and clears once the wallet list is r
 test("going back keeps the money page's panel until its slide ends, and a page opened on the way turns it around", async () => {
   const { root, dispose } = mountHome();
   let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
+  let lastLive: boolean | null = null;
   const render = () => act(async () => root.render(<DesktopBalance onWallet={noop} portfolio={{
     total: "$44.00", today: null, hotkey: "P", open: true, coins: [], page,
-    onPage: (next) => { page = next; void render(); }, pageBody: () => (page ? <p data-body="">{page}</p> : null), onSell: noop, onBuy: noop,
+    onPage: (next) => { page = next; void render(); },
+    // `live` is what stops a withdrawal's countdown at the Back press while the panel is still drawn,
+    // so the body records it and the test asserts it rather than ignoring the argument.
+    pageBody: (live) => { lastLive = live; return page ? <p data-body="">{page}</p> : null; }, onSell: noop, onBuy: noop,
   }} />));
   const press = (find: (button: HTMLButtonElement) => boolean) => act(async () => {
     [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(find)?.click();
@@ -148,6 +152,7 @@ test("going back keeps the money page's panel until its slide ends, and a page o
     assert.equal(layer(), null, "the open page takes presses");
     await press((button) => button.getAttribute("aria-label") === "Back to your coins");
     assert.equal(dialog.querySelector("[data-body]")?.textContent, "bridge", "the panel slides out with its content");
+    assert.equal(lastLive, false, "Back stops the panel's work at the press, before the slide ends");
     assert.ok(layer(), "and takes no presses on the way");
     await press((button) => button.dataset.pfIo === "deposit");
     assert.equal(dialog.querySelector("[data-body]")?.textContent, "deposit", "opening a page on the way keeps it open");
