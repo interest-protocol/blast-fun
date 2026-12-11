@@ -135,6 +135,16 @@ test("Claims shows the holdings skeleton while they load, never a blank panel (2
   assert.doesNotMatch(text(html), /Nothing ready to claim yet/);
 });
 
+test("Claims lists schedules that pay the trader, which no presale list carries (2026-12-11)", async () => {
+  // The standalone tool is gone from V2, but V1 still runs it, so a schedule can still be made for a trader.
+  // Its money is not a presale allocation, so without this section it would be reachable only by someone sending the link.
+  const withSchedule = await render({ vesting: { has_schedule: true, href: null } }, "claims");
+  assert.match(text(withSchedule), /Schedules paying you/);
+  // No schedule, no read and no section: a trader who never received one pays nothing for this.
+  assert.doesNotMatch(text(await render({ vesting: { has_schedule: false, href: null } }, "claims")), /Schedules paying you/);
+  assert.doesNotMatch(text(await render({ vesting: null }, "claims")), /Schedules paying you/);
+});
+
 test("R3-74-AC-1: the hero — Total value, the total in money() form, today's line, the three figures, Withdraw and Deposit", async () => {
   const t = text(await render());
   // The Portfolio board: the eye and the chip beside the label, the move's sign on the dollars, the tiles to the cent.

@@ -54,6 +54,7 @@ import { WalletLaunches } from "../../launchpad/discovery/WalletLaunches";
 import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "../launch-rewards/LaunchRewards";
 import { presaleListQuery } from "../queries";
 import type { AccountSession } from "../account-selection";
+import { ReceivedSchedules } from "./ReceivedSchedules.tsx";
 import { PositionsList, VestingsList } from "./HoldingsLists";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 import PortfolioValuePlot from "./PortfolioValuePlot";
@@ -591,7 +592,8 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData;
   const launches = wallets === null || wallets.length > 0;
   const earnings = data.creatorEarnings;
   return <div className={styles.claims}>
-    <PortfolioVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
+    <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
+    <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} nowMs={nowMs} />
     <ClaimsSection fold={organize} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
       <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
     </ClaimsSection>
@@ -618,18 +620,16 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData;
  * a public schedule lookup. Blast is a trading terminal, so that product is
  * gone; a presale buyer's unlock schedule stays, because it is money owed.
  */
-function PortfolioVesting({ data, nowMs, claims, organize }: Readonly<{ data: PortfolioViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims>; organize: boolean }>) {
+function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: PortfolioViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims>; organize: boolean }>) {
   const phone = usePhoneLayout();
-  // Still signing in or reading the account: the skeleton stands alone, because a heading over it would name content nobody has yet.
-  if (!organize) return <section className={styles.claimsPart}><PendingHoldings failed={false} tab="claims" /></section>;
-  const holdings = data.holdings;
+  const holdings = organize ? data.holdings : null;
   const positions = holdings?.positions.filter(position =>
     positionView(projectClaimPosition(position, claims), data.hidden, nowMs).right.kind === "claim",
   ) ?? [];
   const ready = holdings?.vestings.filter(row => vestingView(row, data.hidden, nowMs, claims).right.kind === "claim") ?? [];
   const readyIds = new Set(ready.map(row => row.schedule_id));
   const allocations = presaleAllocations(data, nowMs, claims, (data.holdings?.vestings ?? []).filter(row => !readyIds.has(row.schedule_id)));
-  const known = holdings !== null && !data.holdingsFailed;
+  const known = organize && holdings !== null && !data.holdingsFailed;
   const listClasses = { list: styles.pfList, row: styles.posRow };
   return <>
     <section aria-labelledby="pf-claimable" className={styles.claimsPart}>
