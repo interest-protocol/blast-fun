@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rowStats, SPOKEN_WINDOW, standoutValues, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -453,6 +453,20 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
   const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
   assert.equal(view.activity?.volume.text, "$5.8K");
   assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
+});
+
+test("lane: a rank-only row needs both its lifecycle and its venue, because each one alone lies", () => {
+  const ranked = (over: Record<string, unknown>) => ({ coin_type: "0xr::c::C", symbol: "R", name: "r coin", icon_url: null, presale_id: null, ...over }) as unknown as Parameters<typeof rankedHomeColumn>[0];
+  // A Blast curve coin carries the source lifecycle "migrated" from birth, so reading that alone
+  // filed a coin still filling its curve under Graduated.
+  assert.equal(rankedHomeColumn(ranked({ lifecycle: "migrated", venue: "blast_curve" })), "new");
+  // A sale names the venue it will migrate to while it is still raising, so reading the venue
+  // alone files an open sale under Graduated.
+  assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "open", venue: "cetus" })), "new");
+  assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "funded", venue: "bluefin" })), "new");
+  // Migrated, and off the curve: a real market, whichever venue holds it.
+  assert.equal(rankedHomeColumn(ranked({ lifecycle: "migrated", venue: "cetus" })), "graduated");
+  assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "migrated", venue: "aftermath" })), "graduated");
 });
 
 test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {
