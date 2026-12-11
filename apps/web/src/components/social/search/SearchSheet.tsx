@@ -420,7 +420,7 @@ export function SearchSheet() {
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
           onKeyDown={onKeyDown}
-          placeholder="Search coins, presales and people"
+          placeholder="Coins, presales, people"
           ref={input}
           role="combobox"
           size="lg"

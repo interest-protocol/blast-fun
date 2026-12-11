@@ -4,6 +4,7 @@ import test from "node:test";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
+  coinSearchQuery,
   homeCoinMatches,
   homeCoinRow,
   livePicks,
@@ -140,4 +141,17 @@ test("a picked coin shows Home's live figures when Home has it", () => {
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
   assert.equal(livePicks([stale], [live])[0]!.figures?.value, "$60K");
   assert.equal(livePicks([stale], [])[0]!.figures, undefined);
+});
+
+test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {
+  const coinType = `0x${"ab".repeat(32)}::moon::MOON`;
+  assert.equal(coinSearchQuery(`  ${coinType} `), coinType);
+  assert.equal(coinSearchQuery("$MOON"), "moon");
+  assert.equal(coinSearchQuery("0xABAB"), "0xabab");
+});
+
+test("a Home coin pasted without its leading zeros still matches its Home row", () => {
+  const padded = coin("PAD", "Padded", { address: `0x${"0".repeat(8)}${"ab".repeat(28)}::moon::MOON` });
+  const pasted = `0x${"ab".repeat(28)}::moon::MOON`;
+  assert.deepEqual(homeCoinMatches([padded], coinSearchQuery(pasted).toLowerCase()).map((c) => c.symbol), ["PAD"]);
 });

@@ -6,7 +6,7 @@ import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const { window, document } = installTestDom();
 const { act, useRef, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { PasteChip } = await import("./PasteChip.tsx");
+const { EMPTY_CLIPBOARD, PasteChip } = await import("./PasteChip.tsx");
 
 let clipboard: () => Promise<string> = async () => "";
 Object.defineProperty(window.navigator, "clipboard", { value: { readText: () => clipboard() }, configurable: true });
@@ -71,6 +71,17 @@ test("a refused or empty read changes nothing and leaves the field focused for a
 
   clipboard = async () => " \n ";
   await act(async () => field.chip()!.click());
+  assert.deepEqual(changes, []);
+  // Said in the field's own live region too, which a modal sheet does not hide from VoiceOver.
+  assert.equal(field.status(), EMPTY_CLIPBOARD);
+  await act(async () => field.chip()!.click());
+  assert.equal(field.status(), `${EMPTY_CLIPBOARD}\u00A0`, "a repeat differs, or VoiceOver skips it");
+
+  // A second refusal in a row: this browser will not let the chip read, so say how to paste.
+  clipboard = () => Promise.reject(new window.DOMException("Read permission denied.", "NotAllowedError"));
+  await act(async () => field.chip()!.click());
+  await act(async () => field.chip()!.click());
+  assert.match(field.status() ?? "", /to paste$/);
   assert.deepEqual(changes, []);
 });
 

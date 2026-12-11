@@ -44,6 +44,11 @@ export function PasteChip({ target, value, disabled = false, size = "sm" }: Past
   const refusals = useRef(0);
   if (!supported) return null;
 
+  // Said in the field's own live region too: a toast's region sits outside a modal sheet, where VoiceOver may not read it.
+  // Outside a sheet a hint may be read twice; better twice than not at all.
+  // VoiceOver skips a repeat of the last message, so a repeat adds a no-break space.
+  const say = (text: string) => setSaid((last) => (last === text ? `${text}\u00A0` : text));
+
   async function paste() {
     // The read starts inside the press, before any await, as Safari requires.
     const result = await readClipboard();
@@ -56,17 +61,21 @@ export function PasteChip({ target, value, disabled = false, size = "sm" }: Past
     if (result.kind === "refused") {
       refusals.current += 1;
       // One dismissal is a choice; a second in a row means this browser will not let the chip read.
-      if (refusals.current > 1) kitToast({ tone: "neutral", text: pasteHint(window.matchMedia("(pointer: coarse)").matches, /Mac|iPhone|iPad/.test(navigator.userAgent)) });
+      if (refusals.current > 1) {
+        const hint = pasteHint(window.matchMedia("(pointer: coarse)").matches, /Mac|iPhone|iPad/.test(navigator.userAgent));
+        kitToast({ tone: "neutral", text: hint });
+        say(hint);
+      }
       return;
     }
     refusals.current = 0;
     if (result.kind === "empty") {
       kitToast({ tone: "neutral", text: EMPTY_CLIPBOARD });
+      say(EMPTY_CLIPBOARD);
       return;
     }
     fillField(input, result.text);
-    // VoiceOver skips a repeat of the last message, so a second paste adds a no-break space.
-    setSaid((last) => (last === "Pasted" ? "Pasted\u00A0" : "Pasted"));
+    say("Pasted");
   }
 
   return (
