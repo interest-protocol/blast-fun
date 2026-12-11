@@ -238,18 +238,26 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
        * Rolled back, so nothing a statement did survives into the next assertion.
        */
       scansOf: async (statements, relation) => {
-        await admin.query("BEGIN");
+        /* One connection, not the pool: `pool.query` takes a fresh checkout per call, so BEGIN,
+           the replays, the stat read and ROLLBACK could land on different backends, and the stat
+           read would then see none of the scans. It happens to work on an idle pool, which is
+           exactly the kind of accident this file exists to not rely on. */
+        const client = await admin.connect();
         try {
+          await client.query("BEGIN");
           for (const statement of statements) {
-            await admin.query(statement.sql, [...statement.params]);
+            await client.query(statement.sql, [...statement.params]);
           }
-          const counted = await admin.query(
-            "SELECT coalesce(sum(seq_scan + idx_scan), 0)::int AS n FROM pg_stat_xact_user_tables WHERE relname = $1",
+          /* coalesce on idx_scan itself: it is NULL for a table with no index, and NULL would make
+             the sum read 0 -- the positive control would catch that, but loudly rather than never. */
+          const counted = await client.query(
+            "SELECT coalesce(sum(seq_scan + coalesce(idx_scan, 0)), 0)::int AS n FROM pg_stat_xact_user_tables WHERE relname = $1",
             [relation],
           );
           return Number((counted.rows[0] as { n: number }).n);
         } finally {
-          await admin.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => undefined);
+          client.release();
         }
       },
       holdersSql: async (query) => {
