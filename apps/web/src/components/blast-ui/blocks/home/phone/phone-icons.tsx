@@ -97,7 +97,6 @@ export function PersonGlyph({ size }: Readonly<{ size: 15 | 20 }>) {
   );
 }
 
-/** The profile menu's Quick buy bolt, 20 px. */
 /** The menu row's bell, at the row glyph size the board draws (20px, like PersonGlyph). */
 export function MenuBell() {
   return (
@@ -107,6 +106,7 @@ export function MenuBell() {
   );
 }
 
+/** The profile menu's Quick buy bolt, 20 px. */
 export function MenuBolt() {
   return (
     <svg {...line} aria-hidden="true" height="20" strokeWidth="1.9" width="20">
