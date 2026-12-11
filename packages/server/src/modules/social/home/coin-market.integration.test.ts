@@ -97,6 +97,7 @@ type Fixture = Readonly<{
   holders(query: string, trades?: boolean): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
   holdersSql(query: string): Promise<readonly string[]>;
+  planTouches(sql: string, relation: string): Promise<boolean>;
   trades(query: string): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -206,14 +207,17 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
         };
       },
     });
-    /* `ledgerDatabase` throws so the recorder is the only door, enforced rather than argued: a
-       future read that kept the whys text on the recorded handle and counted rockets through a
-       second handle would otherwise pass the assertions below while sending the work anyway. */
+    /* The second handle is counted, not thrown from. Throwing diverged from production exactly
+       where the guard matters: swallowing the error is the house style in this very read
+       (`readHolderLedgers` ends `catch { return null }`), so a count moved onto `ledgerDatabase`
+       inside a try/catch left the test green while the work still ran. A counter records the
+       attempt whether or not anyone catches it. */
+    let ledgerReads = 0;
     const recorded = createSocialHomeRoutes({
       ...common,
       kit: kitWith(true),
       database: () => recorder,
-      ledgerDatabase: () => { throw new Error("the holders read reached a second database handle"); },
+      ledgerDatabase: () => { ledgerReads += 1; return autocommitReader(webPool, "social"); },
     });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
@@ -223,10 +227,20 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      /* GENERIC_PLAN (PostgreSQL 16+) plans a statement with its parameters still unbound, so a
+         recorded statement can be asked what it actually reads. The planner names the relations
+         it touches, which is why this sees through an upper-cased table name, a view or a
+         function -- none of which a search of the SQL text can see. */
+      planTouches: async (sql, relation) => {
+        const plan = await admin.query(`EXPLAIN (GENERIC_PLAN, FORMAT JSON) ${sql}`);
+        return new RegExp(relation, "i").test(JSON.stringify(plan.rows[0]));
+      },
       holdersSql: async (query) => {
         sqlSeen.length = 0;
+        ledgerReads = 0;
         const response = await recorded.HOLDERS(get(`/api/social/home/holders${query}`), testClient());
         assert.equal(response.status, 200, await response.clone().text());
+        assert.equal(ledgerReads, 0, "the holders read reached a second database handle, which the recorder does not see");
         return [...sqlSeen];
       },
       trades: (query) => all.TRADES(get(`/api/social/home/trades${query}`), testClient()),
@@ -422,7 +436,7 @@ test("why=1 answers each thesis's post, age and rockets, and never reaches a cal
   }));
 
 test("a plain holders read never sends the reaction-counting statement to the database", { skip }, () =>
-  withFixture(async ({ admin, activity, holdersSql }) => {
+  withFixture(async ({ admin, activity, holdersSql, planTouches }) => {
     const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
     const [, , mayaBuy] = activity;
     await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)",
@@ -442,9 +456,27 @@ test("a plain holders read never sends the reaction-counting statement to the da
        would a second statement added alongside. The two reads must differ in exactly one
        statement, and it must be these two. */
     assert.equal(asked.length, plain.length, "why=1 added or dropped a statement");
-    assert.deepEqual(plain.filter((sql) => !asked.includes(sql)), [HOLDER_WHYS_PLAIN_SQL]);
-    assert.deepEqual(asked.filter((sql) => !plain.includes(sql)), [HOLDER_WHYS_SQL]);
-    assert.equal(plain.some((sql) => sql.includes("social_reactions")), false, "a plain read asked the database to count rockets");
+    assert.deepEqual(plain.filter((sql) => !asked.includes(sql)), [HOLDER_WHYS_PLAIN_SQL],
+      "the plain read did not send HOLDER_WHYS_PLAIN_SQL, or sent something else alongside it");
+    assert.deepEqual(asked.filter((sql) => !plain.includes(sql)), [HOLDER_WHYS_SQL],
+      "the why=1 read did not send HOLDER_WHYS_SQL, or sent something else alongside it");
+
+    /* The assertion that holds the claim. The set difference above pins *which constant ran*; it
+       cannot see what the constant does, because editing a constant moves both sides of the
+       comparison at once. Upper-casing the table name inside the shared template defeated a text
+       search while every plain read still counted rockets. The planner is not fooled by spelling.
+       Every recorded statement, not just the whys one, so a count added anywhere is caught. */
+    for (const sql of plain) {
+      assert.equal(await planTouches(sql, "social_reactions"), false,
+        `a plain holders read planned a scan of social_reactions:\n${sql}`);
+    }
+    assert.equal(await planTouches(HOLDER_WHYS_SQL, "social_reactions"), true,
+      "the why=1 statement no longer reads social_reactions at all");
+
+    /* Restored from the previous revision, which dropped it silently: the count belongs outside
+       the DISTINCT ON, or it runs once per candidate thesis instead of once per answered holder. */
+    assert.match(HOLDER_WHYS_SQL, /FROM \(\s*\n?\s*SELECT DISTINCT ON/,
+      "the rockets count moved back inside the DISTINCT ON");
   }));
 
 test("a holder's rockets are its newest thesis's, not an older post's", { skip }, () =>
