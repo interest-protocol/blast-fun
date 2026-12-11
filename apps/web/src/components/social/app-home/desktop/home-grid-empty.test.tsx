@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import test from "node:test";
 
 import { QueryClient, useQuery } from "@tanstack/react-query";
@@ -51,14 +53,14 @@ function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readon
 }
 
 test("an empty desktop Launches grid shows Blast Girl and its lane message", () => {
-  const html = renderToStaticMarkup(<DesktopGrid />);
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid /></PresetPrefsProvider>);
   assert.match(html, mascot);
   assert.match(html, /New launches land here live/);
-  assert.doesNotMatch(renderToStaticMarkup(<DesktopGrid pending />), mascot);
+  assert.doesNotMatch(renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid pending /></PresetPrefsProvider>), mascot);
 });
 
 test("a remembered lane is the server's first frame: the desktop grid and the phone pager", () => {
-  const html = renderToStaticMarkup(<DesktopGrid prefs={{ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" }} />);
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid prefs={{ ...APP_HOME_DEFAULT_PREFS, view: "grid", lane: "graduated" }} /></PresetPrefsProvider>);
   assert.match(html, /Graduations land here live/);
   assert.doesNotMatch(html, /New launches land here live/);
   assert.match(html, /aria-label="Lane" data-i="2"/, "the lane control's thumb sits on Graduated");

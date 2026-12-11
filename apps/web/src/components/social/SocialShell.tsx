@@ -69,8 +69,9 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  */
 type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
 
-export function SocialShell({ curveTrade = null, ...props }: SocialShellProps) {
-  return <ToastProvider><CurveTradeSetupContext value={curveTrade}><SocialShellContent {...props} /></CurveTradeSetupContext></ToastProvider>;
+export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
+  // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
+  return <ToastProvider><CurveTradeSetupContext value={curveTrade}><PresetPrefsProvider initial={initialPreset}><SocialShellContent {...props} /></PresetPrefsProvider></CurveTradeSetupContext></ToastProvider>;
 }
 
 function useSocialHeader({
@@ -108,7 +109,6 @@ function useSocialHeader({
 
 function SocialShellContent({
   banner,
-  initialPreset = PRESET_DEFAULT_PREFS,
   initialSession = null,
   initialProfile = null,
   rail,
@@ -152,7 +152,6 @@ function SocialShellContent({
   return (
     <BalancesProvider value={balances}>
     <ShellPortfolioProvider value={shared}>
-    <PresetPrefsProvider initial={initialPreset}>
     <UnreadNotificationsProvider value={unread}>
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
@@ -198,7 +197,6 @@ function SocialShellContent({
     </FeedOverlaysProvider>
     </WatchlistProvider>
     </UnreadNotificationsProvider>
-    </PresetPrefsProvider>
     </ShellPortfolioProvider>
     </BalancesProvider>
   );

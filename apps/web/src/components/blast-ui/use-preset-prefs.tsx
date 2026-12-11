@@ -3,20 +3,54 @@
 import { createContext, useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import {
+  legacyCarriesPreset,
+  legacyCookieLineWithoutPreset,
   parsePresetPrefs,
   presetPrefsCookieLine,
-  PRESET_DEFAULT_PREFS,
+  LEGACY_PRESET_COOKIE,
   PRESET_PREFS_COOKIE,
   type PresetPrefs,
 } from "./preset-prefs.ts";
 
-/** The preset cookie's prefs; `fallback` when the cookie cannot be read. */
+function cookieValue(name: string): string | undefined {
+  const pair = document.cookie.split("; ").find((part) => part.startsWith(`${name}=`));
+  return pair?.slice(name.length + 1);
+}
+
+/**
+ * The stored preset, read exactly as the server reads it in `(app)/layout.tsx`: the preset cookie,
+ * and Home's older one behind it while there is no preset cookie. Reading one and not the other is
+ * how a migrated reader's figures got replaced by the defaults after hydration.
+ *
+ * `fallback` when the cookie cannot be read at all.
+ */
 function cookiePrefs(fallback: PresetPrefs): PresetPrefs {
   try {
-    const pair = document.cookie.split("; ").find((part) => part.startsWith(`${PRESET_PREFS_COOKIE}=`));
-    return parsePresetPrefs(pair?.slice(PRESET_PREFS_COOKIE.length + 1));
+    return parsePresetPrefs(cookieValue(PRESET_PREFS_COOKIE), cookieValue(LEGACY_PRESET_COOKIE));
   } catch {
     return fallback;
+  }
+}
+
+/**
+ * Moves the preset out of Home's cookie, once, on the first mount that finds it there: the figures
+ * are written to the preset cookie and taken out of Home's, so "no preset cookie" stops meaning
+ * "read Home's" and a later return to the default figures cannot resurrect the old ones.
+ *
+ * Only a reader already carrying Home's cookie is written to, so nobody new starts carrying one and
+ * no first-time visitor leaves the CDN.
+ */
+function migrateFromHome(prefs: PresetPrefs): void {
+  try {
+    if (cookieValue(PRESET_PREFS_COOKIE) !== undefined) return;
+    const home = cookieValue(LEGACY_PRESET_COOKIE);
+    if (!legacyCarriesPreset(home)) return;
+    const secure = window.location.protocol === "https:";
+    const stripped = legacyCookieLineWithoutPreset(home, secure);
+    document.cookie = presetPrefsCookieLine(prefs, secure);
+    if (stripped !== null) document.cookie = stripped;
+  } catch {
+    // A refused cookie: the figures still hold for this visit, and the move is tried again next time.
   }
 }
 
@@ -28,7 +62,12 @@ function writePrefs(prefs: PresetPrefs): void {
   }
 }
 
-const keyOf = (prefs: PresetPrefs) => JSON.stringify(prefs);
+/**
+ * Two presets are the same choice when all four figures match. Built field by field in a fixed
+ * order, because the preset is constructed three ways (the defaults, the parser, `withPresetQuick`)
+ * whose key orders differ, and a raw `JSON.stringify` would call equal presets different.
+ */
+const keyOf = (prefs: PresetPrefs) => JSON.stringify([prefs.pay, prefs.amount, prefs.amounts.sui, prefs.amounts.usdc, prefs.slippageBps]);
 
 export type PresetStore = readonly [PresetPrefs, (change: (now: PresetPrefs) => PresetPrefs) => void];
 
@@ -56,7 +95,10 @@ function usePresetStore(initial: PresetPrefs): PresetStore {
     setPrefs(stored);
   };
   const adoptStored = useEffectEvent(() => adopt(latest.current));
+  const moveFromHome = useEffectEvent(() => migrateFromHome(latest.current));
   useEffect(() => {
+    // The move happens first, so the read below sees the preset cookie rather than Home's figures.
+    moveFromHome();
     // `seen` starts empty, so a stored preset that differs from the server's is adopted after hydration.
     adoptStored();
     document.addEventListener("visibilitychange", adoptStored);
@@ -94,18 +136,12 @@ export function PresetPrefsProvider({ initial, children }: Readonly<{ initial: P
 }
 
 /**
- * The shell's preset. Outside the provider (a block's example page, a test that mounts one screen)
- * it reads the defaults and a change is this visit's only: no cookie, and no second store listening
- * for another tab, which only the provider does.
+ * The shell's preset. It throws outside the provider rather than falling back to the defaults: a
+ * caller mounted outside would quietly show, and spend, 2 SUI instead of the trader's own figures,
+ * and nothing would fail. A block's example page passes its own figures as props instead.
  */
 export function usePresetPrefs(): PresetStore {
   const store = useContext(PresetContext);
-  const [loose, setLoose] = useState(PRESET_DEFAULT_PREFS);
-  const latest = useRef(loose);
-  if (store) return store;
-  return [loose, (change) => {
-    const next = change(latest.current);
-    latest.current = next;
-    setLoose(next);
-  }];
+  if (!store) throw new Error("usePresetPrefs needs a PresetPrefsProvider: the ⚡ preset is the shell's, and its default figures are not anyone's choice");
+  return store;
 }

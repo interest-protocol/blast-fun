@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  legacyCarriesPreset,
+  legacyCookieLineWithoutPreset,
   parsePresetPrefs,
   presetPrefsCookieLine,
   withPresetPay,
   withPresetQuick,
+  LEGACY_PRESET_COOKIE,
   PRESET_DEFAULT_PREFS,
   PRESET_PREFS_COOKIE,
   type PresetPrefs,
@@ -52,4 +55,29 @@ test("a reader who set their preset before it left Home's cookie keeps it, and H
 test("back at the defaults the cookie goes, so the reader carries none", () => {
   assert.match(presetPrefsCookieLine(PRESET_DEFAULT_PREFS, true), new RegExp(`^${PRESET_PREFS_COOKIE.replace(/\./g, "\\.")}=; Max-Age=0`));
   assert.match(presetPrefsCookieLine({ ...PRESET_DEFAULT_PREFS, amount: "7", amounts: { sui: "7", usdc: "5" } }, false), /; Max-Age=31536000; Path=\/; SameSite=Lax$/);
+});
+
+test("the legacy cookie name matches Home's own spelling, so the move reads the cookie that exists", async () => {
+  const { APP_HOME_PREFS_COOKIE } = await import("#web/components/social/app-home/app-home-model.ts");
+  assert.equal(LEGACY_PRESET_COOKIE, APP_HOME_PREFS_COOKIE);
+});
+
+test("the move takes only the four fields out of Home's cookie and leaves the rest alone", () => {
+  const home = JSON.stringify({ view: "grid", tab: "trending", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, following: true });
+  assert.equal(legacyCarriesPreset(home), true);
+  const line = legacyCookieLineWithoutPreset(home, true)!;
+  assert.deepEqual(JSON.parse(decodeURIComponent(line.slice(LEGACY_PRESET_COOKIE.length + 1, line.indexOf(";")))), { view: "grid", tab: "trending", following: true });
+  assert.match(line, /; Secure$/);
+});
+
+test("a Home cookie with nothing but the preset in it is cleared, not left holding an empty object", () => {
+  const line = legacyCookieLineWithoutPreset(JSON.stringify({ pay: "usdc", amount: "12.5" }), false)!;
+  assert.match(line, new RegExp(`^${LEGACY_PRESET_COOKIE.replace(/\./g, "\\.")}=; Max-Age=0`));
+});
+
+test("a Home cookie with no preset in it, or none at all, is left untouched", () => {
+  for (const home of [JSON.stringify({ view: "grid" }), "{}", "[]", "{", "", undefined, null]) {
+    assert.equal(legacyCarriesPreset(home), false, String(home));
+    assert.equal(legacyCookieLineWithoutPreset(home, true), null, String(home));
+  }
 });

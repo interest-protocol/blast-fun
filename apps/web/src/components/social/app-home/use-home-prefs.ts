@@ -78,14 +78,6 @@ function writePrefs(prefs: AppHomePrefs): void {
  * The ⚡ preset is not among them: it is the shell's, in its own cookie, so the header carries it on
  * every page (`usePresetPrefs`). That is also where another tab's newer preset is taken whole.
  */
-/**
- * Home's choices as state, written to the Home cookie on every change. Each change applies to the
- * latest prefs, so two in one press both hold (Trending's Reset clears its Filters and its sort), and
- * a press that changes nothing writes nothing.
- *
- * The ⚡ preset is not among them: it is the shell's, in its own cookie, so the header carries it on
- * every page (`usePresetPrefs`). That is also where another tab's newer preset is taken whole.
- */
 export function useHomePrefs(initialPrefs: AppHomePrefs): readonly [AppHomePrefs, (change: (now: AppHomePrefs) => AppHomePrefs) => void] {
   const [prefs, setPrefs] = useState(() => mounted ? remountPrefs(initialPrefs) : initialPrefs);
   const latest = useRef(prefs);

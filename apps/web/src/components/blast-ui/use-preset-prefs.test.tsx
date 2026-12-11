@@ -5,7 +5,8 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 
-import { parsePresetPrefs, presetPrefsCookieLine, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, type PresetPrefs } from "./preset-prefs.ts";
+import { parsePresetPrefs, presetPrefsCookieLine, LEGACY_PRESET_COOKIE, PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, type PresetPrefs } from "./preset-prefs.ts";
+import { withPresetQuick } from "./preset-prefs.ts";
 import { PresetPrefsProvider, usePresetPrefs, type PresetStore } from "./use-preset-prefs.tsx";
 
 const COOKIE_VALUE = new RegExp(`${PRESET_PREFS_COOKIE.replace(/\./g, "\\.")}=([^;]*)`);
@@ -31,6 +32,12 @@ function freshTab(cookie: (write: (line: string) => void, read: () => string) =>
   const root = createRoot(mount);
   return {
     view, writes, dom,
+    /** Home's older cookie, as a reader who set their preset before the move still carries it. */
+    oldHomeCookie: (value: string) => real.set!.call(dom.window.document, `${LEGACY_PRESET_COOKIE}=${encodeURIComponent(value)}; Path=/`),
+    homeCookie: () => {
+      const pair = (real.get!.call(dom.window.document) as string).split("; ").find((part) => part.startsWith(`${LEGACY_PRESET_COOKIE}=`));
+      return pair === undefined ? null : JSON.parse(decodeURIComponent(pair.slice(LEGACY_PRESET_COOKIE.length + 1))) as Record<string, unknown>;
+    },
     /** Another tab's write, straight to the cookie. */
     otherTab: (prefs: PresetPrefs) => real.set!.call(dom.window.document, presetPrefsCookieLine(prefs, true)),
     stored: () => parsePresetPrefs(read().match(COOKIE_VALUE)?.[1]),
@@ -195,4 +202,109 @@ test("back at the defaults the preset cookie goes, so the reader carries none", 
   } finally {
     await tab.close();
   }
+});
+
+/** What `(app)/layout.tsx` hands the provider: the preset cookie, with Home's older one behind it. */
+const HOME_12_50_USDC = JSON.stringify({ view: "grid", tab: "trending", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300 });
+
+test("a reader migrating off Home's cookie keeps their figures through hydration, and ⚡ spends them", async () => {
+  // The server migrates, so `initial` is right. If the client read only the preset cookie it would
+  // find none, take the defaults for a newer stored preset, and replace 12.5 USDC with 2 SUI --
+  // silently, with no write, and the next ⚡ would spend the wrong figure.
+  const tab = freshTab();
+  const { view } = tab;
+  try {
+    tab.oldHomeCookie(HOME_12_50_USDC);
+    await tab.render(parsePresetPrefs(undefined, HOME_12_50_USDC));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["usdc", "12.5", 300], "the figures survive the mount");
+    coherent(view.seen);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("when the move cannot be written, the figures still hold for the visit", async () => {
+  // The move writes; a browser that drops cookie writes leaves no preset cookie behind. Reading the
+  // preset cookie alone would then find none, take the defaults for a newer stored preset, and
+  // replace the trader's figures after hydration. The client reads Home's cookie behind it, as the
+  // server does, so the visit keeps what the server sent.
+  const tab = freshTab((_write, read) => ({ get: read, set: () => {} }));
+  const { view, dom } = tab;
+  try {
+    tab.oldHomeCookie(HOME_12_50_USDC);
+    await tab.render(parsePresetPrefs(undefined, HOME_12_50_USDC));
+    await act(async () => dom.window.dispatchEvent(new dom.window.Event("focus")));
+    assert.deepEqual([view.seen.pay, view.seen.amount, view.seen.slippageBps], ["usdc", "12.5", 300], "still the trader's figures, not 2 SUI");
+    coherent(view.seen);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("the move off Home's cookie happens once: the figures go into the preset cookie and leave Home's", async () => {
+  const tab = freshTab();
+  const { view } = tab;
+  try {
+    tab.oldHomeCookie(HOME_12_50_USDC);
+    await tab.render(parsePresetPrefs(undefined, HOME_12_50_USDC));
+    assert.deepEqual(tab.stored(), { pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300 }, "the preset cookie now holds them");
+    assert.deepEqual(tab.homeCookie(), { view: "grid", tab: "trending" }, "and Home's cookie keeps its navigation, without the four fields");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("after the move, going back to the default figures does not resurrect the old ones", async () => {
+  // "No preset cookie" used to mean "read Home's", and the defaults clear the preset cookie, so a
+  // trader who set 7 SUI and then went back to standard would have been handed 12.5 USDC again.
+  const tab = freshTab();
+  const { view } = tab;
+  try {
+    tab.oldHomeCookie(HOME_12_50_USDC);
+    await tab.render(parsePresetPrefs(undefined, HOME_12_50_USDC));
+    await act(async () => view.update((now) => ({ ...now, pay: "sui", amount: "7", amounts: { ...now.amounts, sui: "7" } })));
+    await act(async () => view.update(() => PRESET_DEFAULT_PREFS));
+    assert.deepEqual(tab.stored(), PRESET_DEFAULT_PREFS, "the server would now read the defaults, not 12.5 USDC");
+    assert.deepEqual([view.seen.pay, view.seen.amount], ["sui", "2"]);
+  } finally {
+    await tab.close();
+  }
+});
+
+test("a press that sets the figures already shown writes nothing, whichever way the preset was built", async () => {
+  // The defaults, the parser and `withPresetQuick` order their keys differently, so comparing the
+  // stored text would call equal presets different and write on every no-op press.
+  const tab = freshTab();
+  const { view } = tab;
+  try {
+    await tab.render(PRESET_DEFAULT_PREFS);
+    await act(async () => view.update((now) => withPresetQuick(now, { amount: now.amount, pay: now.pay, slippageBps: now.slippageBps })));
+    assert.equal(tab.writes.length, 0, "setting the same figures through Home's own path writes nothing");
+    assert.equal(tab.dom.window.document.cookie, "");
+    await act(async () => view.update((now) => ({ ...now, amount: "7", amounts: { ...now.amounts, sui: "7" } })));
+    const writes = tab.writes.length;
+    await act(async () => view.update((now) => withPresetQuick(now, { amount: "7", pay: "sui", slippageBps: now.slippageBps })));
+    assert.equal(tab.writes.length, writes, "and nor does it once a preset is set");
+  } finally {
+    await tab.close();
+  }
+});
+
+test("usePresetPrefs outside the provider throws instead of quietly spending the defaults", async () => {
+  const dom = new JSDOM("<div id=\"mount\"></div>", { url: "https://blast.test/", pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  function Loose() {
+    usePresetPrefs();
+    return null;
+  }
+  const root = createRoot(dom.window.document.getElementById("mount")!);
+  const errors: unknown[] = [];
+  try {
+    await act(async () => root.render(<Loose />));
+  } catch (error) {
+    errors.push(error);
+  }
+  assert.equal(errors.length, 1);
+  assert.match(String(errors[0]), /PresetPrefsProvider/);
+  dom.window.close();
 });

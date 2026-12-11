@@ -11,6 +11,15 @@ import { isQuickAmount } from "./blocks/home/quick-preset.ts";
 export const PRESET_PREFS_COOKIE = "blast.preset.v1";
 export const PRESET_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
 
+/**
+ * Where the preset used to ride: Home's prefs cookie. Named here rather than imported so the shell
+ * does not depend on Home's model for a one-time migration; `preset-prefs.test.ts` pins the two
+ * spellings together. The fields are read out of it once and then removed from it, so it can never
+ * speak for the preset again.
+ */
+export const LEGACY_PRESET_COOKIE = "blast.appHome.v2";
+const PRESET_FIELDS = ["amount", "pay", "amounts", "slippageBps"] as const;
+
 export type QuickPay = "sui" | "usdc";
 
 export type PresetPrefs = Readonly<{
@@ -61,7 +70,7 @@ export function presetPrefsFrom(raw: Record<string, unknown>): PresetPrefs {
   };
 }
 
-function parsed(value: string | null | undefined): Record<string, unknown> | null {
+export function parsed(value: string | null | undefined): Record<string, unknown> | null {
   if (!value) return null;
   let raw: unknown;
   try {
@@ -83,6 +92,27 @@ export function parsePresetPrefs(preset: string | null | undefined, home?: strin
   if (own) return presetPrefsFrom(own);
   const older = parsed(home);
   return older ? presetPrefsFrom(older) : PRESET_DEFAULT_PREFS;
+}
+
+/** Whether Home's old cookie still carries any of the four fields, so there is something to move. */
+export function legacyCarriesPreset(home: string | null | undefined): boolean {
+  const raw = parsed(home);
+  return raw !== null && PRESET_FIELDS.some((field) => field in raw);
+}
+
+/**
+ * Home's cookie with the four fields taken out, as a Set-Cookie line; `null` when there is nothing
+ * to rewrite. Nothing else in it is touched, and a value left with no fields at all clears instead
+ * of storing an empty object.
+ */
+export function legacyCookieLineWithoutPreset(home: string | null | undefined, secure: boolean): string | null {
+  const raw = parsed(home);
+  if (raw === null || !PRESET_FIELDS.some((field) => field in raw)) return null;
+  const rest = Object.fromEntries(Object.entries(raw).filter(([key]) => !PRESET_FIELDS.includes(key as typeof PRESET_FIELDS[number])));
+  const flags = `; Path=/; SameSite=Lax${secure ? "; Secure" : ""}`;
+  return Object.keys(rest).length === 0
+    ? `${LEGACY_PRESET_COOKIE}=; Max-Age=0${flags}`
+    : `${LEGACY_PRESET_COOKIE}=${encodeURIComponent(JSON.stringify(rest))}; Max-Age=${PRESET_PREFS_MAX_AGE_S}${flags}`;
 }
 
 /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
