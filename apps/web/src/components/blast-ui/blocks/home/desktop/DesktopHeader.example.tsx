@@ -1,4 +1,3 @@
-import { buyerTone } from "../../../kit/AvatarBall.tsx";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
 
@@ -126,7 +125,7 @@ const examples: KitExample[] = [
     height: 64,
     render: () => (
       <HeaderExample
-        buy={{ id: "maya-1", who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: buyerTone("maya") }, amount: "120.5 SUI", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit" }} />
+        buy={{ id: "maya-1", who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: "120.5 SUI", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit" }} />
     ),
   },
   {
@@ -136,7 +135,7 @@ const examples: KitExample[] = [
     height: 64,
     render: () => (
       <HeaderExample
-        buy={{ id: "maya-2", who: { name: "Maya Thunderbolt Capital Partners", avatar: null, tone: buyerTone("maya") }, amount: "9,999.5 USDC", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit", big: true }} />
+        buy={{ id: "maya-2", who: { name: "Maya Thunderbolt Capital Partners", avatar: null, tone: "buyer-violet" }, amount: "9,999.5 USDC", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit", big: true }} />
     ),
   },
   {
