@@ -46,7 +46,7 @@ const examples: KitExample[] = [
     title: "Ticker, somebody you follow with no picture: their initial on their own tint",
     frame: "phone",
     height: 60,
-    render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "Sam", avatar: null, tone: "buyer-cyan" } }} />,
+    render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "Sam", avatar: null, tone: "buyer-gold" } }} />,
   },
   {
     id: "phone-ticker-followed-long",
