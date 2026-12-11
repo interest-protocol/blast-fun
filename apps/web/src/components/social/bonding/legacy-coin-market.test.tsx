@@ -367,7 +367,23 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.deepEqual(times, [new Date(1790338175000 + 41_000).toISOString(), new Date(1790338175000 + 40_000).toISOString()]);
 });
 
-test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", { timeout: 12_000 }, async (t) => {
+/*
+ * Neither WAL test carries an outer `timeout`, and neither may get one back; `test/no-dom-test-timeout.test.ts`
+ * holds the rule for every test that mounts a React root. Node has no default timeout, so one is always
+ * a deliberate addition, and here it buys nothing: the waits are bounded by `waitFor`, which names what
+ * it waited for.
+ *
+ * What it costs reaches past the test that carries it. When the budget runs out the runner stops
+ * awaiting the body but never cancels it, so the body runs on and its `act` scopes interleave with the
+ * next test's. React restores its scope depth to each scope's own entry value, so interleaving leaves
+ * the counter at one with no scope open, and every later `act` believes it is nested and skips the
+ * flush. Renders stop committing from there to the end of the process.
+ *
+ * The tape test below is where this bit: about 8.5 seconds of an idle box and far more of a busy one,
+ * under the 12-second budget it once carried. A loaded machine failed it and the five tests after it,
+ * while CI, with the box to itself, stayed green.
+ */
+test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -444,7 +460,7 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
 });
 
 
-test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fill between coverage windows", { timeout: 12_000 }, async (t) => {
+test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fill between coverage windows", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");

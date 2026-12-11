@@ -69,8 +69,26 @@ function tradePage(checkpoint: number): HomeThreadPage {
   };
 }
 
-test("confirmed presale trades update the list and headline without a read, including with Holders selected", { timeout: 20_000 }, async (t) => {
+/*
+ * No outer `timeout` here, and none on any test that mounts a React root: an abandoned body keeps
+ * running, its `act` scopes interleave with the next test's, and React stops flushing for the rest of
+ * the file. `test/no-dom-test-timeout.test.ts` holds the rule.
+ *
+ * This test freezes `performance.now` so the page under test sees a fixed clock. `waitFor` and
+ * `settleQueries` read a reference to the real one taken at module load, so their budgets survive that.
+ * A bare `await` on a socket promise has no budget at all, which is why the reconnects below go through
+ * `reopenedSocket`: a page that stops reconnecting has to fail by name, not hang. Leave a wait here
+ * unbounded and the outer timeout becomes the only bound, which is how this file would earn one back.
+ */
+test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
+  /** The socket the page reopens, under a budget: a bare await on this promise would hang for ever. */
+  const reopenedSocket = async (pending: Promise<FakeLiveSocket>) => {
+    let opened: FakeLiveSocket | undefined;
+    void pending.then((socket) => { opened = socket; });
+    return waitFor(() => opened, "the socket the page reopens after a resync");
+  };
+
   let now = FIXTURE_NOW;
   t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
   t.mock.method(Date, "now", () => now);
@@ -199,7 +217,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const next = new Promise<FakeLiveSocket>(resolve => { reconnected = resolve; });
     await act(async () => {
       source?.emit("resync");
-      const resumed = await next;
+      const resumed = await reopenedSocket(next);
       resumed.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
       resumed.emit("hint", { type: "pong", presale_checkpoint: 104 });
     });
@@ -216,7 +234,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const historyStream = new Promise<FakeLiveSocket>(resolve => { reconnected = resolve; });
     await act(async () => {
       (await next).emit("resync");
-      const resumed = await historyStream;
+      const resumed = await reopenedSocket(historyStream);
       resumed.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
       resumed.emit("hint", { type: "pong", presale_checkpoint: 105 });
     });

@@ -10,6 +10,15 @@ export let TestElement: typeof HTMLElement;
 export let TestNode: typeof Node;
 let browser: DOMWindow;
 
+/*
+ * The budget reads this, not `performance.now`, because a test is free to freeze that one so the code
+ * under test sees a fixed time. `t.mock.method` swaps the property, not the function behind it, so a
+ * frozen clock changes what the component reads and leaves this budget on real time. Without it a
+ * frozen-clock test waits for a deadline that never arrives, and a failure there hangs the run instead
+ * of naming itself. Import this module before freezing the clock, or it binds the frozen one.
+ */
+const clock = performance.now.bind(performance);
+
 /**
  * Wait for a condition, never a fixed time: check it, flush React inside `act`,
  * and check again until it returns a truthy value (which is returned) without
@@ -18,11 +27,11 @@ let browser: DOMWindow;
  */
 export async function waitFor<T>(condition: () => T, description: string, timeoutMs = 30_000): Promise<Exclude<T, false | null | undefined>> {
   const { act } = await import("react");
-  const deadline = performance.now() + timeoutMs;
+  const deadline = clock() + timeoutMs;
   for (;;) {
     const check = attempt(condition);
     if (check.value) return check.value as Exclude<T, false | null | undefined>;
-    if (performance.now() >= deadline) throw timedOut(description, timeoutMs, check.error);
+    if (clock() >= deadline) throw timedOut(description, timeoutMs, check.error);
     await act(async () => delay(10));
   }
 }
