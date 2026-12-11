@@ -86,7 +86,7 @@ test("confirmed presale trades update the list and headline without a read, incl
   const reopenedSocket = async (pending: Promise<FakeLiveSocket>) => {
     let opened: FakeLiveSocket | undefined;
     void pending.then((socket) => { opened = socket; });
-    return waitFor(() => opened, "the socket the page reopens after a resync", 5_000);
+    return waitFor(() => opened, "the socket the page reopens after a resync");
   };
 
   let now = FIXTURE_NOW;
