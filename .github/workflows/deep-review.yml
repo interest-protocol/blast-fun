@@ -1,0 +1,86 @@
+# A pull request that asks for a CodeRabbit review has to actually get one.
+#
+# CodeRabbit is opt-in here (see `.coderabbit.yaml`): it reviews a pull request that carries
+# the `deep-review` label. Its check is not proof that it did — the check reads skipped, and
+# still passes, when auto review is off, when the request was rate-limited, and when it paused
+# itself after five reviewed commits. So on a labelled pull request this job fails until the
+# reviews API shows a real CodeRabbit review naming the head commit.
+#
+# It re-runs when the label is added and when a review is submitted, so the usual order —
+# push, ask, review lands — turns it green without another push.
+name: Deep review
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+  # `main` is a required check inside the merge queue too, and a required check that never
+  # reports there holds the queue forever. There is no pull request to read in a merge group,
+  # and the label was already enforced before the pull request could be queued, so this run
+  # exists only to report.
+  merge_group:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: deep-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deep-review:
+    name: Deep review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass the merge group
+        if: github.event_name == 'merge_group'
+        run: echo "Checked on the pull request before it entered the queue."
+      - name: Check CodeRabbit read the head commit
+        if: github.event_name != 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+
+          if ! jq -e 'index("deep-review")' <<<"$LABELS" >/dev/null; then
+            echo "No deep-review label: this pull request does not ask for a CodeRabbit review."
+            exit 0
+          fi
+
+          # Match the bot's exact login: anyone with read access can file a review, and a
+          # substring match would accept a look-alike account such as coderabbit-reviewer.
+          # A near-empty review record is CodeRabbit answering a thread, not a review, so
+          # require a body of real size. --paginate because the API returns 30 a page.
+          reviews="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.user.login == "coderabbitai[bot]") | select((.body | length) > 800) | "\(.submitted_at) \(.commit_id)"')"
+
+          if grep -q "$HEAD_SHA" <<<"$reviews"; then
+            echo "CodeRabbit reviewed $HEAD_SHA."
+            exit 0
+          fi
+
+          echo "This pull request carries the deep-review label, but CodeRabbit has not"
+          echo "reviewed its head commit $HEAD_SHA."
+          echo
+          if [ -n "$reviews" ]; then
+            echo "Reviews it has filed:"
+            echo "$reviews"
+          else
+            echo "It has filed no review on this pull request."
+          fi
+          echo
+          echo "Comment '@coderabbitai full review' once you are done pushing — a push while"
+          echo "the review runs cancels it — and this check turns green when the review lands."
+          echo "Remove the label instead if the pull request does not need a deep review."
+          exit 1
