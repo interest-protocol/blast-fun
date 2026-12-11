@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { SocialFollowingWallets } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 
-import { followedPeopleNow, forgetFollowedPeople, setFollowedPeople, subscribeFollowedPeople } from "./followed-people.ts";
+import { followedPeopleNow, forgetFollowedPeople, forgetFollowedPerson, setFollowedPeople, subscribeFollowedPeople } from "./followed-people.ts";
 
 const MAYA = `0x${"a".repeat(64)}`;
 const SAM = `0x${"b".repeat(64)}`;
@@ -67,6 +67,18 @@ test("only a real change redraws what shows a name", (t) => {
   assert.equal(followedPeopleNow().size, 0);
   forgetFollowedPeople();
   assert.equal(told, 3, "forgetting nobody tells nobody");
+});
+
+test("unfollowing takes the name off with the tap, before the next read answers", (t) => {
+  t.after(forgetFollowedPeople);
+  let told = 0;
+  t.after(subscribeFollowedPeople(() => { told += 1; }));
+  setFollowedPeople([person(MAYA), person(SAM, SAM_ACTOR)]);
+  forgetFollowedPerson("maya");
+  assert.deepEqual([...followedPeopleNow().keys()], [SAM]);
+  assert.equal(told, 2, "the tape redraws at once");
+  forgetFollowedPerson("nobody-here");
+  assert.equal(told, 2, "an unfollow of somebody the tape never named changes nothing");
 });
 
 test("the switch off, or no account, leaves nobody named", (t) => {

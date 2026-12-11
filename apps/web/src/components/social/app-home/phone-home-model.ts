@@ -91,7 +91,8 @@ export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<s
     id,
     expiresAt,
     atMs,
-    who: person ?? { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
+    // Their name, face and tint, or the short wallet address for anybody the viewer does not follow.
+    who: person ? { name: person.name, avatar: person.avatar, tone: person.tone } : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
     verb: side === "sell" ? "sold" : "bought",
     amount,
     pay,

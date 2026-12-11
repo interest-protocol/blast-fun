@@ -18,7 +18,7 @@ import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarB
  * One record per tab, kept in memory and replaced whole by each read, so unfollowing somebody, or their
  * account going private, takes their name off the tape within the read's window.
  */
-export type FollowedPerson = Readonly<{ name: string; avatar: string | null; tone: AvatarTone }>;
+export type FollowedPerson = Readonly<{ callsign: string; name: string; avatar: string | null; tone: AvatarTone }>;
 
 const NOBODY: ReadonlyMap<string, FollowedPerson> = new Map();
 const listeners = new Set<() => void>();
@@ -35,7 +35,7 @@ function same(a: ReadonlyMap<string, FollowedPerson>, b: ReadonlyMap<string, Fol
   if (a.size !== b.size) return false;
   for (const [wallet, person] of a) {
     const other = b.get(wallet);
-    if (!other || other.name !== person.name || other.avatar !== person.avatar || other.tone !== person.tone) return false;
+    if (!other || other.callsign !== person.callsign || other.name !== person.name || other.avatar !== person.avatar || other.tone !== person.tone) return false;
   }
   return true;
 }
@@ -46,9 +46,19 @@ export function setFollowedPeople(people: SocialFollowingWallets["people"]): voi
   for (const { wallet, actor } of people) {
     // A tint of their own, from their callsign: the phone draws no ball at all without one, and a
     // person with no picture would be a bare name (`PhoneTicker`). The desktop pill already tints by name.
-    next.set(wallet, { name: personName(actor), avatar: actor.avatar_url, tone: buyerTone(actor.callsign) });
+    next.set(wallet, { callsign: actor.callsign, name: personName(actor), avatar: actor.avatar_url, tone: buyerTone(actor.callsign) });
   }
   if (!same(next, shown)) publish(next);
+}
+
+/**
+ * Somebody the viewer just unfollowed, by callsign: their name goes off the tape with the tap, not when
+ * the next read answers. The read that follows is still the authority on who is named.
+ */
+export function forgetFollowedPerson(callsign: string): void {
+  const next = new Map<string, FollowedPerson>();
+  for (const [wallet, person] of shown) if (person.callsign !== callsign) next.set(wallet, person);
+  if (next.size !== shown.size) publish(next);
 }
 
 /** Nobody: signing out, switching account, or turning the switch off. */

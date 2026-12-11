@@ -73,7 +73,7 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
 
 test("ticker: a buy by somebody the viewer follows carries their name and face", () => {
   const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
-  const people = new Map([[fill.actor, { name: "Maya", avatar: "https://img/maya.png", tone: "violet" }]] as const);
+  const people = new Map([[fill.actor, { callsign: "maya", name: "Maya", avatar: "https://img/maya.png", tone: "violet" }]] as const);
 
   assert.deepEqual(tickerTrade(fill, people)?.who, { name: "Maya", avatar: "https://img/maya.png", tone: "violet" }, "the pill draws her face and her name");
   assert.equal(tickerTrade({ ...fill, actor: "0xsomebody" }, people)?.who.name.startsWith("0xso"), true, "a stranger keeps the short address");

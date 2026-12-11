@@ -8,8 +8,9 @@ import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { useViewerStateStore } from "../ViewerState";
 import { callSocialApi, type TokenSource } from "../social-api";
-import { forgetFollowedPeople, setFollowedPeople } from "./followed-people";
+import { forgetFollowedPeople, forgetFollowedPerson, setFollowedPeople } from "./followed-people";
 
 /** The followed people are read once and stay fresh this long; a follow or unfollow here reads them again. */
 export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
@@ -28,6 +29,7 @@ export function FollowedPeople({ accountId, getAccessToken }: Readonly<{
 }>) {
   const { buyAlerts } = useDevicePrefs();
   const client = useAppQueryClient();
+  const viewer = useViewerStateStore();
   const read = useQuery({
     queryKey: queryKeys.me.followingWallets(accountId),
     queryFn: async ({ signal }) => {
@@ -47,6 +49,10 @@ export function FollowedPeople({ accountId, getAccessToken }: Readonly<{
     if (people) setFollowedPeople(people);
     else forgetFollowedPeople();
   }, [people]);
+  // An unfollow here takes the name off the tape at once; the invalidated read then confirms it.
+  useEffect(() => viewer?.subscribeFollowWrites((target, following) => {
+    if (!following && target.kind === "account") forgetFollowedPerson(target.callsign);
+  }), [viewer]);
   // Signing out, switching account, or turning the switch off: the next viewer follows their own people.
   useEffect(() => forgetFollowedPeople, [accountId, buyAlerts]);
 
