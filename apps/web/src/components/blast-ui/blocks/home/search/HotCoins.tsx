@@ -57,7 +57,7 @@ export function HotCoins({ coins, onOpen, onChoose, title = "Hot" }: HotCoinsPro
         {coins.map((coin) => (
           <Card coin={coin} key={coin.key} onChoose={onChoose} onOpen={onOpen}>
             <span className={styles.identity}>
-              <Tile className={styles.mark} decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
+              <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
               <span className={styles.names}>
                 <b className={styles.name}>{coin.name}</b>
                 <span className={styles.ticker}>${coin.symbol}</span>

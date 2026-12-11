@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 
-import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
+import { KitDefs, PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import { SwapDialog, type SwapCoin, type SwapDialogView, type SwapPickRow, type SwapPicker } from "./SwapDialog.tsx";
 
@@ -182,7 +182,11 @@ export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS
   const [open, setOpen] = useState(true);
   const none = () => undefined;
   return (
-    <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
-      onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
+    <>
+      {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
+      <KitDefs />
+      <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
+        onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
+    </>
   );
 }

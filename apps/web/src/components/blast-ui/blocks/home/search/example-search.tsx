@@ -3,6 +3,7 @@
 /* Example only: the board's search panel opened on Home's field, with the board's own first-frame rows. */
 import { useState } from "react";
 
+import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { DesktopSearch } from "../desktop/DesktopSearch.tsx";
 import styles from "./example-search.module.css";
 import type { HotCoinCard } from "./HotCoins.tsx";
@@ -84,6 +85,8 @@ export function SearchExample({ query = "", groups = BOARD_GROUPS, hot = BOARD_H
   };
   return (
     <div className={styles.stage}>
+      {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
+      <KitDefs />
       <DesktopSearch activeId={searchOptionId("sr-list", active)} hotkey="/" listId="sr-list" onOpenChange={setOpen} onQueryChange={changeQuery} open={open} query={text}>
         <SearchPanel active={active} groups={matches} helpKey="?" hot={hot} listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
           onOpenHot={(_, event) => { event.preventDefault(); setOpen(false); }}
