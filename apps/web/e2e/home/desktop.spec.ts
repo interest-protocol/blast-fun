@@ -138,11 +138,12 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
 
-  // The body is one measure: it grows with the window until it reaches 1100, then stays there and
-  // centres in the space beside the rail. Three lanes need 1060 of board, so every window up to
-  // 1172 shows one lane and the switcher; 1280 is the first that fits three. Numbers measured in
-  // the browser, not derived: `gap` is the toolbar's own bottom margin, and the ~10px that keeps
-  // the centring from being exact is the scrollbar.
+  // The body is full bleed and never caps (Jose, 2026-12-11, matching Axiom): it starts 24px past
+  // the 64px rail and ends 24px short of the dock strip, which holds the last 36px of the window.
+  // So the board is always `window - 148` wide at x 88, and Launches, Trending and Posts share
+  // that one measure. Three lanes need 1060 of board, so 1208 is the first window that fits them;
+  // below that it is one lane and the switcher. `gap` is the toolbar's own bottom margin.
+  const LEFT = 88, SHRINK = 148;
   const measure = () => panel.evaluate((element) => {
     const rail = document.querySelector(".rail")!.getBoundingClientRect();
     const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
@@ -171,15 +172,19 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     assert.equal(await headings.count(), 3);
     await switcher.waitFor({ state: "hidden" });
     const geometry = await measure();
-    assert.equal(geometry.width, 1100, `board stays at the 1100 measure at ${width}`);
+    assert.equal(geometry.width, width - SHRINK, `board fills the window at ${width}`);
+    assert.equal(geometry.x, LEFT, `board keeps its left edge at ${width}`);
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
     assert.equal(geometry.toolbarWidth, geometry.width, `toolbar spans the board at ${width}`);
     assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
     assert.equal(geometry.dockClear, true, `dock clears the board at ${width}`);
-    assert.deepEqual(geometry.columns, [361, 361, 361], `three equal lanes at ${width}`);
-    const offCentre = Math.abs(geometry.leftOfBoard - geometry.rightOfBoard);
-    assert.ok(offCentre <= 12, `board centres beside the rail at ${width} (off by ${offCentre})`);
+    assert.equal(geometry.columns.length, 3, `three lanes at ${width}`);
+    const [first, ...rest] = geometry.columns;
+    assert.ok(rest.every((column) => Math.abs(column - first) <= 1), `lanes stay equal at ${width}`);
+    assert.ok(Math.abs(geometry.columns.reduce((a, b) => a + b, 0) + 16 - geometry.width) <= 2,
+      `lanes fill the board at ${width}`);
+    assert.equal(geometry.leftOfBoard, 24, `board keeps 24px past the rail at ${width}`);
   }
 
   // One lane and the switcher, with the board still growing with the window.
@@ -187,8 +192,8 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     await page.setViewportSize({ width, height: 768 });
     await switcher.waitFor();
     const geometry = await measure();
-    assert.equal(geometry.width, width - 154, `board grows with the window at ${width}`);
-    assert.equal(geometry.x, 104, `board keeps its left edge at ${width}`);
+    assert.equal(geometry.width, width - SHRINK, `board fills the window at ${width}`);
+    assert.equal(geometry.x, LEFT, `board keeps its left edge at ${width}`);
     assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
     assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
     assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);

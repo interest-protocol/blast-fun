@@ -5,8 +5,13 @@
  * the money. The money's track never goes under `max-content`, so the controls keep their room
  * whatever happens; the pill's track takes only what is left over, and on a bar too narrow for the
  * pill it shrinks and the pill wraps out whole (see `.live`) instead of running under the money.
+ *
+ * The measure itself comes from the page (--home-measure / --home-gutter-*), so the header lines
+ * up with the body whatever the body does. The fallbacks are the capped measure every other page
+ * still uses; Home opts out of the cap, and before this its body went full bleed while the header
+ * stayed at 73.75rem, leaving the profile 278px short of the lists (Jose, 2026-12-11).
  */
-.in { max-width: 73.75rem; height: 4rem; margin: 0 auto; padding: 0.75rem 2.5rem 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: start; column-gap: 0.5rem; }
+.in { max-width: var(--home-measure, 73.75rem); height: 4rem; margin: 0 auto; padding: 0.75rem var(--home-gutter-right, 2.5rem) 0 var(--home-gutter-left, 2.5rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: start; column-gap: 0.5rem; }
 /*
  * The live buy pill's room, centred on the bar: one 2.25rem line, with the lift's room around it. The
  * pill never shrinks; when it no longer fits beside the zero-width `.liveLine` it wraps to the second

@@ -117,8 +117,13 @@
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
     --card-lit: rgba(255, 255, 255, .028);
-    --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 4.5rem, rgba(255, 255, 255, 0) 11.25rem);
-    --card-ground: #09090c;
+    /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
+       blur and shadow belong to the floating tier. These two were the app's own copy of the
+       board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
+       change is only visible once they change here too. */
+    --card-sheen: none;
+    --card-ground: #0a0a0d;
+    --glass-ground: #131318;
     --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
@@ -155,8 +160,13 @@
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
   --card-lit: rgba(255, 255, 255, .028);
-  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 4.5rem, rgba(255, 255, 255, 0) 11.25rem);
-  --card-ground: #09090c;
+    /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
+     blur and shadow belong to the floating tier. These two were the app's own copy of the
+     board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
+     change is only visible once they change here too. */
+  --card-sheen: none;
+  --card-ground: #0a0a0d;
+  --glass-ground: #131318;
   --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
