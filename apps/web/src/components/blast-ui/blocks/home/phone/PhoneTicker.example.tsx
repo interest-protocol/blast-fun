@@ -1,7 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { ArrivingTickerExample, LiveTickerExample, TabsExample } from "./example-phone-live.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
-import { buyerTone } from "../../../kit/AvatarBall.tsx";
 import { PhoneTicker, type PhoneTickerBuy, type PhoneTickerMover } from "./PhoneTicker.tsx";
 
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
@@ -27,7 +26,7 @@ const MOVERS: PhoneTickerMover[] = [
 const MAYA: PhoneTickerBuy = {
   ...RHO,
   id: "maya-stone",
-  who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: buyerTone("maya") },
+  who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" },
 };
 
 const examples: KitExample[] = [
@@ -47,7 +46,7 @@ const examples: KitExample[] = [
     title: "Ticker, somebody you follow with no picture: their initial on their own tint",
     frame: "phone",
     height: 60,
-    render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "Sam", avatar: null, tone: buyerTone("sam") } }} />,
+    render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "Sam", avatar: null, tone: "buyer-cyan" } }} />,
   },
   {
     id: "phone-ticker-followed-long",
@@ -55,7 +54,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneTicker buy={{ ...MAYA, id: "maya-long", who: { name: "Maya Thunderbolt Capital Partners", avatar: "/blast-star-eyes-logo.png", tone: buyerTone("maya") }, amount: 12840.5, pay: "USDC", big: true }} />
+      <PhoneTicker buy={{ ...MAYA, id: "maya-long", who: { name: "Maya Thunderbolt Capital Partners", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: 12840.5, pay: "USDC", big: true }} />
     ),
   },
   { id: "phone-ticker-live", title: "Ticker, live buys", frame: "phone", height: 60, render: () => <LiveTickerExample first={RHO} /> },
