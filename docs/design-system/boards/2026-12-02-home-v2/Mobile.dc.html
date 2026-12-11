@@ -3068,7 +3068,7 @@ class Component extends DCLogic {
           self.qbSave(c);
         } };
       }),
-      qbPresets: qbPre.map(function (p) { return { label: p.pc + '%', aria: p.pc + '% of your ' + qc + ', ' + p.a + ' ' + qc, on: p.a > 0 && qbN === p.a ? 'true' : 'false', pick: function () { if (p.a > 0) { self.setQb(String(p.a)); } } }; }),
+      qbPresets: qbPre.map(function (p) { return { label: p.pc === 100 ? 'Max' : p.pc + '%', aria: (p.pc === 100 ? 'Max, all your ' : p.pc + '% of your ') + qc + ', ' + p.a + ' ' + qc, on: p.a > 0 && qbN === p.a ? 'true' : 'false', pick: function () { if (p.a > 0) { self.setQb(String(p.a)); } } }; }),
       qbRef: this.qbRef,
       onQbAmt: function (e) { var v = String(e.target.value).replace(/[^0-9.]/g, ''); if (v !== e.target.value) { e.target.value = v; } self.setQb(v); },
       openQb: function () { self.openQb(); }, closeQb: function () { self.closeQb(); },

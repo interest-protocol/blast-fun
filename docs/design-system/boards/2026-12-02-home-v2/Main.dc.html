@@ -2762,7 +2762,7 @@ class Component extends DCLogic {
     this.setState({ pfOpen: open, pfSell: null, lanePop: null, sndPop: false, kyPop: false, srch: false, acctMenu: false });
     this.tbFocus(open ? '#pf-sheet .pf-x' : '#pf-b');
   }
-  /* Sell from the sheet: pick 25 / 50 / 75 / 100%, then one press. The SUI lands in your balance and the row shrinks. */
+  /* Sell from the sheet: pick 25 / 50 / 75% or Max, then one press. The SUI lands in your balance and the row shrinks. */
   pfSellGo(x) {
     var self = this, st = this.state, sel = st.pfSell;
     if (!sel || !sel.pct || st.pfBusy) { return; }
@@ -5034,9 +5034,9 @@ class Component extends DCLogic {
           selling: sel ? 'true' : 'false', isSelling: !!sel, sellStr: sel ? 'true' : 'false', sellAria: 'Sell ' + nm,
           sell: function () { self.setState({ pfSell: sel ? null : { t: h.t, pct: null } }); if (!sel) { self.tbFocus('#pf-sheet [data-pt="' + h.t + '"] .k-chip'); } },
           psLabel: 'How much ' + nm + ' to sell',
-          presets: [25, 50, 75, 100].map(function (p) { return { label: p + '%', on: sel && sel.pct === p ? 'true' : 'false', pick: function () { self.setState({ pfSell: { t: h.t, pct: p } }); } }; }),
+          presets: [25, 50, 75, 100].map(function (p) { return { label: p === 100 ? 'Max' : p + '%', on: sel && sel.pct === p ? 'true' : 'false', pick: function () { self.setState({ pfSell: { t: h.t, pct: p } }); } }; }),
           hasPick: !!(sel && sel.pct),
-          line: sel && sel.pct ? 'You sell ' + sel.pct + '% of your ' + h.t + ' for about ' + m(get) + ' in SUI. Price can move ' + slip + '% before it lands.' : '',
+          line: sel && sel.pct ? 'You sell ' + (sel.pct === 100 ? 'all your ' : sel.pct + '% of your ') + h.t + ' for about ' + m(get) + ' in SUI. Price can move ' + slip + '% before it lands.' : '',
           goLabel: s.pfBusy === h.t ? 'Selling' : 'Sell ' + m(get), sBusy: s.pfBusy === h.t ? 'true' : 'false',
           go: function () { self.pfSellGo(x); },
           boltLabel: !qOk ? 'Quick buy: set an amount first' : (!qEn ? 'Not enough ' + qc + ' to quick buy ' + qAt + ' of ' + nm : 'Quick buy ' + qAt + ' of ' + nm),
