@@ -13,3 +13,8 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* In the older `FieldGroup` frame (12 px end padding) the chip sits 4 px from the edge, as the kit's trailing button does. */
+:global([data-ui-field]) > .chip:last-child {
+  margin-inline-end: -0.5rem;
+}

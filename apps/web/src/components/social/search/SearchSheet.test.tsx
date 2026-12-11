@@ -108,8 +108,7 @@ test("Search announces its first pending results instead of showing an empty ans
   assert.doesNotMatch(html, /No results/);
   const list = document.querySelector('[role="listbox"]')!;
   assert.equal(list.hasAttribute("inert"), true, "previous results cannot be activated while pending");
-  // Among the sheet's live regions (the field's Paste chip keeps an empty one), the loading one says it.
-  assert.ok([...document.querySelectorAll('[role="status"]')].some((status) => /Previous matches/.test(status.textContent ?? "")));
+  assert.match(document.querySelector('[role="status"]')?.textContent ?? "", /Previous matches/);
   assert.equal(document.querySelector('[role="combobox"]')?.hasAttribute("aria-activedescendant"), false);
   assert.equal(list.querySelector('[aria-selected="true"]'), null);
 });

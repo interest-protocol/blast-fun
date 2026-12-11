@@ -35,7 +35,7 @@ async function mount(t: test.TestContext, element: React.ReactNode) {
   return {
     input: container.querySelector("input")!,
     chip: () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Paste") ?? null,
-    status: () => container.querySelector('[role="status"]')!.textContent,
+    status: () => container.querySelector('[role="status"]')?.textContent ?? null,
   };
 }
 
@@ -74,6 +74,19 @@ test("a refused or empty read changes nothing and leaves the field focused for a
   assert.deepEqual(changes, []);
 });
 
+test("text typed while the read waits (Chrome's prompt) is never replaced, and a second tap pastes nothing twice", async (t) => {
+  let answer!: (text: string) => void;
+  clipboard = () => new Promise((resolve) => { answer = resolve; });
+  const field = await mount(t, <Address />);
+  const chip = field.chip()!;
+  await act(async () => { chip.click(); chip.click(); });
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setter.call(field.input, "0x12"); field.input.dispatchEvent(new window.Event("input", { bubbles: true })); });
+  await act(async () => answer("0xfeed"));
+  assert.deepEqual(changes, ["0x12"]);
+  assert.equal(field.input.value, "0x12");
+});
+
 test("a field that cannot take text shows no chip", async (t) => {
   const field = await mount(t, <Address disabled />);
   assert.equal(field.chip(), null);
@@ -85,4 +98,5 @@ test("a browser that cannot read the clipboard shows no chip", async (t) => {
   t.after(() => Object.defineProperty(window.navigator, "clipboard", saved));
   const field = await mount(t, <Address />);
   assert.equal(field.chip(), null);
+  assert.equal(document.querySelector('[role="status"]'), null, "no live region where the chip cannot work");
 });

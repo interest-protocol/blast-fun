@@ -18,15 +18,22 @@ export function canReadClipboard(): boolean {
   return typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 }
 
+/** What a read gave: text to paste, a clipboard with no text, or a refusal (dismissed, denied, unsupported). */
+export type ClipboardRead = Readonly<{ kind: "text"; text: string }> | Readonly<{ kind: "empty" }> | Readonly<{ kind: "refused" }>;
+
 /**
  * Reads the clipboard. Call it first thing in the press handler, before any await: Safari only
- * allows the read inside the press. Resolves `null` for a refusal, a missing API or nothing usable.
+ * allows the read inside the press.
  */
-export function readClipboard(): Promise<string | null> {
+export function readClipboard(): Promise<ClipboardRead> {
+  const refused = { kind: "refused" } as const;
   try {
-    return navigator.clipboard.readText().then(pastedText, () => null);
+    return navigator.clipboard.readText().then((raw) => {
+      const text = pastedText(raw);
+      return text === null ? { kind: "empty" as const } : { kind: "text" as const, text };
+    }, () => refused);
   } catch {
-    return Promise.resolve(null);
+    return Promise.resolve(refused);
   }
 }
 
@@ -42,13 +49,9 @@ export function fillField(input: HTMLInputElement, text: string): void {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-/** What to do instead when the read gives nothing: the platform's own paste, in its words. */
-export function pasteHint(touch: boolean, mac: boolean): string {
-  if (touch) return "Hold the field to paste";
-  return mac ? "Press ⌘V to paste" : "Press Ctrl+V to paste";
-}
-
 let denied = false;
+/** The permission query has answered (or there is none to ask), so the chip may show without flashing. */
+let settled = false;
 let watched: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
@@ -65,9 +68,12 @@ function watchPermission(): Promise<void> {
         for (const listener of listeners) listener();
       };
       status.addEventListener("change", update);
+      settled = true;
       update();
     } catch {
       // No such permission here: the browser asks on each read.
+      settled = true;
+      for (const listener of listeners) listener();
     }
   })();
   return watched;
@@ -80,7 +86,8 @@ export const pasteSupport = {
     if (canReadClipboard() && typeof navigator.permissions?.query === "function") void watchPermission();
     return () => listeners.delete(listener);
   },
-  snapshot: (): boolean => canReadClipboard() && !denied,
+  /** Where the permission can be queried, the chip waits for its answer, so a remembered refusal never paints it. */
+  snapshot: (): boolean => canReadClipboard() && !denied && (settled || typeof navigator.permissions?.query !== "function"),
   /** The server cannot know: the chip appears once the page is live. */
   serverSnapshot: (): boolean => false,
 };
@@ -88,6 +95,7 @@ export const pasteSupport = {
 /** Test seam: forget the watched permission. */
 export function resetPasteSupportForTest(): void {
   denied = false;
+  settled = false;
   watched = null;
   listeners.clear();
 }

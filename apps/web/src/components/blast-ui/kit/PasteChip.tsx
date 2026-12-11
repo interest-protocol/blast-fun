@@ -1,11 +1,19 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useState, useSyncExternalStore, type RefObject } from "react";
 
 import { KitButton } from "./KitButton.tsx";
 import { kitToast } from "./kit-toast.tsx";
-import { fillField, pasteHint, pasteSupport, readClipboard } from "./paste-text.ts";
+import { fillField, pasteSupport, readClipboard } from "./paste-text.ts";
 import styles from "./PasteChip.module.css";
+
+/** Said when the clipboard holds no text: what to do next, not what went wrong. */
+export const EMPTY_CLIPBOARD = "Copy an address first, then tap Paste";
+
+/** This browser can paste from the chip right now (false on the server and until Chrome's permission answers). */
+export function usePasteSupport(): boolean {
+  return useSyncExternalStore(pasteSupport.subscribe, pasteSupport.snapshot, pasteSupport.serverSnapshot);
+}
 
 export type PasteChipProps = Readonly<{
   /** The field it fills, right before it in the same frame (`FieldBox element="div"` or a `FieldGroup`). */
@@ -22,45 +30,43 @@ export type PasteChipProps = Readonly<{
  * "Paste" inside a field where pasting is the normal way in (an address, a coin type): one tap
  * instead of a long-press. Shown while the field is empty and editable, in a browser that can read
  * the clipboard; gone once the field has text. A press reads the clipboard, fills the field through
- * its own change handler and leaves focus in it. When the read gives nothing (refused, dismissed,
- * empty), the field takes focus and a toast names the platform's own paste.
+ * its own change handler and leaves focus in it.
  *
- * It follows the field in the tab order. A pointer press never takes focus from the field, so a
- * phone keyboard that is up stays up.
+ * A refused read (the trader dismissed Safari's bubble or Chrome's prompt) just focuses the field
+ * for a normal paste; an empty clipboard also says what to do next. Text typed while a prompt was
+ * up is never replaced. The chip follows the field in the tab order, and a pointer press never
+ * takes focus from the field, so a phone keyboard that is up stays up.
  */
 export function PasteChip({ target, value, disabled = false, size = "sm" }: PasteChipProps) {
-  const supported = useSyncExternalStore(pasteSupport.subscribe, pasteSupport.snapshot, pasteSupport.serverSnapshot);
+  const supported = usePasteSupport();
   const [said, setSaid] = useState("");
-  const pending = useRef(false);
-  const show = supported && value === "" && !disabled;
+  if (!supported) return null;
 
   async function paste() {
-    if (pending.current) return;
-    pending.current = true;
     // The read starts inside the press, before any await, as Safari requires.
-    const text = await readClipboard();
-    pending.current = false;
+    const result = await readClipboard();
     const input = target.current;
-    if (!input?.isConnected) return;
+    // Gone, or a send started meanwhile: nothing to fill and nowhere to send the trader.
+    if (!input?.isConnected || input.readOnly || input.disabled) return;
     input.focus({ preventScroll: true });
-    if (text === null || input.readOnly || input.disabled) {
-      kitToast({ tone: "neutral", text: pasteHint(window.matchMedia("(pointer: coarse)").matches, /Mac|iPhone|iPad/.test(navigator.userAgent)) });
-      return;
-    }
-    fillField(input, text);
+    // Typed while Chrome's prompt was open: the trader's text wins.
+    if (input.value !== "") return;
+    if (result.kind === "empty") kitToast({ tone: "neutral", text: EMPTY_CLIPBOARD });
+    if (result.kind !== "text") return;
+    fillField(input, result.text);
     // VoiceOver skips a repeat of the last message, so a second paste adds a no-break space.
     setSaid((last) => (last === "Pasted" ? "Pasted " : "Pasted"));
   }
 
   return (
     <>
-      {show ? (
+      {/* Before the chip, so the chip is the frame's last child and takes the kit's trailing inset. */}
+      <span className={styles.status} role="status">{said}</span>
+      {value === "" && !disabled ? (
         <KitButton className={styles.chip} onClick={() => void paste()} onMouseDown={(event) => event.preventDefault()} size={size}>
           Paste
         </KitButton>
       ) : null}
-      {/* Outside the chip, which goes as the field fills. */}
-      <span className={styles.status} role="status">{said}</span>
     </>
   );
 }

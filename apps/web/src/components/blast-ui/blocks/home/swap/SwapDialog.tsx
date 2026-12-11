@@ -10,7 +10,7 @@ import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.t
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
+import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
 import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
@@ -307,6 +307,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   queryRef: React.RefObject<HTMLInputElement | null>;
 }>) {
   const listRef = useRef<HTMLDivElement>(null);
+  const queryId = useId();
   const [scope, setScope] = useState<PickerScope>("all");
   const browsing = !picker.query.trim();
   const shownScope = browsing ? scope : "all";
@@ -325,8 +326,8 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   return (
     <div className={clsx("sw-pk", styles.picker)}>
       <FieldBox className="sw-q" element="div" size="md">
-        <SearchIcon />
-        <FieldBoxInput aria-label="Search coins" autoComplete="off" onChange={(event) => onQuery(event.target.value)} onKeyDown={onKeyDown}
+        <FieldBoxIcon htmlFor={queryId}><SearchIcon /></FieldBoxIcon>
+        <FieldBoxInput aria-label="Search coins" autoComplete="off" id={queryId} onChange={(event) => onQuery(event.target.value)} onKeyDown={onKeyDown}
           placeholder="Search coins" ref={queryRef} spellCheck={false} value={picker.query} />
         <PasteChip size="xs" target={queryRef} value={picker.query} />
       </FieldBox>

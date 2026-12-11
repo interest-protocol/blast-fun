@@ -1,3 +1,25 @@
+/* A FieldBox's leading icon that labels its input (FieldBoxIcon): drawn as the kit draws a leading svg. */
+.icon {
+  display: flex;
+  flex: none;
+  color: var(--c-muted, #98989f);
+  cursor: text;
+}
+
+.icon > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:global(.k-field:is(.md, .sm)) > .icon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+:global(.k-field):has(> .icon:first-child) {
+  padding-left: 12px;
+}
+
 /* The brighter label tone of popovers and sheets (the board sets it inline). */
 .label.label[data-tone="soft"] {
   color: var(--c-ink-3, #b4b4bb);

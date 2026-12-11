@@ -6,7 +6,7 @@ import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
+import { PasteChip, usePasteSupport } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
@@ -197,7 +197,9 @@ function SearchHeading({ home, id, close }: Readonly<{ home: boolean; id: string
 }
 
 function SearchClear({ home, empty, clear }: Readonly<{ home: boolean; empty: boolean; clear: () => void }>) {
-  if (!home && empty) return null;
+  // Home holds the clear's place while empty so nothing moves; where Paste shows, Paste holds it instead.
+  const pasting = usePasteSupport();
+  if (empty && (!home || pasting)) return null;
   return <IconButton aria-hidden={empty || undefined} aria-label="Clear search" className={styles.clear} disabled={empty} size="xs" title="Clear search"
     onClick={clear}><CloseIcon /></IconButton>;
 }

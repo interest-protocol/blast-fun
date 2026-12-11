@@ -95,6 +95,14 @@ export function FieldBox({
   );
 }
 
+/**
+ * A `FieldBox`'s leading icon as the label of its input, so a press on it still focuses the field
+ * when the box is a `div` (it holds a button such as Paste). The input keeps its own `aria-label`.
+ */
+export function FieldBoxIcon({ htmlFor, children }: Readonly<{ htmlFor: string; children: ReactNode }>) {
+  return <label className={styles.icon} htmlFor={htmlFor}>{children}</label>;
+}
+
 export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "style"> & {
   /** Layout or the place's board class (e.g. the search field's input); the box still gives it its look. */
   className?: string;

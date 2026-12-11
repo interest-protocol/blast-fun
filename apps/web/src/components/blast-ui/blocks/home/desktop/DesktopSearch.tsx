@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
-import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -86,8 +86,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
       >
         <KitDialogHeader title="Search" />
         <FieldBox element="div" size="md">
-          {/* The box is a div for the Paste chip, so the magnifier is the label that focuses the field. */}
-          <label className={styles.searchIcon} htmlFor={inputId}><SearchIcon /></label>
+          <FieldBoxIcon htmlFor={inputId}><SearchIcon /></FieldBoxIcon>
           <FieldBoxInput
             aria-activedescendant={activeId}
             aria-autocomplete="list"
