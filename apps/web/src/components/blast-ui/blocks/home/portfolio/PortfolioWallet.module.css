@@ -1,13 +1,17 @@
 /*
  * The board drew these rows for "SUI" and "USDC". A real wallet holds launch coins with longer
- * tickers and far bigger balances, so the ticker takes the squeeze and the figures keep their width.
+ * tickers and far bigger balances, so the ticker and the amount take the squeeze and the money
+ * keeps its width.
  */
-.sym.sym { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.figures.figures { flex: 0 0 auto; }
+.figures.figures { flex: 0 0 auto; max-inline-size: 60%; }
 
-.balances.balances { flex: 1 1 0; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* Only the holdings list gives way; the total, the wallet row and the notes keep their height. */
+.note.note { flex: 0 0 auto; white-space: normal; overflow: visible; text-overflow: clip; }
+
+.balances.balances { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 .walletScope {
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;

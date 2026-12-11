@@ -666,6 +666,7 @@ The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wal
 | `phone-header` | Header, signed in | phone |
 | `phone-header-down` | Header, a red day | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
+| `phone-header-switcher` | Header with the wallet switcher: loading, a short total, a long total, a nine-figure total | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard
@@ -903,6 +904,8 @@ The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wa
 | Example | Title | Frame |
 | --- | --- | --- |
 | `wallet-phone` | Phone wallet sheet: total, SUI and USDC, Deposit, Withdraw, Bridge | phone |
+| `wallet-phone-full` | Phone wallet sheet: ten coins, one with no price — the list scrolls, the sheet does not | phone |
+| `wallet-phone-small` | Phone wallet sheet: one coin — the sheet hugs it | phone |
 
 ### WalletDeposit
 

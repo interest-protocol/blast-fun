@@ -710,12 +710,16 @@
 [data-blast-ui] .wl-v{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:48px}
 [data-blast-ui] .wl-tot>.k-delta{font-size:15px;line-height:20px}
 [data-blast-ui] .wl-bals{display:flex;flex-direction:column}
-[data-blast-ui] .wl-bal{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px;box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
-[data-blast-ui] .wl-bal:last-child{box-shadow:none}
+[data-blast-ui] .wl-bal{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px}
 [data-blast-ui] .wl-bal>img{flex:0 0 auto;width:32px;height:32px;object-fit:contain}
-[data-blast-ui] .wl-bal>.wl-sym{flex:1 1 auto;font-size:15px;font-weight:600}
-[data-blast-ui] .wl-bal>.num{display:flex;flex-direction:column;align-items:flex-end;font-size:15px;font-weight:600;line-height:20px}
-[data-blast-ui] .wl-bal>.num>span{font-size:13px;font-weight:400;line-height:20px;color:var(--c-muted,#98989F)}
+[data-blast-ui] .wl-bal>.wl-id{flex:1 1 auto;min-width:0;display:grid;grid-template-rows:20px 20px;align-content:center;justify-items:start}
+[data-blast-ui] .wl-bal>.num{flex:0 0 auto;min-width:0;display:grid;grid-template-rows:20px 20px;align-content:center;justify-items:end;font-size:15px;font-weight:600;line-height:20px}
+[data-blast-ui] .wl-bal>.wl-id>*,[data-blast-ui] .wl-bal>.num>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-blast-ui] .wl-sym{font-size:15px;font-weight:600;line-height:20px}
+[data-blast-ui] .wl-amt{font-size:13px;font-weight:400;line-height:20px;color:var(--c-muted,#98989F)}
+[data-blast-ui] .wl-val{font-size:15px;font-weight:600;line-height:20px}
+[data-blast-ui] .wl-val[data-none]{font-size:13px;font-weight:400;color:var(--c-muted,#98989F)}
+[data-blast-ui] .wl-bal>.num>.k-delta{font-size:13px;font-weight:400;line-height:20px}
 [data-blast-ui] .wl-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 [data-blast-ui] .wl-acts>.k-btn{--h:44px;--fs:15px;--ic:18px;padding:0 8px}
 [data-blast-ui] .wl-pf{align-self:center;--h:44px;--fs:15px}
