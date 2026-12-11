@@ -44,7 +44,7 @@ function assertMoreButton(html: string, label?: string): void {
 const ctaButton = (label: string) => new RegExp(`<button aria-haspopup="dialog" type="button" class="button cta" data-ui-button="" data-ui-size="md" data-ui-variant="secondary">${label}</button>`);
 const ctaLink = (label: string, href: string) => new RegExp(`<a class="btn btn-line cta" href="${href}">${label}</a>`);
 
-test("§3.1 a named commit: avatar link, name with the rosette, @handle · 6m linked to Suiscan, BLAST $2,000 MRDN, the why", () => {
+test("§3.1 a named commit: avatar link, name with the check, @handle · 6m linked to Suiscan, BLAST $2,000 MRDN, the why", () => {
   const html = card(feedItem());
   // The shared card surface (lit top edge, hairline) carries the post.
   const post = [...JSDOM.fragment(html).children].find((node) => node.matches('article.card.post[data-surface=""]'));

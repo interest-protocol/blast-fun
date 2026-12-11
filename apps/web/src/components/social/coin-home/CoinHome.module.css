@@ -252,7 +252,6 @@ a.name:active { opacity: .6; }
 .tapeItem > span:first-child { width: 1.375rem !important; height: 1.375rem !important; }
 .tapeText { white-space: nowrap; }
 .tapeName { font-weight: 600; color: var(--ink); }
-.tapeText :global(.verified) { margin-left: 0.1875rem; }
 .tapeCoin { font-weight: 600; color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { .tapeName:hover, .tapeCoin:hover { text-decoration: underline 1px; text-underline-offset: 0.1875rem; } }
 .tapeWhen { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }

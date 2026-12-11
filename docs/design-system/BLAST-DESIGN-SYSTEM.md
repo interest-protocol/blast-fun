@@ -69,7 +69,7 @@ Competitions, Swap, phones and the shared library sheet.
   - Persistent chrome is neutral (2026-11-14 design pass, approved by the
     founder): the top bar's Deposit and Create in navigation use the
     neutral control surface, so each page keeps its
-    own one pink primary. Account verification uses the ink rosette. The
+    own one pink primary. Account verification uses the ink check. The
     deployer badge uses a mini pink Blast helmet beside the coin name or
     ticker. Hovering over it shows “Known Deployer”.
     Write "PnL", never "P&L".

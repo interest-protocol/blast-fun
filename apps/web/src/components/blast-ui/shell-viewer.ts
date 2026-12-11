@@ -1,6 +1,6 @@
 /**
  * The signed-in account as the shell shows it: the top bar's avatar and the
- * account menu. `verified` is the rosette:
+ * account menu. `verified` is the check:
  * `me.verified` (OA-8: X linked; UI-02/03 added the field). `callsign` and `displayName` are null for a
  * session whose Blast Account is not created yet.
  */
