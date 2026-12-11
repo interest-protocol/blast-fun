@@ -130,7 +130,7 @@ const PresetContext = createContext<PresetStore | null>(null);
  * Holds the preset for every page under the shell, so the header's ⚡ carries the same figures on
  * Home, a coin page and the profile, and a change in one place is the change everywhere.
  */
-export function PresetPrefsProvider({ initial, children }: Readonly<{ initial: PresetPrefs; children: ReactNode }>) {
+export function PresetPrefsProvider({ initial, children }: Readonly<{ initial: PresetPrefs; children?: ReactNode }>) {
   const store = usePresetStore(initial);
   return <PresetContext value={store}>{children}</PresetContext>;
 }

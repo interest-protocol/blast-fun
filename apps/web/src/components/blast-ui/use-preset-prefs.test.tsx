@@ -243,7 +243,6 @@ test("when the move cannot be written, the figures still hold for the visit", as
 
 test("the move off Home's cookie happens once: the figures go into the preset cookie and leave Home's", async () => {
   const tab = freshTab();
-  const { view } = tab;
   try {
     tab.oldHomeCookie(HOME_12_50_USDC);
     await tab.render(parsePresetPrefs(undefined, HOME_12_50_USDC));

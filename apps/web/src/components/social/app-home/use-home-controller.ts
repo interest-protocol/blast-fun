@@ -7,7 +7,7 @@ import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-hom
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 
-import { type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
+import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, TrendingWindow } from "./app-home-model";
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;

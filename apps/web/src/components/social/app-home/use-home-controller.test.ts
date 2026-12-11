@@ -50,7 +50,7 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
     home.openTab("posts");
     return null;
   }
-  renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS, children: createElement(Probe) }));
+  renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
   assert.equal(saved.tabFilters.trending, NO_TAB_FILTER);
   assert.equal(saved.sort, "trending");
   assert.equal(saved.lane, "graduated");
