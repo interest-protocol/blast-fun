@@ -70,7 +70,7 @@ import styles from "./PresalePanel.module.css";
 import { useCoinRead } from "./use-coin-read";
 import { useWorkspaceLiveClock, useWorkspaceLiveKey } from "../live-clock";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 type Props = Readonly<{
   /** This account's existing commitment, shown beside the costs; omitted for a guest. */
@@ -911,9 +911,7 @@ function CommitFields({
           placeholder="0"
           value={setup.commitment.amount}
           disabled={busy}
-          onChange={(event) => draft({ amount: decimalText(event) })}
-          onPaste={(event) => pasteDecimal(event, (amount) => draft({ amount }))}
-          onDrop={(event) => dropDecimal(event, (amount) => draft({ amount }))}
+          {...decimalFieldProps((amount) => draft({ amount }))}
         />
         <span id={unitId} className="sr">Amount in {symbol}</span>
       </FieldGroup>

@@ -48,3 +48,23 @@ export function dropDecimal(event: DragEvent<HTMLInputElement>, apply: (text: st
   input.focus();
   apply(decimalPoint(dropped.trim()));
 }
+
+/**
+ * The handlers an amount field needs so a comma is read as the decimal mark it
+ * is on a comma keypad, whichever way the text arrives: typed, pasted or
+ * dropped. Every `inputMode="decimal"` amount field spreads these, so no field
+ * is left refusing `0,1` (#1033, #570); `scripts/eslint/shared-controls.mjs`
+ * fails a field that does not.
+ *
+ * A field that refuses a keystroke and re-renders the text it already showed
+ * keeps its own `onInput` instead (`CoinTradeFields`): React's change tracker
+ * holds back `onChange` when the value it rendered is the value it tracked, and
+ * the refused keystroke would stay on screen.
+ */
+export function decimalFieldProps(apply: (text: string) => void) {
+  return {
+    onChange: (event: FormEvent<HTMLInputElement>) => apply(decimalText(event)),
+    onPaste: (event: ClipboardEvent<HTMLInputElement>) => pasteDecimal(event, apply),
+    onDrop: (event: DragEvent<HTMLInputElement>) => dropDecimal(event, apply),
+  };
+}

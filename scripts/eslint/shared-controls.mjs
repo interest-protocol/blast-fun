@@ -37,6 +37,33 @@ function isDisclosureChevron(node, buttons, chevrons) {
   return false;
 }
 
+const commaReaders = new Set(['decimalFieldProps', 'decimalText']);
+
+/** Whether an amount field reads its text through the shared comma reader, directly or through a spread. */
+function readsCommaDecimal(node, importsReader) {
+  let spread = false;
+  const named = (value) => {
+    if (!value || typeof value !== 'object') return false;
+    if (value.type === 'Identifier' && commaReaders.has(value.name)) return true;
+    return Object.keys(value).some((key) => {
+      if (key === 'parent') return false;
+      const child = value[key];
+      if (Array.isArray(child)) return child.some(named);
+      return child && typeof child.type === 'string' ? named(child) : false;
+    });
+  };
+  for (const attr of node.attributes) {
+    if (attr.type === 'JSXSpreadAttribute') spread = true;
+    if (named(attr)) return true;
+  }
+  // Handlers spread in from elsewhere in a file that reads commas are already covered.
+  return spread && importsReader;
+}
+
+function isDecimalField(node) {
+  return node.attributes.some((attr) => attr.name?.name === 'inputMode' && attr.value?.type === 'Literal' && attr.value.value === 'decimal');
+}
+
 /** Existing screens may migrate gradually; new screens cannot start another control system. */
 export const sharedControls = {
   meta: {
@@ -46,16 +73,20 @@ export const sharedControls = {
       style: 'Shared controls own geometry and focus. Use a size/variant and a layout class instead of inline styles.',
       disclosure: 'Use DisclosureButton for an expandable chevron control; it owns glyph size, inset and expansion direction.',
       boundary: 'UI primitives must not import feature, data or transaction logic. Pass presentation props and callbacks.',
+      decimal: 'An amount field must read the comma a comma keypad types as the decimal mark: spread decimalFieldProps(apply), or pass the text through decimalText. Without it `0,1` is refused or read as 1.',
     },
   },
   create(context) {
     const file = relative(context.cwd, context.filename).replaceAll('\\', '/');
     const native = [];
+    const readsCommas = context.sourceCode.ast.body.some((node) => node.type === 'ImportDeclaration' && /lib\/decimal-input(\.ts)?$/.test(node.source.value));
+    const example = /\.example\.tsx$/.test(file);
     const inPrimitive = primitives.test(file);
     const { controlNames, buttons, chevrons } = importedControls(context.sourceCode.ast.body);
     return {
       JSXOpeningElement(node) {
         const name = node.name.type === 'JSXIdentifier' ? node.name.name : null;
+        if (!example && isDecimalField(node) && !readsCommaDecimal(node, readsCommas)) context.report({ node, messageId: 'decimal' });
         if (!inPrimitive && isDisclosureChevron(node, buttons, chevrons)) context.report({ node, messageId: 'disclosure' });
         // Select migration is complete; a legacy allowance cannot reintroduce browser arrows.
         if (name === 'select' && !inPrimitive) { context.report({ node, messageId: 'native' }); return; }

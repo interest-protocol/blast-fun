@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 
@@ -159,7 +160,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
             <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
               <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
               <FieldBoxInput aria-describedby={invalid ? errorId : undefined} aria-invalid={invalid} aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
-                onChange={(event) => updateDraft(event.target.value)}
+                {...decimalFieldProps(updateDraft)}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();

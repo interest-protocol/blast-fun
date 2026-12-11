@@ -2,6 +2,7 @@
 
 import { useId, useSyncExternalStore } from "react";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { TradeFill } from "#web/components/blast-ui/CoinAmount.tsx";
 import { useCommitClock } from "#web/components/social/commit/commit-clock.ts";
 
@@ -389,7 +390,7 @@ function VenueAmount({ id, direction, unit, amount, editable, recorded, amountEr
         disabled={!editable || !recorded}
         aria-invalid={amountError ? true : undefined}
         aria-describedby={`${id}-amount-help`}
-        onChange={(event) => edit({ amount: event.target.value })}
+        {...decimalFieldProps((amount) => edit({ amount }))}
       />
       <p id={`${id}-amount-help`} className={amountError ? styles.error : styles.note}>
         {amountError ??

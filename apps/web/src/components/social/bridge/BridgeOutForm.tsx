@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useQuery } from "@tanstack/react-query";
 import { hexlify, toUtf8Bytes } from "ethers";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
@@ -603,7 +604,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
             disabled={locked}
             id={id}
             inputMode="decimal"
-            onChange={(event) => edit(() => setAmount(event.currentTarget.value))}
+            {...decimalFieldProps((text) => edit(() => setAmount(text)))}
             placeholder="0"
             value={amount}
           />

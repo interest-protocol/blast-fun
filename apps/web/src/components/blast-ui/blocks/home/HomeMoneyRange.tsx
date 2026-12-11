@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Slider } from "@base-ui/react/slider";
 import { useId, useRef, useState } from "react";
 
@@ -121,11 +122,11 @@ function MoneyInput({ id, label, onChange, placeholder, value }: Readonly<{
     <FieldGroup htmlFor={id} label={label} tone="soft">
       <FieldInput autoComplete="off" className={styles.input} id={id} inputMode="decimal" num placeholder={placeholder} size="md"
         onBlur={() => setEditing(null)}
-        onChange={(event) => {
-          setEditing(event.target.value);
-          const text = rangeInputText(event.target.value);
+        {...decimalFieldProps((typed) => {
+          setEditing(typed);
+          const text = rangeInputText(typed);
           if (text !== null && text !== value) onChange(text);
-        }}
+        })}
         value={editing ?? value}
       />
     </FieldGroup>

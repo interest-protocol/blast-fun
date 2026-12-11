@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useId } from "react";
 
 import { FieldInput, Presets } from "../../../kit/Field.tsx";
@@ -88,7 +89,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
                 id={field}
                 inputMode="decimal"
                 num
-                onChange={(event) => onAmount(event.currentTarget.value)}
+                {...decimalFieldProps(onAmount)}
                 placeholder="0"
                 value={amount}
               />

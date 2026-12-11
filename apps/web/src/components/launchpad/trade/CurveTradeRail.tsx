@@ -2,6 +2,7 @@
 
 import { useId, useSyncExternalStore } from "react";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { splitDiagnostic } from "#web/lib/errors.ts";
 import { StatusText } from "../primitives/StatusText";
 import type { ActionState, SignerKind } from "../transaction/action-machine";
@@ -409,7 +410,7 @@ function CurveAmount({ id, direction, unit, amount, editable, amountError, short
         disabled={!editable}
         aria-invalid={amountError ? true : undefined}
         aria-describedby={`${id}-amount-help`}
-        onChange={(event) => edit({ amount: event.target.value })}
+        {...decimalFieldProps((amount) => edit({ amount }))}
       />
       <p id={`${id}-amount-help`} className={amountError ? styles.error : styles.note}>
         {amountError ??

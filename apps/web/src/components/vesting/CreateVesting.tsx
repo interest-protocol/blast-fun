@@ -1,4 +1,5 @@
 "use client";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
@@ -462,7 +463,7 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
           {...fieldProps(form, "total")}
           autoComplete="off"
           inputMode="decimal"
-          onChange={(event) => update({ total: event.target.value })}
+          {...decimalFieldProps((total) => update({ total }))}
           placeholder="0.00"
           value={draft.total}
         />
@@ -1074,9 +1075,7 @@ function ReleaseRow({ row, index, form, patch, remove }: Readonly<{
       <input
         {...fieldProps(form, `amount-${row.key}`)}
         inputMode="decimal"
-        onChange={(event) =>
-          patch({ amount: event.target.value })
-        }
+        {...decimalFieldProps((amount) => patch({ amount }))}
         placeholder="0.00"
         value={row.amount}
       />

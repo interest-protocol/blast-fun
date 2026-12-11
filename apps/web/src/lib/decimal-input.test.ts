@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ClipboardEvent, DragEvent, FormEvent } from "react";
 
-import { decimalText, dropDecimal, pasteDecimal } from "./decimal-input.ts";
+import { decimalFieldProps, decimalText, dropDecimal, pasteDecimal } from "./decimal-input.ts";
 
 const field = (value: string, start = value.length, end = start) => ({ value, selectionStart: start, selectionEnd: end }) as HTMLInputElement;
 
@@ -55,4 +55,18 @@ test("dropDecimal replaces the field with the dropped amount, read by the same r
   assert.deepEqual(dropped("12", "5"), { applied: null, prevented: false }, "a drop without a comma is the browser's");
   assert.deepEqual(dropped("12", "Hello, world"), { applied: null, prevented: false }, "a drop with no digit is the browser's");
   assert.deepEqual(dropped("12,345", ",3", [2, 4]), { applied: null, prevented: false }, "moving the field's own text keeps its grouping");
+});
+
+// Fails if an amount field's handlers stop reading a comma keypad's decimal mark (#570).
+test("decimalFieldProps reads typing, pastes and drops through the same rule", () => {
+  let applied: string | null = null;
+  const props = decimalFieldProps((text) => { applied = text; });
+  props.onChange({ currentTarget: field("0,"), nativeEvent: { data: ",", dataTransfer: null } } as unknown as FormEvent<HTMLInputElement>);
+  assert.equal(applied, "0.");
+  props.onPaste({ currentTarget: field(""), clipboardData: { getData: () => "0,5" }, preventDefault: () => undefined } as unknown as ClipboardEvent<HTMLInputElement>);
+  assert.equal(applied, "0.5");
+  const input: Record<string, unknown> = { value: "", selectionStart: 0, selectionEnd: 0, focus: () => undefined };
+  input.ownerDocument = { activeElement: null };
+  props.onDrop({ currentTarget: input, dataTransfer: { getData: () => "1,5" }, preventDefault: () => undefined } as unknown as DragEvent<HTMLInputElement>);
+  assert.equal(applied, "1.5");
 });

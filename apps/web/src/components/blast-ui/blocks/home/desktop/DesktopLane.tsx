@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalText } from "#web/lib/decimal-input.ts";
 import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { Chip } from "../../../kit/Chip.tsx";
@@ -198,7 +199,8 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       const input = event.target;
       const before = typing[box] ?? filter[box] ?? "";
       const { inputType = "" } = event.nativeEvent as Partial<InputEvent>;
-      const text = boxText(input.value, PASTE_INPUT.has(inputType));
+      // A comma keypad types the decimal mark as a comma, which `boxText` would otherwise strip ("1,5M" as 15M).
+      const text = boxText(decimalText(event), PASTE_INPUT.has(inputType));
       const shown = text ?? before;
       if (shown !== input.value) keepCaret(input, input.value.length - shown.length, shown);
       if (text === null) return;

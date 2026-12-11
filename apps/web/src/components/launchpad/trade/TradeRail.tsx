@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
 import clsx from "clsx";
@@ -498,7 +499,7 @@ function TradeAmount<Input extends TradeInput>({
               disabled={!amount.editable || !ready}
               aria-invalid={Boolean(amount.error)}
               aria-describedby={`${id}-help`}
-              onChange={(event) => controller.edit({ ...state.input, amount: event.target.value })}
+              {...decimalFieldProps((amount) => controller.edit({ ...state.input, amount }))}
             />
           </AmountFit>
           {paymentControl ?? <AmountUnit coin={units.pay} />}

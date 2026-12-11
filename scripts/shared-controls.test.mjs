@@ -47,3 +47,17 @@ test('select and disclosure geometry cannot be bypassed elsewhere in the website
   assert.equal(lint('const x = <DisclosureButton leadingIcon={<DotsIcon />}>More</DisclosureButton>', file).length, 0);
   assert.equal(lint('import {ChevronIcon} from "./Icons"; const x = <a href="/portfolio"><ChevronIcon /></a>', file).length, 0);
 });
+
+// Fails if an amount field is added that reads a comma keypad's `0,1` as 1, or refuses it (#570).
+test('an amount field reads a typed comma as the decimal mark', () => {
+  const ok = 'const x = <TextField inputMode="decimal" {...decimalFieldProps(setAmount)} />';
+  assert.equal(lint(ok).length, 0);
+  assert.equal(lint('const x = <TextField inputMode="decimal" onChange={e => set(decimalText(e))} />').length, 0);
+  assert.equal(lint('const x = <TextField inputMode="decimal" onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(lint('const x = <input inputMode="decimal" value={a} />').at(0).messageId, 'decimal');
+  assert.equal(lint('const x = <TextField inputMode="numeric" onChange={e => set(e.target.value)} />').filter(m => m.messageId === 'decimal').length, 0);
+  const spread = 'import { decimalText } from "#web/lib/decimal-input.ts"; const x = <TextField inputMode="decimal" {...box("min")} />';
+  assert.equal(lint(spread).length, 0, 'handlers spread in from a file that reads commas are covered');
+  assert.equal(lint('const x = <TextField inputMode="decimal" {...box("min")} />').at(0).messageId, 'decimal');
+  assert.equal(lint('const x = <FieldInput inputMode="decimal" num placeholder="0" />', 'apps/web/src/components/blast-ui/kit/Field.example.tsx').length, 0, 'kit examples render no state');
+});
