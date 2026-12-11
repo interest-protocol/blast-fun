@@ -33,8 +33,13 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
  * Waits until no query or mutation of `client` is fetching, and the
  * observers have heard of it (TanStack Query tells them on a later macrotask):
  * a test's "settle".
+ *
+ * The budget is wall clock, so it measures the machine as much as the code. At two seconds a busy box
+ * failed chart tests that had nothing wrong with them. It bounds a query that never finishes, which is
+ * worth seconds, not speed: a settle that works returns as soon as the queries are idle and never waits
+ * for this, so a longer budget costs a passing test nothing.
  */
-export async function settleQueries(client: QueryClient, timeoutMs = 2_000): Promise<void> {
+export async function settleQueries(client: QueryClient, timeoutMs = 10_000): Promise<void> {
   const deadline = performance.now() + timeoutMs;
   for (let idle = 0; idle < 3; ) {
     await tick();

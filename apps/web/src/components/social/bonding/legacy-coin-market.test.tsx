@@ -367,7 +367,16 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
   assert.deepEqual(times, [new Date(1790338175000 + 41_000).toISOString(), new Date(1790338175000 + 40_000).toISOString()]);
 });
 
-test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", { timeout: 12_000 }, async (t) => {
+/*
+ * Neither WAL test carries an outer `timeout`, and neither may get one back. Every wait inside them is
+ * already bounded by `waitFor`, which fails in seconds and prints what it waited for and the DOM it saw.
+ * An outer timeout adds no diagnosis and one failure mode: the runner abandons the test body mid-`act`,
+ * React's act queue stays open for the rest of the process, and the next five tests in this file render
+ * into a document that stays empty. That is how a loaded machine turned one slow test into six red ones
+ * while CI, with the box to itself, stayed green. The file's other tests run unbounded for the same
+ * reason; the longest takes about 25 seconds.
+ */
+test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -444,7 +453,7 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
 });
 
 
-test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fill between coverage windows", { timeout: 12_000 }, async (t) => {
+test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fill between coverage windows", async (t) => {
   const { document, window } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");

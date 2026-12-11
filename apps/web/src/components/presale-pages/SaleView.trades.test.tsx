@@ -69,7 +69,13 @@ function tradePage(checkpoint: number): HomeThreadPage {
   };
 }
 
-test("confirmed presale trades update the list and headline without a read, including with Holders selected", { timeout: 20_000 }, async (t) => {
+/*
+ * No outer `timeout` here, and none on any test that builds a DOM. The waits inside are bounded and say
+ * what they waited for; an outer one only lets the runner abandon the body mid-`act`, which leaves
+ * React's act queue open and the eight tests below this one rendering into an empty document.
+ * `test/no-dom-test-timeout.test.ts` keeps it that way.
+ */
+test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
   let now = FIXTURE_NOW;
   t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
