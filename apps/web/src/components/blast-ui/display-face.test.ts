@@ -38,6 +38,10 @@ const COIN_TITLE = { weight: "650", spacing: "-.025em", tabular: false };
 
 /** Each role's rule in the app, with the gate selector it stands for. */
 const ROLES = [
+  // The one not-found page (2026-12-10): its title takes the page-title role, and the 404 above it
+  // is the one display numeral drawn at heading size rather than as a figure in a row.
+  ["components/blast-ui/EmptyState.module.css", ".page .title", PAGE_TITLE],
+  ["components/blast-ui/NotFoundPanel.module.css", ".code", { weight: "800", spacing: "-.03em", tabular: false }],
   ["components/social/profile/Profile.module.css", ".tiles b", CARD_FIGURE], // Profile board: the track-record tiles, 26/650
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
   ["components/social/create/create.module.css", `${SCOPE}.cr-hero-id .t b`, { ...CARD_FIGURE, tabular: false }],

@@ -505,10 +505,18 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
   };
 }
 
+/**
+ * The rank frame's lane. It carries the source lifecycle and the venue, and neither alone answers
+ * the question. A Blast curve coin reads `"migrated"` from the moment its coin exists on chain, so
+ * the lifecycle alone never says the curve is behind it (`isDexMarket`); a sale still raising
+ * already names the venue it will migrate to, so a migrator venue alone never says it has a market
+ * either. Together they do: a migrated source whose venue is no longer the curve trades somewhere
+ * real. Everything else files as `"new"`, and the frame carries no progress to tell a filling curve
+ * from a full one, so it never says `"graduating"` — which is a curve lifecycle anyway and never
+ * reaches this field (`home-schemas.ts`).
+ */
 export function rankedHomeColumn(row: CompactCoin): AppHomeColumn {
-  if (row.lifecycle === "migrated") return "graduated";
-  if (row.lifecycle === "migration_ready") return "graduating";
-  return "new";
+  return row.lifecycle === "migrated" && row.venue !== "blast_curve" ? "graduated" : "new";
 }
 
 /** The rank frame has no price, holder count or trade route. Keep those fields unknown until the full read. */

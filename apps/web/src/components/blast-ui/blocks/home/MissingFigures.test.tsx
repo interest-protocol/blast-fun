@@ -390,6 +390,39 @@ test("Trending name marks are focusable links to their own row's coin", async (t
   }
 });
 
+/**
+ * A measured zero is a reading, not a gap. The labelled `Holders` cell shows its `0`, the same
+ * figure the coin page gives, so a coin whose only buyer sold out reads as counted rather than
+ * broken; a count nobody has read keeps its empty cell and its reason. The inline holder line on a
+ * row still drops a zero, which the row test above holds.
+ */
+test("a counted zero fills the Holders cell, an unread count leaves it empty", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const base = NEW_GRID[0]!;
+  await act(async () => root.render(<ul>
+    <DesktopCoinCard coin={{ ...base, holders: 0 }} quickBuy={null} onQuickBuy={() => {}} />
+    <DesktopCoinCard coin={{ ...base, holders: null, statsPending: false }} quickBuy={null} onQuickBuy={() => {}} />
+  </ul>));
+  // The card draws its own `li`, so the two cards are the list's own children.
+  const cell = (index: number) => [...container.querySelectorAll("ul > li")][index]!.querySelectorAll(".cell")[3]!;
+  const drawn = (holder: Element) => {
+    const copy = holder.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
+    return (copy.querySelector(".value")?.textContent ?? "").trim();
+  };
+  assert.equal(cell(0).querySelector(".label")?.textContent, "Holders");
+  assert.equal(drawn(cell(0)), "0", "nobody holding reads 0");
+  // A counted figure is spoken once, by the card's link label; the cell adds no title of its own.
+  assert.equal(cell(0).getAttribute("title"), null);
+  assert.match([...container.querySelectorAll("ul > li")][0]!.querySelector("a")?.getAttribute("aria-label") ?? "", /0 holders/, "the card's label says the zero");
+  assert.equal(drawn(cell(1)), "", "an unread count draws nothing");
+  assert.equal(cell(1).getAttribute("title"), "Holders: no reading yet");
+});
+
 // Every desktop card draws every stat row (board 2026-12-09). A figure nobody knows leaves its cell
 // empty with the reason as the cell's hover title, as a Trending row does; the cap row keeps its dash.
 test("every desktop card draws the same stat rows, an empty cell where a figure is unknown", async (t) => {

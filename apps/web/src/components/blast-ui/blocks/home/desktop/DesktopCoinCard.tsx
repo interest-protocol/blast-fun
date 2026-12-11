@@ -19,7 +19,7 @@ import { Ticker } from "../../../Ticker.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
-import { changeTrend, holderSell, shownVolume } from "../card-figures.ts";
+import { changeTrend, holderSell } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
@@ -110,15 +110,15 @@ export function DesktopCoinGrid({ label, children, ranking }: Readonly<{
 /** The card's spoken name: what the card draws, in its order. */
 export function cardLabel(coin: DesktopCoin): string {
   const parts = [coin.name, coin.symbol];
-  if (coin.holders != null && coin.holders > 0) parts.push(holdersLabel(coin.holders));
+  // Every counted figure the card draws is spoken here, a zero included, so each cell can stay silent.
+  if (coin.holders != null) parts.push(holdersLabel(coin.holders));
   if (coin.age) parts.push(`${coin.age} old`);
   if (coin.marketCap) parts.push(`market cap ${coin.marketCap}`);
   if (coin.change) parts.push(`${coin.change.text} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   if (coin.creator) parts.push(coin.creator.say ?? `by ${coin.creator.name}`);
   if (coin.hot) parts.push("hot");
-  const volume = shownVolume(coin.activity);
-  if (volume) parts.push(volume.label);
+  if (coin.activity?.volume.text) parts.push(coin.activity.volume.label);
   if (coin.activity?.trades) parts.push(coin.activity.trades.label);
   return parts.join(", ");
 }
@@ -274,17 +274,22 @@ function statFigure(stat: CoinStat | undefined, pending: boolean | undefined, mi
   return { value: figure(stat.text, false, stat.say), say: stat.say, tone: stat.tone, old: stat.old };
 }
 
-/** The volume cell: the window's volume, or the `First buy` press for a coin nobody has traded. */
+/**
+ * The volume cell: the window's volume, or the `First buy` press for a coin nobody has traded. A
+ * counted zero draws its `$0`, as the `Holders` and `Vol 5m` cells draw theirs — a labelled cell
+ * that reads a zero and shows nothing looks unread. Only a text the read never produced
+ * (`volume.text` null) leaves the cell empty with its reason. `shownVolume` stays the rule for the
+ * inline lines, where a zero simply goes.
+ */
 function volumeFigure(activity: CoinActivityView | undefined, pending: boolean | undefined, onFirstBuy: FirstBuyPress | undefined): Pick<Cell, "value" | "say"> {
   if (activity?.firstBuy) return { value: <FirstBuyCue className={styles.firstBuy} press={onFirstBuy} /> };
-  // A "$0" volume says nothing: the cell stays empty, as for an unknown one. A shown volume is in
-  // the card's link label already; a missing one says why here.
-  const volume = shownVolume(activity);
+  const counted = activity?.volume.text ?? null;
   // With no activity read the volume is unknown, not zero.
   const window = activity?.volume.window ?? "24h";
   const missing = activity ? `No ${window} volume yet` : `Vol ${window}: no reading yet`;
-  const label = volume ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity, missing);
-  return { value: figure(volume?.text, pending && !activity, volume ? undefined : label), say: label };
+  // A counted figure is in the card's link label already; a missing one says why here.
+  const label = counted ? activity?.volume.label : emptyReason(activity?.volume.label, pending && !activity, missing);
+  return { value: figure(counted, pending && !activity, counted ? undefined : label), say: label };
 }
 
 /**
@@ -297,16 +302,25 @@ function lineFigure(line: Readonly<{ text?: string; label?: string }> | undefine
   return { value: figure(null, waiting, say), say };
 }
 
+/**
+ * The labelled `Holders` cell. A counted zero is a finished read with nobody holding, so it shows
+ * its `0`, the same figure the coin page and the List column give; only an unknown count leaves the
+ * cell empty with its reason. The card's link label speaks any counted figure (`cardLabel`), zero
+ * included, so the cell itself stays silent and the count is heard once.
+ *
+ * The inline holder lines drop a zero instead (`CardSub`, `CoinMeta`): there the count is its own
+ * label, so nothing to say means nothing to draw. The List's byline count is the exception — it
+ * stands in for the hidden `Holders` column, so it draws a zero as that column would.
+ */
 function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say"> {
-  const counted = coin.holders != null && coin.holders > 0 ? coin.holders : null;
-  const waiting = Boolean(coin.statsPending) && coin.holders == null;
-  // A counted zero is a finished read with nobody holding yet, not a missing one.
-  const say = counted === null ? emptyReason(undefined, waiting, coin.holders === 0 ? "No holders yet" : "Holders: no reading yet") : undefined;
+  const counted = coin.holders ?? null;
+  const waiting = Boolean(coin.statsPending) && counted === null;
+  const say = counted === null ? emptyReason(undefined, waiting, "Holders: no reading yet") : undefined;
   return {
     say,
     value: (
       <span className={styles.holders} data-holder-count={counted ?? undefined}>
-        {counted === null ? figure(null, waiting, say) : <span aria-hidden="true"><LiveRollText text={holdersText(counted)} /></span>}
+        {figure(counted === null ? null : holdersText(counted), waiting, say)}
         {counted === null ? null : <HolderChange change={coin.holderChange} />}
       </span>
     ),

@@ -20,7 +20,43 @@
 # match `dev-2` and `development`. `main` is not listed because the default branch needs no entry.
 #
 # Reference: https://docs.coderabbit.ai/configuration/branch and .../configuration/resolution
+#
+# Review budget (2026-12-10). We have one seat, and CodeRabbit slows that seat down the more
+# reviews it runs in a rolling seven days: on our plan 10 an hour up to 49 reviews, 8 at
+# 50-59, 4 at 60-69, 2 at 70-79, and 1 an hour past 80
+# (https://docs.coderabbit.ai/management/rate-limits). In the seven days to 2026-12-10 we
+# spent about 160 across this repository and blast-infra, so every review queued behind a
+# one-an-hour refill and the gate became the slowest part of shipping.
+#
+# So CodeRabbit is now asked for, not automatic. It reviews a pull request that carries the
+# `deep-review` label, and any pull request where someone types `@coderabbitai full review`.
+# Everything else merges on the gates and the model review, which every pull request gets
+# anyway. Which pull requests must ask for it is in AGENTS.md; the short version is the
+# server, core, workers, migrations and the money paths, plus anything large.
+#
+# Ask only when the head is final: any push while a requested review runs cancels it.
 reviews:
   auto_review:
+    # Off by default. A `deep-review` label still opts a pull request in, and so does a
+    # hand-typed `@coderabbitai full review`.
+    enabled: false
+    labels:
+      - "deep-review"
+    # Needed for a labelled pull request into `dev`: auto review otherwise covers the
+    # default branch only. Entries are unanchored regular expressions, so a bare `dev`
+    # would also match `dev-2` and `development`.
     base_branches:
       - "^dev$"
+    # A push no longer spends a review of its own.
+    auto_incremental_review: false
+  # Nothing here is worth a review's attention, and the files are large.
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/*.generated.ts"
+  # Walkthrough sections we never act on. The findings themselves are unaffected.
+  sequence_diagrams: false
+  related_issues: false
+  related_prs: false
+  finishing_touches:
+    unit_tests:
+      enabled: false

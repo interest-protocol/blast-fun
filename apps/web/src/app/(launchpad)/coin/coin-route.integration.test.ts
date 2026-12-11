@@ -267,8 +267,12 @@ test("unknown URLs serve the app's 404 with a link home", async () => {
     const { status, html } = await get(path);
     assert.equal(status, 404, path);
     const doc = JSDOM.fragment(html);
-    assert.equal(doc.querySelector("h1")?.textContent, "Page not found", path);
+    // The one Blast 404 (2026-12-10). The tab title still reads "Page not found"; the page says it
+    // in the heading's hidden half, since the visible word is the board's.
+    assert.equal(doc.querySelector("h1")?.textContent, "Off the board — page not found", path);
     assert.ok(doc.querySelector('main a[href="/"]'), path);
+    // The launchpad sits outside BlastUiRoot, so without this the panel draws with no tokens at all.
+    assert.ok(doc.querySelector("main [data-blast-ui] h1"), `${path}: the panel brings its own token root`);
   }
 });
 

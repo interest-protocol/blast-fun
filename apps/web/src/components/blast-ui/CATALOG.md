@@ -21,6 +21,16 @@ The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839
 | --- | --- | --- |
 | `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
 
+### NotFoundPanel
+
+[NotFoundPanel.tsx](NotFoundPanel.tsx) · examples [NotFoundPanel.example.tsx](NotFoundPanel.example.tsx) · `/dev/ui#NotFoundPanel`
+
+The one Blast 404, for every route that can miss: the root layout's catch-all, the launchpad, a presale path and a social page (Jose approved it 2026-12-10).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `not-found-panel` | 404: the one not-found page, on every route that can miss | both |
+
 ### WalletMenuFrame
 
 [WalletMenuFrame.tsx](WalletMenuFrame.tsx) · examples [WalletMenuFrame.example.tsx](WalletMenuFrame.example.tsx) · `/dev/ui#WalletMenuFrame`
