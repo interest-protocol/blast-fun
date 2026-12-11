@@ -11,7 +11,6 @@ import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx"
 import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
 import { AddressQrCode } from "../coins/AddressQrCode";
-import { splitDiagnostic } from "#web/lib/errors.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
@@ -204,10 +203,10 @@ function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
   const venue = draft.venue === "cetus" ? "Cetus" : "Bluefin";
   return [
     { title: "Coin", summary: `${draft.burnable ? "Burn only" : "Fixed supply"}, ${draft.decimals} decimals`, sections: ["coin"], rows: [["Supply", `1,000,000,000 · ${draft.burnable ? "burn only" : "fixed"}`], ["Decimals", String(draft.decimals)], ["Sell burn", draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off"]] },
-    { title: "Curve", summary: `Raise ${launchAmount(draft.graduation_target, draft.quote_type)} ${unit}`, sections: ["curve"], rows: [
+    { title: "Curve", summary: `Raise ${launchAmount(draft.graduation_target)} ${unit}`, sections: ["curve"], rows: [
       ["Raise in", unit],
-      ["Starting liquidity", `${launchAmount(draft.virtual_quote, draft.quote_type)} ${unit}${figures ? ` · starts at ${compact(figures.opening)} ${unit} FDV` : ""}`],
-      ["Raise target", `${launchAmount(draft.graduation_target, draft.quote_type)} ${unit}${figures ? ` · graduates at ~${compact(figures.terminal)} ${unit} FDV` : ""}`],
+      ["Starting liquidity", `${launchAmount(draft.virtual_quote)} ${unit}${figures ? ` · starts at ${compact(figures.opening)} ${unit} FDV` : ""}`],
+      ["Raise target", `${launchAmount(draft.graduation_target)} ${unit}${figures ? ` · graduates at ~${compact(figures.terminal)} ${unit} FDV` : ""}`],
       ["Curve trading fee", { text: `${creator.line} ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
     ] },
     { title: "Splits", summary: `Curve ${pct(split.curve_bps)}, pool ${pct(split.pool_bps)}`, sections: ["split"], rows: [
@@ -243,7 +242,7 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
   const unit = quoteLabel(state.draft.quote_type);
   const attention = reviewAttention(issues, ["buy"]);
   const value = attention ? <span className={cx("cr-fold-attn")}>{attention}</span>
-    : state.draft.first_buy > 0 ? amountWith(launchAmount(state.draft.first_buy, state.draft.quote_type), unit) : "None";
+    : state.draft.first_buy > 0 ? amountWith(launchAmount(state.draft.first_buy), unit) : "None";
   const form: LaunchForm = { state, issues, rules };
   return (
     <FoldSection fold={fold} id="lc-rv-buy" sectionId="lc-rv-buy" title="First buy" value={value}>
@@ -336,7 +335,7 @@ function launchCostSentence(state: LaunchState): string | null {
     : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
   if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  const buy = amountWith(launchAmount(draft.first_buy, draft.quote_type), quoteLabel(draft.quote_type));
+  const buy = amountWith(launchAmount(draft.first_buy), quoteLabel(draft.quote_type));
   return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
 
@@ -463,7 +462,7 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   if (deposit && state.publishError) {
     return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-deposit-body")}`} data-paused="true">
       <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
-      <p className={lcx("lc-deposit-summary")} role="alert">{splitDiagnostic(state.publishError).text}</p>
+      <p className={lcx("lc-deposit-summary")} role="alert"><DiagnosticText message={state.publishError} /></p>
       <AddressQrCode address={deposit.address} />
       {deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
       <CopyAddress copyLabel="Copy deposit address" label="Deposit address" value={deposit.address} />

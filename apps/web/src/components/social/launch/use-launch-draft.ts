@@ -81,9 +81,14 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     // It is also somebody else's work — the first load, or another tab's draft —
     // so nothing in it counts as typed here. An autosave answer (`keepTyping`)
     // is this page's own draft coming back, and keeps the mark.
-    ...(keepTyping ? {} : { amountsTyped: false, amountsFor: !frozen && awaitsDefaultAmounts(draft, current.touched) ? draft.quote_type : null }),
+    ...(keepTyping ? {} : { amountsTyped: false, amountsFor: !frozen && readAwaitsAmounts(draft, current, sameDraft) ? draft.quote_type : null }),
   });
   return true;
+}
+
+/** A blur marks a field touched without typing in it, so only a typed amount in this same draft holds back the price fill. */
+function readAwaitsAmounts(draft: LaunchState["draft"], current: LaunchState, sameDraft: boolean): boolean {
+  return awaitsDefaultAmounts(draft, sameDraft && current.amountsTyped ? current.touched : new Set());
 }
 
 /** The page's calls with the viewer's current credentials. */
@@ -838,7 +843,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           launchStore.set({ publishError: publicErrorMessage(error, "Your draft couldn’t save. Try again.", "draft_save_failed") });
           return;
         }
-        const answer = draftId && !launchStore.get().saveConflict ? await fetchLaunchDraft(api(), draftId) : null;
+        const answer = draftId && !launchStore.get().saveConflict ? await draftRequestWithin(api, (options) => fetchLaunchDraft(options, draftId)) : null;
         if (!canReportFailure()) return;
         if (launchStore.get().saveConflict) {
           launchStore.set({ publishError: draftSaveConflict(error instanceof PublicError ? error : undefined).message });

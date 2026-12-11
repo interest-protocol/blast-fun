@@ -438,7 +438,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
 
         <TokenSplit form={form} />
 
-        <Card aside={`${launchAmount(draft.graduation_target, draft.quote_type)} ${unit} target`} fold={raiseFold} id="raise" title="Raise split" value={`Pool ${pct(poolQuoteBps(rules))}, Blast ${pct(rules.protocol_quote_bps)}`}>
+        <Card aside={`${launchAmount(draft.graduation_target)} ${unit} target`} fold={raiseFold} id="raise" title="Raise split" value={`Pool ${pct(poolQuoteBps(rules))}, Blast ${pct(rules.protocol_quote_bps)}`}>
           <SplitSummary bps={10_000} parts={[[poolQuoteBps(rules), raisePool!, "Liquidity pool"], [rules.protocol_quote_bps, raiseBlast!, "Blast"]]} />
           <div className={cx("cr-tiles")}>
             <Tile color={raisePool!} label="Liquidity pool" locked sub={figures ? `${compact(figures.poolQuote)} ${unit}, paired with ${compact(figures.poolTokens)} ${draft.symbol || "tokens"}` : undefined} value={<Figure text={pct(poolQuoteBps(rules))} />} />

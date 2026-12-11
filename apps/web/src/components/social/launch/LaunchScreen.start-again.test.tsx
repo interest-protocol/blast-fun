@@ -1483,29 +1483,28 @@ test("A coin on the chain is left alone, whatever asks", async () => {
   }
 
   // An undo offered before the launch started is refused once it has. The
-  // first buy is the one field a launching draft still takes, so the coin here
-  // differs from the offer by that alone: without the undo's own guard the
-  // store would write the old coin's buy back under the launch.
+  // form here still reads as the reset's blank coin, so nothing but the
+  // undo's own launch guards stands between the offer and the store.
   launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000106" }));
   const offered = startLaunchAgain();
   assert.ok(offered, "the reset landed while the coin was still the creator's");
   assert.equal(offered.draft.first_buy, 25, "the coin it put aside had a first buy of its own");
 
-  launchStore.set({ draft: { ...offered.draft, first_buy: 1 }, publishing: true });
+  launchStore.set({ publishing: true });
   assert.equal(restoreLaunchDraft(offered), false, "the undo takes no edit on a coin heading for the chain");
-  assert.equal(launchStore.get().draft.first_buy, 1, "so it launches with the buy it is launching with");
+  assert.equal(launchStore.get().draft.first_buy, 0, "so it launches with the blank coin's buy, not the old one");
 
-  launchStore.set({ publishing: false, publishedLaunchId: "00000000-0000-4000-8000-0000000002ab", draft: launchStore.get().draft });
+  launchStore.set({ publishing: false, publishedLaunchId: "00000000-0000-4000-8000-0000000002ab" });
   assert.equal(restoreLaunchDraft(offered), false, "and a coin already on the chain takes none either");
-  assert.equal(launchStore.get().draft.first_buy, 1, "and keeps what it launched with");
+  assert.equal(launchStore.get().draft.name, "", "and keeps what it launched with");
 
-  // The sharp case for the launched coin: where the form already reads as the
-  // offer, the store's refusal to edit is invisible to a value check, so the
-  // undo would go on to rewrite the marks and the step of a coin on the chain.
+  // The sharp case for the launched coin: the store's refusal to edit is
+  // invisible to a value check, so without the guard the undo would go on to
+  // rewrite the marks and the step of a coin on the chain.
   launchStore.reset(typed({ draftId: "00000000-0000-4000-8000-000000000107" }));
   const standing = startLaunchAgain();
   assert.ok(standing, "an offer made while the coin was still the creator's");
-  launchStore.set({ draft: standing.draft, publishedLaunchId: "00000000-0000-4000-8000-0000000002ac" });
+  launchStore.set({ publishedLaunchId: "00000000-0000-4000-8000-0000000002ac" });
   const onChain = launchStore.get();
   assert.equal(restoreLaunchDraft(standing), false, "the undo stops at the launched coin, however little it would change");
   const launched = launchStore.get();

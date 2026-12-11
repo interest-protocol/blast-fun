@@ -84,6 +84,8 @@ test("switching coin empties the old coin's amounts and first buy, then fills th
   assert.equal(switched.draft.quote_type, CREATE_HASHI_BTC_QUOTE_TYPE);
   assert.deepEqual([...amounts(), switched.draft.first_buy], [0, 0, 0]);
   assert.deepEqual([...switched.touched], ["name"]);
+  // The switch itself saves; its acknowledgement clears the mark, so the check below is the price fill's own.
+  launchStore.set({ dirty: false });
 
   fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600");
   assert.deepEqual(amounts(), [0.0187, 0.053]);
@@ -181,4 +183,16 @@ test("a new launch message is an alert unless its writer says it is the wallet's
   assert.equal(launchStore.get().publishCancelled, true);
   launchStore.set({ publishError: "Blast is still tracking this transaction." });
   assert.equal(launchStore.get().publishCancelled, false, "a later refusal is not shown as a calm pause");
+});
+
+test("leaving an empty amount and then reading the same draft keeps the price fill coming", () => {
+  // Tabbing past the empty raise fields marks them touched, but types nothing.
+  launchStore.reset(fresh({ version: 3, amountsFor: CREATE_SUI_QUOTE_TYPE, touched: new Set(["virtual_quote"]) }));
+  adoptLaunchDraft(stored(3), "read");
+  assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE, "the price can still fill both fields");
+
+  // A typed and then cleared amount in the same draft stays cleared.
+  launchStore.reset(fresh({ version: 3, amountsFor: null, amountsTyped: true, touched: new Set(["virtual_quote"]) }));
+  adoptLaunchDraft(stored(3), "read");
+  assert.equal(launchStore.get().amountsFor, null);
 });

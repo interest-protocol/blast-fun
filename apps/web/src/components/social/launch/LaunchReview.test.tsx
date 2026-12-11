@@ -123,7 +123,8 @@ test("the gas sheet copies the full launching address and resumes the same draft
   await act(async () => root.render(<LaunchSheet state={state} onLaunch={() => retries++} />));
   assert.equal(container.querySelector("h2")?.textContent, "Deposit 1.98 SUI");
   assert.match(container.textContent ?? "", /Scan to deposit SUI on the Sui network/);
-  assert.doesNotMatch(container.textContent ?? "", /Code:|insufficient_gas/);
+  // Every error shown keeps its code, on its own quieter line.
+  assert.match(container.querySelector(".err-code")?.textContent ?? "", /insufficient_gas/);
   assert.ok(container.querySelector('svg[aria-label="Deposit address QR code"]'));
   const copy = container.querySelector<HTMLButtonElement>('[title="Copy deposit address"]');
   assert.ok(copy);
@@ -213,4 +214,12 @@ test("a live confirmed launch plays the scene and flight before the success shee
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+test("the review shows a first buy at the precision the launch submits", async () => {
+  const { launchAmount } = await import("./launch-format");
+  assert.equal(launchAmount(1.2345), "1.2345", "never rounded to the field's 2 places");
+  assert.equal(launchAmount(0.0001), "0.0001", "a tiny stored buy is not shown as 0");
+  assert.equal(launchAmount(4_800), "4,800");
+  assert.equal(launchAmount(0), "—");
 });
