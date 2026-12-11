@@ -433,7 +433,11 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
-  return <FeedLive live={live.health === "live"}><PhoneScreen
+  // `health` is about what to tell the trader, so it stays "live" while the lane is connecting,
+  // recovering or parked by an offline phone. Motion needs the strict state, which `laneReady` is.
+  // On a relay with no lane feed `live` is the pool fallback, which carries no such flag: there the
+  // figures hold their leader rather than take turns on numbers we cannot prove are arriving.
+  return <FeedLive live={"laneReady" in live && live.laneReady}><PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
     home={home}

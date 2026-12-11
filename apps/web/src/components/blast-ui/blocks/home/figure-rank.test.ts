@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { figureWeight, figuresThisTurn, rankFigures } from "./figure-rank.ts";
+import { figureSlot, figureWeight, figuresThisTurn, rankFigures } from "./figure-rank.ts";
 
 const parts = [{ key: "volume" }, { key: "holders" }, { key: "sides" }, { key: "liq" }] as const;
 const keys = (ranked: readonly { key: string }[]) => ranked.map((part) => part.key);
@@ -62,4 +62,24 @@ test("a frozen clock shows the leader, so a paused row is never a blank one", ()
 test("one figure and no room still shows that figure", () => {
   assert.deepEqual(keys(figuresThisTurn([{ key: "volume" }], 1, 5)), ["volume"]);
   assert.deepEqual(figuresThisTurn(parts, 0, 3), []);
+});
+
+test("the slot names every figure sharing it, so it can be sized for the widest", () => {
+  const ranked = [{ key: "volume" }, { key: "holders" }, { key: "liq" }];
+  // One slot: every figure passes through it, including the leader on its even turns.
+  const one = figureSlot(ranked, 1, 0);
+  assert.deepEqual(one.pinned, []);
+  assert.deepEqual(one.taking.map((part) => part.key), ["volume", "holders", "liq"]);
+  assert.equal(one.active?.key, "volume");
+  assert.equal(figureSlot(ranked, 1, 1).active?.key, "holders");
+  // Two slots: the leader holds the first and only the rest share the second.
+  const two = figureSlot(ranked, 2, 0);
+  assert.deepEqual(two.pinned.map((part) => part.key), ["volume"]);
+  assert.deepEqual(two.taking.map((part) => part.key), ["holders", "liq"]);
+  assert.equal(two.active?.key, "holders");
+  // Room for everything: nothing turns, so no slot is drawn and the clock is never read.
+  const still = figureSlot(ranked, 3, 7);
+  assert.deepEqual(still.pinned.map((part) => part.key), ["volume", "holders", "liq"]);
+  assert.deepEqual(still.taking, []);
+  assert.equal(still.active, null);
 });

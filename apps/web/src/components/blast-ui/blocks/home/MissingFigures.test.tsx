@@ -235,6 +235,7 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
 
   const drawn = meta.cloneNode(true) as Element;
   for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
+  for (const waiting of drawn.querySelectorAll('[data-part="turn"] > span > *:not([data-on])')) waiting.remove();
   const seen = (drawn.textContent ?? "").replace(/\s+/g, " ");
   for (const gone of ["buys", "sells", "Liq", "5m"]) {
     assert.ok(!seen.includes(gone), `${gone} is left to the coin page, got "${seen}"`);
@@ -244,18 +245,23 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   // One figure fits after the age, so the row shows the figure that is most worth knowing about this
   // coin and the rest take turns in that slot. Holders are arriving fast here, which beats an
   // ordinary volume, so the holder count leads: this is the figure the old fixed order always cut.
-  const shownHolders = drawn.querySelector('[data-part="holders"]');
-  assert.equal((shownHolders?.textContent ?? "").trim(), "10", `the holder count leads, got "${seen}"`);
-  assert.equal(drawn.querySelector('[data-part="volume"]'), null, `the volume waits its turn, got "${seen}"`);
+  assert.equal((drawn.querySelector('[data-part="turn"]')?.textContent ?? "").trim(), "10", `the holder count leads, got "${seen}"`);
+
+  // Every figure that shares the slot stays mounted and one is shown, so the slot is always as wide
+  // as its widest figure. That is what keeps the links from blinking and sliding on the clock: the
+  // first attempt let the figure shrink instead, and spent the row's width on link glyphs.
+  const sharing = [...meta.querySelectorAll('[data-part="turn"] > span > *')];
+  assert.equal(sharing.length, 3, "volume, holders and liquidity share the slot");
+  assert.deepEqual(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "exactly one of them is shown");
 
   // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
   const order = [...meta.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"));
-  assert.deepEqual(order, ["age", "holders", "trail"]);
+  assert.deepEqual(order, ["age", "turn", "trail"]);
 
   // The eye gets one figure at a time, so the reader gets all of them once instead of hearing the
   // row's name change under them every few seconds.
   assert.ok(meta.hasAttribute("data-rotating"), "a row with more figures than slots is marked rotating");
-  assert.equal(meta.querySelector('[data-part="holders"]')?.getAttribute("aria-hidden"), "true", "the turning figure is not read twice");
+  assert.equal(meta.querySelector('[data-part="turn"]')?.getAttribute("aria-hidden"), "true", "the turning slot is not read twice");
   const stable = (meta.querySelector(":scope > .vh")?.textContent ?? "");
   for (const heard of ["holders", "traded in the last 24 hours"]) {
     assert.ok(stable.toLowerCase().includes(heard), `the reader hears the ${heard} whatever the clock shows, got "${stable}"`);
@@ -264,7 +270,9 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   // The row speaks what it shows, no less and no more: a reader gets the same figures a glance does,
   // with their full words. What the row leaves to the coin page it leaves there for everyone, so the
   // dropped figures must not linger as spoken-only text either.
-  const said = (meta.textContent ?? "").replace(/\s+/g, " ");
+  const heard = meta.cloneNode(true) as Element;
+  for (const hidden of heard.querySelectorAll("[aria-hidden='true']")) hidden.remove();
+  const said = (heard.textContent ?? "").replace(/\s+/g, " ");
   assert.ok(said.includes("10 holders"), `the holder count is spoken, got "${said}"`);
   for (const gone of ["buys and sells", "of liquidity", "27 trades"]) {
     assert.ok(!said.includes(gone), `"${gone}" is left to the coin page for a reader too, got "${said}"`);
@@ -336,6 +344,22 @@ test("a never-traded coin with links keeps the First buy press whole, not squeez
   assert.ok(press?.querySelector("button"), "the press is inside its own marked part, which the CSS spares");
   assert.ok((meta.textContent ?? "").startsWith(String(fresh.age)), `the age keeps its place before the press, got "${meta.textContent}"`);
   assert.equal(meta.querySelector(".lr-soc"), null, "the links give way to the press on this line");
+});
+
+test("the desktop First buy press keeps the room its hit area needs", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // `data-press` is what stops the line clipping the press's 44px `::after` and its focus ring. The
+  // desktop row sets `oneLine` and never `compact`, so a condition that reads `compact` silently
+  // drops the attribute here while the phone stays right. The phone row covers the other half.
+  const fresh = { ...priced, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  await act(async () => root.render(<DesktopCoinRow coin={fresh} lane="new" quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  assert.ok(meta.querySelector("button"), "the never-traded desktop row has its First buy press");
+  assert.ok(meta.hasAttribute("data-press"), "so the line gives the press its room");
 });
 
 test("a lane with no age shows two figures, because the room is the row's not the page's", async (t) => {

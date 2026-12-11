@@ -14,7 +14,7 @@ import { homeCoinKey } from "../coin-home/home-model.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
-import { streamHealth, rowPool, statKey } from "./app-home-live";
+import { rowPool, statKey } from "./app-home-live";
 import { liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { type HomeTradeHistory, useHomeTrades } from "./use-home-board";
 import { poolLive, usePoolStats } from "./use-following-live";
@@ -27,7 +27,8 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
   tradeHistory?: HomeTradeHistory;
 }>) {
   const all = useMemo(() => new Set(rows.map((row) => statKey(row.coin_type))), [rows]);
-  const { stats, poolStates } = usePoolStats(useMemo(() => followingPools(rows, all), [rows, all]));
+  const pools = useMemo(() => followingPools(rows, all), [rows, all]);
+  const { stats, poolStates } = usePoolStats(pools);
   const trades = useHomeTrades(rows, rows.length > 0, tradeHistory);
   const prices = useHomePrices(rows as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade);
   /** A row's live figures over the list's window, or over `over` (Trending's second change column). */
@@ -40,10 +41,15 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
     feedLive: poolLive(poolStates, rowPool(coin)),
     nowMs,
   });
-  // Whether these rows' own pools are delivering. The phone lists pass it to `FeedLive`, so a figure
-  // only takes turns while something is arriving behind it: the tab-level flag says the phone is
-  // ready, not that the market is (HEAT-6, TRUE-3).
-  const feedLive = streamHealth(poolStates.values()) === "live";
+  // Whether these rows' pools are all delivering right now, which is the only state a figure may
+  // take turns in: a turn on a parked or recovering socket shows a retained number as a new one.
+  // `poolLive` is the strict question, pool by pool. `streamHealth` answers a different one — is it
+  // worth telling the trader something is wrong — and so counts connecting, recovering, over_budget
+  // and, for an offline phone, paused as "live", which would have kept the figures cycling in a
+  // tunnel. Asking pool by pool over the current list also keeps a departed pool's last state out of
+  // it: `poolStates` only ever grows, so a coin that left the list while stale would otherwise hold
+  // every row still for as long as the list stayed mounted (HEAT-6, TRUE-3).
+  const feedLive = pools.every((pool) => poolLive(poolStates, pool));
   return { figuresOf, feedLive, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
 }
 

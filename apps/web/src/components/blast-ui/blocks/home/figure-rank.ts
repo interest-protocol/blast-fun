@@ -67,16 +67,36 @@ export function rankFigures<T extends { key: string }>(parts: readonly T[], stan
  * the time, which is the point: motion marks the coins that have more than one thing worth saying
  * (HEAT-6).
  */
-export function figuresThisTurn<T>(ranked: readonly T[], slots: number, turn: number): readonly T[] {
-  if (slots <= 0) return [];
-  if (ranked.length <= slots) return ranked;
+export type FigureSlot<T> = Readonly<{
+  /** Figures that hold their place every turn. */
+  pinned: readonly T[];
+  /** Every figure that shares the turning slot, whichever one is showing. The row keeps them all
+   *  mounted at once so the slot can be as wide as the widest of them and never resize. */
+  taking: readonly T[];
+  /** The one of `taking` on screen this turn, or null when nothing is turning. */
+  active: T | null;
+}>;
+
+/**
+ * How the slots are spent this turn. With room for everything, every figure is pinned and nothing
+ * turns. Otherwise the last slot takes turns: with two slots the leader keeps the first, and with
+ * one the leader comes back every other turn, so the best figure is on screen half the time.
+ */
+export function figureSlot<T>(ranked: readonly T[], slots: number, turn: number): FigureSlot<T> {
+  if (slots <= 0) return { pinned: [], taking: [], active: null };
+  if (ranked.length <= slots) return { pinned: ranked, taking: [], active: null };
   const step = Number.isFinite(turn) ? Math.max(0, Math.trunc(turn)) : 0;
   if (slots === 1) {
-    if (step % 2 === 0) return [ranked[0]!];
+    if (step % 2 === 0) return { pinned: [], taking: ranked, active: ranked[0]! };
     const rest = ranked.slice(1);
-    return [rest[Math.floor(step / 2) % rest.length]!];
+    return { pinned: [], taking: ranked, active: rest[Math.floor(step / 2) % rest.length]! };
   }
   const pinned = ranked.slice(0, slots - 1);
   const taking = ranked.slice(slots - 1);
-  return [...pinned, taking[step % taking.length]!];
+  return { pinned, taking, active: taking[step % taking.length]! };
+}
+
+export function figuresThisTurn<T>(ranked: readonly T[], slots: number, turn: number): readonly T[] {
+  const { pinned, active } = figureSlot(ranked, slots, turn);
+  return active ? [...pinned, active] : pinned;
 }

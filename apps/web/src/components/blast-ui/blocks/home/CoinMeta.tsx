@@ -8,7 +8,7 @@ import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
 import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
-import { figuresThisTurn, rankFigures } from "./figure-rank.ts";
+import { figureSlot, rankFigures, type FigureSlot } from "./figure-rank.ts";
 import { useFigureTurn } from "./figure-turn.ts";
 import styles from "./CoinMeta.module.css";
 
@@ -178,6 +178,25 @@ function planFigures({ age, compact, holderChange, holders, holderCount, standou
  * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
  * so a part that comes or goes never remounts its neighbours' live figures.
  */
+/**
+ * Every figure that shares the turning slot, stacked in one grid cell with the active one shown.
+ * They are all mounted so the cell is as wide as the widest of them and the slot never resizes:
+ * that is what keeps the links after it from blinking and sliding on the clock. A few extra nodes a
+ * row is the price, and the wide line mounts them all anyway.
+ */
+function TurningSlot({ active, taking }: Readonly<{ active: Part; taking: readonly Part[] }>) {
+  return <span className={styles.slot}>
+    {taking.map((part) => <span data-on={part.key === active.key || undefined} key={part.key}>{part.node}</span>)}
+  </span>;
+}
+
+/** The figures to draw: the whole line when nothing turns, else the pinned ones and the slot. */
+function slotFigures(plan: FigurePlan, slot: FigureSlot<Part>): readonly Part[] {
+  if (plan.fixed) return plan.fixed;
+  if (slot.active === null) return slot.pinned;
+  return [...slot.pinned, { key: "turn", node: <TurningSlot active={slot.active} taking={slot.taking} /> }];
+}
+
 type Drawn = Part & Readonly<{ hidden?: boolean }>;
 
 /** The line's parts in the order it gives them up: lead, age, the figures, then the links. */
@@ -214,11 +233,11 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
-  const figures = plan.fixed ?? figuresThisTurn(plan.candidates, plan.slots, turn);
+  const figures = slotFigures(plan, figureSlot(plan.candidates, plan.slots, turn));
   const parts = metaParts({ agePart, figures, lead, press, rotating: plan.rotating, trail });
   if (!parts.length) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && press ? true : undefined} data-rotating={plan.rotating || undefined}>
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>
