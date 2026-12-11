@@ -1,5 +1,5 @@
-import { TRADER_PROFILES_PATH, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { readTraderProfiles } from "./trader-profiles.ts";
+import { TRADER_PROFILES_PATH, TRADE_TRADER_ROUTE, parseTradeTraderRequest, parseTraderProfilesRequest, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { TAPE_TRADE_KINDS, readTradeTrader, readTraderProfiles } from "./trader-profiles.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -95,6 +95,8 @@ export type SocialHomeRouteDependencies = Readonly<{
     thread?: ReadCache<HomeThreadPage>;
     market?: ReadCache<HomeCoinMarket>;
     holders?: ReadCache<HomeHoldersPage>;
+    /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
+    tradeTrader?: ReadCache<TraderProfile | null>;
     trades?: ReadCache<HomeChartTradesPage>;
     /** Each coin's last good holder health, for a Discover page whose read misses its budget. */
     holderHealth?: HolderHealthHold;
@@ -304,6 +306,23 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());
       if (!traders) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "traders" } });
       return ctx.json(await readTraderProfiles(database(), traders));
+    }),
+    // One trade, one URL: the live tape asks from every tab at once, so the answer is shared for 10 s
+    // at the edge and the origin reads it once (`contracts/trader-profiles.ts`). The trade carries
+    // its own actor and time, so no wallet address goes into a path any proxy logs.
+    TRADE_TRADER: kit.route({ name: TRADE_TRADER_ROUTE, auth: "none", bucket: "social_read", cache: "public-fresh" }, async (ctx) => {
+      const activityId = parseTradeTraderRequest(new URL(ctx.request.url));
+      if (!activityId) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "trade" } });
+      // While trading is hidden a trade is not a thing this deployment shows at all, so it names
+      // nobody, exactly as the sibling trade reads leave the trade kinds out. Resolved once per
+      // request from the environment rather than from the caller, so the shared answer stays shared.
+      if (ctx.hiddenKinds.some((kind) => TAPE_TRADE_KINDS.has(kind))) return ctx.json(null);
+      // Coalesced per cursor, like every other shared read here, because the edge is not a guarantee:
+      // its cache is per region and best-effort, every tab gets the fill in the same instant, and a
+      // miss is uncached by design while the replica catches up. This is what actually holds the
+      // database to one read per fill per process, whatever the edge does above it. Never stale: a
+      // trader who has gone private must not be named a moment longer than the window allows.
+      return cachedResponse(ctx, dependencies.caches?.tradeTrader, activityId, () => readTradeTrader(database(), activityId), { fresh: true });
     }),
     MY_TRADES: kit.route(
       { name: SOCIAL_HOME_MY_TRADES_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },
