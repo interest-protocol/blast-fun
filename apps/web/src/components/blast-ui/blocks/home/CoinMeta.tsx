@@ -43,6 +43,15 @@ export type CoinMetaProps = Readonly<{
    * five-minute holder move also stays off, but holders arriving fast still turn the count pink and
    * say so in the spoken label, since colour alone is not a signal everyone gets.
    */
+  /**
+   * A held row: Sell sits beside the bolt, so the row reserves 8.5rem for the two and the line is
+   * left 90px at 390px against an unheld row's 130px. Everything shares one slot there, however
+   * much room the lane would otherwise have. Pass `age={null}` with it: measured in Chromium, the
+   * age plus one dot plus the widest figure needs 93.6px of that 90, so the slot wrapped onto the
+   * clipped second line and the row showed its ticker and its age and nothing else. The age is
+   * still spoken by the row's own label.
+   */
+  tight?: boolean;
   compact?: boolean;
 }>;
 
@@ -147,9 +156,10 @@ function still(parts: readonly Part[]): FigurePlan {
  * page's width: only the New lane spends a slot on the age, so the lanes without one show two
  * figures where New shows one (LEAN-7).
  */
-function planFigures({ activity, age, compact, holderChange, holders, holderCount, standout, traded }: Readonly<{
+function planFigures({ activity, age, compact, holderChange, holders, holderCount, standout, tight, traded }: Readonly<{
   activity?: CoinActivityView;
   age?: string | null;
+  tight?: boolean;
   compact: boolean;
   holderChange?: RecentHolderChange;
   holders?: number | null;
@@ -166,13 +176,15 @@ function planFigures({ activity, age, compact, holderChange, holders, holderCoun
   // Buys and sells never ride the narrow slot whatever they rank: `19 buys \u00b7 8 sells` is wider than
   // the whole line, so its turn would show an empty slot. It keeps its place on the wide line.
   const fits = traded.filter((part) => part.key !== "sides");
-  // Only the one-slot line takes the count. A lane with no age pins its leader and gives the slot
-  // what is left, and the count is wider than the holder count it would share with: past $10K of
-  // volume or 100 trades the pair stops fitting, the slot wraps onto the clipped second line, and
-  // the row shows volume alone. That lane was not turning before this and does not need it.
-  const count = age ? tradesPart(activity, standout.buys) : null;
+  // How many figures the line can hold, which is about room and not about the age. A lane with no
+  // age has that slot back and pins its leader in it; a held row has a Sell button instead and has
+  // less room than any other row, so everything shares one slot there.
+  const slots = tight || age ? 1 : 2;
+  // Only a one-slot line takes the count, which is wider than the holder count it shares with: on a
+  // pinned-leader line, past $10K of volume or 100 trades the pair stops fitting, the slot wraps
+  // onto the clipped second line, and the row shows volume alone.
+  const count = slots === 1 ? tradesPart(activity, standout.buys) : null;
   const candidates = rankFigures([...fits, count, holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange));
-  const slots = age ? 1 : 2;
   if (candidates.length <= slots) return still(candidates);
   return { candidates, slots, rotating: true, fixed: null, spoken: candidates.slice(0, 2).map((part) => part.speak).filter(Boolean).join(", ") };
 }
@@ -235,7 +247,7 @@ function metaParts({ agePart, figures, lead, press, rotating, trail }: Readonly<
   ].filter((part): part is Drawn => part !== null);
 }
 
-export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false }: CoinMetaProps) {
+export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -246,7 +258,7 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
   // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
-  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, traded });
+  const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, tight, traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);

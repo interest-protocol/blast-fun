@@ -242,3 +242,13 @@
   [data-blast-ui] .row :global(.lr-l1 > .lr-tk),
   [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 12px; }
 }
+
+/* Above 400px a held row loses line twice over: the Sell reserve steps from 8rem to 8.5rem, and the
+   kit's figures column floor steps from 56px to 72px, so a 402px phone (iPhone 16 Pro, 17) has 16px
+   less room on that line than a 390px one and is the worst width on the board, narrower ones
+   included. The column's own ink is 43px there, so the step was waste the line needed: hold the
+   floor where it was below 400px. Scoped above 400px on purpose, because unscoped it would outrank
+   the 3rem floor further down and cost a 375px row 8px it does have. */
+@media (min-width: 25.0625rem) {
+  [data-blast-ui] .wrap[data-sell] .row .figures { min-inline-size: 3.5rem; }
+}

@@ -98,13 +98,21 @@
   visibility: hidden;
   opacity: 0;
   transform: translateY(0.42em);
-  transition: opacity 110ms linear, transform 110ms ease-in, visibility 0s linear 110ms;
+  transition: opacity 80ms linear, transform 160ms linear, visibility 0s linear 80ms;
 }
 [data-blast-ui] .meta[data-one-line][data-rotating] .slot > [data-on] {
   visibility: visible;
   opacity: 1;
   transform: none;
-  transition: opacity 220ms var(--ease-std) 80ms, transform 220ms var(--ease-std) 80ms, visibility 0s;
+  /* The figure must be solid while it is still moving, or the movement is spent on something nobody
+     can see. The first slide shipped with `--ease-std` and an 80ms delay on both properties, and the
+     measured result was 0.00px of visible travel: fully opaque at 300ms, by which time a hard
+     ease-out (.23, 1, .32, 1) had finished all 5.25px. Jose reported it as no animation on a real
+     phone, and he was right. Opacity now lands at 80ms with no delay and the travel is linear over
+     260ms, which leaves 3.63px of the rise in front of the eye — about seven tenths of it.
+     Linear on purpose: an ease-out front-loads the distance into the invisible part. Keep the two
+     numbers in step, and keep the figure solid well before the travel is spent. */
+  transition: opacity 80ms linear, transform 260ms linear, visibility 0s;
 }
 /* The clock never runs under reduced motion, so this only catches a turn already in flight. */
 @media (prefers-reduced-motion: reduce) {
