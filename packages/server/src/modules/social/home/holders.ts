@@ -135,11 +135,16 @@ const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address 
  * are the discussion's: whys stamped with the sale (0066, and trades since 0098), or unstamped on a trade of the
  * coin. Each candidate's activity row is one probe of the view's key, kept when the naming rule names its author
  * for it now.
+ *
+ * Two shapes, because the rockets count is a correlated subquery per returned row and PostgreSQL
+ * computes a selected expression whether or not the caller reads it. The holders read is shared by
+ * every open coin page, so a reader that did not ask for `why=1` must not pay for reaction counting.
+ * The why's text is answered in both shapes; only the post's id, age and rockets are behind the flag.
  */
-export const HOLDER_WHYS_SQL = `
-  SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text, w.entry_id,
+const holderWhysSql = (why: boolean) => `
+  SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text${why ? `, w.entry_id,
     (EXTRACT(EPOCH FROM w.created_at) * 1000)::bigint::text AS created_at_ms,
-    (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = w.entry_id AND r.reaction = 'rocket') AS rockets
+    (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = w.entry_id AND r.reaction = 'rocket') AS rockets` : ""}
   FROM social_whys w
   CROSS JOIN LATERAL (
     SELECT a.kind, a.actor, a.timestamp_ms AS occurred_at_ms, a.coin_type FROM chain_read_v1.activity a
@@ -150,7 +155,11 @@ export const HOLDER_WHYS_SQL = `
     AND e.kind IN ('presale_commit', 'presale_claim', 'trade_buy', 'trade_sell') AND NOT (e.kind = ANY($4::text[]))
     AND ${namedOwnerSql("e")} = w.author_account_id
   ORDER BY w.author_account_id, w.created_at DESC, w.entry_id`;
+/** Both shapes go through the activity view, so both are checked. */
+export const HOLDER_WHYS_SQL = holderWhysSql(true);
+export const HOLDER_WHYS_PLAIN_SQL = holderWhysSql(false);
 assertChainReadThroughViews(HOLDER_WHYS_SQL);
+assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
 
 /**
  * $1 wallets, $2 the sale, $3 the basis kinds, $4 rows per wallet, $5 and $6
@@ -358,7 +367,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     readPeople(db, accountIds),
     accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
     accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds]) : null,
-    accountIds.length ? db.read<WhyRow>(HOLDER_WHYS_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
+    accountIds.length ? db.read<WhyRow>(context.why ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));
   const walletsOf = walletsOfHolders(rows, new Set((sharing?.rows ?? []).map((row) => row.account_id)), accountWallets?.rows ?? []);

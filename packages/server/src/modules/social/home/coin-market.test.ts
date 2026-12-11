@@ -6,7 +6,7 @@ import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, so
 import { homeHolderPositionSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { averageEntryUsd, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -155,4 +155,16 @@ test("gap 6: `held` ranks the most holders first, a coin without a count last, a
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [2, "held", "z::z::Z", 0, 0, 0, 0, 0, null, 5]), "held"), invalid("cursor"));
   const encoded = encodeHomeCursor({ sort: "newest", coinType: "z::z::Z", score: 0, breadth: 0, activity: 0, recency: 0, volume: 0, latestMs: null, launchedMs: 5 });
   assert.equal(decodeHomeCursor(encoded, "newest").holders, null);
+});
+
+test("a plain holders read does not ask the database to count rockets", () => {
+  /* The fields are gated in the mapping as well, but that is not enough: PostgreSQL computes a
+     selected expression whether or not the caller reads it, so a reader that did not ask for why=1
+     would still pay for a correlated count per returned holder on a read every coin page makes. */
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("social_reactions"), false, "no reaction counting on a plain read");
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("created_at_ms"), false, "no why age on a plain read");
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("w.entry_id,"), false, "no why entry id on a plain read");
+  assert.equal(HOLDER_WHYS_SQL.includes("social_reactions"), true, "why=1 still counts rockets");
+  /* Both shapes answer the why's text, which is what a plain holders read has always carried. */
+  [HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL].forEach((sql) => assert.equal(sql.includes("w.text"), true));
 });
