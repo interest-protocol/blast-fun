@@ -52,6 +52,7 @@ import {
   chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
 } from "./phone-home-model";
+import { FeedLive } from "#web/components/blast-ui/blocks/home/feed-live.tsx";
 import { useHomeBoard, useHomeTradeHistory, useLaneHold, useVisibleArrivals, type HomeTradeHistory } from "./use-home-board";
 import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
@@ -432,7 +433,11 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
-  return <PhoneScreen
+  // `health` is about what to tell the trader, so it stays "live" while the lane is connecting,
+  // recovering or parked by an offline phone. Motion needs the strict state, which `laneReady` is.
+  // On a relay with no lane feed `live` is the pool fallback, which carries no such flag: there the
+  // figures hold their leader rather than take turns on numbers we cannot prove are arriving.
+  return <FeedLive live={"laneReady" in live && live.laneReady}><PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
     home={home}
@@ -464,7 +469,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     </div>
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
-  </PhoneScreen>;
+  </PhoneScreen></FeedLive>;
 }
 
 /** Opens sign-in: the shell's sheet, or the sign-in page where the shell has none. */
@@ -528,9 +533,9 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, feedLive, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
-  return <>
+  return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
@@ -547,7 +552,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       />}
     />
     <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} waiting={page.waiting} />
-  </>;
+  </FeedLive>;
 }
 
 /** The Following list's first rows, and how many each reach of its end adds. */
@@ -563,10 +568,10 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
   const read = useFollowingRows(followingWindow(window));
-  const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
+  const { figuresOf, feedLive, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
-  return <>
+  return <FeedLive live={feedLive}>
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
@@ -581,7 +586,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       />}
     />}
     <HomeRetry className={styles.retry} key={read.callsign} failed={read.state === "failed"} fetching={read.fetching} name="Following" onRetry={read.refetch} />
-  </>;
+  </FeedLive>;
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */

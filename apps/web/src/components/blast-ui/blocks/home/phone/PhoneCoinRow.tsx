@@ -93,10 +93,12 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
  * cap and change. The price lives on the coin page: at this size it is a row of zeros nobody can say.
  * The meta line is held to one row (`oneLine`), as the desktop row and the board both hold it: a busy
  * coin carries links, age, holders, volume, buys, sells and liquidity, and left to wrap it stood four
- * lines tall and broke the lane (2026-12-10). About 140px carries that line here, so the row leaves
- * buys, sells, liquidity and the five-minute holder move to the coin page (`compact`) and puts the
- * links last (`trail`), where a busy coin gives them up first: how old it is and how much traded
- * are what stay.
+ * lines tall and broke the lane (2026-12-10). About 140px carries that line here, so the row ranks
+ * the coin's own figures and shows the best one or two, with the rest taking turns in the last slot
+ * (`compact`). Buys and sells stay off it whatever they rank, being wider than the whole line, and
+ * so does the five-minute holder move; both are on the coin page. The links go last (`trail`), and
+ * a rotating line holds them still rather than letting a wider figure push them off and a narrower
+ * one bring them back.
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
 function RichLink({ coin, className, enter, pop, chart, showAge, firstBuy }: LinkProps & Readonly<{ showAge: boolean; firstBuy?: FirstBuyPress }>) {
