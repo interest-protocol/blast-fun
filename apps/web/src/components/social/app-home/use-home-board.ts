@@ -143,14 +143,16 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
   const key = latest ? `${homeCoinKey(latest.coin)}:${latest.side}:${latest.id}` : null;
   const expiresAt = latest?.expiresAt;
-  // Who this wallet is, if the tab does not know yet: the lookup in `TapeNames.tsx` answers within its
-  // own turn, so a wallet new to the tab shows its address for this fill and carries a name from the
-  // next one. A wallet already named, or asked about recently, costs nothing here.
+  // Who made this fill, if the tab does not know yet: the lookup in `TapeNames.tsx` answers within
+  // its own turn, so a fill new to the tab can show a short address for a moment and be named from
+  // then on. A trader the viewer follows, or a fill already asked about, costs nothing here.
+  // `position` is the fill's own cursor, which the indexer holds a row for; it is absent on a trade
+  // inferred from balance changes, and such a fill has no row to name, so nothing is asked about it.
   const trader = latest?.actor ?? null;
-  const tradedAt = latest?.atMs;
+  const tradeId = latest?.position ?? null;
   useEffect(() => {
-    if (trader !== null && tradedAt !== undefined) wantTapeName(trader, tradedAt);
-  }, [trader, tradedAt]);
+    if (trader !== null && tradeId !== null) wantTapeName(tradeId, trader);
+  }, [trader, tradeId]);
   useEffect(() => {
     if (!key || expiresAt === undefined) return;
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));

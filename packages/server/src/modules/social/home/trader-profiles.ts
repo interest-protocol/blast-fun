@@ -1,4 +1,5 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { traderProfileKey, type TraderProfile, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
@@ -25,11 +26,25 @@ export async function readTraderProfiles(db: ReadableDatabase, traders: readonly
   ]));
 }
 
+/** $1..$4 one activity row by its primary key: who made that trade, and when they made it. */
+const TRADE_ACTOR_SQL = `SELECT a.actor, a.timestamp_ms::text AS timestamp_ms
+  FROM chain_read_v1.activity a
+  WHERE a.checkpoint = $1::bigint AND a.tx_slot = $2::bigint AND a.event_slot = $3::bigint AND a.part = $4::bigint`;
+assertChainReadThroughViews(TRADE_ACTOR_SQL);
+
 /**
- * One wallet's public identity at one moment, for the live tape: the same read as above for a single
- * trader, so one cached answer serves every tab watching that fill. `null` when nothing names it.
+ * Who made one trade, for the live tape. `null` when the trade is unknown or nothing names its actor.
+ *
+ * The trade decides both the wallet and the moment, so the naming rule is applied at the trade's own
+ * time without a caller saying when that was. Two indexed reads: the row, then the same naming lookup
+ * the batch above uses, so there is one rule and one query to keep right.
  */
-export async function readTraderProfile(db: ReadableDatabase, trader: TraderProfileRequest): Promise<TraderProfile | null> {
+export async function readTradeTrader(db: ReadableDatabase, activityId: string): Promise<TraderProfile | null> {
+  const key = activityId.split(":");
+  const { rows } = await db.read<{ actor: string; timestamp_ms: string }>(TRADE_ACTOR_SQL, key);
+  const row = rows[0];
+  if (!row) return null;
+  const trader: TraderProfileRequest = { address: row.actor, timestampMs: Number(row.timestamp_ms) };
   const profiles = await readTraderProfiles(db, [trader]);
   return profiles[traderProfileKey(trader)] ?? null;
 }

@@ -15,7 +15,16 @@ export const TRADER_PROFILES_PATH = "/api/social/home/trader-profiles";
  * `atMs` is the time the naming rule is evaluated at, as `namedOwnerSql` evaluates it. A chain time
  * may lead this server's clock, so a time in the future is read as now rather than refused.
  */
-export const TRADER_PROFILE_PATH = "/api/social/home/trader";
+export const TRADE_TRADER_PREFIX = "/api/social/home/trade/";
+export const TRADE_TRADER_SUFFIX = "/trader";
+export const TRADE_TRADER_ROUTE = `GET ${TRADE_TRADER_PREFIX}{activity_id}${TRADE_TRADER_SUFFIX}`;
+/**
+ * `checkpoint:tx_slot:event_slot:part`: one activity row's key, as a trade's cursor carries it
+ * (`EVENT_CURSOR` in `launchpad-contract/cursor.ts`). The bounds are tighter than that pattern's
+ * twenty digits a part, because each one is read as a Postgres `bigint` and nineteen digits is where
+ * that overflows; a cursor outside this is not a row any reader holds.
+ */
+export const ACTIVITY_ID_PATTERN = /^(0|[1-9][0-9]{0,17}):(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9}):(0|[1-9][0-9]{0,9})$/;
 export const RECENT_TRADES_LIMIT = 4;
 
 const trader = z.object({
@@ -37,19 +46,32 @@ export function traderProfilesPath(traders: readonly TraderProfileRequest[]): st
   return `${TRADER_PROFILES_PATH}?${new URLSearchParams({ traders: JSON.stringify(traders) })}`;
 }
 
-export function traderProfilePath({ address, timestampMs }: TraderProfileRequest): string {
-  return `${TRADER_PROFILE_PATH}/${address}/${timestampMs}`;
+/**
+ * Who made one trade, asked for by that trade.
+ *
+ * The trade's id and nothing else: no wallet address rides in a URL, which no social route's path
+ * carries (`apps/web/src/modules/social/follows/routes.test.ts`, T-009-AC-2). The server reads the
+ * trade's own actor and time from its row, so there is no clock to agree with either — a tab cannot
+ * ask about a moment the trade did not happen at.
+ *
+ * One trade per URL, so the URL is the same in every tab watching that fill and the answer is shared
+ * at the edge: the origin reads a fill once, however many tabs are open.
+ */
+export function tradeTraderPath(activityId: string): string {
+  return `${TRADE_TRADER_PREFIX}${encodeURIComponent(activityId)}${TRADE_TRADER_SUFFIX}`;
 }
 
-/**
- * The `<address>/<atMs>` of a single-wallet path, or `null`. A time ahead of this server's clock is
- * read as now: the caller's is the chain's, and the rule has the same answer for a fill this recent.
- */
-export function parseTraderProfileRequest(url: URL, nowMs: number): TraderProfileRequest | null {
-  const match = /^\/api\/social\/home\/trader\/(0x[0-9a-f]{64})\/(0|[1-9][0-9]{0,15})$/.exec(url.pathname);
-  if (!match || url.search !== "") return null;
-  const parsed = trader.safeParse({ address: match[1], timestampMs: Number(match[2]) });
-  return parsed.success ? { ...parsed.data, timestampMs: Math.min(parsed.data.timestampMs, nowMs) } : null;
+/** The activity id of such a path, or `null` when it is not one. */
+export function parseTradeTraderRequest(url: URL): string | null {
+  if (url.search !== "" || !url.pathname.startsWith(TRADE_TRADER_PREFIX) || !url.pathname.endsWith(TRADE_TRADER_SUFFIX)) return null;
+  const raw = url.pathname.slice(TRADE_TRADER_PREFIX.length, -TRADE_TRADER_SUFFIX.length);
+  let activityId: string;
+  try {
+    activityId = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  return ACTIVITY_ID_PATTERN.test(activityId) ? activityId : null;
 }
 
 export function parseTraderProfilesRequest(url: URL, nowMs: number): readonly TraderProfileRequest[] | null {

@@ -19,19 +19,28 @@ import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarB
  * a tape row is a glance at who is trading, where the handle everybody knows them by beats a name
  * they chose this morning, and it is what the coin page's rows have always shown.
  *
- * Two fills, one map:
+ * Two fills, kept apart because they answer different questions:
  *
- *   - the followed-wallets read (`TapeNames.tsx`), which costs nothing extra and lands before any
- *     trade, so somebody the viewer follows is named on their very first fill;
- *   - one read per unknown wallet the tape shows (`trader-name-read.ts`), whose URL is the same in
- *     every tab and whose answer is shared at the edge.
+ *   - `people`, from the followed-wallets read (`TapeNames.tsx`): who the viewer follows, by wallet.
+ *     It costs nothing extra and lands before any trade, so somebody they follow is named on their
+ *     very first fill, and it holds for any trade of theirs.
+ *   - `trades`, one read per fill the tape shows (`trader-name-read.ts`): who made *that trade*, by
+ *     the trade's own id, whose URL is the same in every tab and whose answer is shared at the edge.
  *
- * So a wallet new to the tab can show its address for a moment and be named from then on. Every
+ * The read is by trade and not by wallet because the naming rule is applied at the trade's own time:
+ * one wallet can be nobody for a fill made a moment before its account began sharing and itself for
+ * the next, so an answer belongs to the fill that asked for it and settles no other. It also keeps
+ * every wallet address out of a URL, which no social route's path carries.
+ *
+ * So a fill new to the tab can show a short address for a moment and be named from then on. Every
  * answer lapses after `ANSWER_TTL_MS`, which is how an account going private, or a wallet linking to
  * one, reaches a tab that is already open; it is the same window the coin page's list can be wrong
  * for, and the lapsed name leaves the map rather than waiting for the next read.
  */
 export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone: AvatarTone }>;
+
+/** Who the tape can name: by the fill they made, and by the wallet the viewer follows them at. */
+export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; people: ReadonlyMap<string, TapeName> }>;
 
 /**
  * How long an answer stands before it is read again. A name shown to every viewer must drop soon
@@ -46,14 +55,15 @@ export const ANSWER_TTL_MS = 60_000;
  * sit in the map for as long as the tab is open; past this it is gone whether or not anybody asked.
  */
 export const ANSWER_CEILING_MS = 5 * 60_000;
-/** Wallets remembered from reads. A tab's tape turns over; the oldest answers go first. */
+/** Trades remembered from reads. A tab's tape turns over; the oldest answers go first. */
 const LOOKED_CAP = 200;
-/** A wallet the tape showed this long ago is no longer worth asking about: its fill has left. */
+/** A fill the tape showed this long ago is no longer worth asking about: it has left the screen. */
 const WANT_TTL_MS = 60_000;
 /** And no more of them than a busy minute can hold, whoever is asking and whatever answers. */
 const WANT_CAP = 32;
 
 const NOBODY: ReadonlyMap<string, TapeName> = new Map();
+const NO_NAMES: TapeNames = { trades: NOBODY, people: NOBODY };
 const listeners = new Set<() => void>();
 const wantListeners = new Set<() => void>();
 
@@ -62,20 +72,20 @@ let naming = false;
 /** Replaced whole by each followed-wallets read; the viewer's own answer, so it wins over a read. */
 let followed: ReadonlyMap<string, TapeName> = NOBODY;
 /**
- * One entry per wallet read, `name: null` when nothing names it. `atMs` is when it was answered, and
- * `rereading` marks an answer past its window that is still on screen while it is asked again.
+ * One entry per trade read, `name: null` when nothing names its trader. `atMs` is when it was
+ * answered, and `rereading` marks an answer past its window still on screen while it is asked again.
  */
 const looked = new Map<string, Readonly<{ name: TapeName | null; atMs: number; rereading?: true }>>();
-/** Wallets the tape has shown and this map cannot name, with the time each was added. */
-const wanted = new Map<string, Readonly<{ atMs: number; askedFor: number }>>();
-/** The two fills merged, with a new identity on every change, so React redraws what shows a name. */
-let shown: ReadonlyMap<string, TapeName> = NOBODY;
+/** Trades the tape has shown and nothing can name, with the time each was asked about. */
+const wanted = new Map<string, Readonly<{ askedFor: number }>>();
+/** The two fills, with a new identity on every change, so React redraws what shows a name. */
+let shown: TapeNames = NO_NAMES;
 /**
- * The last trade asked about while the switch was off, so turning it on names the trader already on
- * screen rather than waiting for the next fill. One slot: it is only ever the latest fill, and on a
- * quiet tape that fill can sit there for minutes.
+ * The last fill seen while the switch was off, so turning it on names the trader already on screen
+ * rather than waiting for the next fill. One slot: it is only ever the latest fill, and on a quiet
+ * tape that fill can sit there for minutes.
  */
-let offered: Readonly<{ wallet: string; atMs: number }> | null = null;
+let offered: Readonly<{ tradeId: string; actor: string }> | null = null;
 
 function nameOf(callsign: string, avatar: string | null): TapeName {
   // A tint of their own, from the callsign: the phone draws no ball at all without one, and a person
@@ -84,16 +94,16 @@ function nameOf(callsign: string, avatar: string | null): TapeName {
 }
 
 /**
- * The map as the two fills now stand. `followed` is the viewer's own read, so it wins. With the
- * switch off the tape names nobody: what this tab has already learnt stays in memory, so turning the
- * switch back on costs no reads, but nothing of it reaches a screen.
+ * The two fills as they now stand. A fill's own answer is the exact one, so a row prefers it and
+ * falls back to the followed people (`phone-home-model.ts`). With the switch off the tape names
+ * nobody: what this tab has learnt stays in memory, so turning it back on costs no reads, but
+ * nothing of it reaches a screen.
  */
-function merged(): ReadonlyMap<string, TapeName> {
-  if (!naming) return NOBODY;
-  const next = new Map<string, TapeName>();
-  for (const [wallet, { name }] of looked) if (name) next.set(wallet, name);
-  for (const [wallet, name] of followed) next.set(wallet, name);
-  return next;
+function merged(): TapeNames {
+  if (!naming) return NO_NAMES;
+  const trades = new Map<string, TapeName>();
+  for (const [tradeId, { name }] of looked) if (name) trades.set(tradeId, name);
+  return { trades, people: followed };
 }
 
 /** True when both maps hold the same people, so a read that changes nothing redraws nothing. */
@@ -108,17 +118,17 @@ function same(a: ReadonlyMap<string, TapeName>, b: ReadonlyMap<string, TapeName>
 
 function republish() {
   const next = merged();
-  if (same(next, shown)) return;
+  if (same(next.trades, shown.trades) && same(next.people, shown.people)) return;
   shown = next;
   for (const listener of listeners) listener();
 }
 
-/** Every answer past the hard ceiling, gone, whether or not the tape ever showed that wallet again. */
+/** Every answer past the hard ceiling, gone, whether or not the tape ever showed that fill again. */
 function dropStale(nowMs: number): void {
   let gone = false;
-  for (const [wallet, { atMs }] of looked) {
+  for (const [tradeId, { atMs }] of looked) {
     if (nowMs - atMs < ANSWER_CEILING_MS) continue;
-    looked.delete(wallet);
+    looked.delete(tradeId);
     gone = true;
   }
   if (gone) republish();
@@ -129,21 +139,21 @@ function dropStale(nowMs: number): void {
  *
  * The tape goes quiet, and the phone keeps the last trade on screen after its eight seconds are up
  * (`use-kept-trade.ts`). Nothing else would then expire that trader's name: no fill arrives to ask
- * about a wallet, and the edge cache behind the read has no say over what a tab is already showing.
+ * about a fill, and the edge cache behind the read has no say over what a tab is already showing.
  * So the host calls this on its own clock, and a stranger's callsign comes off within the window
  * whether or not anybody trades again — which is what going private has to mean for an open tab.
  *
- * A wallet that *is* being asked about keeps its name until that answer lands or fails
+ * A fill that *is* being asked about keeps its name until that answer lands or fails
  * (`failTapeName`), so an active trader does not blink once a minute.
  */
 export function expireTapeNames(nowMs: number = Date.now()): void {
-  // The ceiling too: it used to be applied only where a trade asked about a wallet, so on a tape with
+  // The ceiling too: it used to be applied only where a new fill asked about one, so on a tape with
   // nothing arriving an answer could sit past it however long the tab stayed open.
   dropStale(nowMs);
   let gone = false;
-  for (const [wallet, { atMs }] of looked) {
-    if (nowMs - atMs < ANSWER_TTL_MS || wanted.has(wallet)) continue;
-    looked.delete(wallet);
+  for (const [tradeId, { atMs }] of looked) {
+    if (nowMs - atMs < ANSWER_TTL_MS || wanted.has(tradeId)) continue;
+    looked.delete(tradeId);
     gone = true;
   }
   if (gone) republish();
@@ -165,9 +175,9 @@ export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): vo
   // And ask who the trader on screen is, which nothing else will: the tape asks when a fill arrives,
   // and on a quiet tape the next fill may be minutes away or never.
   if (on && offered) {
-    const { wallet, atMs } = offered;
+    const { tradeId, actor } = offered;
     offered = null;
-    wantTapeName(wallet, atMs, nowMs);
+    wantTapeName(tradeId, actor, nowMs);
   }
 }
 
@@ -211,72 +221,71 @@ export function forgetTapeNames(): void {
 }
 
 /**
- * A wallet the tape is showing. Nothing happens when this map already names it and that answer still
- * stands. Past its window the wallet is asked again, and its name holds the screen until the answer
- * lands; past the ceiling above it is dropped outright.
+ * A fill the tape is showing, by its trade id and the wallet that made it. Nothing happens when that
+ * fill's answer still stands, or when the viewer already follows the trader — their own read names
+ * them, so no fill of theirs needs asking about. Past its window the fill is asked again and its
+ * name holds the screen until the answer lands; past the ceiling above it is dropped outright.
  */
-export function wantTapeName(wallet: string, atMs: number, nowMs: number = Date.now()): void {
+export function wantTapeName(tradeId: string, actor: string, nowMs: number = Date.now()): void {
   if (!naming) {
-    offered = { wallet, atMs };
+    offered = { tradeId, actor };
     return;
   }
   dropStale(nowMs);
-  if (followed.has(wallet) || wanted.has(wallet)) return;
-  const answer = looked.get(wallet);
+  if (followed.has(actor) || wanted.has(tradeId)) return;
+  const answer = looked.get(tradeId);
   // Still inside its window: nothing to ask. Past it: ask again, and keep whatever it says meanwhile.
   if (answer) {
     if (nowMs - answer.atMs < ANSWER_TTL_MS) return;
-    looked.set(wallet, { ...answer, rereading: true });
+    looked.set(tradeId, { ...answer, rereading: true });
   }
-  // `atMs` is the chain's, as the hint carried it: the same value in every tab, so every tab asks the
-  // same URL. The read takes a time ahead of its own clock as now; the want ages by this clock.
-  wanted.set(wallet, { atMs, askedFor: nowMs });
+  // The trade's id, as the hint carried it: the same value in every tab, so every tab asks the same
+  // URL. The trade carries its own time, so there is no clock here for anyone to disagree about.
+  wanted.set(tradeId, { askedFor: nowMs });
   if (wanted.size > WANT_CAP) wanted.delete(wanted.keys().next().value!);
   for (const listener of wantListeners) listener();
 }
 
 /**
- * The wallets worth asking about now, oldest ask first, dropping those whose fill is long gone. The
+ * The trades worth asking about now, oldest ask first, dropping those whose fill is long gone. The
  * caller reports every answer through `learnTapeName`, which clears the ask.
  */
-export function tapeNamesWanted(nowMs: number = Date.now()): readonly TraderProfileRequestLike[] {
-  for (const [wallet, { askedFor }] of wanted) if (nowMs - askedFor > WANT_TTL_MS) wanted.delete(wallet);
-  return [...wanted].sort((a, b) => a[1].askedFor - b[1].askedFor).map(([address, { atMs }]) => ({ address, timestampMs: atMs }));
+export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
+  for (const [tradeId, { askedFor }] of wanted) if (nowMs - askedFor > WANT_TTL_MS) wanted.delete(tradeId);
+  return [...wanted].sort((a, b) => a[1].askedFor - b[1].askedFor).map(([tradeId]) => tradeId);
 }
 
-type TraderProfileRequestLike = Readonly<{ address: string; timestampMs: number }>;
-
 /**
- * What one wallet's read answered: a profile names it, `null` says nothing does. Both are remembered,
- * so an unnamed wallet is not asked about again on its next fill.
+ * What one trade's read answered: a profile names its trader, `null` says nothing does. Both are
+ * remembered, so an unnamed fill is not asked about again while it is on screen.
  */
-export function learnTapeName(wallet: string, profile: TraderProfile | null, nowMs: number = Date.now()): void {
-  wanted.delete(wallet);
-  looked.delete(wallet);
-  looked.set(wallet, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, atMs: nowMs });
+export function learnTapeName(tradeId: string, profile: TraderProfile | null, nowMs: number = Date.now()): void {
+  wanted.delete(tradeId);
+  looked.delete(tradeId);
+  looked.set(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, atMs: nowMs });
   while (looked.size > LOOKED_CAP) looked.delete(looked.keys().next().value!);
   republish();
 }
 
-/** A wallet whose read was refused outright: remembered as unnamed, so nothing asks again this window. */
-export function refuseTapeName(wallet: string, nowMs: number = Date.now()): void {
-  learnTapeName(wallet, null, nowMs);
+/** A trade whose read was refused outright: remembered as unnamed, so nothing asks again this window. */
+export function refuseTapeName(tradeId: string, nowMs: number = Date.now()): void {
+  learnTapeName(tradeId, null, nowMs);
 }
 
 /**
- * A wallet whose re-read failed. A name holding the screen past its window goes now: it was kept only
+ * A trade whose re-read failed. A name holding the screen past its window goes now: it was kept only
  * to spare a blink while the answer was on its way, and an answer that never comes is not a reason to
  * keep showing somebody who may have gone private. The ask stands, so a later turn tries again.
  */
-export function failTapeName(wallet: string): void {
-  const answer = looked.get(wallet);
+export function failTapeName(tradeId: string): void {
+  const answer = looked.get(tradeId);
   if (!answer?.rereading) return;
-  looked.delete(wallet);
+  looked.delete(tradeId);
   republish();
 }
 
-/** The people known by wallet at this moment. The hook below is how a component should read them. */
-export function tapeNamesNow(): ReadonlyMap<string, TapeName> {
+/** Who can be named at this moment. The hook below is how a component should read them. */
+export function tapeNamesNow(): TapeNames {
   return shown;
 }
 
@@ -287,15 +296,15 @@ export function subscribeTapeNames(listener: () => void): () => void {
 }
 
 /**
- * Told when a wallet the tape is showing has no name, so its read goes out while that fill is still
- * on screen rather than on the next turn of a timer.
+ * Told when a fill the tape is showing has no name, so its read goes out while that fill is still on
+ * screen rather than on the next turn of a timer.
  */
 export function subscribeTapeNameWants(listener: () => void): () => void {
   wantListeners.add(listener);
   return () => void wantListeners.delete(listener);
 }
 
-/** The people known by wallet now; it changes as the reads land. */
-export function useTapeNames(): ReadonlyMap<string, TapeName> {
-  return useSyncExternalStore(subscribeTapeNames, tapeNamesNow, () => NOBODY);
+/** Who can be named now; it changes as the reads land. */
+export function useTapeNames(): TapeNames {
+  return useSyncExternalStore(subscribeTapeNames, tapeNamesNow, () => NO_NAMES);
 }

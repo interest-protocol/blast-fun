@@ -28,6 +28,9 @@ const person = (wallet: string, actor: Record<string, unknown> = {}): People[num
 const SAM_ACTOR = { callsign: "sam", display_name: "Sam", avatar_url: null, path: "/@sam" };
 const profile = (callsign: string, avatarUrl: string | null = null): TraderProfile => ({ callsign, avatarUrl });
 const wallet = (digit: string) => `0x${digit.repeat(64)}`;
+/** One fill's cursor, as the hint carries it: `checkpoint:tx_slot:event_slot:part`. */
+const fill = (n: number) => `150:${n}:0:0`;
+const FILL = fill(1);
 
 /** Every test starts as a fresh tab with the switch on, and leaves nothing behind. */
 function naming(t: TestContext) {
@@ -39,16 +42,16 @@ function naming(t: TestContext) {
 test("the followed read names each wallet by its callsign", (t) => {
   naming(t);
   setFollowedNames([person(MAYA)]);
-  const maya = tapeNamesNow().get(MAYA);
+  const maya = tapeNamesNow().people.get(MAYA);
   assert.equal(maya?.callsign, "maya", "one person is one label, whoever is looking");
   assert.equal(maya?.avatar, "https://img/maya.png");
-  assert.equal(tapeNamesNow().get(SAM), undefined, "a wallet no read has named is a stranger");
+  assert.equal(tapeNamesNow().people.get(SAM), undefined, "a wallet no read has named is a stranger");
 });
 
-test("a read names a wallet the viewer does not follow", (t) => {
+test("a read names the fill of somebody the viewer does not follow", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale", "https://img/whale.png"), NOW);
-  const whale = tapeNamesNow().get(STRANGER);
+  learnTapeName(FILL, profile("whale", "https://img/whale.png"), NOW);
+  const whale = tapeNamesNow().trades.get(FILL);
   assert.equal(whale?.callsign, "whale");
   assert.equal(whale?.avatar, "https://img/whale.png");
 });
@@ -56,46 +59,47 @@ test("a read names a wallet the viewer does not follow", (t) => {
 test("a person with no picture still gets a colour, so the phone draws their initial", (t) => {
   naming(t);
   setFollowedNames([person(SAM, SAM_ACTOR)]);
-  const sam = tapeNamesNow().get(SAM);
+  const sam = tapeNamesNow().people.get(SAM);
   assert.equal(sam?.avatar, null);
   assert.ok(sam?.tone, "a person always has a tone");
-  learnTapeName(STRANGER, profile("sam"), NOW);
-  assert.equal(tapeNamesNow().get(STRANGER)?.tone, sam?.tone, "and the same callsign always gets the same one");
+  learnTapeName(FILL, profile("sam"), NOW);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.tone, sam?.tone, "and the same callsign always gets the same one");
 });
 
 test("the followed read is the whole list, so unfollowing drops that fill", (t) => {
   naming(t);
   setFollowedNames([person(MAYA), person(SAM, SAM_ACTOR)]);
   setFollowedNames([person(SAM, SAM_ACTOR)]);
-  assert.deepEqual([...tapeNamesNow().keys()], [SAM], "Maya is no longer followed");
+  assert.deepEqual([...tapeNamesNow().people.keys()], [SAM], "Maya is no longer followed");
 });
 
-test("unfollowing a public account leaves them named, as they are for everyone else", (t) => {
+test("unfollowing a public account leaves their fills named, as they are for everyone else", (t) => {
   naming(t);
-  learnTapeName(MAYA, profile("maya"), NOW);
+  learnTapeName(FILL, profile("maya"), NOW);
   setFollowedNames([person(MAYA)]);
   forgetFollowedName("maya");
-  assert.equal(tapeNamesNow().get(MAYA)?.callsign, "maya", "a read names them whether the viewer follows them or not");
+  assert.equal(tapeNamesNow().people.get(MAYA), undefined, "the follow is gone");
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "maya", "but a read names them whether the viewer follows them or not");
 });
 
 test("signing out drops the viewer's own read and keeps nobody else's name", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   setFollowedNames([person(MAYA)]);
   forgetFollowedNames();
-  assert.equal(tapeNamesNow().get(MAYA), undefined, "the viewer's own read is gone");
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "a public name is not the viewer's to lose, so it is not re-read");
+  assert.equal(tapeNamesNow().people.get(MAYA), undefined, "the viewer's own read is gone");
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale", "a public name is not the viewer's to lose, so it is not re-read");
 });
 
 test("a fresh tab tells whoever is watching that it knows nobody", (t) => {
   naming(t);
   let told = 0;
   t.after(subscribeTapeNames(() => { told += 1; }));
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   assert.equal(told, 1);
   forgetTapeNames();
   assert.equal(told, 2, "so a mounted tape drops the names with the switch, not at its next redraw");
-  assert.equal(tapeNamesNow().size, 0);
+  assert.equal(tapeNamesNow().trades.size, 0);
 });
 
 test("only a real change redraws what shows a name", (t) => {
@@ -108,14 +112,11 @@ test("only a real change redraws what shows a name", (t) => {
   const first = tapeNamesNow();
   setFollowedNames([person(MAYA)]);
   assert.equal(told, 1, "the same answer again changes nothing");
-  assert.equal(tapeNamesNow(), first, "and the map keeps its identity, so React redraws nothing");
+  assert.equal(tapeNamesNow(), first, "and the published value keeps its identity, so React redraws nothing");
 
   setFollowedNames([person(MAYA, { callsign: "maya_two", path: "/@maya_two" })]);
   assert.equal(told, 2, "a new callsign is a change");
-  assert.equal(tapeNamesNow().get(MAYA)?.callsign, "maya_two");
-
-  learnTapeName(MAYA, profile("maya_two"), NOW);
-  assert.equal(told, 2, "a read under a wallet the followed read already names shows nothing new");
+  assert.equal(tapeNamesNow().people.get(MAYA)?.callsign, "maya_two");
 
   forgetFollowedNames();
   assert.equal(told, 3, "and signing out is a change");
@@ -123,205 +124,220 @@ test("only a real change redraws what shows a name", (t) => {
   assert.equal(told, 3, "forgetting nobody tells nobody");
 });
 
-test("the tape asks about a wallet once, not once per fill", (t) => {
+test("one fill is asked about once, however many times it is seen", (t) => {
   naming(t);
-  wantTapeName(STRANGER, NOW, NOW);
-  wantTapeName(STRANGER, NOW + 500, NOW + 500);
-  assert.deepEqual(tapeNamesWanted(NOW + 500).map(({ address }) => address), [STRANGER]);
+  wantTapeName(FILL, STRANGER, NOW);
+  wantTapeName(FILL, STRANGER, NOW + 500);
+  assert.deepEqual(tapeNamesWanted(NOW + 500), [FILL], "the tape showing it again is not another ask");
 
-  learnTapeName(STRANGER, profile("whale"), NOW + 600);
-  wantTapeName(STRANGER, NOW + 1000, NOW + 1000);
-  assert.deepEqual(tapeNamesWanted(NOW + 1000), [], "a named wallet is not asked about again");
+  learnTapeName(FILL, profile("whale"), NOW + 600);
+  wantTapeName(FILL, STRANGER, NOW + 1000);
+  assert.deepEqual(tapeNamesWanted(NOW + 1000), [], "and once answered there is nothing to ask");
+});
+
+test("a second fill by the same stranger is its own ask: the rule is applied at each trade's time", (t) => {
+  naming(t);
+  learnTapeName(FILL, profile("whale"), NOW);
+  wantTapeName(fill(2), STRANGER, NOW + 500);
+  assert.deepEqual(tapeNamesWanted(NOW + 500), [fill(2)],
+    "one wallet can be nobody for a fill made before its account began sharing and itself for the next");
 });
 
 test("a lapsed name is read again and holds the screen until the answer lands", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   const lapsed = NOW + ANSWER_TTL_MS + 1;
-  wantTapeName(STRANGER, lapsed, lapsed);
-  assert.deepEqual(tapeNamesWanted(lapsed).map(({ address }) => address), [STRANGER],
-    "the wallet is asked again, so going private reaches an open tab");
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale",
+  wantTapeName(FILL, STRANGER, lapsed);
+  assert.deepEqual(tapeNamesWanted(lapsed), [FILL], "the fill is asked again, so going private reaches an open tab");
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale",
     "and an active trader does not blink back to an address once a minute while that answer is on its way");
 
-  learnTapeName(STRANGER, null, lapsed + 300);
-  assert.equal(tapeNamesNow().get(STRANGER), undefined, "the answer saying nobody takes the name off");
+  learnTapeName(FILL, null, lapsed + 300);
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined, "the answer saying nobody takes the name off");
 });
 
 test("a name holding the screen goes when its re-read fails, and only then", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
-  failTapeName(STRANGER);
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "a fresh answer is not touched by somebody else's failure");
+  learnTapeName(FILL, profile("whale"), NOW);
+  failTapeName(FILL);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale", "a fresh answer is not touched by somebody else's failure");
 
   const lapsed = NOW + ANSWER_TTL_MS + 1;
-  wantTapeName(STRANGER, lapsed, lapsed);
-  failTapeName(STRANGER);
-  assert.equal(tapeNamesNow().get(STRANGER), undefined,
+  wantTapeName(FILL, STRANGER, lapsed);
+  failTapeName(FILL);
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined,
     "an answer that never comes is no reason to keep showing somebody who may have gone private");
-  assert.deepEqual(tapeNamesWanted(lapsed).map(({ address }) => address), [STRANGER], "and the ask stands");
+  assert.deepEqual(tapeNamesWanted(lapsed), [FILL], "and the ask stands");
 });
 
-test("a wallet that stops trading loses its name even though nothing asks again", (t) => {
+test("a fill that stops being shown loses its name even though nothing asks again", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
-  const other = wallet("7");
-  wantTapeName(other, NOW + ANSWER_CEILING_MS + 1, NOW + ANSWER_CEILING_MS + 1);
-  assert.equal(tapeNamesNow().get(STRANGER), undefined, "no name sits in an open tab for ever");
+  learnTapeName(FILL, profile("whale"), NOW);
+  const later = NOW + ANSWER_CEILING_MS + 1;
+  wantTapeName(fill(7), wallet("7"), later);
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined, "no name sits in an open tab for ever");
 });
 
-test("a wallet nothing names is remembered too, so the tape does not ask on every fill", (t) => {
+test("a fill nothing names is remembered too, so the tape does not ask twice", (t) => {
   naming(t);
-  learnTapeName(STRANGER, null, NOW);
-  assert.equal(tapeNamesNow().get(STRANGER), undefined, "it keeps its short address");
-  wantTapeName(STRANGER, NOW + 1000, NOW + 1000);
+  learnTapeName(FILL, null, NOW);
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined, "it keeps its short address");
+  wantTapeName(FILL, STRANGER, NOW + 1000);
   assert.deepEqual(tapeNamesWanted(NOW + 1000), []);
 
   const lapsed = NOW + ANSWER_TTL_MS + 1;
-  wantTapeName(STRANGER, lapsed, lapsed);
-  assert.deepEqual(tapeNamesWanted(lapsed).map(({ address }) => address), [STRANGER],
-    "a wallet linked to an account since then is picked up");
+  wantTapeName(FILL, STRANGER, lapsed);
+  assert.deepEqual(tapeNamesWanted(lapsed), [FILL], "a wallet linked to an account since then is picked up");
 });
 
 test("a refused read counts as unnamed, so a bad ask is not repeated", (t) => {
   naming(t);
-  refuseTapeName(STRANGER, NOW);
-  wantTapeName(STRANGER, NOW + 1000, NOW + 1000);
+  refuseTapeName(FILL, NOW);
+  wantTapeName(FILL, STRANGER, NOW + 1000);
   assert.deepEqual(tapeNamesWanted(NOW + 1000), []);
 });
 
-test("a followed wallet is never read: that read already named them", (t) => {
+test("a followed trader's fill is never read: that read already named them", (t) => {
   naming(t);
   setFollowedNames([person(MAYA)]);
-  wantTapeName(MAYA, NOW, NOW);
-  assert.deepEqual(tapeNamesWanted(NOW), []);
+  wantTapeName(FILL, MAYA, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [], "and so a viewer's own follows cost no reads at all");
 });
 
 test("the oldest ask goes first, and one whose fill is long gone is dropped", (t) => {
   naming(t);
-  const wallets = ["1", "2", "3"].map(wallet);
-  for (const [at, address] of wallets.entries()) wantTapeName(address, NOW, NOW - at * 1000);
-  assert.deepEqual(tapeNamesWanted(NOW).map(({ address }) => address), [...wallets].reverse());
+  const fills = [1, 2, 3].map(fill);
+  for (const [at, id] of fills.entries()) wantTapeName(id, STRANGER, NOW - at * 1000);
+  assert.deepEqual(tapeNamesWanted(NOW), [...fills].reverse());
   assert.deepEqual(tapeNamesWanted(NOW + 90_000), [], "a fill long gone is not worth a name any more");
 });
 
-test("the asked time is the chain's, so every tab asks the same URL", (t) => {
+test("the fill's own id is the whole ask, so every tab asks the same URL", (t) => {
   naming(t);
-  wantTapeName(STRANGER, NOW + 5_000, NOW);
-  assert.deepEqual(tapeNamesWanted(NOW), [{ address: STRANGER, timestampMs: NOW + 5_000 }],
-    "the read takes a time ahead of its own clock as now, and one shared URL is cached once");
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [FILL],
+    "no clock and no wallet go into it, so one shared URL is cached once and no address is logged");
 });
 
-test("a clock far ahead of the fill still asks: the want ages by this clock, not the chain's", (t) => {
+test("the wait ages by this tab's clock, whatever the fill's own time says", (t) => {
   naming(t);
-  wantTapeName(STRANGER, NOW - 10 * 60_000, NOW);
-  assert.deepEqual(tapeNamesWanted(NOW).map(({ address }) => address), [STRANGER]);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [FILL]);
+  assert.deepEqual(tapeNamesWanted(NOW + 90_000), [], "a tab whose clock is far ahead still gives up on an old ask");
 });
 
-test("the wallets waiting to be asked about are bounded", (t) => {
+test("the fills waiting to be asked about are bounded", (t) => {
   naming(t);
-  for (let at = 0; at < 64; at += 1) wantTapeName(`0x${at.toString(16).padStart(2, "0").repeat(32)}`, NOW, NOW);
+  for (let at = 0; at < 64; at += 1) wantTapeName(fill(at), STRANGER, NOW);
   assert.equal(tapeNamesWanted(NOW).length, 32, "a busy minute cannot grow this without end");
 });
 
 test("remembered answers are bounded, oldest first", (t) => {
   naming(t);
-  for (let at = 0; at < 210; at += 1) learnTapeName(`0x${at.toString(16).padStart(4, "0").repeat(16)}`, profile(`t${at}`), NOW);
-  assert.equal(tapeNamesNow().size, 200, "a tab that runs all day does not grow a map of every trader");
-  assert.equal(tapeNamesNow().get(`0x${(0).toString(16).padStart(4, "0").repeat(16)}`), undefined, "the first answers went");
-  assert.ok(tapeNamesNow().get(`0x${(209).toString(16).padStart(4, "0").repeat(16)}`), "the latest stayed");
+  for (let at = 0; at < 210; at += 1) learnTapeName(fill(at), profile(`t${at}`), NOW);
+  assert.equal(tapeNamesNow().trades.size, 200, "a tab that runs all day does not grow a map of every fill");
+  assert.equal(tapeNamesNow().trades.get(fill(0)), undefined, "the first answers went");
+  assert.ok(tapeNamesNow().trades.get(fill(209)), "the latest stayed");
 });
 
 test("with the switch off nothing is named and nothing is asked", (t) => {
   naming(t);
   setTapeNamesEnabled(false);
-  wantTapeName(STRANGER, NOW, NOW);
-  assert.deepEqual(tapeNamesWanted(NOW), [], "a tape that shows no names collects no wallets either");
-  setTapeNamesEnabled(true);
-  wantTapeName(STRANGER, NOW, NOW);
-  assert.deepEqual(tapeNamesWanted(NOW).map(({ address }) => address), [STRANGER]);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [], "a tape that shows no names collects no fills either");
+  setTapeNamesEnabled(true, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [FILL]);
 });
 
-test("a wallet on screen with no name tells the read at once", (t) => {
+test("a fill on screen with no name tells the read at once", (t) => {
   naming(t);
   let told = 0;
   t.after(subscribeTapeNameWants(() => { told += 1; }));
-  wantTapeName(STRANGER, NOW, NOW);
+  wantTapeName(FILL, STRANGER, NOW);
   assert.equal(told, 1, "so the name lands while that fill is still up");
-  wantTapeName(STRANGER, NOW + 100, NOW + 100);
-  assert.equal(told, 1, "a second fill of theirs is already asked for");
-  learnTapeName(STRANGER, profile("whale"), NOW + 200);
-  wantTapeName(STRANGER, NOW + 300, NOW + 300);
+  wantTapeName(FILL, STRANGER, NOW + 100);
+  assert.equal(told, 1, "seeing it again is already asked for");
+  learnTapeName(FILL, profile("whale"), NOW + 200);
+  wantTapeName(FILL, STRANGER, NOW + 300);
   assert.equal(told, 1, "and once named there is nothing to ask");
 });
 
 test("a name comes off a quiet tape on its own, with nobody trading to notice", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   expireTapeNames(NOW + ANSWER_TTL_MS - 1);
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "inside its window it stands");
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale", "inside its window it stands");
 
   expireTapeNames(NOW + ANSWER_TTL_MS + 1);
-  assert.equal(tapeNamesNow().get(STRANGER), undefined,
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined,
     "the phone keeps the last trade on screen long after its eight seconds, so going private has to reach it");
 });
 
 test("a name being read again survives the clock: that is the blink the grace is for", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   const lapsed = NOW + ANSWER_TTL_MS + 1;
-  wantTapeName(STRANGER, lapsed, lapsed);
+  wantTapeName(FILL, STRANGER, lapsed);
   expireTapeNames(lapsed);
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "its answer is on the way");
-  learnTapeName(STRANGER, profile("whale"), lapsed + 200);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale", "its answer is on the way");
+  learnTapeName(FILL, profile("whale"), lapsed + 200);
   expireTapeNames(lapsed + 300);
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "and the fresh answer starts a new window");
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale", "and the fresh answer starts a new window");
 });
 
 test("turning the switch off takes every name off the tape, learnt ones included", (t) => {
   naming(t);
   let told = 0;
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   setFollowedNames([person(MAYA)]);
   t.after(subscribeTapeNames(() => { told += 1; }));
 
   setTapeNamesEnabled(false);
   assert.equal(told, 1, "the tape redraws without them");
-  assert.equal(tapeNamesNow().size, 0, "a viewer who turns names off sees no names, however this tab learnt them");
+  assert.equal(tapeNamesNow().trades.size, 0, "a viewer who turns names off sees no names, however this tab learnt them");
+  assert.equal(tapeNamesNow().people.size, 0);
 
   setTapeNamesEnabled(true, NOW);
-  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "and turning it back on costs no reads");
-  assert.equal(tapeNamesNow().get(MAYA)?.callsign, "maya");
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "whale", "and turning it back on costs no reads");
+  assert.equal(tapeNamesNow().people.get(MAYA)?.callsign, "maya");
 });
 
 test("turning the switch back on does not bring a lapsed name with it", (t) => {
   naming(t);
-  learnTapeName(STRANGER, profile("whale"), NOW);
+  learnTapeName(FILL, profile("whale"), NOW);
   setTapeNamesEnabled(false);
   // Expiry is stopped while the switch is off, so this trader may have gone private in between.
   setTapeNamesEnabled(true, NOW + ANSWER_TTL_MS + 1);
-  assert.equal(tapeNamesNow().get(STRANGER), undefined, "the old callsign is not restored, not even for one tick");
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined, "the old callsign is not restored, not even for one tick");
 });
 
 test("turning the switch on names the trader already on screen, with no new fill to prompt it", (t) => {
   naming(t);
   setTapeNamesEnabled(false);
   // A fill arrives while names are off. Nothing is asked, and nothing is kept but this one slot.
-  wantTapeName(STRANGER, NOW, NOW);
+  wantTapeName(FILL, STRANGER, NOW);
   assert.deepEqual(tapeNamesWanted(NOW), [], "nothing is asked while the switch is off");
 
   setTapeNamesEnabled(true, NOW);
-  assert.deepEqual(tapeNamesWanted(NOW).map(({ address }) => address), [STRANGER],
+  assert.deepEqual(tapeNamesWanted(NOW), [FILL],
     "the trader in front of the viewer is asked about, not left an address until the next fill");
 });
 
 test("only the latest fill is held while the switch is off", (t) => {
   naming(t);
   setTapeNamesEnabled(false);
-  const older = wallet("8");
-  wantTapeName(older, NOW, NOW);
-  wantTapeName(STRANGER, NOW + 1, NOW + 1);
+  wantTapeName(fill(8), wallet("8"), NOW);
+  wantTapeName(FILL, STRANGER, NOW + 1);
   setTapeNamesEnabled(true, NOW + 1);
-  assert.deepEqual(tapeNamesWanted(NOW + 1).map(({ address }) => address), [STRANGER],
+  assert.deepEqual(tapeNamesWanted(NOW + 1), [FILL],
     "the fill on screen, not every fill the viewer scrolled past with names off");
+});
+
+test("a followed trader held while the switch was off still costs no read when it comes on", (t) => {
+  naming(t);
+  setFollowedNames([person(MAYA)]);
+  setTapeNamesEnabled(false);
+  wantTapeName(FILL, MAYA, NOW);
+  setTapeNamesEnabled(true, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [], "the follow names them, so the held slot asks nothing");
 });

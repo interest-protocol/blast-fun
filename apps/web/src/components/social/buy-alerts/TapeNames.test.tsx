@@ -24,7 +24,7 @@ test("a good read waits only the gap; each failure in a row waits longer, spread
  * The host with no account and the switch on: the followed read never runs, and the name read is the
  * only thing it does. `read` is the seam; everything else is the real module store.
  */
-async function mount(read: (trader: Readonly<{ address: string; timestampMs: number }>) => Promise<{ callsign: string; avatarUrl: string | null } | null>) {
+async function mount(read: (tradeId: string) => Promise<{ callsign: string; avatarUrl: string | null } | null>) {
   const { TapeNames } = await import("./TapeNames.tsx");
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -39,23 +39,23 @@ async function mount(read: (trader: Readonly<{ address: string; timestampMs: num
   return { close: async () => { await act(async () => root.unmount()); container.remove(); client.clear(); } };
 }
 
-test("the host reads a wanted wallet and keeps what it learns", async () => {
+test("the host reads a wanted fill and keeps what it learns", async () => {
   const { forgetTapeNames, setTapeNamesEnabled, tapeNamesNow, wantTapeName } = await import("./tape-names.ts");
   forgetTapeNames();
   setTapeNamesEnabled(true);
   const asked: string[] = [];
-  const host = await mount(async ({ address }) => {
-    asked.push(address);
+  const host = await mount(async (tradeId) => {
+    asked.push(tradeId);
     return { callsign: "whale", avatarUrl: null };
   });
-  const stranger = `0x${"c".repeat(64)}`;
+  const fill = "150:2:3:1";
   try {
     // The read goes out after the wait and its spread, so wait for the name rather than for a clock.
     await act(async () => {
-      wantTapeName(stranger, Date.now());
-      await waitFor(() => tapeNamesNow().get(stranger)?.callsign === "whale", "the wallet is named");
+      wantTapeName(fill, `0x${"c".repeat(64)}`);
+      await waitFor(() => tapeNamesNow().trades.get(fill)?.callsign === "whale", "the fill is named");
     });
-    assert.deepEqual(asked, [stranger], "one read, for the wallet on screen");
+    assert.deepEqual(asked, [fill], "one read, for the fill on screen");
   } finally {
     await host.close();
     forgetTapeNames();
@@ -72,50 +72,50 @@ test("a refused read is not asked again, and the tape keeps the short address", 
     asked += 1;
     throw new TraderNameRefused("Trader name refused: 400");
   });
-  const stranger = `0x${"d".repeat(64)}`;
+  const fill = "150:4:0:0";
   try {
     await act(async () => {
-      wantTapeName(stranger, Date.now());
-      await waitFor(() => tapeNamesWanted().length === 0, "the wallet stops being asked about");
+      wantTapeName(fill, `0x${"d".repeat(64)}`);
+      await waitFor(() => tapeNamesWanted().length === 0, "the fill stops being asked about");
     });
     assert.equal(asked, 1, "a 4xx is this ask being wrong, so repeating it would only repeat the answer");
-    assert.equal(tapeNamesNow().get(stranger), undefined, "and the tape keeps the short address");
+    assert.equal(tapeNamesNow().trades.get(fill), undefined, "and the tape keeps the short address");
   } finally {
     await host.close();
     forgetTapeNames();
   }
 });
 
-test("unmounting mid-read keeps nothing, so a stale answer cannot name a later tab's wallet", async () => {
+test("unmounting mid-read keeps nothing, so a stale answer cannot name a later tab's fill", async () => {
   const { forgetTapeNames, setTapeNamesEnabled, tapeNamesNow, wantTapeName } = await import("./tape-names.ts");
   forgetTapeNames();
   setTapeNamesEnabled(true);
   let settle: ((profile: { callsign: string; avatarUrl: string | null } | null) => void) | undefined;
   const host = await mount(() => new Promise((resolve) => { settle = resolve; }));
-  const stranger = `0x${"e".repeat(64)}`;
+  const fill = "150:5:0:0";
   try {
     await act(async () => {
-      wantTapeName(stranger, Date.now());
+      wantTapeName(fill, `0x${"e".repeat(64)}`);
       await waitFor(() => settle !== undefined, "the read is in flight");
     });
     await host.close();
     await act(async () => void settle!({ callsign: "whale", avatarUrl: null }));
-    assert.equal(tapeNamesNow().get(stranger), undefined, "the answer of a host that is gone names nobody");
+    assert.equal(tapeNamesNow().trades.get(fill), undefined, "the answer of a host that is gone names nobody");
   } finally {
     forgetTapeNames();
   }
 });
 
-test("a 429 is the server being busy, not a wrong ask: it holds off instead of settling the wallet", async () => {
+test("a 429 is the server being busy, not a wrong ask: it holds off instead of settling the fill", async () => {
   const { loadTraderName, TraderNameRefused } = await import("./trader-name-read.ts");
   const answer = (status: number) => async () => new Response(status === 200 ? "null" : "", { status });
-  assert.equal(await loadTraderName({ address: `0x${"a".repeat(64)}`, timestampMs: 1 }, AbortSignal.timeout(1_000), answer(200)), null);
+  assert.equal(await loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(200)), null);
   for (const status of [400, 404]) {
-    await assert.rejects(() => loadTraderName({ address: `0x${"a".repeat(64)}`, timestampMs: 1 }, AbortSignal.timeout(1_000), answer(status)),
+    await assert.rejects(() => loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(status)),
       TraderNameRefused, `${status} is this ask being wrong`);
   }
   for (const status of [401, 408, 429, 500, 503]) {
-    await assert.rejects(() => loadTraderName({ address: `0x${"a".repeat(64)}`, timestampMs: 1 }, AbortSignal.timeout(1_000), answer(status)),
+    await assert.rejects(() => loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(status)),
       (error: Error) => !(error instanceof TraderNameRefused), `${status} is worth trying again later`);
   }
 });
@@ -135,9 +135,9 @@ test("a failing endpoint is asked less and less, and nothing can start a second 
     // already waiting alone, so the holds can only grow — and a second wallet wanted in the middle of
     // a hold, which is what the sweep does on its own turn, cannot buy itself a read of its own.
     await act(async () => {
-      wantTapeName(`0x${"f".repeat(64)}`, Date.now());
+      wantTapeName("150:1:0:0", `0x${"f".repeat(64)}`);
       await waitFor(() => at.length >= 1, "the first read goes out");
-      wantTapeName(`0x${"e".repeat(64)}`, Date.now());
+      wantTapeName("150:1:0:1", `0x${"e".repeat(64)}`);
       await waitFor(() => at.length >= 3, "it keeps trying, a read at a time");
     });
     // Three reads, not more: two holds of 2 s and 4 s plus their spread is a few seconds, where a
@@ -170,14 +170,14 @@ test("a read that never settles does not take the one read slot with it", async 
   });
   try {
     await act(async () => {
-      wantTapeName(`0x${"b".repeat(64)}`, Date.now());
+      wantTapeName("150:1:0:2", `0x${"b".repeat(64)}`);
       await waitFor(() => reads >= 1, "the read goes out and hangs");
       // The second read is the point: it can only happen if the deadline settled the first. Unmounting
       // after one would pass just as well with a host stuck on `asking` for the life of the tab, which
       // is the failure this guards. 15 s deadline, then the 2 s hold and its spread.
       await waitFor(() => reads >= 2, "the deadline settles the hung read and the loop carries on", 28_000);
     });
-    assert.equal(tapeNamesNow().size, 0, "and nothing is named by a read that never answered");
+    assert.equal(tapeNamesNow().trades.size, 0, "and nothing is named by a read that never answered");
   } finally {
     await host.close();
     forgetTapeNames();

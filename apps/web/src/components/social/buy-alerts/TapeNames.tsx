@@ -30,16 +30,16 @@ type NameAnswer =
  * read slot, for as long as the tab is open. The deadline below is what guarantees the loop keeps
  * its promise to come back; a read still in flight past it is simply ignored.
  */
-async function readOneName(trader: Readonly<{ address: string; timestampMs: number }>, read: typeof loadTraderName): Promise<NameAnswer> {
+async function readOneName(tradeId: string, read: typeof loadTraderName): Promise<NameAnswer> {
   const deadline = new Promise<NameAnswer>((resolve) => {
     setTimeout(() => resolve({ outcome: "failed" }), LOOKUP_TIMEOUT_MS);
   });
-  return Promise.race([answerOf(trader, read), deadline]);
+  return Promise.race([answerOf(tradeId, read), deadline]);
 }
 
-async function answerOf(trader: Readonly<{ address: string; timestampMs: number }>, read: typeof loadTraderName): Promise<NameAnswer> {
+async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<NameAnswer> {
   try {
-    return { outcome: "named", profile: await read(trader, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)) };
+    return { outcome: "named", profile: await read(tradeId, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)) };
   } catch (cause) {
     // A refusal is this ask being wrong, not the server being unwell: the caller settles the wallet
     // as unnamed so nothing asks again this window, instead of holding off and trying later.
@@ -165,13 +165,13 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
       if (!live) return;
       if (answer.outcome === "named") {
         failures = 0;
-        learnTapeName(next.address, answer.profile);
+        learnTapeName(next, answer.profile);
       } else if (answer.outcome === "refused") {
-        refuseTapeName(next.address);
+        refuseTapeName(next);
       } else {
         failures += 1;
         // A name that was holding the screen while this answer was on its way goes now.
-        failTapeName(next.address);
+        failTapeName(next);
       }
       const wait = nameReadWait(failures);
       allowedAt = Date.now() + wait;

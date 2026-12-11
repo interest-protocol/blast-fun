@@ -181,8 +181,9 @@ test("the tape asks who an unnamed wallet is, so its next fill carries a name", 
   try {
     await home.trade(cue({ actor: OTHER_ADDRESS }));
     assert.equal(home.latest?.actor, OTHER_ADDRESS);
-    assert.deepEqual(tapeNamesWanted().map(({ address }) => address), [OTHER_ADDRESS],
-      "the lookup in TapeNames.tsx answers this on its own turn");
+    // By the fill's own cursor, not the wallet: the naming rule is applied at the trade's own time,
+    // and no wallet address goes into a URL.
+    assert.deepEqual(tapeNamesWanted(), ["50:1:0:0"], "the lookup in TapeNames.tsx answers this on its own turn");
   } finally {
     forgetTapeNames();
     await home.close();
