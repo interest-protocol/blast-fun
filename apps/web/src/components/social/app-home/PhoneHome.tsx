@@ -143,6 +143,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const ticker = (
     <PhoneTicker
       buy={trade}
+      naming={tapeNames.naming}
       fresh={tradeHistory.latestTrade !== null}
       movers={movers}
       moversWindow={LAUNCHES_WINDOW}

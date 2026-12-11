@@ -40,7 +40,12 @@ import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarB
 export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone: AvatarTone }>;
 
 /** Who the tape can name: by the fill they made, and by the wallet the viewer follows them at. */
-export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; people: ReadonlyMap<string, TapeName> }>;
+/**
+ * `naming` is the device's switch, published with the names rather than read separately, so anything
+ * holding a name can tell the difference between "nobody is named" and "names are off". A pinned or
+ * snapshotted name has to go when the switch does, and an empty map alone does not say which it is.
+ */
+export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; people: ReadonlyMap<string, TapeName>; naming: boolean }>;
 
 /**
  * How long an answer stands before it is read again. A name shown to every viewer must drop soon
@@ -58,12 +63,12 @@ export const ANSWER_CEILING_MS = 5 * 60_000;
 /** Trades remembered from reads. A tab's tape turns over; the oldest answers go first. */
 const LOOKED_CAP = 200;
 /** A fill the tape showed this long ago is no longer worth asking about: it has left the screen. */
-const WANT_TTL_MS = 60_000;
+export const WANT_TTL_MS = 60_000;
 /** And no more of them than a busy minute can hold, whoever is asking and whatever answers. */
 const WANT_CAP = 32;
 
 const NOBODY: ReadonlyMap<string, TapeName> = new Map();
-const NO_NAMES: TapeNames = { trades: NOBODY, people: NOBODY };
+const NO_NAMES: TapeNames = { trades: NOBODY, people: NOBODY, naming: false };
 const listeners = new Set<() => void>();
 const wantListeners = new Set<() => void>();
 
@@ -108,7 +113,7 @@ function merged(): TapeNames {
   if (!naming) return NO_NAMES;
   const trades = new Map<string, TapeName>();
   for (const [tradeId, { name }] of looked) if (name) trades.set(tradeId, name);
-  return { trades, people: followed };
+  return { trades, people: followed, naming: true };
 }
 
 /** True when both maps hold the same people, so a read that changes nothing redraws nothing. */
@@ -123,7 +128,7 @@ function same(a: ReadonlyMap<string, TapeName>, b: ReadonlyMap<string, TapeName>
 
 function republish() {
   const next = merged();
-  if (same(next.trades, shown.trades) && same(next.people, shown.people)) return;
+  if (next.naming === shown.naming && same(next.trades, shown.trades) && same(next.people, shown.people)) return;
   shown = next;
   for (const listener of listeners) listener();
 }
@@ -171,7 +176,10 @@ export function expireTapeNames(nowMs: number = Date.now()): void {
 export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): void {
   if (naming === on) return;
   naming = on;
-  if (!on) wanted.clear();
+  if (!on) {
+    wanted.clear();
+    missed.clear();
+  }
   // Turning it back on must not bring a lapsed name with it. Expiry is stopped while the switch is
   // off, so what this tab remembers may be a trader who has gone private since; age it before it is
   // published, or a viewer flicking the switch would restore the old callsign until the next tick.
@@ -248,7 +256,7 @@ export function wantTapeName(tradeId: string, actor: string, nowMs: number = Dat
   // The trade's id, as the hint carried it: the same value in every tab, so every tab asks the same
   // URL. The trade carries its own time, so there is no clock here for anyone to disagree about.
   wanted.set(tradeId, { askedFor: nowMs });
-  if (wanted.size > WANT_CAP) wanted.delete(wanted.keys().next().value!);
+  if (wanted.size > WANT_CAP) dropWant(wanted.keys().next().value!);
   for (const listener of wantListeners) listener();
 }
 
@@ -257,7 +265,7 @@ export function wantTapeName(tradeId: string, actor: string, nowMs: number = Dat
  * caller reports every answer through `learnTapeName`, which clears the ask.
  */
 export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
-  for (const [tradeId, { askedFor }] of wanted) if (nowMs - askedFor > WANT_TTL_MS) wanted.delete(tradeId);
+  for (const [tradeId, { askedFor }] of wanted) if (nowMs - askedFor > WANT_TTL_MS) dropWant(tradeId);
   return [...wanted].sort((a, b) => a[1].askedFor - b[1].askedFor).map(([tradeId]) => tradeId);
 }
 
@@ -266,12 +274,17 @@ export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
  * remembered, so an unnamed fill is not asked about again while it is on screen.
  */
 export function learnTapeName(tradeId: string, profile: TraderProfile | null, nowMs: number = Date.now()): void {
-  wanted.delete(tradeId);
-  missed.delete(tradeId);
+  dropWant(tradeId);
   looked.delete(tradeId);
   looked.set(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, atMs: nowMs });
   while (looked.size > LOOKED_CAP) looked.delete(looked.keys().next().value!);
   republish();
+}
+
+/** A want and its retry bookkeeping go together: `missed` must never outlive the ask it belongs to. */
+function dropWant(tradeId: string): void {
+  wanted.delete(tradeId);
+  missed.delete(tradeId);
 }
 
 /**

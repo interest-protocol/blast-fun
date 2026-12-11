@@ -13,12 +13,20 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  * and face ("maya bought $120 of ORBIT") rather than a short wallet address,
  * and a wallet no account names keeps its address.
  *
- * Two reads fill that in, neither of them per trade. This one is the viewer's
- * own, answered before any trade lands. Everybody else is named one wallet at
- * a time by `GET /api/social/home/trader/{address}/{atMs}`
- * (`contracts/trader-profiles.ts`), whose URL is the same in every tab, so one
- * stranger's fill costs the origin a single read however many tabs are
- * watching. Nothing per viewer runs on the server when a trade lands.
+ * Two reads fill that in. This one is the viewer's own, answered before any
+ * trade lands, so the people they follow are named without a read per trade.
+ * Everybody else is named one *fill* at a time by
+ * `GET /api/social/home/trade/{activity_id}/trader`
+ * (`contracts/trader-profiles.ts`), keyed by the fill's own event cursor.
+ *
+ * Per fill, not per wallet: the same trader filling again is its own read, so
+ * an answer belongs to the fill that asked for it and can never be pinned to a
+ * different trade. The URL is identical in every tab, so the answer is shared
+ * at the edge and coalesced per cursor at the origin -- one read serves every
+ * tab that saw that fill, in that region, for the cache window. How close that
+ * comes to a single read fleet-wide has not been measured against a live
+ * board; the figure in the PR is from the pacing constants and the cache
+ * header. Nothing per viewer runs on the server when a trade lands.
  *
  * - `GET /api/social/me/following/wallets`: the wallets of the accounts the
  *   caller follows that the naming rule names now (public, sharing, wallet

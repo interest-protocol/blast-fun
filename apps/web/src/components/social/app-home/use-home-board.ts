@@ -32,7 +32,7 @@ import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
-import { wantTapeName } from "../buy-alerts/tape-names";
+import { ANSWER_TTL_MS, wantTapeName } from "../buy-alerts/tape-names";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -150,8 +150,17 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   // inferred from balance changes, and such a fill has no row to name, so nothing is asked about it.
   const trader = latest?.actor ?? null;
   const tradeId = latest?.position ?? null;
+  // Asked again on the answer's own clock while the fill is still the one on screen. An answer lapses
+  // after `ANSWER_TTL_MS` so that a trader who has gone private stops being named, but the phone keeps
+  // the last fill up after its pill goes, so without this the name would simply vanish from a row the
+  // trader is still looking at and only come back with the next trade. Asking again renews a name that
+  // is still true and drops one that is not, which is the point of the window. `wantTapeName` is a
+  // no-op while the answer is inside it, so this costs nothing until it lapses.
   useEffect(() => {
-    if (trader !== null && tradeId !== null) wantTapeName(tradeId, trader);
+    if (trader === null || tradeId === null) return;
+    wantTapeName(tradeId, trader);
+    const again = window.setInterval(() => wantTapeName(tradeId, trader), ANSWER_TTL_MS);
+    return () => window.clearInterval(again);
   }, [trader, tradeId]);
   useEffect(() => {
     if (!key || expiresAt === undefined) return;

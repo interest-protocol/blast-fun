@@ -54,7 +54,7 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
 
 test("ticker: a fill carries its side, wallet, and verified venue", () => {
   /** Nobody is known here: no fill has been read and the viewer follows no one who has traded. */
-  const nobody = { trades: new Map(), people: new Map() };
+  const nobody = { trades: new Map(), people: new Map(), naming: true };
   assert.equal(tickerTrade(null, nobody), null);
   const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false };
   const pill = tickerTrade({ ...fill, side: "buy" }, nobody);
@@ -75,9 +75,9 @@ test("ticker: a buy by a public Blast account carries their callsign and face", 
   const fill = { id: "t1", position: "150:2:3:1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
   const maya = { callsign: "maya", avatar: "https://img/maya.png", tone: "violet" } as const;
   /** What this fill's own read answered: the exact answer, for this trade at this trade's time. */
-  const byTrade = { trades: new Map([[fill.position, maya]] as const), people: new Map() };
+  const byTrade = { trades: new Map([[fill.position, maya]] as const), people: new Map(), naming: true };
   /** And what the viewer's follows say, which names a person on any fill of theirs. */
-  const byFollow = { trades: new Map(), people: new Map([[fill.actor, maya]] as const) };
+  const byFollow = { trades: new Map(), people: new Map([[fill.actor, maya]] as const), naming: true };
 
   for (const [names, how] of [[byTrade, "read for this fill"], [byFollow, "followed by the viewer"]] as const) {
     assert.deepEqual(tickerTrade(fill, names)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, `the pill draws her face and her callsign (${how})`);
@@ -90,8 +90,8 @@ test("ticker: a buy by a public Blast account carries their callsign and face", 
   assert.equal(tickerTrade({ ...fill, side: "sell" }, byFollow)?.who.name, "maya", "a later trade of hers is hers too, by the follow");
   assert.equal(tickerTrade({ ...fill, position: undefined }, byFollow)?.who.name, "maya", "and a fill with no row of its own still carries the follow's name");
   assert.ok(tickerTrade({ ...fill, position: undefined }, byTrade)?.who.name.startsWith("0x12"), "but such a fill cannot be read, so a stranger stays an address");
-  assert.equal(tickerTrade({ ...fill, actor: null }, { trades: new Map(), people: new Map() })?.who.name, "A trader", "a fill that names no wallet names no one");
-  assert.ok(tickerTrade(fill, { trades: new Map(), people: new Map() })?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
+  assert.equal(tickerTrade({ ...fill, actor: null }, { trades: new Map(), people: new Map(), naming: true })?.who.name, "A trader", "a fill that names no wallet names no one");
+  assert.ok(tickerTrade(fill, { trades: new Map(), people: new Map(), naming: true })?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {

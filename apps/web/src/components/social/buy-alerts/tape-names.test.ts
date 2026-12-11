@@ -5,7 +5,7 @@ import type { SocialFollowingWallets } from "@blast/core/modules/social/contract
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
 import {
-  ANSWER_CEILING_MS, ANSWER_TTL_MS, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
+  ANSWER_CEILING_MS, ANSWER_TTL_MS, WANT_TTL_MS, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
   learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNames,
   subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName,
 } from "./tape-names.ts";
@@ -368,4 +368,36 @@ test("an answer clears the second turn, so a later lapse gets its own", (t) => {
 test("a miss for a fill nothing is asking about is not a reason to come back", (t) => {
   naming(t);
   assert.equal(missTapeName(FILL), false, "the switch going off, or the want lapsing, ends the ask");
+});
+
+test("the retry bookkeeping never outlives the ask it belongs to", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.equal(missTapeName(FILL), true, "one miss, so its ask stands");
+  // The ask lapses rather than answering: the tab went away, or the queue cap pushed it out.
+  tapeNamesWanted(NOW + WANT_TTL_MS + 1);
+  assert.deepEqual(tapeNamesWanted(NOW + WANT_TTL_MS + 1), [], "the ask is gone");
+
+  // The same fill coming round again is a fresh ask, with its retry back, rather than one the
+  // abandoned bookkeeping has already spent.
+  wantTapeName(FILL, STRANGER, NOW + WANT_TTL_MS + 2);
+  assert.equal(missTapeName(FILL), true, "so the fill gets its one retry again");
+});
+
+test("turning the switch off clears the retry bookkeeping with the asks", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.equal(missTapeName(FILL), true);
+  setTapeNamesEnabled(false, NOW);
+  setTapeNamesEnabled(true, NOW);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.equal(missTapeName(FILL), true, "nothing is held against the fill from before the switch");
+});
+
+test("the published names say whether naming is on, not merely that nobody is named", (t) => {
+  naming(t);
+  assert.equal(tapeNamesNow().naming, true, "on, with nobody named yet");
+  setTapeNamesEnabled(false, NOW);
+  assert.equal(tapeNamesNow().naming, false, "off, which a pinned name has to act on");
+  assert.equal(tapeNamesNow().trades.size, 0);
 });

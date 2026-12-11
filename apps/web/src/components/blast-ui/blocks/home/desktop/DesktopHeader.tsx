@@ -55,6 +55,13 @@ export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
   buy: DesktopBuy | null;
+  /**
+   * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
+   * a name in it has to be let go when the switch goes -- another tab can flip it while this pill
+   * holds focus. Defaults to the names being on, which is what a buy carrying one already implies.
+   */
+  naming?: boolean;
+
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
@@ -91,8 +98,9 @@ export function DesktopHeader({
   switchingWallet = false,
   guestMenu,
   onSignIn,
+  naming = true,
 }: DesktopHeaderProps) {
-  const ticker = useFocusedBuy(buy);
+  const ticker = useFocusedBuy(buy, naming);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   return (
