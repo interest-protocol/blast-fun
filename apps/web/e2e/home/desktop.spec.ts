@@ -138,7 +138,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
 
-  // Home's measure is 1536px (Jose, 2026-12-11), centred in the column beside the 64px rail, with
+  // Home's measure is 1536px (see DesktopHome.module.css for where the number came from), centred in the column beside the 64px rail, with
   // 24px on the left and 60px on the right for the dock strip. Under that measure the board is
   // 148px narrower than the layout width, at x 88; past it the board is 1536 - 84 wide and centred.
   // The layout width is the body's: the page scrolls on `body`, so a classic scrollbar comes out
