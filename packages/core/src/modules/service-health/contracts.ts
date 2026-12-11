@@ -11,10 +11,8 @@ export const HEALTH_SHARED_MS = 5_000;
  * malformed trip reads as no trip, so the status itself still gets through.
  */
 const noTrips = { backend: null, sui: null };
-const latencySchema = z.object({
-  backend: z.number().int().nonnegative().nullable(),
-  sui: z.number().int().nonnegative().nullable(),
-}).catch(noTrips);
+const trip = z.number().int().nonnegative().nullable().catch(null);
+const latencySchema = z.object({ backend: trip, sui: trip }).catch(noTrips);
 
 export const serviceHealthSchema = z.object({
   checkedAt: z.number().int().nonnegative(),

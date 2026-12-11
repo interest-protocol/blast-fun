@@ -72,6 +72,10 @@ test("a healthy connection reads as the trip it measured, a hurt one as the faul
   const olderAnswer = { checkedAt: 1, backend: "healthy", sui };
   const parsed = serviceHealthSchema.parse(olderAnswer);
   assert.deepEqual(parsed.latencyMs, { backend: null, sui: null });
+
+  // One spoiled trip costs only its own row, never its sibling's measurement.
+  assert.deepEqual(serviceHealthSchema.parse({ ...olderAnswer, latencyMs: { backend: 24, sui: "soon" } }).latencyMs,
+    { backend: 24, sui: null });
   assert.deepEqual(connectionLabels({ ...parsed, readMs: 180 }), { you: "180 ms", backend: "Operational", sui: "Operational" });
 
   assert.deepEqual(connectionLabels({
