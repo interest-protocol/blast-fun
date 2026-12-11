@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { JSDOM } from "jsdom";
+
+// The menu portals into the Blast UI root (`usePortalContainer`), as in the app.
+const dom = new JSDOM("<!doctype html><html><body><div data-blast-ui></div></body></html>", { url: "https://blast.test", pretendToBeVisual: true });
+const { window } = dom;
+Object.assign(globalThis, {
+  window, self: window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element,
+  Node: window.Node, getComputedStyle: window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+});
+window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { PhoneProfileMenu } = await import("./PhoneProfileMenu.tsx");
+
+async function open(props: Readonly<{ unread?: boolean; notificationsHref?: string }>) {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<PhoneProfileMenu notificationsHref="/notifications" onQuickBuySettings={() => undefined} open profileHref="/@kai" {...props} />));
+  const menu = window.document.querySelector('[aria-label="Profile menu"]')!;
+  return { menu, root };
+}
+
+function rows(menu: Element): string[] {
+  return [...menu.children].map((row) => row.querySelector(".t")?.textContent ?? "");
+}
+
+test("the menu carries Notifications, the row the phone header's bell left to it", async () => {
+  const { menu, root } = await open({ unread: true });
+  assert.deepEqual(rows(menu), ["Profile", "Notifications", "Quick Buy settings"]);
+  const alerts = menu.children[1]!;
+  assert.equal(alerts.localName, "a", "it links to the notifications page");
+  assert.equal(alerts.getAttribute("href"), "/notifications");
+  assert.equal(alerts.getAttribute("aria-label"), "Notifications, unread");
+  assert.ok(alerts.querySelector(".tdot"), "unread shows the board's dot on the row");
+  // With the menu shut the ball keeps the unread dot and says so.
+  const ball = window.document.querySelector("[data-header-profile]")!;
+  assert.equal(ball.getAttribute("aria-label"), "Your profile, unread notifications");
+  assert.ok(ball.querySelector("[class*='alert']"), "the ball carries the dot");
+  await act(async () => root.unmount());
+});
+
+test("every row's glyph is drawn at the row size, so none can fill the menu", async () => {
+  // A kit icon with no width/height is sized by its icon-button rules; in a menu row it
+  // grew to fill the popup and pushed the label off the screen (seen on dev, 2026-12-11).
+  const { menu, root } = await open({ unread: true });
+  const glyphs = [...menu.children].map((row) => row.querySelector("svg")!);
+  assert.equal(glyphs.length, 3);
+  for (const glyph of glyphs) {
+    assert.equal(glyph.getAttribute("width"), "20", `${glyph.parentElement?.textContent} has an unsized glyph`);
+    assert.equal(glyph.getAttribute("height"), "20");
+  }
+  await act(async () => root.unmount());
+});
+
+test("nothing unread leaves the row and the ball plain; no page means no row", async () => {
+  const read = await open({});
+  const alerts = read.menu.children[1]!;
+  assert.equal(alerts.getAttribute("aria-label"), "Notifications");
+  assert.equal(alerts.querySelector(".tdot"), null);
+  const ball = window.document.querySelector("[data-header-profile]")!;
+  assert.equal(ball.getAttribute("aria-label"), "Your profile");
+  assert.equal(ball.querySelector("[class*='alert']"), null);
+  await act(async () => read.root.unmount());
+
+  const bare = await open({ notificationsHref: undefined });
+  assert.deepEqual(rows(bare.menu), ["Profile", "Quick Buy settings"]);
+  await act(async () => bare.root.unmount());
+});
