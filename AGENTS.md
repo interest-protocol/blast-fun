@@ -78,11 +78,13 @@ reads skipped, and still passes, when no review ran:
 
 ```bash
 gh api --paginate repos/interest-protocol/blast-fun/pulls/<n>/reviews \
-  --jq '.[] | select(.user.login | test("coderabbit";"i")) | select((.body|length) > 800) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
+  --jq '.[] | select(.user.login == "coderabbitai[bot]") | select((.body|length) > 800) | "\(.submitted_at) \(.commit_id) \(.body|length)B"'
 ```
 
-`--paginate` because GitHub returns 30 reviews a page, and the length filter
-because CodeRabbit files near-empty review records when it answers a thread. The
+`--paginate` because GitHub returns 30 reviews a page, the exact login because
+anyone with read access can file a review and a look-alike account would pass a
+substring match, and the length filter because CodeRabbit files near-empty review
+records when it answers a thread. The
 last line must name the head commit; anything else means ask again and wait for
 it. A PR whose only changed files are excluded by `path_filters` — a lock file on
 its own — cannot be reviewed at all: say so in the PR and merge on the gates.
