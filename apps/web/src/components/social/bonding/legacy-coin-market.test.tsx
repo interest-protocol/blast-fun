@@ -368,13 +368,20 @@ test("the SUI page renders its chart, trades from both pools priced in USDC, and
 });
 
 /*
- * Neither WAL test carries an outer `timeout`, and neither may get one back. Every wait inside them is
- * already bounded by `waitFor`, which fails in seconds and prints what it waited for and the DOM it saw.
- * An outer timeout adds no diagnosis and one failure mode: the runner abandons the test body mid-`act`,
- * React's act queue stays open for the rest of the process, and the next five tests in this file render
- * into a document that stays empty. That is how a loaded machine turned one slow test into six red ones
- * while CI, with the box to itself, stayed green. The file's other tests run unbounded for the same
- * reason; the longest takes about 25 seconds.
+ * Neither WAL test carries an outer `timeout`, and neither may get one back; `test/no-dom-test-timeout.test.ts`
+ * holds the rule for every test that mounts a React root. Node has no default timeout, so one is always
+ * a deliberate addition, and here it buys nothing: the waits are bounded by `waitFor`, which names what
+ * it waited for.
+ *
+ * What it costs reaches past the test that carries it. When the budget runs out the runner stops
+ * awaiting the body but never cancels it, so the body runs on and its `act` scopes interleave with the
+ * next test's. React restores its scope depth to each scope's own entry value, so interleaving leaves
+ * the counter at one with no scope open, and every later `act` believes it is nested and skips the
+ * flush. Renders stop committing from there to the end of the process.
+ *
+ * This test uses about 8.5 seconds of an idle box and far more of a busy one. Under the 12-second budget
+ * it once carried, a loaded machine failed it and the five tests after it, while CI, with the box to
+ * itself, stayed green.
  */
 test("a fresh secondary WAL swap updates the tape and Solid once while history is pending", async (t) => {
   const { document, window } = installTestDom();

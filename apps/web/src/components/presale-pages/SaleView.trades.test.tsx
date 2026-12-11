@@ -70,10 +70,14 @@ function tradePage(checkpoint: number): HomeThreadPage {
 }
 
 /*
- * No outer `timeout` here, and none on any test that builds a DOM. The waits inside are bounded and say
- * what they waited for; an outer one only lets the runner abandon the body mid-`act`, which leaves
- * React's act queue open and the eight tests below this one rendering into an empty document.
- * `test/no-dom-test-timeout.test.ts` keeps it that way.
+ * No outer `timeout` here, and none on any test that mounts a React root: an abandoned body keeps
+ * running, its `act` scopes interleave with the next test's, and React stops flushing for the rest of
+ * the file. `test/no-dom-test-timeout.test.ts` holds the rule.
+ *
+ * This test freezes `performance.now` so the page under test sees a fixed clock. `waitFor` and
+ * `settleQueries` read a reference to the real one taken at module load, so their budgets survive that
+ * and a failure here still names itself rather than hanging. Freeze a clock the budgets do read and the
+ * outer timeout becomes the only bound, which is how this file would earn one back.
  */
 test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
