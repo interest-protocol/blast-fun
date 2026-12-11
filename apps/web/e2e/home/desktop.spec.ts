@@ -862,7 +862,8 @@ test("desktop: Trending drops a migrated coin's holder count when its snapshot g
   await holders.locator('[data-holder-change="12"]').waitFor();
   await stub.tick({ symbol: "AUG", capPct: 0, holderSnapshot: "unavailable" });
   await holders.locator("[data-holder-change]").waitFor({ state: "hidden" });
-  await assertEventually(async () => (await holders.textContent())?.trim() === "", "the holders cell is empty");
+  // Empty, not a loading placeholder: no count, no change, nothing inside the cell.
+  await assertEventually(async () => await holders.locator("*").count() === 0, "the holders cell is empty");
   await stub.tick({ symbol: "AUG", capPct: 0, holders: 60, holderSnapshot: "reinstalled" });
   await holders.getByText("60 holders", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await holders.locator("[data-holder-change]").count(), 0, "a reinstalled snapshot needs a fresh baseline");
@@ -1006,19 +1007,23 @@ test("desktop: Trending's Following chip asks a signed-out visitor to sign in", 
   const chip = home.page.getByRole("button", { name: "Following, sign in first", exact: true });
   assert.equal(await chip.getAttribute("aria-pressed"), "false");
   await chip.click();
-  // The sign-in sheet when the shell has one, else the sign-in page.
-  await assertEventually(async () => new URL(home.page.url()).pathname === "/sign-in"
-    || await home.page.getByRole("dialog").filter({ hasText: /sign in/i }).count() > 0, "sign-in opens");
+  // The sign-in sheet when the shell has one, else the sign-in page: both head "Join Blast".
+  // The page may compile on first visit under next dev, hence the longer wait.
+  await home.page.getByRole("heading", { name: "Join Blast" }).waitFor({ timeout: 30_000 });
 });
 
 test("desktop: Trending's Following chip lists the coins the people you follow traded", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const panel = home.page.getByRole("tabpanel", { name: "Trending" });
+  // Pico is on Trending, and nobody you follow traded it.
+  const pico = panel.getByRole("link", { name: "Pico", exact: true });
+  await pico.first().waitFor();
   await home.page.getByRole("button", { name: "Following", exact: true }).click();
   await home.page.getByRole("button", { name: "Following", pressed: true }).waitFor();
-  const panel = home.page.getByRole("tabpanel", { name: "Trending" });
   for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name, exact: true }).first().waitFor({ timeout: 15_000 });
+  await assertEventually(async () => await pico.count() === 0, "Pico leaves the followed list");
 });
 
 test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {

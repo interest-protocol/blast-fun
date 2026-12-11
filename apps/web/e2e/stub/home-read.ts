@@ -135,7 +135,8 @@ export class Board {
 
   /** The read's holder count and, with live metrics, its 5-minute baseline; none while the coin's snapshot is gone. */
   #holderFields(n: number, liveMetrics: boolean, now: number) {
-    if (this.holdersUnavailable.has(n)) return { holders: null, holders_as_of_ms: null };
+    // As the backend reads a coin with no holder snapshot: a null observation, no count, no baseline.
+    if (this.holdersUnavailable.has(n)) return { holders: null, holders_as_of_ms: null, holder_observation: { holders: null, market_checkpoint: 100, as_of_ms: now - 1_000 } };
     const { holders } = this.stats.get(n)!;
     return {
       holders, holders_as_of_ms: now - 5_000,
