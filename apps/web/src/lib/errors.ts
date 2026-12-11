@@ -68,6 +68,8 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   page_unavailable: "This page could not load. Try again.",
   publish_failed: "Publishing could not finish.",
   publish_in_progress: "This draft is publishing in another tab. Finish there first.",
+  draft_undo_unavailable: "That coin isn’t open for Undo any more.",
+  draft_stale: "This draft could not be reloaded. Reload this page, then try again.",
   publish_progress_invalid: "Saved publish progress could not be read. Keep this draft and contact support.",
   wallet_rejected: "You cancelled the wallet request. Nothing was signed.",
   sign_failed: "Your wallet could not sign. Reconnect it and try again.",

@@ -88,6 +88,14 @@ desktop width and at phone width (390 px). Older dev deploy URLs keep serving; f
 them in Vercel. Any change in size, spacing or active state the PR did not intend
 blocks archiving the chat until it is fixed.
 
+## Active wallet
+
+Transaction screens use `useActiveWallet()` for the address selected in the account menu.
+Hosts that read the signer at submit time use `useActiveWalletQuery()` with the shared
+query client. Linked wallets are account inventory for settings and portfolio views.
+Keep embedded-key access in signer adapters and verify the reviewed address again
+before sending a transaction.
+
 ## Navigation and state
 
 Use Next.js links and router methods for navigation. Put shareable filters in

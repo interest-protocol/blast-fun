@@ -12,21 +12,32 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
  * `auth: "account"`, an account required, `Cache-Control: private, no-store`.
  *
  * - `GET /api/social/me/launches`: the account's unpublished drafts, most
- *   recently saved first (at most `LAUNCH_DRAFT_LIMIT`). With `resume=true`
- *   the web relay answers `{ draft }`, the first full draft or null; the
- *   backend never receives that parameter.
+ *   recently saved first (at most `LAUNCH_DRAFT_LIMIT`).
  * - `GET /api/social/me/launches/{id}`: one draft (`LaunchDraftResponse`).
  * - `PUT /api/social/me/launches/{id}` `{ version, draft }`: creates at
  *   `version: 0` or replaces at the stored version; another version is
  *   `409 draft_conflict` with the stored draft in `error.draft`.
+ *   Optional `show_images` on an existing draft detaches or restores its
+ *   own logo and cover in that same save, using the original `creation_stamp`.
  * - `DELETE /api/social/me/launches/{id}`: removes an unpublished draft (204).
  * - `PUT /api/social/me/launches/{id}/logo`: the coin's image (PNG, JPEG or
  *   WebP, at most 2 MiB), stored as a 512 px WebP; answers the draft.
  * - `POST /api/social/me/launches/{id}/cover` (multipart `cover`) and
  *   `DELETE`: the 3:1 cover the coin page shows; answers the draft.
+ *   All three media writes accept `?version=` and refuse a stale revision
+ *   with `409 draft_conflict` and the saved draft in `error.draft`. For older
+ *   clients the server checks the version it read before working on the media.
  * - `POST /api/social/me/launches/{id}/publish` `{ version, step, creator,
  *   coin?, fee? }`: one transaction of the plan, built by the server from the
  *   stored draft (sponsored for a Blast wallet), or `409 publish_unavailable`.
+ *   A creating wallet that cannot cover what the launch spends is refused with
+ *   `409 insufficient_gas` for its SUI, and `409 insufficient_first_buy` for
+ *   the coin the first buy is made in. Normally before the step is built, from
+ *   one balance read per coin; where a balance cannot be read, or the wallet
+ *   empties between the read and the build, the build's own refusal answers
+ *   the same two codes. A step already saved for this version is answered
+ *   from the draft before either check, so a retry never refuses bytes the
+ *   creator can still submit.
  * - `POST /api/social/me/launches/{id}/published` `{ launch_id }`: records
  *   the launch the draft became; once only.
  * - `GET /api/social/launch-context` (server render only): the rules and the
@@ -35,8 +46,9 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 /** Older web clients use a strict draft schema. They can only access drafts they can render. */
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
-
-export const LAUNCH_DRAFT_RESUME_PARAMETER = "resume";
+export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
+export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
+export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
 export const SOCIAL_LAUNCH_CONTEXT_PATH = "/api/social/launch-context";
@@ -58,14 +70,35 @@ export const socialLaunchDraftPublishedPath = (id: string): string => `${socialL
 
 /** A save body is at most 16 KiB (32 recipients with labels fit in about 6 KiB). */
 export const LAUNCH_DRAFT_BODY_LIMIT_BYTES = 16 * 1_024;
-/** The most unpublished launch drafts one account keeps. */
+/** The editable draft quota and maximum recent draft results. */
 export const LAUNCH_DRAFT_LIMIT = 10;
 export type LaunchDraftResponse = Readonly<z.infer<typeof launchDraftResponseSchema>>;
 export type LaunchDraftSummary = Readonly<z.infer<typeof launchDraftSummarySchema>>;
 export type LaunchDraftList = Readonly<z.infer<typeof launchDraftListSchema>>;
+export const launchShowImagesSchema = z.strictObject({ logo: z.boolean(), cover: z.boolean() });
+export const launchCreationStampSchema = z.string().regex(/^\d{1,15}\.\d{6}$/);
+export type LaunchShowImages = Readonly<z.infer<typeof launchShowImagesSchema>>;
 
 export const LAUNCH_PUBLISH_STEPS = ["publish_coin", "register_currency", "create_launch"] as const;
 export type LaunchPublishStepKind = (typeof LAUNCH_PUBLISH_STEPS)[number];
+
+/** Wallet balance to keep available before publishing a coin; unused SUI stays in the wallet. */
+export const INITIAL_LAUNCH_GAS_RESERVE_MIST = 2_000_000_000n;
+
+export function launchGasReserve(step: LaunchPublishStepKind, budget: bigint): bigint {
+  if (step === "publish_coin") return budget > INITIAL_LAUNCH_GAS_RESERVE_MIST ? budget : INITIAL_LAUNCH_GAS_RESERVE_MIST;
+  return budget * BigInt(LAUNCH_PUBLISH_STEPS.length - LAUNCH_PUBLISH_STEPS.indexOf(step));
+}
+
+/** Optional on insufficient_gas so old clients and unpriced refusals still work. */
+const mist = z.string().regex(/^(0|[1-9]\d{0,20})$/);
+export const launchFundingSchema = z.object({
+  balance_mist: mist.nullable(),
+  gas_mist: mist.nullable(),
+  launch_mist: mist,
+  kind: z.enum(["gas", "creation_fee"]),
+});
+export type LaunchFunding = z.infer<typeof launchFundingSchema>;
 
 /** An owned object as a publish step's effects name it. */
 export type LaunchOwnedObject = Readonly<{ object_id: string; version: string; digest: string }>;
@@ -93,6 +126,7 @@ export type LaunchPublishBlocker = (typeof LAUNCH_PUBLISH_BLOCKERS)[number];
 export type LaunchPageContext = Readonly<{
   rules: LaunchRules | null;
   creator_x_available?: boolean;
+  post_quantum?: LaunchPostQuantumTerms;
   publish: Readonly<{ available: boolean; reasons: readonly LaunchPublishBlocker[] }>;
 }>;
 
@@ -140,8 +174,34 @@ export const launchDraftSummarySchema = z.strictObject({
 export const launchDraftListSchema = z.strictObject({
   drafts: z.array(launchDraftSummarySchema).max(LAUNCH_DRAFT_LIMIT).readonly(),
 });
+export const launchDraftAbandonedSchema = z.strictObject({ abandoned: z.literal(true) });
+export const launchPostQuantumTermsSchema = z.strictObject({
+  worker: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  fee_mist: z.string().regex(/^[1-9][0-9]{0,18}$/),
+});
+export type LaunchPostQuantumTerms = Readonly<z.infer<typeof launchPostQuantumTermsSchema>>;
+
+const launchOwnedObjectSchema = z.strictObject({
+  object_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  version: z.string().regex(/^[1-9][0-9]*$/),
+  digest: z.string().min(1).max(64),
+});
+export const launchPostQuantumDeliverySchema = z.strictObject({
+  launchpad_original_package_id: z.string().regex(SUI_OBJECT_ID_PATTERN),
+  coin: z.strictObject({
+    coin_type: z.string().min(1).max(512),
+    ticket: launchOwnedObjectSchema,
+    sealed_treasury_cap: launchOwnedObjectSchema,
+    currency: launchOwnedObjectSchema,
+  }),
+});
+export type LaunchPostQuantumDelivery = Readonly<z.infer<typeof launchPostQuantumDeliverySchema>>;
+
 export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: true, symbol: true }).extend({
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
+  creation_stamp: launchCreationStampSchema.optional(),
+  can_request_edit: z.literal(true).optional(),
+  post_quantum: launchPostQuantumTermsSchema.optional(),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
   issues: z.array(z.strictObject({
@@ -150,8 +210,6 @@ export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: t
   })).readonly(),
   rules: launchRulesSchema,
 });
-
-export const launchDraftResumeSchema = z.strictObject({ draft: launchDraftResponseSchema.nullable() });
 
 export const launchPublishStepSchema = z.strictObject({
   kind: z.enum(LAUNCH_PUBLISH_STEPS), transaction: z.string().min(1),

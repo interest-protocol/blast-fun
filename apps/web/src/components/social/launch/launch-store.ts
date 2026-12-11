@@ -1,11 +1,12 @@
+import type { LaunchFundingError } from "./launch-funding.ts";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
 import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
-import type { LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchIssues, launchQuote, launchVenueTiers, LAUNCH_VENUES, poolQuoteBps, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -26,6 +27,8 @@ export const LAUNCH_STEP_LABEL: Readonly<Record<LaunchStep, string>> = { coin: "
 const SECTION_STEP: Readonly<Record<LaunchSection, LaunchStep>> = { coin: "coin", curve: "curve", split: "curve", pool: "curve", fees: "curve", details: "details", buy: "review" };
 export const stepOfIssue = (issue: Pick<LaunchIssue, "section">): LaunchStep => SECTION_STEP[issue.section];
 
+export type LaunchDraftImages = Readonly<{ logoUrl: string | null; cover: SocialSaleCover | null }>;
+
 export type LaunchState = Readonly<{
   /** `off`: launching is unavailable for this deployment; `visitor`: signed out. */
   phase: "loading" | "ready" | "visitor" | "error" | "off";
@@ -34,17 +37,47 @@ export type LaunchState = Readonly<{
   rules: LaunchRules | null;
   draftId: string | null;
   version: number;
+  /** Advances when a new page, read, or conflict replaces the form, not on autosave. */
+  draftEpoch: number;
+  /** Changes when the editor resets, not when it reconciles within the active session. */
+  editorEpoch: number;
+  /** Creator edits, not price-driven amount fills. */
+  editRevision: number;
+  /** The route reopened before the owner or their outstanding saves settled. Hide the prior rail. */
+  reopening: boolean;
   draft: LaunchDraft;
   raiseMinimum: Readonly<{ quoteType: string; amount: number }> | null;
-  /** Edited since the last save went out. */
+  /**
+   * The quote whose default amounts wait for its price: set on a new draft, on
+   * a coin switch, and when a stored draft comes back with both amounts empty
+   * and untouched; cleared once they fill, once the creator types one, or when
+   * a stored draft with amounts loads.
+   */
+  amountsFor: string | null;
+  /** Latest admitted server response, including fields hidden by newer local edits. */
+  stored: LaunchDraftResponse | null;
+  /** Local content is not yet confirmed saved. */
   dirty: boolean;
+  /**
+   * An edit or publish attempt failed and the stored draft could not be
+   * reconciled. Until it is, do not reset it or sign against it.
+   */
+  staleDraft: boolean;
+  /** A different stored version could not be reconciled without discarding local work. */
+  saveConflict: boolean;
   logoUrl: string | null;
   logoPreview: string | null;
   cover: SocialSaleCover | null;
   coverPreview: string | null;
+  coverRemoving: boolean;
+  /** Images still awaiting the same save acknowledgement as the form fields. */
+  pendingImages: LaunchDraftImages | null;
+  /** An explicit reset waiting to be saved, ahead of the typing debounce. */
+  pendingReset: string | null;
   coinType: string | null;
   publishing: boolean;
-  reopening: boolean;
+  selectPostQuantum?: boolean;
+  checkingDraftEdit: boolean;
   accountId: string | null;
   /** The account's publishing wallet and who pays its network fees. */
   selfAddress: string | null;
@@ -53,22 +86,49 @@ export type LaunchState = Readonly<{
   /** Fields left once (their errors show) and whether Review was pressed (every error shows). */
   touched: ReadonlySet<string>;
   reviewed: boolean;
+  /**
+   * Whether the creator typed one of the two raise amounts. `touched` is set
+   * on leaving a field, so tabbing through the Curve step marks it; only these
+   * two fields are written by the page itself, so only they need telling
+   * apart. A stored draft loads as untyped, because an amount the price filled
+   * before it was saved looks the same as one the creator wrote.
+   */
+  amountsTyped: boolean;
   sheetOpen: boolean;
   publishStep: LaunchPublishStepKind | null;
   publishError: string | null;
   /** The pause in `publishError` is a no in the wallet (a calm status, not an alert). */
   publishCancelled: boolean;
+  deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
-const MIN_RAISE_SUI = 2_000;
+/** The raise floor only stops a zero or tiny raise (Jose, 2026-12-03). The $3,000 default clears it while SUI is under $6. */
+const MIN_RAISE_SUI = 500;
 const MIN_POOL_BPS = 7_000;
 
+/**
+ * A coin as the page offers it before the creator types: empty name, symbol
+ * and description, the standard curve and fees, and a pool the venue admits.
+ * The raise target and starting liquidity are not here, because they come from
+ * the raise coin's price (`DefaultAmounts` fills them once `amountsFor` is set).
+ */
+export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
+  const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
+  // The creator-fee field starts as the wallet default, so the first save tells the server this client renders it.
+  // Parsed, so the key sits where a saved draft has it: drafts are compared as JSON.
+  const draft = parseLaunchDraft({ ...blankLaunchDraft(quote), creator_fee_recipient: "" });
+  return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
+}
+
+export function selectedPostQuantum(state: LaunchState) {
+  return state.stored?.post_quantum ?? (state.selectPostQuantum && !state.publishing ? state.context.post_quantum : undefined);
+}
+
 export function initialLaunchState(context: LaunchPageContext): LaunchState {
-  const quote = context.rules?.quotes[0] ?? DEFAULT_QUOTE;
-  const draft = blankLaunchDraft(quote);
-  const pool = context.rules ? compatibleLaunchPool(draft, context.rules, quote) : {};
+  const draft = defaultLaunchDraft(context.rules);
+  const quote = draft.quote_type;
   return {
     phase: context.publish.available ? "loading" : "off",
     errorMessage: null,
@@ -76,26 +136,39 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     rules: context.rules,
     draftId: null,
     version: 0,
-    draft: { ...draft, ...pool, creator_fee_recipient: "" },
+    draftEpoch: 0,
+    editorEpoch: 0,
+    editRevision: 0,
+    reopening: false,
+    draft,
     raiseMinimum: null,
+    amountsFor: quote,
+    stored: null,
     dirty: false,
+    staleDraft: false,
+    saveConflict: false,
     logoUrl: null,
     logoPreview: null,
     cover: null,
     coverPreview: null,
+    coverRemoving: false,
+    pendingImages: null,
+    pendingReset: null,
     coinType: null,
     publishing: false,
-    reopening: false,
+    checkingDraftEdit: false,
     accountId: null,
     selfAddress: null,
     networkFees: null,
     step: "coin",
     touched: new Set(),
     reviewed: false,
+    amountsTyped: false,
     sheetOpen: false,
     publishStep: null,
     publishError: null,
     publishCancelled: false,
+    deposit: null,
     publishedLaunchId: null,
   };
 }
@@ -128,16 +201,28 @@ const emit = () => listeners.forEach((listener) => listener());
 export const launchStore = Object.freeze({
   get: (): LaunchState => state,
   set(change: Partial<LaunchState>): void {
-    state = { ...state, ...change };
+    // A new message is an alert unless its writer says it is a no in the wallet.
+    state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
+    if (state.deposit && state.deposit.address !== state.selfAddress) {
+      state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };
+    }
     emit();
   },
   reset(next: LaunchState): void {
-    state = next;
+    state = { ...next, draftEpoch: state.draftEpoch + 1, editorEpoch: state.editorEpoch + 1 };
     emit();
   },
   edit(change: (draft: LaunchDraft) => LaunchDraft): void {
-    if (state.publishing) return;
-    state = { ...state, draft: change(state.draft), dirty: true };
+    if (state.checkingDraftEdit || state.publishedLaunchId !== null) return;
+    const draft = change(state.draft);
+    // A publishing draft's coin is on chain: only the creator's own first buy
+    // can still change (owner ruling 2026-12-05), which is how a creator who
+    // cannot fund the one they picked still finishes launching.
+    if (state.publishing && !sameLaunchDraft({ ...state.draft, first_buy: draft.first_buy }, draft)) return;
+    // Typing the stored value again is not an edit: a save it would queue
+    // writes nothing, and on a publishing draft it is refused and retried.
+    if (sameLaunchDraft(state.draft, draft)) return;
+    state = { ...state, draft, dirty: true, editRevision: state.editRevision + 1 };
     emit();
   },
   touch(path: string): void {
@@ -168,17 +253,72 @@ export function useLaunchState(): LaunchState {
   return useSyncExternalStore(launchStore.subscribe, launchStore.get, () => SERVER_STATE);
 }
 
-/** Convert the SUI floor, rounding up to the two places the money field accepts. */
-export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null): number | null {
+/** Convert the SUI floor, rounding up to the places the money field accepts (`launchAmountDecimals`). */
+export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null, places: number): number | null {
   const sui = exactDecimal(suiUsd);
   const quote = exactDecimal(quoteUsd);
   if (!sui?.n || !quote?.n) return null;
 
   const minimumUsd = multiplyExact({ n: BigInt(MIN_RAISE_SUI), scale: 0 }, sui);
-  const roundedDown = divideExact(minimumUsd, quote, 2)!;
+  const roundedDown = divideExact(minimumUsd, quote, places)!;
   const needsRounding = compareExact(multiplyExact(roundedDown, quote), minimumUsd) < 0;
   const amount = Number(exactText({ ...roundedDown, n: roundedDown.n + (needsRounding ? 1n : 0n) }));
   return Number.isFinite(amount) ? amount : null;
+}
+
+/** The amounts priced in the raise coin: a coin switch empties them and forgets they were touched. */
+const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
+/** The amounts that get a default (first buy has none). */
+const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
+
+/**
+ * Raising in another coin: the amounts were in the old coin, so they empty and
+ * the new coin's defaults fill them once its price is known.
+ */
+export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
+  if (state.publishing || state.draft.quote_type === quoteType) return;
+  launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
+  launchStore.set({ amountsFor: quoteType, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+}
+
+/** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
+export function typeLaunchField(path: string, change: (draft: LaunchDraft) => LaunchDraft): void {
+  const revision = state.editRevision;
+  launchStore.edit(change);
+  if (!DEFAULT_PATHS.includes(path) || (state.amountsTyped && state.amountsFor === null)) return;
+  launchStore.set({ amountsTyped: true, amountsFor: null, editRevision: Math.max(state.editRevision, revision + 1) });
+}
+
+/**
+ * Fills the waiting default amounts from one price snapshot, unless the
+ * creator typed one first. A new draft stays unsaved (`set`, not `edit`), so
+ * viewing the page stores nothing; a draft already saved or edited saves them.
+ */
+export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): void {
+  const { amountsFor, draft, phase, publishing } = state;
+  if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
+  if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
+    launchStore.set({ amountsFor: null });
+    return;
+  }
+  const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
+  if (!amounts) {
+    // A price that gives no usable amounts (out of range for the coin) ends the wait, so the empty fields show their errors.
+    if (quoteUsd !== null) launchStore.set({ amountsFor: null });
+    return;
+  }
+  launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+}
+
+/**
+ * Whether the step's fields are closed to editing. Launching freezes the
+ * draft while its coin may be on chain, except on Review, which holds the one
+ * field a publishing draft keeps: the creator's own first buy, which a creator
+ * who cannot fund the amount they picked lowers there to finish launching.
+ * Review's own fieldset closes that field once the launch exists.
+ */
+export function launchFieldsLocked(state: Pick<LaunchState, "publishing" | "step">): boolean {
+  return state.publishing && state.step !== "review";
 }
 
 /** What is left to fix before publishing from the form. */
@@ -200,7 +340,7 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
     if (minimum === null) {
       issues.push({ section: "curve", path: "graduation_target", message: "A price is needed to check the raise minimum. Wait for prices or choose another coin" });
     } else if (draft.graduation_target < minimum) {
-      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum)}\u00a0${quote.symbol}` });
+      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
     }
   }
   if (poolQuoteBps(rules) < MIN_POOL_BPS) {
@@ -209,9 +349,36 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
   return issues;
 }
 
-/** The error a field shows: after it was left once, or after Review was pressed. */
-export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed">, issues: readonly LaunchIssue[], path: string): string {
-  const issue = issues.find((one) => one.path === path);
+/**
+ * Whether a stored draft that came back should wait for default amounts: both
+ * are empty and the creator never left either field (a cleared field stays
+ * cleared).
+ */
+export function awaitsDefaultAmounts(draft: LaunchDraft, touched: ReadonlySet<string>): boolean {
+  return draft.virtual_quote === 0 && draft.graduation_target === 0 && !touched.has("virtual_quote") && !touched.has("graduation_target");
+}
+
+/**
+ * The default amounts for this draft's coin are on their way: both are still
+ * empty, the coin is admitted (a delisted coin gets no price read) and the
+ * read has not settled (a failed read ends the wait).
+ */
+export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">): boolean {
+  const { amountsFor, draft, rules } = current;
+  return amountsFor === draft.quote_type && !!rules?.quotes.includes(amountsFor) && draft.virtual_quote === 0 && draft.graduation_target === 0;
+}
+
+/** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */
+export function visibleIssues(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[]): readonly LaunchIssue[] {
+  return amountsPending(current) ? issues.filter((issue) => !DEFAULT_PATHS.includes(issue.path)) : issues;
+}
+
+/**
+ * The error a field shows: after it was left once, or after Review was
+ * pressed; never for an amount whose default is on its way.
+ */
+export function shownIssue(current: Pick<LaunchState, "touched" | "reviewed" | "amountsFor" | "draft" | "rules">, issues: readonly LaunchIssue[], path: string): string {
+  const issue = visibleIssues(current, issues).find((one) => one.path === path);
   return issue && (current.reviewed || current.touched.has(path)) ? issue.message : "";
 }
 
@@ -225,6 +392,155 @@ export function goToLaunchStep(step: LaunchStep): void {
   if (location.hash !== `#${step}`) history.pushState(history.state, "", `#${step}`);
   focusNextFrame(() => document.querySelector<HTMLElement>("[data-launch-step]"), { preventScroll: true });
   window.scrollTo({ top: 0 });
+}
+
+/** What a fresh coin replaced, so the undo can put all of it back. */
+export type LaunchDraftBefore = Readonly<{
+  draft: LaunchDraft;
+  images: LaunchDraftImages;
+  draftId: string | null;
+  accountId: string | null;
+  draftEpoch: number;
+  amountsFor: string | null;
+  amountsTyped: boolean;
+  touched: ReadonlySet<string>;
+  reviewed: boolean;
+  step: LaunchStep;
+}>;
+
+type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped" | "logoUrl" | "cover" | "logoPreview" | "coverPreview">;
+
+/**
+ * True while the creator has something of their own in the form: what a fresh
+ * coin would replace.
+ *
+ * The page fills the two raise amounts from the raise coin's price a moment
+ * after it loads (`fillLaunchAmounts`). Saved pairs that the same formula
+ * could have filled have no typing history, but pairs it could not have
+ * filled are still edits, even after reloading.
+ *
+ */
+export function launchDraftStarted(current: LaunchDraftMarks): boolean {
+  if (current.logoUrl || current.cover || current.logoPreview || current.coverPreview) return true;
+  // A typed amount counts even where the number matches the default, because
+  // typing one — or clearing it — is what stops the price from filling that
+  // field again. The page's own fill never sets this.
+  if (current.amountsTyped) return true;
+  const { graduation_target, virtual_quote, quote_type } = current.draft;
+  if (graduation_target !== 0 || virtual_quote !== 0) {
+    // The historical price is not stored. Reconstruct the automatic pair
+    // implied by this target and see whether the saved amounts could match it.
+    const filled = launchDefaultAmounts(quote_type, LAUNCH_DEFAULT_RAISE_USD / graduation_target);
+    if (filled?.graduation_target !== graduation_target || filled.virtual_quote !== virtual_quote) return true;
+  }
+  const defaults = defaultLaunchDraft(current.rules);
+  return !sameLaunchDraft(storedForm({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }), defaults);
+}
+
+/**
+ * A draft as the server stores it, so a saved answer compares equal to the
+ * form it came from: canonical key order, and no recipient at all (a draft
+ * saved by a client without the field) read as the wallet default.
+ */
+function storedForm(draft: LaunchDraft): LaunchDraft {
+  try {
+    return parseLaunchDraft(draft.creator_fee_recipient === undefined && draft.creator_x_handle === undefined ? { ...draft, creator_fee_recipient: "" } : draft);
+  } catch {
+    return draft;
+  }
+}
+
+type DraftEditAvailability = Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "publishing" | "publishedLaunchId">;
+
+function canRestoreLaunchDraft(current: DraftEditAvailability): boolean {
+  return current.phase === "ready" && !current.sheetOpen && !current.staleDraft && !current.publishing && current.publishedLaunchId === null;
+}
+
+export function canRestartLaunchDraft(current: DraftEditAvailability & Pick<LaunchState, "saveConflict" | "logoPreview" | "coverPreview" | "coverRemoving">): boolean {
+  return !current.saveConflict && !current.logoPreview && !current.coverPreview && !current.coverRemoving
+    && canRestoreLaunchDraft(current);
+}
+
+export function canRequestLaunchEdit(current: LaunchState): boolean {
+  return current.phase === "ready" && current.publishing && current.publishedLaunchId === null
+    && current.stored?.can_request_edit === true && !current.staleDraft && !current.saveConflict && !current.dirty
+    && (!current.sheetOpen || (current.publishError !== null && current.publishStep === "publish_coin"));
+}
+
+export function canResetToFreshLaunchDraft(current: LaunchState): boolean {
+  return current.phase === "ready" && current.accountId !== null && current.draftId !== null && !current.checkingDraftEdit
+    && (!current.sheetOpen || current.publishError !== null)
+    && (current.publishing || current.staleDraft || current.saveConflict || current.publishedLaunchId !== null || current.sheetOpen);
+}
+
+function stageLaunchImages(images: LaunchDraftImages): void {
+  launchStore.set({ ...images, pendingImages: images, dirty: true, editRevision: state.editRevision + 1 });
+}
+
+/**
+ * Restores defaults, detaches images, and opens the first step. Undo uses
+ * the same draft and puts back the fields and images in a single save.
+ *
+ * Returns what it replaced, for the undo, or null when there was nothing of
+ * the creator's to replace or the draft is already launching and refuses the
+ * edit.
+ */
+export function startLaunchAgain(): LaunchDraftBefore | null {
+  // A coin on its way to the chain, or already on it, keeps everything: the
+  // screen hides the control there, and this says so itself, because a draft
+  // that already reads as the defaults would otherwise pass the landing check
+  // below without the store having changed a thing.
+  if (!canRestartLaunchDraft(state) || !launchDraftStarted(state)) return null;
+  const before: LaunchDraftBefore = {
+    draft: state.draft, draftId: state.draftId, accountId: state.accountId, draftEpoch: state.draftEpoch,
+    images: { logoUrl: state.logoUrl, cover: state.cover },
+    amountsFor: state.amountsFor, amountsTyped: state.amountsTyped,
+    touched: state.touched, reviewed: state.reviewed, step: state.step,
+  };
+  const next = defaultLaunchDraft(state.rules);
+  launchStore.edit(() => next);
+  // The store keeps the old object where the draft already reads as the
+  // defaults, which a cleared raise amount does, so the landing is judged by
+  // value and not by identity. Past the guard above the store takes every
+  // edit, so this cannot refuse today: it is a seatbelt against a new refusal
+  // in the store, and no test pins it.
+  if (!sameLaunchDraft(state.draft, next)) return null;
+  if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
+  launchStore.set({
+    amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
+    pendingReset: state.dirty ? crypto.randomUUID() : null,
+  });
+  goToLaunchStep("coin");
+  return before;
+}
+
+/**
+ * Puts back everything a fresh coin replaced, the step included, so a
+ * mis-press costs nothing. False when it could not: the offer belongs to the
+ * draft and the account it was made on, and a launching draft keeps what it is
+ * launching — the store would otherwise let the one field a launch still
+ * allows, the creator's first buy, be written back under it. A launched draft
+ * refuses every edit, and the page sets `publishing` alongside one, so that
+ * clause already covers every state the app can reach; the launched clause is
+ * this function not leaning on it. Without either, a form that already reads
+ * as the offer would pass the value check below on the store's own refusal,
+ * and the marks and the open step of a coin on the chain would be rewritten.
+ */
+export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
+  // A conflict blocks writes, not recovering the old fields for copying.
+  if (!canRestoreLaunchDraft(state) || launchDraftStarted(state)
+    || state.draftId !== before.draftId || state.accountId !== before.accountId || state.draftEpoch !== before.draftEpoch) return false;
+  launchStore.edit(() => before.draft);
+  // The same seatbelt, and the same caveat: unreachable past the guard above,
+  // so no test pins it.
+  if (!sameLaunchDraft(state.draft, before.draft)) return false;
+  if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
+  launchStore.set({
+    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed,
+    pendingReset: null,
+  });
+  goToLaunchStep(before.step);
+  return true;
 }
 
 /** Review: with issues, every error shows and the first one's step opens; without, Review opens. */
