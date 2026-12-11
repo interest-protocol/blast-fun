@@ -24,6 +24,7 @@ import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-poli
 import { quoteUnavailableReason, venueAvailable } from "./quote-coins";
 import type { CreateStep } from "./create-steps";
 import { writeGuestDraft, type GuestDraftRestore, type GuestDraftSnapshot, type GuestStorage } from "./guest-draft-storage.ts";
+import { offeredCetusTiers } from "#web/lib/cetus-paused.ts";
 export { restoreGuestDraft } from "./guest-draft-storage.ts";
 
 /**
@@ -253,7 +254,7 @@ export const createStore = Object.freeze({
       allowlist: response.allowlist,
       fees: response.fee_policy,
       quotes: response.quotes,
-      cetusTiers: response.cetus_tiers ?? null,
+      cetusTiers: offeredCetusTiers(response.cetus_tiers),
       bluefinOptions: response.bluefin_options ?? { status: "unavailable" },
       suiPrice: response.sui_price,
     };
