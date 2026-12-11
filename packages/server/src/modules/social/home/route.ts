@@ -310,7 +310,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     // One trade, one URL: the live tape asks from every tab at once, so the answer is shared for 10 s
     // at the edge and the origin reads it once (`contracts/trader-profiles.ts`). The trade carries
     // its own actor and time, so no wallet address goes into a path any proxy logs.
-    TRADE_TRADER: kit.route({ name: TRADE_TRADER_ROUTE, auth: "none", bucket: "social_read_trade_trader", cache: "public-fresh" }, async (ctx) => {
+    TRADE_TRADER: kit.route({ name: TRADE_TRADER_ROUTE, auth: "none", bucket: "social_read", cache: "public-fresh" }, async (ctx) => {
       const activityId = parseTradeTraderRequest(new URL(ctx.request.url));
       if (!activityId) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "trade" } });
       // Coalesced per cursor, like every other shared read here, because the edge is not a guarantee:

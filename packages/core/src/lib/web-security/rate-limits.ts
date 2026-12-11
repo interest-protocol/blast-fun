@@ -122,7 +122,6 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_read_presales",
   "social_read_prices",
   "social_read_trade_coins",
-  "social_read_trade_trader",
   "social_read_portfolio",
   "social_read_quote",
   "social_trade_quote_anon",
@@ -611,11 +610,6 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   social_read_presales: socialPolicy("social_read_presales", "ip", 300, 60),
   social_read_prices: socialPolicy("social_read_prices", "ip", 300, 60),
   social_read_trade_coins: socialPolicy("social_read_trade_coins", "ip", 120, 60),
-  // Who made one fill, for the live tape. Its own family because the tape asks per fill rather than
-  // per page: a busy board can ask a few times a second, and sharing `social_read` would let a couple
-  // of tabs spend Home's whole budget and 429 the board that is driving them. Only an edge miss
-  // reaches here, and one read answers that fill for every tab in the region.
-  social_read_trade_trader: socialPolicy("social_read_trade_trader", "ip", 300, 60),
   // A public portfolio values holdings on a fullnode.
   social_read_portfolio: socialPolicy("social_read_portfolio", "ip", 60, 60),
   // Every trade quote per IP (Cetus aggregator and a fullnode dry-run each);
