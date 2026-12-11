@@ -16,6 +16,7 @@ import { createSocialConfigReader } from "@blast/core/modules/social/config/read
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -205,7 +206,15 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
         };
       },
     });
-    const recorded = createSocialHomeRoutes({ ...common, kit: kitWith(true), database: () => recorder });
+    /* `ledgerDatabase` throws so the recorder is the only door, enforced rather than argued: a
+       future read that kept the whys text on the recorded handle and counted rockets through a
+       second handle would otherwise pass the assertions below while sending the work anyway. */
+    const recorded = createSocialHomeRoutes({
+      ...common,
+      kit: kitWith(true),
+      database: () => recorder,
+      ledgerDatabase: () => { throw new Error("the holders read reached a second database handle"); },
+    });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -420,18 +429,22 @@ test("a plain holders read never sends the reaction-counting statement to the da
       [uuid(0xe0), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
 
     /* The point of two shapes is which statement runs, and that is invisible in the response. This
-       is the assertion that fails if the read stops choosing: pointing line 293 at the flagged
-       shape unconditionally left every other test in both suites passing. */
+       is the assertion that fails if the read stops choosing: replacing the
+       `context.why === true ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL` expression in
+       `readHomeHolders` with the flagged shape alone left every other test in both suites
+       passing. Named rather than cited by line, because a line number is how the comment this
+       replaces went stale within the hour. */
     const plain = await holdersSql(`${coin}&limit=10`);
-    assert.equal(plain.some((sql) => sql.includes("social_reactions")), false, "a plain read asked the database to count rockets");
-    assert.equal(plain.some((sql) => sql.includes("social_whys")), true, "the plain read still asks for the why text");
-
     const asked = await holdersSql(`${coin}&limit=10&why=1`);
-    assert.equal(asked.some((sql) => sql.includes("social_reactions")), true, "why=1 did not ask for rockets");
-    /* And the count sits outside the DISTINCT ON, so it runs once per answered holder rather than
-       once per candidate thesis the holders hold on this coin. */
-    const rockets = asked.find((sql) => sql.includes("social_reactions"))!;
-    assert.match(rockets, /FROM \(\s*\n?\s*SELECT DISTINCT ON/, "the rockets count is inside the DISTINCT ON again");
+
+    /* Set difference against the two constants, not a search for "social_reactions": a count moved
+       behind a view whose text does not name the table would slip past a substring check, and so
+       would a second statement added alongside. The two reads must differ in exactly one
+       statement, and it must be these two. */
+    assert.equal(asked.length, plain.length, "why=1 added or dropped a statement");
+    assert.deepEqual(plain.filter((sql) => !asked.includes(sql)), [HOLDER_WHYS_PLAIN_SQL]);
+    assert.deepEqual(asked.filter((sql) => !plain.includes(sql)), [HOLDER_WHYS_SQL]);
+    assert.equal(plain.some((sql) => sql.includes("social_reactions")), false, "a plain read asked the database to count rockets");
   }));
 
 test("a holder's rockets are its newest thesis's, not an older post's", { skip }, () =>
