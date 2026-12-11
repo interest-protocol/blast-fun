@@ -34,6 +34,7 @@ export type DesktopSearchProps = Readonly<{
 /** Home's Search launcher and centered results dialog. */
 export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
   const input = useRef<HTMLInputElement>(null);
+  const inputId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const from = useRef<HTMLElement | null>(null);
   const changeOpen = (next: boolean) => {
@@ -85,7 +86,8 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
       >
         <KitDialogHeader title="Search" />
         <FieldBox element="div" size="md">
-          <SearchIcon />
+          {/* The box is a div for the Paste chip, so the magnifier is the label that focuses the field. */}
+          <label className={styles.searchIcon} htmlFor={inputId}><SearchIcon /></label>
           <FieldBoxInput
             aria-activedescendant={activeId}
             aria-autocomplete="list"
@@ -94,6 +96,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             aria-label="Search coins, people and posts"
             autoComplete="off"
             enterKeyHint="go"
+            id={inputId}
             onChange={(event) => onQueryChange(event.target.value.slice(0, 64))}
             onKeyDown={onKeyDown}
             placeholder="Search coins, people and posts"

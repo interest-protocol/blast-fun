@@ -1,6 +1,9 @@
 /* Glue for the board's inline styles on the filters (the CSP drops inline style attributes). */
 .anchor { position: relative; }
 .soft.soft { color: var(--c-ink-3, #B4B4BB); }
+/* The search dialog's magnifier, drawn as the kit draws a field's leading icon, labels the field. */
+.searchIcon { display: flex; flex: none; color: var(--c-muted, #98989F); cursor: text; }
+.searchIcon > svg { width: 16px; height: 16px; }
 
 [data-blast-ui] .searchTrigger,
 [data-blast-ui] .searchDialog > :global(.k-field) {
