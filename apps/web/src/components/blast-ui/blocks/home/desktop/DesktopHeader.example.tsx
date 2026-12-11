@@ -1,3 +1,4 @@
+import { buyerTone } from "../../../kit/AvatarBall.tsx";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { HeaderBarExample as HeaderExample, HomeFrameExample } from "./example-bar.tsx";
 
@@ -116,6 +117,26 @@ const examples: KitExample[] = [
     render: () => (
       <HeaderExample
         buy={{ id: "pre-1", who: { name: "Reed", tone: "buyer-green" }, amount: "250 USDC", coin: { symbol: "VELA", name: "Vela", tone: "cyan" }, href: "#vela", presale: true }} />
+    ),
+  },
+  {
+    id: "desktop-header-followed",
+    title: "Header, somebody you follow: their name and picture, not a wallet address",
+    frame: "desktop",
+    height: 64,
+    render: () => (
+      <HeaderExample
+        buy={{ id: "maya-1", who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: buyerTone("maya") }, amount: "120.5 SUI", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit" }} />
+    ),
+  },
+  {
+    id: "desktop-header-followed-no-picture",
+    title: "Header, a followed person with no picture, and the longest display name",
+    frame: "desktop",
+    height: 64,
+    render: () => (
+      <HeaderExample
+        buy={{ id: "maya-2", who: { name: "Maya Thunderbolt Capital Partners", avatar: null, tone: buyerTone("maya") }, amount: "9,999.5 USDC", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit", big: true }} />
     ),
   },
   {

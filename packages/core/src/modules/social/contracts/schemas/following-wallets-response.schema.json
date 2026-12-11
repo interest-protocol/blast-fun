@@ -10,13 +10,98 @@
         "pattern": "^0x[0-9a-f]{64}$"
       },
       "uniqueItems": true
+    },
+    "people": {
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$"
+          },
+          "actor": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "account"
+              },
+              "callsign": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$"
+              },
+              "display_name": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ]
+              },
+              "avatar_url": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ]
+              },
+              "x_handle": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                ]
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^\\/@[a-z0-9][a-z0-9_]{1,18}[a-z0-9]$",
+                "description": "/@<callsign> (OA-4)."
+              },
+              "verified": {
+                "type": "boolean",
+                "description": "OA-8: the account has a linked X account."
+              }
+            },
+            "required": [
+              "type",
+              "callsign",
+              "display_name",
+              "avatar_url",
+              "x_handle",
+              "verified",
+              "path"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "wallet",
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The person behind each wallet in `wallets`, by the same naming rule: who a trade from it is by. One entry per wallet."
     }
   },
   "required": [
-    "wallets"
+    "wallets",
+    "people"
   ],
   "additionalProperties": false,
   "title": "Following wallets",
-  "description": "GET /api/social/me/following/wallets 200: the wallets the naming rule names now for the accounts the caller follows (private, never cached).",
+  "description": "GET /api/social/me/following/wallets 200: the wallets the naming rule names now for the accounts the caller follows, and the person behind each (private, never cached).",
   "$id": "https://blast-v2.invalid/social/contracts/following-wallets-response.schema.json"
 }

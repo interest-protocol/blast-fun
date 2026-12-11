@@ -8,7 +8,7 @@ import { ago } from "@blast/core/web/format.ts";
 import { tickerAmount } from "#web/lib/market-format.ts";
 
 import { InfoIcon } from "../../../Icons.tsx";
-import { AvatarBall } from "../../../kit/AvatarBall.tsx";
+import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -22,7 +22,7 @@ export type PhoneTickerBuy = Readonly<{
   expiresAt?: number;
   /** When the trade happened: a kept trade's label reads its age. */
   atMs?: number;
-  who: Readonly<{ name: string; avatar: string | null; tone?: TileTone }>;
+  who: Readonly<{ name: string; avatar: string | null; tone?: AvatarTone }>;
   verb: "bought" | "sold" | "backed";
   /** The trade's quote, in `pay` units. */
   amount: number;

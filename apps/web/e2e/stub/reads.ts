@@ -210,7 +210,14 @@ export function readRoutes(): Route[] {
       }),
     },
     // Follows: the viewer follows rho, nova_k and sable; Following lists the coins they bought (MOON, SNOW, AUG).
-    { method: "GET", path: "/api/social/me/following/wallets", handle: signedIn(() => json(checked(socialFollowingWalletsSchema, { wallets: PEOPLE.map((p) => p.wallet) }))) },
+    {
+      method: "GET", path: "/api/social/me/following/wallets",
+      // The people come with the wallets, so the tape names their trade as it lands.
+      handle: signedIn(() => json(checked(socialFollowingWalletsSchema, {
+        wallets: PEOPLE.map((person) => person.wallet),
+        people: PEOPLE.map((person, at) => ({ wallet: person.wallet, actor: actorOf(at) })),
+      }))),
+    },
     {
       method: "POST", path: "/api/social/me/home/following", handle: signedIn(async (r) => {
         const request = homeFollowingRequestSchema.safeParse(await r.request.json().catch(() => null));

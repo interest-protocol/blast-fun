@@ -17,8 +17,9 @@ import { DEFAULT_SOCIAL_EXPLORER, isSocialExplorer, type SocialExplorer } from "
  *   /api/social/me/settings`) and copied here whenever it is read or saved,
  *   so every page can build links without a request; a visitor's choice
  *   lives only here.
- * - `buyAlerts`: Settings → Notifications → "Buy alerts from people you
- *   follow" (the followed buy card at the top of the page), on by default.
+ * - `buyAlerts`: Settings → Notifications → "Show who you follow by name"
+ *   (their buys carry their name and face on the live tape, not a short
+ *   wallet address), on by default.
  *
  * Stored in `localStorage` under the prototype's `blast.<name>` keys as JSON.
  * Storage may be missing or refuse writes (private windows): reads fall back

@@ -32,7 +32,7 @@ import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
- * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme), Notifications (eight switches), Transactions, Privacy with its
+ * Settings (FEATURE-MAP §7) as the Settings board draws it: Appearance (theme, naming people on the tape), Notifications (eight switches, celebrations), Transactions, Privacy with its
  * footnote, Wallets and Account. Presentational:
  * the screen (`SettingsScreen`) owns the data and the saves, and the
  * development fixture renders the same view with the design's sample account.
@@ -58,7 +58,7 @@ export type SettingsViewProps = Readonly<{
   accountReady?: boolean;
   callsign: string | null;
   celebrate: boolean;
-  /** This device's followed buy cards (`buyAlerts`). */
+  /** Whether this device names people the viewer follows on the live tape (`buyAlerts`). */
   buyAlerts: boolean;
   /** The explorer shown: the account's in `account` mode, else this device's. */
   explorer: SocialExplorer;
@@ -281,6 +281,13 @@ export function SettingsView(input: SettingsViewProps) {
           <Text title={COPY.theme.title} />
           <ThemeControl />
         </div>
+        {/* What the live tape shows, not something the viewer is told about: it belongs here, not under Notifications. */}
+        <SwitchRow
+          busy={false}
+          on={props.buyAlerts}
+          onChange={props.onBuyAlerts}
+          title={COPY.buyAlerts.title}
+        />
       </Group>
 
       {touchAudio && <PhoneSoundSettings onToggle={props.onSoundToggle} />}
@@ -300,12 +307,6 @@ export function SettingsView(input: SettingsViewProps) {
           on={props.celebrate}
           onChange={props.onCelebrate}
           title={COPY.celebrations.title}
-        />
-        <SwitchRow
-          busy={false}
-          on={props.buyAlerts}
-          onChange={props.onBuyAlerts}
-          title={COPY.buyAlerts.title}
         />
       </Group>
 

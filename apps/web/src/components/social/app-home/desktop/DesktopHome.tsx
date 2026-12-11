@@ -63,6 +63,7 @@ import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useSignedOut } from "../use-following-rows";
+import { useFollowedPeople } from "../../buy-alerts/followed-people";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
@@ -180,6 +181,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
   const tradeHistory = useHomeTradeHistory();
+  // A buy by somebody the viewer follows carries their name and face on the pill.
+  const followedPeople = useFollowedPeople();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 
@@ -293,7 +296,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopHeader
           money={money}
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(trades.latestTrade, followedPeople))} onSignIn={signIn}
           accountState={accountState}
           switchingWallet={switchingWallet}
           guestMenu={preferences}

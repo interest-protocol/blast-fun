@@ -372,7 +372,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
   return {
     id: buy.id,
     expiresAt: buy.expiresAt,
-    who: { name: buy.who.name, avatar: buy.who.avatar },
+    who: { name: buy.who.name, avatar: buy.who.avatar, ...(buy.who.tone && { tone: buy.who.tone }) },
     amount: tickerAmount(buy.amount, buy.pay),
     presale: buy.verb === "backed",
     ...(buy.verb === "sold" && { sell: true }),

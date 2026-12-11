@@ -108,7 +108,7 @@
       ],
       "additionalProperties": false,
       "title": "Buy alert",
-      "description": "One named buy of a shown coin, as the followed buy card shows it."
+      "description": "One named buy of a shown coin: the trade, the person and the coin, for a surface that shows a single buy on its own."
     }
   ]
 }
