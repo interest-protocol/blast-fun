@@ -30,3 +30,10 @@
   font: inherit;
   text-align: end;
 }
+
+/*
+ * The same rule as the bridge: nothing between the amount and the button moves. The resolved name keeps
+ * its row before one is known, and the sentence keeps two lines, which is what a long .sui name takes.
+ */
+.resolved.resolved { min-block-size: 1.25rem; }
+.line.line { min-block-size: 2.5rem; }

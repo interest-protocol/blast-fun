@@ -250,12 +250,13 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         />
         <KitButton aria-disabled={held || undefined} onClick={view.onPaste} size="sm">Paste</KitButton>
       </FieldBox>
-      {view.resolved ? <p className="ws-res num">{view.resolved}</p> : null}
+      {/* The name a pasted address resolves to keeps its row, so the button never drops when it lands. */}
+      <p className={`ws-res num ${styles.resolved}`}>{view.resolved}</p>
       <dl className="ws-rows">
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <p aria-live="polite" className="ws-line" data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
+      <p aria-live="polite" className={`ws-line ${styles.line}`} data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
       <div className="ws-go">
         {/* Base UI's Button, not KitButton: an unready press still runs, to focus the field that needs work. */}
         <Button aria-busy={view.sending} aria-disabled={view.off} className="k-btn pri xl" onClick={view.onPress}>

@@ -367,34 +367,39 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         value={get.amount}
         zero={get.zero}
       />
-      {view.route ? (
-        <div aria-live="polite" className="ws-rt">
-          <span className="ws-rtn"><RouteBolt />{view.route.name}</span>
-          <span className="num ws-rte"><RouteClock />{view.route.eta}</span>
-        </div>
-      ) : null}
-      <p aria-live="polite" className="ws-line" data-err={view.line.err} id={BRIDGE_FIELD.line}>{view.line.text}</p>
+      {/* The route keeps its row whether or not one is known yet, so the button below never travels. */}
+      <div aria-live="polite" className={`ws-rt ${styles.route}`}>
+        {view.route ? (
+          <>
+            <span className="ws-rtn"><RouteBolt />{view.route.name}</span>
+            <span className="num ws-rte"><RouteClock />{view.route.eta}</span>
+          </>
+        ) : null}
+      </div>
+      <p aria-live="polite" className={`ws-line ${styles.line}`} data-err={view.line.err} id={BRIDGE_FIELD.line}>{view.line.text}</p>
       <div className="ws-go">
         <KitButton aria-disabled={action.off} onClick={on.onPress} size="xl" status={action.busy ? "busy" : "idle"} variant="primary">
           <span className="num">{action.label}</span>
         </KitButton>
         {view.cancel ? <KitButton className="swap" onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
-      {details ? (
-        <>
+      {/* The rate row holds its place while a rate is on its way, so Recent below it stays put. */}
+      <div className={styles.rate}>
+        {details ? (
           <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
             <span className="num">{details.rate}</span>
             <span className="ws-dtl">Details<CoinCaretIcon /></span>
           </Button>
-          {details.open ? (
-            <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
-              <div><dt>At least</dt><dd className="num">{details.minimum}</dd></div>
-              <div><dt>Fee</dt><dd className="num">{details.fee}</dd></div>
-              <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
-              {details.refund ? <div><dt>If it fails</dt><dd>{details.refund}</dd></div> : null}
-            </dl>
-          ) : null}
-        </>
+        ) : null}
+      </div>
+      {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}
+      {details?.open ? (
+        <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
+          <div><dt>At least</dt><dd className="num">{details.minimum}</dd></div>
+          <div><dt>Fee</dt><dd className="num">{details.fee}</dd></div>
+          <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
+          {details.refund ? <div><dt>If it fails</dt><dd>{details.refund}</dd></div> : null}
+        </dl>
       ) : null}
       {view.recent.length ? (
         <div className="ws-rc">

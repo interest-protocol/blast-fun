@@ -61,3 +61,13 @@
 .step.step :global(.ws-cr:is(:hover, :active, [aria-current="true"])) .amount { color: var(--c-ink, #F5F5F7); }
 .step.step :global(.ws-cr[aria-current="true"]) { background: rgba(var(--c-fg-rgb, 255, 255, 255), .08); }
 .step.step :global(.ws-cr[aria-current="true"]) .amount { font-weight: 600; }
+
+/*
+ * Nothing under the fields moves. The route, the sentence and the rate each hold their place from the
+ * moment the form is drawn, so typing an amount, a rate landing and a flip never walk the button up or
+ * down under the trader's finger. Heights are the kit's own: a route row and one line are 20px, a
+ * sentence runs to two, the rate row is 44px.
+ */
+.route.route { min-block-size: 1.25rem; }
+.line.line { min-block-size: 2.5rem; }
+.rate.rate { min-block-size: 2.75rem; }
