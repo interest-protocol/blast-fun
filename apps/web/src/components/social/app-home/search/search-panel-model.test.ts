@@ -4,6 +4,7 @@ import test from "node:test";
 import type { PostView } from "../../post/post-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import {
+  coinSearchQuery,
   homeCoinMatches,
   homeCoinRow,
   livePicks,
@@ -140,4 +141,11 @@ test("a picked coin shows Home's live figures when Home has it", () => {
   const live = homeCoinRow({ ...SNOW, marketCap: "$60K" });
   assert.equal(livePicks([stale], [live])[0]!.figures?.value, "$60K");
   assert.equal(livePicks([stale], [])[0]!.figures, undefined);
+});
+
+test("the coins read gets a whole coin type as written, since the exact lookup matches its case", () => {
+  const coinType = `0x${"ab".repeat(32)}::moon::MOON`;
+  assert.equal(coinSearchQuery(`  ${coinType} `), coinType);
+  assert.equal(coinSearchQuery("$MOON"), "moon");
+  assert.equal(coinSearchQuery("0xABAB"), "0xabab");
 });

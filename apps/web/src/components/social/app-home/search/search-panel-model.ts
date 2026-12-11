@@ -5,6 +5,7 @@ import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/p
 import type { SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
+import { exactCoinSearchTerm } from "../../search/search-client.ts";
 import type { SearchCoin } from "../../search/search-model.ts";
 import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 
@@ -18,6 +19,11 @@ import { changeView, type HomeCoinView } from "../home-coin-view.ts";
 /** The term as matched: trimmed, lower case, a leading `$` or `@` dropped. */
 export function searchTerm(raw: string): string {
   return raw.trim().toLowerCase().replace(/^[$@]/, "");
+}
+
+/** What the coins read asks for: a whole coin type as written (the exact lookup matches its case), else the term. */
+export function coinSearchQuery(raw: string): string {
+  return exactCoinSearchTerm(raw) ?? searchTerm(raw);
 }
 
 const has = (text: string | null | undefined, term: string) => (text ?? "").toLowerCase().includes(term);

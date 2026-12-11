@@ -8,7 +8,7 @@
  * `aria-hidden`), so the toast moves as on the board.
  */
 [data-blast-ui] .dock[data-sonner-toaster] {
-  /* The toast layer (blast-ui Toasts' 90): above every sheet and menu, the older Sheet's 80 included, so a hint fired from inside one is seen. */
+  /* The toast layer (blast-ui Toasts' 90): above the sheets (the older Sheet's 80 too) and BlastMenu, so a hint fired from inside one is seen. */
   z-index: 90;
   left: 12px;
   right: 12px;

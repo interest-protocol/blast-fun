@@ -17,7 +17,7 @@ import { createSearchClient } from "../../search/search-client.ts";
 import { coinPriceAsk, listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { homeCoinMatches, homeCoinRow, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { coinSearchQuery, homeCoinMatches, homeCoinRow, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -47,10 +47,11 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const client = useMemo(() => createSearchClient(undefined, undefined, queries), [queries]);
   const viewer = useSocialViewer();
   const term = searchTerm(raw);
+  const coinQuery = coinSearchQuery(raw);
   const wantPeople = topic === "all" || topic === "people";
   const wantCoins = term !== "" && (topic === "all" || topic === "coins");
   const wantPosts = topic === "all" || topic === "posts";
-  const key = `${term}|${wantPeople}|${wantCoins}`;
+  const key = `${term}|${coinQuery}|${wantPeople}|${wantCoins}`;
   const [read, setRead] = useState<Read>({ key: "", answer: null, coins: [] });
 
   useEffect(() => {
@@ -59,18 +60,18 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     const run = async () => {
       const [answer, found] = await Promise.all([
         wantPeople ? client.search(term, controller.signal) : null,
-        wantCoins ? client.coins(term, controller.signal) : [],
+        wantCoins ? client.coins(coinQuery, controller.signal) : [],
       ]);
       if (!controller.signal.aborted) setRead({ key, answer, coins: found });
     };
-    const remembered = (!wantPeople || client.remembered(term) !== null) && (!wantCoins || client.rememberedCoins(term) !== null);
+    const remembered = (!wantPeople || client.remembered(term) !== null) && (!wantCoins || client.rememberedCoins(coinQuery) !== null);
     const cancel = remembered ? null : scheduleDelay(() => void run(), DEBOUNCE_MS);
     if (remembered) void run();
     return () => {
       controller.abort();
       cancel?.();
     };
-  }, [client, key, term, open, wantPeople, wantCoins]);
+  }, [client, key, term, coinQuery, open, wantPeople, wantCoins]);
 
   const settled = (!wantPeople && !wantCoins) || read.key === key;
 
@@ -78,8 +79,8 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const homeRows = useMemo(() => homeCoinMatches(coins, term).map(homeCoinRow), [coins, term]);
   const onHome = useMemo(() => new Set(coins.map((coin) => coin.address)), [coins]);
   const listed = useMemo(
-    () => (wantCoins ? listedCoins(term, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),
-    [wantCoins, term, read.coins, onHome],
+    () => (wantCoins ? listedCoins(coinQuery, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),
+    [wantCoins, coinQuery, read.coins, onHome],
   );
   const prices = useQueries({ queries: listed.map((coin) => ({ ...priceQuery({ ...coinPriceAsk(coin), window: "24h" }), enabled: open })) }, queries);
   const priced = pricedCoins(listed, prices.map((price) => price.data));
