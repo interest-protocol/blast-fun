@@ -6,7 +6,6 @@ import {
   LogOutIcon,
   ProfileIcon,
   SettingsIcon,
-  VestingIcon,
 } from "./icons-overlay.tsx";
 import styles from "./KitPopover.example.module.css";
 import { KitMenu, KitMenuItem, KitMenuLinkItem, KitMenuPopup, KitMenuSeparator, KitMenuTrigger } from "./KitPopover.tsx";
@@ -34,9 +33,6 @@ const examples: KitExample[] = [
               </KitMenuLinkItem>
               <KitMenuLinkItem href="/invites" icon={<InvitesIcon />}>
                 Invites
-              </KitMenuLinkItem>
-              <KitMenuLinkItem href="/vesting" icon={<VestingIcon />}>
-                Vesting
               </KitMenuLinkItem>
               <KitMenuLinkItem href="/settings" icon={<SettingsIcon />}>
                 Settings
