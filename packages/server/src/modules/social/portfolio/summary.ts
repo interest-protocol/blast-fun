@@ -1,7 +1,7 @@
 import { addExact, divideExact, exactAtoms, exactDecimal, exactNumber, exactText, multiplyExact, type Exact, unitsAt, ZERO_EXACT } from "@blast/core/lib/exact-amount.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
-import { PORTFOLIO_BALANCE_DECIMALS, type PortfolioCoin, type PortfolioCommitments, type PortfolioPosition, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { PORTFOLIO_BALANCE_DECIMALS, type PortfolioCoin, type PortfolioCommitments, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { todayMove } from "@blast/core/modules/social/portfolio/today.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
@@ -13,7 +13,13 @@ type Move = ReturnType<typeof todayMove>;
 const NO_MOVE = { today: null, rolling: null };
 
 /** Keep all-wallet totals without sending every holding or fetching their chart series. */
-export async function summarizePortfolio(db: ReadableDatabase, portfolio: SocialPortfolio, nowMs: number, includeRollingMove = false): Promise<SocialPortfolio> {
+export async function summarizePortfolio(
+  db: ReadableDatabase, portfolio: SocialPortfolio, nowMs: number, includeRollingMove = false,
+  // The position rows the response was built from, not its wire projection: that projection carries
+  // the amounts already claimed, where the valuation wants the amounts still to claim, and it drops
+  // the quote's type and price altogether.
+  positions: readonly ValuedPosition[] | null = null,
+): Promise<SocialPortfolio> {
   const coins = (portfolio.coins ?? []).filter((coin) => coin.balance !== "0");
   const priced = coins.filter((coin) => coin.value_usd !== null);
   const cents = priced.reduce((sum, coin) => sum + BigInt(coin.value_usd!.replace(".", "")), 0n);
@@ -21,7 +27,7 @@ export async function summarizePortfolio(db: ReadableDatabase, portfolio: Social
   const hasFullPrices = portfolio.coins !== null && priced.length === coins.length;
   const exact = coins.reduce((sum, coin) => sum + (Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0)), 0);
   const { today, rolling } = portfolio.coins !== null && (hasFullPrices || includeRollingMove)
-    ? await portfolioMoves(db, portfolio, priced, known, nowMs, hasFullPrices, includeRollingMove)
+    ? await portfolioMoves(db, portfolio, priced, known, nowMs, hasFullPrices, includeRollingMove, positions)
     : NO_MOVE;
   return {
     ...portfolio,
@@ -40,6 +46,7 @@ export async function summarizePortfolio(db: ReadableDatabase, portfolio: Social
 async function portfolioMoves(
   db: ReadableDatabase, portfolio: SocialPortfolio, coins: readonly PortfolioCoin[], known: string,
   nowMs: number, hasFullPrices: boolean, includeRollingMove: boolean,
+  positions: readonly ValuedPosition[] | null,
 ): Promise<{ today: Move; rolling: Move }> {
   const { balances, commitments } = portfolio;
   if (!balances || balances.sui.usd === null || !commitments) return NO_MOVE;
@@ -58,7 +65,7 @@ async function portfolioMoves(
     const suiMove = change === null ? null : { usd: suiValue, change24hPct: change / 100 };
     return {
       today: hasFullPrices && wholeTotal ? todayMove(dayOpenMoves(coins, byOrder), suiMove, total) : null,
-      rolling: includeRollingMove ? rollingMove(coins, balances, portfolio, byOrder, nowMs) : null,
+      rolling: includeRollingMove ? rollingMove(coins, balances, portfolio, positions, byOrder, nowMs) : null,
     };
   } catch {
     // Missing history must not hide independently known portfolio totals.
@@ -79,7 +86,8 @@ function dayOpenMoves(coins: readonly PortfolioCoin[], prices: ReadonlyMap<numbe
 /** Value the same holdings at the original wallet snapshot and at the 24-hour cutoff. */
 function rollingMove(
   coins: readonly PortfolioCoin[], balances: NonNullable<SocialPortfolio["balances"]>,
-  portfolio: SocialPortfolio, prices: ReadonlyMap<number, PriceRow>, nowMs: number,
+  portfolio: SocialPortfolio, positions: readonly ValuedPosition[] | null,
+  prices: ReadonlyMap<number, PriceRow>, nowMs: number,
 ): Move {
   const row = prices.get(1);
   const usdc = exactAtoms(balances.usdc.atoms, PORTFOLIO_BALANCE_DECIMALS.usdc);
@@ -89,7 +97,7 @@ function rollingMove(
   const noSui = balances.sui.atoms === "0";
   const suiNow = noSui ? ZERO_EXACT : valueAtPrice(balances.sui.atoms, PORTFOLIO_BALANCE_DECIMALS.sui, row?.price_usd);
   const suiThen = noSui ? ZERO_EXACT : valueAtPrice(balances.sui.atoms, PORTFOLIO_BALANCE_DECIMALS.sui, row?.at_24h?.split(" ")[1]);
-  const committed = commitmentSides(portfolio, row, nowMs);
+  const committed = commitmentSides(portfolio, positions, row, nowMs);
   if (usdc === null || suiNow === null || committed === null) return null;
   let current = addExact(usdc, addExact(committed.current, suiNow));
   // Anything we cannot value a day ago is held at today's value on BOTH sides. It then contributes
@@ -122,70 +130,71 @@ function rollingMove(
 }
 
 /**
- * Commitments move with their quote, so the same positions are valued twice by the established
- * valuation — once at the quote's current price, once at its price 24 hours ago — instead of being
- * held at today's value on both sides, which reported no move at all on a wallet whose committed SUI
- * had doubled. A category either valuation cannot complete, such as claimable sale tokens, which
- * have no cutoff price in this read, sits out of both sides exactly as an unpriced holding does.
+ * Commitments move with their quote, so each live position is valued twice by the established
+ * valuation --- once at the quote's current price, once at its price 24 hours ago --- instead of
+ * being held at today's value on both sides, which reported no move at all on a wallet whose
+ * committed SUI had doubled.
+ *
+ * Position by position, not category by category: one commitment in a quote we cannot price must
+ * not take the rest of its category out of the move with it.
  */
 function commitmentSides(
-  portfolio: SocialPortfolio, sui: PriceRow | undefined, nowMs: number,
+  portfolio: SocialPortfolio, positions: readonly ValuedPosition[] | null,
+  row: PriceRow | undefined, nowMs: number,
 ): Readonly<{ current: Exact; opening: Exact }> | null {
-  const { positions, commitments } = portfolio;
+  const { commitments } = portfolio;
   if (!commitments) return null;
-  const flat = (part: "committed" | "claimable") =>
-    valuedDollars(commitments[`${part}_usd`], commitments[`${part}_usd_subcent`]) ?? ZERO_EXACT;
-  const held = () => {
-    const both = addExact(flat("committed"), flat("claimable"));
-    return { current: both, opening: both };
-  };
-  const live = positions === null ? [] : positions.filter((position) => position.status !== "delivered");
-  const now = sui?.price_usd ?? null;
-  const before = sui?.at_24h?.split(" ")[1] ?? null;
-  // Nothing to revalue, or no pair of prices to revalue it with: whatever the response reports for
-  // the commitments now is what both sides carry.
-  if (positions === null || live.length === 0 || now === null || before === null) return held();
-  const valued = live.map(commitmentPosition);
-  // as_of_ms is the valuation's own instant, so the chosen price counts as fresh for it.
-  const at = (price: string) => valueCommitments(valued, { sui: { usd_price: price, as_of_ms: nowMs } }, nowMs).commitments;
-  return pairedCommitments(at(now), at(before), flat);
-}
-
-function commitmentPosition(position: PortfolioPosition): ValuedPosition {
-  return {
-    commitment: position.commitment,
-    status: position.status,
-    quote_symbol: position.quote_symbol,
-    quote_decimals: position.quote_decimals,
-    ...(position.status === "claimable"
-      ? {
-          claimable: {
-            tokens: position.claimed_tokens,
-            quote_refund: position.claimed_quote_refund,
-            sale_decimals: position.sale_decimals,
-            price: null,
-          },
-        }
-      : {}),
-  };
-}
-
-function pairedCommitments(
-  now: PortfolioCommitments, before: PortfolioCommitments, flat: (part: "committed" | "claimable") => Exact,
-) {
+  const whole = addExact(flatCommitment(commitments, "committed"), flatCommitment(commitments, "claimable"));
+  const now = positivePrice(row?.price_usd);
+  // No rows to value, or no current price to value them at: the commitments carry what the response
+  // reports for them on both sides. A price of zero is not a price --- treating one as real reported
+  // a 4000% gain on a hundred committed SUI.
+  if (positions === null || now === null) return { current: whole, opening: whole };
+  const live = positions.filter((position) => position.status !== "delivered");
+  if (live.length === 0) return { current: ZERO_EXACT, opening: ZERO_EXACT };
+  const before = positivePrice(row?.at_24h?.split(" ")[1]);
   let current = ZERO_EXACT;
   let opening = ZERO_EXACT;
-  for (const part of ["committed", "claimable"] as const) {
-    const a = valuedDollars(now[`${part}_usd`], now[`${part}_usd_subcent`]);
-    const b = valuedDollars(before[`${part}_usd`], before[`${part}_usd_subcent`]);
-    // A category with no cutoff value --- claimable sale tokens have no cutoff price in this read
-    // --- is held at what the response reports for it now, on both sides.
-    const [side, other] = a === null || b === null ? [flat(part), flat(part)] : [a, b];
-    current = addExact(current, side);
-    opening = addExact(opening, other);
+  for (const position of live) {
+    // The position's own quote price is dropped so the valuation reaches for the price we hand it.
+    // Its par and test-SUI rules still win on coin type, and a quote we have no price of our own for
+    // comes back incomplete on both sides, which holds that position flat instead of guessing.
+    const asked = { ...position, quote_price: null };
+    const at = (price: string | null) => price === null
+      ? null
+      : knownCommitment(valueCommitments([asked], { sui: { usd_price: price, as_of_ms: nowMs } }, nowMs).commitments);
+    const held = at(now);
+    if (held === null) continue;
+    const was = at(before);
+    current = addExact(current, held.value);
+    opening = addExact(opening, was !== null && was.complete && held.complete ? was.value : held.value);
   }
   return { current, opening };
 }
+
+/** What a valuation came to, and whether every part of it could be priced. */
+function knownCommitment(commitments: PortfolioCommitments) {
+  let value = ZERO_EXACT;
+  let complete = true;
+  for (const part of ["committed", "claimable"] as const) {
+    // The complete figure when there is one, and what could be valued when there is not.
+    const known = valuedDollars(commitments[`${part}_usd`] ?? commitments[`known_${part}_usd`] ?? null, commitments[`${part}_usd_subcent`]);
+    if (known === null) return null;
+    value = addExact(value, known);
+    complete &&= commitments[`${part}_usd`] !== null;
+  }
+  return { value, complete };
+}
+
+function flatCommitment(commitments: PortfolioCommitments, part: "committed" | "claimable") {
+  return valuedDollars(commitments[`${part}_usd`], commitments[`${part}_usd_subcent`]) ?? ZERO_EXACT;
+}
+
+function positivePrice(price: string | null | undefined) {
+  const rate = exactDecimal(price);
+  return rate !== null && rate.n > 0n && price !== undefined ? price : null;
+}
+
 
 function valuedDollars(cents: string | null, subcent: number | undefined) {
   return subcent === undefined ? exactDecimal(cents) : exactNumber(subcent);

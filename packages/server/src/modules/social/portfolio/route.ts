@@ -141,7 +141,7 @@ export async function assemblePortfolio(
     prices_as_of_ms: asOf.length ? Math.min(...asOf) : null,
     unavailable: PORTFOLIO_PARTS.filter((part) => parts[part] === null),
   };
-  return input.view === "summary" ? step("today", () => summarizePortfolio(db, portfolio, now(), input.includeRollingMove)) : portfolio;
+  return input.view === "summary" ? step("today", () => summarizePortfolio(db, portfolio, now(), input.includeRollingMove, positions)) : portfolio;
 }
 
 /** Verified account wallets only; the primary supplies all portfolio data. */

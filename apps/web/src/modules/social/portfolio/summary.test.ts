@@ -5,7 +5,7 @@ import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portf
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
-import { valueCommitments } from "@blast/server/modules/social/portfolio/position-value.ts";
+import { valueCommitments, type ValuedPosition } from "@blast/server/modules/social/portfolio/position-value.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { isSocialPortfolio } from "#web/components/social/portfolio-client.ts";
 import { portfolioCoverage, portfolioFigures } from "#web/components/social/portfolio/portfolio-model.ts";
@@ -81,6 +81,15 @@ test("a wallet whose SUI has no price a day ago still reports the move over ever
   assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 10 / 24 * 100) < 1e-9);
 });
 
+/**
+ * A position as the valuation reads it, which is what the route hands the summary. The response's
+ * own projection of a position carries the amounts already claimed instead, so a claimable position
+ * rebuilt from it counts money the trader has already taken out.
+ */
+function row(fields: Partial<ValuedPosition> = {}): ValuedPosition {
+  return { commitment: "100000000000", status: "open", quote_symbol: "SUI", quote_decimals: 9, ...fields };
+}
+
 test("a SUI commitment moves with the SUI price instead of sitting at today's value on both sides", async () => {
   const db = { read: async () => ({ rows: [{ ord: 1, price_usd: "4", at_24h: "0 2" }] }) } as unknown as ReadableDatabase;
   // CodeRabbit on #592: 100 SUI committed, $10 of USDC, SUI 2 -> 4. The wallet went from $210 to
@@ -96,9 +105,64 @@ test("a SUI commitment moves with the SUI price instead of sitting at today's va
     commitments: { committed_usd: "400.00", claimable_usd: "0.00" },
     coins: [],
   };
-  const result = await summarizePortfolio(db, committed, 1000, true);
+  const result = await summarizePortfolio(db, committed, 1000, true, [row()]);
   assert.equal(result.coin_summary?.move_24h?.usd, 200);
   assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 200 / 210 * 100) < 1e-9);
+});
+
+test("a claimable refund moves on what is left to claim, not on what was claimed already", async () => {
+  const db = { read: async () => ({ rows: [{ ord: 1, price_usd: "4", at_24h: "0 2" }] }) } as unknown as ReadableDatabase;
+  // A cancelled sale: 50 SUI left to claim, 100 SUI claimed and gone. Rebuilding the position from
+  // the response counted the claimed 100 as still claimable, so a $110 wallet reported $400 of
+  // commitments and twice the move it had --- money the trader may already have spent.
+  const cancelled = {
+    ...portfolio,
+    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "10000000", usd: "10.00" } },
+    positions: [{
+      presale_id: `0x${"3".repeat(64)}`, symbol: "GONE", commitment: "150000000000", status: "claimable" as const,
+      claimed_tokens: null, claimed_quote_refund: "100000000000", quote_symbol: "SUI", quote_decimals: 9, sale_decimals: 9,
+      ...NO_COST_BASIS,
+    }],
+    commitments: { committed_usd: "0.00", claimable_usd: "200.00" },
+    coins: [],
+  };
+  const left = row({
+    status: "claimable", commitment: "150000000000",
+    claimable: { tokens: "0", quote_refund: "50000000000", sale_decimals: 9, price: null },
+  });
+  // 210 against 110, from the 50 SUI still to claim.
+  const result = await summarizePortfolio(db, cancelled, 1000, true, [left]);
+  assert.equal(result.coin_summary?.move_24h?.usd, 100);
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 100 / 110 * 100) < 1e-9);
+});
+
+test("a commitment in a quote we cannot price does not take its neighbours out of the move", async () => {
+  const db = { read: async () => ({ rows: [{ ord: 1, price_usd: "4", at_24h: "0 2" }] }) } as unknown as ReadableDatabase;
+  // Both are "committed", so valuing the category as a whole lost the SUI commitment's move to the
+  // one position beside it that this read has no price for.
+  const mixed = {
+    ...portfolio,
+    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "10000000", usd: "10.00" } },
+    commitments: { committed_usd: null, known_committed_usd: "400.00", claimable_usd: "0.00" },
+    coins: [],
+  };
+  const other = row({ commitment: "5000000000", quote_symbol: "WAL", quote_type: `0x${"9".repeat(63)}1::wal::WAL` });
+  const result = await summarizePortfolio(db, mixed, 1000, true, [row(), other]);
+  assert.equal(result.coin_summary?.move_24h?.usd, 200, "the SUI commitment still moves");
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 200 / 210 * 100) < 1e-9);
+});
+
+test("a cutoff price of zero is no price, for a commitment as for a holding", async () => {
+  const db = { read: async () => ({ rows: [{ ord: 1, price_usd: "4", at_24h: "0 0" }] }) } as unknown as ReadableDatabase;
+  const committed = {
+    ...portfolio,
+    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "10000000", usd: "10.00" } },
+    commitments: { committed_usd: "400.00", claimable_usd: "0.00" },
+    coins: [],
+  };
+  // Reading a zero as a real price valued 100 committed SUI at nothing a day ago: +$400, +4000%.
+  const result = await summarizePortfolio(db, committed, 1000, true, [row()]);
+  assert.deepEqual(result.coin_summary?.move_24h, { usd: 0, pct: 0 });
 });
 
 test("both sides of SUI come from one price row, so a stale wallet valuation cannot leak into the move", async () => {
@@ -142,14 +206,14 @@ test("rolling movement keeps subcent cash and commitments and skips zero-valued 
   };
   // 0.019 against 0.010: cash 0.001, the commitment 0.002 against 0.001, SUI 0.002 against 0.001,
   // the coin 0.014 against 0.007, and the zero-valued test SUI on neither side.
-  const result = await summarizePortfolio(db, dust, 1000, true);
+  const result = await summarizePortfolio(db, dust, 1000, true, [row({ commitment: "1000000" })]);
   assert.equal(result.coin_summary?.move_24h?.usd, 0.009);
   assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 90) < 1e-9);
 
   // A coin whose decimals we do not know cannot be valued a day ago, so it is held at 0.014 on
   // both sides: 0.019 against 0.017.
   const unknownDecimals = { ...dust, coins: [{ ...dust.coins[0]!, decimals: null }] };
-  const flatCoin = (await summarizePortfolio(db, unknownDecimals, 1000, true)).coin_summary?.move_24h;
+  const flatCoin = (await summarizePortfolio(db, unknownDecimals, 1000, true, [row({ commitment: "1000000" })])).coin_summary?.move_24h;
   assert.equal(flatCoin?.usd, 0.002);
   assert.ok(Math.abs(flatCoin!.pct - 0.002 / 0.017 * 100) < 1e-9);
 });

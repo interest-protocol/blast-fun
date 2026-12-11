@@ -29,7 +29,7 @@ function summaryRoute() {
       },
       limiter: new MemoryRateLimiter(),
       tradingVisible: () => true,
-      primary: () => db,
+      primary: (() => db) as never,
       metricSampleRate: 0,
     }),
     wallets: { wallets: async () => [{ address, kind: "embedded", linked_at_ms: 0 }] },
