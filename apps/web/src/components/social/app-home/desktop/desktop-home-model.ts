@@ -308,7 +308,7 @@ function holdingUsd(coin: PortfolioCoin): number | null {
  */
 export const coinUnits = kfmt;
 
-/** How much of a coin you hold ("1,204,000 JOEY"); null without its decimals. */
+/** How much of a coin you hold ("1.2M JOEY"); null without its decimals. */
 function heldAmount(coin: PortfolioCoin): string | null {
   const units = atomsValue(coin.balance, coin.decimals ?? null);
   return units === null ? null : `${coinUnits(units)} ${coin.symbol}`;

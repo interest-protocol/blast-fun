@@ -18,13 +18,13 @@
 .total { font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
 .cents { font-size: 0.8125rem; font-weight: 500; color: var(--c-muted, #98989F); }
 .move.move { margin: 0; padding: 0 0.125rem; font-size: 0.8125rem; }
-/* While the total loads: a stand-in at the pill's usual width, so nothing beside it moves. */
-.pillSkeleton { display: block; width: 9rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
+/* While the total loads: a stand-in at the pill's usual width, caret included, so nothing moves. */
+.pillSkeleton { display: block; width: 10rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
 .deposit.deposit { height: 2.25rem; }
 
 /* Narrower headers: the live buy pill has gone (it clips itself away); then the cents, then the move. */
-@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 7.5rem; } }
-@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 5.5rem; } }
+@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 8.5rem; } }
+@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 6.5rem; } }
 
 /* The drawer: full height on the right, sliding in over the faded page. */
 .drawer.drawer {
@@ -176,7 +176,7 @@
 /* The loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
 .state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
-   says why on hover or focus. */
-.none { color: var(--c-muted, #98989F); }
+   says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
+[data-blast-ui] .row.row .none { color: var(--c-muted, #98989F); }
 /* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
 .noGain { cursor: default; }

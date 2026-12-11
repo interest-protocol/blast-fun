@@ -54,7 +54,7 @@ export type DesktopPortfolioCoin = Readonly<{
   value: string;
   /** What you paid ("$800.00"); left out when the cost is unknown. */
   cost?: string | null;
-  /** How much you hold ("140.10 SUI"), shown under the value when there is no cost to show. */
+  /** How much you hold ("140.1 SUI"), shown under the value when there is no cost to show. */
   amount?: string | null;
   /** Your gain on it: the amount and the percent ("+54.3%"); null when unknown. */
   gain: (DesktopMove & Readonly<{ pct: string }>) | null;
@@ -283,12 +283,15 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
  * The total's warning, as a mark beside it: some coins have no price, so they are not in the figure.
  * It was a sentence under the total, which read as part of the headline and stayed there for good; a
  * mark says the same thing to anyone who wonders, and the rows it is about say "No price" themselves
- * (Jose, 2026-12-11). A button, so a keyboard reaches the words and a touch press opens them.
+ * (Jose, 2026-12-11). A button, so the words are a keyboard stop and a press holds them open: the
+ * tip's own answer to a press is to close, which on a touch screen is the whole of the interaction.
+ * The hero already says the sentence to a screen reader, so the button's name is the short one.
  */
 function PartialMark() {
+  const [open, setOpen] = useState(false);
   return (
-    <HoverTip say={PARTIAL_BALANCE_NOTE}>
-      <IconButton aria-label={PARTIAL_BALANCE_NOTE} className={styles.mark} size="xs"><InfoIcon /></IconButton>
+    <HoverTip onOpenChange={(next, why) => setOpen(why.reason === "trigger-press" ? !open : next)} open={open} say={PARTIAL_BALANCE_NOTE}>
+      <IconButton aria-label="What this total leaves out" className={styles.mark} size="xs"><InfoIcon /></IconButton>
     </HoverTip>
   );
 }
@@ -482,7 +485,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
       <span aria-hidden="true" className="pf-cn">
         <b>{coin.symbol}</b>
-        {coin.name && coin.name !== coin.symbol ? <span className={styles.coinName}>{coin.name}</span> : null}
+        {coin.name && coin.name.toLowerCase() !== coin.symbol.toLowerCase() ? <span className={styles.coinName}>{coin.name}</span> : null}
       </span>
     </>
   );
@@ -506,7 +509,7 @@ function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
 }
 
 /**
- * Your gain; with none, a dash and, on hover or focus, the one line that says why. Every row without
+ * Your gain; with none, a dash and, under the cursor, the one line that says why. Every row without
  * a gain shows the dash, cash included: a blank cell on SUI beside a dash on a meme coin read as two
  * different states when both mean the same thing (Jose, 2026-12-11). The row already speaks the
  * reason, so the tip is for the eyes.

@@ -49,7 +49,7 @@ function heldCoin(held: Held, busy: string | null): DesktopPortfolioCoin {
     // Shown under the value only when there is no cost to show there.
     amount: `${Math.round(held.value * 2100).toLocaleString("en-US")} ${held.symbol}`,
     gain: gain === null ? null : { amount: money(Math.abs(gain)), dir: gain >= 0 ? "up" : "down", pct: `${held.pct >= 0 ? "+" : "−"}${Math.abs(held.pct).toFixed(1)}%` },
-    gainMissing: gain === null ? { note: "Bought outside Blast, so there is no gain to show." } : undefined,
+    gainMissing: gain === null ? { note: "Bought outside Blast, so there is no gain." } : undefined,
     buy: { label: `Quick buy 2 SUI of ${held.name}`, amount: "2", coin: "SUI" },
     sellBusy: busy === held.symbol,
   };
@@ -79,7 +79,7 @@ const NO_PRICE: DesktopPortfolioCoin = {
   cost: null,
   amount: "2.4M FOG",
   gain: null,
-  gainMissing: { note: "No price for this coin yet, so there is no gain to show." },
+  gainMissing: { note: "No price for this coin yet, so there is no gain." },
   buy: { label: "Quick buy 2 SUI of Fogline", amount: "2", coin: "SUI" },
 };
 
@@ -98,11 +98,11 @@ const PHONE_WALLET: PortfolioWalletProps = {
   total: "$14,251.38",
   today: { text: "+0.68%", dir: "up" },
   balances: [
-    { key: "sui", symbol: "SUI", pay: "SUI", amount: "140.10", usd: "$507.16" },
+    { key: "sui", symbol: "SUI", pay: "SUI", amount: "140.1", usd: "$507.16" },
     { key: "usdc", symbol: "USDC", pay: "USDC", amount: "1,930.12", usd: "$1,930.12" },
-    { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1,204,000.00", usd: "$4,298.00" },
-    { key: "0xstone::stone::STONE", symbol: "STONE", amount: "88,120.45", usd: "$2,677.60" },
-    { key: "0xvela::vela::VELA", symbol: "VELA", amount: "412,000.00", usd: "$982.01" },
+    { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1.2M", usd: "$4,298.00" },
+    { key: "0xstone::stone::STONE", symbol: "STONE", amount: "88.1K", usd: "$2,677.60" },
+    { key: "0xvela::vela::VELA", symbol: "VELA", amount: "412K", usd: "$982.01" },
     { key: "rest", symbol: "Other coins", amount: "4 coins", usd: "$2,309.21" },
   ],
 };
@@ -118,7 +118,7 @@ export const DOWN_DAY: PortfolioWalletProps = {
   balances: [
     { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.42", usd: "$1.52" },
     { key: "usdc", symbol: "USDC", pay: "USDC", amount: "0", usd: null },
-    { key: "0xdrift::drift::DRIFT", symbol: "DRIFT", amount: "9,120.00", usd: "$411.46" },
-    { key: "0xfog::fog::FOG", symbol: "FOG", amount: "2,400,000.00", usd: null },
+    { key: "0xdrift::drift::DRIFT", symbol: "DRIFT", amount: "9,120", usd: "$411.46" },
+    { key: "0xfog::fog::FOG", symbol: "FOG", amount: "2.4M", usd: null },
   ],
 };

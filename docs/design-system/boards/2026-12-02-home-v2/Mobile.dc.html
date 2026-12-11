@@ -3088,7 +3088,7 @@ class Component extends DCLogic {
       vwAria: this.viewNow() === 'grid' ? 'Show as list' : 'Show as grid', toggleView: function () { self.toggleView(); },
       wlOpen: this.state.wl ? 'true' : 'false', wlHidden: this.state.wl ? 'false' : 'true', wlRef: this.wlRef,
       openWl: function () { self.openWl(); }, closeWl: function () { self.closeWl(); }, wlDown: function (e) { self.wlDown(e); },
-      wlBals: [{ sym: 'SUI', icon: QIC.SUI, amt: '140.10', usd: '$' + (140.10 * 3.62).toFixed(2) }, { sym: 'USDC', icon: QIC.USDC, amt: '1,930.12', usd: '$1,930.12' }],
+      wlBals: [{ sym: 'SUI', icon: QIC.SUI, amt: '140.1', usd: '$' + (140.10 * 3.62).toFixed(2) }, { sym: 'USDC', icon: QIC.USDC, amt: '1,930.12', usd: '$1,930.12' }],
       wlActs: [['Deposit', 'M12 4v11M7 10l5 5 5-5M5 20h14'], ['Withdraw', 'M12 20V9M7 14l5-5 5 5M5 4h14'], ['Bridge', 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4']].map(function (a) { return { label: a[0], d: a[1], open: function () { self.openWs(a[0]); } }; }),
       wsHidden: this.state.wlSub ? 'false' : 'true', wsTitle: this.state.wlSub || 'Deposit',
       wsIco: { Deposit: 'M12 4v11M7 10l5 5 5-5M5 20h14', Withdraw: 'M12 20V9M7 14l5-5 5 5M5 4h14', Bridge: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }[this.state.wlSub || 'Deposit'], closeWs: function () { self.closeWs(); },

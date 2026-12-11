@@ -20,6 +20,16 @@ test("formats amounts and dollars as the board does", () => {
   assert.equal(kfmt(140.1), "140.1");
   assert.equal(kfmt(1.23456), "1.235");
   assert.equal(kfmt(0.000123), "0.00012");
+  // Dust is never a rounded "0": a balance that reads 0 cannot be told from an empty wallet.
+  assert.equal(kfmt(0), "0");
+  assert.equal(kfmt(0.00001), "0.00001");
+  assert.equal(kfmt(0.000004), "<0.00001");
+  assert.equal(kfmt(1e-9), "<0.00001");
+  // No tier prints a figure the tier above owns.
+  assert.equal(kfmt(999_950), "1M");
+  assert.equal(kfmt(999_999_999), "1B");
+  assert.equal(kfmt(1e12), "1T");
+  assert.equal(kfmt(1.5e12), "1.5T");
   assert.equal(usd(1930.12), "$1,930.12");
   assert.equal(shortUsd(12_345), "$12.3K");
   assert.equal(shortAddress(OWN), "0xaaaa…aaaa");

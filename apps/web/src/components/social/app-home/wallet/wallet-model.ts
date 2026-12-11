@@ -17,12 +17,31 @@ export function usd(n: number): string {
   return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** The board's compact amount: 29.04M, 15.2K, 140.1, 1.234, 0.00012. */
+/** Where the compact amounts start, biggest first, with the places the board gives each. */
+const TIERS = [
+  { from: 1e12, by: 1e12, places: 2, mark: "T" },
+  { from: 1e9, by: 1e9, places: 2, mark: "B" },
+  { from: 1e6, by: 1e6, places: 2, mark: "M" },
+  { from: 1e4, by: 1e3, places: 1, mark: "K" },
+] as const;
+
+/**
+ * The board's compact amount: 29.04M, 15.2K, 140.1, 1.234, 0.00012, and dust as "<0.00001".
+ *
+ * Dust never rounds to "0": a balance that reads 0 cannot be told from an empty wallet, and the row
+ * above it is already saying the coin is worth under a cent. Nor does a tier print a figure the tier
+ * above owns, so 999,950 is "1M" rather than "1,000K".
+ */
 export function kfmt(n: number): string {
   const a = Math.abs(n);
-  if (a >= 1e9) return fmt(n / 1e9, 2) + "B";
-  if (a >= 1e6) return fmt(n / 1e6, 2) + "M";
-  if (a >= 1e4) return fmt(n / 1e3, 1) + "K";
+  if (a > 0 && a < 0.000005) return `${n < 0 ? "\u2212" : ""}<0.00001`;
+  for (const [i, tier] of TIERS.entries()) {
+    if (a < tier.from) continue;
+    const up = TIERS[i - 1];
+    const step = 10 ** tier.places;
+    if (up && Math.round((a / tier.by) * step) / step >= up.from / tier.by) return fmt(n / up.by, up.places) + up.mark;
+    return fmt(n / tier.by, tier.places) + tier.mark;
+  }
   return fmt(n, a >= 100 ? 2 : a >= 1 ? 3 : 5);
 }
 
@@ -73,10 +92,11 @@ export function presetText(coin: Pick<WalletCoinView, "key" | "decimals">, max: 
 }
 
 /** The withdraw list: every coin you hold, by value, matched by ticker or name. */
-/** Cash leads, then the biggest holding: the same order as the portfolio drawer's list. */
+/* Cash leads, then the biggest holding: the same order as the portfolio drawer's list. */
 const CASH_FIRST: Readonly<Record<string, number>> = { sui: 0, usdc: 1 };
 const cashRank = (coin: WalletCoinView) => CASH_FIRST[coin.key] ?? 2;
 
+/** The rows Withdraw lists: what you hold that matches the search, cash first, then by value. */
 export function withdrawRows(coins: readonly WalletCoinView[], query: string): WalletCoinView[] {
   const q = query.trim().toLowerCase();
   return coins

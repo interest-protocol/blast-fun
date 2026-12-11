@@ -36,10 +36,10 @@
 .step.step :global(.ws-line) { margin-block: -0.25rem; }
 
 /*
- * Before a wallet on the other chain is connected there is no amount, no route and no rate to come,
- * so the places held for them are not held: the button sat about 130 px below the To card with
- * nothing between (Jose, 2026-12-11). Connecting is a press of its own that redraws the form, and
- * from then on every slot is reserved again and the button holds its height through every state.
+ * With no wallet and an empty form there is no place to hold: the button sat about 130 px below the
+ * To card with nothing between (Jose, 2026-12-11). The first keystroke brings both places back at
+ * once, and from then on they are held through quoting, repricing and every message, whatever the
+ * figures do. The route is never hidden while it has a route in it.
  */
 /* Both outrank what they switch off: the kit's `.ws-rt` display and `.line.line`'s reserved height. */
 [data-blast-ui] .route.gone { display: none; }

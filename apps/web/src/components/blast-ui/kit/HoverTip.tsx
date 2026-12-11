@@ -13,9 +13,14 @@ export type HoverTipWords = Readonly<{ say: string; hint?: string }>;
  * shell's tooltip group sets the delay. The trigger already speaks the same words (its label), so
  * the tip is for the eyes only.
  */
-export function HoverTip({ say, hint, children }: HoverTipWords & Readonly<{ children: ReactElement }>) {
+export function HoverTip({ say, hint, children, open, onOpenChange }: HoverTipWords & Readonly<{
+  children: ReactElement;
+  /** Drive it yourself, to keep it open on a press; left out, it answers hover and focus alone. */
+  open?: boolean;
+  onOpenChange?: (open: boolean, why: Readonly<{ reason: string | undefined }>) => void;
+}>) {
   return (
-    <Tooltip.Root>
+    <Tooltip.Root onOpenChange={onOpenChange} open={open}>
       <Tooltip.Trigger render={children} />
       <TooltipSurface popup={{ "aria-hidden": true, className: styles.tip }}
         positioner={{ side: "top", sideOffset: 8, collisionPadding: 12, className: styles.tipLayer }}>

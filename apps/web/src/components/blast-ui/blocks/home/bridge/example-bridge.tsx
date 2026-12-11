@@ -267,20 +267,25 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
   const err = formError(f);
   const live = !!f.wallet && !f.wrong;
   const ready = live && f.quoted && !f.over;
+  // Named, so `bare` is read off the very rows it collapses, as `formStep` reads it off its own.
+  const route = f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null;
+  const quoting = live && f.quoting;
+  const lineText = busy ? "" : formLine(s, f, minT, err);
+  const details = detailsRows(s, f, minT);
   return {
     step: "form",
     pay: payField(s, f, payC),
     get: getField(f, getC),
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
-    route: f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null,
-    connect: !f.wallet,
-    quoting: live && f.quoting,
+    route,
+    bare: !f.wallet && s.amount.trim() === "" && route === null && details === null && !quoting && lineText === "",
+    quoting,
     // The fixture bridges in both directions; only the inbound one states a fee.
     fees: f.into,
-    line: { text: busy ? "" : formLine(s, f, minT, err), err: !!(err || s.msg) },
+    line: { text: lineText, err: !!(err || s.msg) },
     action: { label: formLabel(s, f), busy: busy || (live && f.quoting), off: busy || (live && !ready) },
     cancel: s.stage === "sign",
-    details: detailsRows(s, f, minT),
+    details,
     recent: recentRows(s.job),
   };
 }
