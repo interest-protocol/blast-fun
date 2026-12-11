@@ -7,9 +7,8 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
-import { BellIcon } from "../../../kit/icons.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
-import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
+import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
@@ -99,7 +98,7 @@ function ProfileBall({ avatar, avatarCard, pending, unread }: Pick<PhoneProfileM
 function NotificationsRow({ href, unread }: Readonly<{ href: string; unread: boolean }>) {
   return (
     <Menu.LinkItem aria-label={unread ? "Notifications, unread" : "Notifications"} className="m-pm-i press" closeOnClick render={<Link href={href} />}>
-      <BellIcon />
+      <MenuBell />
       <span className="t">Notifications</span>
       {unread ? <span aria-hidden="true" className="tdot" /> : null}
     </Menu.LinkItem>
