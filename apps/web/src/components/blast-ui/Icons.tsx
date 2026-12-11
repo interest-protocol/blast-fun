@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { HELMET_VIEW_BOX } from "./helmet-art.ts";
 import brandPaths from "@blast/core/modules/mission-control/card-renderer/brand-paths.json" with { type: "json" };
+import { VERIFIED_CHECK_PATH } from "./kit/verified-check.ts";
 
 /**
  * The canonical UI's icons: 24px line icons, stroke 1.8, drawn in
@@ -311,16 +312,24 @@ export function HelmetMark({ className }: IconProps) {
   );
 }
 
-/** The verified rosette next to a name (OA-8: the account has X linked). */
+/**
+ * The verified check next to a name (OA-8: the account has X linked). One check means verified
+ * everywhere, so this draws `VERIFIED_CHECK_PATH`, the same circle-with-a-knocked-out-check the kit
+ * mark and `CoinVerifiedMark` draw; only the colour differs (`--ink` here, pink for a coin's team).
+ *
+ * It was a hand-typed rosette whose relative moves, rounded to one decimal, drifted around the loop:
+ * 18.8 wide against 20.4 tall in a 24 box, outer points from 9.64 to 10.29, and lobes about a pixel
+ * deep at the size it renders. So it read as a dark capsule rather than a seal.
+ *
+ * The `-3 -3 30 30` box is `CoinVerifiedMark`'s: the 24-unit circle keeps the old mark's footprint
+ * and centre inside the same element, so every size and `vertical-align` that was tuned for the
+ * rosette still holds. The check is a hole in the circle, not a stroke painted `var(--bg)`, so it
+ * shows whatever surface is behind it instead of the page colour on a card or glass.
+ */
 export function VerifiedBadge({ className }: IconProps) {
   return (
-    <svg aria-label="Verified" className={className} role="img" viewBox="0 0 24 24">
-      <path
-        d="M12 1.8l2.6 1.9 3.2-.2 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.2L12 22.2l-2.6-1.9-3.2.2-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.2z"
-        className="verifiedSeal"
-        fill="currentColor"
-      />
-      <path d="m8.2 12.2 2.5 2.5 5.1-5.2" className="verifiedCheck" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" />
+    <svg aria-label="Verified" className={className} role="img" viewBox="-3 -3 30 30">
+      <path className="verifiedSeal" d={VERIFIED_CHECK_PATH} fill="currentColor" fillRule="evenodd" />
     </svg>
   );
 }
