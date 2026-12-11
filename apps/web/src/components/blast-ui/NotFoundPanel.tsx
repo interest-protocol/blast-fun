@@ -13,16 +13,19 @@ import styles from "./NotFoundPanel.module.css";
  * The heading reads "Off the board", and carries "page not found" for a reader who hears a
  * heading list rather than seeing the 404 above it.
  *
+ * `launch` is false where `/launch` does not exist, so the second action never leads to another
+ * 404. Only the routes outside the social layout can be in that position, and they read the flag.
+ *
  * The glow breathes, and stops under `prefers-reduced-motion: reduce`. It is the page's only
  * motion and it is decoration: nothing on this page is a live figure, so nothing here claims to be.
  */
-export function NotFoundPanel() {
+export function NotFoundPanel({ launch = true }: Readonly<{ launch?: boolean }> = {}) {
   return (
     <EmptyState
       action={
         <div className={styles.acts}>
           <ButtonLink href="/" size="md" variant="primary">Back to Home</ButtonLink>
-          <ButtonLink href="/launch" size="md" variant="secondary">Launch a coin</ButtonLink>
+          {launch ? <ButtonLink href="/launch" size="md" variant="secondary">Launch a coin</ButtonLink> : null}
         </div>
       }
       page

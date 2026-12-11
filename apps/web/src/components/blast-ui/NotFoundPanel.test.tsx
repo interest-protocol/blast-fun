@@ -23,6 +23,13 @@ test("the 404 names itself once, says what happened, and offers the two ways on"
   assert.deepEqual(links, [["/", "Back to Home"], ["/launch", "Launch a coin"]], "Home first, then a coin to launch");
 });
 
+// Where the social layout is off there is no `/launch`, so offering it would land the reader on a
+// second 404. The routes that can be in that position read the flag and say so.
+test("the 404 offers a coin to launch only where that page exists", () => {
+  const off = [...renderToStaticMarkup(<NotFoundPanel launch={false} />).matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
+  assert.deepEqual(off, ["/"], "only the way home");
+});
+
 /**
  * The floors this page has to hold on its own: 16px body text, 44px targets, and no decorative
  * loop for a reader who asked for less motion. `Controls.module.css` sets a control's height and
