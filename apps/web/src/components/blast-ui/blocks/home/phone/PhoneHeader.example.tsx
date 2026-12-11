@@ -50,11 +50,11 @@ const examples: KitExample[] = [
     height: 180,
     render: () => (
       <>
-        <PhoneHeader accountState="signed-in" homeHref="#home" notificationsHref="#notifications" walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
           wallet={{ value: "$171", today: null }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" notificationsHref="#notifications" walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
           wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
-        <PhoneHeader accountState="signed-in" homeHref="#home" notificationsHref="#notifications" unread walletSwitcher={<AddressPill />}
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
           wallet={{ value: "$1,284,000,000.75", today: { text: "\u221277.88%", dir: "down" } }} />
       </>
     ),
