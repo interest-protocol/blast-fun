@@ -112,7 +112,21 @@ type FigurePlan = Readonly<{
   rotating: boolean;
   /** A line that never rotates draws this instead, and never reads the clock. */
   fixed: readonly Part[] | null;
+  /**
+   * What a reader hears, when the eye is being shown one figure at a time. The row is named by this
+   * line, so a name that changed every three seconds would leave a reader hearing whichever figure
+   * the clock had landed on, with no way to wait for the rest. They hear a fixed pair instead: the
+   * two best, which is what the line said before it rotated at all. Reading every candidate would be
+   * more complete, but a row name is heard on the way past each row, and twenty four-figure names
+   * are not a list anyone can scan.
+   */
+  spoken: string | null;
 }>;
+
+/** A line that shows everything it has: no ranking, no clock, nothing to say twice. */
+function still(parts: readonly Part[]): FigurePlan {
+  return { candidates: parts, slots: parts.length, rotating: false, fixed: parts, spoken: null };
+}
 
 /**
  * Which figures the line can show, before the clock has any say.
@@ -132,18 +146,18 @@ function planFigures({ age, compact, holderChange, holders, holderCount, standou
   traded: readonly Part[];
 }>): FigurePlan {
   const wide = [holderCount, ...traded].filter((part): part is Part => part !== null);
-  if (!compact) return { candidates: [], slots: wide.length, rotating: false, fixed: wide };
+  if (!compact) return still(wide);
   // A First buy cue, pressable or not, is a call to action rather than a figure. It stays put:
   // rotating a press would move a 44px target out from under a thumb (floor 3), and a cue that
   // comes and goes is an invitation nobody can rely on.
-  if (traded.some((part) => part.key === "first")) return { candidates: [], slots: traded.length, rotating: false, fixed: traded };
+  if (traded.some((part) => part.key === "first")) return still(traded);
   // Buys and sells never ride the narrow slot whatever they rank: `19 buys \u00b7 8 sells` is wider than
   // the whole line, so its turn would show an empty slot. It keeps its place on the wide line.
   const fits = traded.filter((part) => part.key !== "sides");
   const candidates = rankFigures([...fits, holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange));
   const slots = age ? 1 : 2;
-  if (candidates.length <= slots) return { candidates, slots, rotating: false, fixed: candidates };
-  return { candidates, slots, rotating: true, fixed: null };
+  if (candidates.length <= slots) return still(candidates);
+  return { candidates, slots, rotating: true, fixed: null, spoken: candidates.slice(0, 2).map((part) => part.speak).filter(Boolean).join(", ") };
 }
 
 /**
@@ -164,41 +178,49 @@ function planFigures({ age, compact, holderChange, holders, holderCount, standou
  * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
  * so a part that comes or goes never remounts its neighbours' live figures.
  */
+type Drawn = Part & Readonly<{ hidden?: boolean }>;
+
+/** The line's parts in the order it gives them up: lead, age, the figures, then the links. */
+function metaParts({ agePart, figures, lead, press, rotating, trail }: Readonly<{
+  agePart: Part | null;
+  figures: readonly Part[];
+  lead: ReactNode;
+  press: boolean;
+  rotating: boolean;
+  trail: ReactNode;
+}>): readonly Drawn[] {
+  // A rotating figure is hidden from a reader, which hears the plan's fixed pair instead.
+  const turning: readonly Drawn[] = rotating ? figures.map((part) => ({ ...part, hidden: true })) : figures;
+  return [
+    lead ? { key: "lead", node: lead } : null,
+    agePart,
+    ...turning,
+    trail && !press ? { key: "trail", node: trail } : null,
+  ].filter((part): part is Drawn => part !== null);
+}
+
 export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
   const agePart = age ? { key: "age", node: <span aria-hidden={compact ? "true" : undefined} className="num">{age}</span> } : null;
-  const holderCount = holderPart(holders, holderChange, standout.holders, compact);
   const traded = activityParts(activity, standout, onFirstBuy);
   // The press never gives way, and on a narrow line anything after it is squeezed to nothing or pushed
   // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
   // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
   const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
-  const plan = planFigures({ age, compact, holderChange, holders, holderCount, standout, traded });
+  const plan = planFigures({ age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
-  const { candidates, rotating } = plan;
-  const figures: readonly Part[] = plan.fixed ?? figuresThisTurn(candidates, plan.slots, turn);
-  // The row is named by this line, so a name that changed every three seconds would leave a reader
-  // hearing whichever figure the clock had landed on, with no way to wait for the rest. They hear a
-  // fixed set instead: the two best, which is what the line said before it rotated at all. Reading
-  // out every candidate would be more complete, but a row name is heard on the way past each row,
-  // and a list of twenty of them is not a list anyone can scan.
-  const spoken = rotating ? candidates.slice(0, 2).map((part) => part.speak).filter(Boolean).join(", ") : null;
-  const parts = [
-    lead ? { key: "lead", node: lead } : null,
-    agePart,
-    ...figures.map((part) => (rotating ? { ...part, hidden: true } : part)),
-    trail && !press ? { key: "trail", node: trail } : null,
-  ].filter((part): part is Part & { hidden?: boolean } => part !== null);
+  const figures = plan.fixed ?? figuresThisTurn(plan.candidates, plan.slots, turn);
+  const parts = metaParts({ agePart, figures, lead, press, rotating: plan.rotating, trail });
   if (!parts.length) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined} data-rotating={rotating || undefined}>
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && press ? true : undefined} data-rotating={plan.rotating || undefined}>
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
-      {spoken ? <span className="vh">{spoken}</span> : null}
+      {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>
   );
 }

@@ -83,6 +83,20 @@
   text-overflow: ellipsis;
 }
 
+/* The holder count is its own `inline-flex` box (icon, then the number), and `text-overflow` draws
+   nothing on a flex container, so the rule above would hard-clip it: `1,234` could read `1,2`, a
+   different number, silently. The count itself carries the ellipsis instead. Every other figure is a
+   `Fact`, whose child is plain text and already gives way properly. */
+[data-blast-ui] .meta[data-one-line][data-rotating] .holders {
+  min-width: 0;
+}
+[data-blast-ui] .meta[data-one-line][data-rotating] .holders > [aria-hidden="true"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A one-line row with the First buy press: nothing is clipped around the press (its 44 px hit area and
    focus ring reach past the line), so the line stays on one row and the text before it truncates instead. */
 [data-blast-ui] .meta[data-one-line][data-press] {

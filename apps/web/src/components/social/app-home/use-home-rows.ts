@@ -14,7 +14,7 @@ import { homeCoinKey } from "../coin-home/home-model.ts";
 import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
-import { rowPool, statKey } from "./app-home-live";
+import { streamHealth, rowPool, statKey } from "./app-home-live";
 import { liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
 import { type HomeTradeHistory, useHomeTrades } from "./use-home-board";
 import { poolLive, usePoolStats } from "./use-following-live";
@@ -40,7 +40,11 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
     feedLive: poolLive(poolStates, rowPool(coin)),
     nowMs,
   });
-  return { figuresOf, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
+  // Whether these rows' own pools are delivering. The phone lists pass it to `FeedLive`, so a figure
+  // only takes turns while something is arriving behind it: the tab-level flag says the phone is
+  // ready, not that the market is (HEAT-6, TRUE-3).
+  const feedLive = streamHealth(poolStates.values()) === "live";
+  return { figuresOf, feedLive, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
 }
 
 /** The active signing wallet's SUI and USDC in atoms, once its read is ready. */

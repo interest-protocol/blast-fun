@@ -492,7 +492,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   // Following reads 1h or 24h only: it shows the one covering the pick, which stays saved for the full list.
   const shown = following ? followingWindow(window) : window;
   const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
-  return <FeedLive live={live}><PhoneScreen
+  return <PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
     filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
@@ -508,7 +508,7 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
       following={{ on: following, signedOut, onPress: signedOut ? signIn : () => home.setFollowing(!home.following) }}
       onTimeframe={home.setTrendingWindow} timeframe={shown} timeframes={TRENDING_WINDOWS} unavailable={following ? FOLLOWING_UNAVAILABLE : undefined} />
     {following ? <FollowedList {...list} /> : <TrendingList {...list} live={live} />}
-  </PhoneScreen></FeedLive>;
+  </PhoneScreen>;
 }
 
 type TrendingListProps = Readonly<{
@@ -529,9 +529,9 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, feedLive, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
-  return <>
+  return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
@@ -548,7 +548,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       />}
     />
     <HomeRetry className={styles.retry} key={order} failed={page.failed} fetching={page.pending} name="Trending" onRetry={page.refetch} waiting={page.waiting} />
-  </>;
+  </FeedLive>;
 }
 
 /** The Following list's first rows, and how many each reach of its end adds. */
@@ -564,10 +564,10 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
   const read = useFollowingRows(followingWindow(window));
-  const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
+  const { figuresOf, feedLive, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
-  return <>
+  return <FeedLive live={feedLive}>
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
@@ -582,7 +582,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       />}
     />}
     <HomeRetry className={styles.retry} key={read.callsign} failed={read.state === "failed"} fetching={read.fetching} name="Following" onRetry={read.refetch} />
-  </>;
+  </FeedLive>;
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */

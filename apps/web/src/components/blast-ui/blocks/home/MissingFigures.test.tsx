@@ -215,7 +215,7 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
  * thing worth giving up. What the row leaves out it leaves out for a reader too, so a glance and a
  * screen reader get the same row; the desktop row, which has the width, still draws all of it.
  */
-test("a busy coin never grows the phone row: one line, figures before links, detail left to the coin page", async (t) => {
+test("a busy coin never grows the phone row: one line, its best figure first, the rest taking turns", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
