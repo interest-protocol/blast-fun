@@ -119,6 +119,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_bridge_withdraw",
   "social_mayan_bridge_out_ip",
   "social_promotion_ip",
+  "social_promotion_settle_ip",
   "social_read_search",
   "social_read_presales",
   "social_read_prices",
@@ -579,6 +580,12 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // handful of calls; buying dry-runs on a fullnode, and the eligibility read
   // is one coin's facts, so this is the ceiling on both.
   social_promotion_ip: socialPolicy("social_promotion_ip", "ip", 30, 600),
+  // Settling has its own allowance, deliberately roomier: it is the call that
+  // turns a payment into the day it paid for, it changes nothing when asked
+  // again, and a browser may have to ask several times while a transaction
+  // confirms. Sharing the buying bucket would let a run of failed buys starve
+  // the one call a paying buyer must get through.
+  social_promotion_settle_ip: socialPolicy("social_promotion_settle_ip", "ip", 120, 600),
   social_transfer: socialPolicy("social_transfer", "account", 60, 600),
   // Trading (R3-30): a signed-in caller's quotes, per account, on top of the
   // quote route's per-IP `social_read`. Each one asks Cetus's aggregator and

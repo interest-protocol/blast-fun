@@ -157,6 +157,13 @@ completely is the switch plus up to four pulls.
 What is owed back after a pull is sent by hand. No route moves money out of the
 treasury.
 
+## Known follow-ups
+
+- The star, the gold edge and the Promote control, with the coin registry work.
+- What a spot costs is public information behind a signed-in read today. Once
+  the Promote control ships on every coin page, split the offer out so it is a
+  cached public read rather than two primary queries per signed-in page.
+
 ## Where it lives
 
 - The rules, the shapes and the ordering: `packages/core/src/modules/social/contracts/promotions.ts`.

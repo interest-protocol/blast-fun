@@ -313,7 +313,7 @@ export function promotionRoutes() {
     const kit = sharedSocialRouteKit();
     return {
       buy: kit.route({ name: `POST ${PROMOTIONS_PATH}`, auth: "account", account: "required", bucket: "social_promotion_ip", cache: "private" }, buy),
-      settle: kit.route({ name: `POST ${PROMOTION_SETTLE_PATH}`, auth: "account", account: "required", bucket: "social_promotion_ip", cache: "private" }, settle),
+      settle: kit.route({ name: `POST ${PROMOTION_SETTLE_PATH}`, auth: "account", account: "required", bucket: "social_promotion_settle_ip", cache: "private" }, settle),
       mine: kit.route({ name: `GET ${PROMOTIONS_PATH}`, auth: "account", account: "required", bucket: "social_read", cache: "private" }, mine),
     };
   });
