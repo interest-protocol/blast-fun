@@ -77,7 +77,7 @@ export function ServiceStatus({ mobile = false, navigation = false, corner = fal
               <Popover.Title className={styles.title}>Service status</Popover.Title>
               <p className={styles.summary} role="status">{label}</p>
               {checked ? <dl className={styles.facts} data-pending={pending ? "" : undefined}>
-                <div><dt>Your connection</dt><dd>{yourLabel}</dd></div>
+                <div><dt>Your wait</dt><dd>{yourLabel}</dd></div>
                 <div><dt>Backend connection</dt><dd>{backendLabel}</dd></div>
                 <div><dt>Sui connection</dt><dd>{suiLabel}</dd></div>
               </dl> : null}

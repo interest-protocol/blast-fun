@@ -68,8 +68,8 @@ export function impactLine(backend: ServiceHealth["backend"] | null, sui: Servic
   return null;
 }
 
-const backendLabels = { healthy: "Operational", degraded: "Degraded", unavailable: "Unavailable" };
-const suiLabels = { healthy: "Operational", stale: "Delayed", unavailable: "Unavailable" };
+const backendLabels = { healthy: "Online", degraded: "Degraded", unavailable: "Unavailable" };
+const suiLabels = { healthy: "Online", stale: "Delayed", unavailable: "Unavailable" };
 const checkingLabel = "Checking\u2026";
 
 /** Milliseconds while they read as milliseconds; past a second a trader reads "2.9 s" faster than four digits. */
@@ -82,11 +82,12 @@ function trip(latencyMs: number): string {
  * measured on the path that serves it, because the number says both "up" and
  * "fast"; a hurt one keeps the word, which is what matters then.
  *
- * The rows differ in who did the measuring, which is why they are named for
- * whose connection they are: "Yours" is this browser's trip to the health
- * answer, the one the person is waiting on. The other two are the server's own
- * trips to the backend and to its Sui node, which no browser can measure. An
- * older server sends neither, and those rows fall back to the word.
+ * The rows differ in who did the measuring. The browser's figure is the whole
+ * wait for the answer, this link plus whatever the server spent fetching it,
+ * so its row is named for the wait and not for the trader's connection: a
+ * hanging Sui node must never read as a slow link. The other two are the
+ * server's own trips to the backend and to its Sui node, which no browser can
+ * measure. An older server sends neither, and those rows fall back to the word.
  */
 export function connectionLabels(health: HealthRead | null): Readonly<{ you: string; backend: string; sui: string }> {
   if (!health) return { you: checkingLabel, backend: checkingLabel, sui: checkingLabel };
