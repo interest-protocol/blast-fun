@@ -11,6 +11,7 @@ import {
   claimPromotionSpot,
   extendPromotionHold,
   holdPromotion,
+  holdsAvailable,
   pullPromotion,
   readBuyerPromotions,
   readLivePromotions,
@@ -31,6 +32,7 @@ const COIN_TYPE = `0x${"d4".repeat(32)}::meme::MEME`;
 const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
 const THIRD_DIGEST = "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu";
+const FOURTH_DIGEST = "9wTvGk6yq2fRnVJdKsXbhPmLcZaQe4EjUu3gmPJnd5q8";
 
 /**
  * The promoted-coin orders over a disposable database, as `blast_web`: the
@@ -109,10 +111,13 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     assert.equal((await run((orders) => readPromotion(orders, abandoned.promotion_id)))?.state, "expired");
     assert.equal((await run((orders) => readPromotion(orders, held.promotion_id)))?.state, "ended");
 
-    // A buyer's own list keeps what they paid for and drops the holds that lapsed.
+    // A buyer's own list is their own orders and nobody else's, lapsed holds
+    // included: a lapsed order may be a payment waiting to be claimed, so
+    // hiding it is how a paid promotion would disappear.
     const mine = await readBuyerPromotions(autocommitReader(web, "launchpad-promoted"), BUYER);
     assert.deepEqual(mine.map(({ coin_key, state }) => [coin_key, state]), [[COIN_TYPE, "pulled"], [CURVE, "ended"]]);
-    assert.deepEqual(await readBuyerPromotions(autocommitReader(web, "launchpad-promoted"), OTHER), []);
+    const theirs = await readBuyerPromotions(autocommitReader(web, "launchpad-promoted"), OTHER);
+    assert.deepEqual(theirs.map(({ state }) => state), ["expired"], "the other buyer sees only their own lapsed hold");
 
     // A hold stretches to cover the window its payment can still execute in.
     const stretched = await run((orders) => holdPromotion(orders, { coinKey: `0x${"f6".repeat(32)}`, buyer: BUYER, ...price, now: bought }));
@@ -123,6 +128,29 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
       "a payment that can still execute is never swept away");
     const settled = await run((orders) => settlePromotion(orders, { id: stretched.promotion_id, digest: THIRD_DIGEST, hours: 24, now: bought }));
     assert.equal(settled?.state, "paid");
+
+    // A payment that arrives after its hold lapsed still buys the day it paid
+    // for: the money is on chain, so the only question left is when the buyer
+    // comes back for it.
+    const late = await run((orders) => holdPromotion(orders, { coinKey: `0x${"c4".repeat(32)}`, buyer: BUYER, ...price, now: bought }));
+    await run((orders) => sweepPromotions(orders, new Date(bought.getTime() + PROMOTION_HOLD_MS + 1_000)));
+    assert.equal((await run((orders) => readPromotion(orders, late.promotion_id)))?.state, "expired");
+    const revived = await run((orders) => settlePromotion(orders, {
+      id: late.promotion_id, digest: FOURTH_DIGEST, hours: 24, now: new Date(bought.getTime() + 600_000),
+    }));
+    assert.equal(revived?.state, "paid", "a payment is never lost to a lapsed hold");
+    assert.equal((await run((orders) => readBuyerPromotions(orders, BUYER))).some((row) => row.promotion_id === late.promotion_id), true,
+      "and the buyer can see it");
+
+    // A buyer who keeps walking away from holds has to wait.
+    const squatter = `0x${"5a".repeat(32)}`;
+    for (const index of [0, 1, 2]) {
+      const held = await run((orders) => holdPromotion(orders, { coinKey: `0x${String(index + 70).repeat(32).slice(0, 64)}`, buyer: squatter, ...price, now: bought }));
+      await run((orders) => releasePromotionHold(orders, held.promotion_id, bought));
+    }
+    const squatterOpening = await run((orders) => readPromotionOpening(orders, { coinKey: CURVE, buyer: squatter, now: bought }));
+    assert.equal(squatterOpening.lapsed, 3);
+    assert.equal(holdsAvailable(squatterOpening), false, "three abandoned holds in ten minutes is enough");
 
     // A hold the server gives up frees the coin at once.
     const released = await run((orders) => holdPromotion(orders, { coinKey: CURVE, buyer: BUYER, ...price, now: later }));

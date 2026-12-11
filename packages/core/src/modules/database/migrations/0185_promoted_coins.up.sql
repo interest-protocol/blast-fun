@@ -38,6 +38,13 @@ CREATE TABLE mission_control_promoted_coin (
     (state IN ('held', 'expired'))
     = (digest IS NULL AND started_at IS NULL AND ends_at IS NULL)
   ),
+  -- And the other way round, so a settled row cannot be missing one of them:
+  -- the pair above would let a paid row keep its day with no digest to prove
+  -- it was paid for.
+  CHECK (
+    (state IN ('paid', 'ended', 'pulled'))
+    = (digest IS NOT NULL AND started_at IS NOT NULL AND ends_at IS NOT NULL)
+  ),
   CHECK (ends_at IS NULL OR ends_at > started_at),
   CHECK ((state = 'pulled') = (pulled_reason IS NOT NULL))
 );
@@ -54,9 +61,9 @@ CREATE INDEX mission_control_promoted_coin_window
   WHERE state = 'paid';
 
 -- One buyer's open holds, for the per-account cap.
-CREATE INDEX mission_control_promoted_coin_holds
-  ON mission_control_promoted_coin (buyer_address, holds_until)
-  WHERE state = 'held';
+-- A buyer's own list, and the count of holds they walked away from.
+CREATE INDEX mission_control_promoted_coin_buyer
+  ON mission_control_promoted_coin (buyer_address, created_at DESC);
 
 REVOKE ALL ON TABLE mission_control_promoted_coin FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE ON TABLE mission_control_promoted_coin TO blast_web;

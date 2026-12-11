@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
 import { boundedInteger } from "@blast/core/lib/config/bounded-integer.ts";
-import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import {
   PROMOTION_DEFAULT_HOURS,
   PROMOTION_DEFAULT_PRICE_MIST,
@@ -10,7 +9,7 @@ import {
   PROMOTION_PRICE_VERSION,
   PROMOTION_SPOTS,
 } from "@blast/core/modules/social/contracts/promotions.ts";
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import {
   optionalSecret,
@@ -248,8 +247,11 @@ export type PromotionSettings = Readonly<{
 function promotionSettings(environment: Environment): PromotionSettings | null {
   const treasury = environment.BLAST_PROMOTION_TREASURY?.trim();
   if (!treasury || environment.BLAST_PROMOTIONS_PAUSED === "1") return null;
-  if (!SUI_OBJECT_ID_PATTERN.test(normalizeSuiAddress(treasury))) {
-    throw new Error("BLAST_PROMOTION_TREASURY must be a Sui address.");
+  // The raw value, not the normalized one: `normalizeSuiAddress` zero-pads, so
+  // a truncated address like `0xdead` would pass as a real one and every
+  // payment would go to an address nobody holds.
+  if (!isValidSuiAddress(treasury)) {
+    throw new Error("BLAST_PROMOTION_TREASURY must be a full 32-byte Sui address.");
   }
   const sui = environment.BLAST_PROMOTION_PRICE_SUI?.trim();
   const priceMist = sui === undefined || sui === ""

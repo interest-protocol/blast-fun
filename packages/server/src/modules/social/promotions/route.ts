@@ -37,9 +37,10 @@ import {
   holdsAvailable,
   readBuyerPromotions,
   readPromotion,
-  recordedPayment,
+  settleVerdict,
   readPromotionOffer,
   readPromotionOpening,
+  type PromotionOpening,
   releasePromotionHold,
   settlePromotion,
   sweepPromotions,
@@ -80,13 +81,8 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   if (!caller) throw new SocialRouteError("unauthorized");
   await context.consumeAccount("social_transfer");
 
-  let settings: PromotionSettings;
-  try {
-    settings = openSettings();
-  } catch (error) {
-    if (!(error instanceof PromotionsClosed)) throw error;
-    return refused(context, "closed");
-  }
+  const settings = sellingNow();
+  if (settings === null) return refused(context, "closed");
 
   const { coin_key: coinKey } = await readSocialJsonWithSchema(context.request, promotionOrderRequest);
   const wallet = await blastWalletOf(caller);
@@ -101,12 +97,8 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     return readPromotionOpening(promoted, { coinKey, buyer, now });
   }, "social.promotion_opening");
 
-  if (opening.ownHold === null) {
-    if (opening.coinTaken) return refused(context, "already_promoted");
-    if (opening.taken >= settings.spots || !holdsAvailable(opening)) return refused(context, "no_spot", opening.freeAtMs);
-    const ineligible = await promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
-    if (ineligible) return refused(context, ineligible);
-  }
+  const early = opening.ownHold === null ? await wouldRefuse(opening, settings, coinKey, now) : null;
+  if (early) return refused(context, early, early === "no_spot" ? opening.freeAtMs : undefined);
 
   // The order exists before the payment is built, so the id the gas pool
   // reserves is the order's own and a second ask returns the first answer. The
@@ -116,6 +108,11 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   }), "social.promotion_claim");
   if (claim.status === "refused") return refused(context, claim.reason, claim.freeAtMs);
   const order = claim.order;
+  // Whether this request is the one that opened the hold. A repeat ask reuses
+  // the buyer's own hold, and that hold may already have bytes the buyer can
+  // sign: giving it up because this attempt failed would strand a payment they
+  // can still make.
+  const ourHold = opening.ownHold === null;
 
   try {
     const sponsor = sponsorService();
@@ -146,9 +143,41 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       sponsorship,
     });
   } catch (error) {
-    // Nobody can pay for this order now, so the coin goes back on sale at once.
-    await inTransaction((promoted) => releasePromotionHold(promoted, order.promotion_id, new Date()), "social.promotion_release");
+    // Only a hold this request opened goes back on sale: nobody can pay for it,
+    // because the bytes were never built. A hold the buyer already holds keeps
+    // its own window, so a transient failure here cannot strand their payment.
+    if (ourHold) await inTransaction((promoted) => releasePromotionHold(promoted, order.promotion_id, new Date()), "social.promotion_release");
+    // Too little SUI is the ordinary way this fails, and it is the buyer's to
+    // fix: tell them so instead of answering as if Blast were broken.
+    if (error instanceof PresaleRouteError && error.code === "dry_run_failed") return refused(context, "cannot_pay");
     throw refusePayment(error);
+  }
+}
+
+/**
+ * Why this buyer cannot have a spot, before the coin is read or anything is
+ * written: the cap, the coin, the buyer's own holds. Null means go on. The
+ * claim under the lock checks the same things again, because between this
+ * look and that write another buyer may have taken the last spot.
+ */
+async function wouldRefuse(
+  opening: PromotionOpening,
+  settings: PromotionSettings,
+  coinKey: string,
+  now: Date,
+): Promise<PromotionRefusal | null> {
+  if (opening.coinTaken) return "already_promoted";
+  if (opening.taken >= settings.spots || !holdsAvailable(opening)) return "no_spot";
+  return promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
+}
+
+/** The price list we are selling at, or null while promotions are switched off. */
+function sellingNow(): PromotionSettings | null {
+  try {
+    return openSettings();
+  } catch (error) {
+    if (error instanceof PromotionsClosed) return null;
+    throw error;
   }
 }
 
@@ -175,15 +204,21 @@ async function settle(context: SocialRequestContext): Promise<Response> {
   const inTransaction = orders(context);
 
   const order = await inTransaction((promoted) => readPromotion(promoted, id), "social.promotion_read");
-  if (!order || order.buyer !== buyer) throw new SocialRouteError("not_found");
-  if (order.state !== "held") return context.json(record(order));
-
   const store = new PostgresSponsorExecutions(databaseFor("write"));
-  const reservation = await store.find(id, sponsorAccountKey(caller));
-  if (!reservation || reservation.intent !== "promote") throw new SocialRouteError("not_found");
+  const reservation = order && (order.state === "held" || order.state === "expired")
+    ? await store.find(id, sponsorAccountKey(caller))
+    : null;
+
+  const verdict = settleVerdict(order, buyer, reservation);
+  // `not_mine` covers both an order that is not this buyer's and one with no
+  // promote reservation of ours, so neither tells a caller the other exists.
+  if (verdict === "not_mine" || order === null) throw new SocialRouteError("not_found");
+  if (verdict === "done") return context.json(record(order));
 
   const now = new Date();
-  if (await paymentConfirmed(context, store, reservation, now)) {
+  const owed = reservation !== null &&
+    (verdict === "pay_out" || (verdict === "ask_chain" && await chainHasPayment(context, store, reservation, now)));
+  if (owed) {
     const settings = runtimeConfig().promotions;
     const paid = await inTransaction((promoted) => settlePromotion(promoted, {
       id, digest: reservation.digest, hours: settings?.hours ?? PROMOTION_FALLBACK_HOURS, now,
@@ -200,20 +235,16 @@ async function settle(context: SocialRequestContext): Promise<Response> {
  * decides this; a fullnode that cannot answer leaves the order held, and the
  * buyer asks again.
  *
- * A reservation the gas pool's own execute route already settled is the normal
- * case, not an edge one, and so is one settled by an earlier call of ours whose
- * day could not be written afterwards. Both carry the outcome, so they are
- * answered from the row without asking a fullnode again. Without that, a buyer
- * whose payment succeeded would hold an order that can never become a day.
+ * Only for a payment still in flight: a reservation the gas pool has already
+ * settled is answered from its own row by `settleVerdict`, with no fullnode
+ * call at all.
  */
-async function paymentConfirmed(
+async function chainHasPayment(
   context: SocialRequestContext,
   store: PostgresSponsorExecutions,
   reservation: SponsorExecutionRow,
   now: Date,
 ): Promise<boolean> {
-  const recorded = recordedPayment(reservation);
-  if (recorded !== "unknown") return recorded === "paid";
   const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
   const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
   if (effects?.digest !== reservation.digest) return false;
@@ -228,11 +259,13 @@ async function paymentConfirmed(
 const PROMOTION_FALLBACK_HOURS = 24;
 
 /**
- * How long after its payment can no longer execute a hold still waits to be
- * settled, so a payment that landed in the last second of its window is never
- * swept away before the browser reports back.
+ * How long past its payment's own window a hold waits to be settled. Short on
+ * purpose: a payment that lands in the last second is still safe, because an
+ * expired order settles too once the chain confirms it, and a coin nobody paid
+ * for goes back on sale instead of sitting dead while bytes nobody will sign
+ * run out.
  */
-const PROMOTION_SETTLE_GRACE_MS = 300_000;
+const PROMOTION_SETTLE_GRACE_MS = 15_000;
 
 const record = (order: PromotionRecord & Readonly<{ buyer?: string }>): PromotionRecord => ({
   promotion_id: order.promotion_id,

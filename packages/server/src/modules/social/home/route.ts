@@ -205,6 +205,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const ctxRead = {
         ...context(ctx), ...market, ...details.options,
         trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
+        // This route reads the database our own migrations run on, so the paid
+        // spots are there to read (migration 0185).
+        includePromoted: true,
       };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {

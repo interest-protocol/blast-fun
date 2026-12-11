@@ -41,7 +41,7 @@ const SOCIAL_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
 /**
  * Launchpad outcome commitments (0037) are web-only and never updated.
  * The bonding banner pins (0149) is managed by web operators and read by
- * the replica; no worker role touches it. The paid promotions (0183) are money
+ * the replica; no worker role touches it. The paid promotions (0185) are money
  * records: the web runtime writes them and changes their state, the replica
  * reads which coins hold a paid spot, and no role may delete one.
  */

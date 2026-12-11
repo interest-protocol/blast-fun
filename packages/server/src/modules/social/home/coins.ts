@@ -20,6 +20,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import {
   HOME_COINS_MAX_IDS,
   HOME_DEFAULT_SORT,
+  isTrendingSort,
   HOME_DEFAULT_WINDOW,
   HOME_PREVIEW_ROWS,
   HOME_RECENT_BUY_MIN_USD,
@@ -923,6 +924,17 @@ export type HomeReadContext = Readonly<{
   includeRollingChange?: boolean;
   /** The publisher's shared replica has the public publication view from main migrations 0183 and 0184. */
   includePostQuantum?: boolean;
+  /**
+   * Read Trending's paid spots (`mission_control_promoted_coin`, migration
+   * 0185). Off by default, and for the same reason as `includePostQuantum`
+   * above: the Dev Home publisher reads a shared replica migrated from `main`,
+   * where this table does not exist until the migration lands there. A missing
+   * table raises inside the publisher's transaction and takes its whole
+   * document down, so a read that cannot be sure the table is there does not
+   * make it. Turned on by the Home routes, which read the database our own
+   * migrations run on.
+   */
+  includePromoted?: boolean;
   includeDexVolume?: boolean;
   includeDexSwaps?: boolean;
   includeDexSides?: boolean;
@@ -1355,7 +1367,10 @@ const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSet
 export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext): string {
   return JSON.stringify([window, baseSetOf(stage), context.hiddenKinds, Boolean(context.includeDexVolume), Boolean(context.includeRecentBuys),
     // The facts read varies by these options (`factsSql`).
-    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), Boolean(context.includePostQuantum), basePresales(stage, context)]);
+    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), Boolean(context.includePostQuantum),
+    // A base read without the paid spots must never be served to a read that
+    // wants them, or Home would show the unpaid order for a whole cache window.
+    Boolean(context.includePromoted), basePresales(stage, context)]);
 }
 
 /** The window's bounds and the watermark; a missing watermark fails inside the timed step, so it logs as a failure. */
@@ -1440,7 +1455,7 @@ export async function readHomeDiscoverBase(
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
     // Four rows at most, changing a few times a day: one read serves the fleet
     // for the same window the facts are shared for.
-    sharedPromotions(db, bounds.clockMs, cache, step),
+    context.includePromoted ? sharedPromotions(db, snapshot.requestMs, cache, step) : [],
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
   const scored = candidates.map((candidate) => {
@@ -1457,14 +1472,18 @@ export async function readHomeDiscoverBase(
  * Trending's paid spots, through the fleet-wide tier when the read has one, so
  * 10,000 open tabs cost one query every `SHARED_READ_TTL_MS` instead of one
  * each (`docs/architecture/latency-and-capacity.md`).
+ *
+ * The clock is the request's own, not the indexer watermark the facts are
+ * bounded by: a paid day is a row we wrote ourselves at wall-clock time, so
+ * indexer lag must not hold a day back or let an ended one linger.
  */
 function sharedPromotions(
   db: ReadableDatabase,
-  clockMs: number,
+  nowMs: number,
   cache: Readonly<{ shared: SharedPublicRead }> | undefined,
   step: ReturnType<typeof readSteps>,
 ): Promise<readonly LivePromotion[]> {
-  const load = () => step("promoted", () => readLivePromotions(db, new Date(clockMs)));
+  const load = () => step("promoted", () => readLivePromotions(db, new Date(nowMs)));
   return cache ? cache.shared("home.promoted:v1", load, SHARED_READ_TTL_MS) : load();
 }
 
@@ -1488,13 +1507,17 @@ export function selectHomeDiscoverPage(
 }
 
 /**
- * Trending's paid spots apply to the list Home opens on and nothing else: the
- * default sort, over every stage, with no filter narrowing it. A trader who
- * sorts or filters is asking for an order of their own, and a paid spot never
- * overrides that.
+ * Trending's paid spots apply to the list Home opens on and nothing else: a
+ * Trending order (`isTrendingSort` — the app Home asks `trending`, the older
+ * one `relevant`), over every stage together, with no filter narrowing it. A
+ * trader who sorts, filters or opens a single lane is asking for an order of
+ * their own, and a paid spot never overrides that. `stage` matters as much as
+ * `sort`: the Graduated column asks for the default sort of one lane, and a
+ * paid spot has no business there.
  */
-function promotedLift(query: HomeQuery, promoted: readonly LivePromotion[] | undefined): PromotedLift<Candidate> | undefined {
-  if (!promoted || promoted.length === 0 || query.sort !== HOME_DEFAULT_SORT) return undefined;
+export function promotedLift(query: HomeQuery, promoted: readonly LivePromotion[] | undefined): PromotedLift<Candidate> | undefined {
+  if (!promoted || promoted.length === 0 || !isTrendingSort(query.sort ?? HOME_DEFAULT_SORT)) return undefined;
+  if (query.stage !== "all") return undefined;
   if (query.minParticipants > 0 || query.age !== "all" || query.tradable || query.knownDeployer) return undefined;
   return { promoted: promoted.map(({ coinKey }) => coinKey), keyOf: (candidate) => candidate.facts.presale_id ?? candidate.facts.coin_type };
 }

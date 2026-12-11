@@ -6,13 +6,16 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { COIN_SOURCES, kindOf, SENDER } from "../../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
 import { PROMOTION_DEFAULT_PRICE_MIST, promotionOrderRequest } from "@blast/core/modules/social/contracts/promotions.ts";
-import { SPONSOR_RESERVATION_STATES } from "@blast/server/modules/sponsor/reservations.ts";
+import { SPONSOR_RESERVATION_STATES, type SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
+import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
+import type { PromotionState } from "@blast/core/modules/social/contracts/promotions.ts";
 
-import { recordedPayment } from "./orders.ts";
+import { recordedPayment, settleVerdict } from "./orders.ts";
 import { promotionPayment } from "./payment.ts";
 
 const TREASURY = normalizeSuiAddress("0xb1a57");
 const COIN_KEY = `0x${"ab".repeat(32)}`;
+const BUYER = `0x${"cd".repeat(32)}`;
 const payment = () => promotionPayment({ buyer: SENDER, treasury: TREASURY, amountMist: PROMOTION_DEFAULT_PRICE_MIST });
 
 test("the gas pool accepts a promotion's payment however the buyer holds its SUI", async () => {
@@ -90,4 +93,36 @@ test("the browser cannot name the amount, the recipient or the fact of payment",
     assert.equal(parsed.success, false, `${extra} must be refused`);
   }
   assert.equal(promotionOrderRequest.safeParse({ coin_key: COIN_KEY }).success, true);
+});
+
+test("what a settle request should do, for every order and payment it can meet", () => {
+  const paid = { status: "success", gasUsed: 1n } as const;
+  const order = (state: PromotionState, buyer = BUYER) => ({ buyer, state });
+  const reservation = (state: SponsorReservationState, outcome: SponsorExecutionOutcome | null = null) =>
+    ({ intent: "promote", state, outcome });
+
+  // Nobody else's order, and nothing that is not ours, is ever settled — and
+  // both answer the same way, so neither reveals that the other exists.
+  assert.equal(settleVerdict(null, BUYER, reservation("executed", paid)), "not_mine");
+  assert.equal(settleVerdict(order("held", `0x${"99".repeat(32)}`), BUYER, reservation("executed", paid)), "not_mine");
+  assert.equal(settleVerdict(order("held"), BUYER, null), "not_mine");
+  assert.equal(settleVerdict(order("held"), BUYER, { ...reservation("executed", paid), intent: "withdraw" }), "not_mine");
+
+  // A day that already exists is answered as it is, never written again.
+  for (const state of ["paid", "ended", "pulled"] as const)
+    assert.equal(settleVerdict(order(state), BUYER, reservation("executed", paid)), "done", state);
+
+  // The money arrived: write the day. A lapsed hold is written too — this is
+  // the case that would otherwise keep 25 SUI and give nothing back.
+  assert.equal(settleVerdict(order("held"), BUYER, reservation("executed", paid)), "pay_out");
+  assert.equal(settleVerdict(order("expired"), BUYER, reservation("executed", paid)), "pay_out");
+
+  // Still in flight: only a fullnode can say.
+  for (const state of ["submitted", "unconfirmed"] as const)
+    assert.equal(settleVerdict(order("held"), BUYER, reservation(state)), "ask_chain", state);
+
+  // Nothing will ever land on these, so nothing is owed.
+  for (const state of ["reserving", "reservation_failed", "reserved", "expired", "failed_execution"] as const)
+    assert.equal(settleVerdict(order("held"), BUYER, reservation(state)), "nothing_owed", state);
+  assert.equal(settleVerdict(order("held"), BUYER, reservation("executed", { status: "failure", gasUsed: 1n })), "nothing_owed");
 });

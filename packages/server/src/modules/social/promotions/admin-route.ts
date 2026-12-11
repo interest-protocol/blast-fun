@@ -31,14 +31,22 @@ function invalid(message: string) {
 async function list(pool: Pool): Promise<Response> {
   const reader = autocommitReader(pool, "launchpad-promoted", { label: "admin.promotions" });
   const now = new Date();
+  // Every recent order, lapsed holds included, with what the gas pool recorded
+  // for its payment beside it. That pairing is the whole point of this list:
+  // an order that lapsed while its payment succeeded is money we owe a day or
+  // a refund for, and nothing else would show it. The order's id is the
+  // reservation's id, which is what makes the join exact.
   const { rows } = await reader.read<{
     id: string; coin_key: string; buyer_address: string; amount_mist: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; pulled_reason: string | null;
+    payment_state: string | null; payment_status: string | null;
   }>(
-    `SELECT id, coin_key, buyer_address, amount_mist, state, digest, started_at, ends_at, pulled_reason
-       FROM mission_control_promoted_coin
-      WHERE state <> 'expired'
-      ORDER BY created_at DESC LIMIT 100`,
+    `SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.state, o.digest,
+            o.started_at, o.ends_at, o.pulled_reason,
+            r.state AS payment_state, r.effects_status AS payment_status
+       FROM mission_control_promoted_coin o
+       LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'promote'
+      ORDER BY o.created_at DESC LIMIT 100`,
   );
   return publicJson({
     live: await readLivePromotions(reader, now),
@@ -52,6 +60,10 @@ async function list(pool: Pool): Promise<Response> {
       started_at: row.started_at?.toISOString() ?? null,
       ends_at: row.ends_at?.toISOString() ?? null,
       pulled_reason: row.pulled_reason,
+      payment_state: row.payment_state,
+      payment_status: row.payment_status,
+      /** The money arrived and the order is not a day: settle it or refund it. */
+      owes_attention: row.payment_status === "success" && !["paid", "ended", "pulled"].includes(row.state),
     })),
   }, { headers: HEADERS });
 }

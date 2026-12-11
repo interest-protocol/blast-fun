@@ -58,6 +58,8 @@ export function readPublicHomeRank(signal: AbortSignal, window: HomeRankWindow =
   return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
+    // Our own database, so the paid spots are there to read (migration 0185).
+    includePromoted: true,
   }, 1, window), { isolationLevel: "REPEATABLE READ", label: `social.home.rank_${window}`, signal });
 }
 

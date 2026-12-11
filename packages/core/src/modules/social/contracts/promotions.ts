@@ -81,10 +81,16 @@ export const PROMOTION_REFUSALS = [
   "already_promoted",
   /** We do not know this coin, or it is not one Home shows. */
   "unknown_coin",
-  /** The coin is too small, too new, or Home hides it (a test coin, a hidden one). */
+  /** The coin is too small, or Home hides it (a test coin, a hidden one). */
   "coin_not_eligible",
   /** Promotions are switched off. */
   "closed",
+  /**
+   * The payment could not be built or sponsored. Nearly always too little SUI
+   * in the wallet; also a fullnode that would not answer. Nothing was charged
+   * and nothing was held, so asking again with enough SUI is the whole fix.
+   */
+  "cannot_pay",
 ] as const;
 export type PromotionRefusal = (typeof PROMOTION_REFUSALS)[number];
 

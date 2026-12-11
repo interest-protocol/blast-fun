@@ -59,10 +59,18 @@ if Trending would show it anyway:
 - It is not Blast dust — the same $1,000 line Home already applies — so money
   cannot put an empty coin in front of traders.
 - It is not a Test SUI launch, which Home hides from everyone.
+- It is not promoted already, and nobody else is paying for it right now.
 - It passes the same content policy as the automatic highlight: no slur, no
   founder name, nothing sexual.
 
 A coin that already holds a spot cannot be bought again until its day ends.
+
+One limit worth stating plainly: a paid spot can only lift a coin the list
+already holds. Eligibility checks the coin against the 24-hour window, which is
+the one Home opens on, so a promoted coin always sits in that list. In a
+narrower window a quiet coin can fall under the dust line Home applies to every
+list, and there it keeps no spot — the day still runs, and the spot is there in
+the window the trader arrives on.
 
 ## How the money works
 
@@ -96,11 +104,20 @@ gets the first answer back rather than paying twice, because the order id is the
 reservation id. And one payment can never buy two spots, because the digest is
 unique across the orders.
 
-A hold lasts two minutes. If nobody signs, it expires and the coin is on sale
-again. Once the payment exists, the hold stretches to outlive the window that
-payment can still execute in, so a buyer who signs in the last second never
-lands on chain and finds the order already gone. A buyer may hold two at once,
-so nobody can sit on every spot for free.
+A hold lasts two minutes before the payment exists, and about two minutes more
+once it does — exactly as long as the payment itself can still be executed, and
+fifteen seconds over. If nobody signs, it lapses and the coin is on sale again.
+A buyer may hold two coins at once, and three holds walked away from in ten
+minutes means waiting: holding a spot costs nothing, so without that a couple
+of wallets could keep every spot, or one rival's coin, off the market for free.
+
+A payment that succeeds is never lost to a lapsed hold. The day is written from
+the reservation the server registered, so a buyer who comes back minutes later —
+closed tab, dead network, a transaction that confirmed late — still gets the day
+they paid for, and a lapsed order stays on their own list rather than vanishing.
+The operator list shows what the gas pool recorded for every recent order beside
+the order itself, so an order that lapsed while its money arrived is visible and
+can be settled or refunded.
 Taking a spot happens under the table's own lock, so two buyers asking for the
 last one at the same instant can never both be charged: one gets the spot and
 the other is told there is none.
@@ -131,8 +148,10 @@ owed.
 
 To stop one of those, an operator pulls it with a reason, at
 `/api/admin/promotions`: `GET` lists the live promotions and the recent orders,
-and `POST` with a promotion id and a reason takes one down at once. The reason is
-what the buyer is shown. At most four run at a time, so stopping the product
+and `POST` with a promotion id and a reason ends one. The day stops in the
+database immediately, and leaves the lists within the ten seconds a shared Home
+read is cached for — not instantly, but within one refresh. The reason is what
+the buyer is shown. At most four run at a time, so stopping the product
 completely is the switch plus up to four pulls.
 
 What is owed back after a pull is sent by hand. No route moves money out of the
@@ -141,7 +160,11 @@ treasury.
 ## Where it lives
 
 - The rules, the shapes and the ordering: `packages/core/src/modules/social/contracts/promotions.ts`.
-- The orders table: migration `0183_promoted_coins`.
+- The orders table: migration `0185_promoted_coins`.
+- Which lists the spots apply to: `promotedLift` in
+  `packages/server/src/modules/social/home/coins.ts`. The same function decides
+  it for the HTTP page and for the live rank the browser re-orders by, so the
+  two cannot disagree.
 - Buying, settling and a buyer's own list: `packages/server/src/modules/social/promotions/`.
 - Placement on Trending: `promotedOrder` in the contract, applied by `pageOf`.
 - The payment that reaches the gas pool: the `promote` intent in

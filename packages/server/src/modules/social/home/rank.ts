@@ -526,7 +526,10 @@ export function pageOf<Candidate extends Rankable>(
   const base = promoted.length === 0 || first ? ordered : ordered.filter((candidate) => !promoted.includes(lift!.keyOf(candidate)));
   const after = cursor === null ? base : base.filter((candidate) => order(candidate, rankableOfCursor(cursor)) > 0);
   const start = cursor === null ? Math.max(0, (pageNumber - 1) * limit - (first ? 0 : promoted.length)) : 0;
-  const arranged = promoted.length > 0 && first ? promotedOrder(after, promoted, lift!.keyOf) : after;
+  // `promotedOrder` needs every promoted coin, not only the ones being lifted:
+  // a promoted coin that earned a place inside the spots is a keeper it must
+  // leave alone, and it can only recognise one if it is in the list.
+  const arranged = promoted.length > 0 && first ? promotedOrder(after, lift!.promoted, lift!.keyOf) : after;
   const page = arranged.slice(start, start + limit);
   // The cursor is the last row the page shows in the sort's own order: never a
   // promoted coin lifted from further down, which would skip everything between.
