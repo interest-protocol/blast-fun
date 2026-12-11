@@ -653,3 +653,41 @@ test("failed wallet cookies share the attested IPv6 network budget despite forge
   await assertError(await required(stale, testClient("2001:db8:1:3::1")), "unauthorized", "private, no-store");
   assert.equal(lookups, 2);
 });
+
+test("a shared read names its life in the two CDN headers, so the edge holds it once for every tab", async () => {
+  const { kit: social } = kit();
+  const shared: ReadonlyArray<readonly ["public" | "public-fresh", string]> = [
+    ["public", SOCIAL_PUBLIC_CACHE_CONTROL],
+    ["public-fresh", SOCIAL_PUBLIC_FRESH_CACHE_CONTROL],
+  ];
+  for (const [cache, expected] of shared) {
+    let fail: SocialRouteError | null = null;
+    const route = social.route({ name: "GET /api/social/test", auth: "none", cache }, async (context) => {
+      if (fail) throw fail;
+      return context.json({ ok: true });
+    });
+    const ok = await route(request(), testClient());
+    assert.equal(ok.status, 200);
+    // Vercel ranks these two above `Cache-Control` and consumes `s-maxage` only
+    // from the last of the three, so a shared read says the same life in all of
+    // them rather than leaving the edge to infer it at the lowest priority.
+    for (const name of ["cache-control", "cdn-cache-control", "vercel-cdn-cache-control"]) {
+      assert.equal(ok.headers.get(name), expected, `${cache} 200 ${name}`);
+    }
+    // An error on the same route is never shared, at any priority.
+    fail = new SocialRouteError("service_unavailable");
+    const error = await route(request(), testClient());
+    assert.equal(error.headers.get("cache-control"), "no-store");
+    for (const name of ["cdn-cache-control", "vercel-cdn-cache-control"]) {
+      assert.equal(error.headers.get(name), null, `${cache} error ${name}`);
+    }
+  }
+  // A route that is not shared names no CDN header, so nothing downstream can
+  // read one as permission to hold a private answer.
+  const priv = social.route({ name: "GET /api/social/private", auth: "none", cache: "private" }, async (context) => context.json({ ok: true }));
+  const privateAnswer = await priv(request(), testClient());
+  assert.equal(privateAnswer.headers.get("cache-control"), "private, no-store");
+  for (const name of ["cdn-cache-control", "vercel-cdn-cache-control"]) {
+    assert.equal(privateAnswer.headers.get(name), null, `private ${name}`);
+  }
+});

@@ -145,11 +145,33 @@ export type SocialRequestContext = Readonly<{
 
 export type SocialRouteHandler = (context: SocialRequestContext) => Promise<Response>;
 
+/**
+ * The shared `Cache-Control` values a CDN may hold. A response carrying one of
+ * these also names it in the two CDN headers, because Vercel ranks
+ * `Vercel-CDN-Cache-Control` above `CDN-Cache-Control` above `Cache-Control`
+ * and consumes `s-maxage` only from the last of the three
+ * (https://vercel.com/docs/caching/cache-control-headers). A public read that
+ * sets `Cache-Control` alone leaves the shared cache to infer the answer at the
+ * lowest priority, where anything adding a CDN header downstream silently wins;
+ * saying it at the documented priority is what makes the edge hold the read
+ * once for every tab instead of passing each one to the origin.
+ */
+const SHARED_CACHE_CONTROL: ReadonlySet<string> = new Set([
+  SOCIAL_PUBLIC_CACHE_CONTROL,
+  SOCIAL_PUBLIC_FRESH_CACHE_CONTROL,
+]);
+
 function headers(requestId: string, cacheControl: string, extra: Record<string, string> = {}): Record<string, string> {
-  return { "Cache-Control": cacheControl, "X-Request-ID": requestId, ...extra };
+  const shared: Record<string, string> = SHARED_CACHE_CONTROL.has(cacheControl)
+    ? { "CDN-Cache-Control": cacheControl, "Vercel-CDN-Cache-Control": cacheControl }
+    : {};
+  return { "Cache-Control": cacheControl, ...shared, "X-Request-ID": requestId, ...extra };
 }
 
-/** A success answer: `Cache-Control` (default `no-store`) and `X-Request-ID`. */
+/**
+ * A success answer: `Cache-Control` (default `no-store`), the matching CDN
+ * headers when that value is shared, and `X-Request-ID`.
+ */
 export function socialJson(requestId: string, body: unknown, status = 200, cacheControl = NO_STORE): Response {
   return Response.json(body, { status, headers: headers(requestId, cacheControl) });
 }

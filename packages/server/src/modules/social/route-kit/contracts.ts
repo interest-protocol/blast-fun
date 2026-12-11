@@ -29,9 +29,12 @@ export type SocialRouteSpec = Readonly<{
    * `public`: a success is `SOCIAL_PUBLIC_CACHE_CONTROL` (the CDN may share
    * it); errors stay `no-store`. `public-fresh`: the same, as
    * `SOCIAL_PUBLIC_FRESH_CACHE_CONTROL` (shared 10 s, never served stale),
-   * for an answer its owner can withdraw. Only a route that never reads the
-   * caller (`auth: "none"`) may be public, so a shared answer cannot depend
-   * on who asked. Default `no-store`.
+   * for an answer its owner can withdraw. A shared success says the same
+   * value in `CDN-Cache-Control` and `Vercel-CDN-Cache-Control`, the two
+   * headers Vercel ranks above `Cache-Control`, so the edge holds the read
+   * once for every tab rather than passing each one to the origin. Only a
+   * route that never reads the caller (`auth: "none"`) may be public, so a
+   * shared answer cannot depend on who asked. Default `no-store`.
    */
   cache?: "no-store" | "private" | "public" | "public-fresh";
 }>;
