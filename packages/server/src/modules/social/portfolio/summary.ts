@@ -27,7 +27,7 @@ export async function summarizePortfolio(
   const hasFullPrices = portfolio.coins !== null && priced.length === coins.length;
   const exact = coins.reduce((sum, coin) => sum + (Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0)), 0);
   const { today, rolling } = portfolio.coins !== null && (hasFullPrices || includeRollingMove)
-    ? await portfolioMoves(db, portfolio, priced, known, nowMs, hasFullPrices, includeRollingMove, positions)
+    ? await portfolioMoves(db, portfolio, priced, nowMs, hasFullPrices, includeRollingMove, positions)
     : NO_MOVE;
   return {
     ...portfolio,
@@ -44,7 +44,7 @@ export async function summarizePortfolio(
 }
 
 async function portfolioMoves(
-  db: ReadableDatabase, portfolio: SocialPortfolio, coins: readonly PortfolioCoin[], known: string,
+  db: ReadableDatabase, portfolio: SocialPortfolio, coins: readonly PortfolioCoin[],
   nowMs: number, hasFullPrices: boolean, includeRollingMove: boolean,
   positions: readonly ValuedPosition[] | null,
 ): Promise<{ today: Move; rolling: Move }> {
@@ -55,7 +55,10 @@ async function portfolioMoves(
   // positions itself, so an unvaluable category costs it that category rather than the whole move.
   const wholeTotal = commitments.committed_usd !== null && commitments.claimable_usd !== null;
   if (!(hasFullPrices && wholeTotal) && !includeRollingMove) return NO_MOVE;
-  const total = Number(known) + suiValue + Number(balances.usdc.atoms) / 1e6 + Number(commitments.committed_usd) + Number(commitments.claimable_usd);
+  // The exact coin values, which is what dayOpenMoves measures the move with: a denominator in
+  // whole cents against a numerator below them reported 50.012% for a coin that had moved 50%.
+  const held = coins.reduce((sum, coin) => sum + Number(coin.value_usd_exact ?? coin.value_usd), 0);
+  const total = held + suiValue + Number(balances.usdc.atoms) / 1e6 + Number(commitments.committed_usd) + Number(commitments.claimable_usd);
   try {
     const { rows } = await db.read<PriceRow>(PORTFOLIO_PRICE_FIGURES_SQL,
       [[PORTFOLIO_COIN_TYPES.sui, ...coins.map((coin) => coin.coin_type)], nowMs - 86_400_000, dayOpenAt(nowMs)]);

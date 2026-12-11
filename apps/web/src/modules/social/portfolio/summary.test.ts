@@ -240,6 +240,23 @@ test("the daily figure counts the exact holding, and a zero day-open price is no
   assert.equal(withTail.coin_summary?.today?.usd, 12.00245);
   assert.equal(centsOnly.coin_summary?.today?.usd, 12);
 
+  // One coin and nothing else, so the move is measured against that coin alone: $20.0049 at $2 is
+  // 10.00245 units, worth $10.00245 at the day's open price of $1. It exactly doubled. Rounding the
+  // denominator to whole cents while measuring the move below them called that 100.049%.
+  const alone = {
+    ...portfolio,
+    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } },
+    commitments: { committed_usd: "0.00", claimable_usd: "0.00" },
+    coins: [{ ...exact, balance: "10002450", decimals: 6 }],
+  };
+  const only = { read: async () => ({ rows: [
+    { ord: 1, price_usd: "4", at_24h: "0 2", at_day_open: "0 4" },
+    { ord: 2, price_usd: "2", at_24h: "0 1", at_day_open: "0 1" },
+  ] }) } as unknown as ReadableDatabase;
+  const single = await summarizePortfolio(only, alone, 1000);
+  assert.equal(single.coin_summary?.today?.usd, 10.00245);
+  assert.equal(single.coin_summary?.today?.pct, 100);
+
   // A price of literally zero is not an opening price: main read it as a 142.9% gain.
   const zeroOpen = { read: async () => rows("0 0") } as unknown as ReadableDatabase;
   assert.equal((await summarizePortfolio(zeroOpen, { ...portfolio, coins: [exact] }, 1000)).coin_summary?.today, null);
