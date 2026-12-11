@@ -10,9 +10,6 @@ const LOGOS = new Map([
   ["aftermath", "/blast-ui/dex/aftermath.svg"],
 ]);
 
-/** The venues that have a mark here, for a caller that must find one by name. */
-export const DEX_VENUES: readonly string[] = Object.freeze([...LOGOS.keys()]);
-
 /** `size`: the mark's side, 16 beside text (default) or the Create boards' 18, 20 and 24. */
 export function DexIdentity({ venue, iconOnly = false, size = 16 }: Readonly<{ venue: string; iconOnly?: boolean; size?: 16 | 18 | 20 | 24 }>) {
   const src = LOGOS.get(venue.toLowerCase());

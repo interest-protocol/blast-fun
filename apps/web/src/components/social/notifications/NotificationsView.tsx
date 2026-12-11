@@ -3,13 +3,13 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { DEX_VENUES, DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
+import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
-import { venueName } from "@blast/core/lib/format.ts";
+import { DEX_VENUES, venueName } from "@blast/core/lib/format.ts";
 import { ago } from "@blast/core/web/format.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
