@@ -49,10 +49,12 @@ jobs:
             exit 0
           fi
 
+          # Match the bot's exact login: anyone with read access can file a review, and a
+          # substring match would accept a look-alike account such as coderabbit-reviewer.
           # A near-empty review record is CodeRabbit answering a thread, not a review, so
           # require a body of real size. --paginate because the API returns 30 a page.
           reviews="$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
-            --jq '.[] | select(.user.login | test("coderabbit";"i")) | select((.body | length) > 800) | "\(.submitted_at) \(.commit_id)"')"
+            --jq '.[] | select(.user.login == "coderabbitai[bot]") | select((.body | length) > 800) | "\(.submitted_at) \(.commit_id)"')"
 
           if grep -q "$HEAD_SHA" <<<"$reviews"; then
             echo "CodeRabbit reviewed $HEAD_SHA."
