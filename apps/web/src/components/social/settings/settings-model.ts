@@ -12,22 +12,27 @@ import { SETTINGS_PATH, pageLabel, profileCallsignOf } from "#web/components/bla
  * canonical UI) and the pure rules behind its controls.
  */
 
-/** The notification switches, in the design's order, with their title and line. */
+/**
+ * The notification switches, with their title.
+ *
+ * Only the ones that decide something (Jose, 2026-12-11). V2 writes two
+ * kinds, so six of the eight stored switches moved nothing at all and
+ * `funded` had quietly become the graduation switch under its old sale
+ * wording. The stored columns all stay — a reader's old choices are not ours
+ * to discard, and a kind that comes back finds its switch waiting — but a
+ * switch nobody can act on does not belong on the screen.
+ */
 export const NOTIFICATION_ROWS: readonly Readonly<{ key: NotificationPreferenceKey; title: string }>[] = [
-  { key: "opens_soon", title: "Opens soon" },
-  { key: "almost_full", title: "80% filled" },
-  { key: "last_hour", title: "Last hour" },
-  { key: "funded", title: "Funded" },
-  { key: "claims_open", title: "Claims open" },
-  { key: "unlocks", title: "Unlocks" },
   // `FEATURE-MAP-R3.md` §7 (R3-05): "When someone you follow commits" became this.
   { key: "people_you_follow", title: "People you follow" },
-  // A coin you called rising past +50%, +100%, +200%, +500% or +1,000% ("WAL is up 100% since your call").
-  { key: "call_moves", title: "Up since your call" },
+  // Stored as `funded`: the curve filling is what finishes a launch now.
+  { key: "funded", title: "Graduations" },
 ];
-// Every stored switch has a row, and only those.
-if (NOTIFICATION_ROWS.map((row) => row.key).join() !== NOTIFICATION_PREFERENCE_KEYS.join()) {
-  throw new Error("NOTIFICATION_ROWS must list every notification preference in order.");
+// Every shown switch is a stored one; the stored set may be larger.
+for (const row of NOTIFICATION_ROWS) {
+  if (!NOTIFICATION_PREFERENCE_KEYS.includes(row.key)) {
+    throw new Error(`NOTIFICATION_ROWS names ${row.key}, which is not a stored notification preference.`);
+  }
 }
 
 export const COPY = {

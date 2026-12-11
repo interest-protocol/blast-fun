@@ -10,7 +10,10 @@ const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the
  * while Launch is open, loading or already launching.
  */
 export function launchBlockedReason(state: LaunchState, issues: readonly LaunchIssue[]): string | null {
-  if (state.phase !== "ready" || state.publishing) return null;
+  if (state.saveConflict) return "Resolve the saved-draft conflict before launching.";
+  if (state.phase !== "ready" || state.publishedLaunchId) return null;
+  if (!state.selfAddress && (state.publishing || issues.length === 0)) return "Verify your selected wallet to launch.";
+  if (state.publishing) return null;
   const { draft } = state;
   const missing = [
     draft.name.trim() ? null : "a name",

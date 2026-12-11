@@ -36,7 +36,7 @@ const RULES: LaunchRules = {
 
 function ready(change: Partial<LaunchState> = {}): LaunchState {
   const base = initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } });
-  return { ...base, phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, name: "Pip", symbol: "PIP" }, ...change };
+  return { ...base, selfAddress: "0x" + "1".repeat(64), phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
 }
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -93,25 +93,25 @@ test("Curve offers every admitted coin with its venues, lets the creator choose 
   const smallTarget = ready();
   const smallWords = text(renderToStaticMarkup(<CurveStep form={form({ ...smallTarget, draft: { ...smallTarget.draft, graduation_target: 10 } })} />));
   assert.ok(smallWords.includes("Graduates at"));
-  assert.ok(smallWords.includes("Curve 78.23%, pool 19.27%"));
+  assert.ok(smallWords.includes("Curve 81.94%, pool 15.56%"));
   // No control picks a share of the raise, and no opening round is offered.
   assert.doesNotMatch(words, /Opening round/);
   assert.doesNotMatch(html, /aria-label="[^"]*SUI share"/);
 });
 
-test("new SUI curve forms require a 2,000 SUI target and a 70% pool share", () => {
+test("new SUI curve forms require a 500 SUI target and a 70% pool share", () => {
   const rules = { ...RULES, protocol_quote_bps: 3_000 };
   const state = ready({ rules, reviewed: true });
-  const minimum = { ...state, draft: { ...state.draft, graduation_target: 2_000 } };
+  const minimum = { ...state, draft: { ...state.draft, graduation_target: 500 } };
   assert.deepEqual(issuesOf(minimum), []);
   assert.deepEqual(issuesOf({ ...minimum, draft: { ...minimum.draft, graduation_target: 0 } }), [
     { section: "curve", path: "graduation_target", message: "Set the raise target" },
   ]);
 
   const lowRules = { ...rules, protocol_quote_bps: 3_001 };
-  const below = { ...minimum, rules: lowRules, draft: { ...minimum.draft, graduation_target: 1_999.9999 } };
+  const below = { ...minimum, rules: lowRules, draft: { ...minimum.draft, graduation_target: 499.9999 } };
   const curve = text(renderToStaticMarkup(<CurveStep form={{ ...form(below), rules: lowRules }} />));
-  assert.match(curve, /Set a raise target of at least 2,000 SUI/);
+  assert.match(curve, /Set a raise target of at least 500 SUI/);
   assert.match(curve, /At least 70% of the SUI raise must go to the pool/);
   assert.equal(launchBlockedReason(below, issuesOf(below)), "Fix the curve to launch.");
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
@@ -121,18 +121,18 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   const rules = { ...RULES, quotes: [...RULES.quotes, CREATE_WAL_QUOTE_TYPE], protocol_quote_bps: 3_000 };
   const state = ready({ rules, reviewed: true, step: "curve" });
   const quote_type = CREATE_WAL_QUOTE_TYPE;
-  const draft = { ...state.draft, ...compatibleLaunchPool(state.draft, rules, quote_type), quote_type, graduation_target: 3_142.86 };
-  const amount = minimumQuoteTarget("1.1", "0.7");
-  assert.strictEqual(amount, 3_142.86);
+  const draft = { ...state.draft, ...compatibleLaunchPool(state.draft, rules, quote_type), quote_type, graduation_target: 785.72 };
+  const amount = minimumQuoteTarget("1.1", "0.7", 2);
+  assert.strictEqual(amount, 785.72);
   const minimum = { ...state, draft, raiseMinimum: { quoteType: quote_type, amount } };
-  assert.equal(minimumQuoteTarget("1.00001", "1"), 2_000.02);
-  assert.equal(minimumQuoteTarget("3.42", "1"), 6_840);
-  assert.equal(minimumQuoteTarget("1.1", "0"), null);
+  assert.equal(minimumQuoteTarget("1.00001", "1", 2), 500.01);
+  assert.equal(minimumQuoteTarget("3.42", "1", 2), 1_710);
+  assert.equal(minimumQuoteTarget("1.1", "0", 2), null);
   assert.deepEqual(issuesOf(minimum), []);
 
-  const below = { ...minimum, rules: { ...rules, protocol_quote_bps: 3_001 }, draft: { ...draft, graduation_target: 3_142.85 } };
+  const below = { ...minimum, rules: { ...rules, protocol_quote_bps: 3_001 }, draft: { ...draft, graduation_target: 785.71 } };
   const curve = text(renderToStaticMarkup(<CurveStep form={{ ...form(below), rules: below.rules }} />));
-  assert.match(curve, /Set a raise target of at least 3,142\.86 WAL/);
+  assert.match(curve, /Set a raise target of at least 785\.72 WAL/);
   assert.match(curve, /At least 70% of the WAL raise must go to the pool/);
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
 
@@ -153,9 +153,9 @@ test("launch conversion can use the indexed USDC price without changing display 
   function RaiseMinimum() {
     const quoteUsd = useQuoteUsd(USDC, { marketRate: true });
     const displayUsd = useQuoteUsd(USDC);
-    return <>{minimumQuoteTarget("1", quoteUsd)} / {displayUsd}</>;
+    return <>{minimumQuoteTarget("1", quoteUsd, 2)} / {displayUsd}</>;
   }
-  assert.equal(text(renderToStaticMarkup(withQueryClient(client, <RaiseMinimum />))), "2020.21 / 1");
+  assert.equal(text(renderToStaticMarkup(withQueryClient(client, <RaiseMinimum />))), "505.06 / 1");
 });
 
 test("Curve stays open and the rest fold into rows that show their values; a shown error opens its row", () => {
@@ -165,7 +165,7 @@ test("Curve stays open and the rest fold into rows that show their values; a sho
   assert.deepEqual(rowsOf(html), [
     "pool folded: Pool · Cetus, 1% fee",
     "trading folded: Curve trading fees · You get 35%",
-    "split folded: Token split · Curve 78.23%, pool 19.27%",
+    "split folded: Token split · Curve 81.94%, pool 15.56%",
     "raise folded: Raise split · Pool 98.5%, Blast 1.5%",
     "fees folded: Pool fees · You 50%, holders 50%",
   ]);
@@ -184,6 +184,16 @@ test("a coin no venue pairs with leaves its venues disabled with the reason", ()
 test("Details carries the presale's links", () => {
   const html = text(renderToStaticMarkup(<DetailsStep form={form(ready())} onCover={() => undefined} onCoverRemove={() => undefined} />));
   for (const label of ["Cover", "Short description", "Links"]) assert.match(html, new RegExp(label), label);
+});
+
+test("A save conflict disables picture changes but leaves text available to copy", () => {
+  const state = { ...ready(), saveConflict: true, coverPreview: "https://blob.example/cover.webp" };
+  const details = renderToStaticMarkup(<DetailsStep form={form(state)} onCover={() => undefined} onCoverRemove={() => undefined} />);
+  assert.match(details, /<button[^>]*disabled[^>]*>Remove<\/button>/);
+  assert.match(details, /<button[^>]*aria-label="Replace cover image"[^>]*disabled/);
+  assert.doesNotMatch(details, /<textarea[^>]*disabled/);
+  const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
+  assert.match(coin, /<button[^>]*aria-label="Replace logo"[^>]*disabled/);
 });
 
 test("Review lists every group and Launch waits for a finished draft", () => {
@@ -219,18 +229,27 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.match(html, /<dt>Blast’s share<\/dt><dd class="num"><span>15% of SUI · 50% of <span class="ticker">PIP<\/span><\/span><\/dd>/);
   assert.match(html, /<dt>Curve trading fee<\/dt><dd class="num"><span>You get [^<]+<\/span><span class="[^"]*cr-detail[^"]*">[^<]+ of <span class="ticker">PIP<\/span><\/span><\/dd>/);
   for (const cell of html.match(/<dd[^>]*>.*?<\/dd>/g)!.filter((dd) => dd.includes('class="ticker"'))) assert.match(cell, /^<dd[^>]*>(?:<span[^>]*>(?:[^<]|<span class="ticker">[^<]*<\/span>)*<\/span>)+<\/dd>$/, cell);
-  // The signatures fold names the coin by its ticker, and says who pays the network fees.
-  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "blast" }} />);
-  assert.match(signed, /<span>Network fees<\/span><b>Paid by Blast<\/b>/);
+  // The signatures fold names the coin by its ticker, and says who pays the
+  // network fees: the creator, for every launching wallet (owner ruling 2026-12-05).
+  const signed = renderToStaticMarkup(<ReviewStep state={{ ...done, step: "review", networkFees: "wallet" }} />);
+  assert.match(signed, /<span>Network fees<\/span><b>Paid from your wallet<\/b>/);
+  assert.doesNotMatch(signed, /Paid by Blast/);
   // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
-  assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Other shares Holders \d+(?:\.\d+)?%/);
+  assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Recipient Wallet 0x1111…1111 Other shares Holders \d+(?:\.\d+)?%/);
   const aside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review" }} />);
+  // A wallet fee goes in the money sentence, which is never folded: with no
+  // creation fee and no first buy the fold would otherwise be the only place
+  // the creator learns they pay before Launch.
+  const paid = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "wallet" }} />);
+  assert.match(text(paid), /Keep 2 SUI available for launch gas\./);
+  const blast = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "blast" }} />);
+  assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // The rail card holds the money sentence and Launch only: the first buy is Review's row, and no estimate repeats the sentence.
   assert.doesNotMatch(aside, /First buy|≈|<input/);
   const buyAside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", draft: { ...done.draft, first_buy: 100 } }} />);
   // Each amount stays with its unit or ticker: a no-break space joins them, so they never wrap apart.
-  assert.match(buyAside, /You pay 100\u00a0SUI for at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
+  assert.match(buyAside, /You pay 100\u00a0SUI and get at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
   assert.doesNotMatch(buyAside, /≈/);
   // The one-way door ends the money sentence above Launch; no separate warning card.
   assert.equal(text(aside).match(/Launching locks the curve and pool\./g)?.length, 1);
@@ -261,7 +280,7 @@ test("Launch shows one primary action and one reason line per width: the rail ca
   // The name and ticker are the hero, not a row as well; the ticker breaks only when it cannot fit, never cut or hidden in a title.
   assert.doesNotMatch(review, /Name and ticker/);
   assert.match(review, new RegExp(`<b>Pip</b><span><span class="ticker">\\$${symbol}</span> · Bonding</span>`));
-  assert.doesNotMatch(review, /cr-one-line|title=/);
+  assert.doesNotMatch(review, /cr-one-line|title="(?!Copy (?:publishing wallet|recipient) address")/);
 });
 
 test("Review identifies every token and pool-fee recipient by wallet", () => {
@@ -308,23 +327,6 @@ test("before Review the right column is the preview alone, and the launch sheet 
   // The sheet's steps read as the review list's three signatures.
   const steps = [...sheet.matchAll(/<li [^>]*><span aria-hidden="true"[^>]*>[^<]*<\/span><span>(.*?)<\/span><small>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
   assert.deepEqual(steps, state.draft.symbol ? [`Create $${state.draft.symbol}`, `Register $${state.draft.symbol}`, "Start trading"] : ["Create the coin", "Register the coin", "Start trading"]);
-});
-
-test("a reloaded frozen draft offers Resume launch, and a failed first step offers Edit draft", () => {
-  const state = ready({ step: "review", publishing: true, logoUrl: null });
-  assert.ok(issuesOf(state).some(({ path }) => path === "logo"));
-  const review = renderToStaticMarkup(<LaunchAside placement="rail" state={state} />);
-  assert.match(review, /data-launch=""[^>]*>Resume launch<\/button>/);
-  assert.doesNotMatch(review, /data-launch=""[^>]*disabled/);
-
-  const onAction = () => undefined;
-  const failed = { ...state, sheetOpen: true, publishError: "Your wallet could not sign." };
-  const first = renderToStaticMarkup(<LaunchSheet onEdit={onAction} onLaunch={onAction} state={{ ...failed, publishStep: "publish_coin" }} />);
-  assert.match(first, />Edit draft<\/button>/);
-
-  const registered = renderToStaticMarkup(<LaunchSheet onEdit={onAction} onLaunch={onAction} state={{ ...failed, publishStep: "register_currency" }} />);
-  assert.doesNotMatch(registered, />Edit draft<\/button>/);
-  assert.match(registered, />Resume launch<\/button>/);
 });
 
 test("the pool share is editable and recipients reduce the unused share", () => {

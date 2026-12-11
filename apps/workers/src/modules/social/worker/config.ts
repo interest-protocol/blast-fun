@@ -33,8 +33,6 @@ export type SocialWorkerConfig = Readonly<{
   batchSize: number;
   /** `SOCIAL_NOTIFICATION_RETENTION_DAYS`: notifications older than this are deleted (90 by default, 7 to 730). */
   retentionDays: number;
-  /** `SOCIAL_NOTIFICATION_UNLOCK_LEAD_DAYS`: how long before a team unlock backers hear of it (7 by default, 1 to 120). */
-  unlockLeadDays: number;
   /**
    * `SOCIAL_PORTFOLIO_SNAPSHOT_BATCH`: accounts the daily portfolio snapshot values per pass (100 by default, 10 to
    * 1,000). Each costs two fullnode reads per wallet, so a pass's fullnode calls stay in the low hundreds.
@@ -64,7 +62,6 @@ export function socialWorkerConfigFromEnvironment(
     leaseTtlMs: wholeNumberSetting(environment, "SOCIAL_WORKER_LEASE_TTL_MS", 30_000, 5_000, 50_000),
     batchSize: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_BATCH", 500, 10, 5_000),
     retentionDays: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_RETENTION_DAYS", 90, 7, 730),
-    unlockLeadDays: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_UNLOCK_LEAD_DAYS", 7, 1, 120),
     portfolioSnapshotBatch: wholeNumberSetting(environment, "SOCIAL_PORTFOLIO_SNAPSHOT_BATCH", 100, 10, 1_000),
     portfolioSnapshotRetentionDays: wholeNumberSetting(
       environment,

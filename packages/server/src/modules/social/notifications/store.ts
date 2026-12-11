@@ -15,7 +15,6 @@ import {
 } from "@blast/core/modules/social/contracts/notifications.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { renderNotification, type NotificationRow } from "./copy.ts";
-import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 
 /**
@@ -33,13 +32,30 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
  * account that goes private disappears from old notifications too; the
  * unread count applies the same filter.
  *
- * Only sales the web shows: a row whose sale `SHOWN_PRESALES` does not hold
- * (T-043's hidden test sales, a sale whose coin metadata has not arrived) is
+ * Only coins the web shows: a row whose launch has no coin metadata yet is
  * left out of the page and the count, inside the scan before the `LIMIT`, so
- * it never shortens a page. The generator writes none for a hidden sale's
- * commit; this also covers rows written before it stopped, and a sale hidden
- * after its rows were written.
+ * it never shortens a page.
+ *
+ * Only what V2 produces (Jose, 2026-12-11): a row is about a Blast launch
+ * (`launch_id`) or it is a referral payout. The presale rows written before
+ * V2 have no launch and never reach a reader again; retention clears them on
+ * its own schedule, so nothing is deleted here.
  */
+
+/**
+ * The launch a notification names, as one primary-key lookup. `launch_id` is
+ * a curve pool's object id, so `pool_key` reaches it directly; joining
+ * `BLAST_LAUNCH_COINS` on its `launch_id` instead would compare a
+ * `split_part` of every launch and every presale in the table, on a read that
+ * runs for every page and every unread poll. The same `'blast_curve:' || id`
+ * form five other reads use.
+ */
+const LAUNCH_COIN = `(
+    SELECT c.coin_type, c.name, coalesce(c.symbol, split_part(c.coin_type, '::', 3)) AS symbol, c.icon_url
+    FROM chain_read_v1.pools curve
+    JOIN chain_read_v1.coins c ON c.coin_type = curve.coin_type
+    WHERE curve.pool_key = 'blast_curve:' || n.launch_id AND curve.venue = 'blast_curve'
+      AND c.decimals IS NOT NULL)`;
 
 /** A followed actor still named at the event (`n`: the notification, `actor`: its account). */
 const STILL_NAMED = `(n.actor_account_id IS NULL OR (
@@ -50,11 +66,10 @@ const STILL_NAMED = `(n.actor_account_id IS NULL OR (
 const READ_THROUGH = "(SELECT COALESCE(max(r.read_through), 0) AS id FROM social_notification_reads r WHERE r.account_id = $1)";
 
 const PAGE_SQL = `
-  SELECT n.notification_id::text AS id, n.kind, n.presale_id, n.occurred_at_ms::text AS occurred_at_ms, n.data,
+  SELECT n.notification_id::text AS id, n.kind, n.launch_id, n.occurred_at_ms::text AS occurred_at_ms, n.data,
     (n.read_at IS NOT NULL OR n.notification_id <= through.id) AS read,
-    p.sale_name, p.sale_symbol, p.sale_icon_url, p.sale_token, p.quote_decimals::int AS quote_decimals, p.quote_symbol, p.lifecycle,
-    p.start_ms::text AS start_ms, p.end_ms::text AS end_ms, p.raise_target::text AS raise_target,
-    p.total_commitments::text AS total_commitments, p.venue,
+    c.name AS coin_name, c.symbol AS coin_symbol, c.icon_url AS coin_icon_url, c.coin_type AS coin_token,
+    pool.venue,
     i.callsign, i.display_name, i.avatar_url, i.x_handle,
     (SELECT w.text FROM social_whys w
      WHERE n.kind = 'follow' AND w.entry_id = n.entry_id AND w.state = 'active' AND w.author_account_id = n.actor_account_id) AS why,
@@ -63,10 +78,15 @@ const PAGE_SQL = `
   CROSS JOIN ${READ_THROUGH} AS through
   LEFT JOIN social_accounts actor ON actor.account_id = n.actor_account_id
   LEFT JOIN social_account_identities i ON i.account_id = n.actor_account_id
-  LEFT JOIN ${SHOWN_PRESALES} p ON p.presale_id = n.presale_id
-  LEFT JOIN ${displayPriceOf("p.sale_token", "n.kind = 'call_up'")} price ON TRUE
+  LEFT JOIN LATERAL ${LAUNCH_COIN} c ON TRUE
+  LEFT JOIN LATERAL (
+    SELECT pools.venue FROM chain_read_v1.pools pools
+    WHERE n.kind = 'graduated' AND pools.coin_type = c.coin_type AND pools.venue <> 'blast_curve'
+    ORDER BY pools.venue LIMIT 1
+  ) pool ON TRUE
+  LEFT JOIN ${displayPriceOf("c.coin_type", "n.kind = 'call_up'")} price ON TRUE
   WHERE n.account_id = $1
-    AND (n.kind = 'referral_paid' OR p.presale_id IS NOT NULL)
+    AND (n.kind = 'referral_paid' OR c.coin_type IS NOT NULL)
     AND ($2::bigint IS NULL OR (n.occurred_at_ms, n.notification_id) < ($2::bigint, $3::bigint))
     AND ${STILL_NAMED}
   ORDER BY n.occurred_at_ms DESC, n.notification_id DESC
@@ -83,7 +103,7 @@ const UNREAD_ROWS = `social_notifications n
     WHERE n.account_id = $1 AND n.read_at IS NULL
       AND n.notification_id > ${READ_THROUGH}
       AND ${STILL_NAMED}
-      AND (n.kind = 'referral_paid' OR EXISTS (SELECT 1 FROM ${SHOWN_PRESALES} p WHERE p.presale_id = n.presale_id))`;
+      AND (n.kind = 'referral_paid' OR EXISTS (SELECT 1 FROM ${LAUNCH_COIN} c))`;
 
 const UNREAD_SQL = `
   SELECT count(*)::int AS unread FROM (SELECT 1 FROM ${UNREAD_ROWS} LIMIT ${NOTIFICATION_UNREAD_CAP}) AS unread`;

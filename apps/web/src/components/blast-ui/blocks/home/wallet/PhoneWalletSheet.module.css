@@ -1,2 +1,11 @@
-.sheet.sheet { block-size: min(35rem, calc(100% - 4rem)); overflow: hidden; }
+/*
+ * The sheet grows with what you hold, up to the board's height, so a small wallet leaves no dead
+ * space under its actions (Jose, 2026-12-11).
+ *
+ * `clip`, not `hidden`: `hidden` is still a scroll container, so opening the sheet with focus on
+ * its first action let the browser scroll the whole sheet up — the total and the grab handle went
+ * off the top and nothing could scroll them back. `clip` makes the sheet unscrollable, and the
+ * holdings list below is the only thing that scrolls.
+ */
+.sheet.sheet { block-size: auto; max-block-size: min(35rem, calc(100% - 4rem)); overflow: clip; }
 .actions.actions { flex: 0 0 auto; }

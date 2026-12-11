@@ -110,6 +110,37 @@ test("the mobile wallet shows its 24-hour percentage and holding gain", async ()
   }
 });
 
+test("every holding row is the same two lines, whether or not it has a move or a price", async () => {
+  const { root, container, dispose } = mountHome();
+  try {
+    await act(async () => root.render(
+      <PortfolioWallet
+        balances={[
+          { key: "moon", symbol: "MOON", amount: "12", usd: "$44.00", gain: { pct: "+25%", dir: "up" } },
+          { key: "flat", symbol: "FLAT", amount: "900", usd: "$3.10" },
+          { key: "ghost", symbol: "GHOST", amount: "12,004,991", usd: null },
+        ]}
+        today={null}
+        total="$47.10"
+      />,
+    ));
+    const rows = [...container.querySelectorAll(".wl-bal")];
+    assert.equal(rows.length, 3);
+    for (const row of rows) {
+      // The ticker and the balance on the left, the money on the right: two fixed lines each side,
+      // so a coin with a move is exactly as tall as one without and the list never shifts.
+      assert.ok(row.querySelector(".wl-id > .wl-sym"), "every row names the coin");
+      assert.ok(row.querySelector(".wl-id > .wl-amt"), "every row says how much you hold");
+      assert.ok(row.querySelector(".num > .wl-val"), "every row keeps its value line");
+    }
+    assert.equal(rows[2]?.querySelector(".wl-val")?.textContent, "No price");
+    assert.ok(rows[2]?.querySelector(".wl-val")?.hasAttribute("data-none"));
+    assert.equal(rows[1]?.querySelector(".k-delta"), null, "a coin with no gain shows no figure");
+  } finally {
+    await dispose();
+  }
+});
+
 test("the Withdraw status announces loading and clears once the wallet list is ready", async () => {
   const { root, container, dispose } = mountHome();
   const view = { step: "list" as const, query: "", onQuery: noop, onPick: noop, note: null };

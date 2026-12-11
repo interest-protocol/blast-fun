@@ -69,7 +69,7 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, accountState, sw
             </Button>
           </>
         ) : (
-          <Button {...touchPress} className={`mp press ${styles.signIn}`} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
+          <Button {...touchPress} className="mp press" data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
             <span className="mp-v">Sign in</span>
           </Button>
         )}
