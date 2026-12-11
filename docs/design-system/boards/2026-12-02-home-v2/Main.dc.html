@@ -346,8 +346,11 @@ button.mm-i{width:100%;border:0;background:transparent;font-family:inherit;text-
 .hm-lhd::before{bottom:0;background:var(--c-bg,#0A0A0D);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
 }
 /* The tabs take the slack, so search and the controls travel right together. Pushing from the
-   tabs also survives `.k-field{margin:0}`, which beat an auto margin on the field itself. */
-.hm-lhd>.hm-tabs{margin-right:auto}
+   tabs also survives `.k-field{margin:0}`, which beat an auto margin on the field itself.
+   Descendant, not child: the app wraps the segmented control in a `display:contents` root, so
+   `.hm-tabs` is its grandchild and a `>` here would match this board only. Without it the whole
+   line sits flush right and the tabs leave the board's left edge. */
+.hm-lhd .hm-tabs{margin-right:auto}
 .hm-lhd>.hm-srch{flex:0 1 300px;max-width:300px;min-width:0}
 /* The board wraps search in .hm-sw; the app puts .hm-srch straight in .hm-lhd. Both go right. */
 .hm-lhd>.hm-sw{flex:0 1 300px;max-width:300px;min-width:0}

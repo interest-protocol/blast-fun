@@ -138,18 +138,61 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
 
-  for (const width of [1172, 1280, 1600, 1920, 3440]) {
+  // The body is one measure: it grows with the window until it reaches 1100, then stays there and
+  // centres in the space beside the rail. Three lanes need 1060 of board, so every window up to
+  // 1172 shows one lane and the switcher; 1280 is the first that fits three. Numbers measured in
+  // the browser, not derived: `gap` is the toolbar's own bottom margin, and the ~10px that keeps
+  // the centring from being exact is the scrollbar.
+  const measure = () => panel.evaluate((element) => {
+    const rail = document.querySelector(".rail")!.getBoundingClientRect();
+    const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
+    const board = element.closest(".k-card.list")!.getBoundingClientRect();
+    const dock = document.querySelector("[data-desktop-corner]")!.getBoundingClientRect();
+    const columns = [...element.querySelectorAll(".lane-col")].map((column) => Math.round(column.getBoundingClientRect().width));
+    // The tabs, not the toolbar box: the box spans the board whatever happens inside it, so it
+    // stayed at the board's edge while the tabs themselves sat 46px in.
+    const tabs = document.querySelector(".hm-tabs")!.getBoundingClientRect();
+    return {
+      x: Math.round(board.x),
+      tabsX: Math.round(tabs.x),
+      toolbarX: Math.round(toolbar.x),
+      toolbarWidth: Math.round(toolbar.width),
+      gap: Math.round(board.y - toolbar.bottom),
+      width: Math.round(board.width),
+      leftOfBoard: Math.round(board.x - rail.right),
+      rightOfBoard: Math.round(window.innerWidth - board.right),
+      dockClear: dock.left >= board.right,
+      columns,
+    };
+  });
+
+  for (const width of [1280, 1600, 1920, 3440]) {
     await page.setViewportSize({ width, height: 768 });
     assert.equal(await headings.count(), 3);
     await switcher.waitFor({ state: "hidden" });
-    const geometry = await panel.evaluate((element) => {
-      const rail = document.querySelector(".rail")!.getBoundingClientRect();
-      const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
-      const board = element.closest(".k-card.list")!.getBoundingClientRect();
-      const dock = document.querySelector("[data-desktop-corner]")!.getBoundingClientRect();
-      return { x: board.x, toolbarX: toolbar.x, gap: board.y - toolbar.bottom, railGap: board.x - rail.right, width: board.width, dockClear: dock.left >= board.right };
-    });
-    assert.deepEqual(geometry, { x: 80, toolbarX: 80, gap: 8, railGap: 16, width: Math.min(width - 120, 1680), dockClear: true });
+    const geometry = await measure();
+    assert.equal(geometry.width, 1100, `board stays at the 1100 measure at ${width}`);
+    assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
+    assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
+    assert.equal(geometry.toolbarWidth, geometry.width, `toolbar spans the board at ${width}`);
+    assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
+    assert.equal(geometry.dockClear, true, `dock clears the board at ${width}`);
+    assert.deepEqual(geometry.columns, [361, 361, 361], `three equal lanes at ${width}`);
+    const offCentre = Math.abs(geometry.leftOfBoard - geometry.rightOfBoard);
+    assert.ok(offCentre <= 12, `board centres beside the rail at ${width} (off by ${offCentre})`);
+  }
+
+  // One lane and the switcher, with the board still growing with the window.
+  for (const width of [1024, 1172]) {
+    await page.setViewportSize({ width, height: 768 });
+    await switcher.waitFor();
+    const geometry = await measure();
+    assert.equal(geometry.width, width - 154, `board grows with the window at ${width}`);
+    assert.equal(geometry.x, 104, `board keeps its left edge at ${width}`);
+    assert.equal(geometry.toolbarX, geometry.x, `toolbar starts with the board at ${width}`);
+    assert.equal(geometry.tabsX, geometry.x, `tabs start with the board at ${width}`);
+    assert.equal(geometry.gap, 24, `toolbar keeps its gap at ${width}`);
+    assert.equal(geometry.dockClear, true, `dock clears the board at ${width}`);
   }
 
   await page.setViewportSize({ width: 1024, height: 560 });
