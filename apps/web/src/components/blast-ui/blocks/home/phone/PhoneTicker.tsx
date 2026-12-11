@@ -78,9 +78,21 @@ export type PhoneTickerProps = Readonly<{
 type Seen = Readonly<{ id: string | null; current: PhoneTickerBuy | null; previous: PhoneTickerBuy | null; count: number }>;
 
 /** The trade on show, the one it replaced and how many times it changed. */
-function useRoll(buy: PhoneTickerBuy | null): Seen {
+function useRoll(buy: PhoneTickerBuy | null, names?: unknown): Seen {
   const [seen, setSeen] = useState<Seen>({ id: buy?.id ?? null, current: buy, previous: null, count: 0 });
   const id = buy?.id ?? null;
+  // The outgoing line is a snapshot as much as the pinned one, and it rolls out over about 0.22 s. So
+  // a name has to be let go here too: releasing a named pill because names went off made the released
+  // trade the outgoing line, and it faded out still wearing the callsign and picture. There is no
+  // roll for that one change -- the new line simply appears -- which is the right way round, because
+  // the alternative is showing a name the trader has just asked not to see.
+  const [namesFor, setNamesFor] = useState(names);
+  if (namesFor !== names) {
+    setNamesFor(names);
+    const next = { id, current: buy, previous: null, count: seen.count };
+    setSeen(next);
+    return next;
+  }
   if (seen.id !== id) {
     const next = { id, current: buy, previous: seen.current, count: seen.count + 1 };
     setSeen(next);
@@ -110,7 +122,7 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
   const [held, setHeld] = useState(false);
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
-  const roll = useRoll(buy);
+  const roll = useRoll(buy, names);
   const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
   const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;

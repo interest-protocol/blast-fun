@@ -448,3 +448,23 @@ test("the fill on screen is read first, then the newest", (t) => {
   assert.deepEqual(tapeNamesWanted(NOW + 10), [fill(2), fill(4), fill(3), fill(1)],
     "the held fill leads, and the rest go newest first: a name nobody can see is worth least");
 });
+
+test("a failed renewal does not strand the fill on screen", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  learnTapeName(FILL, profile("maya"), NOW);
+  holdTapeName(FILL, STRANGER);
+
+  // Its answer lapses, the sweep asks again, and that read fails: the name goes, the ask stays.
+  expireTapeNames(NOW + ANSWER_TTL_MS + 1);
+  assert.deepEqual(tapeNamesWanted(NOW + ANSWER_TTL_MS + 1), [FILL], "the lapse asked again");
+  failTapeName(FILL);
+  assert.equal(tapeNamesNow().trades.has(FILL), false, "a failed re-read leaves no name up");
+
+  // Long enough for the ask's own ceiling to pass. It is still the fill on screen, so it is still
+  // asked about: without this the fill was in neither map and nothing would ever ask again.
+  const later = NOW + ANSWER_TTL_MS + WANT_TTL_MS + 2;
+  assert.deepEqual(tapeNamesWanted(later), [FILL], "the held fill keeps its ask past the queue's ceiling");
+  learnTapeName(FILL, profile("maya"), later);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "maya", "so the name comes back when the reader does");
+});

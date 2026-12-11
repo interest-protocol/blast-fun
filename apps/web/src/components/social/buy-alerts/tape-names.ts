@@ -286,7 +286,14 @@ export function wantTapeName(tradeId: string, actor: string, nowMs: number = Dat
  * caller reports every answer through `learnTapeName`, which clears the ask.
  */
 export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
-  for (const [tradeId, { askedFor }] of wanted) if (nowMs - askedFor > WANT_TTL_MS) dropWant(tradeId);
+  // The fill on screen keeps its ask however long it has been queued. A failed renewal takes the
+  // learnt answer away (`failTapeName`) and leaves only the ask, so dropping it here stranded the
+  // fill in neither map: `expireTapeNames` walks the answers, found nothing, and a quiet tape sat on
+  // a short address until the next trade or a reload. The backoff lives in the reader, so keeping the
+  // ask costs one read per hold-off, not a spin.
+  for (const [tradeId, { askedFor }] of wanted) {
+    if (nowMs - askedFor > WANT_TTL_MS && tradeId !== held?.tradeId) dropWant(tradeId);
+  }
   // Newest first, and the fill on screen ahead of all of them. The tape shows one fill at a time, so
   // oldest-first spent a busy tab's whole allowance on fills that had already scrolled away and read
   // the one the trader was looking at last -- the only one whose name anybody would have seen.
