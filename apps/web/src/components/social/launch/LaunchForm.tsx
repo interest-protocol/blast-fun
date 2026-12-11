@@ -6,13 +6,14 @@ import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react
 
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { FileField, SelectField, TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { CheckIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
 import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
-import { fieldNumber, ppmPct } from "@blast/core/web/format.ts";
+import { fieldNumber, NO_VALUE, ppmPct } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -22,6 +23,7 @@ import {
   LAUNCH_MAX_RECIPIENTS,
   LAUNCH_VENUES,
   launchCreatorFeeRecipient,
+  launchAmountDecimals,
   launchFigures,
   launchRecipientLimit,
   launchSplit,
@@ -43,8 +45,8 @@ import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCove
 import type { FieldType } from "../create/create-field-model";
 import { QuoteMark } from "../create/QuotePicker";
 import { splitShades } from "../create/create-colors.ts";
-import { compatibleLaunchPool, goToLaunchStep, launchStore, reviewLaunch, shownIssue, type LaunchState } from "./launch-store";
-import { compact, creatorRecipientLabel, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
+import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
+import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
 type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
@@ -84,10 +86,11 @@ function Field(props: Readonly<{ form: Form; path: string; type: FieldType; labe
       label={props.label}
       maxLength={props.maxLength}
       onLeave={(left) => launchStore.touch(left)}
-      onValue={(value) => launchStore.edit((draft) => setPath(draft, path, normalize && typeof value === "string" ? normalize(value) : value))}
+      onValue={(value) => typeLaunchField(path, (draft) => setPath(draft, path, normalize && typeof value === "string" ? normalize(value) : value))}
       path={path}
       placeholder={props.placeholder}
       pre={props.pre}
+      precision={props.type === "money" ? launchAmountDecimals(form.state.draft.quote_type) : undefined}
       size={props.size ?? "lg"}
       suf={props.suf}
       type={props.type}
@@ -159,11 +162,11 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
     <Card id="coin" title="Coin">
       <div className={cx("cr-ident")}>
         <div className={cx("cr-logo-col")}>
-          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={`${cx("cr-logo")} ${lcx("lc-logo")}`} data-f="logo" onClick={() => file.current?.click()} variant="ghost">
+          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={`${cx("cr-logo")} ${lcx("lc-logo")}`} data-f="logo" disabled={form.state.saveConflict} onClick={() => file.current?.click()} variant="ghost">
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}><UploadIcon /></span>
           </IconButton>
-          <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={file} />
+          <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
           <CrErr message={shown(form, "logo")} path="logo" />
@@ -282,7 +285,7 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
           />
         }
       >
-        <BlastMenuRadioGroup onValueChange={(quote_type: string) => edit({ quote_type, ...compatibleLaunchPool(draft, form.rules, quote_type) })} value={draft.quote_type}>
+        <BlastMenuRadioGroup onValueChange={(quote_type: string) => switchLaunchQuote(quote_type, form.rules)} value={draft.quote_type}>
           {form.rules.quotes.map((quote) => (
             <BlastMenuRadioItem closeOnClick className={lcx("lc-quote-option")} key={quote} label={quoteLabel(quote)} value={quote}>
               <QuoteMark size={28} symbol={quoteLabel(quote)} />
@@ -370,6 +373,8 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
   const { draft } = form.state;
   const { rules } = form;
   const figures = launchFigures(draft, rules);
+  const figureList = useRef<HTMLDListElement>(null);
+  useFeedbackReveal(draft.quote_type, figureList);
   const unit = quoteLabel(draft.quote_type);
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
@@ -396,12 +401,11 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
             <Field form={form} id={`${ids}-t`} label="Raise target" path="graduation_target" suf={unit} type="money" />
           </CrField>
         </div>
-        {figures ? (
-          <dl className={lcx("lc-figures")}>
-            <div><dt>Starts at</dt><dd>{compact(figures.opening)}{"\u00a0"}{unit}</dd><dd>FDV</dd></div>
-            <div><dt>Graduates at</dt><dd>{compact(figures.terminal)}{"\u00a0"}{unit}</dd><dd>FDV</dd></div>
-          </dl>
-        ) : null}
+        {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. */}
+        <dl ref={figureList} className={lcx("lc-figures")}>
+          <div><dt>Starts at</dt><dd>{figures ? `${compact(figures.opening)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
+          <div><dt>Graduates at</dt><dd>{figures ? `${compact(figures.terminal)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
+        </dl>
       </Card>
 
       <FoldList>
@@ -434,7 +438,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
 
         <TokenSplit form={form} />
 
-        <Card aside={`${fieldNumber(draft.graduation_target)} ${unit} target`} fold={raiseFold} id="raise" title="Raise split" value={`Pool ${pct(poolQuoteBps(rules))}, Blast ${pct(rules.protocol_quote_bps)}`}>
+        <Card aside={`${launchAmount(draft.graduation_target, draft.quote_type)} ${unit} target`} fold={raiseFold} id="raise" title="Raise split" value={`Pool ${pct(poolQuoteBps(rules))}, Blast ${pct(rules.protocol_quote_bps)}`}>
           <SplitSummary bps={10_000} parts={[[poolQuoteBps(rules), raisePool!, "Liquidity pool"], [rules.protocol_quote_bps, raiseBlast!, "Blast"]]} />
           <div className={cx("cr-tiles")}>
             <Tile color={raisePool!} label="Liquidity pool" locked sub={figures ? `${compact(figures.poolQuote)} ${unit}, paired with ${compact(figures.poolTokens)} ${draft.symbol || "tokens"}` : undefined} value={<Figure text={pct(poolQuoteBps(rules))} />} />
@@ -484,10 +488,10 @@ export function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: F
     <Card id="details" title="Details">
       <CrField label="Cover">
         <div className={cx("cr-cover-head")}>
-          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} onClick={() => file.current?.click()} size="sm">{cover ? "Replace" : "Upload"}</Button>
-          {cover ? <Button onClick={onCoverRemove} size="sm">Remove</Button> : null}
+          <Button aria-label={cover ? "Replace cover image" : "Upload cover image"} disabled={form.state.saveConflict} onClick={() => file.current?.click()} size="sm">{cover ? "Replace" : "Upload"}</Button>
+          {cover ? <Button disabled={form.state.saveConflict} onClick={onCoverRemove} size="sm">Remove</Button> : null}
         </div>
-        <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={file} />
+        <FileField accept="image/png,image/jpeg,image/webp" disabled={form.state.saveConflict} hidden onChange={pick} ref={file} />
         {phone ? <PhoneCoverGuide /> : null}
         <div className={cx("cr-cover-frame", cover && "has-cover")}>
           {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded cover, any https host */}

@@ -1,4 +1,12 @@
 /* `/launch`: only what Create's stylesheet does not already draw. Tokens only. */
+/* Keep the draft action by the title, clear of the steps on the right. */
+:global([data-blast-ui]) .lc-page > :global([data-page-head]) { align-items: center; flex-wrap: nowrap; justify-content: flex-start; }
+@media (max-width: 760px) {
+  :global([data-blast-ui]) .lc-page > :global([data-page-head]) { justify-content: space-between; }
+}
+@media (pointer: coarse) {
+  :global([data-blast-ui]) .lc-page .lc-reset { --control-height: max(44px, 2.75rem); }
+}
 :global([data-blast-ui]) .lc-static { display: flex; align-items: baseline; gap: 0.375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .lc-static > span { color: var(--muted); font-weight: 500; }
 /* The raise-coin menu (the Sort menu's box and rows): mark, ticker over name, a check on the chosen coin. */
@@ -29,8 +37,15 @@
 }
 :global([data-blast-ui]) .lc-tagline { margin: 0; font-size: 0.875rem; color: var(--muted); }
 /* Under the scene, the title is centred like the presale sheet's; the scene above keeps it clear of Close. */
+/* Reserve room for the launch scene and funding prompt in the same sheet.
+   The shared viewport cap keeps the action reachable on short screens. */
+:global([data-blast-ui]) .lc-launch-sheet.lc-active-sheet { height: 39rem; }
+:global([data-blast-ui]) .lc-launch-sheet > .lc-deposit-body { margin-block: auto; }
+:global([data-blast-ui]) .lc-launch-sheet > .lc-sheet-cta { margin-top: auto; }
 :global([data-blast-ui]) .lc-sheet-head { display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; text-align: center; }
 :global([data-blast-ui]) .lc-sheet-head > :global(.cr-launch-title) { min-width: 0; overflow-wrap: anywhere; }
+:global([data-blast-ui]) .lc-deposit-summary { margin: 0; text-align: center; color: var(--ink); }
+:global([data-blast-ui]) .lc-deposit-title { max-width: calc(100% - 5.5rem); min-height: 2.75rem; align-content: center; overflow-wrap: anywhere; text-align: center; }
 :global([data-blast-ui]) .lc-block { width: 100%; }
 /* The confirm sheet: the money sentence sits right under the steps it pays for, with no grown body or doubled padding between them. */
 :global([data-blast-ui]) .lc-sheet-body.lc-sheet-body { flex-grow: 0; padding-bottom: 0; }
@@ -79,6 +94,11 @@
   :global([data-blast-ui]) .lc-page[data-step="review"] > :global(.backbar) { margin-block: 0.25rem; }
   :global([data-blast-ui]) .lc-page[data-step="review"] :global(.cr-review) { gap: 0.5rem; }
 }
+@media (max-width: 760px) and (pointer: coarse) {
+  /* Keep the same Review budget while clearing the sticky header. */
+  :global([data-blast-ui]) .lc-page[data-step="review"] > :global(.backbar) { margin-block: 0.5rem 0; }
+}
+
 
 :global([data-blast-ui]) .lc-review-hero > img { height: auto; }
 
@@ -86,3 +106,5 @@
 @media (max-width: 380px) {
   :global([data-blast-ui]) .lc-curve-grid.lc-curve-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+:global([data-blast-ui]) .lc-quantum-option { display: flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); cursor: pointer; }

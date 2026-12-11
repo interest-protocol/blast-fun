@@ -3,15 +3,22 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLinkStatus } from "next/link";
 
+import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
+import { T2 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
+import { AddressQrCode } from "../coins/AddressQrCode";
+import { splitDiagnostic } from "#web/lib/errors.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
+import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { atomsValue, fieldNumber, NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
+import { groupedExact } from "@blast/core/lib/exact-amount.ts";
+import { NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
 import { firstBuyMemeOut, launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
@@ -25,9 +32,9 @@ import { detailsSummary, listed, reviewAttention } from "../create/create-review
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { issuesOf, launchPublishAction, launchStore, shownIssue, useLaunchState, type LaunchState } from "./launch-store";
-import { amountWith, coinQuantity } from "../coins/coin-model";
-import { compact, creatorRecipientLabel, poolPriceDifference, quoteLabel } from "./launch-format";
+import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishAction, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, type LaunchState } from "./launch-store";
+import { amountWith } from "../coins/coin-model";
+import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 import { launchBlockedReason } from "./launch-review-model";
 
@@ -77,8 +84,10 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  return (!ready && !state.publishing) || state.phase !== "ready" || state.reopening || state.publishedLaunchId !== null ||
-    (state.sheetOpen && state.publishError === null) || state.logoPreview !== null || state.coverPreview !== null;
+  // Launching again is how a publishing draft resumes, which is what a creator
+  // who just lowered their first buy presses: `runLaunch` resumes from the
+  // steps already on chain. Only a launch that exists ends the action.
+  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.checkingDraftEdit || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
 }
 
 /**
@@ -95,9 +104,17 @@ function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: 
   const ids = useId();
   const blocked = launchPublishBlocked(state, issues.length === 0);
   const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked || state.publishing ? null : launchCostSentence(state);
+  const cost = blocked ? null : launchCostSentence(state);
+  const postQuantum = selectedPostQuantum(state);
+  const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
   return (
     <>
+      {offer ? <label className={lcx("lc-quantum-option")}>
+        <Checkbox checked={Boolean(postQuantum)} disabled={state.sheetOpen || state.publishing}
+          onChange={(event) => launchStore.set({ selectPostQuantum: event.currentTarget.checked })} />
+        <CoinPostQuantumMark decorative />
+        <span>Post-quantum publishing</span>
+      </label> : null}
       {cost ? <p className={cx("cr-cost num")} id={`${ids}-cost`}><TickerText symbols={[state.draft.symbol]} text={cost} /></p> : null}
       <Button
         aria-describedby={reason ? `${ids}-reason` : cost ? `${ids}-cost` : undefined}
@@ -136,7 +153,7 @@ export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState;
 /** The page's right column (a separate route slot): reads the page's draft. */
 export function LaunchRail() {
   const state = useLaunchState();
-  return state.phase === "off" ? null : <LaunchAside placement="rail" state={state} />;
+  return state.phase === "off" || state.reopening ? null : <LaunchAside placement="rail" state={state} />;
 }
 
 /**
@@ -187,10 +204,10 @@ function reviewGroups(state: LaunchState): readonly LaunchReviewGroup[] {
   const venue = draft.venue === "cetus" ? "Cetus" : "Bluefin";
   return [
     { title: "Coin", summary: `${draft.burnable ? "Burn only" : "Fixed supply"}, ${draft.decimals} decimals`, sections: ["coin"], rows: [["Supply", `1,000,000,000 · ${draft.burnable ? "burn only" : "fixed"}`], ["Decimals", String(draft.decimals)], ["Sell burn", draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off"]] },
-    { title: "Curve", summary: `Raise ${fieldNumber(draft.graduation_target)} ${unit}`, sections: ["curve"], rows: [
+    { title: "Curve", summary: `Raise ${launchAmount(draft.graduation_target, draft.quote_type)} ${unit}`, sections: ["curve"], rows: [
       ["Raise in", unit],
-      ["Starting liquidity", `${fieldNumber(draft.virtual_quote)}\u00a0${unit}${figures ? ` · starts at ${compact(figures.opening)}\u00a0${unit}\u00a0FDV` : ""}`],
-      ["Raise target", `${fieldNumber(draft.graduation_target)}\u00a0${unit}${figures ? ` · graduates at ~${compact(figures.terminal)}\u00a0${unit}\u00a0FDV` : ""}`],
+      ["Starting liquidity", `${launchAmount(draft.virtual_quote, draft.quote_type)} ${unit}${figures ? ` · starts at ${compact(figures.opening)} ${unit} FDV` : ""}`],
+      ["Raise target", `${launchAmount(draft.graduation_target, draft.quote_type)} ${unit}${figures ? ` · graduates at ~${compact(figures.terminal)} ${unit} FDV` : ""}`],
       ["Curve trading fee", { text: `${creator.line} ${pct(10_000 - rules.protocol_fee_share_bps)} of curve fees`, detail: <>{`${pct(rules.quote_fee_bps)} of ${unit} + ${pct(rules.meme_fee_bps)} of `}{sym}</> }],
     ] },
     { title: "Splits", summary: `Curve ${pct(split.curve_bps)}, pool ${pct(split.pool_bps)}`, sections: ["split"], rows: [
@@ -226,11 +243,13 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
   const unit = quoteLabel(state.draft.quote_type);
   const attention = reviewAttention(issues, ["buy"]);
   const value = attention ? <span className={cx("cr-fold-attn")}>{attention}</span>
-    : state.draft.first_buy > 0 ? amountWith(fieldNumber(state.draft.first_buy), unit) : "None";
+    : state.draft.first_buy > 0 ? amountWith(launchAmount(state.draft.first_buy, state.draft.quote_type), unit) : "None";
   const form: LaunchForm = { state, issues, rules };
   return (
     <FoldSection fold={fold} id="lc-rv-buy" sectionId="lc-rv-buy" title="First buy" value={value}>
-      <fieldset className={lcx("lc-fields")} disabled={state.publishing}>
+      {/* The one field a publishing draft keeps: a creator who cannot fund the
+          buy they picked lowers it here instead of being stuck. */}
+      <fieldset className={lcx("lc-fields")} disabled={state.checkingDraftEdit || state.publishedLaunchId !== null}>
         <CrField error={<CrErr message={shownIssue(state, issues, "first_buy")} path="first_buy" />} htmlFor={`${id}-buy`} label="Amount">
           <LaunchField form={form} id={`${id}-buy`} label="First buy amount" path="first_buy" suf={unit} type="money" />
         </CrField>
@@ -247,7 +266,8 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
  */
 export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
   const groups = reviewGroups(state);
-  const issues = issuesOf(state);
+  const issues = visibleIssues(state, issuesOf(state));
+  const pending = amountsPending(state);
   const cover = state.coverPreview ?? state.cover?.url;
   return (
     <div aria-label="Launch settings to review" className={cx("cr-review")} role="region" tabIndex={-1}>
@@ -265,7 +285,7 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
       <FoldList>
         {groups.map((group) => (
           <ReviewFold
-            attention={reviewAttention(issues, group.sections, group.rows.filter(([, value]) => typeof value === "string" && value.startsWith(NO_VALUE)).map(([key]) => key.replace(/^\d+\.\s*/, "")))}
+            attention={reviewAttention(issues, group.sections, group.rows.filter(([key, value]) => typeof value === "string" && value.startsWith(NO_VALUE) && !(pending && PENDING_ROWS.has(key))).map(([key]) => key.replace(/^\d+\.\s*/, "")))}
             id={`lc-rv-${group.title.replace(/\W+/g, "-").toLowerCase()}`}
             key={group.title}
             title={group.title}
@@ -275,13 +295,17 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
           </ReviewFold>
         ))}
         {state.rules ? <FirstBuyFold issues={issues} rules={state.rules} state={state} /> : null}
-        <SignaturesFold id="lc-rv-signatures" labels={LAUNCH_PUBLISH_STEPS.map((step) => launchSignLabel(step, state.draft.symbol))}>
-          {state.networkFees ? <div className={cx("cr-fee-row")}><span>Network fees</span><b>{state.networkFees === "blast" ? "Paid by Blast" : "Paid from your wallet"}</b></div> : null}
+        <SignaturesFold id="lc-rv-signatures" labels={LAUNCH_PUBLISH_STEPS.filter((step) => !selectedPostQuantum(state) || step !== "publish_coin").map((step) => launchSignLabel(step, state.draft.symbol))}>
+          {state.selfAddress && <CopyAddress copyLabel="Copy publishing wallet address" label="Publishing wallet" value={state.selfAddress} />}
+          {state.networkFees ? <div className={cx("cr-fee-row")}><span>Network fees</span><b>{selectedPostQuantum(state) ? "Blast publishes • You launch" : state.networkFees === "blast" ? "Paid by Blast" : "Paid from your wallet"}</b></div> : null}
         </SignaturesFold>
       </FoldList>
     </div>
   );
 }
+
+/** The Curve rows that wait for the default amounts: empty there is not missing. */
+const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise target"]);
 
 /** Whole tokens, short and rounded down, so "at least" stays true: `1.2M`, `840`. */
 const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2, roundingMode: "floor" }).format(value);
@@ -299,16 +323,21 @@ const LAUNCH_LOCK = "Launching locks the curve and pool.";
 function launchCostSentence(state: LaunchState): string | null {
   const { draft, rules } = state;
   if (!rules || issuesOf(state).length > 0) return null;
-  const feeMist = BigInt(rules.creation_fee);
-  const fee = amountWith(coinQuantity(atomsValue(feeMist, 9) ?? 0), "SUI");
-  // The creator pays launching's network fees (owner ruling 2026-12-05); with
-  // no creation fee and no first buy this line is the only place they are named
+  const postQuantum = selectedPostQuantum(state);
+  const feeMist = BigInt(rules.creation_fee) + BigInt(postQuantum?.fee_mist ?? 0);
+  const fee = amountWith(groupedExact({ n: feeMist, scale: 9 }, 9), "SUI");
+  const feeLabel = postQuantum ? "launch fee" : "creation fee";
+  // A wallet fee goes in the money sentence, never only in a fold: the creator
+  // pays launching's network fees (owner ruling 2026-12-05), and with no
+  // creation fee and no first buy this line is the only place they are named
   // before Launch. The amount is not known until the server builds each step.
-  const gas = state.networkFees === "wallet" ? "Keep 2 SUI for network fees. " : "";
-  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} creation fee. ${gas}${LAUNCH_LOCK}`;
+  const gas = postQuantum
+    ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
+    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
+  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  const buy = amountWith(fieldNumber(draft.first_buy), quoteLabel(draft.quote_type));
-  return `You pay ${buy}${feeMist === 0n ? "" : ` plus ${fee} fee`} for at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
+  const buy = amountWith(launchAmount(draft.first_buy, draft.quote_type), quoteLabel(draft.quote_type));
+  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
 
 /**
@@ -362,15 +391,28 @@ function useLaunchCelebration({ celebrate, done, reducedMotion, running, open }:
   return [celebration, land] as const;
 }
 
-/** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
-export function LaunchEditButton({ state, onEdit }: Readonly<{ state: LaunchState; onEdit: () => void }>) {
-  if (!state.publishing || state.publishedLaunchId || (state.publishStep && state.publishStep !== "publish_coin")) return null;
-  return <Button disabled={state.reopening} onClick={onEdit}>
-    {state.reopening ? <LoadingIndicator label="Opening your draft">Edit draft</LoadingIndicator> : "Edit draft"}
-  </Button>;
+/** Recovery replaces the focused retry button. Keep keyboard navigation in the dialog. */
+function useLaunchSheetTransition(funding: boolean, open: boolean) {
+  const body = useRef<HTMLDivElement>(null);
+  const previous = useRef<boolean | null>(null);
+  useFeedbackReveal(funding ? "funding" : "progress", body, { duration: T2, offset: 4 });
+  useLayoutEffect(() => {
+    if (open && previous.current !== null && previous.current !== funding && document.activeElement === document.body) {
+      body.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+    }
+    previous.current = open ? funding : null;
+  }, [funding, open]);
+  return body;
 }
 
-export function LaunchSheet({ state, onEdit, onLaunch }: Readonly<{ state: LaunchState; onEdit?: () => void; onLaunch: () => void }>) {
+/** Keep the same footprint during progress and wallet funding, including a retry. */
+function launchSheetClass(state: LaunchState) {
+  const active = state.publishedLaunchId === null && (state.publishError === null || state.deposit !== null);
+  return `${cx("cr-sheet")} ${lcx("lc-launch-sheet", active && "lc-active-sheet")}`;
+}
+
+/** Launching: the three transactions as they confirm and the wallet's prompts, then the coin; after a failure, Resume launching. */
+export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: LaunchState; onLaunch: () => void; onReset?: () => void }>) {
   const done = state.publishedLaunchId !== null;
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const titleRef = useCallback((node: HTMLHeadingElement | null) => {
@@ -378,23 +420,35 @@ export function LaunchSheet({ state, onEdit, onLaunch }: Readonly<{ state: Launc
   }, []);
   const { celebrate } = useDevicePrefs();
   const reducedMotion = useReducedMotion();
+  const { current, running, note } = launchSheetProgress(state, done);
+  const close = () => {
+    if (!running) launchStore.set({ sheetOpen: false });
+  };
+  const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
+  return (
+    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+      <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
+      {running ? null : <SheetClose onClick={close} />}
+      <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
+      {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
+        onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
+        onReset={!done && state.publishError && canResetToFreshLaunchDraft(state) ? onReset : undefined}
+        resetNote={state.dirty ? "Reset clears unsaved edits." : "Reset starts a new draft."}
+        returnToDraft={state.saveConflict} /> : null}
+    </Sheet>
+  );
+}
+
+function launchSheetProgress(state: LaunchState, done: boolean) {
   // Open and not yet on a step: the wallet is opening, so step 1 is already under way (MA-8), never an idle sheet.
   const opening = state.sheetOpen && state.publishStep === null && state.publishError === null && !done;
   const current = state.publishStep ? LAUNCH_PUBLISH_STEPS.indexOf(state.publishStep) : opening ? 0 : -1;
   const running = state.publishStep !== null && state.publishError === null && !done;
-  const close = () => {
-    if (!running) launchStore.set({ sheetOpen: false });
-  };
-  const note = sheetNote(done, running, opening);
-  const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
-  return (
-    <Sheet className={cx("cr-sheet")} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
-      <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
-      {running ? null : <SheetClose onClick={close} />}
-      <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
-      {!celebration ? <LaunchSheetFooter done={done} note={note} onEdit={onEdit} onLaunch={onLaunch} state={state} /> : null}
-    </Sheet>
-  );
+  if (!done && state.publishError && !state.saveConflict && !state.selfAddress) {
+    return { current, running, note: "Verify your selected wallet to resume launching." };
+  }
+  const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
+  return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast is publishing and sending the launch ticket to your wallet." : note };
 }
 
 function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readonly<{
@@ -404,38 +458,53 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   state: LaunchState;
   titleRef: (node: HTMLHeadingElement | null) => void;
 }>) {
+  const deposit = !done && state.publishError ? state.deposit : null;
+  const body = useLaunchSheetTransition(deposit !== null, state.sheetOpen);
+  if (deposit && state.publishError) {
+    return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-deposit-body")}`} data-paused="true">
+      <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
+      <p className={lcx("lc-deposit-summary")} role="alert">{splitDiagnostic(state.publishError).text}</p>
+      <AddressQrCode address={deposit.address} />
+      {deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
+      <CopyAddress copyLabel="Copy deposit address" label="Deposit address" value={deposit.address} />
+    </div>;
+  }
   // The presale's scene, one pose per step: publish coin (0), register currency (1), create the curve with its quote (2), then the seal.
   const stage = done ? 3 : Math.max(current, 0);
-  return <div className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
+  return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
     <CreateLaunchScene logo={state.logoUrl} name={state.draft.name} published={done} quoteSymbol={quoteLabel(state.draft.quote_type)} stage={stage} symbol={state.draft.symbol} venue={state.draft.venue} />
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{celebration ? "Launch confirmed" : sheetTitle(done, state.draft.symbol)}</h2>
     </div>
     {!celebration && state.publishError && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError} /></p>
       : !celebration && state.publishError ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError} /></p> : null}
-    {!celebration ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} /> : null}
+    {!celebration ? <LaunchSheetSteps current={current} done={done} error={state.publishError} symbol={state.draft.symbol} postQuantum={Boolean(selectedPostQuantum(state))} /> : null}
   </div>;
 }
 
-function LaunchSheetFooter({ done, note, onEdit, onLaunch, state }: Readonly<{ done: boolean; note: string | null; onEdit?: () => void; onLaunch: () => void; state: LaunchState }>) {
+function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetNote, returnToDraft }: Readonly<{
+  recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
+  onLaunch?: () => void; onReset?: () => void; resetNote: string; returnToDraft: boolean;
+}>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
-    {note ? <p className={cx("snote")}>{note}</p> : null}
-    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${state.publishedLaunchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : state.publishError ? <>
-        <Button className={lcx("lc-block")} disabled={state.reopening} onClick={onLaunch} size="lg" variant="primary">Resume launch</Button>
-        {onEdit ? <LaunchEditButton onEdit={onEdit} state={state} /> : null}
-      </> : null}
+    {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
+    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
+      : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
+    {onReset ? <>
+      <p className={cx("snote")}>{resetNote}</p>
+      <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">Reset draft</Button>
+    </> : null}
   </SheetCta>;
 }
 
-function LaunchSheetSteps({ current, done, error, symbol }: Readonly<{ current: number; done: boolean; error: string | null; symbol: string }>) {
+function LaunchSheetSteps({ current, done, error, symbol, postQuantum }: Readonly<{ current: number; done: boolean; error: string | null; symbol: string; postQuantum: boolean }>) {
   return <ol aria-label="Launching steps" className={cx("cr-launch-steps")}>
     {LAUNCH_PUBLISH_STEPS.map((step, index) => {
       const complete = done || current > index;
       const active = !done && current === index;
       return <li aria-current={active ? "step" : undefined} data-active={active} data-complete={complete} key={step}>
         <span aria-hidden="true" className={cx("cr-launch-step-icon")}>{complete ? <CheckIcon /> : index + 1}</span>
-        <span><SignLabelText label={launchSignLabel(step, symbol)} /></span>
+        <span>{postQuantum && step === "publish_coin" ? "Publish and deliver" : <SignLabelText label={launchSignLabel(step, symbol)} />}</span>
         <small>{complete ? "Confirmed" : active ? (error ? "Paused" : "In progress") : index === current + 1 ? "Next" : null}</small>
       </li>;
     })}

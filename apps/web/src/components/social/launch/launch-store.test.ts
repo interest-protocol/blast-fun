@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
+
+import { fillLaunchAmounts, initialLaunchState, issuesOf, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
+import { adoptLaunchDraft } from "./use-launch-draft";
+
+const RULES: LaunchRules = {
+  meme_decimals: [6, 9],
+  quote_fee_bps: 100,
+  meme_fee_bps: 50,
+  protocol_meme_bps: 250,
+  protocol_quote_bps: 150,
+  creation_fee: "0",
+  protocol_fee_share_bps: 6_500,
+  pool_fee_meme_bps: 5_000,
+  pool_fee_quote_bps: 1_500,
+  quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
+  cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
+  bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
+};
+
+/** A new draft as the page holds it once the account has no stored draft. */
+function fresh(change: Partial<LaunchState> = {}): LaunchState {
+  return { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready", draftId: "00000000-0000-4000-8000-000000000101", ...change };
+}
+
+const amounts = () => {
+  const { draft } = launchStore.get();
+  return [draft.virtual_quote, draft.graduation_target];
+};
+
+test("a new draft fills from one price snapshot without saving, and waits while there is no price", () => {
+  launchStore.reset(fresh());
+  assert.deepEqual(amounts(), [0, 0], "no amounts before a price");
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, null);
+  assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE, "still waiting");
+
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [1_694, 4_800]);
+  assert.equal(launchStore.get().dirty, false, "viewing the page saves nothing");
+  assert.equal(launchStore.get().amountsFor, null);
+
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.70");
+  assert.deepEqual(amounts(), [1_694, 4_800], "a later price does not move them");
+
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.000000001");
+  assert.deepEqual(amounts(), [0, 0]);
+  assert.equal(launchStore.get().amountsFor, null, "a price with no usable amounts ends the wait");
+});
+
+test("defaults never fill while loading, nor over what the creator typed", () => {
+  launchStore.reset(fresh({ phase: "loading" }));
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [0, 0]);
+
+  launchStore.reset(fresh({ touched: new Set(["virtual_quote"]) }));
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [1_694, 4_800], "leaving an empty field does not cancel them");
+
+  launchStore.reset(fresh());
+  launchStore.edit((draft) => ({ ...draft, graduation_target: 6_000 }));
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [0, 6_000]);
+  assert.equal(launchStore.get().amountsFor, null);
+
+  launchStore.reset(fresh());
+  typeLaunchField("virtual_quote", (draft) => ({ ...draft, virtual_quote: 0 }));
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [0, 0], "typing 0 or clearing a field keeps the default away");
+});
+
+test("switching coin empties the old coin's amounts and first buy, then fills the new coin's and saves them", () => {
+  launchStore.reset(fresh({ version: 2, amountsFor: null, touched: new Set(["graduation_target", "name"]) }));
+  launchStore.edit((draft) => ({ ...draft, virtual_quote: 1_694, graduation_target: 4_800, first_buy: 50 }));
+  launchStore.set({ dirty: false });
+
+  switchLaunchQuote(CREATE_HASHI_BTC_QUOTE_TYPE, RULES);
+  const switched = launchStore.get();
+  assert.equal(switched.draft.quote_type, CREATE_HASHI_BTC_QUOTE_TYPE);
+  assert.deepEqual([...amounts(), switched.draft.first_buy], [0, 0, 0]);
+  assert.deepEqual([...switched.touched], ["name"]);
+
+  fillLaunchAmounts(CREATE_HASHI_BTC_QUOTE_TYPE, "56600");
+  assert.deepEqual(amounts(), [0.0187, 0.053]);
+  assert.equal(launchStore.get().dirty, true, "a stored draft saves the new amounts");
+});
+
+/** The server's answer for this page's draft, holding `draft`. */
+function stored(version: number, draft = launchStore.get().draft): LaunchDraftResponse {
+  return { draft_id: launchStore.get().draftId!, version, created_at_ms: 1, updated_at_ms: 1, logo_url: null, draft, publishing: false, cover: null, published_launch_id: null, issues: [], rules: RULES };
+}
+
+test("amount errors show once the creator types one, and first buy is never hidden", () => {
+  launchStore.reset(fresh({ reviewed: true }));
+  launchStore.edit((draft) => ({ ...draft, graduation_target: 6_000, first_buy: -1 }));
+  const issues = issuesOf(launchStore.get());
+  assert.notEqual(shownIssue(launchStore.get(), issues, "virtual_quote"), "");
+  assert.notEqual(shownIssue(launchStore.get(), issues, "first_buy"), "");
+});
+
+test("a stored draft keeps its amounts, gets them when stored empty, and keeps a cleared field cleared", () => {
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft(stored(3, { ...launchStore.get().draft, virtual_quote: 900, graduation_target: 2_500 }), "read");
+  assert.equal(launchStore.get().amountsFor, null);
+
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft(stored(3), "read");
+  assert.equal(launchStore.get().amountsFor, CREATE_SUI_QUOTE_TYPE);
+
+  launchStore.reset(fresh({ amountsFor: null, version: 3, touched: new Set(["graduation_target"]) }));
+  adoptLaunchDraft(stored(4), "save");
+  assert.equal(launchStore.get().amountsFor, null);
+});
+
+test("amount errors stay hidden while their defaults are on the way", () => {
+  launchStore.reset(fresh({ reviewed: true }));
+  const issues = issuesOf(launchStore.get());
+  assert.equal(shownIssue(launchStore.get(), issues, "graduation_target"), "");
+  const delisted = { ...launchStore.get(), rules: { ...RULES, quotes: [CREATE_HASHI_BTC_QUOTE_TYPE] } };
+  assert.notEqual(shownIssue(delisted, issues, "graduation_target"), "", "a delisted coin gets no defaults, so its errors show");
+  launchStore.set({ amountsFor: null });
+  assert.notEqual(shownIssue(launchStore.get(), issues, "graduation_target"), "");
+});
+
+test("the raise floor converts at the coin's places", () => {
+  assert.equal(minimumQuoteTarget("0.63", "56600", 4), 0.0056);
+});
+
+test("a publishing draft keeps only its first buy editable, so a stranded creator can lower it", () => {
+  launchStore.reset(fresh({ version: 3, publishing: true, draft: { ...launchStore.get().draft, name: "Pip", symbol: "PIP", first_buy: 100 } }));
+
+  // The coin is on chain: its name, ticker and everything else are fixed.
+  launchStore.edit((draft) => ({ ...draft, name: "Pop" }));
+  launchStore.edit((draft) => ({ ...draft, symbol: "POP", first_buy: 1 }));
+  assert.deepEqual([launchStore.get().draft.name, launchStore.get().draft.symbol, launchStore.get().draft.first_buy], ["Pip", "PIP", 100]);
+  assert.equal(launchStore.get().dirty, false);
+
+  // The creator's own first buy still moves, down to none, which is how a
+  // creator who cannot fund the buy they picked finishes launching.
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().draft.first_buy, 0);
+  assert.equal(launchStore.get().dirty, true);
+
+  // Retyping the stored amount is not an edit, so nothing is queued to save:
+  // that write would change nothing and a publishing draft refuses it.
+  launchStore.set({ dirty: false });
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().dirty, false);
+
+  // Once the launch exists, nothing changes at all.
+  launchStore.reset(fresh({ version: 4, publishing: true, publishedLaunchId: "0x1", draft: { ...launchStore.get().draft, first_buy: 100 } }));
+  launchStore.edit((draft) => ({ ...draft, first_buy: 0 }));
+  assert.equal(launchStore.get().draft.first_buy, 100);
+  assert.equal(launchStore.get().dirty, false);
+});
+
