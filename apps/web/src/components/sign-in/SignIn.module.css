@@ -34,11 +34,8 @@
 .methods button.method svg { width: 1.1875rem; height: 1.1875rem; flex: none; }
 .methods button.method img { width: 1.5rem; height: 1.5rem; flex: none; }
 .methods button.method[disabled] { cursor: default; }
-.methods button.addressChoice {
-  min-height: 2.75rem;
-  padding: 0.75rem 1rem;
-  font-family: var(--mono);
-}
+/* The shared button sets its own size; an address only asks for the mono face. */
+.methods button.addressChoice { font-family: var(--mono); }
 .methodLabel { min-width: 0; white-space: normal; }
 .walletMethods button.method { height: auto; min-height: var(--wallet-tile-height); min-width: 0; flex-direction: column; justify-content: center; gap: 0.5rem; padding: 0.5rem; font-size: 0.8125rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 

@@ -5,6 +5,8 @@ import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { shortAddress } from "@blast/core/lib/format.ts";
+
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -20,7 +22,6 @@ import { signInMethodName } from "#web/components/social/account-wallets.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { shortAddress } from "@blast/core/lib/format.ts";
 
 import { isWalletRejection, type WalletSigner } from "./wallet-sign-in-client.ts";
 import styles from "./SignIn.module.css";
