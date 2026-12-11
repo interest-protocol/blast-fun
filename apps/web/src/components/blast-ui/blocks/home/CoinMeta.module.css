@@ -71,22 +71,24 @@
    `display` keeps every figure's width in the cell, and takes the hidden ones out of the
    accessibility tree, which the stable spoken pair replaces.
 
-   The turn fades rather than cuts. A hard cut on every rotating row in the same frame is an abrupt
-   onset, and an abrupt onset is what the eye catches out of the corner of itself; a short fade
-   lowers that, so the Pulse is quieter than it was. It is opacity only. Travel means "this value
-   changed" — that is the roll, and the figures in this slot are `LiveRollText`, so a rising figure
-   would be the same gesture as a real trade inside the same 20px, and turns outnumber trades by
-   about 27 to one. A rise would also be clipped, the line being 1.125rem with `overflow: hidden`
-   around a 1.25rem box. The fade is a transition and not a keyframe, so it never plays on mount,
-   where a scroll, a re-rank or a lane switch would otherwise animate a change that never happened.
-   It fades through rather than cross-dissolving: the old figure leaves over 90ms and the new one
-   arrives over 150ms behind it, because two different strings at half opacity in one cell are a few
-   frames of mush. 210ms in total, under the roll's 260ms, so the Pulse stays below the Trade
-   (HEAT-2). `visibility` stays the resting state and flips with the fade: on opacity alone the
-   invisible figures would still take hit-tests, and the last of them in the DOM would own the
-   tooltip whichever one was showing. Every row still turns on the one clock, as HEAT-6 requires. A
-   per-row stagger was considered and dropped: it would pull the eye down the list and leave
-   something moving a fifth of the time, where one soft fade reads as a single event. */
+   The turn slides: the figure sinks 0.42em as it goes over 110ms and the next rises from that same
+   place into the line over 220ms behind it (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
+   on a real row at 390px, with a real tick beside them to judge against). A 210ms fade shipped
+   first and he could not see it on a phone at all, and an effect nobody can see does not earn its
+   place (LEAN-1). Two arguments were put against the slide and lost on the evidence: it borrows
+   the roll's gesture, so a real tick in the same 20px is no longer the only thing that moves, and
+   the rise is clipped by this 1.125rem line. He judged both against the real thing and chose it
+   anyway. If a real tick ever starts reading as just another turn, the fix is to send the slide
+   downward instead, which keeps the feel and gives the roll its direction back.
+
+   It is a transition and not a keyframe, so it never plays on mount, where a scroll, a re-rank or
+   a lane switch would otherwise animate a change that never happened. `visibility` stays the
+   resting state and flips with the motion: on opacity alone the invisible figures would still take
+   hit-tests, and the last of them in the DOM would own the tooltip whichever one was showing.
+   Transform works here only because a grid item is blockified; on a plain inline span it would do
+   nothing. Every row still turns on the one clock, as HEAT-6 requires: a per-row stagger would
+   pull the eye down the list and leave something moving a fifth of the time, where one turn reads
+   as a single event. */
 [data-blast-ui] .meta[data-one-line][data-rotating] .slot {
   display: inline-grid;
   align-items: center;
@@ -95,12 +97,14 @@
   grid-area: 1 / 1;
   visibility: hidden;
   opacity: 0;
-  transition: opacity 90ms linear, visibility 0s linear 90ms;
+  transform: translateY(0.42em);
+  transition: opacity 110ms linear, transform 110ms ease-in, visibility 0s linear 110ms;
 }
 [data-blast-ui] .meta[data-one-line][data-rotating] .slot > [data-on] {
   visibility: visible;
   opacity: 1;
-  transition: opacity 150ms var(--ease-std) 60ms, visibility 0s;
+  transform: none;
+  transition: opacity 220ms var(--ease-std) 80ms, transform 220ms var(--ease-std) 80ms, visibility 0s;
 }
 /* The clock never runs under reduced motion, so this only catches a turn already in flight. */
 @media (prefers-reduced-motion: reduce) {
