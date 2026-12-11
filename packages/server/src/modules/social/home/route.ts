@@ -298,7 +298,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
       const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params), why: parseHoldersWhy(params) };
-      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.why]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
     }),
     TRADES: kit.route({ name: SOCIAL_HOME_TRADES_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);

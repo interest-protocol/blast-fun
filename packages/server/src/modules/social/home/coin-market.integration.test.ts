@@ -16,6 +16,7 @@ import { createSocialConfigReader } from "@blast/core/modules/social/config/read
 import { HOME_CHART_TRADES_MAX } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
@@ -95,6 +96,7 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  cachedHolders(query: string): Promise<Response>;
   trades(query: string, shown?: boolean): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -185,6 +187,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => now, terms: termsSource };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
+    /* The production runtime gives HOLDERS a 10 s in-process cache (runtime.ts). With no cache here the
+       key is never exercised, so a key missing a parameter looks correct however carefully it is read. */
+    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -192,6 +197,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       activity: rows,
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       trades: (query, shown = true) => (shown ? all : hidden).TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
     });
@@ -550,3 +556,35 @@ test("Home keeps market and holder data when its runtime terms source is unavail
     ]);
   }, readHomeTerms);
 });
+
+/* A cache hit answers with what is LEFT of the entry's ten seconds, so the edge and this cache expire
+   together. That number counts down, which is why this matches the header's shape, not a fixed 10. */
+async function cachedOk(response: Response): Promise<HomeHoldersPage> {
+  const body: unknown = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.deepEqual(validator.validate("home-holders-page", body).errors, []);
+  assert.match(response.headers.get("cache-control") ?? "", /^public, s-maxage=\d+/);
+  return body as HomeHoldersPage;
+}
+
+test("the holders cache keeps why=1 and a plain read apart, so neither answer reaches the other's caller", { skip }, () =>
+  withFixture(async ({ admin, activity, cachedHolders }) => {
+    const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
+    const [, , mayaBuy] = activity;
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)", [uuid(0xd0), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
+    const whyOf = (page: HomeHoldersPage) => page.holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    /* Plain first, then why=1 on the same instance inside the window. A key without `why` would hand
+       the second caller the first answer, and the thesis could not be opened or rocketed. */
+    const plain = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10`)));
+    assert.equal("why_entry_id" in plain, false, "a reader that did not ask gets no new fields");
+    const asked = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10&why=1`)));
+    assert.equal(asked.why_entry_id, entry(mayaBuy!), "why=1 is answered in full even behind a warm plain entry");
+    /* And back the other way: the cached why=1 answer must never reach a tab that did not ask, because
+       a holder parses strictly and one unknown field makes that tab refuse the whole page. */
+    const again = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10`)));
+    assert.equal("why_entry_id" in again, false, "the why=1 answer never leaks back to a plain read");
+    /* exits and why are independent keys, so asking for both is its own entry, not either one's. */
+    const both = whyOf(await cachedOk(await cachedHolders(`${coin}&limit=10&exits=1&why=1`)));
+    assert.equal(both.why_entry_id, entry(mayaBuy!));
+    assert.equal("sold_atoms" in both, true, "exits=1 still answers what the holder sold");
+  }));
