@@ -11,6 +11,7 @@ import {
   promotionOrderRequest,
   PROMOTIONS_PATH,
   PROMOTION_SETTLE_PATH,
+  type PromotionOffer,
   type PromotionRecord,
   type PromotionRefusal,
 } from "@blast/core/modules/social/contracts/promotions.ts";
@@ -35,6 +36,7 @@ import {
   holdsAvailable,
   readBuyerPromotions,
   readPromotion,
+  readPromotionOffer,
   readPromotionOpening,
   releasePromotionHold,
   settlePromotion,
@@ -221,13 +223,34 @@ const record = (order: PromotionRecord & Readonly<{ buyer?: string }>): Promotio
   pulled_reason: order.pulled_reason,
 });
 
+/**
+ * The caller's own promotions, and what a spot costs today. The offer is null
+ * while promotions are closed, which is how the Promote control knows not to
+ * offer one.
+ */
 async function mine(context: SocialRequestContext): Promise<Response> {
   const { caller } = context;
   if (!caller) throw new SocialRouteError("unauthorized");
-  const wallet = await blastWalletOf(caller);
-  if (wallet === null) return context.json({ promotions: [] });
   const reader = autocommitReader(databaseFor("write"), "launchpad-promoted", { label: "social.promotion_mine" });
-  return context.json({ promotions: await readBuyerPromotions(reader, normalizeSuiAddress(wallet)) });
+  const settings = runtimeConfig().promotions;
+  const offer = async (): Promise<PromotionOffer | null> => {
+    if (settings === null || settings.spots === 0) return null;
+    const { taken, freeAtMs } = await readPromotionOffer(reader, new Date());
+    return {
+      price_mist: settings.priceMist.toString(),
+      price_version: settings.priceVersion,
+      hours: settings.hours,
+      spots: settings.spots,
+      taken: Math.min(taken, settings.spots),
+      free_at_ms: taken >= settings.spots ? freeAtMs : null,
+    };
+  };
+  const wallet = await blastWalletOf(caller);
+  const [promotions, offered] = await Promise.all([
+    wallet === null ? [] : readBuyerPromotions(reader, normalizeSuiAddress(wallet)),
+    offer(),
+  ]);
+  return context.json({ promotions, offer: offered });
 }
 
 export function promotionRoutes() {

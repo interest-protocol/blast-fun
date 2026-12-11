@@ -134,7 +134,26 @@ export const promotionRecord = z.strictObject({
 });
 export type PromotionRecord = z.infer<typeof promotionRecord>;
 
-export const promotionsList = z.strictObject({ promotions: z.array(promotionRecord).max(50) });
+/**
+ * What the Promote control shows before anyone pays: the price, how long a day
+ * lasts, how many spots there are and how many are taken. Null while
+ * promotions are closed, which is how the control knows not to offer one.
+ */
+export const promotionOffer = z.strictObject({
+  price_mist: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  price_version: z.string().min(1).max(32),
+  hours: z.number().int().positive(),
+  spots: z.number().int().nonnegative(),
+  taken: z.number().int().nonnegative(),
+  /** When the next spot frees up, while every one is taken. */
+  free_at_ms: z.number().int().positive().nullable(),
+});
+export type PromotionOffer = z.infer<typeof promotionOffer>;
+
+export const promotionsList = z.strictObject({
+  promotions: z.array(promotionRecord).max(50),
+  offer: promotionOffer.nullable(),
+});
 
 /** A coin holding a paid spot right now, earliest payer first. */
 export type LivePromotion = Readonly<{ coinKey: string; startedAtMs: number; endsAtMs: number }>;

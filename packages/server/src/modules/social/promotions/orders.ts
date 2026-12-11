@@ -76,6 +76,22 @@ export async function readLivePromotions(db: ReadableDatabase, now: Date): Promi
   return rows.map((row) => ({ coinKey: row.coin_key, startedAtMs: row.started_at.getTime(), endsAtMs: row.ends_at.getTime() }));
 }
 
+/**
+ * How many spots are taken and when the next one frees up, for the buyer's own
+ * read: what the Promote control shows before anyone pays.
+ */
+export async function readPromotionOffer(db: ReadableDatabase, now: Date): Promise<Readonly<{ taken: number; freeAtMs: number | null }>> {
+  const { rows } = await db.read<{ taken: string; free_at: Date | null }>(
+    `SELECT count(*)::text AS taken, min(ends_at) AS free_at
+       FROM mission_control_promoted_coin
+      WHERE (state = 'paid' AND started_at <= $1::timestamptz AND ends_at > $1::timestamptz)
+         OR (state = 'held' AND holds_until > $1::timestamptz)`,
+    [now],
+  );
+  const row = rows[0];
+  return { taken: Number(row?.taken ?? 0), freeAtMs: row?.free_at?.getTime() ?? null };
+}
+
 /** What a buyer asking for a spot needs to know, read under one transaction. */
 export type PromotionOpening = Readonly<{
   /** Spots taken right now: paid days covering the clock, plus holds still open. */

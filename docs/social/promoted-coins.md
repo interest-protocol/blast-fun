@@ -88,6 +88,12 @@ unique across the orders.
 A hold lasts two minutes. If nobody signs, it expires and the coin is on sale
 again. A buyer may hold two at once, so nobody can sit on every spot for free.
 
+Before any of that, the buyer's own read says what a spot costs today, how long
+a day lasts, how many spots there are, how many are taken and when the next one
+frees up, together with the promotions they have bought. While promotions are
+closed there is no offer in that answer, which is how the Promote control knows
+not to offer one.
+
 Because the payment is the buyer's own coins going to one address and nothing
 else, it is shaped exactly like a withdrawal, and the gas pool checks it with
 the withdrawal policy — a second check on bytes the server itself built.
