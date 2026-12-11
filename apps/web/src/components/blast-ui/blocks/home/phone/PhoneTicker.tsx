@@ -236,7 +236,8 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
     <span aria-hidden="true" className={className}>
       {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
       {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
-      <span className="tk-who" dir="auto">{buy.who.name}</span>
+      {/* Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`). */}
+      <span className={`tk-who ${styles.who}`} dir="auto" key={buy.who.name}>{buy.who.name}</span>
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}
       <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay)}</b>

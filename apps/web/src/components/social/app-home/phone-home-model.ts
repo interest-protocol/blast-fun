@@ -4,6 +4,7 @@
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import { buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import type { TapeName } from "../buy-alerts/tape-names";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
@@ -80,7 +81,11 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
 
 /**
  * The ticker shows the latest real trade and uses the reported wallet and venue when present. A wallet
- * `people` knows is a person the viewer follows: their name and face stand in for the short address.
+ * `people` names is a public Blast account: their callsign and face stand in for the short address.
+ *
+ * Named or not, the trader gets a ball, tinted from whatever identifies them, because a name can
+ * arrive while their fill is still on the tape and a ball appearing then would shove the pill wider
+ * (`tape-names.ts`). Only the text changes, and the ticker crossfades it.
  */
 export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<string, TapeName>): PhoneTickerBuy | null {
   if (!trade) return null;
@@ -91,8 +96,10 @@ export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<s
     id,
     expiresAt,
     atMs,
-    // Their name, face and tint, or the short wallet address for anybody the viewer does not follow.
-    who: person ? { name: person.name, avatar: person.avatar, tone: person.tone } : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
+    // Their callsign, face and tint, or the short wallet address for anybody no account names.
+    who: person
+      ? { name: person.callsign, avatar: person.avatar, tone: person.tone }
+      : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null, tone: buyerTone(actor ?? "a trader") },
     verb: side === "sell" ? "sold" : "bought",
     amount,
     pay,

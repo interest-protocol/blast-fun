@@ -69,3 +69,22 @@
 @media (max-width: 62rem) {
   .account { grid-template-columns: 8rem var(--header-action-height); }
 }
+
+/* The trader's name can arrive while their buy is still in the bar: the read that says who the
+   wallet is answers in a moment, and the pill lives eight seconds (`tape-names.ts`). The ball is
+   drawn either way, so only this text changes; it fades rather than snapping from an address to a
+   callsign. Reduce Motion gets the swap with no fade. */
+[data-blast-ui] .who {
+  animation: headerWhoIn 160ms ease-out both;
+}
+
+@keyframes headerWhoIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .who {
+    animation: none;
+  }
+}

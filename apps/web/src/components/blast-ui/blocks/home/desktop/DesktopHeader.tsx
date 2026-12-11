@@ -245,12 +245,12 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
           tone={buy.who.tone}
         />
         {buy.sell ? <>
-          <span className="tk-tx"><b className="tk-who">{buy.who.name}</b> sold</span>
+          <span className="tk-tx"><b className={`tk-who ${styles.who}`} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
           <span className="tk-tx">for <b className={`num ${styles.sellAmount}`}>{buy.amount}</b></span>
         </> : <>
           <span className="tk-tx">
-            <b className="tk-who">{buy.who.name}</b>{" "}
+            <b className={`tk-who ${styles.who}`} key={buy.who.name}>{buy.who.name}</b>{" "}
             {buy.presale ? "put in" : "bought"}{" "}
             <b className="num tk-amt">{buy.amount}</b>
           </span>

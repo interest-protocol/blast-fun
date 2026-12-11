@@ -10,7 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { normalizeStructTag } = await import("@mysten/sui/utils");
 const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await import("./use-home-board.ts");
 const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
-const { forgetTapeNames, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
+const { forgetTapeNames, setTapeNamesEnabled, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
 const { useKeptTrade } = await import("./use-kept-trade.ts");
 
 type History = ReturnType<typeof useHomeTradeHistory>;
@@ -176,6 +176,7 @@ test("a fill the viewer has no receipt for reaches the tape", async () => {
 test("the tape asks who an unnamed wallet is, so its next fill carries a name", async () => {
   forgetOwnTrades();
   forgetTapeNames();
+  setTapeNamesEnabled(true);
   const home = await mountLive();
   try {
     await home.trade(cue({ actor: OTHER_ADDRESS }));
@@ -191,6 +192,7 @@ test("the tape asks who an unnamed wallet is, so its next fill carries a name", 
 test("the viewer's own fill never reaches the tape, so nobody is asked who they are", async () => {
   forgetOwnTrades();
   forgetTapeNames();
+  setTapeNamesEnabled(true);
   const home = await mountLive(MINE);
   try {
     await home.trade(cue({ actor: MINE_ADDRESS }));

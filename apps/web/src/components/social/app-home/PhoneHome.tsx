@@ -100,7 +100,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const nowMs = useNow(serverNowMs, 30_000);
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
   const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
-  // A buy by somebody the viewer follows carries their name and face on the ticker.
+  // A trade by any public Blast account carries their callsign and face on the ticker.
   const tapeNames = useTapeNames();
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a

@@ -71,13 +71,17 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
   assert.equal(free?.fee, "Trade fee 0");
 });
 
-test("ticker: a buy by somebody the viewer follows carries their name and face", () => {
+test("ticker: a buy by a public Blast account carries their callsign and face", () => {
   const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
-  const people = new Map([[fill.actor, { callsign: "maya", name: "Maya", avatar: "https://img/maya.png", tone: "violet" }]] as const);
+  const people = new Map([[fill.actor, { callsign: "maya", avatar: "https://img/maya.png", tone: "violet" }]] as const);
 
-  assert.deepEqual(tickerTrade(fill, people)?.who, { name: "Maya", avatar: "https://img/maya.png", tone: "violet" }, "the pill draws her face and her name");
-  assert.equal(tickerTrade({ ...fill, actor: "0xsomebody" }, people)?.who.name.startsWith("0xso"), true, "a stranger keeps the short address");
-  assert.equal(tickerTrade({ ...fill, side: "sell" }, people)?.who.name, "Maya", "a later trade of hers is hers too");
+  assert.deepEqual(tickerTrade(fill, people)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, "the pill draws her face and her callsign");
+  const stranger = tickerTrade({ ...fill, actor: "0xsomebody" }, people)?.who;
+  assert.equal(stranger?.name.startsWith("0xso"), true, "a stranger keeps the short address");
+  // A ball either way: a name landing while the fill is on screen must not shove the pill wider.
+  assert.ok(stranger?.tone, "and still gets a ball, tinted from their wallet");
+  assert.equal(stranger?.avatar, null);
+  assert.equal(tickerTrade({ ...fill, side: "sell" }, people)?.who.name, "maya", "a later trade of hers is hers too");
   assert.equal(tickerTrade({ ...fill, actor: null }, people)?.who.name, "A trader", "a fill that names no wallet names no one");
   assert.ok(tickerTrade(fill, new Map())?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
 });

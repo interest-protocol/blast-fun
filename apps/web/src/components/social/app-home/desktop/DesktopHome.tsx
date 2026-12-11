@@ -181,7 +181,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
   const tradeHistory = useHomeTradeHistory();
-  // A buy by somebody the viewer follows carries their name and face on the pill.
+  // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });

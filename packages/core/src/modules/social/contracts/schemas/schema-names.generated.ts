@@ -11,7 +11,6 @@ export const SOCIAL_SCHEMA_NAMES = [
   "bridge-withdraw-quote-response",
   "bridge-withdraw-request",
   "bridge-withdraw-response",
-  "buy-alert-response",
   "callsign-availability-response",
   "claim-request",
   "claim-response",

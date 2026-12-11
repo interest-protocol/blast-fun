@@ -1,6 +1,6 @@
 import { parseAppHomeRequest } from "@blast/server/modules/social/home/app-home-request.ts";
-import { TRADER_PROFILES_PATH, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { readTraderProfiles } from "./trader-profiles.ts";
+import { TRADER_PROFILE_PATH, TRADER_PROFILES_PATH, parseTraderProfileRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { readTraderProfile, readTraderProfiles } from "./trader-profiles.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
@@ -307,6 +307,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const traders = parseTraderProfilesRequest(new URL(ctx.request.url), now());
       if (!traders) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "traders" } });
       return ctx.json(await readTraderProfiles(database(), traders));
+    }),
+    // One wallet, one moment, one URL: the live tape asks from every tab at once, so the answer is
+    // shared for 10 s at the edge and the origin reads it once (`contracts/trader-profiles.ts`).
+    TRADER_PROFILE: kit.route({ name: `GET ${TRADER_PROFILE_PATH}/:address/:at`, auth: "none", bucket: "social_read", cache: "public-fresh" }, async (ctx) => {
+      const trader = parseTraderProfileRequest(new URL(ctx.request.url), now());
+      if (!trader) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "trader" } });
+      return ctx.json(await readTraderProfile(database(), trader));
     }),
     MY_TRADES: kit.route(
       { name: SOCIAL_HOME_MY_TRADES_ROUTE, auth: "account", account: "required", bucket: "social_read", cache: "private" },

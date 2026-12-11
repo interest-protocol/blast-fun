@@ -152,3 +152,22 @@
   font-weight: 600;
   color: var(--c-pink-text, var(--pink-text));
 }
+
+/* A trader's name can arrive while their fill is still on the tape: the read that says who the
+   wallet is answers in a moment, and the pill lives eight seconds (`tape-names.ts`). The ball is
+   there either way, so only this text changes; it fades rather than snapping from an address to a
+   callsign under the reader's eye. Reduce Motion gets the swap with no fade. */
+[data-blast-ui] .who {
+  animation: tickerWhoIn 160ms ease-out both;
+}
+
+@keyframes tickerWhoIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .who {
+    animation: none;
+  }
+}

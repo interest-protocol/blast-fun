@@ -293,7 +293,6 @@ export async function createActivityStreamFixture(
     createSocialBuyAlertRoutes({
       kit: trading ? kits.shown : kits.hidden,
       primary: () => autocommitReader(web, "social"),
-      replica: () => autocommitReader(replica, "social"),
     });
   return {
     feed,

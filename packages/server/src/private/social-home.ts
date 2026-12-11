@@ -6,6 +6,7 @@ import type { PrivateHandlers } from "./handler.ts";
 
 export const SOCIAL_HOME_HANDLERS = {
   "social.home.trader-profiles": (request, { client }) => socialHomeRoutes().TRADER_PROFILES(request, client),
+  "social.home.trader": (request, { client }) => socialHomeRoutes().TRADER_PROFILE(request, client),
   "social.home": (request, { client }) => socialHomeRoutes().DISCOVER(request, client),
   "app.home": (request, { client }) => socialHomeRoutes().APP_HOME(request, client),
   "social.home.coins": (request, { client }) => socialHomeRoutes().COINS(request, client),
