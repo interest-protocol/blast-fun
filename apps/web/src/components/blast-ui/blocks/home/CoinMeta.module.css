@@ -71,15 +71,22 @@
    `display` keeps every figure's width in the cell, and takes the hidden ones out of the
    accessibility tree, which the stable spoken pair replaces.
 
-   The turn slides: the figure sinks 0.42em as it goes over 110ms and the next rises from that same
-   place into the line over 220ms behind it (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
+   The turn slides downward: the figure leaving lifts 0.42em out of the line and the next comes down
+   from that same place into it, the two overlapping (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
    on a real row at 390px, with a real tick beside them to judge against). A 210ms fade shipped
    first and he could not see it on a phone at all, and an effect nobody can see does not earn its
    place (LEAN-1). Two arguments were put against the slide and lost on the evidence: it borrows
    the roll's gesture, so a real tick in the same 20px is no longer the only thing that moves, and
-   the rise is clipped by this 1.125rem line. He judged both against the real thing and chose it
-   anyway. If a real tick ever starts reading as just another turn, the fix is to send the slide
-   downward instead, which keeps the feel and gives the roll its direction back.
+   the travel is clipped by this 1.125rem line. He judged both against the real thing and chose the
+   slide anyway, and the second objection is now answered rather than overruled: the turn goes
+   downward (Jose, 2026-12-11, having compared the two on his phone — "down feels more natural to
+   me, but it's very hard to tell for a human"). A price roll always rises, so a turn that descends
+   leaves the roll the only thing on this line moving upward, which is what HEAT-2 wants: both his
+   preference and the ladder point one way, so do not flip it back for tidiness.
+
+   The direction is close to subliminal at 0.42em, and he said so. What a trader actually reads is
+   the crossfade; the travel only makes the swap feel deliberate instead of like a glitch. That is
+   the whole job, and it is why more distance is not worth buying with more clipping.
 
    It is a transition and not a keyframe, so it never plays on mount, where a scroll, a re-rank or
    a lane switch would otherwise animate a change that never happened. `visibility` stays the
@@ -97,14 +104,23 @@
   grid-area: 1 / 1;
   visibility: hidden;
   opacity: 0;
-  transform: translateY(0.42em);
-  transition: opacity 110ms linear, transform 110ms ease-in, visibility 0s linear 110ms;
+  transform: translateY(-0.42em);
+  transition: opacity 80ms linear, transform 160ms linear, visibility 0s linear 80ms;
 }
 [data-blast-ui] .meta[data-one-line][data-rotating] .slot > [data-on] {
   visibility: visible;
   opacity: 1;
   transform: none;
-  transition: opacity 220ms var(--ease-std) 80ms, transform 220ms var(--ease-std) 80ms, visibility 0s;
+  /* The figure must be solid while it is still moving, or the movement is spent on something nobody
+     can see. The first slide shipped with `--ease-std` and an 80ms delay on both properties, and the
+     measured result was 0.00px of visible travel: fully opaque at 300ms, by which time a hard
+     ease-out (.23, 1, .32, 1) had finished the whole rise. Jose reported it as no animation on a
+     real phone, and he was right. Opacity now lands at 80ms with no delay and the travel is linear
+     over 260ms, which leaves 3.78px of the 5.46px rise in front of the eye (sampled at 390px) —
+     about seven tenths of it.
+     Linear on purpose: an ease-out front-loads the distance into the invisible part. Keep the two
+     numbers in step, and keep the figure solid well before the travel is spent. */
+  transition: opacity 80ms linear, transform 260ms linear, visibility 0s;
 }
 /* The clock never runs under reduced motion, so this only catches a turn already in flight. */
 @media (prefers-reduced-motion: reduce) {
