@@ -32,6 +32,7 @@ import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
+import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -142,6 +143,27 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
   const key = latest ? `${homeCoinKey(latest.coin)}:${latest.side}:${latest.id}` : null;
   const expiresAt = latest?.expiresAt;
+  // Who made this fill, if the tab does not know yet: the lookup in `TapeNames.tsx` answers within
+  // its own turn, so a fill new to the tab can show a short address for a moment and be named from
+  // then on. A trader the viewer follows, or a fill already asked about, costs nothing here.
+  // `position` is the fill's own cursor, which the indexer holds a row for; it is absent on a trade
+  // inferred from balance changes, and such a fill has no row to name, so nothing is asked about it.
+  const trader = latest?.actor ?? null;
+  const tradeId = latest?.position ?? null;
+  // Asked again on the answer's own clock while the fill is still the one on screen. An answer lapses
+  // after `ANSWER_TTL_MS` so that a trader who has gone private stops being named, but the phone keeps
+  // the last fill up after its pill goes, so without this the name would simply vanish from a row the
+  // trader is still looking at and only come back with the next trade. Asking again renews a name that
+  // is still true and drops one that is not, which is the point of the window. `wantTapeName` is a
+  // no-op while the answer is inside it, so this costs nothing until it lapses.
+  useEffect(() => {
+    if (trader === null || tradeId === null) return;
+    wantTapeName(tradeId, trader);
+    // Held while it is the fill on screen, so a name that is still true is renewed in place when its
+    // answer lapses, and one that is not goes the moment the re-read says so.
+    holdTapeName(tradeId, trader);
+    return () => holdTapeName(null);
+  }, [trader, tradeId]);
   useEffect(() => {
     if (!key || expiresAt === undefined) return;
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
@@ -307,7 +329,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false }: Readonly<{
+  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false, indexed = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
@@ -318,6 +340,13 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     quoteAtoms?: string;
     actor?: string;
     physical?: boolean;
+    /**
+     * This fill came from an activity hint, so the indexer holds a row at `cursor` and the trader can
+     * be looked up by it. A price-stream cue carries the venue swap's cursor instead, which `activity`
+     * has no row for -- the indexer writes activity for Blast-launched coins only, and an ecosystem
+     * coin's swaps go to `tracked_pool_trades` -- so asking about one is a 404 that no retry can fix.
+     */
+    indexed?: boolean;
   }>) => {
     const key = homeCoinKey(row);
     const { id, actorOnly, trader, venue: tradeVenue, pop, own } = noteHomeTrade({ seen, groups }, key, {
@@ -330,7 +359,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
 
     const quote = quoteType ? createQuoteOf(quoteType) : null;
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
-    const position = physical ? cursor : undefined;
+    const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
       ? {
         id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd),
@@ -370,6 +399,8 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
       ...trade, atMs: trade.timestampMs, side: trade.kind === "trade_buy" ? "buy" : "sell",
       // Fee coverage means the indexer decoded this exact fill rather than inferring a net trade.
       physical: trade.fees !== undefined,
+      // An activity hint is the indexer's own row, so its cursor is one the reader can be asked about.
+      indexed: true,
     });
   });
   useEffect(() => {

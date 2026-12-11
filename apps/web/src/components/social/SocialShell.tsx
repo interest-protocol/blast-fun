@@ -24,7 +24,7 @@ import { useTradeHost } from "./trade/TradeHost";
 import { FeedOverlaysProvider } from "./feed-ui/shell-bridge";
 import { CelebrationHost } from "./celebration/CelebrationHost";
 import { LiveQueries } from "./LiveQueries";
-import { FollowedPeople } from "./buy-alerts/FollowedPeople";
+import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
 import { useSoundSwitch } from "./settings/use-sound-switch";
@@ -174,7 +174,7 @@ function SocialShellContent({
           <CoinsOverlay />
           <CelebrationHost />
           <LiveQueries />
-          {shellViewer && viewer.getAccessToken ? <FollowedPeople accountId={shellViewer.accountId} getAccessToken={viewer.getAccessToken} /> : null}
+          <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />
           {commit.node}
           {claim.node}
           {trade.node}

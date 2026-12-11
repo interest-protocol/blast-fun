@@ -43,7 +43,7 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
@@ -188,11 +188,9 @@ function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
 }
 
 /** The Home controls occupy their final slots while the board streams in. */
-function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Readonly<{
+function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   onSearch: () => void;
   onSwap: () => void;
-  notificationsHref: string;
-  unread: boolean;
 }>) {
   const fallback = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -227,7 +225,7 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
         <DesktopHeader account={null} accountState="loading" buy={null} />
       </div>
       <div className={styles.homeHeaderPhone}>
-        <PhoneHeader accountState="loading" homeHref={HOME_PATH} notificationsHref={notificationsHref} unread={unread} wallet={null} />
+        <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
         <div className={styles.homeFallbackTabs}>
           <PhoneTabBar current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
         </div>
@@ -551,7 +549,7 @@ function ShellFrame({
           </div>
         </nav>
 
-        {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} notificationsHref={notificationsHref ?? NOTIFICATIONS_PATH} unread={unreadCount > 0} />}
+        {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

@@ -32,7 +32,7 @@ if (NOTIFICATION_ROWS.map((row) => row.key).join() !== NOTIFICATION_PREFERENCE_K
 
 export const COPY = {
   celebrations: { title: "Celebrations" },
-  buyAlerts: { title: "Show who you follow by name" },
+  buyAlerts: { title: "Show trader names" },
   // The Settings board's lines: sentence fragments, no closing period.
   private: {
     title: "Private account",

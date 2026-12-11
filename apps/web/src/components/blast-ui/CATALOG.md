@@ -501,8 +501,8 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
-| `desktop-header-followed` | Header, somebody you follow: their name and picture, not a wallet address | desktop |
-| `desktop-header-followed-no-picture` | Header, a followed person with no picture, and the longest display name | desktop |
+| `desktop-header-named` | Header, a Blast account: their callsign and picture, not a wallet address | desktop |
+| `desktop-header-named-no-picture` | Header, a Blast account with no picture, and the longest callsign | desktop |
 | `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
@@ -658,12 +658,12 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with today's move and notifications when signed in, or Sign in for guests.
+The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
-| `phone-header-down-unread` | Header, a red day, unread notifications | phone |
+| `phone-header-down` | Header, a red day | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
@@ -682,7 +682,7 @@ Home's list on the phone: the rounded card holding the rows (or the grid of card
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-The tab bar's profile ball and the menu it opens above the bar.
+The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -737,9 +737,9 @@ The phone Home ticker links to the traded coin.
 | --- | --- | --- |
 | `phone-ticker` | Ticker, latest buy | phone |
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
-| `phone-ticker-followed` | Ticker, somebody you follow (name and picture) | phone |
-| `phone-ticker-followed-no-picture` | Ticker, somebody you follow with no picture: their initial on their own tint | phone |
-| `phone-ticker-followed-long` | Worst case: a followed person with the longest display name | phone |
+| `phone-ticker-named` | Ticker, a Blast account (callsign and picture) | phone |
+| `phone-ticker-named-no-picture` | Ticker, a Blast account with no picture: their initial on their own tint | phone |
+| `phone-ticker-named-long` | Worst case: the longest callsign a Blast account can have | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |

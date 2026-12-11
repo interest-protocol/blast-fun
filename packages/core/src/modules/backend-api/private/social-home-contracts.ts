@@ -7,6 +7,7 @@ export const SOCIAL_PROFILE_PNL_PATH = "/api/social/profiles/:callsign/pnl" sati
 
 const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.trader-profiles", method: "GET", path: "/api/social/home/trader-profiles", maxBodyBytes: 0 },
+  { id: "social.home.trade-trader", method: "GET", path: "/api/social/home/trade/:activity_id/trader", maxBodyBytes: 0 },
   { id: "social.home", method: "GET", path: "/api/social/home", maxBodyBytes: 0, ssrRead: true },
   // The app Home (`APP_HOME_PATH` in `contracts/app-home.ts`); the web serves it with the social surface.
   { id: "app.home", method: "GET", path: "/api/app/home", maxBodyBytes: 0, ssrRead: true },

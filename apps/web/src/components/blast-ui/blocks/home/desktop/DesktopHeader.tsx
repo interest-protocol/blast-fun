@@ -55,6 +55,15 @@ export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
   buy: DesktopBuy | null;
+  /**
+   * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
+   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
+   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
+   * any value that stays the same object while the names do. Undefined pins until blur, which is
+   * right for a buy whose name cannot change under it.
+   */
+  names?: unknown;
+
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
     menu: readonly DesktopAccountItem[];
@@ -91,8 +100,9 @@ export function DesktopHeader({
   switchingWallet = false,
   guestMenu,
   onSignIn,
+  names,
 }: DesktopHeaderProps) {
-  const ticker = useFocusedBuy(buy);
+  const ticker = useFocusedBuy(buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   return (
@@ -245,12 +255,12 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
           tone={buy.who.tone}
         />
         {buy.sell ? <>
-          <span className="tk-tx"><b className="tk-who">{buy.who.name}</b> sold</span>
+          <span className="tk-tx"><b className={`tk-who ${styles.who}`} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
           <span className="tk-tx">for <b className={`num ${styles.sellAmount}`}>{buy.amount}</b></span>
         </> : <>
           <span className="tk-tx">
-            <b className="tk-who">{buy.who.name}</b>{" "}
+            <b className={`tk-who ${styles.who}`} key={buy.who.name}>{buy.who.name}</b>{" "}
             {buy.presale ? "put in" : "bought"}{" "}
             <b className="num tk-amt">{buy.amount}</b>
           </span>

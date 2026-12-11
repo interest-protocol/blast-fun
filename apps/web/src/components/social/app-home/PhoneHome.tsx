@@ -58,7 +58,7 @@ import type { HomeController } from "./use-home-controller";
 import { shellWallet } from "../use-shell-portfolio";
 import { useAccountSwitchPending, useHeaderAccountState } from "../use-header-account-state";
 import { HomeWalletSwitcher } from "../AccountSwitchItems";
-import { useFollowedPeople } from "../buy-alerts/followed-people";
+import { useTapeNames } from "../buy-alerts/tape-names";
 import { useKeptTrade } from "./use-kept-trade";
 import { useHomeTradingPortfolio, useHomeHeaderWallet } from "./use-trading-portfolio";
 import { usePayBalances, useRowFigures } from "./use-home-rows";
@@ -100,8 +100,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const nowMs = useNow(serverNowMs, 30_000);
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
   const { history: tradeHistory, kept: keptTrade } = useKeptTrade(useHomeTradeHistory());
-  // A buy by somebody the viewer follows carries their name and face on the ticker.
-  const followedPeople = useFollowedPeople();
+  // A trade by any public Blast account carries their callsign and face on the ticker.
+  const tapeNames = useTapeNames();
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
@@ -133,7 +133,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // With no trade yet the slot carries the market instead: the coins moving now, and on a board the
   // read answered with nothing on it, the one thing to do. Until that read answers it stays the empty
   // slot it is today, so a cue never asks for a coin while coins are on their way.
-  const trade = tickerTrade(keptTrade, followedPeople);
+  const trade = tickerTrade(keptTrade, tapeNames);
   // The read, not the board: `useHomeBoard` puts an empty board up while its data is still out, and
   // this query observes that same key, so its data is the one thing that says the read came back.
   const answered = launchRead.data !== undefined;
@@ -143,6 +143,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const ticker = (
     <PhoneTicker
       buy={trade}
+      names={tapeNames}
       fresh={tradeHistory.latestTrade !== null}
       movers={movers}
       moversWindow={LAUNCHES_WINDOW}
@@ -282,7 +283,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
-      homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }} unread={unread}
+      homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
@@ -302,7 +303,8 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       <PhoneTabBar
         current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
-          container={over} onQuickBuySettings={() => run("openQuickBuy")}
+          container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
+          onQuickBuySettings={() => run("openQuickBuy")}
           onSignIn={accountState === "guest" ? signIn : undefined}
           avatar={avatar.src} avatarCard={avatar.card}
           pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}

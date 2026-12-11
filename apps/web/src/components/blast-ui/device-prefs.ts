@@ -17,8 +17,8 @@ import { DEFAULT_SOCIAL_EXPLORER, isSocialExplorer, type SocialExplorer } from "
  *   /api/social/me/settings`) and copied here whenever it is read or saved,
  *   so every page can build links without a request; a visitor's choice
  *   lives only here.
- * - `buyAlerts`: Settings → Notifications → "Show who you follow by name"
- *   (their buys carry their name and face on the live tape, not a short
+ * - `buyAlerts`: Settings → Appearance → "Show trader names"
+ *   (every public Blast account on the live tape shows its callsign and face, not a short
  *   wallet address), on by default.
  *
  * Stored in `localStorage` under the prototype's `blast.<name>` keys as JSON.

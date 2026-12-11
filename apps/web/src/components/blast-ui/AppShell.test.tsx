@@ -154,12 +154,13 @@ test("one notification bell in the account bar exposes unread state and retains 
   assert.ok(guest.querySelector('[data-shell-rail] [aria-label="Notifications"]'));
 });
 
-test("Home's phone header reserves notifications for signed-in accounts", () => {
+test("Home's phone header shows the wallet or Sign in, and leaves notifications to the profile menu", () => {
   for (const accountState of ["guest", "guest-pending", "loading", "signed-in"] as const) {
     const wallet = accountState === "signed-in" ? { value: null, today: null } : null;
-    const header = new JSDOM(at("/", <PhoneHeader accountState={accountState} homeHref="/" notificationsHref="/notifications" unread wallet={wallet} />)).window.document.querySelector("header");
+    const header = new JSDOM(at("/", <PhoneHeader accountState={accountState} homeHref="/" wallet={wallet} />)).window.document.querySelector("header");
     assert.ok(header);
-    assert.equal(Boolean(header.querySelector('a[href="/notifications"][aria-label="Notifications, unread"]')), accountState === "signed-in");
+    // The bell moved into the tab bar's profile menu (Jose, 2026-12-11).
+    assert.equal(header.querySelector('[aria-label^="Notifications"]'), null);
     assert.equal(Boolean(header.querySelector("[data-header-sign-in]")), accountState === "guest" || accountState === "guest-pending");
   }
 });

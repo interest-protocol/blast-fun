@@ -381,7 +381,8 @@ export class ViewerStateStore {
     if (target.kind === "account") {
       await this.#client.cancelQueries({ queryKey: queryKeys.me.connections.all });
       // A read already on its way answered before the unfollow landed, and storing it would put the
-      // person's name back on the tape until the next one (`followed-people.ts`).
+      // person back among the followed until the next one (`tape-names.ts`). Their name may well stay
+      // on the tape: a public account is named to every viewer, followed or not.
       await this.#client.cancelQueries({ queryKey: queryKeys.me.followingWallets() });
     }
     if (signal.aborted) return;

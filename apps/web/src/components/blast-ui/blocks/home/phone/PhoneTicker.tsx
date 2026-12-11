@@ -48,6 +48,15 @@ export type PhoneTickerMover = Readonly<{
 export type PhoneTickerProps = Readonly<{
   /** The newest trade, kept after its timer runs out; null before the first one. */
   buy: PhoneTickerBuy | null;
+  /**
+   * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
+   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
+   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
+   * any value that stays the same object while the names do. Undefined pins until blur, which is
+   * right for a buy whose name cannot change under it.
+   */
+  names?: unknown;
+
   /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill dims. */
   fresh?: boolean;
   /** The clock for that age. */
@@ -69,9 +78,21 @@ export type PhoneTickerProps = Readonly<{
 type Seen = Readonly<{ id: string | null; current: PhoneTickerBuy | null; previous: PhoneTickerBuy | null; count: number }>;
 
 /** The trade on show, the one it replaced and how many times it changed. */
-function useRoll(buy: PhoneTickerBuy | null): Seen {
+function useRoll(buy: PhoneTickerBuy | null, names?: unknown): Seen {
   const [seen, setSeen] = useState<Seen>({ id: buy?.id ?? null, current: buy, previous: null, count: 0 });
   const id = buy?.id ?? null;
+  // The outgoing line is a snapshot as much as the pinned one, and it rolls out over about 0.22 s. So
+  // a name has to be let go here too: releasing a named pill because names went off made the released
+  // trade the outgoing line, and it faded out still wearing the callsign and picture. There is no
+  // roll for that one change -- the new line simply appears -- which is the right way round, because
+  // the alternative is showing a name the trader has just asked not to see.
+  const [namesFor, setNamesFor] = useState(names);
+  if (namesFor !== names) {
+    setNamesFor(names);
+    const next = { id, current: buy, previous: null, count: seen.count };
+    setSeen(next);
+    return next;
+  }
   if (seen.id !== id) {
     const next = { id, current: buy, previous: seen.current, count: seen.count + 1 };
     setSeen(next);
@@ -94,14 +115,14 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
  * an empty board (`Quiet`); it keeps the pill's height either way, so the tabs
  * never move.
  */
-export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, movers, startHref, moversWindow = "24h" }: PhoneTickerProps) {
-  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest);
+export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, movers, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
+  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, names);
   // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
   // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
   const [held, setHeld] = useState(false);
   // A focused older trade stays on screen while a newer one arrives: the freshness belongs to `latest` only.
   const fresh = latestFresh && buy?.id === latest?.id;
-  const roll = useRoll(buy);
+  const roll = useRoll(buy, names);
   const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
   const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
@@ -236,7 +257,8 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
     <span aria-hidden="true" className={className}>
       {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
       {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
-      <span className="tk-who" dir="auto">{buy.who.name}</span>
+      {/* Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`). */}
+      <span className={`tk-who ${styles.who}`} dir="auto" key={buy.who.name}>{buy.who.name}</span>
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}
       <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay)}</b>
