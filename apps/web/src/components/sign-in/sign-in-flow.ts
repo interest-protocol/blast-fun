@@ -62,13 +62,15 @@ export type SignInState =
 export const SIGN_IN_IDLE: SignInState = Object.freeze({ status: "idle" });
 
 /**
- * Whether connecting ends in the address picker. One shared address is no
- * choice at all: the wallet connected, so sign in with it and let the session
- * find or open its Blast account (Jose, 2026-12-11). A live wallet session
- * always asks, because that is the flow for changing the address.
+ * The account connecting signs in with, or null when the visitor picks one.
+ * A wallet that shares a single address offers no choice: sign in with it and
+ * let the session find or open its Blast account (Jose, 2026-12-11).
+ * Changing the address of a live wallet session always picks, because
+ * choosing is the whole point of that flow.
  */
-export function picksAddress(shared: number, walletSessionActive: boolean): boolean {
-  return shared !== 1 || walletSessionActive;
+export function soleSignInAccount<Account>(accounts: readonly Account[], changingAddress: boolean): Account | null {
+  const [only] = accounts;
+  return only !== undefined && accounts.length === 1 && !changingAddress ? only : null;
 }
 
 /** Every method waits while one runs; all choices are disabled. */

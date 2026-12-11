@@ -155,8 +155,10 @@ test("the address picker shortens each shared address and keeps the full one for
     [...document.querySelectorAll("button")].map((button) => button.textContent),
     [...addresses.map((address) => `${address.slice(0, 10)}\u2026${address.slice(-8)}`), "Reconnect wallet"],
   );
+  // WCAG 2.5.3: the spoken name repeats the visible label, and the full address is the title.
   assert.deepEqual(
     [...document.querySelectorAll("button[aria-label]")].map((button) => button.getAttribute("aria-label")),
-    addresses.map((address) => `Use wallet address ${address}`),
+    addresses.map((address) => `Use wallet address ${address.slice(0, 10)}\u2026${address.slice(-8)}`),
   );
+  assert.deepEqual([...document.querySelectorAll("button[title]")].map((button) => button.getAttribute("title")), addresses);
 });

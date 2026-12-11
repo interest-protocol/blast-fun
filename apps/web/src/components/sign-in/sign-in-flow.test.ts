@@ -4,7 +4,7 @@ import test from "node:test";
 import {
   methodsDisabled,
   oauthErrorState,
-  picksAddress,
+  soleSignInAccount,
   PRIVY_OAUTH_PROVIDERS,
   PRIVY_WALLET_LOGIN,
   SIGN_IN_IDLE,
@@ -61,11 +61,12 @@ test("UI-08: Privy's OAuth errors: backing out is a cancel, anything else a fail
   for (const value of [null, "", "slush", "twitter", "X"]) assert.equal(storedAttempt(value), null, String(value));
 });
 
-test("one shared address signs in without a picker, and a live wallet session always picks", () => {
-  assert.equal(picksAddress(1, false), false);
-  assert.equal(picksAddress(2, false), true);
+test("one shared address signs in without a picker; several addresses, or changing one, pick", () => {
+  const one = ["0xaa"];
+  assert.equal(soleSignInAccount(one, false), "0xaa");
+  assert.equal(soleSignInAccount(["0xaa", "0xbb"], false), null);
   // Changing the address of a live wallet session asks even when the wallet shares one.
-  assert.equal(picksAddress(1, true), true);
-  // Connecting throws when a wallet shares nothing, so the sheet never reads a missing account.
-  assert.equal(picksAddress(0, false), true);
+  assert.equal(soleSignInAccount(one, true), null);
+  // Connecting throws when a wallet shares nothing, so no account is ever read from an empty list.
+  assert.equal(soleSignInAccount([], false), null);
 });
