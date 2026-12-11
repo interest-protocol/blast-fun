@@ -64,8 +64,13 @@ export function traderProfilesPath(traders: readonly TraderProfileRequest[]): st
  * trade's own actor and time from its row, so there is no clock to agree with either — a tab cannot
  * ask about a moment the trade did not happen at.
  *
- * One trade per URL, so the URL is the same in every tab watching that fill and the answer is shared
- * at the edge: the origin reads a fill once, however many tabs are open.
+ * One trade per URL, so the URL is the same in every tab watching that fill: the answer is shared at
+ * the edge and coalesced per cursor at the origin, which is one read per fill per region and process
+ * rather than one per tab. Measured fleet-wide numbers are not in hand; the PR says so.
+ *
+ * Ask only about a fill the indexer holds a row for. `404` is left uncached so that a hint which has
+ * outrun the replica can be asked again, which makes a cursor with no row at all — a venue swap's —
+ * a retry with no end. The board only asks about activity-hint fills for that reason.
  */
 /**
  * The one URL for a trade. The id is spelled out, not percent-encoded: `ACTIVITY_ID_PATTERN` allows

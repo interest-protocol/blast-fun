@@ -39,15 +39,20 @@ const TRADE_ACTOR_SQL = `SELECT a.kind, a.actor, a.presale_id, a.coin_type, a.ti
   WHERE a.checkpoint = $1::bigint AND a.tx_slot = $2::bigint AND a.event_slot = $3::bigint AND a.part = $4::bigint`;
 
 /**
- * $1 the coin key: whether this is a coin Home shows — a shown sale, a live curve, or a tracked pool.
- * Naming a trade on a coin Home omits would answer a question the tape never asks, and the id is
- * guessable, so this is the boundary the by-cursor buy-alert reader applies too.
+ * $1 the fill's source id: whether this is a coin Home shows. A presale's source id is its presale id,
+ * every other coin's is its own type, which is exactly what the activity row gives us, so one query
+ * serves both. Naming a trade on a coin Home omits would answer a question the tape never asks, and a
+ * cursor is guessable, so this is the boundary the by-cursor buy-alert reader applies too.
+ *
+ * Filtered on `source_id` and not on `sale_token`, because only `source_id` carries the
+ * `DISTINCT ON` reference that Postgres will push into the arms of the union. On `sale_token` the
+ * planner evaluates the whole set -- every presale, vault and live curve, with their joins -- and
+ * filters afterwards: measured at ~19 ms against ~0.26 ms on a set of this shape, once per fill.
+ * `holders.ts` filters the same way, for the same reason.
  */
-const shownCoinSql = (key: "presale_id" | "sale_token") => `SELECT 1 FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.${key} = $1::text LIMIT 1`;
-const SHOWN_SALE_SQL = shownCoinSql("presale_id");
-const SHOWN_TYPE_SQL = shownCoinSql("sale_token");
+const SHOWN_COIN_SQL = `SELECT 1 FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.source_id = $1::text LIMIT 1`;
 
-for (const text of [TRADE_ACTOR_SQL, SHOWN_SALE_SQL, SHOWN_TYPE_SQL]) assertChainReadThroughViews(text);
+for (const text of [TRADE_ACTOR_SQL, SHOWN_COIN_SQL]) assertChainReadThroughViews(text);
 
 type TradeRow = Readonly<{ kind: string; actor: string; presale_id: string | null; coin_type: string | null; timestamp_ms: string }>;
 
@@ -98,7 +103,7 @@ export async function readTradeTrader(db: ReadableDatabase, activityId: string):
   if (!TAPE_TRADE_KINDS.has(row.kind)) return null;
   const coinKey = row.presale_id ?? row.coin_type;
   if (coinKey === null) return null;
-  const shown = (await db.read(row.presale_id ? SHOWN_SALE_SQL : SHOWN_TYPE_SQL, [coinKey])).rows[0];
+  const shown = (await db.read(SHOWN_COIN_SQL, [coinKey])).rows[0];
   if (!shown) return null;
   const trader: TraderProfileRequest = { address: row.actor, timestampMs: Number(row.timestamp_ms) };
   const profiles = await readTraderProfiles(db, [trader]);
