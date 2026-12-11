@@ -24,7 +24,13 @@ test("create SSR forwards the existing session and reads context exactly once", 
       return new Response(encodeCreateContext(context));
     },
   });
-  assert.deepEqual(await read(), context); assert.equal(calls, 1);
+  assert.deepEqual(await read(), { ...context, cetusTiers: {} }); assert.equal(calls, 1);
+});
+
+test("create SSR offers no Cetus tier while Cetus is paused, whatever the backend offers", async () => {
+  const offered = { ...context, cetusTiers: { "0x2::sui::SUI": [[200, 10_000]] } } as CreatePageContext;
+  const read = createBackendPageContext({ origin: "https://frontend.test", headers: async () => new Headers(), relay: async () => new Response(encodeCreateContext(offered)) });
+  assert.deepEqual((await read()).cetusTiers, {});
 });
 
 test("create SSR cancels unavailable and oversized bodies before returning an error", async () => {
