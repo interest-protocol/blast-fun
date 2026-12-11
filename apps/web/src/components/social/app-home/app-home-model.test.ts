@@ -19,8 +19,6 @@ import {
   parseAppHomePrefs,
   quickAmountOf,
   quickBuyAction,
-  withPay,
-  withQuick,
   ringOf,
   type AppHomePrefs,
 } from "./app-home-model.ts";
@@ -45,7 +43,7 @@ function coin(key: string, over: Partial<Record<keyof AppHomeCoin, unknown>> = {
 
 test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the server's store); junk is the default", () => {
   const prefs: AppHomePrefs = {
-    ...APP_HOME_DEFAULT_PREFS, view: "grid", pay: "usdc", amount: "12.5", amounts: { sui: "3", usdc: "12.5" }, slippageBps: 300, tab: "trending", lane: "graduated",
+    ...APP_HOME_DEFAULT_PREFS, view: "grid", tab: "trending", lane: "graduated",
     trendingWindow: "24h", tabFilters: { ...APP_HOME_DEFAULT_PREFS.tabFilters, trending: { ranges: { mc: { min: "10K", max: "1.5M" } } } }, following: true,
     phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { win: "15", mcMin: "5000" }, known: true } }, sort: "gainers", headerSort: "net",
   };
@@ -56,31 +54,18 @@ test("prefs: the cookie round-trips encoded (document.cookie) and decoded (the s
   assert.deepEqual(parseAppHomePrefs(encoded), prefs);
   assert.deepEqual(parseAppHomePrefs(decodeURIComponent(encoded)), prefs);
   for (const bad of [undefined, "", "{", "%7B", "[]", "null"]) assert.deepEqual(parseAppHomePrefs(bad), APP_HOME_DEFAULT_PREFS, String(bad));
-  const tampered = parseAppHomePrefs(JSON.stringify({ window: "7d", view: "table", pay: "usdc", amount: "0", filters: { new: { minHolders: 7 } } }));
+  const tampered = parseAppHomePrefs(JSON.stringify({ window: "7d", view: "table", filters: { new: { minHolders: 7 } } }));
   assert.equal("window" in tampered, false, "an old cookie's window is dropped: Launches is always the day");
   assert.equal(tampered.view, "list");
-  assert.equal(tampered.amount, "5", "an invalid amount falls back to the pay coin's default");
   assert.equal("filters" in tampered, false, "an old cookie's per-column filters (no control sets them) are dropped");
-  const junk = parseAppHomePrefs(JSON.stringify({ slippageBps: 7, lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
-  assert.equal(junk.slippageBps, 100);
+  const junk = parseAppHomePrefs(JSON.stringify({ lane: "bonding", tab: "blast", trendingWindow: "7d", tabFilters: { trending: "x", posts: { verified: true } } }));
   assert.equal(parseAppHomePrefs(JSON.stringify({ headerSort: "newest" })).headerSort, null, "a chip word is never a header sort");
-  assert.equal(parseAppHomePrefs(JSON.stringify({ slippageBps: 1_000 })).slippageBps, 500, "an old 10% choice keeps the top, 5%: quotes take no more");
   assert.equal(junk.lane, "new", "a lane that does not exist reads as New");
   assert.equal(junk.tab, "launches");
   assert.equal(junk.trendingWindow, "24h", "an unsupported window falls back to 24 h");
   assert.deepEqual(junk.tabFilters, APP_HOME_DEFAULT_PREFS.tabFilters, "only list tabs have Filters");
 });
 
-test("quick buy: each pay coin keeps its own amount; switching coin brings it back", () => {
-  const sui = withQuick(APP_HOME_DEFAULT_PREFS, { amount: "25", pay: "sui", slippageBps: 100 });
-  const usdc = withQuick(withPay(sui, "usdc"), { amount: "50", pay: "usdc", slippageBps: 100 });
-  assert.deepEqual(usdc.amounts, { sui: "25", usdc: "50" });
-  assert.deepEqual([withPay(usdc, "sui").pay, withPay(usdc, "sui").amount], ["sui", "25"]);
-  assert.equal(withPay(APP_HOME_DEFAULT_PREFS, "usdc").amount, "5", "a coin never set pays its default");
-  const read = parseAppHomePrefs(JSON.stringify({ pay: "usdc", amount: "50", amounts: { sui: "25", usdc: "9" } }));
-  assert.deepEqual(read.amounts, { sui: "25", usdc: "50" }, "the pay coin's amount wins over a stale copy");
-  assert.deepEqual(parseAppHomePrefs(JSON.stringify({ amounts: { sui: "0", usdc: "x" } })).amounts, { sui: "2", usdc: "5" });
-});
 
 test("where the trader was comes back: grid on Graduated, Trending on 24 h, every tab", () => {
   // Jose, 2026-12-04: "if a user was on home on grid -> graduated the next time he logs in. he should be there".
