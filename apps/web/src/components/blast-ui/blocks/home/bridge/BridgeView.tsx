@@ -1,5 +1,6 @@
 "use client";
 
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -377,8 +378,8 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       <QuoteFacts view={view} />
       {/*
         * Directly above the button: the worst case and what it costs, as two rows a trader reads at a
-        * glance. A real message takes the slot instead, because an error or a moved rate is a
-        * consequence that needs a sentence. The slot holds its height either way.
+        * glance, plus a sentence when something needs explaining. The rows stay whenever there is a
+        * quote, so the terms of the trade are never only behind a press.
         */}
       <div className="ws-go">
         <KitButton aria-disabled={action.off} onClick={on.onPress} size="xl" status={action.busy ? "busy" : "idle"} variant="primary">
@@ -492,12 +493,21 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
  * What the trader is about to agree to, directly above the button: the route, the worst case and the
  * fee. Before an amount there is nothing on its way, so this is not there at all rather than standing
  * empty; from the moment a rate is asked for it holds its height through waiting, the quote landing, a
- * flip and an error, and the button never travels under a finger. A message takes the slot instead of
- * the rows, because an error or a moved rate is a consequence that needs a sentence.
+ * flip and an error, and the button never travels under a finger. A message joins the rows rather than
+ * replacing them: the worst case and the cost are the terms of the trade, so a moved rate or a refusal
+ * never takes them off the screen. With a quote and a message at once the slot grows past its reserved
+ * height, which only happens where the trader has just pressed and must read the new terms anyway.
  */
 function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
-  const { details, get, line, route } = view;
+  const { action, details, get, line, route } = view;
   if (!line.text && !details && !view.quoting) return null;
+  /*
+   * The rows are the terms of a trade the trader can make, so they stay through a moved rate or a
+   * wallet that said no, where the button is still live and those terms are what it commits to. They
+   * go when the amount itself is the problem: the button is dead, nothing can be agreed to, and a
+   * worst case for an amount the trader does not hold would only mislead.
+   */
+  const terms = (details !== null || view.quoting) && !(line.err && action.off);
   return (
     <>
       <div aria-live="polite" className={`ws-rt ${styles.route}`}>
@@ -509,7 +519,8 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
         ) : null}
       </div>
       <div aria-live="polite" className={styles.line}>
-        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : <FactRows coin={get.coin} details={details} />}
+        {terms ? <FactRows coin={get.coin} details={details} /> : null}
+        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
       </div>
     </>
   );
@@ -525,7 +536,8 @@ function FactRows({ coin, details }: Readonly<{ coin: BridgeCoin; details: Bridg
       </div>
       <div>
         <dt>Fee</dt>
-        <dd className="num">{details ? details.fee : <SkeletonText>$0.00</SkeletonText>}</dd>
+        {/* A confirmed zero fee is a real figure and stays; only an unknown one becomes the dash. */}
+        <dd className="num">{details ? (details.fee || NO_VALUE) : <SkeletonText>$0.00</SkeletonText>}</dd>
       </div>
     </dl>
   );

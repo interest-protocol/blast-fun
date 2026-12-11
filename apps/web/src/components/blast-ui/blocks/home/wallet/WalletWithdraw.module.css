@@ -37,3 +37,9 @@
  */
 .resolved.resolved { min-block-size: 1.25rem; }
 .line.line { min-block-size: 2.5rem; }
+@media (pointer: coarse) {
+  /* The same as the bridge's wallet line: a 44px control floor would move the field under it, so the
+     words keep their 20px line and the touch target is grown out of flow. */
+  .from.from { position: relative; min-block-size: 1.25rem !important; }
+  .from.from::after { content: ""; position: absolute; inset: -12px 0; }
+}
