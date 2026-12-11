@@ -20,6 +20,7 @@ import kitKitSkeleton from "#web/components/blast-ui/kit/KitSkeleton.example.tsx
 import kitKitToast from "#web/components/blast-ui/kit/KitToast.example.tsx";
 import kitKitTooltip from "#web/components/blast-ui/kit/KitTooltip.example.tsx";
 import kitMoreButton from "#web/components/blast-ui/kit/MoreButton.example.tsx";
+import kitPasteChip from "#web/components/blast-ui/kit/PasteChip.example.tsx";
 import kitPrice from "#web/components/blast-ui/kit/Price.example.tsx";
 import kitQuickBuy from "#web/components/blast-ui/kit/QuickBuy.example.tsx";
 import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
@@ -88,6 +89,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitKitToast, { component: "KitToast", path: "src/components/blast-ui/kit/KitToast.tsx", layer: 2 }),
   ...withSource(kitKitTooltip, { component: "KitTooltip", path: "src/components/blast-ui/kit/KitTooltip.tsx", layer: 2 }),
   ...withSource(kitMoreButton, { component: "MoreButton", path: "src/components/blast-ui/kit/MoreButton.tsx", layer: 2 }),
+  ...withSource(kitPasteChip, { component: "PasteChip", path: "src/components/blast-ui/kit/PasteChip.tsx", layer: 2 }),
   ...withSource(kitPrice, { component: "Price", path: "src/components/blast-ui/kit/Price.tsx", layer: 2 }),
   ...withSource(kitQuickBuy, { component: "QuickBuy", path: "src/components/blast-ui/kit/QuickBuy.tsx", layer: 2 }),
   ...withSource(kitSeg, { component: "Seg", path: "src/components/blast-ui/kit/Seg.tsx", layer: 2 }),

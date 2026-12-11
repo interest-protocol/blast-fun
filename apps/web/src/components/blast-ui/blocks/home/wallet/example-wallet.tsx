@@ -125,7 +125,6 @@ function formView(demo: FormDemo): WalletWithdrawView {
     to: empty ? "" : demo === "name" ? "pal.sui" : FRIEND,
     onTo: noop,
     toBad: false,
-    onPaste: noop,
     resolved: demo === "name" ? "pal.sui → 0x5c3e…9e1a" : null,
     fee: "sponsored",
     line: FORM_LINE[demo],

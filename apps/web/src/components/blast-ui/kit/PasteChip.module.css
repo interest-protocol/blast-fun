@@ -1,0 +1,20 @@
+/* The chip sits on the field's trailing edge and never shrinks under a long placeholder. */
+.chip {
+  flex: none;
+}
+
+/* Read aloud, never seen: absolute, so it takes no room in the field's row. */
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* In the older `FieldGroup` frame (12 px end padding) the chip sits 4 px from the edge, as the kit's trailing button does. */
+:global([data-ui-field]) > .chip:last-child {
+  margin-inline-end: -0.5rem;
+}

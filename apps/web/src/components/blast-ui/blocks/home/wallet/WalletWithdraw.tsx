@@ -7,6 +7,7 @@ import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Fiel
 import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import { SentCheck } from "./wallet-icons.tsx";
@@ -71,7 +72,6 @@ export type WalletWithdrawView =
       to: string;
       onTo: (text: string) => void;
       toBad: boolean;
-      onPaste: () => void;
       /** "pal.sui → 0x5c3e…9e1a". */
       resolved: string | null;
       /** Who pays the network fee. */
@@ -203,6 +203,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }> }>) {
   // While it counts or sends, the amount, coin and address hold still.
   const held = view.counting || view.sending;
+  const to = useRef<HTMLInputElement>(null);
   return (
     <>
       <AmountField
@@ -241,10 +242,11 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           onChange={(event) => view.onTo(event.currentTarget.value)}
           placeholder="To: 0x… or name.sui"
           readOnly={held}
+          ref={to}
           spellCheck={false}
           value={view.to}
         />
-        <KitButton aria-disabled={held || undefined} onClick={view.onPaste} size="sm">Paste</KitButton>
+        <PasteChip disabled={held} target={to} value={view.to} />
       </FieldBox>
       {view.resolved ? <p className="ws-res num">{view.resolved}</p> : null}
       <dl className="ws-rows">
