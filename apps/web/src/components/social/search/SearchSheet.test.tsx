@@ -117,7 +117,7 @@ test("UI-12 (§12): the sheet: field, Esc, Recent, Presales and People rows, the
   const html = await render({ client: client({ "": SUGGESTED }), initialRecents: ["Meridian", "luca"], initiallyOpen: true });
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
-  assert.match(html, /placeholder="Search coins, presales and people"/);
+  assert.match(html, /placeholder="Coins, presales, people"/);
   assert.match(html, /aria-label="Search"/);
   assert.match(html, /role="combobox"/);
   assert.doesNotMatch(html, /<kbd>/); // no 11px key hint: Escape still closes
@@ -142,7 +142,7 @@ test("UI-12 (§12): a typed term hides Recent; no match says so; nothing renders
   const none: SocialSearchResponse = { query: "zzzz", presales: [], people: [], as_of: AS_OF };
   const html = await render({ client: client({ zzzz: none }), initialQuery: "ZZZZ", initialRecents: ["Meridian"], initiallyOpen: true });
   assert.equal(text(html), "Search No coins, presales or people match “zzzz”.");
-  assert.doesNotMatch(html, /Coins/);
+  assert.doesNotMatch(html, />Coins</); // the heading; the placeholder names coins too
   assert.match(html, /value="ZZZZ"/);
   assert.match(html, /aria-label="Clear search"/);
   assert.equal(await render({ client: client({}) }), "");

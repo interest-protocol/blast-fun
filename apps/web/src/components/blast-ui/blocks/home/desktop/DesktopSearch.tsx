@@ -2,6 +2,8 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { SOCIAL_TRADE_COINS_MAX_QUERY } from "@blast/core/web/contracts/trades.ts";
+
 import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
@@ -96,7 +98,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             autoComplete="off"
             enterKeyHint="go"
             id={inputId}
-            onChange={(event) => onQueryChange(event.target.value.slice(0, 64))}
+            onChange={(event) => onQueryChange(event.target.value.slice(0, SOCIAL_TRADE_COINS_MAX_QUERY))}
             onKeyDown={onKeyDown}
             placeholder="Search coins, people and posts"
             ref={input}
