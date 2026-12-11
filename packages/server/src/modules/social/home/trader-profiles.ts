@@ -4,7 +4,7 @@ import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { traderProfileKey, type TraderProfile, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
-import { HOME_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 
 /** Public identities only, named at each trade's time; one bounded indexed lookup. */
 export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[]): Promise<TraderProfiles> {
@@ -43,7 +43,7 @@ const TRADE_ACTOR_SQL = `SELECT a.kind, a.actor, a.presale_id, a.coin_type, a.ti
  * Naming a trade on a coin Home omits would answer a question the tape never asks, and the id is
  * guessable, so this is the boundary the by-cursor buy-alert reader applies too.
  */
-const shownCoinSql = (key: "presale_id" | "sale_token") => `SELECT 1 FROM ${HOME_COIN_SOURCES} c WHERE c.${key} = $1::text LIMIT 1`;
+const shownCoinSql = (key: "presale_id" | "sale_token") => `SELECT 1 FROM ${HOME_LIST_COIN_SOURCES} c WHERE c.${key} = $1::text LIMIT 1`;
 const SHOWN_SALE_SQL = shownCoinSql("presale_id");
 const SHOWN_TYPE_SQL = shownCoinSql("sale_token");
 
@@ -77,10 +77,13 @@ export const TAPE_TRADE_KINDS: ReadonlySet<string> = new Set(["trade_buy", "trad
  * when it does, and it would invite the caller to keep asking for something that will never change.
  * Account privacy is a separate control and still applies on top of this one.
  *
- * `HOME_COIN_SOURCES` is the boundary because the tape is a trade feed, and that is the set its own
- * comment reserves for trade feeds (a launch's or a presale's coin). It is narrower than Discover's
- * list, which also carries tracked-pool coins, so a tracked-pool fill is left unnamed rather than
- * wrongly named. Erring that way is the safe direction: this read can under-name, never over-name.
+ * `HOME_LIST_COIN_SOURCES` is the boundary: the set for a read by coin id, which is what this is. It
+ * has to be the set the *surface* shows, not a narrower one. An earlier version used the trade-feed
+ * set, reasoning that under-naming is the safe direction -- but the board lists tracked-pool and
+ * live-curve coins, their fills reach the tape, and a public trader on one of those would have kept a
+ * short address. That is the bug this read exists to fix, so erring narrow was not safe, just wrong in
+ * the other direction. Widening the coin check does not widen who may be named: `namedWalletsOfSql`
+ * still decides that, at the fill's own time.
  *
  * Deliberately *not* applied here: the tiny-trade rule the buy-alert reader uses. That decides whether
  * a trade is worth a card of its own, not whether it may be named — the tape has already put the fill

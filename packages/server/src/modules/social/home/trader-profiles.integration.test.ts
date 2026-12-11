@@ -59,6 +59,12 @@ test("trader profiles enforce event-time public naming on replica and uncached r
       assert.equal(await settled.json(), null, what);
       assert.equal(settled.headers.get("cache-control"), "public, s-maxage=10", `${what}, and it is shared`);
     }
+    // A tracked-pool fill: Home lists those coins, so its tape shows their fills, and a public trader
+    // on one must be named like any other. An earlier version checked the coin against the trade-feed
+    // set, which leaves tracked pools out, so this answered `null` and the trader kept a short address.
+    const pooled = await one(`${100 + 8}:0:0:0`);
+    assert.equal(pooled.status, 200, "a tracked-pool fill is a fill the tape shows");
+    assert.deepEqual(await pooled.json(), { callsign: "maya", avatarUrl: null }, "so its public trader is named");
     // A malformed id never reaches the database, and such an answer is never shared.
     for (const path of ["/api/social/home/trade/nope/trader", "/api/social/home/trade/150:2:2/trader", `${tradeTraderPath(tradeId(23))}?x=1`]) {
       const bad = await fixture.routes().TRADE_TRADER(new Request(activityOrigin + path, { headers: { "x-forwarded-for": "203.0.113.92" } }), testClient("203.0.113.92"));
