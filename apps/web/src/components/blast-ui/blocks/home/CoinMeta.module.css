@@ -71,8 +71,8 @@
    `display` keeps every figure's width in the cell, and takes the hidden ones out of the
    accessibility tree, which the stable spoken pair replaces.
 
-   The turn slides up: the figure leaves over 110ms and the next rises 0.42em into its place over
-   220ms behind it (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
+   The turn slides: the figure sinks 0.42em as it goes over 110ms and the next rises from that same
+   place into the line over 220ms behind it (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
    on a real row at 390px, with a real tick beside them to judge against). A 210ms fade shipped
    first and he could not see it on a phone at all, and an effect nobody can see does not earn its
    place (LEAN-1). Two arguments were put against the slide and lost on the evidence: it borrows

@@ -79,7 +79,6 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
   return { key: "holders", node: <HolderChange change={holderChange} /> };
 }
 
-/** Buys and sells, each only when someone made one. */
 /**
  * The window's trades as one count. The narrow line cannot take `19 buys · 8 sells`, which is wider
  * than the whole row, so it takes the same fact in the width it has. The wide line keeps the pair,
@@ -88,9 +87,10 @@ function holderPart(holders: number | null | undefined, holderChange: RecentHold
 function tradesPart(activity: CoinActivityView | undefined, top = false): Part | null {
   const trades = activity?.trades;
   if (!shownCount(trades?.text)) return null;
-  return { key: "trades", speak: trades!.label, node: <Fact label={trades!.label}><span className={top ? styles.standout : undefined}><LiveRollText text={trades!.text} /></span> {countNoun(trades!.text, "trade", "trades")}</Fact> };
+  return { key: "trades", speak: trades!.label, node: <Fact label={trades!.label}><span className={top ? styles.standout : undefined}><LiveRollText key={activity!.volume.window} text={trades!.text} /></span> {countNoun(trades!.text, "trade", "trades")}</Fact> };
 }
 
+/** Buys and sells, each only when someone made one. */
 function sidesPart(activity: CoinActivityView, top = false): Part | null {
   const sides = activity.tradeSides;
   if (!sides) return null;
@@ -166,7 +166,12 @@ function planFigures({ activity, age, compact, holderChange, holders, holderCoun
   // Buys and sells never ride the narrow slot whatever they rank: `19 buys \u00b7 8 sells` is wider than
   // the whole line, so its turn would show an empty slot. It keeps its place on the wide line.
   const fits = traded.filter((part) => part.key !== "sides");
-  const candidates = rankFigures([...fits, tradesPart(activity, standout.buys), holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange));
+  // Only the one-slot line takes the count. A lane with no age pins its leader and gives the slot
+  // what is left, and the count is wider than the holder count it would share with: past $10K of
+  // volume or 100 trades the pair stops fitting, the slot wraps onto the clipped second line, and
+  // the row shows volume alone. That lane was not turning before this and does not need it.
+  const count = age ? tradesPart(activity, standout.buys) : null;
+  const candidates = rankFigures([...fits, count, holderCount].filter((part): part is Part => part !== null), standout, fastHolderGrowth(holders, holderChange));
   const slots = age ? 1 : 2;
   if (candidates.length <= slots) return still(candidates);
   return { candidates, slots, rotating: true, fixed: null, spoken: candidates.slice(0, 2).map((part) => part.speak).filter(Boolean).join(", ") };

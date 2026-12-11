@@ -383,6 +383,12 @@ test("a lane with no age shows two figures, because the room is the row's not th
   assert.ok(!parts.includes("age"), `a lane with no age spends no slot on it, got ${JSON.stringify(parts)}`);
   const figures = parts.filter((key) => key !== "trail" && key !== "lead");
   assert.equal(figures.length, 2, `two figures fit where the age does not, got ${JSON.stringify(parts)}`);
+  // The trade count is wider than the holder count it would share the slot with, and this lane pins
+  // its leader, so taking it here wraps the slot onto the clipped second line and the row loses the
+  // holder count. jsdom has no layout, so the guard is the key: the count never reaches this lane.
+  const slot = meta.querySelector('[data-part="turn"]');
+  const sharing = slot ? [...slot.children].map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim()) : [];
+  assert.ok(!sharing.some((text) => text.includes("trades")), `and never the trade count, got ${JSON.stringify(sharing)}`);
 });
 
 test("buys and sells never ride the narrow slot, at any turn", async (t) => {
