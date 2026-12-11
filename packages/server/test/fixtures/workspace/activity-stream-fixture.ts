@@ -1,3 +1,4 @@
+import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
   createPool,
@@ -167,6 +168,14 @@ export async function createActivityStreamFixture(
         activityRow(now, 5, {
           coin_type: `${hex(14)}::coin::EXCLUDED`,
           presale_id: hex(14),
+        }),
+        // A fill on a coin Home lists only through its tracked pool, by the public account's wallet.
+        // Those coins come from `INDEXED_POOL_COINS` in code rather than from a table, so this needs
+        // no seeding beyond the row itself.
+        activityRow(now, 8, {
+          actor: activityWallets.public,
+          tx_sender: activityWallets.public,
+          coin_type: INDEXED_POOL_COINS[0]!.coinType,
         }),
         activityRow(now, 6, { timestamp_ms: now - 86_400_001 }),
         activityRow(now, 7, { timestamp_ms: now + 1 }),

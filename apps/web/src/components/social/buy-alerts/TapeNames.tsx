@@ -61,10 +61,10 @@ async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<N
  * record of who the tape's wallets are, so a trade carries a name and a face instead of a short
  * address (`tape-names.ts`).
  *
- * Both of the map's fills live here. The followed-wallets read needs an account and answers before
- * any trade, so somebody the viewer follows is named on their first fill. The per-wallet read needs
- * no account and names everybody else as the tape shows wallets this tab has not seen. Neither runs
- * per trade, and nothing per viewer runs on the server when a trade lands.
+ * Both of the map's fills live here. The followed-wallets read needs an account and answers before any
+ * trade, so somebody the viewer follows is named on their first fill and costs no further read. The
+ * per-fill read needs no account and names everybody else, one read per fill the tape shows by someone
+ * this tab cannot already name. Nothing per viewer runs on the server when a trade lands.
  *
  * Off when the device's "Show trader names" switch is off, and then nobody is named and nothing is
  * read. Asleep while the tab is hidden: a tape nobody is looking at needs no names.
