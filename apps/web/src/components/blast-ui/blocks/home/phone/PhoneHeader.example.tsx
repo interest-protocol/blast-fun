@@ -10,22 +10,22 @@ function AddressPill() {
 
 const examples: KitExample[] = [
   {
-    // The phone board's first frame: $14,251, up $96.40 today, no unread.
+    // The phone board's first frame: $14,251, up $96.40 today.
     id: "phone-header",
     title: "Header, signed in",
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
+      <PhoneHeader homeHref="#home" wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
     ),
   },
   {
-    id: "phone-header-down-unread",
-    title: "Header, a red day, unread notifications",
+    id: "phone-header-down",
+    title: "Header, a red day",
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread wallet={{ value: "$1,204,880", today: { text: "−1.15%", dir: "down" } }} />
+      <PhoneHeader homeHref="#home" wallet={{ value: "$1,204,880", today: { text: "−1.15%", dir: "down" } }} />
     ),
   },
   {
@@ -35,9 +35,9 @@ const examples: KitExample[] = [
     height: 120,
     render: () => (
       <>
-        <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread
+        <PhoneHeader homeHref="#home"
           wallet={{ value: "$1,284,000,000.75", today: { text: "\u221277.88%", dir: "down" } }} />
-        <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$0.00", today: null }} />
+        <PhoneHeader homeHref="#home" wallet={{ value: "$0.00", today: null }} />
       </>
     ),
   },
@@ -65,7 +65,7 @@ const examples: KitExample[] = [
     title: "Header, signed out",
     frame: "phone",
     height: 60,
-    render: () => <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={null} />,
+    render: () => <PhoneHeader homeHref="#home" wallet={null} />,
   },
 ];
 
