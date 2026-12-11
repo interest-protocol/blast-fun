@@ -138,14 +138,15 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
 
-  // Home's measure is 1536px (see DesktopHome.module.css for where the number came from), centred in the column beside the 64px rail, with
+  // Home's measure is 2560px (see DesktopHome.module.css for where the number came from), centred
+  // in the column beside the 64px rail once the window is wider than that, with
   // 24px on the left and 60px on the right for the dock strip. Under that measure the board is
-  // 148px narrower than the layout width, at x 88; past it the board is 1536 - 84 wide and centred.
+  // 148px narrower than the layout width, at x 88; past it the board is 2560 - 84 wide and centred.
   // The layout width is the body's: the page scrolls on `body`, so a classic scrollbar comes out
   // of that, not the window. The header shares the measure, so its edges are the body's at every
   // width. Three lanes need 1060 of board, so 1208 is the first window that fits them; below that
   // it is one lane and the switcher. `gap` is the toolbar's own bottom margin.
-  const RAIL = 64, LEFT = 24, RIGHT = 60, MEASURE = 1536;
+  const RAIL = 64, LEFT = 24, RIGHT = 60, MEASURE = 2560;
   const expected = (layoutWidth: number) => {
     const column = layoutWidth - RAIL;
     const measure = Math.min(column, MEASURE);
