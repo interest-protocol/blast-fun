@@ -117,13 +117,14 @@ test("R3-74-AC-1: signed out, the page offers a useful introduction without fina
   assert.doesNotMatch(html, /4,760|3,660|224\.84|412\.38/);
 });
 
-test("public vesting lookup remains available without an owner account", async () => {
+test("Claims is the viewer's own money: no vesting utility for a visitor (2026-12-11)", async () => {
   for (const mode of ["visitor", "no-account"] as const) {
     const html = await render({ mode, holdings: null }, "claims");
-    assert.match(text(html), /Open a public schedule by ID/);
-    assert.match(html, /aria-label="Schedule ID"/);
+    assert.match(text(html), mode === "visitor" ? /Sign in to see your claims/ : /Finish setting up your account/);
+    // The universal vesting utility is gone: no schedule lookup, no Create vesting, no wallet schedule list.
+    assert.doesNotMatch(text(html), /Open a public schedule by ID|Create vesting|Look up a public vesting schedule/);
+    assert.doesNotMatch(html, /aria-label="Schedule ID"|href="\/vesting\/new"/);
     assert.doesNotMatch(html, /aria-label="Loading (your holdings|presales|vestings)"/);
-    assert.match(html, /href="\/vesting\/new"/);
   }
 });
 
@@ -293,10 +294,10 @@ test("R3-74: Presales and Claims draw the shared lists", async () => {
     committed_usd: "100.00", committed_atoms: "100000000", status: "open", claimed_tokens: null, refunded_usd: null, refunded_atoms: null, value_usd: null, multiple: null, ...NO_COST_BASIS,
   } as const;
   assert.match(text(await render({ holdings: { ...HOLDINGS, positions: [position] } }, "presales")), /Meridian \$100 committed Open 1h 0m left/);
-  await render({}, "claims");
-  const schedules = [...document.querySelectorAll("summary")].find(summary => summary.textContent?.includes("Vesting schedules"));
-  assert.ok(schedules);
-  assert.equal(schedules.closest("details")?.open, false);
+  const claims = await render({}, "claims");
+  // Vesting in Claims is two plain sections now, not the retired utility's filter tabs and history group.
+  assert.match(text(claims), /Available to claim/);
+  assert.doesNotMatch(text(claims), /Vesting schedules and history|Filter vesting schedules/);
   assert.match(text(await render({ holdings: null, holdingsFailed: true }, "claims")), /Your holdings could not load/);
 });
 
@@ -314,7 +315,7 @@ test("LP-13: Launches lists the launches each linked wallet created, read in the
   assert.match(rewards, /aria-label="Loading launchpad holder rewards"/);
   const two = await render({ launchWallets: [`0x${"a1".repeat(32)}`, `0x${"b2".repeat(32)}`] }, "claims");
   assert.match(text(two), /Created with 0xa1a1…a1a1 .*Created with 0xb2b2…b2b2/);
-  assert.match(text(await render({ mode: "visitor", launchWallets: [] }, "claims")), /Sign in to see your vestings/);
+  assert.match(text(await render({ mode: "visitor", launchWallets: [] }, "claims")), /Sign in to see your claims/);
 });
 
 test("an old Launches link opens Claims", async () => {

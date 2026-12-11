@@ -14,7 +14,7 @@ On a phone, open Settings from the profile menu, then open Feel. Sound starts of
 | Portfolio and tabs `/portfolio/{presales,claims,launches,rewards,vestings}`, vesting `/vesting` and `/vesting/[scheduleId]`, coin and presale claim actions | Manage positions, view balances, claim or request a refund | Soft control sounds and a clear three-note cue for a confirmed claim or refund. Balances, accrual and pending claims stay silent. |
 | Competitions `/competitions` and `/competitions/[slug]` | Browse rules and standings, or trade | Soft control sounds and normal confirmed-trade cues. The timer and standings refreshes stay silent. |
 | Notifications `/notifications` and the header bell | Open or read a notification, or receive a new one | Soft control sounds and a quiet bell for a new delivery. Existing unread counts, catch-up reads and hidden tabs stay silent. |
-| Create presale `/create`, launch coin `/launch`, create vesting `/vesting/new`, allowlist tool `/presale/allowlists/new` | Fill fields, upload, preview or submit | Soft control sounds. Typing, validation and wizard progress stay silent. |
+| Create presale `/create`, launch coin `/launch`, allowlist tool `/presale/allowlists/new` | Fill fields, upload, preview or submit | Soft control sounds. Typing, validation and wizard progress stay silent. |
 | Settings `/settings`, sign-in `/sign-in`, invites `/invites`, presale receipt `/presale/[presaleId]/receipt/[wallet]` | Change a setting, sign in, copy, share or inspect | Soft control sounds. Typing, loading and passive account status stay silent. |
 | Legal pages, share-card pages and the fallback terminal at `/` when the app is disabled | Read or share | Silent. |
 

@@ -141,7 +141,7 @@ test("presale namespaces open whether Mission Control is on or off", () => {
 });
 
 test("vesting pages and reads work independently of the social surface", () => {
-  for (const path of ["/vesting", "/vesting/new", `/vesting/0x${"1".repeat(64)}`, `/api/vesting/0x${"1".repeat(64)}`]) {
+  for (const path of [`/vesting/0x${"1".repeat(64)}`, `/api/vesting/0x${"1".repeat(64)}`]) {
     assert.equal(decideMissionControlRoute(path, false, false), "allow");
   }
 });

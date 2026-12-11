@@ -176,7 +176,6 @@ button.row:active, a.row:active { background: var(--raised); }
 .welcome { display: flex; align-items: flex-start; flex-direction: column; gap: 0.75rem; padding: 1.75rem; }
 .welcome h2 { margin: 0; max-width: 20ch; font-family: var(--display); font-size: 2rem; line-height: 1.15; letter-spacing: -.03em; }
 .welcome [data-ui-button] { margin-top: 0.25rem; }
-.publicLink { display: inline-flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); font-size: 0.8125rem; color: var(--muted); text-decoration: underline; text-underline-offset: 0.1875rem; }
 
 @media (max-width: 760px) {
   .actsD { display: none; }

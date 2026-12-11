@@ -41,7 +41,6 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CreatorEarnings } from "../creator-earnings/CreatorEarnings";
 import type { CreatorEarningsRead } from "../creator-earnings/use-creator-earnings";
 import { RewardsSection } from "../rewards/RewardsPage";
-import { VestingOverview } from "#web/components/vesting/VestingOverview.tsx";
 import type { RewardCoinView, RewardPayoutView } from "../rewards/rewards-model";
 import { sparkOf } from "../prices/price-client";
 import { ChevIcon, GlobeIcon, LockIcon } from "../profile/icons";
@@ -259,7 +258,6 @@ function Welcome({ data, signIn }: Readonly<{ data: PortfolioViewData; signIn?: 
 
       {data.mode === "visitor" ? signIn : null}
       {data.mode === "no-account" ? <ButtonLink href="/sign-in" onClick={event => { if (run("openSignIn")) event.preventDefault(); }} variant="primary">Continue setup</ButtonLink> : null}
-      <Link className={styles.publicLink} href={portfolioPath("claims")}>Look up a public vesting schedule <span aria-hidden="true">↗</span></Link>
     </section>
   );
 }
@@ -580,20 +578,22 @@ function LaunchesBody({ data }: Readonly<{ data: PortfolioViewData }>) {
 /**
  * Claims (the hero's "To claim"): vesting unlocks first, then holder rewards,
  * creator earnings and launch rewards, then the launches you created. One tab
- * instead of Vestings, Rewards and Launches (TS-5, 2026-11-14). A visitor sees
- * the vesting part alone, which keeps the public schedule lookup.
+ * instead of Vestings, Rewards and Launches (TS-5, 2026-11-14). Claims are the
+ * viewer's own money, so a visitor sees none of them (2026-12-11, with the
+ * universal vesting utility and its public schedule lookup).
  */
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
-  const vestings = <PortfolioVestingOverview claims={claims} data={data} nowMs={nowMs} organize={organize} />;
-  if (data.mode === "visitor" || data.mode === "no-account") return vestings;
+  if (data.mode === "visitor" || data.mode === "no-account") {
+    return <EmptyState title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
+  }
   const launches = wallets === null || wallets.length > 0;
   const earnings = data.creatorEarnings;
   return <div className={styles.claims}>
     <section aria-labelledby={organize ? undefined : "pf-vesting"} className={styles.claimsPart}>
       {organize ? null : <h3 className={styles.claimsH} id="pf-vesting">Vesting</h3>}
-      {vestings}
+      <PortfolioVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
     </section>
     <ClaimsSection fold={organize} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
       <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
@@ -614,7 +614,14 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData;
   </div>;
 }
 
-function PortfolioVestingOverview({ data, nowMs, claims, organize }: Readonly<{ data: PortfolioViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims>; organize: boolean }>) {
+/**
+ * Vesting inside Claims: what is ready to claim now, then the presale
+ * allocations still unlocking. Until 2026-12-11 this section wrapped the
+ * universal vesting utility — a wallet's own schedules, "Create vesting" and
+ * a public schedule lookup. Blast is a trading terminal, so that product is
+ * gone; a presale buyer's unlock schedule stays, because it is money owed.
+ */
+function PortfolioVesting({ data, nowMs, claims, organize }: Readonly<{ data: PortfolioViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims>; organize: boolean }>) {
   const phone = usePhoneLayout();
   const holdings = organize ? data.holdings : null;
   const positions = holdings?.positions.filter(position =>
@@ -622,21 +629,22 @@ function PortfolioVestingOverview({ data, nowMs, claims, organize }: Readonly<{ 
   ) ?? [];
   const ready = holdings?.vestings.filter(row => vestingView(row, data.hidden, nowMs, claims).right.kind === "claim") ?? [];
   const readyIds = new Set(ready.map(row => row.schedule_id));
-  const allocations = data.holdings?.vestings ?? [];
-  return <VestingOverview embedded
-    nowMs={nowMs}
-    hidden={data.hidden}
-    allocationIds={allocations.map(row => row.schedule_id)}
-    allocations={presaleAllocations(data, nowMs, claims, allocations.filter(row => !readyIds.has(row.schedule_id)))}
-    claimableHoldings={organize ? {
-      known: holdings !== null && !data.holdingsFailed,
-      content: <>
-        {positions.length ? <PositionsList claims={claims} classes={{ list: styles.pfList, row: styles.posRow }} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
-        {ready.length ? <VestingsList claims={claims} classes={{ list: styles.pfList, row: styles.posRow }} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
-      </>,
-      hasRows: positions.length > 0 || ready.length > 0,
-    } : undefined}
-  />;
+  const allocations = presaleAllocations(data, nowMs, claims, (data.holdings?.vestings ?? []).filter(row => !readyIds.has(row.schedule_id)));
+  const known = holdings !== null && !data.holdingsFailed;
+  const listClasses = { list: styles.pfList, row: styles.posRow };
+  return <>
+    {/* While the holdings are still loading there is nothing to head: the allocations below show the skeleton. */}
+    {organize ? <section aria-labelledby="pf-claimable" className={styles.claimsPart}>
+      <h3 className={styles.claimsH} id="pf-claimable">Available to claim</h3>
+      {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
+      {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
+      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} title="Nothing ready to claim yet" /> : null}
+    </section> : null}
+    {allocations === null ? null : <section aria-labelledby="pf-allocations" className={styles.claimsPart}>
+      <h3 className={styles.claimsH} id="pf-allocations">Presale allocations</h3>
+      {allocations}
+    </section>}
+  </>;
 }
 
 function ClaimsSection({ fold, title, count, heading, children }: Readonly<{ fold: boolean; title: string; count?: number; heading?: string; children: ReactNode }>) {

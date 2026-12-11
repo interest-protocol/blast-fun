@@ -18,7 +18,7 @@ import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
 import { ServiceStatus } from "./ServiceStatus";
 import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
-import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuSeparator, BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
+import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger, useMenuHandle, type MenuHandle } from "./BlastMenu";
 import { DiagnosticText } from "./DiagnosticText";
 import { FeedbackSheet } from "./FeedbackSheet";
 import {
@@ -43,7 +43,7 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { CLAIMS_PATH, HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
@@ -372,7 +372,7 @@ const MORE_LINKS: readonly Readonly<{ label: string; href: string; icon: ReactNo
   { label: "Telegram", href: SITE_TELEGRAM_URL, icon: <TelegramIcon /> },
 ];
 
-/** The rail's More: Vesting, then Blast elsewhere (docs, the map, X and Telegram), opening to the right. */
+/** The rail's More: Blast elsewhere (docs, the map, X and Telegram), opening to the right. Vesting left it on 2026-12-11 with the vesting utility. */
 function RailMore() {
   return (
     <BlastMenu
@@ -382,11 +382,6 @@ function RailMore() {
       placement={moreMenuPlacement}
       trigger={<BlastMenuTrigger aria-label="More" className={styles.navItem}><DotsIcon /><RailLabel>More</RailLabel></BlastMenuTrigger>}
     >
-      <BlastMenuLinkItem className={styles.mitem} render={<Link href={CLAIMS_PATH} />}>
-        <PieIcon />
-        Vesting
-      </BlastMenuLinkItem>
-      <BlastMenuSeparator className={styles.menuSep} />
       {MORE_LINKS.map((link) => (
         <BlastMenuLinkItem aria-label={`${link.label} (opens in a new tab)`} className={styles.mitem} href={link.href} key={link.href} rel="noopener noreferrer" target="_blank">
           {link.icon}

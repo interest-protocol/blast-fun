@@ -47,7 +47,6 @@ import { CompetitionHero } from "../../../src/components/social/competitions/Com
 import competitionStyles from "../../../src/components/social/competitions/CompetitionScreen.module.css";
 import { PortfolioView } from "../../../src/components/social/portfolio/PortfolioView.tsx";
 import { LaunchRewards } from "../../../src/components/social/launch-rewards/LaunchRewards.tsx";
-import { VestingOverview } from "../../../src/components/vesting/VestingOverview.tsx";
 import { portfolioCoverage, portfolioFigures, pricedFigures } from "../../../src/components/social/portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../../src/components/social/use-shell-portfolio.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
@@ -296,7 +295,6 @@ function Surface({ surface, variant, snapshot }: Readonly<{ surface: string; var
   if (surface === "calls") return <div className={profileStyles.page}><ProfileTabs callsign="kaimoreno" calls={{ status: "ready", value: CALLS }} nowMs={NOW} /></div>;
   if (surface === "competitions") return <SignedIn><div className={competitionStyles.screen}><PageHeader title="Competitions" /><CompetitionHero competition={snapshot?.competition ?? COMPETITION} membersTotal={MEMBERS_TOTAL} nowMs={snapshot?.nowMs ?? NOW} /></div></SignedIn>;
   if (surface === "portfolio") return <PortfolioSurface variant={variant} />;
-  if (surface === "vesting") return <SignedIn><VestingOverview nowMs={NOW} /></SignedIn>;
   if (surface === "rewards") return <SignedIn><PageHeader title="Rewards" /><LaunchRewards active addresses={[FIXTURE_WALLET]} hidden={false} /></SignedIn>;
   return <p>Unknown surface.</p>;
 }
