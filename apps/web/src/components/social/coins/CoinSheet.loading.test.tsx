@@ -157,12 +157,13 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
   });
   assert.equal(to.value, typedAddress);
 
-  // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step has to own
-  // the focus it blurs, exactly as the two steps above do. It used to rely on the focus the previous
-  // step left, and the sheet can take that focus back: `Sheet.tsx` re-runs `initialFocus`, which
-  // `CoinSheet.tsx` points at the amount field. When it did, `to.blur()` fired no event, no lookup
-  // began, and the wait below sat on an idle sheet for its full 30 s while the DOM read "Press Enter
-  // or leave the field to look up the name."
+  // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step owns the
+  // focus it blurs, as the two steps above do. It used to rely on the focus the previous step left,
+  // and the withdraw form takes that focus back: its mount effect calls `focusAfterDelay` on the
+  // amount field with a 60 ms delay, which is a plain `setTimeout`, and `act` does not hold real
+  // timers back. When that timer landed between the previous step and this one, `to.blur()` fired no
+  // event, no lookup began, and the wait below sat on an idle sheet for its full 30 s while the DOM
+  // read "Press Enter or leave the field to look up the name."
   await act(async () => {
     to.focus();
     edit(to, "KOTARO.SUI");
