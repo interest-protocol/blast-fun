@@ -89,7 +89,8 @@ export type DesktopPortfolioProps = Readonly<{
   /** Presale funds counted in the total but not in the coin rows. */
   presaleFunds?: string;
   /** The key that opens and closes the drawer ("P"). */
-  hotkey: string;
+  /** The letter Home's board teaches for this pill; absent on every other page, which teaches none. */
+  hotkey?: string;
   /** Cash (SUI, USDC) first, then your coins biggest first; null while they load, empty for the empty line. */
   coins: readonly DesktopPortfolioCoin[] | null;
   /** The money page open inside the drawer (Deposit, Withdraw or Bridge); null shows your coins. */
@@ -234,7 +235,7 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
   // hover of a button pressed many times a session. The warning lives on the total inside (Jose, 2026-12-11).
   const { total, today, todayUsd, hotkey, pricedSubtotal } = portfolio;
   return {
-    "aria-keyshortcuts": keyShortcuts(hotkey),
+    "aria-keyshortcuts": hotkey ? keyShortcuts(hotkey) : undefined,
     "aria-label": `Portfolio ${total}${todaySaid(today, todayUsd)}. ${shown ? "Close" : "Open"}. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd(),
   };
 }
@@ -360,7 +361,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   usePageFocus(root, shown);
   // The key that opened the drawer closes it too; Home's own keys stay quiet while a dialog is open.
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
+    if (!hotkey || event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== hotkey.toUpperCase()) return;
     if (event.target instanceof HTMLElement && typing(event.target)) return;
     event.preventDefault();
     onClose();

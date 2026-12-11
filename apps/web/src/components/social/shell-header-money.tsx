@@ -65,9 +65,9 @@ export function ShellHeaderMoney({ keys, balances, desktop, loading, signedIn, w
   const presetPop = (
     <DesktopPreset
       amount={quick.amount || null} amountsHidden={amountsHidden} balances={payBalances}
-      onAmount={(amount) => setQuick(withPresetQuick(quick, { ...quick, amount }))}
-      onPay={(coin) => setQuick(withPresetPay(quick, coin === "SUI" ? "sui" : "usdc"))}
-      onSlippage={(text) => setQuick(withPresetQuick(quick, { ...quick, slippageBps: Math.round(Number(text) * 100) }))}
+      onAmount={(amount) => setQuick((now) => withPresetQuick(now, { ...now, amount }))}
+      onPay={(coin) => setQuick((now) => withPresetPay(now, coin === "SUI" ? "sui" : "usdc"))}
+      onSlippage={(text) => setQuick((now) => withPresetQuick(now, { ...now, slippageBps: Math.round(Number(text) * 100) }))}
       pay={PAY_COIN[quick.pay]} payKey={keys?.pay} presets={quickPercentPresets(quick.pay, balances?.[quick.pay])}
       slippage={slippageText(quick.slippageBps)} slippages={SLIPPAGE_CHOICES.map(slippageText)}
       {...preset}
