@@ -28,7 +28,7 @@ const examples: KitExample[] = [
     height: 120,
     render: () => (
       <>
-        <PhoneHeader homeHref="#home" 
+        <PhoneHeader homeHref="#home"
           wallet={{ value: "$1,284,000,000.75", today: { text: "\u221277.88%", dir: "down" } }} />
         <PhoneHeader homeHref="#home" wallet={{ value: "$0.00", today: null }} />
       </>

@@ -46,14 +46,14 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
   const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
   if (blocked || onSignIn) {
     return (
-      <Button aria-haspopup={onSignIn ? "dialog" : undefined} aria-label={pending ? "Loading profile" : onSignIn ? "Sign in to your profile" : "Your profile"} className={className} data-header-profile="" disabled={blocked} onClick={onSignIn}>
+      <Button aria-haspopup={onSignIn ? "dialog" : undefined} aria-label={pending ? "Loading profile" : onSignIn ? "Sign in to your profile" : ownProfileLabel(unread)} className={className} data-header-profile="" disabled={blocked} onClick={onSignIn}>
         {face}
       </Button>
     );
   }
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
-      <Menu.Trigger aria-label={unread ? "Your profile, unread notifications" : "Your profile"} className={className} data-header-profile="">
+      <Menu.Trigger aria-label={ownProfileLabel(unread)} className={className} data-header-profile="">
         {face}
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
@@ -76,6 +76,11 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
       </Menu.Portal>
     </Menu.Root>
   );
+}
+
+/** The ball's spoken name: the dot it draws is never the only word for unread notifications. */
+function ownProfileLabel(unread: boolean): string {
+  return unread ? "Your profile, unread notifications" : "Your profile";
 }
 
 /** The ball itself: the reader's face, with the unread dot while the menu is shut. */
