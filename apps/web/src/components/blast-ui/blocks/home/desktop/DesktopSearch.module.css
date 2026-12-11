@@ -9,8 +9,8 @@
   box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), var(--card-edge-a, .08));
 }
 
-[data-blast-ui] .searchTrigger:focus-visible,
-[data-blast-ui] .searchDialog > :global(.k-field):focus-within {
+/* The field inside the dialog takes the same ring from `.k-field` itself (blast-ui.css). */
+[data-blast-ui] .searchTrigger:focus-visible {
   outline: 0.125rem solid var(--focus-color);
   outline-offset: -0.125rem;
 }
@@ -34,10 +34,6 @@
     background: var(--c-fill-hi, #24242b);
     color: var(--ink);
   }
-}
-
-[data-blast-ui] .searchDialog > :global(.k-field) input:focus-visible {
-  box-shadow: none;
 }
 
 .searchTrigger > span:first-of-type {

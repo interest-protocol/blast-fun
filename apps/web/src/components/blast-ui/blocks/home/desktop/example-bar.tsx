@@ -91,15 +91,15 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   );
 }
 
-type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string | null; gain: string; pct: string; dir: "up" | "down"; marketCap: string }>;
+type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string | null; gain: string; pct: string; dir: "up" | "down" }>;
 
 /** The board's coins, biggest first, and one bought outside Blast (no cost: a dash). */
 const BOARD_HELD: readonly Held[] = [
-  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298.00", cost: "$3,014.00", gain: "$1,284.00", pct: "+42.6%", dir: "up", marketCap: "$148K" },
-  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,677.60", cost: "$2,265.30", gain: "$412.30", pct: "+18.2%", dir: "up", marketCap: "$48.2K" },
-  { symbol: "VELA", name: "Vela", tone: "cyan", value: "$982.01", cost: "$923.81", gain: "$58.20", pct: "+6.3%", dir: "up", marketCap: "$94K" },
-  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down", marketCap: "$29K" },
-  { symbol: "SUN", name: "Sun", tone: "warn", value: "$372.19", cost: null, gain: "", pct: "", dir: "up", marketCap: "$121K" },
+  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298.00", cost: "$3,014.00", gain: "$1,284.00", pct: "+42.6%", dir: "up" },
+  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,677.60", cost: "$2,265.30", gain: "$412.30", pct: "+18.2%", dir: "up" },
+  { symbol: "VELA", name: "Vela", tone: "cyan", value: "$982.01", cost: "$923.81", gain: "$58.20", pct: "+6.3%", dir: "up" },
+  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down" },
+  { symbol: "SUN", name: "Sun", tone: "warn", value: "$372.19", cost: null, gain: "", pct: "", dir: "up" },
 ];
 
 
@@ -129,7 +129,6 @@ function heldCoin(held: Held): DesktopPortfolioCoin {
     name: held.name,
     tone: held.tone,
     href: `#${held.symbol.toLowerCase()}`,
-    marketCap: held.marketCap,
     value: held.value,
     cost: held.cost,
     amount: held.cost ? null : `1.2M ${held.symbol}`,
@@ -168,10 +167,12 @@ export type HeaderStart = Readonly<{
   initialPage?: WalletTab | null;
   /** Initial corner sound. A volume also shows the volume control. */
   cornerSound?: Readonly<{ on: boolean; volume?: number }>;
+  /** Some coins have no price, so the total is a part of the money and says so. */
+  unpriced?: boolean;
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [sound, setSound] = useState(initialSound);
   const [menu, setMenu] = useState(menuOpen);
@@ -205,7 +206,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   };
   const money = signedIn ? <>
     <DesktopBalance loading={who === "loading"} onWallet={() => undefined}
-      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, ...popover("portfolio") })} />
+      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
   </> : preset;
   return (
@@ -235,11 +236,12 @@ function presetBalances(who: HeaderStart["who"]) {
 function examplePortfolio(empty: boolean, view: Readonly<{
   total: string; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
   trade: (key: string, side: "buy" | "sell") => void; open: boolean; onOpenChange: (open: boolean) => void;
-  page: WalletTab | null; onPage: (page: WalletTab | null) => void;
+  page: WalletTab | null; onPage: (page: WalletTab | null) => void; unpriced: boolean;
 }>): DesktopPortfolioProps {
-  const { trade, ...rest } = view;
+  const { trade, unpriced, ...rest } = view;
   return {
     ...rest,
+    pricedSubtotal: !empty && unpriced,
     total: empty ? "$0.00" : view.total,
     today: empty ? null : view.today,
     todayUsd: empty || !view.today ? null : "$96.40",
