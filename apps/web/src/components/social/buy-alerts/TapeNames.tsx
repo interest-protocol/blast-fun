@@ -31,10 +31,18 @@ type NameAnswer =
  * its promise to come back; a read still in flight past it is simply ignored.
  */
 async function readOneName(tradeId: string, read: typeof loadTraderName): Promise<NameAnswer> {
+  // Cleared once the race settles, which it almost always does by the answer arriving first. A timer
+  // left behind would still wake the device up to a quarter-minute later to resolve a promise nobody
+  // is holding, once per fill, for as long as the tape runs.
+  let deadlineTimer: number | undefined;
   const deadline = new Promise<NameAnswer>((resolve) => {
-    setTimeout(() => resolve({ outcome: "failed" }), LOOKUP_TIMEOUT_MS);
+    deadlineTimer = window.setTimeout(() => resolve({ outcome: "failed" }), LOOKUP_TIMEOUT_MS);
   });
-  return Promise.race([answerOf(tradeId, read), deadline]);
+  try {
+    return await Promise.race([answerOf(tradeId, read), deadline]);
+  } finally {
+    if (deadlineTimer !== undefined) window.clearTimeout(deadlineTimer);
+  }
 }
 
 async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<NameAnswer> {
@@ -185,6 +193,10 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
     }
 
     const stop = subscribeTapeNameWants(() => schedule(spread(LOOKUP_WAIT_MS)));
+    // Fills already waiting when this effect ran, rather than arriving after it: the switch being
+    // turned on over a tape that is already going, or a remount. Only the subscription above is
+    // notified of a new want, so without this the first of them would wait for the sweep.
+    if (tapeNamesWanted().length > 0) schedule(spread(LOOKUP_WAIT_MS));
     // What a hold, a hidden tab or a lost notification left behind, at whatever the holding-off says:
     // through `schedule`, so a sweep during an outage cannot shorten the hold or start a second chain.
     const sweep = window.setInterval(() => schedule(nameReadWait(failures)), LOOKUP_SWEEP_MS);

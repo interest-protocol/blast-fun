@@ -189,3 +189,25 @@ test("a read that never settles does not take the one read slot with it", async 
     forgetTapeNames();
   }
 });
+
+test("a fill already waiting when the host mounts is read without waiting for the sweep", async () => {
+  const { forgetTapeNames, setTapeNamesEnabled, wantTapeName } = await import("./tape-names.ts");
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  // Queued before the host exists: the switch coming on over a tape that is already going, or a
+  // remount. Only a new want notifies the subscription, so this is the case the sweep used to cover.
+  wantTapeName("150:7:0:0", `0x${"d".repeat(64)}`);
+  const asked: string[] = [];
+  const host = await mount(async (tradeId) => {
+    asked.push(tradeId);
+    return { callsign: "whale", avatarUrl: null };
+  });
+  try {
+    await waitFor(() => asked.length > 0, "the fill queued before the mount is read anyway");
+    assert.deepEqual(asked, ["150:7:0:0"], "and it is the one that was waiting");
+  } finally {
+    await host.close();
+    setTapeNamesEnabled(false);
+    forgetTapeNames();
+  }
+});
