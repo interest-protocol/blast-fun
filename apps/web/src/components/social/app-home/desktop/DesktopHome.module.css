@@ -2,16 +2,12 @@
 /*
  * Home's one measure, read by the header (DesktopHeader.module.css) and the body (.gut below),
  * so the two can never drift apart again. Full bleed, no cap: 24px past the rail, and 24px clear
- * of the corner dock, which holds the last 36px of the window.
+ * of the corner dock, which holds the last 36px of the window. AppShell.module.css repeats the
+ * three values on the header skeleton, which renders outside this element.
  */
 .page { display: flex; min-height: 100vh; min-width: 0; --home-measure: none; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
 .column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
-/* Full bleed (Jose, 2026-12-11: no gap on the left, the width Axiom and Pump.fun use). The
- * body runs from the rail to the floating dock with the same 1rem of air against each, so the
- * right gutter is wider only because the dock strip lives in it: 28px of icons sitting 36px
- * from the window edge, hence 3.25rem to leave that same 1rem beside them. No max-width, so
- * Launches, Trending and Posts all take the whole window. */
 /* Full bleed, measured against Axiom (Jose, 2026-12-11: "the same width as Axiom and Pump.fun").
  * Axiom at a 1445px window: no max-width anywhere in its content chain, content from 76px to
  * 1421px -- a 24px gutter past its rail on the left and 24px to the window edge on the right.

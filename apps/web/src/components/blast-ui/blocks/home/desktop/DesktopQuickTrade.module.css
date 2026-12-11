@@ -14,7 +14,7 @@
    Quick buy and Sell: the row's focus fill while focus is inside, else the panel colour. The board's fade is a
    background gradient, not a mask, so the buttons' focus rings are never clipped. */
 :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) {
-  --lane-cover: var(--card-ground, #09090c);
+  --lane-cover: var(--card-ground, #0a0a0d);
   background: linear-gradient(90deg, transparent, var(--lane-cover) 1rem);
 }
 :global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { --lane-cover: var(--c-fill, #1D1D23); }

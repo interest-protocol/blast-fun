@@ -60,7 +60,10 @@
 .shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
 @media not all and (max-width: 760px) {
-  .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); }
+  /* The skeleton header sits outside DesktopHome's .page, so it repeats Home's measure
+     (DesktopHome.module.css): without it the header jumps from the capped width to full bleed
+     when the board arrives. */
+  .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); --home-measure: none; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
 }
 
@@ -620,7 +623,8 @@
 .balancePopup {
   width: min(20rem, calc(100vw - 1.625rem));
   padding: 1rem;
-  border-radius: var(--rd-f);
+  /* The menus' corner: every surface on the floating tier shares it. */
+  border-radius: var(--rd-l);
   transform-origin: var(--transform-origin);
   transition: opacity 160ms var(--ease), transform 160ms var(--ease);
 }
@@ -651,7 +655,7 @@
   gap: 0.25rem;
   min-height: 4rem;
   border: 0;
-  border-radius: 0.75rem;
+  border-radius: var(--rd-m);
   background: var(--chip);
   color: var(--ink);
   font: inherit;
@@ -663,7 +667,7 @@
 }
 .walletMove svg { width: 1.25rem; height: 1.25rem; color: var(--pink); }
 .walletMove:active { transform: scale(.96); }
-@media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--control-hover); } }
+@media (hover: hover) and (pointer: fine) { .walletMove:hover { background: var(--track); } }
 .walletPortfolio { width: 100%; margin-top: 0.5rem; min-height: max(44px, 2.75rem); color: var(--pink); }
 .balanceAction { width: 100%; min-height: max(44px, 2.75rem); }
 .balanceDescription + .balanceAction { margin-top: 1rem; }

@@ -27,13 +27,16 @@
   /* A card's lit top edge (dark mode) and its hairline. */
   --card-lit: rgba(255, 255, 255, 0);
   /*
-   * A card is one material: light catches its top edge and falls away to the page's ground.
-   * The sheen is a fixed 180px, not a percentage, so a tall lane and a short rail module
-   * catch the light the same way instead of the gradient stretching with the box.
-   * Light mode has no ground to fall to, so the card stays its flat white.
+   * Matte content, glass on top (Jose picked this direction 2026-12-11): a content card is the
+   * page's own ground with one neutral hairline, and no sheen at all. Sheen, blur and shadow
+   * belong to surfaces that float above the page and will go away again. Light keeps the card
+   * white against the page's grey, which is that separation without the lift.
+   * --glass-ground is stated here too, so the floating tier has a light value of its own rather
+   * than depending on every light path overriding --layer-fill.
    */
   --card-sheen: none;
   --card-ground: var(--card);
+  --glass-ground: #ffffff;
   --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-press: #b8125c; --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
   --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
   --notification-dot: var(--pink-ink);
@@ -721,10 +724,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --action-fill:linear-gradient(180deg,#dc2275,var(--pink-ink));
   --action-press:var(--pink-press);
   /* The rail's Launch pill: a quiet tint whose plus carries the pink; hover adds a faint pink ring. */
-  --rail-action-bg:rgba(var(--tint-rgb),.07);
+  --rail-action-bg:rgba(var(--tint-rgb),.06);
   --rail-action-bg-hover:rgba(var(--tint-rgb),.11);
   --rail-action-bg-press:rgba(var(--tint-rgb),.05);
-  --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.09),inset 0 1px 0 rgba(var(--tint-rgb),.06);
+  --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.08);
   --rail-action-ring:inset 0 0 0 1px color-mix(in srgb,var(--pink-accent) 35%,transparent);
   --on-action:var(--on-pink);
   --focus-color:var(--ink);
