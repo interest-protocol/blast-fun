@@ -468,3 +468,21 @@ test("a failed renewal does not strand the fill on screen", (t) => {
   learnTapeName(FILL, profile("maya"), later);
   assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "maya", "so the name comes back when the reader does");
 });
+
+test("flicking the switch off and on keeps the fill on screen named", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  holdTapeName(FILL, STRANGER);
+  learnTapeName(FILL, profile("maya"), NOW);
+
+  // Off, then on, with the answer already past its window: the enable ages what this tab remembers,
+  // so the stale callsign must not come back on its own -- but the fill is still on screen, so it
+  // has to be asked about again rather than left as an address until the next trade.
+  const later = NOW + ANSWER_TTL_MS + 1;
+  setTapeNamesEnabled(false, later);
+  setTapeNamesEnabled(true, later);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, undefined, "the lapsed name does not come back with the switch");
+  assert.deepEqual(tapeNamesWanted(later), [FILL], "it is asked about instead");
+  learnTapeName(FILL, profile("maya"), later);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "maya", "and the read puts the name back");
+});

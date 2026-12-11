@@ -159,7 +159,7 @@ function dropStale(nowMs: number): void {
  * A fill that *is* being asked about keeps its name until that answer lands or fails
  * (`failTapeName`), so an active trader does not blink once a minute.
  */
-export function expireTapeNames(nowMs: number = Date.now()): void {
+export function expireTapeNames(nowMs: number = Date.now(), renewHeld = true): void {
   // The ceiling too: it used to be applied only where a new fill asked about one, so on a tape with
   // nothing arriving an answer could sit past it however long the tab stayed open.
   dropStale(nowMs);
@@ -171,7 +171,7 @@ export function expireTapeNames(nowMs: number = Date.now()): void {
     // being read and left a short address until the next trade arrived. An interval in the board used
     // to re-ask, but it ran on the fill's clock while the answer lapses on its own, which is 0.3-2 s
     // later, so every tick fell inside the window and did nothing. Here there is only one clock.
-    if (held !== null && held.tradeId === tradeId && naming) {
+    if (renewHeld && held !== null && held.tradeId === tradeId && naming) {
       wantTapeName(tradeId, held.actor, nowMs);
       continue;
     }
@@ -196,22 +196,32 @@ export function holdTapeName(tradeId: string | null, actor: string | null = null
 export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): void {
   if (naming === on) return;
   naming = on;
+  // `held` survives this. It is the board's fact about which fill is on screen, not a name, and the
+  // board is what lets it go when the fill does. Clearing it here left nothing to restore it -- the
+  // board's effect watches the fill, not the switch -- so a viewer who flicked the switch off and on
+  // had the fill in front of them go back to a short address and stay there.
   if (!on) {
     wanted.clear();
     missed.clear();
-    held = null;
   }
   // Turning it back on must not bring a lapsed name with it. Expiry is stopped while the switch is
   // off, so what this tab remembers may be a trader who has gone private since; age it before it is
   // published, or a viewer flicking the switch would restore the old callsign until the next tick.
-  else expireTapeNames(nowMs);
+  // Without the renewal: a renewal keeps the old name up while it re-reads, which is right when an
+  // answer lapses under a fill nobody touched, because that name is a minute old at most. The switch
+  // is different -- expiry is stopped while it is off, so what this tab remembers may be minutes old
+  // and the trader may have gone private in between. A viewer flicking it on gets the address until
+  // the read lands, which is the stricter way round and what the ask below is for.
+  else expireTapeNames(nowMs, false);
   republish();
   // And ask who the trader on screen is, which nothing else will: the tape asks when a fill arrives,
   // and on a quiet tape the next fill may be minutes away or never.
-  if (on && offered) {
-    const { tradeId, actor } = offered;
+  // Either the fill that arrived while the switch was off, or the one on screen now. A fresh answer
+  // makes this a no-op, so the common flick costs nothing.
+  const ask = offered ?? held;
+  if (on && ask) {
     offered = null;
-    wantTapeName(tradeId, actor, nowMs);
+    wantTapeName(ask.tradeId, ask.actor, nowMs);
   }
 }
 
@@ -250,6 +260,7 @@ export function forgetTapeNames(): void {
   wanted.clear();
   missed.clear();
   offered = null;
+  held = null;
   followed = NOBODY;
   naming = false;
   republish();
