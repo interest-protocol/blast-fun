@@ -30,6 +30,10 @@ Paid spots apply to the list Home opens on and nothing else. Sort by anything,
 filter by anything, open Graduating or New, and the order is the one the trader
 asked for. A paid spot never overrides a trader's own choice.
 
+They are bound to whatever Home opens on, not to the word Trending, and that is
+deliberate: if the default list ever changes, the paid spots follow it, because
+what was sold is the attention of a trader who has just arrived.
+
 We do not watch the buyer's wallet. If they sell, they sell; they can sell
 anywhere. The day they paid for runs its course.
 
