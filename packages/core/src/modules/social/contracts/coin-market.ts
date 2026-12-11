@@ -98,6 +98,11 @@ export const HOME_HOLDERS_DEFAULT = 50;
 export const HOME_HOLDERS_MAX = 100;
 /** `exits=1` on the holders read. Opt-in: open tabs from before these fields parse a holder strictly and refuse the page. */
 export const HOME_HOLDER_EXITS_PARAM = "exits";
+/**
+ * `why=1` on the holders read. Opt-in for the same reason `exits` is: a tab
+ * from before these fields parses a holder strictly and refuses the page.
+ */
+export const HOME_HOLDER_WHY_PARAM = "why";
 /** `creator=1` on the public trades read: the coin creator's own trades. */
 export const HOME_CREATOR_TRADES_PARAM = "creator";
 
@@ -111,6 +116,12 @@ export const HOME_CREATOR_TRADES_PARAM = "creator";
  * A sale's coin and a coin launched on a Blast curve, filling or graduated,
  * have a basis. Every holder of any other coin (a tracked pool's) answers the
  * unknown basis: only some of its trades are indexed.
+ *
+ * With `why=1`: `why_entry_id`, `why_at_ms` and `why_rockets` beside the `why`
+ * itself — the post the why is on, when the why was written, and how many
+ * rockets that post holds. A why lives on its author's own post about the coin,
+ * so the rockets are that post's, which is what a reader rockets. All three are
+ * null exactly when `why` is.
  *
  * With `exits=1`: `sold_atoms` and `proceeds_usd`, every sale the holder made
  * and its dollars. Several holders' average exit price is the sum of their
@@ -163,10 +174,12 @@ export function socialHomeHoldersPath(
   coinType: string,
   limit: number = HOME_HOLDERS_DEFAULT,
   exits = false,
+  why = false,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
   if (exits) params.set(HOME_HOLDER_EXITS_PARAM, "1");
+  if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
 

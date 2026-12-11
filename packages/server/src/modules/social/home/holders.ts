@@ -5,6 +5,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
   HOME_HOLDER_EXITS_PARAM,
+  HOME_HOLDER_WHY_PARAM,
   HOME_HOLDERS_DEFAULT,
   HOME_HOLDERS_MAX,
   type HomeHolderPosition,
@@ -74,7 +75,9 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  *   own posts about the coin (a commit, claim or trade the naming rule
  *   attributes to it now), as its theses and the coin's discussion count
  *   them. Public social state, so it is shown whether or not the account
- *   shares its portfolio; a wallet no account names has none.
+ *   shares its portfolio; a wallet no account names has none. With `why=1` it
+ *   also answers the post that why is on, when it was written and that post's
+ *   rockets, so the row can carry a why the way the coin's theses do.
  */
 
 const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().max(HOME_HOLDERS_MAX));
@@ -82,6 +85,11 @@ const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe
 /** `exits`, at most once and only `1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
 export function parseHoldersExits(params: URLSearchParams): boolean {
   return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_EXITS_PARAM), HOME_HOLDER_EXITS_PARAM) !== null;
+}
+
+/** `why`, at most once and only `1`: add the why's post, time and rockets. */
+export function parseHoldersWhy(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_WHY_PARAM), HOME_HOLDER_WHY_PARAM) !== null;
 }
 
 /** `limit`, at most once, 1 to `HOME_HOLDERS_MAX` (default `HOME_HOLDERS_DEFAULT`). */
@@ -129,7 +137,9 @@ const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address 
  * for it now.
  */
 export const HOLDER_WHYS_SQL = `
-  SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text
+  SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text, w.entry_id,
+    (EXTRACT(EPOCH FROM w.created_at) * 1000)::bigint::text AS created_at_ms,
+    (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = w.entry_id AND r.reaction = 'rocket') AS rockets
   FROM social_whys w
   CROSS JOIN LATERAL (
     SELECT a.kind, a.actor, a.timestamp_ms AS occurred_at_ms, a.coin_type FROM chain_read_v1.activity a
@@ -214,6 +224,15 @@ export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: n
   return quotePerToken(BigInt(cents[1]! + cents[2]!), 2, heldAtoms, decimals);
 }
 
+/** One holder's why: its text, the post it is on, when it was written, and that post's rockets. */
+type WhyRow = Readonly<{ account_id: string; text: string; entry_id: string; created_at_ms: string; rockets: number }>;
+
+/** The three `why=1` fields, all null together when the holder has no why. */
+function whyFields(row: WhyRow | null): Pick<HomeHolderPosition, "why_entry_id" | "why_at_ms" | "why_rockets"> {
+  if (row === null) return { why_entry_id: null, why_at_ms: null, why_rockets: null };
+  return { why_entry_id: row.entry_id, why_at_ms: Number(row.created_at_ms), why_rockets: row.rockets };
+}
+
 /** `hiddenKinds`: the activity kinds the request does not show (trades while trading is hidden); no why on one is a thesis, and hidden sells answer unknown exits. */
 export type HoldersReadContext = Readonly<{
   nowMs: number;
@@ -223,6 +242,8 @@ export type HoldersReadContext = Readonly<{
   trackedPoolMarket?: typeof readTrackedPoolMarket;
   /** Add each holder's exits (`HOME_HOLDER_EXITS_PARAM`). */
   exits?: boolean;
+  /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
+  why?: boolean;
 }>;
 
 /**
@@ -337,9 +358,9 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     readPeople(db, accountIds),
     accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
     accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds]) : null,
-    accountIds.length ? db.read<{ account_id: string; text: string }>(HOLDER_WHYS_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
+    accountIds.length ? db.read<WhyRow>(HOLDER_WHYS_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
-  const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row.text]));
+  const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));
   const walletsOf = walletsOfHolders(rows, new Set((sharing?.rows ?? []).map((row) => row.account_id)), accountWallets?.rows ?? []);
   const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, coin.coin_type, walletsOf, bounds);
   const price: PortfolioPrice | null = coin.price_usd !== null && coin.price_as_of_ms !== null
@@ -356,6 +377,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const sellsShown = !context.hiddenKinds.includes("trade_sell");
   const positions = rows.map((row): HomeHolderPosition => {
     const book = bookOf(row);
+    const why = row.account_id === null ? null : whyOf.get(row.account_id) ?? null;
     const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
@@ -363,7 +385,8 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       share_bps: shareBps(row.balance, supply),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
-      why: row.account_id === null ? null : whyOf.get(row.account_id) ?? null,
+      why: why === null ? null : why.text,
+      ...(context.why ? whyFields(why) : {}),
       ...figures,
       ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
     };

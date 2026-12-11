@@ -443,6 +443,24 @@ test("parity: a named holder's why is its latest active why on its own post abou
     const whyOf = new Map(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder.why]));
     // Maya's newest; leo's though his portfolio is private; the anonymous wallet has none.
     assert.deepEqual([...whyOf], [[W.anon, null], ["maya", "Adding on the breakout"], ["leo", "Leo's case"]]);
+    // Without why=1 the three fields never appear, so a tab from before this change parses the row unchanged.
+    assert.ok(page.holders.every((holder) => !("why_entry_id" in holder)));
+    // With why=1 the row also answers the post the why is on, when it was written and that post's rockets,
+    // so a reader can open and rocket the thesis it is showing. A key that is not 'rocket' is not a rocket.
+    await admin.query(
+      "INSERT INTO social_reactions (entry_id, account_id, reaction) VALUES ($1, $2, 'rocket'), ($1, $3, 'rocket'), ($4, $2, 'fire')",
+      [entry(mayaBuy!), A.leo, A.maya, entry(leoBuy!)],
+    );
+    const asked = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&why=1`), "home-holders-page", "public, s-maxage=10");
+    const rowOf = new Map(asked.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder]));
+    const maya = rowOf.get("maya")!;
+    assert.equal(maya.why_entry_id, entry(mayaBuy!));
+    assert.equal(maya.why_rockets, 2);
+    assert.ok(typeof maya.why_at_ms === "number" && maya.why_at_ms > 0, "a why carries when it was written");
+    assert.equal(rowOf.get("leo")!.why_rockets, 0, "'fire' is not a rocket");
+    // A holder with no why answers all three as null, never a 0 that would read as "nobody rocketed it".
+    const anon = rowOf.get(W.anon)!;
+    assert.deepEqual([anon.why, anon.why_entry_id, anon.why_at_ms, anon.why_rockets], [null, null, null, null]);
     // While trading is hidden, a why on a trade is no thesis: maya's commit why is the line, leo has none.
     const hiddenPage = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`, false), "home-holders-page", "public, s-maxage=10");
     assert.deepEqual(hiddenPage.holders.map((holder) => holder.why), [null, "Early to the team", null]);
