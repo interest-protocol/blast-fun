@@ -35,3 +35,27 @@ test("Search keeps the selected link visible when preceding results arrive", asy
   await render([coins, people], 1);
   assert.equal(scrolled.length, 2);
 });
+
+test("the Hot cards show only before a term, and stay out of the results listbox", async (t) => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  const hot = [{
+    key: "c:0xa", href: "/coin/0xa", name: "Stone Cut", symbol: "STONE", value: "$48.2K",
+    spark: [1, 2, 3], sparkTrend: "up" as const, change: { text: "+12.4%", dir: "up" as const },
+    label: "Stone Cut, STONE, market cap $48.2K, +12.4%",
+  }];
+  const render = (typed: boolean) => act(() => root.render(
+    <SearchPanel listId="search" topic="all" topicKeys={{ all: "1", coins: "2", people: "3", posts: "4" }}
+      groups={[]} hot={hot} active={0} typed={typed} onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
+  ));
+
+  await render(false);
+  const card = container.querySelector('[aria-label="Stone Cut, STONE, market cap $48.2K, +12.4%"]');
+  assert.ok(card, "the card is drawn with nothing typed");
+  assert.equal(card.closest('[role="listbox"]'), null, "the card is not a result option");
+  assert.equal(container.querySelector('[role="listbox"]')?.querySelectorAll('[role="option"]').length, 0);
+
+  await render(true);
+  assert.equal(container.querySelector('[aria-label="Stone Cut, STONE, market cap $48.2K, +12.4%"]'), null);
+});

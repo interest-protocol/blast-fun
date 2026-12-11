@@ -20,6 +20,7 @@ import { LoadingIndicator } from "../../../LoadingIndicator.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
 import styles from "./SwapDialog.module.css";
 
@@ -69,6 +70,8 @@ export type SwapPicker = Readonly<{
   /** Base coins kept apart from the ranked markets. */
   chips: readonly Readonly<{ coin: SwapCoin; current: boolean }>[];
   groups: readonly SwapPickGroup[];
+  /** What is moving right now, as cards across the top while browsing; they stand in for the Trending rows. */
+  hot?: readonly HotCoinCard[];
   trendingFeedback?: TrendingFeedback;
   /** A search with no match. */
   empty: boolean;
@@ -313,9 +316,12 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   const browsing = !picker.query.trim();
   const shownScope = browsing ? scope : "all";
   const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
-  const groups = shownScope === "all"
+  // The cards draw the same coins the Trending rows would, so only one of the two shows.
+  const hot = browsing && shownScope !== "new" && shownScope !== "graduated" ? picker.hot ?? [] : [];
+  const scoped = shownScope === "all"
     ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
     : picker.groups.filter(({ id }) => id === shownScope);
+  const groups = hot.length ? scoped.filter(({ id }) => id !== "trending") : scoped;
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
@@ -345,6 +351,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
         if (!browsing) onQuery("");
       }} options={PICKER_SCOPES} value={shownScope} />
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
+        {hot.length ? <HotCoins coins={hot} onChoose={(coin) => onChoose(coin.key, picker.side)} /> : null}
         {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
             {browsing ? (

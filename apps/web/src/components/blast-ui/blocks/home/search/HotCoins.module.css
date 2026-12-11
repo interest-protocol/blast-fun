@@ -1,0 +1,126 @@
+/* The Hot strip: cards a trader reads at a glance, above the results. Spacing matches
+   the panel's rows (`.sr-gh` and `.sr-r` pad 8px), so the strip lines up with them. */
+
+.strip {
+  display: grid;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+/* The board's group heading, as `.sr-gh` draws it. */
+.heading {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--c-muted, #98989f);
+}
+
+.rail {
+  display: flex;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline mandatory;
+  scrollbar-width: none;
+}
+
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.card {
+  display: grid;
+  gap: 8px;
+  flex: 0 0 auto;
+  inline-size: 168px;
+  padding: 10px;
+  border: 1px solid rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+  border-radius: var(--rd-m);
+  color: inherit;
+  text-decoration: none;
+  scroll-snap-align: start;
+  transition: background-color 0.16s cubic-bezier(0.23, 1, 0.32, 1), transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.card:hover,
+.card:focus-visible {
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
+}
+
+.card:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  .card:active {
+    transform: none;
+    opacity: 0.7;
+  }
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+
+.mark {
+  inline-size: 28px;
+  block-size: 28px;
+}
+
+.names {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.name,
+.ticker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.ticker {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--c-muted, #98989f);
+}
+
+/* The line keeps a fixed band, so a coin without one never shortens its card. */
+.plot {
+  display: block;
+  block-size: 36px;
+}
+
+.plot > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.figures {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.value {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}

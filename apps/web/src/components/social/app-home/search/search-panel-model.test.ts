@@ -7,6 +7,7 @@ import {
   coinSearchQuery,
   homeCoinMatches,
   homeCoinRow,
+  hotCoinCards,
   livePicks,
   panelGroups,
   panelRowIds,
@@ -154,4 +155,26 @@ test("a Home coin pasted without its leading zeros still matches its Home row", 
   const padded = coin("PAD", "Padded", { address: `0x${"0".repeat(8)}${"ab".repeat(28)}::moon::MOON` });
   const pasted = `0x${"ab".repeat(28)}::moon::MOON`;
   assert.deepEqual(homeCoinMatches([padded], coinSearchQuery(pasted).toLowerCase()).map((c) => c.symbol), ["PAD"]);
+});
+
+test("hotCoinCards keeps Home's order, drops a repeat, and carries the line and figures", () => {
+  const hotCoin = (address: string, symbol: string) => coin(symbol, `${symbol} coin`, {
+    address, href: `/coin/${address}`, marketCap: "$48.2K", spark: [1, 2, 3], sparkTrend: "up",
+    change: { text: "+12.4%", dir: "up", bps: 1240 },
+  });
+  const cards = hotCoinCards([hotCoin("0xa", "AAA"), hotCoin("0xb", "BBB"), hotCoin("0xa", "AAA")]);
+  assert.deepEqual(cards.map((card) => card.key), ["c:0xa", "c:0xb"]);
+  assert.equal(cards[0]!.href, "/coin/0xa");
+  assert.deepEqual(cards[0]!.spark, [1, 2, 3]);
+  assert.equal(cards[0]!.value, "$48.2K");
+  assert.equal(cards[0]!.label, "AAA coin, AAA, market cap $48.2K, +12.4%");
+});
+
+test("the Trending rows stand down only while the Hot cards draw the same coins", () => {
+  const rows = [{ key: "c:0xa", href: "/coin/0xa", face: { kind: "coin", symbol: "AAA" } as const, name: "A", sub: "AAA", label: "A, AAA" }];
+  const input = { term: "", topic: "all" as const, recents: [], coins: rows, people: [], posts: [] };
+  assert.equal(panelGroups({ ...input, hot: true }).some((group) => group.id === "coins"), false);
+  assert.equal(panelGroups({ ...input, hot: false }).some((group) => group.id === "coins"), true);
+  // With a term the Coins group is the answer, cards or no cards.
+  assert.equal(panelGroups({ ...input, term: "aaa", hot: true }).some((group) => group.id === "coins"), true);
 });

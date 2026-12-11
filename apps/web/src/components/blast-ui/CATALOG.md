@@ -861,6 +861,7 @@ The contents of Home's Search dialog: topic tabs, the grouped results as a listb
 | Example | Title | Frame |
 | --- | --- | --- |
 | `search-panel` | Search panel (board) | desktop |
+| `search-panel-no-hot` | Search panel, no Hot coins read | desktop |
 | `search-panel-typed` | Search panel, results for a term | desktop |
 | `search-panel-none` | Search panel, nothing matched | desktop |
 | `search-panel-loading` | Search panel, first answer on its way | desktop |

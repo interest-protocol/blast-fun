@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { DesktopSearch } from "../desktop/DesktopSearch.tsx";
 import styles from "./example-search.module.css";
+import type { HotCoinCard } from "./HotCoins.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelGroup, type SearchTopic } from "./SearchPanel.tsx";
 
 const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "neutral", value: string, change: string) => ({
@@ -36,6 +37,22 @@ export const BOARD_GROUPS: readonly SearchPanelGroup[] = [
 
 const [, TRENDING, PEOPLE, POSTS] = BOARD_GROUPS;
 
+/** A line that rises, falls or barely moves, so the cards show all three colours. */
+const line = (dir: "up" | "down" | "flat") => {
+  const step = dir === "up" ? 1.6 : dir === "down" ? -1.4 : 0.05;
+  return Array.from({ length: 24 }, (_, n) => 100 + step * n + Math.sin(n / 2) * 2.2);
+};
+
+/** The board's Hot strip with nothing typed: what is moving, card by card. */
+export const BOARD_HOT: readonly HotCoinCard[] = [
+  { key: "c:STONE", href: "#STONE", name: "Stone Cut", symbol: "STONE", tone: "cyan", value: "$48.2K", spark: line("up"), sparkTrend: "up", change: { text: "+12.4%", dir: "up" }, label: "Stone Cut, STONE, market cap $48.2K, +12.4%" },
+  { key: "c:SNOW", href: "#SNOW", name: "Snowball", symbol: "SNOW", tone: "violet", value: "$52.1K", spark: line("up"), sparkTrend: "up", change: { text: "+8.1%", dir: "up" }, label: "Snowball, SNOW, market cap $52.1K, +8.1%" },
+  { key: "c:AUG", href: "#AUG", name: "August", symbol: "AUG", tone: "warn", value: "$148K", spark: line("up"), sparkTrend: "up", change: { text: "+3.8%", dir: "up" }, label: "August, AUG, market cap $148K, +3.8%" },
+  { key: "c:MOON", href: "#MOON", name: "Paper Moon", symbol: "MOON", tone: "neutral", value: "$9.4K", spark: line("down"), sparkTrend: "down", change: { text: "−2.6%", dir: "down" }, label: "Paper Moon, MOON, market cap $9.4K, −2.6%" },
+  { key: "c:HUSH", href: "#HUSH", name: "Hush", symbol: "HUSH", tone: "neutral", value: "$1.1K", spark: line("flat"), sparkTrend: "flat", change: { text: "0.0%", dir: "flat" }, label: "Hush, HUSH, market cap $1.1K, 0.0%" },
+  { key: "c:LONGNAME", href: "#LONG", name: "A very long coin name indeed", symbol: "LONGTICKER", tone: "violet", value: null, change: null, label: "A very long coin name indeed, LONGTICKER" },
+];
+
 /** The board's panel after typing "sto" (All). */
 export const BOARD_TYPED: readonly SearchPanelGroup[] = [
   { id: "coins", title: "Coins", rows: [TRENDING!.rows[1]!] },
@@ -45,19 +62,22 @@ export const BOARD_TYPED: readonly SearchPanelGroup[] = [
 
 const KEYS = Object.fromEntries(SEARCH_TOPICS.map((topic, n) => [topic, `Alt ${n + 1}`])) as Record<SearchTopic, string>;
 
-export type SearchExampleProps = Readonly<{ query?: string; groups?: readonly SearchPanelGroup[]; loading?: boolean; topic?: SearchTopic }>;
+export type SearchExampleProps = Readonly<{ query?: string; groups?: readonly SearchPanelGroup[]; hot?: readonly HotCoinCard[]; loading?: boolean; topic?: SearchTopic }>;
 
 /** The field and its open panel, every control live (topics, highlight). */
-export function SearchExample({ query = "", groups = BOARD_GROUPS, loading, topic: start = "all" }: SearchExampleProps) {
+export function SearchExample({ query = "", groups = BOARD_GROUPS, hot = BOARD_HOT, loading, topic: start = "all" }: SearchExampleProps) {
   const [open, setOpen] = useState(true);
   const [text, setText] = useState(query);
   const [topic, setTopic] = useState<SearchTopic>(start);
   const [active, setActive] = useState(0);
   const term = text.trim().toLowerCase();
-  const matches = term ? groups.map((group) => ({
+  // As the panel's model does: with nothing typed the Hot cards stand in for the Trending rows.
+  const browsing = term === "" && hot.length > 0;
+  const shown = browsing ? groups.filter((group) => group.id !== "coins") : groups;
+  const matches = term ? shown.map((group) => ({
     ...group,
     rows: group.rows.filter((row) => `${row.name} ${row.sub}`.toLowerCase().includes(term)),
-  })) : groups;
+  })) : shown;
   const changeQuery = (next: string) => {
     setText(next);
     setActive(0);
@@ -65,7 +85,8 @@ export function SearchExample({ query = "", groups = BOARD_GROUPS, loading, topi
   return (
     <div className={styles.stage}>
       <DesktopSearch activeId={searchOptionId("sr-list", active)} hotkey="/" listId="sr-list" onOpenChange={setOpen} onQueryChange={changeQuery} open={open} query={text}>
-        <SearchPanel active={active} groups={matches} helpKey="?" listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
+        <SearchPanel active={active} groups={matches} helpKey="?" hot={hot} listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
+          onOpenHot={(_, event) => { event.preventDefault(); setOpen(false); }}
           onOpen={(_, event) => { event.preventDefault(); setOpen(false); }} onTopic={setTopic} topic={topic} topicKeys={KEYS} typed={text.trim() !== ""} />
       </DesktopSearch>
     </div>

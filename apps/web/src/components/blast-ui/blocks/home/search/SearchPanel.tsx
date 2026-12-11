@@ -9,6 +9,7 @@ import { Delta } from "../../../kit/Delta.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { HotCoins, type HotCoinCard } from "./HotCoins.tsx";
 import styles from "./SearchPanel.module.css";
 
 /** The panel's topics, in the board's order; Alt+1..4 picks them while the field has focus. */
@@ -56,6 +57,10 @@ export type SearchPanelProps = Readonly<{
   typed: boolean;
   /** Waiting for the first answer: placeholder rows hold the panel's height. */
   loading?: boolean;
+  /** What is moving right now, shown as cards above the suggestions while nothing is typed. */
+  hot?: readonly HotCoinCard[];
+  /** A hot card was opened: remember it and close, as a result row does. */
+  onOpenHot?: (coin: HotCoinCard, event: MouseEvent<HTMLAnchorElement>) => void;
   /** The keyboard shortcut and action for opening Hotkeys. */
   helpKey?: string;
   onHotkeys?: () => void;
@@ -70,7 +75,7 @@ export const searchOptionId = (listId: string, index: number) => `${listId}-o-${
  * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
-export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, helpKey, onHotkeys }: SearchPanelProps) {
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, hot, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
   const activeId = searchOptionId(listId, active);
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
@@ -81,6 +86,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
     <div className={styles.panel}>
       <SegTabs aria-label="Topics" className="sr-tabs" size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
+      {!typed && hot?.length ? <HotCoins coins={hot} onOpen={onOpenHot} /> : null}
       <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={`sr-list ${styles.results}`} id={listId} role="listbox">
         {loading ? <Placeholder /> : groups.filter((group) => group.rows.length).map((group) => (
           <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">

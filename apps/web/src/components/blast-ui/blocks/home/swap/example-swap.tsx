@@ -70,6 +70,23 @@ function row(symbol: Symbol, current: Symbol | null): SwapPickRow {
     : { coin: c, top: market[0], sub: market[1], dir: "up", label: `${c.name}, ${symbol}, market cap ${market[0]}`, current: symbol === current };
 }
 
+/** A line that rises or falls, so the Hot cards show both colours. */
+const hotLine = (dir: "up" | "down") =>
+  Array.from({ length: 24 }, (_, n) => 100 + (dir === "up" ? 1.6 : -1.4) * n + Math.sin(n / 2) * 2.2);
+
+/** The picker's Hot cards: the same trending coins its rows would list. */
+const HOT = (["PRISM", "MOON", "MINT", "ZEST", "KELP", "NIGHT", "RAD", "QUILL"] as const).map((symbol, n) => {
+  const coin = SWAP_COINS[symbol];
+  const [value, change] = MARKET[symbol] ?? ["", ""];
+  const dir = change.startsWith("−") ? ("down" as const) : ("up" as const);
+  return {
+    key: coin.key, name: coin.name, symbol, logo: coin.logo, tone: coin.tone, toneKey: coin.key,
+    spark: hotLine(n % 4 === 3 ? "down" : "up"), sparkTrend: dir,
+    value, change: change ? { text: change, dir } : null,
+    label: `${coin.name}, ${symbol}, market cap ${value}, ${change}`,
+  };
+});
+
 function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPicker {
   const chips = (["SUI", "USDC"] as const).map((s) => ({ coin: SWAP_COINS[s], current: s === current }));
   if (query === "st") return { side, query, chips, groups: [{ id: "results", title: "Results", rows: (["AUG", "STONE", "ZEST"] as const).map((s) => row(s, current)) }], empty: false };
@@ -79,6 +96,7 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
     query,
     chips,
     empty: false,
+    hot: HOT,
     groups: [
       { id: "recent", title: "Recent", rows: (["STONE", "SNOW"] as const).map((s) => row(s, current)) },
       { id: "yours", title: "Yours", rows: (["AUG", "STONE", "USDC", "VELA", "SNOW", "SUN", "SUI", "DRIFT", "CLOUD"] as const).map((s) => row(s, current)) },

@@ -2,7 +2,7 @@ import { ago } from "@blast/core/web/format.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/presales.ts";
 
-import type { SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
@@ -50,6 +50,34 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
     label: [coin.name, coin.symbol, value ? `market cap ${value}` : null, coin.change?.text].filter(Boolean).join(", "),
     ...(value || coin.change ? { figures: { value: value ?? "", change: coin.change } } : {}),
   };
+}
+
+/** How many cards the Hot strip holds: what fits a scan without becoming a list. */
+export const HOT_COINS_MAX = 8;
+
+/**
+ * The Hot strip's cards: Home's coins in the order Home ranks them, each with the line and
+ * figures its row already carries. Shown with nothing typed, in place of the Trending rows,
+ * so one set of coins is never drawn twice.
+ */
+export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT_COINS_MAX): HotCoinCard[] {
+  const seen = new Set<string>();
+  return coins
+    .filter((coin) => !seen.has(coin.address) && seen.add(coin.address))
+    .slice(0, limit)
+    .map((coin) => ({
+      key: `c:${coin.address}`,
+      href: coin.href,
+      name: coin.name,
+      symbol: coin.symbol,
+      logo: coin.logo,
+      toneKey: coin.address,
+      spark: coin.spark,
+      sparkTrend: coin.sparkTrend,
+      value: coin.marketCap,
+      change: coin.change,
+      label: [coin.name, coin.symbol, coin.marketCap ? `market cap ${coin.marketCap}` : null, coin.change?.text].filter(Boolean).join(", "),
+    }));
 }
 
 /** A coin the coins route found that Home does not show: its price and 24 h move (no market cap in that read). */
@@ -128,10 +156,12 @@ export type PanelInput = Readonly<{
   coins: readonly SearchPanelRow[];
   people: readonly SearchPanelRow[];
   posts: readonly SearchPanelRow[];
+  /** The Hot strip is drawing the same coins above the list, so the Trending rows drop out. */
+  hot?: boolean;
 }>;
 
 /** The groups in the board's order and sizes. */
-export function panelGroups({ term, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
+export function panelGroups({ term, topic, recents, coins, people, posts, hot = false }: PanelInput): SearchPanelGroup[] {
   const all = topic === "all";
   const limit = all ? 4 : 8;
   const groups: SearchPanelGroup[] = [];
@@ -139,7 +169,8 @@ export function panelGroups({ term, topic, recents, coins, people, posts }: Pane
     const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
     groups.push({ id: "recent", title: "Recent", rows: recent.slice(0, 3) });
   }
-  if (all || topic === "coins") groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
+  const showCoins = (all || topic === "coins") && !(hot && !term);
+  if (showCoins) groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: people.slice(0, all ? 3 : limit) });
   if (all || topic === "posts") groups.push({ id: "posts", title: "Posts", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
