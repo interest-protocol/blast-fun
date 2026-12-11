@@ -29,9 +29,11 @@ export function pasteDecimal(event: ClipboardEvent<HTMLInputElement>, apply: (te
   if (!pasted.includes(",")) return;
   event.preventDefault();
   const input = event.currentTarget;
+  const start = input.selectionStart ?? input.value.length;
   const end = input.selectionEnd ?? input.value.length;
-  const text = capped(input, insertDecimal(input.value, input.selectionStart ?? input.value.length, end, pasted));
-  keepCaret(input, text.length - (input.value.length - end), text);
+  const tail = input.value.length - end;
+  const text = capped(input, insertDecimal(input.value, start, end, pasted), start, tail);
+  keepCaret(input, text.length - tail, text);
   apply(text);
 }
 
@@ -49,7 +51,7 @@ export function dropDecimal(event: DragEvent<HTMLInputElement>, apply: (text: st
   if (input.ownerDocument.activeElement === input && input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0) === dropped) return;
   event.preventDefault();
   input.focus();
-  apply(capped(input, decimalPoint(dropped.trim())));
+  apply(capped(input, decimalPoint(dropped.trim()), 0, 0));
 }
 
 /**
@@ -67,9 +69,19 @@ export function keepCaret(input: HTMLInputElement, at: number, shown: string): v
   });
 }
 
-/** `maxLength` is the browser's cut on typed and pasted text; text written past the browser keeps to it. */
-function capped(input: HTMLInputElement, text: string): string {
-  return input.maxLength >= 0 ? text.slice(0, input.maxLength) : text;
+/**
+ * `maxLength` is the browser's cut on typed and pasted text, and it cuts the
+ * text arriving, never the field: pasting `0,0` over the first zero of
+ * `00001.25` in an eight-character box keeps the `.25` after the selection, so
+ * a slippage draft of 1.25% does not become 1.2%. Text written past the browser
+ * keeps to the same rule. `head` and `tail` are the field's own text on either
+ * side of the arriving run.
+ */
+function capped(input: HTMLInputElement, text: string, head: number, tail: number): string {
+  const over = input.maxLength >= 0 ? text.length - input.maxLength : 0;
+  if (over <= 0) return text;
+  const arriving = text.slice(head, text.length - tail);
+  return text.slice(0, head) + arriving.slice(0, Math.max(0, arriving.length - over)) + text.slice(text.length - tail);
 }
 
 /**
