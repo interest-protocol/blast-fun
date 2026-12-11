@@ -53,8 +53,12 @@ Before shipping a changed interaction, try it at normal speed on desktop and a p
   before changing what that schema holds: the job's size floor and its three
   named tables are tied to the current shape.
 
-Target `main`. Use the [contributor checks](README.md#check-a-change) to verify
-the affected workspace.
+Target `dev` for anything a trader can see, and `main` only for work that cannot
+change the UI: backend API routes that add rather than alter, blast-infra, and docs.
+Jose, 2026-12-11: "Anything that impacts UI goes into dev", and `dev` reaches `main`
+through the release PR, not through a feature branch. Dev web reads main's backend, so
+an additive route on `main` already serves dev. Use the
+[contributor checks](README.md#check-a-change) to verify the affected workspace.
 
 Either Fable or Astra must review every PR.
 
