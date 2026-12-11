@@ -289,7 +289,16 @@ test("turning the switch off takes every name off the tape, learnt ones included
   assert.equal(told, 1, "the tape redraws without them");
   assert.equal(tapeNamesNow().size, 0, "a viewer who turns names off sees no names, however this tab learnt them");
 
-  setTapeNamesEnabled(true);
+  setTapeNamesEnabled(true, NOW);
   assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "and turning it back on costs no reads");
   assert.equal(tapeNamesNow().get(MAYA)?.callsign, "maya");
+});
+
+test("turning the switch back on does not bring a lapsed name with it", (t) => {
+  naming(t);
+  learnTapeName(STRANGER, profile("whale"), NOW);
+  setTapeNamesEnabled(false);
+  // Expiry is stopped while the switch is off, so this trader may have gone private in between.
+  setTapeNamesEnabled(true, NOW + ANSWER_TTL_MS + 1);
+  assert.equal(tapeNamesNow().get(STRANGER), undefined, "the old callsign is not restored, not even for one tick");
 });

@@ -10,54 +10,9 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useViewerStateStore } from "../ViewerState";
 import { callSocialApi, type TokenSource } from "../social-api";
+import { EXPIRE_EVERY_MS, FOLLOWING_WALLETS_STALE_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
 import { loadTraderName, TraderNameRefused } from "./trader-name-read.ts";
 import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
-
-/** The followed people are read once and stay fresh this long; a follow or unfollow here reads them again. */
-export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
-/**
- * The pace of the name reads.
- *
- * A wallet with no name is read as soon as its fill is on screen, after a short wait plus a spread of
- * up to `LOOKUP_SPREAD_MS`. The wait lets the wallets of one moment queue together; the spread is
- * because every tab watching the same board gets the same fill at the same instant, and ten thousand
- * tabs asking in the same 50 ms would be a stampede however cacheable the URL is. One read at a time,
- * `LOOKUP_GAP_MS` between them.
- *
- * Each read is one wallet at one chain time, so its URL is the same in every tab and the answer is
- * shared for 10 s at the edge: the origin reads a stranger once, not once per tab. A tab's own cost
- * is one read per wallet it has not seen in the last minute, and none at all for the traders already
- * in front of it, which is the steady state.
- *
- * A read that fails waits `FAIL_HOLD_MS`, doubled per failure up to `FAIL_HOLD_CAP_MS` and spread, so
- * a sick endpoint is asked less and less rather than every turn. A refusal is not retried at all.
- */
-export const LOOKUP_WAIT_MS = 300;
-export const LOOKUP_SPREAD_MS = 1_500;
-export const LOOKUP_GAP_MS = 250;
-export const LOOKUP_TIMEOUT_MS = 15_000;
-export const FAIL_HOLD_MS = 2_000;
-export const FAIL_HOLD_CAP_MS = 60_000;
-/** A turn that picks up whatever a hold, a hidden tab or a lost notification left behind. */
-export const LOOKUP_SWEEP_MS = 30_000;
-/**
- * How often names past their window are taken off the tape. It costs nothing — no read, no request —
- * and it has to be its own clock: the tape goes quiet, the phone keeps the last trade on screen, and
- * no fill then arrives to notice that a name has lapsed. Worst case a name is this much older than
- * `ANSWER_TTL_MS` when it goes.
- */
-export const EXPIRE_EVERY_MS = 10_000;
-
-/**
- * How long to wait before the next read: the gap between two good ones, or a hold that doubles with
- * each failure in a row up to its cap. Every wait but the gap carries a spread of up to
- * `LOOKUP_SPREAD_MS`, because ten thousand tabs see the same fill in the same instant and a fixed
- * wait would send them all at once.
- */
-export function nameReadWait(failures: number, spread: number = Math.random()): number {
-  if (failures === 0) return LOOKUP_GAP_MS;
-  return Math.min(FAIL_HOLD_MS * 2 ** (failures - 1), FAIL_HOLD_CAP_MS) + spread * LOOKUP_SPREAD_MS;
-}
 
 /** What one read came back with. A read never throws here, so the loop below needs no try of its own. */
 type NameAnswer =
@@ -177,6 +132,22 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
       }, wait);
     }
 
+    /**
+     * What an answer decides, over any turn already waiting.
+     *
+     * A wallet arriving while a read is in flight arms a turn a few hundred ms out. If that read then
+     * fails, `schedule` would leave the short turn in place and the hold the failure just earned would
+     * be dropped on the floor -- the next read going out in 300 ms instead of 2 s, and a sick endpoint
+     * asked at full speed through an outage. The answer always wins, so the hold always lands.
+     */
+    function rearm(wait: number) {
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+      schedule(wait);
+    }
+
     async function ask() {
       if (asking || !live || document.visibilityState === "hidden") return;
       const next = tapeNamesWanted()[0];
@@ -195,7 +166,7 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
         // A name that was holding the screen while this answer was on its way goes now.
         failTapeName(next.address);
       }
-      schedule(nameReadWait(failures));
+      rearm(nameReadWait(failures));
     }
 
     const stop = subscribeTapeNameWants(() => schedule(spread(LOOKUP_WAIT_MS)));

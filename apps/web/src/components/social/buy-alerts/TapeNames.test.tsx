@@ -6,7 +6,7 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { FAIL_HOLD_CAP_MS, FAIL_HOLD_MS, LOOKUP_GAP_MS, nameReadWait } = await import("./TapeNames.tsx");
+const { FAIL_HOLD_CAP_MS, FAIL_HOLD_MS, LOOKUP_GAP_MS, nameReadWait } = await import("./tape-name-pacing.ts");
 
 test("a good read waits only the gap; each failure in a row waits longer, spread, up to the cap", () => {
   assert.equal(nameReadWait(0, 0.5), LOOKUP_GAP_MS, "the gap carries no spread: one tab asking twice is not a herd");
@@ -122,7 +122,7 @@ test("a 429 is the server being busy, not a wrong ask: it holds off instead of s
 
 test("a failing endpoint is asked less and less, and nothing can start a second chain of reads", async () => {
   const { forgetTapeNames, setTapeNamesEnabled, wantTapeName } = await import("./tape-names.ts");
-  const { FAIL_HOLD_MS } = await import("./TapeNames.tsx");
+  const { FAIL_HOLD_MS } = await import("./tape-name-pacing.ts");
   forgetTapeNames();
   setTapeNamesEnabled(true);
   const at: number[] = [];
@@ -157,7 +157,7 @@ test("a failing endpoint is asked less and less, and nothing can start a second 
 
 test("a read that never settles does not take the one read slot with it", async () => {
   const { forgetTapeNames, setTapeNamesEnabled, tapeNamesNow, wantTapeName } = await import("./tape-names.ts");
-  const { LOOKUP_TIMEOUT_MS } = await import("./TapeNames.tsx");
+  const { LOOKUP_TIMEOUT_MS } = await import("./tape-name-pacing.ts");
   // `gatedFetch` refreshes the gate without a signal, so a stalled refresh never rejects. The read
   // must still settle, or this tab would never name anybody again.
   assert.ok(LOOKUP_TIMEOUT_MS >= 1_000, "the deadline is the only thing that ends such a read");
@@ -172,8 +172,12 @@ test("a read that never settles does not take the one read slot with it", async 
     await act(async () => {
       wantTapeName(`0x${"b".repeat(64)}`, Date.now());
       await waitFor(() => reads >= 1, "the read goes out and hangs");
+      // The second read is the point: it can only happen if the deadline settled the first. Unmounting
+      // after one would pass just as well with a host stuck on `asking` for the life of the tab, which
+      // is the failure this guards. 15 s deadline, then the 2 s hold and its spread.
+      await waitFor(() => reads >= 2, "the deadline settles the hung read and the loop carries on", 28_000);
     });
-    assert.equal(tapeNamesNow().size, 0, "nothing is named meanwhile, and the tape keeps the short address");
+    assert.equal(tapeNamesNow().size, 0, "and nothing is named by a read that never answered");
   } finally {
     await host.close();
     forgetTapeNames();

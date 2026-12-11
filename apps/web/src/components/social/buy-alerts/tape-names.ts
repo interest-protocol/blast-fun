@@ -131,6 +131,9 @@ function dropStale(nowMs: number): void {
  * (`failTapeName`), so an active trader does not blink once a minute.
  */
 export function expireTapeNames(nowMs: number = Date.now()): void {
+  // The ceiling too: it used to be applied only where a trade asked about a wallet, so on a tape with
+  // nothing arriving an answer could sit past it however long the tab stayed open.
+  dropStale(nowMs);
   let gone = false;
   for (const [wallet, { atMs }] of looked) {
     if (nowMs - atMs < ANSWER_TTL_MS || wanted.has(wallet)) continue;
@@ -144,10 +147,14 @@ export function expireTapeNames(nowMs: number = Date.now()): void {
  * Whether the tape names anybody at all: the device's "Show trader names" switch. Turning it off
  * takes every name off the tape at once, learnt ones included, not only the ones still to be read.
  */
-export function setTapeNamesEnabled(on: boolean): void {
+export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): void {
   if (naming === on) return;
   naming = on;
   if (!on) wanted.clear();
+  // Turning it back on must not bring a lapsed name with it. Expiry is stopped while the switch is
+  // off, so what this tab remembers may be a trader who has gone private since; age it before it is
+  // published, or a viewer flicking the switch would restore the old callsign until the next tick.
+  else expireTapeNames(nowMs);
   republish();
 }
 
