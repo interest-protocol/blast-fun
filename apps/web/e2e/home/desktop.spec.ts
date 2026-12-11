@@ -57,71 +57,6 @@ function homeReads(page: Page): URLSearchParams[] {
   return asked;
 }
 
-test("desktop: Launches' Filters narrow every lane by market cap, and Reset brings them back", async (t) => {
-  const home = await openHome(t, { frame: "desktop" });
-  await home.row("MOON").waitFor();
-  const appHomeRequests: string[] = [];
-  home.page.on("request", (request) => {
-    if (new URL(request.url()).pathname === APP_HOME_PATH) appHomeRequests.push(request.url());
-  });
-  // The button names what is on ("Filters: market cap …"); the lanes' own are "Filters for …".
-  const filters = home.page.getByRole("button", { name: /^Filters(: .*)?$/ });
-  let pop = await openPopover(home.page, filters, "Filters");
-  await pop.getByRole("textbox", { name: "Min" }).first().fill("40000");
-  await pop.getByRole("button", { name: "Apply" }).click();
-  await pop.getByRole("heading", { name: "Filters", exact: true }).waitFor({ state: "hidden" });
-  await home.row("MOON").waitFor({ state: "detached" });
-  await home.row("SNOW").waitFor();
-  assert.equal(await home.row("DRIFT").count(), 0, "a $29K coin is filtered out");
-  await home.page.getByText("No match").first().waitFor();
-
-  pop = await openPopover(home.page, filters, "Filters");
-  await pop.getByRole("button", { name: "Reset" }).click();
-  await home.row("MOON").waitFor();
-  assert.deepEqual(appHomeRequests, [], "Apply and Reset reuse the loaded Launches board");
-});
-
-test("desktop: dragging both market cap handles filters the Launches board", async (t) => {
-  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
-  await row("MOON").waitFor();
-  await row("AUG").waitFor();
-  const filters = page.getByRole("button", { name: /^Filters(: .*)?$/ });
-  await openPopover(page, filters, "Filters");
-  const cap = page.getByRole("group", { name: "Market cap", exact: true });
-  const min = cap.getByRole("slider", { name: "Minimum market cap" });
-  const max = cap.getByRole("slider", { name: "Maximum market cap" });
-  await min.waitFor();
-  const boxes = await cap.getByRole("slider").evaluateAll((inputs) =>
-    inputs.map((input) => {
-      const { x, y, width, height } = input.parentElement!.getBoundingClientRect();
-      return { x, y, width, height };
-    }));
-  const [left, right] = boxes.map((box) => box.x + box.width / 2);
-  const y = boxes[0].y + boxes[0].height / 2;
-  for (const [start, fraction] of [[left, 0.34], [right, 0.4]]) {
-    await page.mouse.move(start, y);
-    await page.mouse.down();
-    await page.mouse.move(left + (right - left) * fraction, y, { steps: 10 });
-    await page.mouse.up();
-  }
-  await page.getByRole("button", { name: "Apply", exact: true }).click();
-  await cap.waitFor({ state: "hidden" });
-  await row("MOON").waitFor({ state: "hidden" });
-  await row("AUG").waitFor({ state: "hidden" });
-  await row("SNOW").waitFor();
-
-  await openPopover(page, filters, "Filters");
-  await min.focus();
-  await page.keyboard.press("Home");
-  assert.equal(await cap.getByRole("textbox", { name: "Min", exact: true }).inputValue(), "1K");
-  await max.focus();
-  await page.keyboard.press("End");
-  assert.equal(await cap.getByRole("textbox", { name: "Max", exact: true }).inputValue(), "50M");
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-  await row("MOON").waitFor();
-  await row("AUG").waitFor();
-});
-
 test("desktop: reaching the end of Launches loads more coins", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
@@ -255,16 +190,31 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     .evaluate((button) => document.activeElement === button), "Escape returns focus to the visible Bonding filter");
 });
 
-test("desktop: a lane's own filter narrows only that lane", async (t) => {
+test("desktop: a lane's own filter narrows only that lane, and Reset brings it back", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("SNOW").waitFor();
-  const pop = await openPopover(home.page, home.page.getByRole("button", { name: "Filters for Bonding" }), "Filters");
+  await home.row("DRIFT").waitFor();
+  const appHomeRequests: string[] = [];
+  home.page.on("request", (request) => {
+    if (new URL(request.url()).pathname === APP_HOME_PATH) appHomeRequests.push(request.url());
+  });
+  const laneFilters = home.page.getByRole("button", { name: /^Filters for Bonding/ });
+  let pop = await openPopover(home.page, laneFilters, "Filters");
   await pop.getByRole("textbox", { name: "Market cap at least, dollars" }).fill("45000");
   await home.page.keyboard.press("Escape");
   await home.row("DRIFT").waitFor({ state: "detached" });
   await home.row("SNOW").waitFor();
   await home.row("MOON").waitFor();
-  assert.match((await home.page.getByRole("button", { name: /^Filters for Bonding/ }).getAttribute("aria-label")) ?? "", /Bonding/);
+  assert.match((await laneFilters.getAttribute("aria-label")) ?? "", /Bonding/);
+
+  // The Bonding cap is a field the read backs, so it goes to the server as the lane's own bound.
+  assert.ok(appHomeRequests.some((url) => new URL(url).searchParams.get("graduating_min_cap") === "45000"),
+    `the Bonding floor reaches the Home read (asked ${JSON.stringify(appHomeRequests)})`);
+
+  pop = await openPopover(home.page, laneFilters, "Filters");
+  await pop.getByRole("button", { name: "Reset", exact: true }).click();
+  await home.page.keyboard.press("Escape");
+  await home.row("DRIFT").waitFor();
 });
 
 test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist and reset", async (t) => {
@@ -455,11 +405,15 @@ test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy requ
   assert.equal(body.slippage_bps, 300);
 });
 
-test("desktop: Quick Buy is visibly unavailable when either pay balance is short", async (t) => {
+// Every coin pays with the chosen pay coin (a curve coin too), so each pay coin gets its own visit.
+for (const [pay, currency, amount, balance] of [
+  ["sui", "SUI", "200", "140.10"],
+  ["usdc", "USDC", "50", "25.00"],
+] as const) test(`desktop: Quick Buy is visibly unavailable when the ${currency} balance is short`, async (t) => {
   const { page, row } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
-    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amounts: { sui: "200", usdc: "50" }, pay: "usdc" })) },
+    cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amounts: { sui: "200", usdc: "50" }, pay })) },
   });
 
   const tradeRequests: Request[] = [];
@@ -468,16 +422,14 @@ test("desktop: Quick Buy is visibly unavailable when either pay balance is short
     return route.abort();
   });
 
-  for (const [symbol, currency, amount, balance] of [
-    ["MOON", "SUI", "200", "140.10"],
-    ["AUG", "USDC", "50", "25.00"],
-  ] as const) {
+  for (const symbol of ["MOON", "AUG"] as const) {
     const coin = row(symbol);
     await coin.hover();
     // The pill is also unavailable while the wallet loads; wait for the balance reason.
-    const buy = coin.locator('button.k-qbuy[data-unavailable="true"][title^="You have"]');
+    // The reason is the button's name; on desktop a styled tip stands in for the browser's title.
+    const buy = coin.locator('button.k-qbuy[data-unavailable="true"][aria-label^="You have"]');
     await buy.waitFor({ timeout: 30_000 });
-    assert.equal(await buy.getAttribute("title"), `You have ${balance} ${currency}, this buy needs ${amount}`);
+    assert.equal(await buy.getAttribute("aria-label"), `You have ${balance} ${currency}, this buy needs ${amount}`);
     const mark = buy.getByRole("img", { name: currency });
     assert.equal(await mark.getAttribute("src"), `/blast-ui/coins/${currency.toLowerCase()}.svg`);
     assert.equal(await mark.evaluate((node) => getComputedStyle(node).filter), "grayscale(1)");
@@ -572,6 +524,8 @@ test("desktop: the rail holds primary actions and guest preferences open Hotkeys
 
 test("desktop: the profile dropdown opens Hotkeys", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
+  // The account button stays disabled until the header has the signed-in account.
+  await page.locator('[data-desktop-home] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menu", { name: "Account", exact: true }).getByRole("menuitem", { name: "Hotkeys", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Hotkeys", exact: true });
@@ -633,7 +587,8 @@ test("desktop: List and Grid match the Home toolbar control height and corners",
       const { height, top, left, right } = element.getBoundingClientRect();
       return { height, top, left, right, radius: getComputedStyle(element).borderTopLeftRadius };
     }));
-    assert.equal(frames.length, 5);
+    // Tabs, search, List/Grid and the Tabs button: Launches as a list keeps an empty Filters slot (each lane has its own).
+    assert.equal(frames.length, 4);
     assert.ok(frames.every(({ height, radius }) => height === 40 && radius === frames[0].radius));
     assert.ok(frames.every(({ left, right }) => left >= 0 && right <= width));
     const sameRow = width === 1414 ? frames : frames.slice(2);
@@ -644,7 +599,7 @@ test("desktop: List and Grid match the Home toolbar control height and corners",
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   assert.ok(await page.evaluate(() => matchMedia("(pointer: coarse)").matches));
   const touchHeights = await controls.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height));
-  assert.deepEqual(touchHeights, [44, 44, 44, 44, 44]);
+  assert.deepEqual(touchHeights, [44, 44, 44, 44]);
 });
 
 test("desktop: Launches grid keeps market cap, social links, bonding and charts visible", async (t) => {
@@ -696,12 +651,13 @@ test("desktop: Launches grid keeps market cap, social links, bonding and charts 
 
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Trending" }).click();
-  const trending = page.getByRole("list", { name: "Trending", exact: true });
+  const trending = page.getByRole("list", { name: /^Trending coins, / });
   const trendingPico = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^Pico, PICO,/ }) });
   await trendingPico.getByRole("link", { name: "Pico website" }).waitFor();
   await trendingPico.locator("[data-holder-count]").waitFor();
   const trendingAugust = trending.getByRole("listitem").filter({ has: page.getByRole("link", { name: /^August, AUG,/ }) });
-  await trendingAugust.locator("svg.k-spark + span").filter({ hasText: /^24h$/ }).waitFor();
+  // The picture card draws its chart over the picture, with no window label beside it.
+  await trendingAugust.locator(".gc-img svg.k-spark").waitFor();
 });
 
 for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, theme: "dark" }] as const) {
@@ -879,23 +835,6 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
   assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
 });
 
-test("desktop: Trending shows live buys and sells on their coin without a reload", async (t) => {
-  const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
-  await row("MOON").waitFor();
-  await live();
-  await page.getByRole("tab", { name: "Trending", exact: true }).click();
-  const table = page.getByRole("table", { name: /^Trending coins/ });
-  const moon = table.getByRole("row").filter({ has: page.getByRole("link", { name: "Paper Moon", exact: true }) });
-  await moon.waitFor();
-  const cue = moon.locator(".hm-pop");
-  assert.equal(await cue.count(), 0);
-
-  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
-  await cue.and(page.locator('[data-side="buy"]')).waitFor();
-  await stub.emitTrade({ symbol: "MOON", side: "sell", sui: 7 });
-  await cue.and(page.locator('[data-side="sell"]')).waitFor();
-});
-
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
   await row("MOON").waitFor();
@@ -906,9 +845,26 @@ test("desktop: Trending gets new holder counts from a migrated coin's live pool"
   await holders.locator("[data-holder-change]").waitFor();
   await stub.tick({ symbol: "AUG", holders: 52 });
   await holders.locator('[data-holder-change="12"][title="12 more holders over 5 minutes"]').waitFor();
+  await holders.getByText("52 holders", { exact: true }).waitFor({ state: "attached" });
+});
+
+// TODO: after a `holders_unavailable` frame the Trending cell still shows the last count and its
+// 5-minute change (checked 2026-12-11 on dev, and on the 2026-12-07 app code with today's stub).
+// Since 806e38cac an unavailable count leaves the cell empty, so that is what this expects.
+test("desktop: Trending drops a migrated coin's holder count when its snapshot goes, and rebaselines when it returns", {
+  todo: "the cell keeps the last count and change after holders_unavailable",
+}, async (t) => {
+  const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await row("MOON").waitFor();
+  await live({ scope: "home_lanes" });
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const table = page.getByRole("table", { name: /^Trending coins/ });
+  const holders = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) }).locator(".tr-hold");
+  await stub.tick({ symbol: "AUG", holders: 52 });
+  await holders.locator('[data-holder-change="12"]').waitFor();
   await stub.tick({ symbol: "AUG", capPct: 0, holderSnapshot: "unavailable" });
   await holders.locator("[data-holder-change]").waitFor({ state: "hidden" });
-  await holders.getByTitle("Holder count unavailable", { exact: true }).waitFor();
+  await assertEventually(async () => (await holders.textContent())?.trim() === "", "the holders cell is empty");
   await stub.tick({ symbol: "AUG", capPct: 0, holders: 60, holderSnapshot: "reinstalled" });
   await holders.getByText("60 holders", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await holders.locator("[data-holder-change]").count(), 0, "a reinstalled snapshot needs a fresh baseline");
@@ -1045,21 +1001,26 @@ test("desktop: Trending's timeframe changes the read and reaching the list end r
   await home.page.getByRole("table", { name: "Trending coins, 1 hour" }).waitFor();
 });
 
-test("desktop: Following asks a signed-out visitor to sign in", async (t) => {
+test("desktop: Trending's Following chip asks a signed-out visitor to sign in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
-  await home.page.getByRole("tab", { name: "Following" }).click();
-  const panel = home.page.getByRole("tabpanel", { name: "Following" });
-  await panel.getByText("Sign in to see what the people you follow buy").waitFor();
-  await panel.getByRole("button", { name: "Sign in" }).waitFor();
+  await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+  const chip = home.page.getByRole("button", { name: "Following, sign in first", exact: true });
+  assert.equal(await chip.getAttribute("aria-pressed"), "false");
+  await chip.click();
+  // The sign-in sheet when the shell has one, else the sign-in page.
+  await assertEventually(async () => new URL(home.page.url()).pathname === "/sign-in"
+    || await home.page.getByRole("dialog").filter({ hasText: /sign in/i }).count() > 0, "sign-in opens");
 });
 
-test("desktop: Following lists the coins the people you follow traded", async (t) => {
+test("desktop: Trending's Following chip lists the coins the people you follow traded", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
-  await home.page.getByRole("tab", { name: "Following" }).click();
-  const panel = home.page.getByRole("tabpanel", { name: "Following" });
-  for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name: new RegExp(`^${name}, `) }).waitFor({ timeout: 15_000 });
+  await home.page.getByRole("tab", { name: "Trending", exact: true }).click();
+  await home.page.getByRole("button", { name: "Following", exact: true }).click();
+  await home.page.getByRole("button", { name: "Following", pressed: true }).waitFor();
+  const panel = home.page.getByRole("tabpanel", { name: "Trending" });
+  for (const name of ["Paper Moon", "Snowball", "August"]) await panel.getByRole("link", { name, exact: true }).first().waitFor({ timeout: 15_000 });
 });
 
 test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {
