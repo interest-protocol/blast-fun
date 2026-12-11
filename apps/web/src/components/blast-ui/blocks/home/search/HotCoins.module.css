@@ -20,7 +20,7 @@
 [data-blast-ui] .rail {
   display: flex;
   gap: 8px;
-  padding: 2px 8px 6px;
+  padding: 4px 8px 8px;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: inline mandatory;
@@ -36,7 +36,7 @@
   gap: 8px;
   flex: 0 0 auto;
   inline-size: 168px;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
   border-radius: var(--rd-m);
   color: inherit;
@@ -62,7 +62,7 @@
 
   [data-blast-ui] .card:active {
     transform: none;
-    opacity: 0.7;
+    opacity: .7;
   }
 }
 
@@ -111,7 +111,7 @@
 
 [data-blast-ui] .figures {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: baseline;
   justify-content: space-between;
 }
@@ -119,5 +119,5 @@
 [data-blast-ui] .value {
   font-size: 14px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 20px;
 }
