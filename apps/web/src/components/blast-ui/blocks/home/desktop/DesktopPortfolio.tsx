@@ -6,12 +6,13 @@ import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "../../../Icons.tsx";
+import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, InfoIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
+import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
-import { SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { ChevronDownIcon, SwapIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
@@ -49,13 +50,11 @@ export type DesktopPortfolioCoin = Readonly<{
   toneKey?: string;
   /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
   href?: string;
-  /** "$1.2M"; left out when unknown. */
-  marketCap?: string | null;
   /** What it is worth now ("$1,234.50"). */
   value: string;
   /** What you paid ("$800.00"); left out when the cost is unknown. */
   cost?: string | null;
-  /** How much you hold ("140.10 SUI"), shown under the value when there is no cost to show. */
+  /** How much you hold ("140.1 SUI"), shown under the value when there is no cost to show. */
   amount?: string | null;
   /** Your gain on it: the amount and the percent ("+54.3%"); null when unknown. */
   gain: (DesktopMove & Readonly<{ pct: string }>) | null;
@@ -231,11 +230,12 @@ function usePageReset(open: boolean, page: WalletTab | null, onPage: ((next: Wal
 }
 
 function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
+  // No `title`: the browser's own tooltip put the unpriced-assets warning under the cursor on every
+  // hover of a button pressed many times a session. The warning lives on the total inside (Jose, 2026-12-11).
   const { total, today, todayUsd, hotkey, pricedSubtotal } = portfolio;
   return {
     "aria-keyshortcuts": keyShortcuts(hotkey),
     "aria-label": `Portfolio ${total}${todaySaid(today, todayUsd)}. ${shown ? "Close" : "Open"}. ${pricedSubtotal ? PARTIAL_BALANCE_NOTE : ""}`.trimEnd(),
-    title: pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined,
   };
 }
 
@@ -254,6 +254,7 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
           {ARROW[today.dir]} {today.amount}
         </span>
       ) : null}
+      <ChevronDownIcon className={styles.caret} />
     </>
   );
 }
@@ -264,23 +265,44 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const [whole, cents] = splitCents(total);
   return (
     <div className={styles.hero}>
-      <span aria-hidden="true" className={`num ${styles.big}`}>{whole}<small>{cents}</small></span>
+      <span className={styles.bigRow}>
+        <span aria-hidden="true" className={`num ${styles.big}`}>{whole}<small>{cents}</small></span>
+        {portfolio.pricedSubtotal ? <PartialMark /> : null}
+      </span>
       {today ? (
         <span aria-hidden="true" className={`k-delta num ${styles.today}`} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
         </span>
       ) : null}
-      <span className="vh">{`Worth ${total}${todaySaid(today, todayUsd)}.`}</span>
+      <span className="vh">{`Worth ${total}${todaySaid(today, todayUsd)}.${portfolio.pricedSubtotal ? ` ${PARTIAL_BALANCE_NOTE}` : ""}`}</span>
     </div>
   );
 }
 
-const PAGES: readonly Readonly<{ value: WalletTab; label: string; id: string; "aria-controls": string }>[] = [
-  { value: "deposit", label: WALLET_TAB_LABEL.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
-  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
-  { value: "bridge", label: WALLET_TAB_LABEL.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
-];
+/**
+ * The total's warning, as a mark beside it: some coins have no price, so they are not in the figure.
+ * It was a sentence under the total, which read as part of the headline and stayed there for good; a
+ * mark says the same thing to anyone who wonders, and the rows it is about say "No price" themselves
+ * (Jose, 2026-12-11). A button, so the words are a keyboard stop and a press holds them open: the
+ * tip's own answer to a press is to close, which on a touch screen is the whole of the interaction.
+ * The hero already says the sentence to a screen reader, so the button's name is the short one.
+ */
+function PartialMark() {
+  const [open, setOpen] = useState(false);
+  return (
+    <HoverTip onOpenChange={(next, why) => setOpen(why.reason === "trigger-press" ? !open : next)} open={open} say={PARTIAL_BALANCE_NOTE}>
+      <IconButton aria-label="What this total leaves out" className={styles.mark} size="xs"><InfoIcon /></IconButton>
+    </HoverTip>
+  );
+}
+
 const IO_ICON: Readonly<Record<WalletTab, ReactNode>> = { deposit: <ArrowDownIcon />, withdraw: <ArrowUpIcon />, bridge: <BridgeIcon /> };
+/* The same three icons and words as the buttons on the drawer's home, so the head reads as one control. */
+const PAGES: readonly Readonly<{ value: WalletTab; label: string; icon: ReactNode; id: string; "aria-controls": string }>[] = [
+  { value: "deposit", label: WALLET_TAB_LABEL.deposit, icon: IO_ICON.deposit, id: "pf-tab-deposit", "aria-controls": "pf-panel" },
+  { value: "withdraw", label: WALLET_TAB_LABEL.withdraw, icon: IO_ICON.withdraw, id: "pf-tab-withdraw", "aria-controls": "pf-panel" },
+  { value: "bridge", label: WALLET_TAB_LABEL.bridge, icon: IO_ICON.bridge, id: "pf-tab-bridge", "aria-controls": "pf-panel" },
+];
 
 const typing = (target: HTMLElement) =>
   /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable || Boolean(target.closest('[role="textbox"],[role="combobox"],[role="searchbox"]'));
@@ -395,7 +417,6 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   return (
     <>
       <div className={styles.head}><Hero portfolio={portfolio} /></div>
-      {portfolio.pricedSubtotal ? <p className={`k-row-sub ${styles.note}`}>{PARTIAL_BALANCE_NOTE}</p> : null}
       {portfolio.presaleFunds ? <p className={`k-row-sub ${styles.note}`}>{portfolio.presaleFunds}</p> : null}
       <div className={styles.io}>
         {PAGES.map((each) => (
@@ -453,14 +474,18 @@ function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
 
 type GainMissing = NonNullable<DesktopPortfolioCoin["gainMissing"]>;
 
-/** The coin's face: its tile, name and market cap, a link to its page when it has one (cash does not). */
+/**
+ * The coin's face: its tile, its ticker and its name, a link to its page when it has one (cash does
+ * not). The ticker leads, as it does on every other list in the app and in Withdraw, where the same
+ * holding used to lead with its name (Jose, 2026-12-11).
+ */
 function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: string }>) {
   const face = (
     <>
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
       <span aria-hidden="true" className="pf-cn">
-        <b>{coin.name}</b>
-        {coin.marketCap ? <span className="num">{coin.marketCap}</span> : null}
+        <b>{coin.symbol}</b>
+        {coin.name && coin.name.toLowerCase() !== coin.symbol.toLowerCase() ? <span className={styles.coinName}>{coin.name}</span> : null}
       </span>
     </>
   );
@@ -468,27 +493,36 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
   return <span className="pf-c">{face}<span className="vh">{said}</span></span>;
 }
 
-/** What it is worth, over what it cost you, or over how much of it you hold when the cost is unknown. */
+/**
+ * What it is worth, over what it cost you, or over how much of it you hold when the cost is unknown.
+ * A coin with no price says so in place of the figure, so the warning on the total points at the
+ * rows it is about instead of leaving the trader to find them.
+ */
 function ValueCell({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
-  const under = coin.cost ? `In ${coin.cost}` : coin.amount;
+  const under = coin.cost ? `Cost ${coin.cost}` : coin.amount;
   return (
     <span aria-hidden="true" className="pf-val num">
-      <b>{coin.value}</b>
+      {coin.value ? <b>{coin.value}</b> : <b className={styles.none}>No price</b>}
       {under ? <span>{under}</span> : null}
     </span>
   );
 }
 
-/** Your gain; with none, a dash for a coin you trade (bought elsewhere), nothing for cash. The row speaks the reason. */
+/**
+ * Your gain; with none, a dash and, under the cursor, the one line that says why. Every row without
+ * a gain shows the dash, cash included: a blank cell on SUI beside a dash on a meme coin read as two
+ * different states when both mean the same thing (Jose, 2026-12-11). The row already speaks the
+ * reason, so the tip is for the eyes.
+ */
 function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; missing: GainMissing }>) {
   const { gain } = coin;
   if (!gain) {
-    const text = missing.text ?? (coin.buy ? "—" : null);
-    return (
-      <span aria-hidden="true" className="pf-g num" title={missing.note}>
-        {text ? <b className={styles.none}>{text}</b> : null}
+    const cell = (
+      <span className={`pf-g num ${styles.noGain}`}>
+        <b aria-hidden="true" className={styles.none}>{missing.text ?? "—"}</b>
       </span>
     );
+    return missing.note ? <HoverTip say={missing.note}>{cell}</HoverTip> : cell;
   }
   return (
     <span aria-hidden="true" className="pf-g num" data-dir={gain.dir} data-fx={flash(gain)}>

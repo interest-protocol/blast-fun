@@ -321,6 +321,14 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
     },
     flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff },
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
+    /*
+     * No wallet and an empty form: nothing is in the places held for a route and a rate, and the only
+     * thing that can fill them is the trader's own first keystroke, which fills both at once. With a
+     * wallet the places are held through every state, so flipping direction still moves nothing (see
+     * `QuoteFacts`). The one move left: a returning trader whose outside wallet is remembered sees
+     * the button drop once as the live panel replaces the loading one, before anything is pressable.
+     */
+    bare: input.wallet === null && input.amount.trim() === "" && input.route === null && input.details === null && !input.quoting && input.line.text === "",
     quoting: input.quoting,
     fees: input.fees,
     line: input.line,

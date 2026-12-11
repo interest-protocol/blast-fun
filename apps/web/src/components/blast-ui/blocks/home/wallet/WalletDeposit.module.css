@@ -1,0 +1,16 @@
+/*
+ * The deposit address, mirrored from the board's `.ws-addr` row (kit.css) where this panel needs more
+ * than the board drew: the whole address, not a shortened stand-in.
+ */
+
+/*
+ * Every character of the address, wrapped over two lines (Jose, 2026-12-11). A shortened address asks
+ * the trader to trust that the hidden middle is right, and money sent to the wrong chain or wallet does
+ * not come back. The Copy button beside it stays the fast path; this is the one that can be checked.
+ */
+.address.address {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

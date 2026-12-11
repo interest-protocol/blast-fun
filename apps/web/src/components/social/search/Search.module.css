@@ -12,6 +12,12 @@
 
 .res { min-height: min(13.75rem, 40dvh); max-height: 60vh; overflow: auto; padding: 0 0.5rem 0.625rem; }
 .res:empty { display: none; }
+/*
+ * Chrome makes a scroll container keyboard-focusable so it can be scrolled by key, and paints its
+ * own ring on it: tabbing through search showed the browser's thin blue outline where every other
+ * stop shows ours (2026-12-11). The region still takes focus; it just says so in our own voice.
+ */
+.res:focus-visible { outline: 0.125rem solid var(--focus-color, #F5F5F7); outline-offset: -0.125rem; }
 /* The one line that says a typed term found no coin, above the presales or people it did find. */
 .noCoins { margin: 0; padding: 0.625rem 0.625rem 0.25rem; font-size: 0.875rem; color: var(--muted); }
 .h { padding: 0.625rem 0.625rem 0.3125rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }

@@ -17,6 +17,13 @@ const examples: KitExample[] = [
     render: () => <PortfolioSheetExample coins="loading" />,
   },
   {
+    id: "desktop-portfolio-unpriced",
+    title: "Portfolio sheet with a coin no price reaches (the mark beside the total, No price in the row)",
+    frame: "desktop",
+    height: 900,
+    render: () => <PortfolioSheetExample unpriced />,
+  },
+  {
     id: "desktop-portfolio-empty",
     title: "Portfolio sheet, no coins yet",
     frame: "desktop",

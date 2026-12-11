@@ -139,10 +139,10 @@ const WALLET: PortfolioSummary = {
 test("the wallet sheet lists cash and then every coin, so its lines add up to the total over them", () => {
   const rows = walletBalances(WALLET, [COIN, UNPRICED], false);
   assert.deepEqual(rows.map((row) => row.key), ["SUI", "USDC", STONE, "0xdef::fog::FOG"]);
-  assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", pay: "SUI", amount: "140.10", usd: "$507.16" });
-  // Dust reads <0.01, never 0.00, and no price means no dollar figure.
-  assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", pay: "USDC", amount: "<0.01", usd: null });
-  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", icon: null, amount: "1,000.00", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
+  assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", pay: "SUI", amount: "140.1", usd: "$507.16" });
+  // Dust reads as the amount it is, never 0.00, and no price means no dollar figure.
+  assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", pay: "USDC", amount: "0.0004", usd: null });
+  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", icon: null, amount: "1,000", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
   assert.equal(rows[3]?.usd, null);
   // Hidden amounts hide every line, and there are no lines before the balances are read.
   assert.deepEqual([...new Set(walletBalances(WALLET, [COIN], true).map((row) => row.amount))], ["\u2022\u2022\u2022\u2022"]);

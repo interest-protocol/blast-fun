@@ -537,6 +537,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | --- | --- | --- |
 | `desktop-portfolio` | Portfolio sheet with Quick Sell | desktop |
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
+| `desktop-portfolio-unpriced` | Portfolio sheet with a coin no price reaches (the mark beside the total, No price in the row) | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopRail

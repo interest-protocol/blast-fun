@@ -42,9 +42,9 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON, worth $20. Open coin");
     assert.equal(dialog.querySelector('a[href="/coin/stone"]')?.getAttribute("aria-label"), "Stone Cut, worth $24. Open coin");
-    // A coin you trade with no known cost shows a dash; cash shows nothing in Gain.
+    // Every row without a gain shows the same dash, cash included (Jose, 2026-12-11).
     const gains = [...dialog.querySelectorAll(".pf-g")].map((cell) => cell.textContent);
-    assert.deepEqual(gains, ["", "—", ""]);
+    assert.deepEqual(gains, ["—", "—", "—"]);
     // Deposit, Withdraw and Bridge sit under the total, each a labelled button.
     for (const name of ["Deposit", "Withdraw", "Bridge"]) {
       assert.ok([...dialog.querySelectorAll("button")].some((button) => button.textContent === name), `${name} in the drawer`);
