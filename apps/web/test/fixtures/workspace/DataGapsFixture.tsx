@@ -23,9 +23,10 @@ import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fi
 import { proofHistory, proofMarket } from "./redesign-fixtures.ts";
 
 /**
- * Visual proof for the redesign data gaps' page surfaces: the Settings
- * switch "Up since your call", a `call_up` notification row beside the other
- * V2 kinds, Create's cover note read from a stored cover's upload size after
+ * Visual proof for the redesign data gaps' page surfaces: a `call_up`
+ * notification row beside the other V2 kinds (its Settings switch left the
+ * screen on 2026-12-11 with the other switches nothing generates, while its
+ * stored column and this rendering stay), Create's cover note read from a stored cover's upload size after
  * a reload, the coin page's market tiles with Liquidity (in the price chart's card, as production draws them;
  * `?volume=coins` gives a volume no trade of which was priced), and an open sale's page (its Momentum tiles).
  * Production views with invented data, inside the page wrapper production gives them; `?surface=` picks one and
