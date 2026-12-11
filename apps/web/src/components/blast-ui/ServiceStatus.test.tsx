@@ -3,7 +3,8 @@ import test from "node:test";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { ServiceStatus } from "./ServiceStatus";
-import { impactLine } from "./service-status.ts";
+import { serviceHealthSchema } from "@blast/core/modules/service-health/contracts.ts";
+import { connectionLabels, impactLine, type HealthRead } from "./service-status.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -81,4 +82,62 @@ test("a disruption says what the user will notice, not a raw state", () => {
   assert.equal(impactLine("degraded", "healthy"), "Coin lists may be late or empty. Your balances are safe.");
   assert.equal(impactLine("healthy", "stale"), "Trades and balances may update slowly.");
   assert.equal(impactLine("degraded", "stale"), "Coin lists may be late or empty, and trades may confirm slowly.");
+});
+
+test("a healthy connection reads as the trip it measured, a hurt one as the fault", () => {
+  const sui = { status: "healthy" as const, checkpoint: "9007199254740993", timestampMs: 1 };
+  const health = { checkedAt: 1, backend: "healthy" as const, sui, latencyMs: { backend: 24, sui: 41 }, readMs: 180 };
+  assert.deepEqual(connectionLabels(null), { you: "Checking\u2026", backend: "Checking\u2026", sui: "Checking\u2026" });
+  assert.deepEqual(connectionLabels(health), { you: "180 ms", backend: "24 ms", sui: "41 ms" });
+
+  // Past a second the digits turn into seconds, on every row.
+  assert.deepEqual(connectionLabels({ ...health, latencyMs: { backend: 999, sui: 2_874 }, readMs: 1_000 }),
+    { you: "1.0 s", backend: "999 ms", sui: "2.9 s" });
+
+  // An older server sends no trips at all: the rows fall back to the word, and only the reader's own trip stays.
+  const olderAnswer = { checkedAt: 1, backend: "healthy", sui };
+  const parsed = serviceHealthSchema.parse(olderAnswer);
+  assert.deepEqual(parsed.latencyMs, { backend: null, sui: null });
+
+  // One spoiled trip costs only its own row, never its sibling's measurement.
+  assert.deepEqual(serviceHealthSchema.parse({ ...olderAnswer, latencyMs: { backend: 24, sui: "soon" } }).latencyMs,
+    { backend: 24, sui: null });
+  assert.deepEqual(connectionLabels({ ...parsed, readMs: 180 }), { you: "180 ms", backend: "Operational", sui: "Operational" });
+
+  assert.deepEqual(connectionLabels({
+    ...health, backend: "degraded", sui: { status: "stale", checkpoint: null, timestampMs: null },
+  }), { you: "180 ms", backend: "Degraded", sui: "Delayed" });
+});
+
+/**
+ * The whole path a row's value travels: the poll, the schema, this browser's own
+ * trip, and the label. The popover's markup is the one step left out — base-ui
+ * opens its popup on a trusted pointer sequence, which the test DOM cannot make,
+ * so the rows themselves are read in the live check on the PR.
+ */
+test("a poll's answer becomes the three values a row shows", async (t) => {
+  const client = createTestQueryClient();
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    checkedAt: Date.now(), backend: "healthy",
+    sui: { status: "healthy", checkpoint: "9007199254740993", timestampMs: Date.now() },
+    latencyMs: { backend: 24, sui: 41 },
+  }));
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  await act(async () => root.render(withQueryClient(client, <ServiceStatus navigation />)));
+  await act(async () => settleQueries(client));
+
+  const answer = client.getQueryData<HealthRead>(["service-health"]);
+  assert.notEqual(answer, undefined);
+  const rows = connectionLabels(answer ?? null);
+  assert.equal(rows.backend, "24 ms");
+  assert.equal(rows.sui, "41 ms");
+  assert.match(rows.you, /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
 });
