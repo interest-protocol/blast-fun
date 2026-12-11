@@ -140,10 +140,9 @@ const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address 
  * coin. Each candidate's activity row is one probe of the view's key, kept when the naming rule names its author
  * for it now.
  */
-const holderWhysSql = (why: boolean) => `
+const latestWhysSql = (why: boolean) => `
   SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text${why ? `, w.entry_id,
-    (EXTRACT(EPOCH FROM w.created_at) * 1000)::bigint::text AS created_at_ms,
-    (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = w.entry_id AND r.reaction = 'rocket') AS rockets` : ""}
+    (EXTRACT(EPOCH FROM w.created_at) * 1000)::bigint::text AS created_at_ms` : ""}
   FROM social_whys w
   CROSS JOIN LATERAL (
     SELECT a.kind, a.actor, a.timestamp_ms AS occurred_at_ms, a.coin_type FROM chain_read_v1.activity a
@@ -154,14 +153,25 @@ const holderWhysSql = (why: boolean) => `
     AND e.kind IN ('presale_commit', 'presale_claim', 'trade_buy', 'trade_sell') AND NOT (e.kind = ANY($4::text[]))
     AND ${namedOwnerSql("e")} = w.author_account_id
   ORDER BY w.author_account_id, w.created_at DESC, w.entry_id`;
+
 /**
- * Two shapes. The rockets count is a correlated subquery on each returned row, and PostgreSQL
- * computes a selected expression whether or not the caller reads it, so a reader that did not ask
- * for `why=1` must not pay for reaction counting on a read every open coin page makes. The why's
- * text is answered either way; only the post's id, its age and its rockets are behind the flag.
+ * Two shapes, and the flagged one counts rockets in an outer query over the rows `DISTINCT ON` has
+ * already cut down. Counting in the inner select list would run the subquery once per *candidate*
+ * thesis -- every active why the listed holders hold on this coin -- and throw most of those
+ * results away, because a target-list expression is computed on the scan's rows, before Unique.
+ * Outside, it runs once per answered holder, which is what the count is for.
+ *
+ * The plain shape has no outer query and no subquery at all: PostgreSQL computes a selected
+ * expression whether or not the caller reads it, so a reader that did not ask for `why=1` must not
+ * pay for reaction counting on a read every open coin page makes. The why's text is answered either
+ * way; only the post's id, its age and its rockets are behind the flag.
  */
-export const HOLDER_WHYS_SQL = holderWhysSql(true);
-export const HOLDER_WHYS_PLAIN_SQL = holderWhysSql(false);
+export const HOLDER_WHYS_SQL = `
+  SELECT p.account_id, p.text, p.entry_id, p.created_at_ms,
+    (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = p.entry_id AND r.reaction = 'rocket') AS rockets
+  FROM (${latestWhysSql(true)}
+  ) p`;
+export const HOLDER_WHYS_PLAIN_SQL = latestWhysSql(false);
 assertChainReadThroughViews(HOLDER_WHYS_SQL);
 assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
 

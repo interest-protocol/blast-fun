@@ -95,6 +95,7 @@ type Fixture = Readonly<{
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
+  holdersSql(query: string): Promise<readonly string[]>;
   trades(query: string): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -188,6 +189,23 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     /* The production runtime gives HOLDERS a 10 s in-process cache. Without one here the cache key
        is never exercised, so a key that forgets a parameter reads as correct however carefully. */
     const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
+    /* A reader that records the SQL it is handed. The response is identical whichever why shape ran,
+       so no assertion on the body can tell them apart: forcing the flagged shape on every read left
+       both suites green. Only the statement itself shows which one the read chose. */
+    const sqlSeen: string[] = [];
+    const recorder = new Proxy(replica, {
+      get(target, key, receiver) {
+        if (key !== "read") {
+          const value = Reflect.get(target, key, receiver) as unknown;
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return (sql: string, params?: readonly unknown[]) => {
+          sqlSeen.push(sql);
+          return target.read(sql, params as never);
+        };
+      },
+    });
+    const recorded = createSocialHomeRoutes({ ...common, kit: kitWith(true), database: () => recorder });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -196,6 +214,12 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      holdersSql: async (query) => {
+        sqlSeen.length = 0;
+        const response = await recorded.HOLDERS(get(`/api/social/home/holders${query}`), testClient());
+        assert.equal(response.status, 200, await response.clone().text());
+        return [...sqlSeen];
+      },
       trades: (query) => all.TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
     });
@@ -386,4 +410,45 @@ test("why=1 answers each thesis's post, age and rockets, and never reaches a cal
     assert.equal("why_entry_id" in byName(await cachedOk(await cachedHolders(`${coin}&limit=10`)), "maya"), false);
     assert.equal(byName(await cachedOk(await cachedHolders(`${coin}&limit=10&why=1`)), "maya").why_entry_id, entry(mayaBuy!));
     assert.equal("why_entry_id" in byName(await cachedOk(await cachedHolders(`${coin}&limit=10`)), "maya"), false);
+  }));
+
+test("a plain holders read never sends the reaction-counting statement to the database", { skip }, () =>
+  withFixture(async ({ admin, activity, holdersSql }) => {
+    const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
+    const [, , mayaBuy] = activity;
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)",
+      [uuid(0xe0), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
+
+    /* The point of two shapes is which statement runs, and that is invisible in the response. This
+       is the assertion that fails if the read stops choosing: pointing line 293 at the flagged
+       shape unconditionally left every other test in both suites passing. */
+    const plain = await holdersSql(`${coin}&limit=10`);
+    assert.equal(plain.some((sql) => sql.includes("social_reactions")), false, "a plain read asked the database to count rockets");
+    assert.equal(plain.some((sql) => sql.includes("social_whys")), true, "the plain read still asks for the why text");
+
+    const asked = await holdersSql(`${coin}&limit=10&why=1`);
+    assert.equal(asked.some((sql) => sql.includes("social_reactions")), true, "why=1 did not ask for rockets");
+    /* And the count sits outside the DISTINCT ON, so it runs once per answered holder rather than
+       once per candidate thesis the holders hold on this coin. */
+    const rockets = asked.find((sql) => sql.includes("social_reactions"))!;
+    assert.match(rockets, /FROM \(\s*\n?\s*SELECT DISTINCT ON/, "the rockets count is inside the DISTINCT ON again");
+  }));
+
+test("a holder's rockets are its newest thesis's, not an older post's", { skip }, () =>
+  withFixture(async ({ admin, activity, holders }) => {
+    const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
+    const [mayaCommit, , mayaBuy] = activity;
+    /* Older post, two rockets; newer post, one. The answer must be the newer post and its own
+       count -- a join that counted across a holder's posts would say three, and a count bound to
+       the wrong row would say two. */
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text, created_at) VALUES ($1,$2,$3,$4, now() - interval '1 hour'), ($5,$6,$7,$8, now())",
+      [uuid(0xe1), entry(mayaCommit!), A.maya, "Early to the team", uuid(0xe2), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
+    await admin.query("INSERT INTO social_reactions (entry_id, account_id, reaction) VALUES ($1,$2,'rocket'),($1,$3,'rocket'),($4,$2,'rocket')",
+      [entry(mayaCommit!), A.maya, A.leo, entry(mayaBuy!)]);
+
+    const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&why=1`), "home-holders-page", "public, s-maxage=10");
+    const maya = page.holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === "maya")!;
+    assert.equal(maya.why, "Adding on the breakout");
+    assert.equal(maya.why_entry_id, entry(mayaBuy!));
+    assert.equal(maya.why_rockets, 1, "the count must be the newest thesis's own, not summed across posts");
   }));

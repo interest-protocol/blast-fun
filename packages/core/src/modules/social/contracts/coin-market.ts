@@ -144,11 +144,16 @@ export const HOME_HOLDER_WHY_PARAM = "why";
 export function socialHomeHoldersPath(
   coinType: string,
   limit: number = HOME_HOLDERS_DEFAULT,
-  why = false,
+  /*
+   * Named rather than a third boolean: the same function on `dev` takes `exits` in this position,
+   * so a positional `true` would mean one thing here and another there with no type error. An
+   * object makes that mistake fail to compile when the two branches are unified.
+   */
+  options: { readonly why?: boolean } = {},
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
-  if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
+  if (options.why === true) params.set(HOME_HOLDER_WHY_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
 

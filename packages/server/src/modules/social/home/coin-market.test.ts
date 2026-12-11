@@ -123,5 +123,5 @@ test("the holders path asks for the why fields only when told to", () => {
   const coin = "0x2::sui::SUI";
   assert.equal(socialHomeHoldersPath(coin).includes("why="), false);
   assert.equal(socialHomeHoldersPath(coin, 10).includes("why="), false);
-  assert.equal(new URLSearchParams(socialHomeHoldersPath(coin, 10, true).split("?")[1]).get("why"), "1");
+  assert.equal(new URLSearchParams(socialHomeHoldersPath(coin, 10, { why: true }).split("?")[1]).get("why"), "1");
 });
