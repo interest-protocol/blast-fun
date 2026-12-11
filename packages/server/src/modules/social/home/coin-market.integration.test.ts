@@ -324,6 +324,11 @@ test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio 
     await seedChainRead(admin, { activity: [row("presale_claim", W.mayaA, Date.now() + HOUR, { checkpoint: 9_000_000, coin_amount: "1000000000" })] });
     assert.deepEqual((await exits()).maya, [null, null]);
     await settle(admin);
+    // The presale pipeline ahead of the market at rest: a claim between the bounds is in her ledger, not yet her balance.
+    await admin.query(advanceWatermark(9_000_005, 0, "presale"));
+    await seedChainRead(admin, { activity: [row("presale_claim", W.mayaA, Date.now() + HOUR, { checkpoint: 9_000_001, coin_amount: "1000000000" })] });
+    assert.deepEqual((await exits()).maya, [null, null]);
+    await settle(admin);
     // A newcomer that bought and never sold: a known zero.
     const newcomer = hex("bb02");
     await seedChainRead(admin, {
