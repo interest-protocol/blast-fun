@@ -29,6 +29,7 @@ export const FIRST_PARTY_READ_BUCKETS: ReadonlySet<RateBucket> = new Set([
   "social_read_presales",
   "social_read_prices",
   "social_read_trade_coins",
+  "social_read_trade_trader",
   "social_read_portfolio",
   "social_read_quote",
   ...LAUNCHPAD_MARKET_RATE_BUCKETS,
