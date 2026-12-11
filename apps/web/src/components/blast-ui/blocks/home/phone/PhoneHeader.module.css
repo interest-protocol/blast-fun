@@ -43,26 +43,36 @@
   }
 }
 
+/*
+ * The wallet pill takes the width it needs (Jose, 2026-12-11: "the dollar amount is all the way to
+ * the left — what's happening with that extra space?"). It used to be a fixed 8rem, which reserved
+ * room for today's move even on an account that has none, leaving the figure adrift in dead space.
+ * The address pill keeps its fixed column, and the bell is pinned right, so a move arriving later
+ * only takes slack from the spacer: nothing else on the header moves.
+ */
 .account {
   --header-action-height: max(44px, 2.75rem);
-  display: grid;
-  grid-template-columns: minmax(0, 7rem) minmax(0, 8rem);
+  display: flex;
   gap: inherit;
   align-items: center;
-  inline-size: 15.5rem;
   min-inline-size: 0;
 }
+/* The address gives way first; the money pill is never squeezed, only capped. */
+.account > :first-child { flex: 0 1 auto; min-inline-size: 2.5rem; overflow: hidden; }
 .account > span:first-child { display: grid; }
 [data-blast-ui] .bar.bar .account > :global(.mp) {
+  flex: 0 0 auto;
   block-size: var(--header-action-height);
   min-inline-size: 0;
-  max-inline-size: none;
-  padding-inline: 0.5rem;
+  max-inline-size: 8.5rem;
+  justify-content: center;
+  padding-inline: 0.625rem;
 }
-.account .signIn { grid-column: 2; justify-content: center; }
+.account .signIn { justify-content: center; min-inline-size: 5.5rem; }
 .account :global(.mp-v) { overflow: hidden; text-overflow: ellipsis; }
 .account :global(.mp-d) { flex-shrink: 0; }
 
 @media (max-width: 360px) {
-  .account { inline-size: 12.5rem; grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); }
+  .account > :first-child { min-inline-size: 2.25rem; }
+  [data-blast-ui] .bar.bar .account > :global(.mp) { max-inline-size: 7.5rem; }
 }

@@ -1046,12 +1046,18 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .wl-v{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:48px}
 .wl-tot>.k-delta{font-size:15px;line-height:20px}
 .wl-bals{display:flex;flex-direction:column}
-.wl-bal{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px;box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
-.wl-bal:last-child{box-shadow:none}
+/* Jose, 2026-12-11: no hairline between holdings, and both sides are two fixed lines, so a coin with
+   a move is exactly as tall as one without and the list never shifts as figures arrive. */
+.wl-bal{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px}
 .wl-bal>img{flex:0 0 auto;width:32px;height:32px;object-fit:contain}
-.wl-bal>.wl-sym{flex:1 1 auto;font-size:15px;font-weight:600}
-.wl-bal>.num{display:flex;flex-direction:column;align-items:flex-end;font-size:15px;font-weight:600;line-height:20px}
-.wl-bal>.num>span{font-size:13px;font-weight:400;line-height:20px;color:var(--c-muted,#98989F)}
+.wl-bal>.wl-id{flex:1 1 auto;min-width:0;display:grid;grid-template-rows:20px 20px;align-content:center;justify-items:start}
+.wl-bal>.num{flex:0 0 auto;min-width:0;display:grid;grid-template-rows:20px 20px;align-content:center;justify-items:end;font-size:15px;font-weight:600;line-height:20px}
+.wl-bal>.wl-id>*,.wl-bal>.num>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wl-sym{font-size:15px;font-weight:600;line-height:20px}
+.wl-amt{font-size:13px;font-weight:400;line-height:20px;color:var(--c-muted,#98989F)}
+.wl-val{font-size:15px;font-weight:600;line-height:20px}
+.wl-val[data-none]{font-size:13px;font-weight:400;color:var(--c-muted,#98989F)}
+.wl-bal>.num>.k-delta{font-size:13px;font-weight:400;line-height:20px}
 .wl-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .wl-acts>.k-btn{--h:44px;--fs:15px;--ic:18px;padding:0 8px}
 .wl-pf{align-self:center;--h:44px;--fs:15px}
@@ -1461,7 +1467,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <span class="k-grab" aria-hidden="true"></span>
 <div class="wl-tot"><h2 class="vh" id="wl-t">Wallet</h2><span class="wl-v num">$14,251<span class="rf-c">.38</span></span><span class="k-delta num" data-dir="up">+$96 today</span></div>
 <div class="wl-bals">
-<sc-for list="{{wlBals}}" as="b" hint-placeholder-count="2"><div class="wl-bal"><img src="{{b.icon}}" alt="" width="32" height="32"><span class="wl-sym">{{b.sym}}</span><span class="num">{{b.amt}}<span>{{b.usd}}</span></span></div></sc-for>
+<sc-for list="{{wlBals}}" as="b" hint-placeholder-count="2"><div class="wl-bal"><img src="{{b.icon}}" alt="" width="32" height="32"><span class="wl-id"><span class="wl-sym">{{b.sym}}</span><span class="wl-amt">{{b.amt}}</span></span><span class="num"><span class="wl-val">{{b.usd}}</span><span class="k-delta num" data-dir="{{b.dir}}">{{b.pct}}</span></span></div></sc-for>
 </div>
 <div class="wl-acts">
 <sc-for list="{{wlActs}}" as="a" hint-placeholder-count="3"><button type="button" class="k-btn line" aria-haspopup="dialog" onClick="{{a.open}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{a.d}}"></path></svg>{{a.label}}</button></sc-for>
@@ -3088,7 +3094,7 @@ class Component extends DCLogic {
       vwAria: this.viewNow() === 'grid' ? 'Show as list' : 'Show as grid', toggleView: function () { self.toggleView(); },
       wlOpen: this.state.wl ? 'true' : 'false', wlHidden: this.state.wl ? 'false' : 'true', wlRef: this.wlRef,
       openWl: function () { self.openWl(); }, closeWl: function () { self.closeWl(); }, wlDown: function (e) { self.wlDown(e); },
-      wlBals: [{ sym: 'SUI', icon: QIC.SUI, amt: '140.10', usd: '$' + (140.10 * 3.62).toFixed(2) }, { sym: 'USDC', icon: QIC.USDC, amt: '1,930.12', usd: '$1,930.12' }],
+      wlBals: [{ sym: 'SUI', icon: QIC.SUI, amt: '140.10', usd: '$' + (140.10 * 3.62).toFixed(2), pct: '+2.4%', dir: 'up' }, { sym: 'USDC', icon: QIC.USDC, amt: '1,930.12', usd: '$1,930.12', pct: '0.0%', dir: 'flat' }],
       wlActs: [['Deposit', 'M12 4v11M7 10l5 5 5-5M5 20h14'], ['Withdraw', 'M12 20V9M7 14l5-5 5 5M5 4h14'], ['Bridge', 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4']].map(function (a) { return { label: a[0], d: a[1], open: function () { self.openWs(a[0]); } }; }),
       wsHidden: this.state.wlSub ? 'false' : 'true', wsTitle: this.state.wlSub || 'Deposit',
       wsIco: { Deposit: 'M12 4v11M7 10l5 5 5-5M5 20h14', Withdraw: 'M12 20V9M7 14l5-5 5 5M5 4h14', Bridge: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }[this.state.wlSub || 'Deposit'], closeWs: function () { self.closeWs(); },
