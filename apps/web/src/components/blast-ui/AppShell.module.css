@@ -370,6 +370,26 @@
 .accountChoiceStatus svg { display: block; width: 1rem; height: 1rem; }
 .acctMe .mtext > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .danger { color: var(--down); }
+/*
+ * Notifications lives in this menu on a phone only: the header's bell is hidden
+ * there (Jose, 2026-12-11), and the desktop header keeps it.
+ */
+.mitem.acctAlerts { display: none; }
+.acctAlertCount {
+  flex: none;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  display: grid;
+  place-items: center;
+  border-radius: 62.4375rem;
+  background: var(--pink-ink);
+  color: var(--on-pink);
+  font-size: var(--text-2xs);
+  line-height: 1;
+  font-weight: 700;
+  font-style: normal;
+}
 /* OA-41: the viewer's row ends in a faint chevron (oa41 8140). */
 .mitem.acctMe > svg:last-child { width: 1.125rem; height: 1.125rem; color: var(--faint); flex: none; }
 
@@ -540,6 +560,7 @@
 /* The top bar's chip height beside the bell; 44px on phones and touch screens. */
 .topbarAvatar {
   display: grid;
+  position: relative;
   flex: none;
   place-items: center;
   width: 2.25rem;
@@ -550,6 +571,8 @@
 @media (max-width: 760px), (pointer: coarse) {
   .topbarAvatar { width: 44px; height: 44px; }
 }
+/* Unread dot, phone only: the header's bell is hidden there, so the avatar shows there is something new. */
+.avatarAlert { display: none; }
 .topbarAvatar[data-current],
 .topbarAvatar[aria-expanded="true"] { background: var(--chip); }
 .accountBalance:active { opacity: .7; }
@@ -689,6 +712,20 @@
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
   .topbar .createAction:global(.icon-btn) { display: none; }
   .topbar .accountBalance, .topbar .deposit { display: none; }
+  /* The bell moves into the account menu; a visitor with no menu keeps it in the header. */
+  .shell[data-alerts-in-menu] .topbar .nb { display: none; }
+  .accountMenu .mitem.acctAlerts { display: flex; }
+  .shell[data-alerts-in-menu] .topbar .topbarAvatar .avatarAlert {
+    display: block;
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 62.4375rem;
+    background: var(--pink-ink);
+    box-shadow: 0 0 0 0.125rem var(--bg);
+  }
   .topbar .topbarSignin { margin-left: 0.25rem; }
   .topbar .topbarSignin:global(.btn) { min-height: max(44px, 2.75rem); }
   .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }

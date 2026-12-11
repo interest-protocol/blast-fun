@@ -132,6 +132,16 @@ test("one notification bell in the account bar exposes unread state and retains 
   }
 });
 
+test("unread notifications mark the account avatar, where the phone's menu carries the bell", () => {
+  const html = shell({ unreadCount: 3 });
+  const avatar = html.slice(html.indexOf('aria-label="Account menu, 3 unread notifications"'));
+  assert.ok(avatar.length > 0, "the avatar reports the unread count it stands in for");
+  assert.match(avatar, /<em aria-hidden="true" class="avatarAlert"><\/em>/);
+  const none = shell({ unreadCount: 0 });
+  assert.match(none, /aria-label="Account menu"/);
+  assert.ok(!none.includes("avatarAlert"), "no dot without unread notifications");
+});
+
 test("Presales and Bonding have distinct links, icons, and current states in both menus", () => {
   const document = new JSDOM(shell({}, "/bonding")).window.document;
   for (const name of ["Primary", "Tabs"]) {

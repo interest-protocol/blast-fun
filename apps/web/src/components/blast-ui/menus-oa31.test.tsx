@@ -50,7 +50,7 @@ function ActionHost({ onDeposit, onFund, onNotifications }: Readonly<{ onDeposit
   return null;
 }
 
-async function mount(t: TestContext, { signedIn = true, viewerLoading = false, onSignOut, onDeposit = () => undefined, onFund = () => undefined, onNotifications = () => undefined }: Readonly<{ signedIn?: boolean; viewerLoading?: boolean; onSignOut?: () => Promise<void>; onDeposit?: () => void; onFund?: () => void; onNotifications?: () => void }> = {}) {
+async function mount(t: TestContext, { signedIn = true, viewerLoading = false, onSignOut, onDeposit = () => undefined, onFund = () => undefined, onNotifications = () => undefined, notificationsHref = null, unreadCount = 0 }: Readonly<{ signedIn?: boolean; viewerLoading?: boolean; onSignOut?: () => Promise<void>; onDeposit?: () => void; onFund?: () => void; onNotifications?: () => void; notificationsHref?: string | null; unreadCount?: number }> = {}) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -59,7 +59,7 @@ async function mount(t: TestContext, { signedIn = true, viewerLoading = false, o
     root.render(
       <AppRouterContext value={router as never}>
         <RouterContext value={linkRouter}><PathnameContext value={pathname}>
-          <AppShell portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: null, breakdown: { coins: 3660.34, committed: 850, claimable: 250 } } }} overlays={<ActionHost onDeposit={onDeposit} onFund={onFund} onNotifications={onNotifications} />} onSignOut={onSignOut} signInHref="/sign-in" signedIn={signedIn} viewer={signedIn && !viewerLoading ? KAI : null} viewerLoading={viewerLoading}>
+          <AppShell notificationsHref={notificationsHref} unreadCount={unreadCount} portfolio={{ status: "ready", summary: { total_usd: 4760.34, today: null, breakdown: { coins: 3660.34, committed: 850, claimable: 250 } } }} overlays={<ActionHost onDeposit={onDeposit} onFund={onFund} onNotifications={onNotifications} />} onSignOut={onSignOut} signInHref="/sign-in" signedIn={signedIn} viewer={signedIn && !viewerLoading ? KAI : null} viewerLoading={viewerLoading}>
             <p>page</p>
           </AppShell>
         </PathnameContext></RouterContext>
@@ -215,6 +215,26 @@ test("the account menu shows Profile, Invites, Settings, Appearance and Log out;
   await press(rows(ACCOUNT_MENU_ID)[4]!);
   assert.equal(signedOut, 1);
   assert.equal(button(ACCOUNT_MENU_ID).getAttribute("aria-expanded"), "false", "a choice closes the menu");
+});
+
+test("a phone's account menu carries Notifications, the row the header's bell leaves to it", async (t) => {
+  await mount(t, { notificationsHref: "/notifications", unreadCount: 3 });
+  await press(button(ACCOUNT_MENU_ID));
+  await settle();
+  const items = rows(ACCOUNT_MENU_ID);
+  assert.deepEqual(items.map((item) => item.textContent.replace(/(System|Light|Dark)$/, "")), [
+    "Kai Moreno@kaimoreno",
+    "Notifications3",
+    "Invites",
+    "Settings",
+    "Appearance",
+    "Log out",
+  ]);
+  const alerts = items[1]!;
+  assert.equal(alerts.localName, "a", "it is a link to the notifications page");
+  assert.equal(alerts.getAttribute("href"), "/notifications");
+  assert.equal(alerts.getAttribute("aria-label"), "Notifications, 3 unread");
+  assert.match(alerts.className, /\bacctAlerts\b/, "the stylesheet shows this row on a phone only");
 });
 
 test("UI-01 (§1.4): the viewer's row goes to their profile and closes the menu", async (t) => {

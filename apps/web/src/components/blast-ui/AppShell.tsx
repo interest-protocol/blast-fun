@@ -269,7 +269,7 @@ function ShellFrame({
 
   return (
     <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
+      <div className={styles.shell} data-account={Boolean(account) || undefined} data-alerts-in-menu={(Boolean(account) && notificationsHref !== null) || undefined} data-home={home || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailHeader mini={prefs.railMini} />
           <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
@@ -331,6 +331,7 @@ function ShellFrame({
           </BlastMenuTrigger>
           <TopbarAccount
             handle={accountMenu}
+            unread={unreadCount}
             loading={viewerLoading}
             signedIn={signedIn}
             error={viewerError}
@@ -369,6 +370,7 @@ function ShellFrame({
       </div>
       <AccountMenu
         handle={accountMenu}
+        notifications={notificationsHref === null ? null : { count: unreadCount, href: notificationsHref }}
         onCycleTheme={(origin) => applyTheme(nextTheme(prefs.theme), origin)}
         onLogOut={logOut}
         onProfile={() => router.push(ownProfile)}
@@ -429,8 +431,10 @@ function AccountMessage({ error, loading, signedIn }: Readonly<{ error: boolean;
   return error || signedIn ? <p className={styles.accountMessage} role="status">Your account could not load.</p> : null;
 }
 
-function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
+function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer, unread }: Readonly<{
   handle: MenuHandle<undefined>;
+  /** Unread notifications: on a phone the avatar carries the dot the hidden bell used to show. */
+  unread: number;
   loading: boolean;
   signedIn: boolean;
   error: boolean;
@@ -451,13 +455,14 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
   }
   return (
     <BlastMenuTrigger
-      aria-label="Account menu"
+      aria-label={unread > 0 ? `Account menu, ${unread} unread notifications` : "Account menu"}
       className={styles.topbarAvatar}
       data-current={profileCurrent || undefined}
       handle={handle}
       title="Account menu"
     >
       <ShellAvatar size={32} viewer={viewer} />
+      {unread > 0 ? <em aria-hidden="true" className={styles.avatarAlert} /> : null}
     </BlastMenuTrigger>
   );
 }
