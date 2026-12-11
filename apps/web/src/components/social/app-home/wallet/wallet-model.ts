@@ -73,12 +73,16 @@ export function presetText(coin: Pick<WalletCoinView, "key" | "decimals">, max: 
 }
 
 /** The withdraw list: every coin you hold, by value, matched by ticker or name. */
+/** Cash leads, then the biggest holding: the same order as the portfolio drawer's list. */
+const CASH_FIRST: Readonly<Record<string, number>> = { sui: 0, usdc: 1 };
+const cashRank = (coin: WalletCoinView) => CASH_FIRST[coin.key] ?? 2;
+
 export function withdrawRows(coins: readonly WalletCoinView[], query: string): WalletCoinView[] {
   const q = query.trim().toLowerCase();
   return coins
     .filter((coin) => coin.atoms > 0n)
     .filter((coin) => !q || coin.symbol.toLowerCase().includes(q) || coin.name.toLowerCase().includes(q))
-    .sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.symbol.localeCompare(b.symbol));
+    .sort((a, b) => cashRank(a) - cashRank(b) || (b.value ?? -1) - (a.value ?? -1) || a.symbol.localeCompare(b.symbol));
 }
 
 /** A row's accessible name: "SUI, 140.1, worth $448.32. Withdraw". */

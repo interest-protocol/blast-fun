@@ -140,7 +140,7 @@ function DepositPanel({ address, qr, creation, signer, fetching, error, onRetry 
   onRetry: () => void;
 }>) {
   if (address && qr) {
-    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} short={shortAddress(address)} />;
+    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
   }
   const code = depositErrorCode(creation, signer, error);
   if (fetching || code === null) return <SpinnerRow label="Loading your address" />;

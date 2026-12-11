@@ -27,9 +27,12 @@ test("formats amounts and dollars as the board does", () => {
   assert.equal(cleanAmount("1a2.3.4"), "12.34");
 });
 
-test("lists held coins by value and finds them by ticker or name", () => {
+test("lists cash first, then held coins by value, and finds them by ticker or name", () => {
   const empty = coin({ key: "x", symbol: "ZERO", atoms: 0n, value: 0 });
-  assert.deepEqual(withdrawRows([SUI, empty, AUG], "").map((c) => c.symbol), ["AUG", "SUI"]);
+  const usdc = coin({ key: "usdc", coinType: "0x2::usdc::USDC", symbol: "USDC", name: "USD Coin", decimals: 6, atoms: 3_371_000n, amount: 3.371, price: 1, value: 3.37 });
+  // The portfolio drawer pins SUI and USDC above your coins; Withdraw lists the same holdings the same way.
+  assert.deepEqual(withdrawRows([AUG, usdc, empty, SUI], "").map((c) => c.symbol), ["SUI", "USDC", "AUG"]);
+  assert.deepEqual(withdrawRows([SUI, empty, AUG], "").map((c) => c.symbol), ["SUI", "AUG"]);
   assert.deepEqual(withdrawRows([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
   assert.deepEqual(withdrawRows([SUI, AUG], "nope"), []);
   assert.equal(rowAria(AUG), "AUG, 29.04M, worth $4,298.42. Withdraw");

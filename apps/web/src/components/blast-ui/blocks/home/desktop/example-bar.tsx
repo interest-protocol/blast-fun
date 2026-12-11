@@ -91,15 +91,15 @@ export function RailExample({ active = "home", moreOpen = false, signedOut = fal
   );
 }
 
-type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string | null; gain: string; pct: string; dir: "up" | "down"; marketCap: string }>;
+type Held = Readonly<{ symbol: string; name: string; tone: DesktopPortfolioCoin["tone"]; value: string; cost: string | null; gain: string; pct: string; dir: "up" | "down" }>;
 
 /** The board's coins, biggest first, and one bought outside Blast (no cost: a dash). */
 const BOARD_HELD: readonly Held[] = [
-  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298.00", cost: "$3,014.00", gain: "$1,284.00", pct: "+42.6%", dir: "up", marketCap: "$148K" },
-  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,677.60", cost: "$2,265.30", gain: "$412.30", pct: "+18.2%", dir: "up", marketCap: "$48.2K" },
-  { symbol: "VELA", name: "Vela", tone: "cyan", value: "$982.01", cost: "$923.81", gain: "$58.20", pct: "+6.3%", dir: "up", marketCap: "$94K" },
-  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down", marketCap: "$29K" },
-  { symbol: "SUN", name: "Sun", tone: "warn", value: "$372.19", cost: null, gain: "", pct: "", dir: "up", marketCap: "$121K" },
+  { symbol: "AUG", name: "August", tone: "warn", value: "$4,298.00", cost: "$3,014.00", gain: "$1,284.00", pct: "+42.6%", dir: "up" },
+  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: "$2,677.60", cost: "$2,265.30", gain: "$412.30", pct: "+18.2%", dir: "up" },
+  { symbol: "VELA", name: "Vela", tone: "cyan", value: "$982.01", cost: "$923.81", gain: "$58.20", pct: "+6.3%", dir: "up" },
+  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: "$412.98", cost: "$449.38", gain: "$36.40", pct: "−8.1%", dir: "down" },
+  { symbol: "SUN", name: "Sun", tone: "warn", value: "$372.19", cost: null, gain: "", pct: "", dir: "up" },
 ];
 
 
@@ -129,7 +129,6 @@ function heldCoin(held: Held): DesktopPortfolioCoin {
     name: held.name,
     tone: held.tone,
     href: `#${held.symbol.toLowerCase()}`,
-    marketCap: held.marketCap,
     value: held.value,
     cost: held.cost,
     amount: held.cost ? null : `1.2M ${held.symbol}`,

@@ -273,6 +273,7 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
     get: getField(f, getC),
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     route: f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null,
+    connect: !f.wallet,
     quoting: live && f.quoting,
     // The fixture bridges in both directions; only the inbound one states a fee.
     fees: f.into,

@@ -158,7 +158,7 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
 /** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's. */
 export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
   const [query, setQuery] = useState("");
-  if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} short={SHORT} />;
+  if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} />;
   if (tab === "withdraw") {
     const view = withdrawView(withdraw);
     if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw view={view} />;

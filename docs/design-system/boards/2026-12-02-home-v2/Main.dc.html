@@ -2233,7 +2233,7 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <sc-for list="{{pfRows}}" as="p" hint-placeholder-count="7">
 <li class="pf-r" data-sell="{{p.selling}}" data-pt="{{p.t}}">
 <div class="pf-row">
-<a class="pf-c" href="{{p.href}}" aria-label="{{p.aria}}"><span class="k-tile" aria-hidden="true" style="--k-tile-bg: {{p.bg}}; --k-tile-fg: {{p.fg}}">{{p.letter}}</span><span class="pf-cn" aria-hidden="true"><b>{{p.name}}</b><span>${{p.t}} · {{p.mc}}</span></span></a>
+<a class="pf-c" href="{{p.href}}" aria-label="{{p.aria}}"><span class="k-tile" aria-hidden="true" style="--k-tile-bg: {{p.bg}}; --k-tile-fg: {{p.fg}}">{{p.letter}}</span><span class="pf-cn" aria-hidden="true"><b>{{p.t}}</b><span>{{p.name}} · {{p.mc}}</span></span></a>
 <span class="pf-val num" aria-hidden="true"><b>{{p.val}}</b><span>In {{p.cost}}</span></span>
 <span class="pf-g num" aria-hidden="true" data-dir="{{p.dir}}" data-fx="{{p.fx}}"><b>{{p.pnl}}</b><span>{{p.pct}}</span></span>
 <span class="pf-a"><button type="button" class="k-btn line xs pf-sb" aria-expanded="{{p.sellStr}}" aria-label="{{p.sellAria}}" onClick="{{p.sell}}">Sell</button><button type="button" class="k-qbuy ct-bolt pf-qb" aria-label="{{p.boltLabel}}" aria-busy="{{p.busy}}" aria-disabled="{{p.off}}" onClick="{{p.buy}}"><span style="display: inline-flex; align-items: center; gap: 4px"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" style="flex: 0 0 auto"><path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1z"></path></svg>Buy</span><svg class="k-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></button></span>

@@ -126,6 +126,8 @@ export type BridgeFormStep = Readonly<{
   flip: Readonly<{ label: string; off: boolean }>;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
+  /** No wallet on the other chain yet, so nothing can be quoted and no place above the button is held. */
+  connect: boolean;
   /** A rate is on its way: the facts rows stand in their places, waiting for their figures. */
   quoting: boolean;
   /**
@@ -517,7 +519,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const terms = (details !== null || view.quoting) && !action.off;
   return (
     <>
-      <div aria-live="polite" className={`ws-rt ${styles.route}`}>
+      <div aria-live="polite" className={clsx("ws-rt", styles.route, view.connect && styles.gone)}>
         {route ? (
           <>
             <span className="ws-rtn"><RouteBolt />{route.name}</span>
@@ -525,7 +527,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
           </>
         ) : null}
       </div>
-      <div aria-live="polite" className={styles.line}>
+      <div aria-live="polite" className={clsx(styles.line, view.connect && styles.bare)}>
         {terms ? <FactRows coin={get.coin} details={details} fees={view.fees} quoting={view.quoting} /> : null}
         {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
       </div>

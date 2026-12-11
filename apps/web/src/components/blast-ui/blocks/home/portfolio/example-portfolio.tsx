@@ -16,19 +16,18 @@ type Held = Readonly<{
   /** What it cost; null for a coin bought outside Blast. */
   cost: number | null;
   pct: number;
-  marketCap: string;
 }>;
 
 /** The board's coins worth $1 or more, biggest first (Main.dc.html `PFL`), and a coin bought elsewhere. */
 const BOARD_HELD: readonly Held[] = [
-  { symbol: "AUG", name: "August", tone: "warn", value: 4298, cost: 3014, pct: 42.6, marketCap: "$148K" },
-  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: 2677.6, cost: 2265.3, pct: 18.2, marketCap: "$48.2K" },
-  { symbol: "WAL", name: "Walrus", tone: "cyan", value: 1204.4, cost: 1180.2, pct: 2.1, marketCap: "$1.4B" },
-  { symbol: "VELA", name: "Vela", tone: "cyan", value: 982.01, cost: 923.81, pct: 6.3, marketCap: "$94K" },
-  { symbol: "SNOW", name: "Snowball", tone: "violet", value: 945.92, cost: 849.12, pct: 11.4, marketCap: "$52.1K" },
-  { symbol: "SUN", name: "Sun", tone: "warn", value: 572.19, cost: null, pct: 0, marketCap: "$121K" },
-  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: 412.98, cost: 449.38, pct: -8.1, marketCap: "$29K" },
-  { symbol: "CLOUD", name: "Cloudline", tone: "warn", value: 378.12, cost: 390.62, pct: -3.2, marketCap: "$24.9K" },
+  { symbol: "AUG", name: "August", tone: "warn", value: 4298, cost: 3014, pct: 42.6 },
+  { symbol: "STONE", name: "Stone Cut", tone: "cyan", value: 2677.6, cost: 2265.3, pct: 18.2 },
+  { symbol: "WAL", name: "Walrus", tone: "cyan", value: 1204.4, cost: 1180.2, pct: 2.1 },
+  { symbol: "VELA", name: "Vela", tone: "cyan", value: 982.01, cost: 923.81, pct: 6.3 },
+  { symbol: "SNOW", name: "Snowball", tone: "violet", value: 945.92, cost: 849.12, pct: 11.4 },
+  { symbol: "SUN", name: "Sun", tone: "warn", value: 572.19, cost: null, pct: 0 },
+  { symbol: "DRIFT", name: "Drift", tone: "neutral", value: 412.98, cost: 449.38, pct: -8.1 },
+  { symbol: "CLOUD", name: "Cloudline", tone: "warn", value: 378.12, cost: 390.62, pct: -3.2 },
 ];
 
 /** The board's money: whole dollars from $1,000, cents below. */
@@ -45,7 +44,6 @@ function heldCoin(held: Held, busy: string | null): DesktopPortfolioCoin {
     name: held.name,
     tone: held.tone,
     href: `#${held.symbol.toLowerCase()}`,
-    marketCap: held.marketCap,
     value: money(held.value),
     cost: held.cost === null ? null : money(held.cost),
     // Shown under the value only when there is no cost to show there.

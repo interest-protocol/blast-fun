@@ -2,12 +2,11 @@ import { Button } from "@base-ui/react/button";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import { CopyControl } from "../../../kit/CopyControl.tsx";
+import styles from "./WalletDeposit.module.css";
 
 export type WalletDepositProps = Readonly<{
-  /** The Blast wallet's full Sui address. */
+  /** The Blast wallet's full Sui address; the row shows all of it. */
   address: string;
-  /** The address shortened for the row ("0x7a3f…0b3d"). */
-  short: string;
   /** The address's QR: one path of dark modules and the module count (the SVG adds a 2-module quiet zone). */
   qr: Readonly<{ d: string; size: number }>;
   /** "Other chain? Bridge": switches to the Bridge tab. */
@@ -18,7 +17,7 @@ export type WalletDepositProps = Readonly<{
  * The wallet's Deposit tab (Main.dc.html `#ws-panel` when Deposit is picked): the address's QR with
  * the SUI mark in the middle, the address with its copy button, and the way to Bridge.
  */
-export function WalletDeposit({ address, short, qr, onBridge }: WalletDepositProps) {
+export function WalletDeposit({ address, qr, onBridge }: WalletDepositProps) {
   const box = `-2 -2 ${qr.size + 4} ${qr.size + 4}`;
   return (
     <>
@@ -32,7 +31,7 @@ export function WalletDeposit({ address, short, qr, onBridge }: WalletDepositPro
       <div className="ws-addr">
         <span className="ws-al">
           <span className="ws-k">Your Sui address</span>
-          <span className="num ws-av" title={address}>{short}</span>
+          <span className={`num ws-av ${styles.address}`}>{address}</span>
         </span>
         <CopyControl aria-label="Copy your Sui address" value={address} variant="button" />
       </div>

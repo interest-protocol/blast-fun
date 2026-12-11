@@ -29,6 +29,7 @@ import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import type { SwapMarket } from "../swap";
 import { swapMarketOf } from "../swap/swap-market-model.ts";
+import { kfmt } from "../wallet/wallet-model.ts";
 
 /**
  * The lane filters Home cannot apply yet: the Home read carries no dev share, no hour's volume and no
@@ -210,7 +211,6 @@ export function moveTab(order: readonly DesktopHomeTab[], tab: DesktopHomeTab, t
 const MONEY = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const WHOLE = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const PERCENT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const UNITS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Dollars as the sheet shows them: whole from $1,000 ("$4,298"), cents under it ("$982.01"). */
 export function sheetDollars(usd: number): string {
@@ -301,10 +301,12 @@ function holdingUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd_exact ?? coin.value_usd);
 }
 
-/** A balance in whole coins, as the sheet and the wallet show it ("140.10"); dust reads <0.01, never 0.00. */
-export function coinUnits(units: number): string {
-  return units > 0 && units < 0.01 ? "<0.01" : UNITS.format(units);
-}
+/**
+ * A balance in whole coins, as every list that shows one does: the board's compact amount
+ * ("6.03M", "140.1", "0.60677"). The drawer used to round it to two places while Withdraw used the
+ * board's format, so one holding read two ways on two screens (Jose, 2026-12-11).
+ */
+export const coinUnits = kfmt;
 
 /** How much of a coin you hold ("1,204,000 JOEY"); null without its decimals. */
 function heldAmount(coin: PortfolioCoin): string | null {
