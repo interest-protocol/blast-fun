@@ -14,12 +14,14 @@
    Quick buy and Sell: the row's focus fill while focus is inside, else the panel colour. The board's fade is a
    background gradient, not a mask, so the buttons' focus rings are never clipped. */
 :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) {
-  --lane-cover: var(--card-ground, #09090c);
-  background: linear-gradient(90deg, transparent, var(--lane-cover) 1rem);
+  --lane-cover: var(--card-ground, #0a0a0d);
+  --lane-tone: transparent;
+  background: linear-gradient(90deg, transparent, var(--lane-tone) 1rem), linear-gradient(90deg, transparent, var(--lane-cover) 1rem);
 }
-:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { --lane-cover: var(--c-fill, #1D1D23); }
+/* The focused row is the hover tone over the card (kit.css), so its cover is that same tone over the same ground. */
+:global([data-blast-ui]) .row:not(:hover):focus-within > :global(.k-qbo.lr-qbo) { --lane-tone: rgba(var(--c-fg-rgb, 255, 255, 255), var(--tone-hover-a, .06)); }
 @media (prefers-contrast: more) {
-  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { background: var(--lane-cover); }
+  :global([data-blast-ui]) .row:not(:hover) > :global(.k-qbo.lr-qbo) { background: linear-gradient(var(--lane-tone), var(--lane-tone)), var(--lane-cover); }
 }
 
 :global([data-blast-ui]) .row > :global(.k-qbo):has([aria-expanded="true"]),

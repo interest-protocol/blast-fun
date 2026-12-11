@@ -95,11 +95,17 @@
 }
 
 /* Put top receipts in the desktop header space between the logo and the account actions. */
+/* Home's header has its own measure (1536px, 24px left and 60px right), not the shell's capped page.
+   Without :has() the rule below applies and the receipt sits 12px under the actions on a narrow window. */
+:root:has([data-desktop-home]) [data-blast-ui] .dock[data-sonner-toaster][data-y-position="top"] {
+  --header-gutter: max(1.5rem, (100% - var(--rail) - 96rem) / 2 + 1.5rem);
+  --header-gutter-end: max(3.75rem, (100% - var(--rail) - 96rem) / 2 + 3.75rem);
+}
 [data-blast-ui] .dock[data-sonner-toaster][data-y-position="top"] {
   --header-gutter: max(var(--page-gutter), (100% - var(--rail) - var(--page-max)) / 2 + var(--page-gutter));
   --header-actions: 20.25rem;
   inset-block: 1rem auto;
-  inset-inline: calc(var(--rail) + var(--header-gutter) + 2.5rem) calc(var(--header-gutter) + var(--header-actions) + 0.5rem);
+  inset-inline: calc(var(--rail) + var(--header-gutter) + 2.5rem) calc(var(--header-gutter-end, var(--header-gutter)) + var(--header-actions) + 0.5rem);
 }
 
 [data-blast-ui] .dock[data-y-position="top"] .row.row.row.row[data-sonner-toast] {

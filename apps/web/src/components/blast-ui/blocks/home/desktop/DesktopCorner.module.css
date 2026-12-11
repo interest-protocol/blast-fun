@@ -1,9 +1,11 @@
 /*
- * Fixed to the window's bottom-right, in the page's right margin: the lists stop 1100 px wide
- * (`DesktopHome.module.css` .gut: 1180 px less 40 px padding each side), so the margin is
- * (window − rail − 1100) / 2, and never under 40 px.
+ * Fixed to the window's bottom-right, inside the page's right gutter. The body is full bleed
+ * (Jose, 2026-12-11), so that gutter is a fixed 3.75rem rather than the wide empty margin the old
+ * 1100px measure left: 28px of icons, 8px from the window edge, and 24px of air before the lists.
  *
- * A column (28 px wide) fits the 40 px floor. The icons stack below 1600 px to stay clear of the lists.
+ * So the dock is a column at every width. It used to spread into a row above 1600px, which only
+ * worked while the margin was wide and empty; against a full-bleed body that row ran 104px under
+ * the Graduated lane at 1920px.
  */
 .corner {
   position: fixed;
@@ -16,14 +18,10 @@
   gap: .125rem;
 }
 
-@media (min-width: 100rem) and (pointer: fine) {
-  .corner { flex-direction: row; right: 1rem; bottom: 1rem; }
-}
-
 /* A touch screen grows each kit button's hit area to 44 px (kit.css, pointer: coarse): space them 44 px apart so
    neighbours never share a tap, and keep the column, since a 44 px-pitch row no longer fits the margin. */
 @media (pointer: coarse) {
-  /* A 44 px hit area reaches 8 px past each 28 px button; 4 px from the edge keeps it inside the 40 px margin. */
+  /* A 44 px hit area reaches 8 px past each 28 px button; 4 px from the edge keeps it inside the 60 px gutter Home leaves for this strip. */
   .corner { right: .25rem; gap: 1rem; }
 }
 

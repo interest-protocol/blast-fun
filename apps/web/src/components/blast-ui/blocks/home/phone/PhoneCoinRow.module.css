@@ -192,7 +192,7 @@
   place-items: center;
   padding: .125rem;
   border-radius: var(--rd-s);
-  background: var(--card);
+  background: var(--card-ground, #0a0a0d);
   pointer-events: none;
 }
 
