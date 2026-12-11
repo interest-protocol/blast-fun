@@ -4,7 +4,8 @@
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
-import type { FollowedPerson } from "../buy-alerts/followed-people";
+import { buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import type { TapeNames } from "../buy-alerts/tape-names";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -80,19 +81,29 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
 
 /**
  * The ticker shows the latest real trade and uses the reported wallet and venue when present. A wallet
- * `people` knows is a person the viewer follows: their name and face stand in for the short address.
+ * `names` can name is a public Blast account: their callsign and face stand in for the short address.
+ *
+ * Named or not, the trader gets a ball, tinted from whatever identifies them, because a name can
+ * arrive while their fill is still on the tape (`tape-names.ts`) and a ball appearing from nothing
+ * at that moment would shove the pill sideways. The text still changes width — a callsign is not an
+ * address — so the ticker crossfades it rather than snapping.
  */
-export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<string, FollowedPerson>): PhoneTickerBuy | null {
+export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): PhoneTickerBuy | null {
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
   const fee = tickerFee(trade);
-  const person = actor ? people.get(actor) : undefined;
+  // This fill's own answer first: it was read for this trade at this trade's time, so it is the exact
+  // one. Then the people the viewer follows, which names them on their very first fill, before any
+  // read lands, and covers a fill the indexer holds no row for.
+  const person = (trade.position ? names.trades.get(trade.position) : undefined) ?? (actor ? names.people.get(actor) : undefined);
   return {
     id,
     expiresAt,
     atMs,
-    // Their name, face and tint, or the short wallet address for anybody the viewer does not follow.
-    who: person ? { name: person.name, avatar: person.avatar, tone: person.tone } : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null },
+    // Their callsign, face and tint, or the short wallet address for anybody no account names.
+    who: person
+      ? { name: person.callsign, avatar: person.avatar, tone: person.tone }
+      : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null, tone: buyerTone(actor ?? "a trader") },
     verb: side === "sell" ? "sold" : "bought",
     amount,
     pay,

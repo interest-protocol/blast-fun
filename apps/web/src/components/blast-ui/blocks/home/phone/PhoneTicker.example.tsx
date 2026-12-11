@@ -22,11 +22,11 @@ const MOVERS: PhoneTickerMover[] = [
   { key: "wire", symbol: "WIRE", href: "#wire", logo: null, change: null },
 ];
 
-/** Somebody the viewer follows: their name and face stand in for the wallet address (`followed-people.ts`). */
+/** A public Blast account: their callsign and face stand in for the wallet address (`tape-names.ts`). */
 const MAYA: PhoneTickerBuy = {
   ...RHO,
   id: "maya-stone",
-  who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" },
+  who: { name: "maya", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" },
 };
 
 const examples: KitExample[] = [
@@ -40,21 +40,21 @@ const examples: KitExample[] = [
       <PhoneTicker buy={{ ...RHO, id: "long", who: { name: "averyveryverylongtraderhandle", avatar: null }, amount: 12840.5, pay: "USDC", big: true, coin: { ...RHO.coin, symbol: "SUPERLONGTICKER" } }} />
     ),
   },
-  { id: "phone-ticker-followed", title: "Ticker, somebody you follow (name and picture)", frame: "phone", height: 60, render: () => <PhoneTicker buy={MAYA} /> },
+  { id: "phone-ticker-named", title: "Ticker, a Blast account (callsign and picture)", frame: "phone", height: 60, render: () => <PhoneTicker buy={MAYA} /> },
   {
-    id: "phone-ticker-followed-no-picture",
-    title: "Ticker, somebody you follow with no picture: their initial on their own tint",
+    id: "phone-ticker-named-no-picture",
+    title: "Ticker, a Blast account with no picture: their initial on their own tint",
     frame: "phone",
     height: 60,
-    render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "Sam", avatar: null, tone: "buyer-gold" } }} />,
+    render: () => <PhoneTicker buy={{ ...MAYA, id: "sam", who: { name: "sam", avatar: null, tone: "buyer-gold" } }} />,
   },
   {
-    id: "phone-ticker-followed-long",
-    title: "Worst case: a followed person with the longest display name",
+    id: "phone-ticker-named-long",
+    title: "Worst case: the longest callsign a Blast account can have",
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneTicker buy={{ ...MAYA, id: "maya-long", who: { name: "Maya Thunderbolt Capital Partners", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: 12840.5, pay: "USDC", big: true }} />
+      <PhoneTicker buy={{ ...MAYA, id: "maya-long", who: { name: "maya_thunderbolt_cap", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: 12840.5, pay: "USDC", big: true }} />
     ),
   },
   { id: "phone-ticker-live", title: "Ticker, live buys", frame: "phone", height: 60, render: () => <LiveTickerExample first={RHO} /> },

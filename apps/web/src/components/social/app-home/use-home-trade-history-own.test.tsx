@@ -10,6 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { normalizeStructTag } = await import("@mysten/sui/utils");
 const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await import("./use-home-board.ts");
 const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
+const { forgetTapeNames, setTapeNamesEnabled, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
 const { useKeptTrade } = await import("./use-kept-trade.ts");
 
 type History = ReturnType<typeof useHomeTradeHistory>;
@@ -124,10 +125,10 @@ const cue = (over: Record<string, unknown> = {}) => ({
 } as unknown as Parameters<ReturnType<typeof useHomeTrades>["onTrade"]>[0]);
 
 /** Home as a board runs it: the real path from a stream fill to the tape and the row's pop. */
-async function mountLive() {
+async function mountLive(own?: ReadonlySet<string>) {
   let live!: ReturnType<typeof useHomeTrades>;
   function Board() {
-    live = useHomeTrades([coin], true, useHomeTradeHistory());
+    live = useHomeTrades([coin], true, useHomeTradeHistory(own));
     return null;
   }
   const container = document.createElement("div");
@@ -168,6 +169,41 @@ test("a fill the viewer has no receipt for reaches the tape", async () => {
     await home.trade(cue());
     assert.equal(home.latest?.amount, 0.4, "another trader's buy is what the tape is for");
   } finally {
+    await home.close();
+  }
+});
+
+test("a swap cue names nobody: its cursor is the venue's, and no reader holds a row at it", async () => {
+  forgetOwnTrades();
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const home = await mountLive();
+  try {
+    await home.trade(cue({ actor: OTHER_ADDRESS }));
+    assert.equal(home.latest?.actor, OTHER_ADDRESS, "the fill still reaches the tape, by its address");
+    // A name is read by the fill's own cursor, and only an activity hint's cursor is one the reader
+    // holds a row at. This cue is a swap from the price stream: the indexer writes `activity` for
+    // Blast-launched coins, and an ecosystem coin's swaps go to its own table, so asking here would
+    // be a 404 on every tab for every fill, for ever, with no retry able to fix it. The hint for a
+    // Blast coin's fill arrives on its own and carries the cursor that does resolve.
+    assert.deepEqual(tapeNamesWanted(), [], "so nothing is asked, and the trader keeps a short address");
+  } finally {
+    forgetTapeNames();
+    await home.close();
+  }
+});
+
+test("the viewer's own fill never reaches the tape, so nobody is asked who they are", async () => {
+  forgetOwnTrades();
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const home = await mountLive(MINE);
+  try {
+    await home.trade(cue({ actor: MINE_ADDRESS }));
+    assert.equal(home.latest, null);
+    assert.deepEqual(tapeNamesWanted(), [], "a name is only ever asked for a wallet on screen");
+  } finally {
+    forgetTapeNames();
     await home.close();
   }
 });

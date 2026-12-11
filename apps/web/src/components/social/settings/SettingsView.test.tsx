@@ -65,7 +65,7 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.deepEqual(headings(html), ORDER);
   assert.deepEqual(switches(html), [
     // Appearance names people on the tape; the rest are notifications, then the device and privacy switches.
-    ["Show who you follow by name", "true"],
+    ["Show trader names", "true"],
     ["Opens soon", "true"],
     ["80% filled", "true"],
     ["Last hour", "true"],
@@ -125,7 +125,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.doesNotMatch(loading, /^<div aria-busy/);
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
-  assert.deepEqual(switches(loading), [["Show who you follow by name", "true"], ["Celebrations", "true"]]);
+  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Celebrations", "true"]]);
   assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 10);
   assert.match(loading, /skeleton fieldSize/);
   const error = view({ mode: "error", settings: null });
@@ -251,7 +251,7 @@ test("Hold pays with: the stored coin once the wallet is read, a placeholder whi
 test("failed account settings never invent notification or privacy switch values", () => {
   const html = view({ mode: "error", settings: null });
   const states = switches(html).map(([name]) => name);
-  assert.deepEqual(states, ["Show who you follow by name", "Celebrations"]);
+  assert.deepEqual(states, ["Show trader names", "Celebrations"]);
   assert.match(html, /Your privacy preference could not load/);
   assert.match(html, /Your portfolio visibility could not load/);
   assert.ok((html.match(/Unavailable/g) ?? []).length >= 9);
