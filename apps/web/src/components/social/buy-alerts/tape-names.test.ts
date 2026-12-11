@@ -302,3 +302,26 @@ test("turning the switch back on does not bring a lapsed name with it", (t) => {
   setTapeNamesEnabled(true, NOW + ANSWER_TTL_MS + 1);
   assert.equal(tapeNamesNow().get(STRANGER), undefined, "the old callsign is not restored, not even for one tick");
 });
+
+test("turning the switch on names the trader already on screen, with no new fill to prompt it", (t) => {
+  naming(t);
+  setTapeNamesEnabled(false);
+  // A fill arrives while names are off. Nothing is asked, and nothing is kept but this one slot.
+  wantTapeName(STRANGER, NOW, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [], "nothing is asked while the switch is off");
+
+  setTapeNamesEnabled(true, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW).map(({ address }) => address), [STRANGER],
+    "the trader in front of the viewer is asked about, not left an address until the next fill");
+});
+
+test("only the latest fill is held while the switch is off", (t) => {
+  naming(t);
+  setTapeNamesEnabled(false);
+  const older = wallet("8");
+  wantTapeName(older, NOW, NOW);
+  wantTapeName(STRANGER, NOW + 1, NOW + 1);
+  setTapeNamesEnabled(true, NOW + 1);
+  assert.deepEqual(tapeNamesWanted(NOW + 1).map(({ address }) => address), [STRANGER],
+    "the fill on screen, not every fill the viewer scrolled past with names off");
+});

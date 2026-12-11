@@ -70,6 +70,12 @@ const looked = new Map<string, Readonly<{ name: TapeName | null; atMs: number; r
 const wanted = new Map<string, Readonly<{ atMs: number; askedFor: number }>>();
 /** The two fills merged, with a new identity on every change, so React redraws what shows a name. */
 let shown: ReadonlyMap<string, TapeName> = NOBODY;
+/**
+ * The last trade asked about while the switch was off, so turning it on names the trader already on
+ * screen rather than waiting for the next fill. One slot: it is only ever the latest fill, and on a
+ * quiet tape that fill can sit there for minutes.
+ */
+let offered: Readonly<{ wallet: string; atMs: number }> | null = null;
 
 function nameOf(callsign: string, avatar: string | null): TapeName {
   // A tint of their own, from the callsign: the phone draws no ball at all without one, and a person
@@ -156,6 +162,13 @@ export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): vo
   // published, or a viewer flicking the switch would restore the old callsign until the next tick.
   else expireTapeNames(nowMs);
   republish();
+  // And ask who the trader on screen is, which nothing else will: the tape asks when a fill arrives,
+  // and on a quiet tape the next fill may be minutes away or never.
+  if (on && offered) {
+    const { wallet, atMs } = offered;
+    offered = null;
+    wantTapeName(wallet, atMs, nowMs);
+  }
 }
 
 /** The people the viewer follows now, as the read reports them. It replaces whoever was known. */
@@ -191,6 +204,7 @@ export function forgetFollowedNames(): void {
 export function forgetTapeNames(): void {
   looked.clear();
   wanted.clear();
+  offered = null;
   followed = NOBODY;
   naming = false;
   republish();
@@ -202,7 +216,10 @@ export function forgetTapeNames(): void {
  * lands; past the ceiling above it is dropped outright.
  */
 export function wantTapeName(wallet: string, atMs: number, nowMs: number = Date.now()): void {
-  if (!naming) return;
+  if (!naming) {
+    offered = { wallet, atMs };
+    return;
+  }
   dropStale(nowMs);
   if (followed.has(wallet) || wanted.has(wallet)) return;
   const answer = looked.get(wallet);

@@ -90,7 +90,11 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
     return () => setTapeNamesEnabled(false);
   }, [buyAlerts]);
 
-  const people = buyAlerts ? read.data?.people : undefined;
+  // Not while the read has given up: React Query keeps the last answer through an error, and a
+  // followed name is the one kind the public lookup cannot correct, because it wins over it. So an
+  // outage would otherwise keep naming someone who has gone private since. `isError` is already past
+  // its retries, so a blip does not blank the tape; the public lookup still names whoever is public.
+  const people = buyAlerts && !read.isError ? read.data?.people : undefined;
   // `dataUpdatedAt` as well as the people themselves: an unfollow drops a name below (and so does a
   // failed refresh), and the next answer may be the very array we already had, which React Query hands
   // back by the same reference. Every landed read reconciles; an answer that changes nothing is a no-op.
@@ -120,6 +124,9 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
     let asking = false;
     let failures = 0;
     let timer: number | undefined;
+    // When the next read is allowed, kept apart from the timer because a hidden tab arms none: the
+    // hold a failure earned would otherwise be forgotten, and the tab coming back would read at once.
+    let allowedAt = 0;
     const spread = (wait: number) => wait + Math.random() * LOOKUP_SPREAD_MS;
 
     // The one place a read is armed. A turn already waiting is left alone, so nothing ever runs two
@@ -129,7 +136,7 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
       timer = window.setTimeout(() => {
         timer = undefined;
         void ask();
-      }, wait);
+      }, Math.max(wait, allowedAt - Date.now()));
     }
 
     /**
@@ -166,7 +173,9 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
         // A name that was holding the screen while this answer was on its way goes now.
         failTapeName(next.address);
       }
-      rearm(nameReadWait(failures));
+      const wait = nameReadWait(failures);
+      allowedAt = Date.now() + wait;
+      rearm(wait);
     }
 
     const stop = subscribeTapeNameWants(() => schedule(spread(LOOKUP_WAIT_MS)));
