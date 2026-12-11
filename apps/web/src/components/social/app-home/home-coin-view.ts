@@ -139,17 +139,48 @@ function hourCountVerdict(row: AppHomeCoin, start: number, end: number, nowMs: n
 /** How long a zero hour count stands on screen: one 30 s board refresh (`use-home-board.ts`) and a margin for a slow one. */
 const HOUR_ZERO_FRESH_MS = 45_000;
 
+/** What says where a coin trades. A rank row carries no curve, so that field is optional, not absent-means-no-curve. */
+type MarketFacts = Readonly<{
+  venue: AppHomeCoin["venue"];
+  lifecycle: AppHomeCoin["lifecycle"];
+  presale_id: AppHomeCoin["presale_id"];
+  curve?: AppHomeCoin["curve"];
+}>;
+
 /**
- * The coin trades on a DEX pool rather than on its Blast curve. A migrator venue says so outright:
- * the venue comes from the graduated vault and is the stronger fact when the two disagree.
- * A launch otherwise keeps `lifecycle` `"migrated"` from the moment its coin exists on chain, so
- * that alone never says the curve is behind it. Without this every coin still on its curve loses
- * its Txns cell, since a DEX market has no tracked trade count to fall back on (`trackedTrades`)
- * and the server sends a filling curve no `dex_swaps` to count instead.
+ * The coin trades on a DEX pool rather than on its Blast curve, which decides every figure a pool
+ * has and a curve does not, and the Graduated lane (`rankedHomeColumn`).
+ *
+ * Venue `"blast_curve"` is the curve itself, so there the curve's own word is the whole answer, and
+ * a row with no curve to speak — a rank row — is not a pool. A live frame flips a graduating coin's
+ * lifecycles and keeps `blast_curve` until the next read (`graduatedRow`, `app-home-live.ts`), so
+ * that row's migrated curve is exactly how it says its pool is there.
+ *
+ * Any other migrator venue means a real pool: for an ecosystem coin that was never a Blast launch
+ * as much as for one that graduated into it. It outranks a `curve` row that has not caught up,
+ * since the venue comes from the graduated vault.
+ *
+ * The one thing a migrator venue does not mean is a pool that does not exist yet. A Blast sale
+ * names the venue it will migrate to when it is created, so that venue sits on a sale that is still
+ * raising. Read as a pool, such a sale needed a covered DEX zero before Home would say nobody
+ * traded, so a sale nobody had committed to reported its comparison unavailable instead of saying
+ * so (`noTradesVerdict`). Its commitments were never trades either way (`trackedTrades` turns any
+ * row with backers down), which is the half of this that `lifecycle` read alone already got wrong
+ * for curves in #540: a launch says `"migrated"` from the moment its coin exists on chain.
  */
-function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle" | "curve">): boolean {
-  if (isMigratorVenue(row.venue)) return true;
+function isDexMarket(row: MarketFacts): boolean {
+  if (row.venue === "blast_curve") return row.curve?.lifecycle === "migrated";
+  if (isMigratorVenue(row.venue)) return !saleStillRaising(row);
   return row.lifecycle === "migrated" && !onItsOwnCurve(row);
+}
+
+/**
+ * A Blast sale that has not migrated: it has a sale of its own, and its launch lifecycle has not
+ * reached `"migrated"`. Only a sale can be in this position, because only a sale names its
+ * migration venue before there is a pool at it.
+ */
+function saleStillRaising(row: MarketFacts): boolean {
+  return row.presale_id !== null && row.lifecycle !== "migrated";
 }
 
 /**
@@ -159,7 +190,7 @@ function isDexMarket(row: Pick<AppHomeCoin, "venue" | "lifecycle" | "curve">): b
  * coin. Named apart from the server's `isFillingCurve` (`home/coins.ts`), which excludes
  * `opening_round` and is used for a different question.
  */
-function onItsOwnCurve(row: Pick<AppHomeCoin, "curve">): boolean {
+function onItsOwnCurve(row: Pick<MarketFacts, "curve">): boolean {
   const lifecycle = row.curve?.lifecycle;
   return lifecycle !== undefined && lifecycle !== null && lifecycle !== "migrated";
 }
@@ -506,17 +537,16 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
 }
 
 /**
- * The rank frame's lane. It carries the source lifecycle and the venue, and neither alone answers
- * the question. A Blast curve coin reads `"migrated"` from the moment its coin exists on chain, so
- * the lifecycle alone never says the curve is behind it (`isDexMarket`); a sale still raising
- * already names the venue it will migrate to, so a migrator venue alone never says it has a market
- * either. Together they do: a migrated source whose venue is no longer the curve trades somewhere
- * real. Everything else files as `"new"`, and the frame carries no progress to tell a filling curve
- * from a full one, so it never says `"graduating"` — which is a curve lifecycle anyway and never
- * reaches this field (`home-schemas.ts`).
+ * The rank frame's lane: Graduated is the coin that trades on a real pool, which is one question
+ * with the figures above and so one rule (`isDexMarket`). The frame carries no curve, and the two
+ * fields it does carry each lie alone, which that rule is built around.
+ *
+ * Everything else files as `"new"`. The frame holds no progress to tell a filling curve from a full
+ * one, so it never says `"graduating"` — a curve lifecycle that never reaches this field anyway
+ * (`home-schemas.ts`).
  */
 export function rankedHomeColumn(row: CompactCoin): AppHomeColumn {
-  return row.lifecycle === "migrated" && row.venue !== "blast_curve" ? "graduated" : "new";
+  return isDexMarket(row) ? "graduated" : "new";
 }
 
 /** The rank frame has no price, holder count or trade route. Keep those fields unknown until the full read. */

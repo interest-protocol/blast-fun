@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -455,7 +455,55 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
   assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
 });
 
-test("lane: a rank-only row needs both its lifecycle and its venue, because each one alone lies", () => {
+// A sale names the venue it will migrate to when it is created, so a migrator venue sits on a sale
+// that is still raising and has no pool at all. Read as a pool, Home would not say nobody traded
+// without a covered DEX zero, so a sale nobody had committed to called its comparison unavailable.
+test("a sale that only names its migration venue is not a pool yet", () => {
+  const idle = { participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0 };
+  const sale = (over: Record<string, unknown>) => coin("s", {
+    launch_id: null, presale_id: "sale", curve: null, progress_bps: null, last_trade_ms: null, change_24h_bps: null,
+    activity: { ...coin("s").activity, ...idle }, ...over,
+  });
+  const verdict = (row: AppHomeCoin) => windowHasTrades(row, liveFigures(row), "24h");
+
+  assert.equal(verdict(sale({ lifecycle: "open", venue: "cetus" })), false, "nobody has committed to it yet");
+  assert.equal(verdict(sale({ lifecycle: "pending", venue: "bluefin" })), false, "not open yet, and no pool named it");
+  assert.equal(verdict(sale({ lifecycle: "cancelled", venue: "cetus" })), false, "it never reached its venue");
+  // Once it migrates the pool is real, and only its own covered zero can say nobody traded in it.
+  assert.equal(verdict(sale({ lifecycle: "migrated", venue: "cetus" })), null, "a real pool needs its own zero");
+  // A coin that was never a Blast launch has had its pool all along. The wire sends it `migrated`.
+  const ecosystem = coin("e", {
+    launch_id: null, presale_id: null, curve: null, progress_bps: null, last_trade_ms: null, change_24h_bps: null,
+    venue: "cetus", lifecycle: "migrated", activity: { ...coin("e").activity, ...idle },
+  });
+  assert.equal(verdict(ecosystem), null, "an ecosystem pool is a pool");
+  // A sale's commitments were never trades, whatever venue it names: any row with backers is turned down.
+  const committed = sale({ lifecycle: "open", venue: "cetus", activity: { ...coin("s").activity, events: 5, buyers: 0, sellers: 0, backers: 5 } });
+  assert.equal(trackedTrades(committed, "24h"), null, "commitments are not trades");
+});
+
+// `graduatedRow` (`app-home-live.ts`) flips a coin's lifecycles the moment a live frame says it
+// migrated, and keeps `blast_curve` until the next read replaces the row. The curve's own word is
+// what says the pool is there, so reading the venue alone would demote the coin for those seconds.
+test("a curve coin that just graduated is a pool, though its venue is still the curve", () => {
+  const graduated = coin("g", { lifecycle: "migrated", venue: "blast_curve", curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" } });
+  assert.equal(trackedTrades(graduated, "24h"), null, "a pool has no tracked total to fall back on");
+
+  const filling = coin("f", { lifecycle: "migrated", venue: "blast_curve" });
+  assert.equal(trackedTrades(filling, "24h"), 7, "a filling curve keeps the count it has");
+  const ready = coin("r", { lifecycle: "migrated", venue: "blast_curve", curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: "0" } });
+  assert.equal(trackedTrades(ready, "24h"), 7, "full and waiting still has no pool");
+  // The hour's zero only speaks for a pool, so a curve never borrows it. The window is left too
+  // short to stand on its own (`noTradesVerdict`), so the hour count is what answers.
+  const hour = { scope: "cetus_bluefin" as const, count: 0, to_ms: NOW, market_checkpoint: 50 };
+  const quiet = { last_trade_ms: null, change_24h_bps: null, activity: { ...coin("h").activity, window: "1h" as const, from_ms: NOW, to_ms: NOW, events: 0, buyers: 0, sellers: 0, participants: 0 } };
+  const onCurve = coin("h", { lifecycle: "migrated", venue: "blast_curve", dex_swaps_1h: hour, ...quiet });
+  const onPool = coin("h", { lifecycle: "migrated", venue: "blast_curve", dex_swaps_1h: hour, curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" }, ...quiet });
+  assert.equal(windowHasTrades(onCurve, liveFigures(onCurve, { window: "1h" }), "1h", NOW), null, "a curve's quiet hour is not a pool's zero");
+  assert.equal(windowHasTrades(onPool, liveFigures(onPool, { window: "1h" }), "1h", NOW), false, "the pool's own hour counted nothing");
+});
+
+test("lane: a rank-only row reads its market from the one rule the figures use", () => {
   const ranked = (over: Record<string, unknown>) => ({ coin_type: "0xr::c::C", symbol: "R", name: "r coin", icon_url: null, presale_id: null, ...over }) as unknown as Parameters<typeof rankedHomeColumn>[0];
   // A Blast curve coin carries the source lifecycle "migrated" from birth, so reading that alone
   // filed a coin still filling its curve under Graduated.
@@ -467,6 +515,13 @@ test("lane: a rank-only row needs both its lifecycle and its venue, because each
   // Migrated, and off the curve: a real market, whichever venue holds it.
   assert.equal(rankedHomeColumn(ranked({ lifecycle: "migrated", venue: "cetus" })), "graduated");
   assert.equal(rankedHomeColumn(ranked({ presale_id: "0xsale", lifecycle: "migrated", venue: "aftermath" })), "graduated");
+  // No sale of its own on a pool venue is a coin that was never a Blast launch, and its pool is
+  // real whatever its lifecycle reads. This is the one shape where the lane follows `isDexMarket`
+  // rather than the lifecycle, so it pins the delegation.
+  assert.equal(rankedHomeColumn(ranked({ lifecycle: "live", venue: "cetus" })), "graduated");
+  // A rank row carries no curve, so `blast_curve` is the only thing that can say the curve is still
+  // its market. The figures read the same row the same way (`trackedTrades`).
+  assert.equal(rankedHomeColumn(ranked({ lifecycle: "live", venue: "blast_curve" })), "new");
 });
 
 test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {
