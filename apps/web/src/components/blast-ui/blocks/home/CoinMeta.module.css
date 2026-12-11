@@ -71,22 +71,31 @@
    `display` keeps every figure's width in the cell, and takes the hidden ones out of the
    accessibility tree, which the stable spoken pair replaces.
 
-   The turn fades rather than cuts. A hard cut on every rotating row in the same frame is an abrupt
-   onset, and an abrupt onset is what the eye catches out of the corner of itself; a short fade
-   lowers that, so the Pulse is quieter than it was. It is opacity only. Travel means "this value
-   changed" — that is the roll, and the figures in this slot are `LiveRollText`, so a rising figure
-   would be the same gesture as a real trade inside the same 20px, and turns outnumber trades by
-   about 27 to one. A rise would also be clipped, the line being 1.125rem with `overflow: hidden`
-   around a 1.25rem box. The fade is a transition and not a keyframe, so it never plays on mount,
-   where a scroll, a re-rank or a lane switch would otherwise animate a change that never happened.
-   It fades through rather than cross-dissolving: the old figure leaves over 90ms and the new one
-   arrives over 150ms behind it, because two different strings at half opacity in one cell are a few
-   frames of mush. 210ms in total, under the roll's 260ms, so the Pulse stays below the Trade
-   (HEAT-2). `visibility` stays the resting state and flips with the fade: on opacity alone the
-   invisible figures would still take hit-tests, and the last of them in the DOM would own the
-   tooltip whichever one was showing. Every row still turns on the one clock, as HEAT-6 requires. A
-   per-row stagger was considered and dropped: it would pull the eye down the list and leave
-   something moving a fifth of the time, where one soft fade reads as a single event. */
+   The turn slides downward: the figure leaving lifts 0.42em out of the line and the next comes down
+   from that same place into it, the two overlapping (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
+   on a real row at 390px, with a real tick beside them to judge against). A 210ms fade shipped
+   first and he could not see it on a phone at all, and an effect nobody can see does not earn its
+   place (LEAN-1). Two arguments were put against the slide and lost on the evidence: it borrows
+   the roll's gesture, so a real tick in the same 20px is no longer the only thing that moves, and
+   the travel is clipped by this 1.125rem line. He judged both against the real thing and chose the
+   slide anyway, and the second objection is now answered rather than overruled: the turn goes
+   downward (Jose, 2026-12-11, having compared the two on his phone — "down feels more natural to
+   me, but it's very hard to tell for a human"). A price roll always rises, so a turn that descends
+   leaves the roll the only thing on this line moving upward, which is what HEAT-2 wants: both his
+   preference and the ladder point one way, so do not flip it back for tidiness.
+
+   The direction is close to subliminal at 0.42em, and he said so. What a trader actually reads is
+   the crossfade; the travel only makes the swap feel deliberate instead of like a glitch. That is
+   the whole job, and it is why more distance is not worth buying with more clipping.
+
+   It is a transition and not a keyframe, so it never plays on mount, where a scroll, a re-rank or
+   a lane switch would otherwise animate a change that never happened. `visibility` stays the
+   resting state and flips with the motion: on opacity alone the invisible figures would still take
+   hit-tests, and the last of them in the DOM would own the tooltip whichever one was showing.
+   Transform works here only because a grid item is blockified; on a plain inline span it would do
+   nothing. Every row still turns on the one clock, as HEAT-6 requires: a per-row stagger would
+   pull the eye down the list and leave something moving a fifth of the time, where one turn reads
+   as a single event. */
 [data-blast-ui] .meta[data-one-line][data-rotating] .slot {
   display: inline-grid;
   align-items: center;
@@ -95,12 +104,23 @@
   grid-area: 1 / 1;
   visibility: hidden;
   opacity: 0;
-  transition: opacity 90ms linear, visibility 0s linear 90ms;
+  transform: translateY(-0.42em);
+  transition: opacity 80ms linear, transform 160ms linear, visibility 0s linear 80ms;
 }
 [data-blast-ui] .meta[data-one-line][data-rotating] .slot > [data-on] {
   visibility: visible;
   opacity: 1;
-  transition: opacity 150ms var(--ease-std) 60ms, visibility 0s;
+  transform: none;
+  /* The figure must be solid while it is still moving, or the movement is spent on something nobody
+     can see. The first slide shipped with `--ease-std` and an 80ms delay on both properties, and the
+     measured result was 0.00px of visible travel: fully opaque at 300ms, by which time a hard
+     ease-out (.23, 1, .32, 1) had finished the whole rise. Jose reported it as no animation on a
+     real phone, and he was right. Opacity now lands at 80ms with no delay and the travel is linear
+     over 260ms, which leaves 3.78px of the 5.46px rise in front of the eye (sampled at 390px) —
+     about seven tenths of it.
+     Linear on purpose: an ease-out front-loads the distance into the invisible part. Keep the two
+     numbers in step, and keep the figure solid well before the travel is spent. */
+  transition: opacity 80ms linear, transform 260ms linear, visibility 0s;
 }
 /* The clock never runs under reduced motion, so this only catches a turn already in flight. */
 @media (prefers-reduced-motion: reduce) {

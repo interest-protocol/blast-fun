@@ -251,7 +251,10 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   // as its widest figure. That is what keeps the links from blinking and sliding on the clock: the
   // first attempt let the figure shrink instead, and spent the row's width on link glyphs.
   const sharing = [...meta.querySelectorAll('[data-part="turn"] > span > *')];
-  assert.equal(sharing.length, 3, "volume, holders and liquidity share the slot");
+  assert.equal(sharing.length, 4, "volume, holders, the trade count and liquidity share the slot");
+  const inSlot = sharing.map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim());
+  assert.ok(inSlot.some((text) => text.includes("27 trades")), `the narrow line takes the pair as one count, got ${JSON.stringify(inSlot)}`);
+  assert.ok(!inSlot.some((text) => text.includes("buys")), `and never the pair itself, got ${JSON.stringify(inSlot)}`);
   assert.deepEqual(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "exactly one of them is shown");
 
   // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
@@ -295,6 +298,8 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
   const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
   for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
+  // The count is the narrow line's stand-in for the pair. Showing both would say one thing twice.
+  assert.ok(!wide.includes("27 trades"), `the wide row keeps the pair and not its total, got "${wide}"`);
 });
 
 test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {
@@ -378,6 +383,12 @@ test("a lane with no age shows two figures, because the room is the row's not th
   assert.ok(!parts.includes("age"), `a lane with no age spends no slot on it, got ${JSON.stringify(parts)}`);
   const figures = parts.filter((key) => key !== "trail" && key !== "lead");
   assert.equal(figures.length, 2, `two figures fit where the age does not, got ${JSON.stringify(parts)}`);
+  // The trade count is wider than the holder count it would share the slot with, and this lane pins
+  // its leader, so taking it here wraps the slot onto the clipped second line and the row loses the
+  // holder count. jsdom has no layout, so the guard is the key: the count never reaches this lane.
+  const slot = meta.querySelector('[data-part="turn"]');
+  const sharing = slot ? [...slot.children].map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim()) : [];
+  assert.ok(!sharing.some((text) => text.includes("trades")), `and never the trade count, got ${JSON.stringify(sharing)}`);
 });
 
 test("buys and sells never ride the narrow slot, at any turn", async (t) => {
@@ -679,4 +690,33 @@ test("the portfolio sheet and the swap's curve figures never stand a dash in for
   for (const row of rows) assert.ok(row.gainMissing?.note, "each missing gain still says why");
   assert.equal(curveUsd(null, 9, "3.2"), "");
   assert.equal(curveUsd(1n, 9, null), "");
+});
+
+test("a held row spends its line on the figures, because Sell took the rest", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // Sell beside the bolt reserves 8rem of the row at 390px, which leaves this line 90px against an
+  // unheld row's 130px. Measured in Chromium: the age plus its dot plus the widest figure needs
+  // 93.6px of that, so the whole line wrapped onto the clipped second row and the coin showed its
+  // ticker and its age and nothing else. jsdom has no layout, so the guard is what reaches the line.
+  const coin = { ...BOARD_NEW[0]!, holders: 10, holderChange: BUSY_HOLDER_CHANGE, activity: BUSY_ACTIVITY };
+  const quickSell = { onSell: () => {}, out: "SUI" as const, slippagePct: 5, held: true, disabled: false };
+  await act(async () => root.render(<PhoneCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} quickSell={quickSell} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  const parts = [...meta.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"));
+  // What has to hold: the age is gone and the figures lead the line. The links may follow — they are
+  // last and `flex: none`, so when they do not fit only they wrap, and the figures keep their room.
+  assert.ok(!parts.includes("age"), `a held row spends no room on the age, got ${JSON.stringify(parts)}`);
+  assert.equal(parts[0], "turn", `the figures lead the line, got ${JSON.stringify(parts)}`);
+  // One slot, not a pinned leader: this row has less room than the lane that drops the age, not more.
+  const sharing = [...meta.querySelector('[data-part="turn"] > *')!.children];
+  assert.ok(sharing.length >= 3, `every figure shares the one slot, got ${sharing.length}`);
+  assert.equal(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "and one of them shows");
+  // The eye loses the age; a reader must not. The row's own label still says it.
+  const spoken = (container.querySelector(".k-row-main")?.parentElement?.textContent ?? "").replace(/\s+/g, " ");
+  // The age itself, not the word: `includes("old")` was being satisfied by "h-old-ers" on this row.
+  assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
 });

@@ -83,3 +83,16 @@ test("the slot names every figure sharing it, so it can be sized for the widest"
   assert.deepEqual(still.taking, []);
   assert.equal(still.active, null);
 });
+
+test("the trade count ranks where the pair it stands in for ranked", () => {
+  // The narrow line cannot take `19 buys · 8 sells`, so it takes the same fact as one count. It is
+  // the same fact, so it is worth the same: behind volume and holders, ahead of liquidity.
+  assert.equal(figureWeight("trades", {}, false), figureWeight("sides", {}, false));
+  assert.ok(figureWeight("trades", {}, false) > figureWeight("liq", {}, false));
+  assert.ok(figureWeight("volume", {}, false) > figureWeight("trades", {}, false));
+  assert.ok(figureWeight("holders", {}, false) > figureWeight("trades", {}, false));
+  // Top of lane lifts it over a fast-filling holder count, exactly as the pair was lifted.
+  assert.equal(figureWeight("trades", { buys: true }, false), figureWeight("sides", { buys: true }, false));
+  assert.ok(figureWeight("trades", { buys: true }, false) > figureWeight("holders", {}, true));
+  assert.ok(figureWeight("volume", { volume: true }, false) > figureWeight("trades", { buys: true }, false));
+});

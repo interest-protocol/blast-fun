@@ -242,3 +242,16 @@
   [data-blast-ui] .row :global(.lr-l1 > .lr-tk),
   [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 12px; }
 }
+
+/* Above 400px the kit's figures column floor steps from 56px to 72px, and a held row's Sell reserve
+   steps from 8rem to 8.5rem at the same time, so a 402px phone (iPhone 16 Pro, 17) has 16px less
+   room on its line than a 390px one and is the worst width on the board, narrower ones included.
+   That column's own ink is 43px there, so the step was waste the line needed: hold the floor where
+   it was below 400px. It costs an unheld graduated row its slot too (130px of line against 137.8px
+   for `Vol` and the pair), so this is every phone row and not only the held ones. From 25rem, not
+   25.0625rem, so no fractional width between the kit's rule and this one keeps the 72px floor; at
+   exactly 400px the two agree at 56px anyway. Scoped above 400px on purpose: unscoped it would
+   outrank the 3rem floor further down and cost a 375px row 8px it does have. */
+@media (min-width: 25rem) {
+  [data-blast-ui] .row .figures { min-inline-size: 3.5rem; }
+}
