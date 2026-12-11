@@ -375,8 +375,7 @@ export async function readDiscussionCounts(db: ReadableDatabase, presaleIds: rea
   return new Map(rows.map((row) => [row.sale, row.posts]));
 }
 
-/** `checkpoint`: the latest checkpoint that set one of the holder's summed balances. */
-export type HolderRow = Readonly<{ coin_type: string; who: string; account_id: string | null; wallet: string; balance: string; checkpoint: string }>;
+export type HolderRow = Readonly<{ coin_type: string; who: string; account_id: string | null; wallet: string; balance: string }>;
 
 /**
  * Balances read per coin beyond the holders asked for, so an account whose
@@ -418,10 +417,10 @@ const ONE_COIN_HOLDER_ROWS = 1000;
  * leave fewer than `$4` holders listed.
  */
 const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
-    SELECT home_coin.coin_type, top.owner, top.balance, top.updated_checkpoint
+    SELECT home_coin.coin_type, top.owner, top.balance
     FROM (SELECT DISTINCT unnest($1::text[]) AS coin_type) home_coin
     CROSS JOIN LATERAL (
-      SELECT cb.owner, cb.balance, cb.updated_checkpoint FROM chain_read_v1.coin_balances cb
+      SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
       WHERE cb.coin_type = home_coin.coin_type AND ${HOLDER_BALANCE_SQL}
       ORDER BY cb.balance DESC, cb.owner
       LIMIT $5::int) top
@@ -434,7 +433,7 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
     WHERE n.named_from_ms <= $3::bigint AND n.account_id IN (SELECT hn.account_id FROM home_named hn)
   ),
   home_account_balances AS MATERIALIZED (
-    SELECT home_coin.coin_type, held.owner, held.balance, held.updated_checkpoint
+    SELECT home_coin.coin_type, held.owner, held.balance
     FROM (
       SELECT t.coin_type, array_agg(DISTINCT w.address) AS addresses
       FROM home_top t
@@ -443,21 +442,19 @@ const TOP_HOLDERS_SQL = `WITH home_top AS MATERIALIZED (
       GROUP BY t.coin_type
     ) home_coin
     CROSS JOIN LATERAL (
-      SELECT cb.owner, cb.balance, cb.updated_checkpoint FROM chain_read_v1.coin_balances cb
+      SELECT cb.owner, cb.balance FROM chain_read_v1.coin_balances cb
       WHERE cb.coin_type = home_coin.coin_type AND cb.owner = ANY(home_coin.addresses) AND ${HOLDER_BALANCE_SQL}
     ) held
   ),
   home_holders AS (
     SELECT b.coin_type,
       CASE WHEN w.account_id IS NULL THEN 'w:' || b.owner ELSE 'a:' || w.account_id::text END AS who,
-      w.account_id::text AS account_id, min(b.owner) AS wallet, sum(b.balance) AS balance,
-      max(b.updated_checkpoint) AS checkpoint
-    FROM (SELECT t.coin_type, t.owner, t.balance, t.updated_checkpoint FROM home_top t
-      UNION SELECT h.coin_type, h.owner, h.balance, h.updated_checkpoint FROM home_account_balances h) b
+      w.account_id::text AS account_id, min(b.owner) AS wallet, sum(b.balance) AS balance
+    FROM (SELECT t.coin_type, t.owner, t.balance FROM home_top t UNION SELECT h.coin_type, h.owner, h.balance FROM home_account_balances h) b
     LEFT JOIN (SELECT hn.address, hn.account_id FROM home_named hn UNION SELECT aw.address, aw.account_id FROM home_account_wallets aw) w ON w.address = b.owner
     GROUP BY b.coin_type, 2, w.account_id
   )
-  SELECT ranked.coin_type, ranked.who, ranked.account_id, ranked.wallet, ranked.balance::text AS balance, ranked.checkpoint::text AS checkpoint
+  SELECT ranked.coin_type, ranked.who, ranked.account_id, ranked.wallet, ranked.balance::text AS balance
   FROM (SELECT h.*, row_number() OVER (PARTITION BY h.coin_type ORDER BY h.balance DESC, h.who) AS rn FROM home_holders h) ranked
   WHERE ranked.rn <= $4::int
   ORDER BY ranked.coin_type, ranked.rn`;

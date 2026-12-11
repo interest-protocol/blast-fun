@@ -65,7 +65,8 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  *   answer the unknown basis and exits rather than a low total.
  * - **One chain state.** The bounds are read first and every balance after
  *   them. The market pipeline commits balances, trades and its watermark
- *   together, so a holder whose balance was set past the bound answers the
+ *   together, so a holder with a balance set past the bound (read beside the
+ *   ledger, by key, so Home's top-holders scan stays on its index) answers the
  *   unknown basis and exits.
  * - **Thesis.** A named holder's `why`: its latest active why on one of its
  *   own posts about the coin (a commit, claim or trade the naming rule
@@ -188,6 +189,15 @@ export const CURVE_HOLDER_LEDGER_SQL = `
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 assertChainReadThroughViews(CURVE_HOLDER_LEDGER_SQL);
 
+/**
+ * $1 the coin, $2 wallets: when each balance was last set (`updated_checkpoint`, the market pipeline's checkpoint that
+ * wrote it), one key probe per wallet.
+ */
+export const BALANCE_CHECKPOINTS_SQL = `
+  SELECT cb.owner, cb.updated_checkpoint::text AS checkpoint FROM chain_read_v1.coin_balances cb
+  WHERE cb.coin_type = $1::text AND cb.owner = ANY($2::text[])`;
+assertChainReadThroughViews(BALANCE_CHECKPOINTS_SQL);
+
 /** Basis per whole token: cents over tokens, twelve significant digits; null for an empty side. */
 export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: number): string | null {
   const cents = /^(0|[1-9][0-9]*)\.([0-9]{2})$/.exec(basisUsd);
@@ -227,7 +237,7 @@ function walletsOfHolders(
   return walletsOf;
 }
 
-/** `unknown`: the holders a wallet of which went past the cap, or with a trade that cannot establish a basis. */
+/** `unknown`: the holders a wallet of which went past the cap or has a balance set past the bound, or with a trade that cannot establish a basis. */
 type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly CostBasisRow[]>; unknown: ReadonlySet<string> }>;
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
@@ -241,6 +251,7 @@ function ledgerKeyOf(coin: CoinRow): LedgerKey | null {
 async function readHolderLedgers(
   db: ReadableDatabase,
   key: LedgerKey,
+  coinType: string,
   walletsOf: ReadonlyMap<string, ReadonlySet<string>>,
   bounds: Readonly<{ presaleCheckpoint: number; marketCheckpoint: number }>,
 ): Promise<HolderLedgers | null> {
@@ -248,15 +259,29 @@ async function readHolderLedgers(
   for (const [who, wallets] of walletsOf) for (const wallet of wallets) holderOfWallet.set(wallet, who);
   if (holderOfWallet.size === 0) return { rows: new Map(), unknown: new Set() };
   let ledger: readonly CostBasisRow[];
+  let balances: readonly Readonly<{ owner: string; checkpoint: string }>[];
   try {
     const wallets = [...holderOfWallet.keys()];
     const cap = COST_BASIS_ROWS_PER_WALLET + 1;
-    ({ rows: ledger } = "presaleId" in key
-      ? await db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
-      : await db.read<CostBasisRow>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]));
+    [{ rows: ledger }, { rows: balances }] = await Promise.all([
+      "presaleId" in key
+        ? db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
+        : db.read<CostBasisRow>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
+      db.read<{ owner: string; checkpoint: string }>(BALANCE_CHECKPOINTS_SQL, [coinType, wallets]),
+    ]);
   } catch {
     return null;
   }
+  return holderLedgersOf(ledger, balances, holderOfWallet, bounds.marketCheckpoint);
+}
+
+/** The ledger rows by holder, and the holders whose figures are unknown: a wallet past the cap, an unaccounted trade, or a balance set past `marketCheckpoint`. */
+function holderLedgersOf(
+  ledger: readonly CostBasisRow[],
+  balances: readonly Readonly<{ owner: string; checkpoint: string }>[],
+  holderOfWallet: ReadonlyMap<string, string>,
+  marketCheckpoint: number,
+): HolderLedgers {
   const rows = new Map<string, CostBasisRow[]>();
   const perWallet = new Map<string, number>();
   const unknown = new Set<string>();
@@ -269,6 +294,8 @@ async function readHolderLedgers(
     else rows.set(who, [row]);
   }
   for (const [wallet, count] of perWallet) if (count > COST_BASIS_ROWS_PER_WALLET) unknown.add(holderOfWallet.get(wallet)!);
+  // Read after the bounds, a balance set past them is ahead of the ledger they cap: mixed states, so unknown.
+  for (const row of balances) if (Number(row.checkpoint) > marketCheckpoint) unknown.add(holderOfWallet.get(row.owner)!);
   return { rows, unknown };
 }
 
@@ -303,16 +330,14 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row.text]));
   const walletsOf = walletsOfHolders(rows, new Set((sharing?.rows ?? []).map((row) => row.account_id)), accountWallets?.rows ?? []);
-  const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, walletsOf, bounds);
+  const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, coin.coin_type, walletsOf, bounds);
   const price: PortfolioPrice | null = coin.price_usd !== null && coin.price_as_of_ms !== null
     ? { usd_price: coin.price_usd, as_of_ms: Number(coin.price_as_of_ms) }
     : null;
   const fresh = isFreshPrice(price ?? undefined, context.nowMs) ? price : null;
   // A sale's supply is in its terms; another coin's is on chain.
   const supply = terms?.supply.total ?? chainSupply;
-  // A balance set after the bounds were read is ahead of the ledger they cap: that holder's figures are unknown, never mixed.
   const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.unknown.has(row.who)
-    || Number(row.checkpoint) > bounds.marketCheckpoint
     ? null
     : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
   // The book's key, as each ledger statement names `asset_id`.
