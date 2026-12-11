@@ -28,7 +28,7 @@ export type DesktopPresetProps = Readonly<{
   balances: Readonly<Record<PayCoin, string>> | null;
   /** What one ⚡ press spends in the pay coin ("2"); null before one is set ("Set"). */
   amount: string | null;
-  /** One-tap shares of the pay coin held (25, 50, 75, 100%), each with the amount it sets; null until the balance is read. */
+  /** One-tap shares of the pay coin held (25, 50, 75%, Max), each with the amount it sets; null until the balance is read. */
   presets: readonly QuickPreset[];
   /** The trader hides amounts: presets are named by their share alone. */
   amountsHidden?: boolean;

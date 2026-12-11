@@ -145,10 +145,10 @@ const BOARD_TODAY: DesktopMove = { amount: "0.68%", dir: "up" };
 const TODAY_MOVES = ["0.68%", "0.71%", "0.69%", "0.74%"];
 
 type Pay = "SUI" | "USDC";
-/** The board wallet's shares, as Home builds them: 25, 50, 75, 100% of 140.1 SUI and 1,930 USDC, each with the amount it sets. */
+/** The board wallet's shares, as Home builds them: 25, 50, 75% and Max of 140.1 SUI and 1,930 USDC, each with the amount it sets. */
 const PRESETS: Readonly<Record<Pay, readonly QuickPreset[]>> = {
-  SUI: [{ label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "100%", amount: "140.1" }],
-  USDC: [{ label: "25%", amount: "482.5" }, { label: "50%", amount: "965" }, { label: "75%", amount: "1447.5" }, { label: "100%", amount: "1930" }],
+  SUI: [{ label: "25%", amount: "35.025" }, { label: "50%", amount: "70.05" }, { label: "75%", amount: "105.075" }, { label: "Max", amount: "140.1" }],
+  USDC: [{ label: "25%", amount: "482.5" }, { label: "50%", amount: "965" }, { label: "75%", amount: "1447.5" }, { label: "Max", amount: "1930" }],
 };
 
 export type HeaderStart = Readonly<{

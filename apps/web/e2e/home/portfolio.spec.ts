@@ -284,7 +284,7 @@ test("desktop: the total, today's change and a holding move on a stub tick", asy
   assert.match((await total.getAttribute("aria-label")) ?? "", /% over 24 hours/);
 });
 
-const sellPreset = (page: Page, pct: number) => page.getByRole("menuitem", { name: new RegExp(`^Sell ${pct}% of August`) });
+const sellPreset = (page: Page, pct: number) => page.getByRole("menuitem", { name: new RegExp(pct === 100 ? "^Sell max, all your August" : `^Sell ${pct}% of August`) });
 
 test("desktop: all sell presets fit in a menu without moving the holding or the sheet", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });

@@ -37,7 +37,7 @@ export const USDC_COIN = PUBLIC_PREFERRED_COINS.find((coin) => coin.coinType ===
 
 /** The board's amount when the dialog opens paying SUI. */
 export const OPEN_AMOUNT = "10";
-export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["100%", "max"]] as const;
+export const PRESETS = [["25%", "25"], ["50%", "50"], ["75%", "75"], ["Max", "max"]] as const;
 
 export const SLIPPAGE_ERROR = `Enter ${SOCIAL_TRADE_MIN_SLIPPAGE_BPS / 100}–${SOCIAL_TRADE_MAX_SLIPPAGE_BPS / 100}%.`;
 

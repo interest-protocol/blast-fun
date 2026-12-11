@@ -25,7 +25,7 @@ export type PhoneQuickBuySheetProps = Readonly<{
   /** The field as typed. */
   amount: string;
   onAmount: (typed: string) => void;
-  /** One-tap shares of the balance (25, 50, 75, 100%), each with the amount it fills in; null until the balance is read. */
+  /** One-tap shares of the balance (25, 50, 75%, Max), each with the amount it fills in; null until the balance is read. */
   presets: readonly QuickPreset[];
   /** The trader hides amounts: presets are named by their share alone. */
   amountsHidden?: boolean;

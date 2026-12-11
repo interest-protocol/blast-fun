@@ -89,7 +89,7 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
   };
 }
 
-const PRESETS = ["25%", "50%", "75%", "100%"] as const;
+const PRESETS = ["25%", "50%", "75%", "Max"] as const;
 const PAY = { coin: SWAP_COINS.SUI, amount: "10", balance: "140.1", usd: "$32.00" };
 
 /** Opened from Swap: 10 SUI, no coin picked yet. */

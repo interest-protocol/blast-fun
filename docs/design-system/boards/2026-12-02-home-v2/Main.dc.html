@@ -4972,7 +4972,7 @@ class Component extends DCLogic {
       this._swFirst = null;
     }
     var qv = function (t, sd) { return Object.assign(cIc(UNI[t]), { t: t, on: t === selT ? 'true' : 'false', aria: 'Pick ' + t, pick: function () { self.swChoose(t, sd); } }); };
-    var bdPresets = [['25%', 0.25], ['50%', 0.5], ['75%', 0.75], ['100%', 1]].map(function (q) {
+    var bdPresets = [['25%', 0.25], ['50%', 0.5], ['75%', 0.75], ['Max', 1]].map(function (q) {
       /* A share of the pay-coin balance (Jose 2026-11-28: never 5 / 10 / 25 / 50). */
       var v = String(Math.floor(pBal * q[1] * 1e4) / 1e4), label = q[0];
       return { label: label, on: s.bdPreset === label ? 'true' : 'false', pick: function () { if (self.state.count > 0) { return; } self.setAmount(v, label); } };
