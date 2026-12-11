@@ -1,0 +1,125 @@
+# Promoted coins
+
+Someone pays SUI and their coin holds one of Trending's paid spots for a day.
+This is the second way to pay us for attention, and it is not a Boost: nothing
+is borrowed and nothing is leveraged. It is an ordinary purchase of an ordinary
+row in an ordinary list.
+
+## What a trader sees
+
+Spot 1 on Trending is never for sale. The coin at the top is always the one
+that earned it. Money reaches spots 2, 3, 4 and 5, and four coins can hold a
+paid spot at once.
+
+A promoted coin is the same card every other coin gets. It carries one small
+gold star and a gold edge, beside the helmet and the verified check the row
+already uses, and nothing else: no separate card, no label across the row, no
+word. A trader who wants to know taps the star. The order of everything else is
+untouched, and the rows a promoted coin passes each move down one.
+
+The mark is the approved design and is not on screen yet: the buying, the
+payment and the placement ship first, and the star, the edge and the buy control
+on the coin page ship with the coin registry work. Until then a promoted coin
+takes its paid spot without a mark.
+
+A promoted coin that already ranks inside the first five on its own keeps the
+place it earned. It is never moved down and never shown twice, and the spot it
+holds is not sold to anyone else.
+
+Paid spots apply to the list Home opens on and nothing else. Sort by anything,
+filter by anything, open Graduating or New, and the order is the one the trader
+asked for. A paid spot never overrides a trader's own choice.
+
+We do not watch the buyer's wallet. If they sell, they sell; they can sell
+anywhere. The day they paid for runs its course.
+
+## What it costs
+
+25 SUI for 24 hours, four spots at a time. The price, the number of spots and
+the length of a day are configuration (`BLAST_PROMOTION_PRICE_SUI`,
+`BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`), so the price can move without
+a deploy. Every order records which price list it was bought from, so changing
+the price never rewrites what an old order cost. The spots setting can only
+narrow what the product allows; it can never add a spot, and never spot 1.
+
+`BLAST_PROMOTION_TREASURY` is the Sui address every payment is sent to. While it
+is unset, nothing can be bought: a deployment with nowhere to be paid never
+sells a promotion.
+
+## Which coins can be promoted
+
+Paying does not buy an exception to anything. A coin can hold a paid spot only
+if Trending would show it anyway:
+
+- Home has to know the coin. Nobody can promote a coin that does not exist.
+- It is not Blast dust — the same $1,000 line Home already applies — so money
+  cannot put an empty coin in front of traders.
+- It is not a Test SUI launch, which Home hides from everyone.
+- It passes the same content policy as the automatic highlight: no slur, no
+  founder name, nothing sexual.
+
+A coin that already holds a spot cannot be bought again until its day ends.
+
+## How the money works
+
+The buyer never tells us they paid. The server builds the payment, and the chain
+confirms it.
+
+1. The browser asks for a promotion with the coin's key. The server checks the
+   coin, checks a spot is free, and writes the order as a hold.
+2. The server builds the payment itself: exactly the price, from the buyer's own
+   SUI, to the promotions treasury. Nothing else — no Blast call, no second
+   recipient, no fee. The order's row id is the gas pool's reservation id, so
+   the order names the exact transaction before any money moves.
+3. The browser has the wallet sign exactly those bytes and executes them through
+   the sponsor's execute route, as every other Blast payment does. Blast's gas
+   pool pays the network fee.
+4. The browser asks the settle route. The server reads the reservation it
+   registered and asks the chain. Only a checkpointed success turns the hold into
+   a paid day, which starts then and ends 24 hours later.
+
+Three things follow from building the payment on the server. A buyer cannot pay
+for a cheap order and claim an expensive spot, because the order and the
+transaction are bound together before the money moves. A buyer who asks twice
+gets the first answer back rather than paying twice, because the order id is the
+reservation id. And one payment can never buy two spots, because the digest is
+unique across the orders.
+
+A hold lasts two minutes. If nobody signs, it expires and the coin is on sale
+again. A buyer may hold two at once, so nobody can sit on every spot for free.
+
+Because the payment is the buyer's own coins going to one address and nothing
+else, it is shaped exactly like a withdrawal, and the gas pool checks it with
+the withdrawal policy — a second check on bytes the server itself built.
+
+## Load
+
+Placement costs one database read per window for the whole fleet, shared the
+same way Home's other public reads are, not one read per tab. The read returns
+at most a handful of rows. Buying reads one coin's facts and dry-runs one
+payment, which is why those checks live on the buying route and never on the
+list. Four promotions a day cannot add a measurable request rate.
+
+## Operating it
+
+`BLAST_PROMOTIONS_PAUSED=1` stops selling. Nothing more can be bought, and the
+days already paid for keep running, because the money arrived and the day is
+owed.
+
+To stop one of those, an operator pulls it with a reason, at
+`/api/admin/promotions`: `GET` lists the live promotions and the recent orders,
+and `POST` with a promotion id and a reason takes one down at once. The reason is
+what the buyer is shown. At most four run at a time, so stopping the product
+completely is the switch plus up to four pulls.
+
+What is owed back after a pull is sent by hand. No route moves money out of the
+treasury.
+
+## Where it lives
+
+- The rules, the shapes and the ordering: `packages/core/src/modules/social/contracts/promotions.ts`.
+- The orders table: migration `0183_promoted_coins`.
+- Buying, settling and a buyer's own list: `packages/server/src/modules/social/promotions/`.
+- Placement on Trending: `promotedOrder` in the contract, applied by `pageOf`.
+- The payment that reaches the gas pool: the `promote` intent in
+  `packages/core/src/modules/sponsor/intents.ts`.

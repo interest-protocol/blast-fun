@@ -173,22 +173,35 @@ async function settle(context: SocialRequestContext): Promise<Response> {
   if (!reservation || reservation.intent !== "promote") throw new SocialRouteError("not_found");
 
   const now = new Date();
-  if (reservation.state === "submitted" || reservation.state === "unconfirmed") {
-    const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
-    const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
-    if (effects?.digest === reservation.digest) {
-      await store.settle(id, { status: effects.status, gasUsed: effects.gasUsed }, now);
-      if (effects.status === "success") {
-        const settings = runtimeConfig().promotions;
-        const paid = await inTransaction((promoted) => settlePromotion(promoted, {
-          id, digest: reservation.digest, hours: settings?.hours ?? PROMOTION_FALLBACK_HOURS, now,
-        }), "social.promotion_settle");
-        if (paid) return context.json(paid);
-      }
-    }
+  if (await paymentConfirmed(context, store, reservation, now)) {
+    const settings = runtimeConfig().promotions;
+    const paid = await inTransaction((promoted) => settlePromotion(promoted, {
+      id, digest: reservation.digest, hours: settings?.hours ?? PROMOTION_FALLBACK_HOURS, now,
+    }), "social.promotion_settle");
+    if (paid) return context.json(paid);
   }
   const latest = await inTransaction((promoted) => readPromotion(promoted, id), "social.promotion_reread");
   return context.json(latest ? record(latest) : record(order));
+}
+
+/**
+ * Whether the chain has this payment, settled and successful. The reservation
+ * names the digest the server itself registered, so nothing the browser sends
+ * decides this; a fullnode that cannot answer leaves the order held, and the
+ * buyer asks again.
+ */
+async function paymentConfirmed(
+  context: SocialRequestContext,
+  store: PostgresSponsorExecutions,
+  reservation: Readonly<{ id: string; digest: string; state: string }>,
+  now: Date,
+): Promise<boolean> {
+  if (reservation.state !== "submitted" && reservation.state !== "unconfirmed") return false;
+  const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
+  const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
+  if (effects?.digest !== reservation.digest) return false;
+  await store.settle(reservation.id, { status: effects.status, gasUsed: effects.gasUsed }, now);
+  return effects.status === "success";
 }
 
 /**

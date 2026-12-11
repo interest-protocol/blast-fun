@@ -32,6 +32,7 @@
   per second and state how each limit was measured or mark it as unmeasured.
 - **Product.** For launch creation, discovery, ranking, creator identity or
   post-graduation UX, read the [product decisions](docs/product/grill-me-and-explainable-discovery.md).
+  Trending's paid spots are their own rules: [promoted coins](docs/social/promoted-coins.md).
 - **UI.** For user-facing UI or CSS changes and reviews, follow the
   [web guidance](apps/web/AGENTS.md#interface-quality).
   New and substantially changed screens must pass the Blast UI skill's
