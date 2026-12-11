@@ -77,7 +77,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
   return (
     <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
-      {lane === "graduated" ? <LineLink {...link} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
+      {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
         {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
         {bolt}
@@ -115,12 +115,14 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        {/* A held row gives its line to the figures: Sell takes 8.5rem of the row, which leaves the
-            line 90px at 390px, and the age plus a dot plus the widest figure needs 93.6px of it. The
-            age went, the whole line wrapped, and the row showed its ticker and its age and nothing
-            else. `RichLabel` still speaks the age, and the coin page has it. */}
+        {/* A held row gives its line to the figures: Sell beside the bolt takes 8rem of the row at
+            390px, which leaves the line 90px against an unheld row's 130px, and the age plus a dot
+            plus the widest figure needs 93.6px of it. The age went, the whole line wrapped, and the
+            row showed its ticker and its age and nothing else. `RichLabel` still speaks the age, and
+            the coin page has it. The links stay: they are last and `flex: none`, so when they do not
+            fit only they wrap, and on the widest held rows there is room for them. */}
         <CoinMeta activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
-          trail={held || !hasLinks(coin.links) ? null : <Links links={coin.links} />} />
+          trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />
@@ -134,7 +136,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
 }
 
 /** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. Its line is held to one row too. */
-function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
+function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
   const { marketCap, change } = useFigures(coin);
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
@@ -147,7 +149,9 @@ function LineLink({ coin, className, enter, pop, chart }: LinkProps) {
           <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
-        <CoinMeta activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} />
+        {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
+            and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
+        <CoinMeta activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         <Pop pop={pop} />

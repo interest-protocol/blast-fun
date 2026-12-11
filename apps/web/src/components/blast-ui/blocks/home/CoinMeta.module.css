@@ -71,8 +71,8 @@
    `display` keeps every figure's width in the cell, and takes the hidden ones out of the
    accessibility tree, which the stable spoken pair replaces.
 
-   The turn slides: the figure sinks 0.42em as it goes over 110ms and the next rises from that same
-   place into the line over 220ms behind it (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
+   The turn slides: the figure sinks 0.42em as it goes and the next rises from that same place into
+   the line, the two overlapping (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
    on a real row at 390px, with a real tick beside them to judge against). A 210ms fade shipped
    first and he could not see it on a phone at all, and an effect nobody can see does not earn its
    place (LEAN-1). Two arguments were put against the slide and lost on the evidence: it borrows
@@ -107,9 +107,10 @@
   /* The figure must be solid while it is still moving, or the movement is spent on something nobody
      can see. The first slide shipped with `--ease-std` and an 80ms delay on both properties, and the
      measured result was 0.00px of visible travel: fully opaque at 300ms, by which time a hard
-     ease-out (.23, 1, .32, 1) had finished all 5.25px. Jose reported it as no animation on a real
-     phone, and he was right. Opacity now lands at 80ms with no delay and the travel is linear over
-     260ms, which leaves 3.63px of the rise in front of the eye — about seven tenths of it.
+     ease-out (.23, 1, .32, 1) had finished the whole rise. Jose reported it as no animation on a
+     real phone, and he was right. Opacity now lands at 80ms with no delay and the travel is linear
+     over 260ms, which leaves 3.78px of the 5.46px rise in front of the eye (sampled at 390px) —
+     about seven tenths of it.
      Linear on purpose: an ease-out front-loads the distance into the invisible part. Keep the two
      numbers in step, and keep the figure solid well before the travel is spent. */
   transition: opacity 80ms linear, transform 260ms linear, visibility 0s;

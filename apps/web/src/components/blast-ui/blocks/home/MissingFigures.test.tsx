@@ -698,7 +698,7 @@ test("a held row spends its line on the figures, because Sell took the rest", as
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
-  // Sell beside the bolt reserves 8.5rem of the row, which leaves this line 90px at 390px against an
+  // Sell beside the bolt reserves 8rem of the row at 390px, which leaves this line 90px against an
   // unheld row's 130px. Measured in Chromium: the age plus its dot plus the widest figure needs
   // 93.6px of that, so the whole line wrapped onto the clipped second row and the coin showed its
   // ticker and its age and nothing else. jsdom has no layout, so the guard is what reaches the line.
@@ -707,12 +707,16 @@ test("a held row spends its line on the figures, because Sell took the rest", as
   await act(async () => root.render(<PhoneCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} quickSell={quickSell} />));
   const meta = container.querySelector(".k-row-main .k-row-sub")!;
   const parts = [...meta.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"));
-  assert.deepEqual(parts, ["turn"], `the line is the figures and nothing else, got ${JSON.stringify(parts)}`);
+  // What has to hold: the age is gone and the figures lead the line. The links may follow — they are
+  // last and `flex: none`, so when they do not fit only they wrap, and the figures keep their room.
+  assert.ok(!parts.includes("age"), `a held row spends no room on the age, got ${JSON.stringify(parts)}`);
+  assert.equal(parts[0], "turn", `the figures lead the line, got ${JSON.stringify(parts)}`);
   // One slot, not a pinned leader: this row has less room than the lane that drops the age, not more.
   const sharing = [...meta.querySelector('[data-part="turn"] > *')!.children];
   assert.ok(sharing.length >= 3, `every figure shares the one slot, got ${sharing.length}`);
   assert.equal(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "and one of them shows");
   // The eye loses the age; a reader must not. The row's own label still says it.
   const spoken = (container.querySelector(".k-row-main")?.parentElement?.textContent ?? "").replace(/\s+/g, " ");
-  assert.ok(spoken.includes("old"), `the row still speaks the age, got "${spoken}"`);
+  // The age itself, not the word: `includes("old")` was being satisfied by "h-old-ers" on this row.
+  assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
 });

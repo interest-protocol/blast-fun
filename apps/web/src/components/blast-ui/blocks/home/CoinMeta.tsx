@@ -43,16 +43,16 @@ export type CoinMetaProps = Readonly<{
    * five-minute holder move also stays off, but holders arriving fast still turn the count pink and
    * say so in the spoken label, since colour alone is not a signal everyone gets.
    */
+  compact?: boolean;
   /**
-   * A held row: Sell sits beside the bolt, so the row reserves 8.5rem for the two and the line is
-   * left 90px at 390px against an unheld row's 130px. Everything shares one slot there, however
-   * much room the lane would otherwise have. Pass `age={null}` with it: measured in Chromium, the
-   * age plus one dot plus the widest figure needs 93.6px of that 90, so the slot wrapped onto the
-   * clipped second line and the row showed its ticker and its age and nothing else. The age is
-   * still spoken by the row's own label.
+   * A held row: Sell sits beside the bolt, so the row reserves 8rem for the two at 390px (8.5rem
+   * above 400px) and the line is left 90px against an unheld row's 130px. Everything shares one
+   * slot there, however much room the lane would otherwise have. Pass `age={null}` with it:
+   * measured in Chromium, the age plus one dot plus the widest figure needs 93.6px of that 90, so
+   * the slot wrapped onto the clipped second line and the row showed its ticker and its age and
+   * nothing else. The age is still spoken by the row's own label.
    */
   tight?: boolean;
-  compact?: boolean;
 }>;
 
 /** One figure on the line: what it shows, and what a pointer's title and a screen reader say. */
