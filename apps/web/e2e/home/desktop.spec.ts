@@ -138,15 +138,14 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
   const switcher = panel.getByRole("radiogroup", { name: "Lane" });
   const headings = panel.getByRole("heading", { name: /^(New|Bonding|Graduated)$/ });
 
-  // The body is full bleed up to a 2560px measure (Jose, 2026-12-11: the width the other trading
-  // sites use): it starts 24px past the 64px rail and ends 24px short of the dock strip, which holds
-  // the last 36px of the window. So up to that measure the board is 148px narrower than the layout
-  // width, at x 88; past it the body centres in its column and the board is 2560 - 84 wide. The
-  // layout width is the body's: the page scrolls on `body`, so a classic scrollbar comes out of
-  // that, not the window. The header shares the measure, so its edges are the body's at every
+  // Home's measure is 1536px (Jose, 2026-12-11), centred in the column beside the 64px rail, with
+  // 24px on the left and 60px on the right for the dock strip. Under that measure the board is
+  // 148px narrower than the layout width, at x 88; past it the board is 1536 - 84 wide and centred.
+  // The layout width is the body's: the page scrolls on `body`, so a classic scrollbar comes out
+  // of that, not the window. The header shares the measure, so its edges are the body's at every
   // width. Three lanes need 1060 of board, so 1208 is the first window that fits them; below that
   // it is one lane and the switcher. `gap` is the toolbar's own bottom margin.
-  const RAIL = 64, LEFT = 24, RIGHT = 60, MEASURE = 2560;
+  const RAIL = 64, LEFT = 24, RIGHT = 60, MEASURE = 1536;
   const expected = (layoutWidth: number) => {
     const column = layoutWidth - RAIL;
     const measure = Math.min(column, MEASURE);
@@ -180,7 +179,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     };
   });
 
-  for (const width of [1280, 1600, 1920, 3440]) {
+  for (const width of [1280, 1600, 1920, 2560, 3440]) {
     await page.setViewportSize({ width, height: 768 });
     assert.equal(await headings.count(), 3);
     await switcher.waitFor({ state: "hidden" });
