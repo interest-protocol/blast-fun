@@ -88,6 +88,9 @@ function buy(checkpoint: number, actor: string, fields: Partial<ChainActivityRow
 }
 const activityId = (row: ChainActivityRow) => `${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
 
+/** The slot blast-infra writes for a row that is not a real event position. */
+const U32_MAX = 4_294_967_295;
+
 type Fixture = Readonly<{
   admin: Pool;
   watcher: Pool;
@@ -112,12 +115,17 @@ async function seedCurveCoin(admin: Pool, coinType: string, launchId: string, na
   );
 }
 
-/** The coin graduating: a pool that is not its curve, first seen at `checkpoint`. */
-function seedGraduation(admin: Pool, coinType: string, checkpoint: number): Promise<unknown> {
+/**
+ * The coin graduating: a pool that is not its curve, first seen at
+ * `checkpoint`. `atMs` is when the pool was created, which the row's event
+ * time takes; it is a separate argument because the pool reader can reach an
+ * older graduation after newer buys were already notified.
+ */
+function seedGraduation(admin: Pool, coinType: string, checkpoint: number, atMs = NOW - HOUR): Promise<unknown> {
   return admin.query(
     `INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
      VALUES ($1, 'bluefin', $2, $3, 'live', $4, $5)`,
-    [`bluefin:${hex("b00")}`, coinType, QUOTE, checkpoint, NOW - HOUR],
+    [`bluefin:${hex("b00")}`, coinType, QUOTE, checkpoint, atMs],
   );
 }
 
@@ -256,15 +264,46 @@ test("a buy on a curve reaches the buyer's followers once, inside the watermark,
       "SELECT source_key, launch_id FROM social_notifications WHERE kind = 'follow' ORDER BY source_key");
     assert.deepEqual(launches.map((row) => row.launch_id).sort(), [L1, L2].sort());
 
-    // A second worker over the same range writes nothing twice.
+    // A replay: the cursor goes back to the watermark while the rows stay, so
+    // the next worker reads the same buys again and the conflict key is what
+    // keeps them from landing twice. Rewinding the cursor is the point — a
+    // second worker starting where the first stopped would write nothing
+    // whether or not the insert handled duplicates.
     const second = worker();
     await first.release();
-    assert.equal(await drain(second), 0);
+    await admin.query(
+      "UPDATE social_worker_state SET value = jsonb_build_object('c', 1000, 't', 0, 'e', 0, 'p', 0, 'ts', $1::bigint) WHERE name = 'notify-curve-buys'",
+      [NOW - 3 * HOUR],
+    );
+    assert.equal(await drain(second), 0, "the same buys again write no second row");
     assert.deepEqual(keysOf(await stored(admin)), [
       `kai|follow:${activityId(miraBig)}`,
       `kai|follow:${activityId(miraAgain)}`,
     ]);
     await second.release();
+  }));
+
+test("a buy off the curve, a dust buy, and a u32 slot on the batch edge are all passed over", { skip }, () =>
+  withDatabase(async ({ admin, worker }) => {
+    const w = worker();
+    await w.runPass();
+    // A DEX buy of the same coin, at the slot blast-infra uses for a row that
+    // holds no event position. Casting that slot to `int4` would raise
+    // "integer out of range" on this pass and on every pass after it, so a
+    // step that let one through would never recover.
+    const offCurve = buy(1_001, ACCOUNTS.mira.wallet, { venue: "bluefin", tx_slot: U32_MAX, event_slot: U32_MAX, part: U32_MAX });
+    // Under a cent: Home's lists hide it, so it wakes nobody either.
+    const dust = buy(1_002, ACCOUNTS.mira.wallet, { usd_value: "0.004", quote_amount: "4000" });
+    const real = buy(1_003, ACCOUNTS.mira.wallet, { usd_value: "25" });
+    await seedChainRead(admin, { activity: [offCurve, dust, real] });
+    await admin.query(advanceWatermark(1_050, 0, "market"));
+    await drain(w);
+
+    // Only the real curve buy reaches Kai, and the step still runs.
+    assert.deepEqual(keysOf(await stored(admin)), [`kai|follow:${activityId(real)}`]);
+    const after = await w.runPass();
+    assert.equal(after.outcome, "ok", "the step survives the u32 slot rather than wedging");
+    await w.release();
   }));
 
 test("a curve graduating reaches everyone who bought it, once, by preference", { skip }, () =>
@@ -306,7 +345,10 @@ test("the routes page, count and mark read the caller's own live notifications o
     const miraBig = buy(1_001, ACCOUNTS.mira.wallet, { usd_value: "2000", quote_amount: "2000000000" });
     // Kai and Bob both bought it, so the graduation reaches them both; only Kai follows Mira.
     await seedChainRead(admin, { activity: [miraBig, buy(1_002, ACCOUNTS.kai.wallet), buy(1_003, ACCOUNTS.bob.wallet)] });
-    await seedGraduation(admin, C1, 1_010);
+    // A graduation the pool reader reaches late: it happened before these
+    // buys, so its row lands last and carries the highest id with the oldest
+    // event time. That is the order the read rule has to survive.
+    await seedGraduation(admin, C1, 1_010, NOW - 5 * HOUR);
     await admin.query(
       "INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, 'Been using their app for months')",
       [uuid(0x77), `a:${activityId(miraBig)}`, ACCOUNTS.mira.id],
@@ -344,11 +386,16 @@ test("the routes page, count and mark read the caller's own live notifications o
     const bob = await json<SocialNotificationPage>(await routes.page.GET(request(ACCOUNTS.bob.did, "/api/social/me/notifications"), testClient()), "notification-page");
     assert.deepEqual(bob.items.map((item) => item.kind), ["graduated"]);
 
-    // Marking read through the newest row clears the caller's count and nobody else's.
+    // Marking read through the highest id the page shows — what the web client
+    // sends — clears the caller's count and nobody else's. The highest id is
+    // not always the first row: the page orders by event time, and the
+    // graduation here happened after a buy that was inserted later.
+    const highest = page.items.map((item) => item.id).reduce((a, b) => (BigInt(a) > BigInt(b) ? a : b));
+    assert.notEqual(highest, page.items[0]!.id, "the fixture puts the highest id below the newest row");
     const marked = await routes.readAll.POST(
       new Request(`${ORIGIN}/api/social/me/notifications/read`, {
         method: "POST", headers: { authorization: `Bearer ${token(kai)}`, origin: ORIGIN, "content-type": "application/json" },
-        body: JSON.stringify({ through: page.items[0]!.id }),
+        body: JSON.stringify({ through: highest }),
       }),
       testClient(),
     );

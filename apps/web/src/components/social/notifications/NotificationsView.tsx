@@ -3,15 +3,17 @@ import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { DEX_VENUES, DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
+import { venueName } from "@blast/core/lib/format.ts";
 import { ago } from "@blast/core/web/format.ts";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
@@ -85,28 +87,34 @@ function Badge({ notification }: Readonly<{ notification: SocialNotification }>)
   );
 }
 
-function CoinMark({ notification }: Readonly<{ notification: SocialNotification }>) {
-  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={notification.coin?.coin_type} fallbackId={notification.coin?.coin_key ?? notification.id} src={notification.coin?.icon_url ?? null} size={40} /></span>;
+function CoinMark({ coin }: Readonly<{ coin: NonNullable<SocialNotification["coin"]> }>) {
+  return <span aria-hidden="true" className={styles.mark}><CoinArtwork coinType={coin.coin_type} fallbackId={coin.coin_key} src={coin.icon_url} size={40} /></span>;
 }
 
-/** A line that ends in where the coin trades carries that venue's mark (`Now trading on Bluefin`). */
-function NotificationSubtitle({ notification }: Readonly<{ notification: SocialNotification }>) {
-  const [logoFailed, setLogoFailed] = useState(false);
-  const venue = "Bluefin";
-  const destination = `on ${venue}`;
-  if (!/\btrading on Bluefin$/i.test(notification.sub) || logoFailed) return notification.sub;
+/**
+ * The venue a line ends on, as the reader sees its name (`Now trading on
+ * Cetus`), or null. Every venue with a mark is recognized, not only the one
+ * the first graduations happened to use.
+ */
+function trailingVenue(sub: string): string | null {
+  for (const venue of DEX_VENUES) {
+    const name = venueName(venue);
+    if (sub.toLowerCase().endsWith(` on ${name.toLowerCase()}`)) return venue;
+  }
+  return null;
+}
 
-  return (
-    <>
-      {notification.sub.slice(0, -destination.length)}
-      <span className={styles.venue} title={venue}>
-        {notification.sub.slice(-destination.length, -venue.length)}
-        {/* Use the existing local venue mark; its name remains in the link's accessible text. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img alt={venue} className={styles.venueLogo} draggable={false} height={16} onError={() => setLogoFailed(true)} src="/blast-ui/dex/bluefin.svg" width={16} />
-      </span>
-    </>
-  );
+/**
+ * A line that ends in where the coin trades carries that venue's mark. The
+ * shared `DexIdentity` draws it, so a notification shows the same mark as the
+ * coin page and keeps the venue's name as text for a reader who cannot see
+ * the logo.
+ */
+function NotificationSubtitle({ notification }: Readonly<{ notification: SocialNotification }>) {
+  const venue = trailingVenue(notification.sub);
+  if (venue === null) return notification.sub;
+  const head = notification.sub.slice(0, notification.sub.length - venueName(venue).length);
+  return <>{head}<DexIdentity venue={venue} /></>;
 }
 
 /**
@@ -118,8 +126,13 @@ function Face({ notification }: Readonly<{ notification: SocialNotification }>) 
   const { actor } = notification;
   if (!actor) {
     return (
-      <span className={styles.ico}>
-        <CoinMark notification={notification} />
+      <span className={styles.ico} data-badge-only={notification.coin === null || notification.coin === undefined ? "" : undefined}>
+        {/*
+          * A referral payout is about no coin, so it gets the badge alone.
+          * Drawing `CoinArtwork` from the row's id instead would invent a
+          * tile for a coin that is not in the row.
+          */}
+        {notification.coin ? <CoinMark coin={notification.coin} /> : null}
         <Badge notification={notification} />
       </span>
     );
@@ -242,9 +255,22 @@ export function NotificationsView(props: NotificationsViewProps) {
 
 function OlderNotifications({ loading = false, hasMore, onMore }: Readonly<{ loading?: boolean; hasMore?: boolean; onMore: () => Promise<void> }>) {
   return <div className={styles.more}>
-    {/* Loading or nothing left: the control stays focusable and says it is unavailable. */}
-    <KitButton aria-disabled={!hasMore || loading || undefined} onClick={() => { if (hasMore && !loading) void onMore(); }} size="sm" status={loading ? "busy" : "idle"} variant="line">
-      {loading ? "Loading older notifications" : hasMore ? "Show older" : "All notifications loaded"}
+    {/*
+      * Loading or nothing left: the control stays focusable and says it is
+      * unavailable. The visible words never change while a page is on its
+      * way — a label that grows moves the button under the reader's finger —
+      * so the pending state is the accessible name and KitButton's own busy
+      * mark, not the text.
+      */}
+    <KitButton
+      aria-disabled={!hasMore || loading || undefined}
+      aria-label={loading ? "Loading older notifications" : undefined}
+      onClick={() => { if (hasMore && !loading) void onMore(); }}
+      size="sm"
+      status={loading ? "busy" : "idle"}
+      variant="line"
+    >
+      {hasMore ? "Show older" : "All notifications loaded"}
     </KitButton>
   </div>;
 }

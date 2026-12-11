@@ -24,7 +24,3 @@ ALTER TABLE social_notifications
 ALTER TABLE social_notifications VALIDATE CONSTRAINT social_notifications_kind_check;
 ALTER TABLE social_notifications VALIDATE CONSTRAINT social_notifications_subject_required;
 
--- The page read asks for one account's live kinds, newest first.
-CREATE INDEX social_notifications_live_page_idx
-  ON social_notifications (account_id, occurred_at_ms DESC, notification_id DESC)
-  WHERE launch_id IS NOT NULL;

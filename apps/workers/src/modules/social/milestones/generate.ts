@@ -110,7 +110,15 @@ export type MilestoneStepsConfig = Readonly<{
 }>;
 
 /** An activity position past any slot in a checkpoint. */
-const SLOT_MAX = 2_147_483_647;
+/**
+ * The slot sentinel, and the widest slot a row can hold: blast-infra writes
+ * `u32::MAX` in `tx_slot`, `event_slot` and `part` for a row that is not a
+ * real event position (a balance row), so a slot does not fit `int4`. The
+ * columns are `bigint`; a cursor that lands on such a row and casts its
+ * slots to `::int` raises "integer out of range" on that pass and on every
+ * pass after it, which stops the step for good.
+ */
+const SLOT_MAX = 4_294_967_295;
 
 /** The last commit a pass read: `(checkpoint, tx_slot, event_slot, part)` and its time. */
 export type CommitCursor = Readonly<{ c: number; t: number; e: number; p: number; ts: number }>;
@@ -130,7 +138,7 @@ const BATCH_END = `
   SELECT a.checkpoint::text AS c, a.tx_slot AS t, a.event_slot AS e, a.part AS p, a.timestamp_ms::text AS ts
   FROM ${SHOWN_ACTIVITY} a
   WHERE a.timestamp_ms >= $1::bigint AND a.timestamp_ms <= $7::bigint AND a.checkpoint <= $2::bigint
-    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::int, $5::int, $6::int)
+    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::bigint, $5::bigint, $6::bigint)
     AND ${COMMIT_ROW}
   ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
   OFFSET $8::int - 1 LIMIT 1`;
@@ -149,8 +157,8 @@ const MILESTONES_INSERT = `INSERT INTO social_milestones (entry_id, presale_id, 
       row_number() OVER sale AS nth
     FROM ${SHOWN_ACTIVITY} a
     WHERE a.timestamp_ms >= $1::bigint AND a.timestamp_ms <= $11::bigint AND a.checkpoint <= $2::bigint
-      AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::int, $5::int, $6::int)
-      AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::int, $9::int, $10::int)
+      AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::bigint, $5::bigint, $6::bigint)
+      AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)
       AND ${COMMIT_ROW}
     WINDOW sale AS (PARTITION BY a.presale_id ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part)
   ), steps AS MATERIALIZED (

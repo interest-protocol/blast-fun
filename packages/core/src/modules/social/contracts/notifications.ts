@@ -50,6 +50,13 @@ export const NOTIFICATION_KINDS = [
  * `soon`, `unlock`) are no longer generated, and neither is `call_up`, whose
  * entry price came from a sale's claims; rows written before that stay in
  * the table until retention clears them and the reads leave them out.
+ *
+ * A tab already open on the previous bundle cannot read a page that carries
+ * `graduated` or `coin`: the item schema is strict and its kind enum had
+ * neither, so one such item makes that tab reject the whole page until it
+ * reloads. The page's own error state offers a retry, which does not help
+ * until the reload happens. That is the cost of a new kind while the item
+ * schema stays strict, and it is worth knowing before the next kind.
  */
 export const LIVE_NOTIFICATION_KINDS = ["follow", "graduated"] as const;
 export type LiveNotificationKind = (typeof LIVE_NOTIFICATION_KINDS)[number];
@@ -212,6 +219,32 @@ export const socialNotificationSchema = socialNotificationPageSchema.shape.items
   sub: z.string(),
 });
 
+/**
+ * One row as a browser should read it: unknown fields kept rather than
+ * refused, the way every other V2 read does it (`appHomeCoinSchema`), because
+ * a response schema rejects only wrong fields (Jose, 2026-12-04). The kind
+ * stays an enum — a row whose kind this bundle has no words or badge for
+ * cannot be drawn, so it is dropped below.
+ */
+const wireNotificationSchema = z.looseObject(socialNotificationSchema.shape);
+
+/**
+ * The page a browser reads. A row it cannot parse is left out; the page still
+ * renders the rest.
+ *
+ * The strict `socialNotificationPageSchema` above is what the published JSON
+ * schema and the route tests hold the server to, so a server that emits the
+ * wrong shape is still caught there. Here the reader is what matters, and a
+ * reader losing every notification over one row it does not recognize is a
+ * worse answer than losing that row: a kind added while a tab is open used to
+ * blank the whole page until a reload.
+ */
 export const socialNotificationWirePageSchema = socialNotificationPageSchema.extend({
-  items: z.array(socialNotificationSchema).max(NOTIFICATION_PAGE_MAX_LIMIT),
+  items: z
+    .array(z.unknown())
+    .max(NOTIFICATION_PAGE_MAX_LIMIT)
+    .transform((rows) => rows.flatMap((row) => {
+      const parsed = wireNotificationSchema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    })),
 });

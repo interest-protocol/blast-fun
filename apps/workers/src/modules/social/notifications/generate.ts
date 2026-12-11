@@ -1,3 +1,5 @@
+import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
@@ -28,7 +30,7 @@ import {
  *
  * Steps and cursors (`social_worker_state`):
  *
- * - `notify-activity`: new `trade_buy` activity on a Blast curve, in total
+ * - `notify-curve-buys`: new `trade_buy` activity on a Blast curve, in total
  *   order `(checkpoint, tx_slot, event_slot, part)`, at most `batchSize`
  *   buys a pass. `follow` to the buyer's followers when the naming rule
  *   names the buyer at the buy. Trades are the market pipeline's, so the
@@ -53,7 +55,15 @@ const DAY_MS = 86_400_000;
 const RETENTION_EVERY_MS = 10 * 60_000;
 const RETENTION_BATCH = 10_000;
 /** An activity position past any slot in a checkpoint. */
-const SLOT_MAX = 2_147_483_647;
+/**
+ * The slot sentinel, and the widest slot a row can hold: blast-infra writes
+ * `u32::MAX` in `tx_slot`, `event_slot` and `part` for a row that is not a
+ * real event position (a balance row), so a slot does not fit `int4`. The
+ * columns are `bigint`; a cursor that lands on such a row and casts its
+ * slots to `::int` raises "integer out of range" on that pass and on every
+ * pass after it, which stops the step for good.
+ */
+const SLOT_MAX = 4_294_967_295;
 
 type ActivityCursor = Readonly<{ c: number; t: number; e: number; p: number; ts: number }>;
 
@@ -72,9 +82,24 @@ const CURVE_BUY = `chain_read_v1.activity a
  */
 const LAUNCH_ID = `curve.pool_id ~ '^0x[0-9a-f]{64}$'`;
 
+/**
+ * The coin having a curve does not make the buy one: a graduated coin keeps
+ * its curve pool row, so without this the row would say a trader "blasted"
+ * into a coin they bought on a DEX.
+ */
+const ON_CURVE = `a.venue = 'blast_curve'`;
+
+/**
+ * Dust does not wake anybody: a buy proven under `TINY_TRADE_USD` is the same
+ * rule Home's lists apply (`tradeUnderUsdSql`), and as there a buy whose
+ * dollars are unknown is not dust, so it still sends.
+ */
+const NOT_DUST = `NOT ${tradeUnderUsdSql("a", `${TINY_TRADE_USD}::numeric`)}`;
+
 const IN_RANGE = `a.timestamp_ms >= $1::bigint AND a.checkpoint <= $2::bigint
-    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::int, $5::int, $6::int)
-    AND a.kind = 'trade_buy' AND a.coin_type IS NOT NULL AND ${LAUNCH_ID}`;
+    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) > ($3::bigint, $4::bigint, $5::bigint, $6::bigint)
+    AND a.kind = 'trade_buy' AND ${ON_CURVE} AND a.coin_type IS NOT NULL AND ${LAUNCH_ID}
+    AND ${NOT_DUST}`;
 
 /**
  * The buy range of one pass: after the cursor, up to the batch end, never
@@ -85,7 +110,7 @@ const BUYS = `
     curve.pool_id AS launch_id, a.usd_value
   FROM ${CURVE_BUY}
   WHERE ${IN_RANGE}
-    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::int, $9::int, $10::int)`;
+    AND (a.checkpoint, a.tx_slot, a.event_slot, a.part) <= ($7::bigint, $8::bigint, $9::bigint, $10::bigint)`;
 
 /** The `batchSize`-th buy after the cursor, if there are that many before the watermark. */
 const BATCH_END = `
@@ -133,9 +158,13 @@ const FOLLOW_INSERT = `${INSERT}
  */
 function buyers(coinType: string): string {
   return `(SELECT DISTINCT o.account_id
-    FROM chain_read_v1.activity b
-    CROSS JOIN LATERAL (SELECT ow.account_id FROM social_wallet_owners ow WHERE ow.address = b.actor OFFSET 0) AS o
-    WHERE b.coin_type = ${coinType} AND b.kind = 'trade_buy')`;
+    FROM (
+      SELECT DISTINCT b.actor
+      FROM chain_read_v1.activity b
+      WHERE b.coin_type = ${coinType} AND b.kind = 'trade_buy' AND b.venue = 'blast_curve'
+        AND b.checkpoint <= $2::bigint
+    ) AS w
+    CROSS JOIN LATERAL (SELECT ow.account_id FROM social_wallet_owners ow WHERE ow.address = w.actor OFFSET 0) AS o)`;
 }
 
 /**
@@ -158,6 +187,10 @@ const GRADUATED_INSERT = `${INSERT}
   LEFT JOIN social_notification_preferences pref ON pref.account_id = r.account_id
   WHERE dex.venue <> 'blast_curve' AND ${LAUNCH_ID}
     AND dex.created_checkpoint > $1::bigint AND dex.created_checkpoint <= $2::bigint
+    AND NOT EXISTS (
+      SELECT 1 FROM chain_read_v1.pools earlier
+      WHERE earlier.coin_type = dex.coin_type AND earlier.venue <> 'blast_curve'
+        AND earlier.created_checkpoint < dex.created_checkpoint)
     AND COALESCE(pref.funded, true)
   ${DEDUPE}`;
 
@@ -209,7 +242,10 @@ export function notificationSteps(config: NotificationStepsConfig): readonly Soc
   let lastRetentionMs = Number.NEGATIVE_INFINITY;
   return Object.freeze([
     // Trades and pools are the market pipeline's, so its watermark bounds both reads.
-    { name: "notify-activity", pipeline: "market", run: (tx, bounds) => activityStep(tx, "notify-activity", bounds!, config) },
+    // Renamed from `notify-activity`, which read the presale pipeline: the
+    // cursor is keyed by step name, so a new name starts this one at the
+    // market watermark instead of inheriting a presale checkpoint.
+    { name: "notify-curve-buys", pipeline: "market", run: (tx, bounds) => activityStep(tx, "notify-curve-buys", bounds!, config) },
     { name: "notify-graduations", pipeline: "market", run: (tx, bounds) => graduationStep(tx, "notify-graduations", bounds!) },
     {
       name: "notify-retention",

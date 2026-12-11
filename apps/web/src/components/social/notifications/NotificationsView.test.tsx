@@ -21,6 +21,8 @@ function notification(id: string, sub: string, kind: SocialNotification["kind"] 
 /** A row is a container with two targets, so the row's own link is the title's. */
 const rowsOf = (page: Element) => [...page.querySelectorAll<HTMLElement>("[data-row-id]")];
 const rowLink = (row: Element) => row.querySelector<HTMLAnchorElement>("a:not([data-face])")!;
+/** The venue's mark lives in the subtitle; the row's other image is the coin's. */
+const venueMark = (scope: Element) => scope.querySelector<HTMLImageElement>("a:not([data-face]) span img");
 
 async function mount(t: TestContext, items: readonly SocialNotification[]) {
   const container = document.createElement("div");
@@ -36,38 +38,59 @@ async function mount(t: TestContext, items: readonly SocialNotification[]) {
   return container;
 }
 
-test("a venue line keeps its logo, accessible name and unread state, and the row points at the coin", async (t) => {
-  const page = await mount(t, [notification("1", "Now trading on Bluefin"), notification("2", "Now trading on Bluefin")]);
+test("a venue line wears that venue's shared mark, keeps its name, and the row points at the coin", async (t) => {
+  // Every venue with a mark, not only the one the first graduations used.
+  const page = await mount(t, [notification("1", "Now trading on Bluefin"), notification("2", "Now trading on Cetus")]);
   const rows = rowsOf(page);
   assert.equal(rows.length, 2);
-  for (const row of rows) {
+  for (const [index, src] of ["/blast-ui/dex/bluefin.svg", "/blast-ui/dex/cetus.svg"].entries()) {
+    const row = rows[index]!;
     assert.ok(row.hasAttribute("data-unread"));
-    const logo = row.querySelector<HTMLImageElement>('img[alt="Bluefin"]');
-    assert.ok(logo);
-    assert.equal(logo.getAttribute("src"), "/blast-ui/dex/bluefin.svg");
-    assert.equal(logo.parentElement?.title, "Bluefin");
+    assert.equal(venueMark(row)?.getAttribute("src"), src);
     assert.equal(rowLink(row).getAttribute("href"), `/coin/${COIN.coin_key}`);
     assert.match(row.textContent!, /Unread:/);
-    assert.match(row.textContent!, /Now trading on /);
+    // The mark is decorative, so the venue's name stays readable as text.
+    assert.match(row.textContent!, index === 0 ? /Now trading on Bluefin/ : /Now trading on Cetus/);
   }
 });
 
-test("other venues and other Bluefin references retain their original copy", async (t) => {
-  const subtitles = ["Now trading on Cetus", "Now trading", "Learn about Bluefin", "Bluefin"];
+test("a line that does not end on a venue keeps its original copy, mark-free", async (t) => {
+  const subtitles = ["Now trading", "Learn about Bluefin", "Bluefin", "On Cetus it is cheaper"];
   const page = await mount(t, subtitles.map((sub, index) => notification(String(index + 1), sub, index === 3 ? "follow" : "graduated")));
-  assert.equal(page.querySelector('img[alt="Bluefin"]'), null);
+  assert.equal(venueMark(page), null);
   for (const sub of subtitles) assert.ok(page.textContent?.includes(sub));
 });
 
-test("an unavailable Bluefin logo restores the complete original subtitle", async (t) => {
+test("an unavailable venue mark leaves the whole subtitle readable", async (t) => {
   const sub = "Now trading on Bluefin";
   const page = await mount(t, [notification("1", sub)]);
-  const logo = page.querySelector('img[alt="Bluefin"]');
+  const logo = venueMark(page);
   assert.ok(logo);
   await act(async () => { logo.dispatchEvent(new window.Event("error")); });
-  assert.equal(page.querySelector('img[alt="Bluefin"]'), null);
+  assert.equal(logo.style.visibility, "hidden");
   assert.ok(page.textContent?.includes(sub));
   assert.equal(rowLink(rowsOf(page)[0]!).getAttribute("href"), `/coin/${COIN.coin_key}`);
+});
+
+test("Show older keeps its words while a page is on its way, and says it is busy", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const render = (loading: boolean) => act(async () => root.render(
+    <NotificationsView hasMore items={[notification("1", "Now trading")]} loadingMore={loading} mode="list" nowMs={2} onMore={async () => {}} />,
+  ));
+  await render(false);
+  const idle = container.querySelector("button")!;
+  assert.equal(idle.textContent, "Show older");
+  assert.equal(idle.getAttribute("aria-label"), null);
+  await render(true);
+  const busy = container.querySelector("button")!;
+  // A label that grew would move the control under the reader's finger.
+  assert.equal(busy.textContent, "Show older");
+  assert.equal(busy.getAttribute("aria-label"), "Loading older notifications");
+  assert.equal(busy.getAttribute("aria-busy"), "true");
+  assert.equal(busy.getAttribute("aria-disabled"), "true");
 });
 
 test("a row with a person gives the face its own link to them, apart from the coin's", async (t) => {

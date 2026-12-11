@@ -46,7 +46,7 @@ Each step runs in its own transaction: it reads its cursor from `social_worker_s
 | --- | --- | --- | --- |
 | `milestone-commits` | presale | last commit `(checkpoint, tx_slot, event_slot, part)` and its time | `social_milestones`: `m:<presale>:participants:<v>` for each `participant_milestones` value a commit takes the backer count to or past for the first time, and `m:<presale>:raise:<raise_target>` when a commit takes the total to the target; with that commit's time, digest and activity id |
 | `milestone-holders` | market (and capped at the presale checkpoint) | last holder-history checkpoint read | `social_milestones`: `m:<presale>:holders:<v>` for each `holder_milestones` value a `chain_read_v1.coin_holder_history` row takes the sale coin's holder count to or past for the first time; with that row's time and coin type |
-| `notify-activity` | market | last buy `(checkpoint, tx_slot, event_slot, part)` read | `follow` to the buyer's followers when the naming rule names the buyer at a `trade_buy` on a Blast curve |
+| `notify-curve-buys` | market | last buy `(checkpoint, tx_slot, event_slot, part)` read | `follow` to the buyer's followers when the naming rule names the buyer at a `trade_buy` on a Blast curve |
 | `notify-graduations` | market | last checkpoint read | `graduated` to everyone who bought a coin on its curve, when a pool that is not that curve first appears for it |
 | `notify-retention` | none | none (every 10 minutes) | deletes notifications older than the retention, 10,000 per run |
 | `claim-settle` (R3-63) | presale | none (the open claims are the queue) | `social_transactions`: an open claim (`submitted`, with a digest) whose transaction the activity shows as a `presale_claim` becomes `confirmed` when one of its rows paid a wallet of the row's account from the row's sale, else `failed` / `mismatch`, at the chain's time; `SOCIAL_NOTIFICATION_BATCH` per pass |
@@ -64,7 +64,7 @@ To replay a notification range (for example after an outage longer than you want
 ```sql
 UPDATE social_worker_state
 SET value = jsonb_build_object('c', <checkpoint>, 't', 0, 'e', 0, 'p', 0, 'ts', <timestamp_ms of that checkpoint>)
-WHERE name = 'notify-activity';
+WHERE name = 'notify-curve-buys';
 ```
 
 Each switch of `social_notification_preferences` (Settings → Notifications) is applied when a notification is generated; a switched-off kind is not written for that account.
