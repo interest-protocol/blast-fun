@@ -184,8 +184,12 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
 
-/** A trending market as a Hot card: no href, since the picker takes the coin instead of opening it. */
-export function hotPickCard(market: SwapMarket, verified: boolean): HotCoinCard {
+/**
+ * A trending market as a Hot card: no href, since the picker takes the coin instead of opening it.
+ * It carries what a picker row carries — the verified check and the coin already on this side —
+ * so the two ways of showing the same coin say the same things about it.
+ */
+export function hotPickCard(market: SwapMarket, verified: boolean, current: string | null): HotCoinCard {
   const coin = marketCoin(market);
   const value = market.marketCap ?? market.price;
   return {
@@ -194,6 +198,8 @@ export function hotPickCard(market: SwapMarket, verified: boolean): HotCoinCard 
     symbol: coin.symbol,
     logo: coin.iconUrl ?? null,
     toneKey: coin.coinType,
+    verified,
+    current: coin.coinType === current ? true : undefined,
     spark: market.spark,
     sparkTrend: market.sparkTrend,
     value,
@@ -250,7 +256,7 @@ export function pickerView(input: PickerInput): SwapPicker {
     query: input.query,
     chips,
     groups: groups.filter(({ id, rows }) => rows.length > 0 || (id === "trending" && (trendingFeedback?.fetching || trendingFeedback?.message))),
-    hot: trending.map((market) => hotPickCard(market, market.verified ?? false)),
+    hot: trending.map((market) => hotPickCard(market, market.verified ?? false, input.current)),
     empty: false,
     trendingFeedback,
   };

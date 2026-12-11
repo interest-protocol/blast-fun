@@ -81,9 +81,12 @@ const HOT = (["PRISM", "MOON", "MINT", "ZEST", "KELP", "NIGHT", "RAD", "QUILL"] 
   const dir = change.startsWith("−") ? ("down" as const) : ("up" as const);
   return {
     key: coin.key, name: coin.name, symbol, logo: coin.logo, tone: coin.tone, toneKey: coin.key,
+    // The first card is verified and the second is the coin already on this side, so the card
+    // draws both marks a picker row draws.
+    verified: n === 0, current: n === 1 ? true : undefined,
     spark: hotLine(n % 4 === 3 ? "down" : "up"), sparkTrend: dir,
     value, change: change ? { text: change, dir } : null,
-    label: `${coin.name}, ${symbol}, market cap ${value}, ${change}`,
+    label: `${coin.name}, ${symbol}, market cap ${value}, ${change}${n === 0 ? ", verified" : ""}`,
   };
 });
 

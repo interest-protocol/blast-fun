@@ -7,6 +7,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { Delta } from "../../../kit/Delta.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import styles from "./HotCoins.module.css";
 
@@ -21,6 +22,10 @@ export type HotCoinCard = Readonly<{
   logo?: string | null;
   toneKey?: string;
   tone?: TileTone;
+  /** The team verified the coin with Blast: the card draws the check a row would. */
+  verified?: boolean;
+  /** This coin is already on the picker's side, as a row marks it. */
+  current?: boolean;
   /** The coin's move over the change's window, oldest first; two or more draw a line. */
   spark?: readonly number[];
   /** The line's colour, so it never disagrees with the change beside it. */
@@ -28,8 +33,19 @@ export type HotCoinCard = Readonly<{
   /** The card's figure: market cap, already formatted. */
   value: string | null;
   change: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
-  /** The whole card read out ("Snowball, SNOW, market cap $52.1K, +8.1%"). */
+  /** The whole card read out ("Snowball, SNOW, market cap $52.1K, up 8.1% today"). */
   label: string;
+}>;
+
+/** Search draws the cards as the listbox's own first options, so the arrow keys and Enter reach them. */
+export type HotCoinsOption = Readonly<{
+  /** The option id of the card at `index`, as the panel numbers its rows. */
+  idOf: (index: number) => string;
+  /** The id the strip's heading carries, so the group of options is named by it. */
+  headingId: string;
+  /** Which card is lit, counting from 0; -1 for none. */
+  active: number;
+  onActive: (index: number) => void;
 }>;
 
 export type HotCoinsProps = Readonly<{
@@ -40,52 +56,79 @@ export type HotCoinsProps = Readonly<{
   onChoose?: (coin: HotCoinCard) => void;
   /** The strip's heading and accessible name. */
   title?: string;
+  option?: HotCoinsOption;
 }>;
 
 /**
  * What is moving right now, across the top of Search and the swap picker: a row of cards a
  * trader can read at a glance — artwork, name over its ticker, the coin's line, then its
- * market cap and move. Each card opens the coin. The strip scrolls sideways and snaps; it
- * sits outside the results listbox, so the arrow keys still walk the results.
+ * market cap and move. Each card opens the coin, or hands it to the picker.
+ *
+ * The cards stand in for the Trending rows, so in Search they are the listbox's first options
+ * (`option`) rather than a strip beside it: the arrow keys walk them and Enter opens the lit
+ * one, exactly as they did when Trending was a list. The picker has no listbox and passes none.
  */
-export function HotCoins({ coins, onOpen, onChoose, title = "Hot" }: HotCoinsProps) {
+export function HotCoins({ coins, onOpen, onChoose, title = "Hot", option }: HotCoinsProps) {
   if (coins.length === 0) return null;
-  return (
-    <section aria-label={`${title} coins`} className={styles.strip}>
-      <h3 className={styles.heading}>{title}</h3>
-      <div className={styles.rail}>
-        {coins.map((coin) => (
-          <Card coin={coin} key={coin.key} onChoose={onChoose} onOpen={onOpen}>
-            <span className={styles.identity}>
-              <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-              <span className={styles.names}>
-                <b className={styles.name}>{coin.name}</b>
-                <span className={styles.ticker}>${coin.symbol}</span>
-              </span>
+  const rail = (
+    <div className={styles.rail}>
+      {coins.map((coin, index) => (
+        <Card coin={coin} index={index} key={coin.key} onChoose={onChoose} onOpen={onOpen} option={option}>
+          <span className={styles.identity}>
+            <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
+            <span className={styles.names}>
+              <b className={styles.name}>
+                {coin.name}
+                {coin.verified ? <VerifiedMark labelled={false} size="s" tip /> : null}
+              </b>
+              <span className={styles.ticker}>${coin.symbol}</span>
             </span>
-            <span className={styles.plot}>
-              {hasSpark(coin.spark) ? <Sparkline form="card-body" trend={coin.sparkTrend} values={coin.spark} /> : null}
-            </span>
-            <span className={styles.figures}>
-              <span className={`num ${styles.value}`}>{coin.value ?? ""}</span>
-              {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
-            </span>
-          </Card>
-        ))}
-      </div>
-    </section>
+          </span>
+          <span className={styles.plot}>
+            {hasSpark(coin.spark) ? <Sparkline form="card-body" trend={coin.sparkTrend} values={coin.spark} /> : null}
+          </span>
+          <span className={styles.figures}>
+            <span className={`num ${styles.value}`}>{coin.value ?? ""}</span>
+            {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
+          </span>
+        </Card>
+      ))}
+    </div>
   );
+  // Inside a listbox the strip is a group of options; on its own it is a labelled section.
+  return option
+    ? <div aria-labelledby={option.headingId} className={styles.strip} role="group">
+        <div className={styles.heading} id={option.headingId}>{title}</div>
+        {rail}
+      </div>
+    : <section aria-label={`${title} coins`} className={styles.strip}>
+        <h3 className={styles.heading}>{title}</h3>
+        {rail}
+      </section>;
 }
 
 /** The card itself: a link where it opens a coin, a button where a picker takes it. */
-function Card({ coin, onOpen, onChoose, children }: Readonly<{
+function Card({ coin, index, onOpen, onChoose, option, children }: Readonly<{
   coin: HotCoinCard;
+  index: number;
   onOpen?: HotCoinsProps["onOpen"];
   onChoose?: HotCoinsProps["onChoose"];
+  option?: HotCoinsOption;
   children: ReactNode;
 }>) {
   const href = coin.href;
+  const lit = option !== undefined && option.active === index;
+  const asOption = option
+    ? {
+        "aria-selected": lit,
+        id: option.idOf(index),
+        onPointerMove: () => { if (!lit) option.onActive(index); },
+        ref: (node: HTMLElement | null) => { if (lit) node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); },
+        role: "option",
+        tabIndex: -1,
+      }
+    : {};
   return href === undefined
-    ? <Button aria-label={coin.label} className={styles.card} onClick={() => onChoose?.(coin)}>{children}</Button>
-    : <Link aria-label={coin.label} className={styles.card} href={href} onClick={(event) => onOpen?.(coin, event)}>{children}</Link>;
+    ? <Button aria-current={coin.current} aria-label={coin.label} className={styles.card} onClick={() => onChoose?.(coin)} {...asOption}>{children}</Button>
+    : <Link aria-label={coin.label} className={styles.card} href={href} onClick={(event) => onOpen?.(coin, event)} {...asOption}>{children}</Link>;
 }

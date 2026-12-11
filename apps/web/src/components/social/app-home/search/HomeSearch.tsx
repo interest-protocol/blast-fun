@@ -57,7 +57,8 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
   const enterHeld = useRef(false);
   const helpRequested = useRef(false);
-  const rowIds = panelRowIds(groups);
+  // The Hot cards are the listbox's first options, so they lead the sequence the arrow keys walk.
+  const rowIds = panelRowIds(groups, hot);
   const count = rowIds.length;
   const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
   const setActive = (index: number) => setLitId(rowIds[index] ?? null);

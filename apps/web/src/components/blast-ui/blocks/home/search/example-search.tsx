@@ -6,6 +6,7 @@ import { useState } from "react";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { DesktopSearch } from "../desktop/DesktopSearch.tsx";
 import styles from "./example-search.module.css";
+import { BOARD_HOT } from "./example-hot.ts";
 import type { HotCoinCard } from "./HotCoins.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelGroup, type SearchTopic } from "./SearchPanel.tsx";
 
@@ -37,22 +38,6 @@ export const BOARD_GROUPS: readonly SearchPanelGroup[] = [
 ];
 
 const [, TRENDING, PEOPLE, POSTS] = BOARD_GROUPS;
-
-/** A line that rises, falls or barely moves, so the cards show all three colours. */
-const line = (dir: "up" | "down" | "flat") => {
-  const step = dir === "up" ? 1.6 : dir === "down" ? -1.4 : 0.05;
-  return Array.from({ length: 24 }, (_, n) => 100 + step * n + Math.sin(n / 2) * 2.2);
-};
-
-/** The board's Hot strip with nothing typed: what is moving, card by card. */
-export const BOARD_HOT: readonly HotCoinCard[] = [
-  { key: "c:STONE", href: "#STONE", name: "Stone Cut", symbol: "STONE", tone: "cyan", value: "$48.2K", spark: line("up"), sparkTrend: "up", change: { text: "+12.4%", dir: "up" }, label: "Stone Cut, STONE, market cap $48.2K, +12.4%" },
-  { key: "c:SNOW", href: "#SNOW", name: "Snowball", symbol: "SNOW", tone: "violet", value: "$52.1K", spark: line("up"), sparkTrend: "up", change: { text: "+8.1%", dir: "up" }, label: "Snowball, SNOW, market cap $52.1K, +8.1%" },
-  { key: "c:AUG", href: "#AUG", name: "August", symbol: "AUG", tone: "warn", value: "$148K", spark: line("up"), sparkTrend: "up", change: { text: "+3.8%", dir: "up" }, label: "August, AUG, market cap $148K, +3.8%" },
-  { key: "c:MOON", href: "#MOON", name: "Paper Moon", symbol: "MOON", tone: "neutral", value: "$9.4K", spark: line("down"), sparkTrend: "down", change: { text: "−2.6%", dir: "down" }, label: "Paper Moon, MOON, market cap $9.4K, −2.6%" },
-  { key: "c:HUSH", href: "#HUSH", name: "Hush", symbol: "HUSH", tone: "neutral", value: "$1.1K", spark: line("flat"), sparkTrend: "flat", change: { text: "0.0%", dir: "flat" }, label: "Hush, HUSH, market cap $1.1K, 0.0%" },
-  { key: "c:LONGNAME", href: "#LONG", name: "A very long coin name indeed", symbol: "LONGTICKER", tone: "violet", value: null, change: null, label: "A very long coin name indeed, LONGTICKER" },
-];
 
 /** The board's panel after typing "sto" (All). */
 export const BOARD_TYPED: readonly SearchPanelGroup[] = [

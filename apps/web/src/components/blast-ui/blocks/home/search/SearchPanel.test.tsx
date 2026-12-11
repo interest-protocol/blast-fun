@@ -36,26 +36,62 @@ test("Search keeps the selected link visible when preceding results arrive", asy
   assert.equal(scrolled.length, 2);
 });
 
-test("the Hot cards show only before a term, and stay out of the results listbox", async (t) => {
+test("the Hot cards are the listbox's first options, and only before a term", async (t) => {
   const container = document.createElement("div");
   const root = createRoot(container);
   t.after(() => act(() => root.unmount()));
+  const label = "Stone Cut, STONE, market cap $48.2K, +12.4% over 24 hours";
   const hot = [{
     key: "c:0xa", href: "/coin/0xa", name: "Stone Cut", symbol: "STONE", value: "$48.2K",
-    spark: [1, 2, 3], sparkTrend: "up" as const, change: { text: "+12.4%", dir: "up" as const },
-    label: "Stone Cut, STONE, market cap $48.2K, +12.4%",
+    spark: [1, 2, 3], sparkTrend: "up" as const, change: { text: "+12.4%", dir: "up" as const }, label,
   }];
-  const render = (typed: boolean) => act(() => root.render(
+  const row = (key: string): SearchPanelRow => ({
+    key, name: key, sub: key, label: key, href: "/" + key, face: { kind: "person", name: key },
+  });
+  const render = (typed: boolean, groups: readonly SearchPanelGroup[], active: number) => act(() => root.render(
     <SearchPanel listId="search" topic="all" topicKeys={{ all: "1", coins: "2", people: "3", posts: "4" }}
-      groups={[]} hot={hot} active={0} typed={typed} onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
+      groups={groups} hot={hot} active={active} typed={typed} onTopic={() => {}} onActive={() => {}} onOpen={() => {}} />,
   ));
 
-  await render(false);
-  const card = container.querySelector('[aria-label="Stone Cut, STONE, market cap $48.2K, +12.4%"]');
+  // The card is a result, so it lives in the listbox and takes the first option id.
+  await render(false, [], 0);
+  const card = container.querySelector(`[aria-label="${label}"]`);
   assert.ok(card, "the card is drawn with nothing typed");
-  assert.equal(card.closest('[role="listbox"]'), null, "the card is not a result option");
-  assert.equal(container.querySelector('[role="listbox"]')?.querySelectorAll('[role="option"]').length, 0);
+  assert.equal(card.getAttribute("role"), "option");
+  assert.equal(card.id, "search-o-0");
+  assert.equal(card.getAttribute("aria-selected"), "true");
+  assert.ok(card.closest('[role="listbox"]'), "the card is one of the list's options");
 
-  await render(true);
-  assert.equal(container.querySelector('[aria-label="Stone Cut, STONE, market cap $48.2K, +12.4%"]'), null);
+  // A strip of cards is not "nothing matched", whatever the rows say.
+  assert.equal(container.querySelector(".sr-none"), null);
+
+  // The rows are numbered after the cards, so the highlight never lands on two things at once.
+  await render(false, [{ id: "people", title: "People", rows: [row("alice")] }], 1);
+  assert.equal(container.querySelector("#search-o-1")?.getAttribute("aria-label"), "alice");
+  assert.equal(container.querySelector(`[aria-label="${label}"]`)?.getAttribute("aria-selected"), "false");
+
+  // With a term the results are the answer: the cards stand down.
+  await render(true, [], 0);
+  assert.equal(container.querySelector(`[aria-label="${label}"]`), null);
+  assert.ok(container.querySelector(".sr-none"), "an empty result set still says to try a ticker or a name");
+});
+
+test("a picker's card is a button that hands over the coin, with no option role", async (t) => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  const { HotCoins } = await import("./HotCoins.tsx");
+  const taken: string[] = [];
+  const coins = [
+    { key: "0xa", name: "Stone Cut", symbol: "STONE", value: "$48.2K", change: null, label: "Stone Cut", current: true },
+    { key: "0xb", name: "Snowball", symbol: "SNOW", value: null, change: null, label: "Snowball" },
+  ];
+  await act(() => root.render(<HotCoins coins={coins} onChoose={(coin) => taken.push(coin.key)} title="Trending" />));
+  const cards = [...container.querySelectorAll("button")];
+  assert.deepEqual(cards.map((card) => card.getAttribute("aria-label")), ["Stone Cut", "Snowball"]);
+  assert.equal(cards[0]!.getAttribute("role"), null, "a picker has no listbox to be an option of");
+  assert.equal(cards[0]!.getAttribute("aria-current"), "true", "the coin already on this side is marked");
+  assert.equal(cards[1]!.getAttribute("aria-current"), null);
+  await act(() => cards[1]!.click());
+  assert.deepEqual(taken, ["0xb"]);
 });

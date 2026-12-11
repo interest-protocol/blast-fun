@@ -361,8 +361,10 @@ function coinSpark(row: AppHomeCoin, figures: LiveFigures, trail: Trail | undefi
 function sparkView(spark: Pick<HomeCoinView, "spark" | "sparkPeriod">, window: HomeTrendingWindow, changeBps: number | null): Pick<HomeCoinView, "spark" | "sparkPeriod" | "sparkTrend"> {
   if (!spark.sparkPeriod || spark.sparkPeriod === "Live") return spark;
   if (spark.sparkPeriod !== window) return { ...spark, sparkTrend: "flat" };
+  // A flat move is a colour too: left unset, the line reads its own values and paints a green or
+  // red slope beside a `0.0%`, which is the disagreement this function exists to prevent.
   const dir = changeView(changeBps)?.dir;
-  return dir === "up" || dir === "down" ? { ...spark, sparkTrend: dir } : spark;
+  return dir === undefined ? spark : { ...spark, sparkTrend: dir };
 }
 
 export function currentPoolLiquidity(row: AppHomeCoin): AppHomeCoin["pool_liquidity"] {

@@ -7,6 +7,7 @@ import {
   coinSearchQuery,
   homeCoinMatches,
   homeCoinRow,
+  hotCards,
   hotCoinCards,
   livePicks,
   panelGroups,
@@ -167,14 +168,35 @@ test("hotCoinCards keeps Home's order, drops a repeat, and carries the line and 
   assert.equal(cards[0]!.href, "/coin/0xa");
   assert.deepEqual(cards[0]!.spark, [1, 2, 3]);
   assert.equal(cards[0]!.value, "$48.2K");
-  assert.equal(cards[0]!.label, "AAA coin, AAA, market cap $48.2K, +12.4%");
+  // The move means nothing without the window it covers, which Home lets the trader change.
+  assert.equal(cards[0]!.label, "AAA coin, AAA, market cap $48.2K, +12.4% over 24 hours");
+});
+
+test("the cards show on the coin topics alone, and never over a typed term", () => {
+  const coins = [coin("AAA", "AAA coin", { address: "0xa", href: "/coin/0xa" })];
+  assert.deepEqual(hotCards("", "all", coins).map((card) => card.key), ["c:0xa"]);
+  assert.deepEqual(hotCards("", "coins", coins).map((card) => card.key), ["c:0xa"]);
+  // A coin card is neither a person nor a post, and with a term the results are the answer.
+  assert.deepEqual(hotCards("", "people", coins), []);
+  assert.deepEqual(hotCards("", "posts", coins), []);
+  assert.deepEqual(hotCards("aaa", "all", coins), []);
 });
 
 test("the Trending rows stand down only while the Hot cards draw the same coins", () => {
   const rows = [{ key: "c:0xa", href: "/coin/0xa", face: { kind: "coin", symbol: "AAA" } as const, name: "A", sub: "AAA", label: "A, AAA" }];
   const input = { term: "", topic: "all" as const, recents: [], coins: rows, people: [], posts: [] };
-  assert.equal(panelGroups({ ...input, hot: true }).some((group) => group.id === "coins"), false);
-  assert.equal(panelGroups({ ...input, hot: false }).some((group) => group.id === "coins"), true);
-  // With a term the Coins group is the answer, cards or no cards.
-  assert.equal(panelGroups({ ...input, term: "aaa", hot: true }).some((group) => group.id === "coins"), true);
+  const cards = hotCards("", "all", [coin("AAA", "AAA coin", { address: "0xa", href: "/coin/0xa" })]);
+  assert.equal(panelGroups({ ...input, hot: cards }).some((group) => group.id === "coins"), false);
+  // No cards — a topic that does not show them, or coins that have not landed — and the rows stay.
+  assert.equal(panelGroups({ ...input, hot: [] }).some((group) => group.id === "coins"), true);
+  // With a term the Coins group is the answer, and the cards are already standing down.
+  assert.equal(panelGroups({ ...input, term: "aaa", hot: [] }).some((group) => group.id === "coins"), true);
+});
+
+test("the highlight walks the Hot cards first, then the rows", () => {
+  const rows = [{ key: "c:0xb", href: "/coin/0xb", face: { kind: "coin", symbol: "BBB" } as const, name: "B", sub: "BBB", label: "B, BBB" }];
+  const groups = [{ id: "people", title: "People", rows }];
+  const cards = hotCards("", "all", [coin("AAA", "AAA coin", { address: "0xa", href: "/coin/0xa" })]);
+  assert.deepEqual(panelRowIds(groups, cards), ["hot/c:0xa", "people/c:0xb"]);
+  assert.deepEqual(panelRowIds(groups), ["people/c:0xb"]);
 });

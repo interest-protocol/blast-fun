@@ -321,7 +321,10 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   const scoped = shownScope === "all"
     ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
     : picker.groups.filter(({ id }) => id === shownScope);
-  const groups = hot.length ? scoped.filter(({ id }) => id !== "trending") : scoped;
+  const trendingShown = scoped.some(({ id }) => id === "trending");
+  // The cards stand in for the Trending rows: the group drops out, and what it carried moves with it.
+  const groups = hot.length && trendingShown ? scoped.filter(({ id }) => id !== "trending") : scoped;
+  const hotTitle = scoped.find(({ id }) => id === "trending")?.title ?? "Trending";
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
@@ -351,7 +354,10 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
         if (!browsing) onQuery("");
       }} options={PICKER_SCOPES} value={shownScope} />
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
-        {hot.length ? <HotCoins coins={hot} onChoose={(coin) => onChoose(coin.key, picker.side)} /> : null}
+        {hot.length ? <HotCoins coins={hot} onChoose={(coin) => onChoose(coin.key, picker.side)} title={hotTitle} /> : null}
+        {hot.length && trendingShown && picker.trendingFeedback
+          ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows onRetry={onTrendingRetry} />
+          : null}
         {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
             {browsing ? (
@@ -378,7 +384,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
             ))}
           </section>
         ))}
-        {browsing && groups.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
+        {browsing && groups.length === 0 && hot.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
         {picker.empty ? <p className="sw-none">Try a ticker or a name</p> : null}
       </div>
     </div>

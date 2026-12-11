@@ -80,14 +80,23 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
   }, [activeId]);
-  let n = 0;
-  const none = !loading && groups.every((group) => group.rows.length === 0);
+  // The cards are results too: a strip of them is never "nothing matched".
+  const shownHot = typed ? [] : hot ?? [];
+  const none = !loading && shownHot.length === 0 && groups.every((group) => group.rows.length === 0);
+  let n = shownHot.length;
   return (
     <div className={styles.panel}>
       <SegTabs aria-label="Topics" className="sr-tabs" size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
-      {!typed && hot?.length ? <HotCoins coins={hot} onOpen={onOpenHot} /> : null}
       <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={`sr-list ${styles.results}`} id={listId} role="listbox">
+        {shownHot.length ? (
+          <HotCoins coins={shownHot} onOpen={onOpenHot} option={{
+            active: active < shownHot.length ? active : -1,
+            headingId: `${listId}-hot`,
+            idOf: (index) => searchOptionId(listId, index),
+            onActive,
+          }} />
+        ) : null}
         {loading ? <Placeholder /> : groups.filter((group) => group.rows.length).map((group) => (
           <div aria-labelledby={`${listId}-${group.id}`} className="sr-g" key={group.id} role="group">
             <div className="sr-gh" id={`${listId}-${group.id}`}>{group.title}</div>

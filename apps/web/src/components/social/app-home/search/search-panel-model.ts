@@ -72,12 +72,27 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       symbol: coin.symbol,
       logo: coin.logo,
       toneKey: coin.address,
+      verified: coin.verified,
       spark: coin.spark,
       sparkTrend: coin.sparkTrend,
       value: coin.marketCap,
       change: coin.change,
-      label: [coin.name, coin.symbol, coin.marketCap ? `market cap ${coin.marketCap}` : null, coin.change?.text].filter(Boolean).join(", "),
+      label: [
+        coin.name,
+        coin.symbol,
+        coin.marketCap ? `market cap ${coin.marketCap}` : null,
+        // The move is only meaningful with the window it covers, which Home lets the trader choose.
+        coin.change ? `${coin.change.text} over ${coin.changePeriod}` : null,
+      ].filter(Boolean).join(", "),
     }));
+}
+
+/**
+ * The strip's cards: Home's coins, and only on a topic whose coin rows they stand in for. With a
+ * term typed the results are the answer, and on People or Posts a coin card belongs to neither.
+ */
+export function hotCards(term: string, topic: SearchTopic, coins: readonly HomeCoinView[]): readonly HotCoinCard[] {
+  return term === "" && (topic === "all" || topic === "coins") ? hotCoinCards(coins) : [];
 }
 
 /** A coin the coins route found that Home does not show: its price and 24 h move (no market cap in that read). */
@@ -156,12 +171,12 @@ export type PanelInput = Readonly<{
   coins: readonly SearchPanelRow[];
   people: readonly SearchPanelRow[];
   posts: readonly SearchPanelRow[];
-  /** The Hot strip is drawing the same coins above the list, so the Trending rows drop out. */
-  hot?: boolean;
+  /** The strip's cards. They draw the same coins the Trending rows would, so only one of the two shows. */
+  hot?: readonly HotCoinCard[];
 }>;
 
 /** The groups in the board's order and sizes. */
-export function panelGroups({ term, topic, recents, coins, people, posts, hot = false }: PanelInput): SearchPanelGroup[] {
+export function panelGroups({ term, topic, recents, coins, people, posts, hot = [] }: PanelInput): SearchPanelGroup[] {
   const all = topic === "all";
   const limit = all ? 4 : 8;
   const groups: SearchPanelGroup[] = [];
@@ -169,17 +184,28 @@ export function panelGroups({ term, topic, recents, coins, people, posts, hot = 
     const recent = recents.filter((row) => all || (topic === "coins" && row.key.startsWith("c:")) || (topic === "people" && row.key.startsWith("p:")));
     groups.push({ id: "recent", title: "Recent", rows: recent.slice(0, 3) });
   }
-  const showCoins = (all || topic === "coins") && !(hot && !term);
+  // `hot` is non-empty only where the cards replace these rows, so its own emptiness is the test.
+  const showCoins = (all || topic === "coins") && hot.length === 0;
   if (showCoins) groups.push({ id: "coins", title: term ? "Coins" : "Trending", rows: coins.slice(0, limit) });
   if (all || topic === "people") groups.push({ id: "people", title: "People", rows: people.slice(0, all ? 3 : limit) });
   if (all || topic === "posts") groups.push({ id: "posts", title: "Posts", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
 
-/** Each row's id ("group/key") across groups, in the order the highlight walks them. A coin can sit under Recent and Trending at once, so the group is part of the id. */
-export function panelRowIds(groups: readonly SearchPanelGroup[]): string[] {
-  return groups.flatMap((group) => group.rows.map((row) => `${group.id}/${row.key}`));
+/**
+ * Each option's id ("group/key"), in the order the highlight walks them: the Hot cards first,
+ * where they show, then the rows. A coin can sit under Recent and Trending at once, so the group
+ * is part of the id.
+ */
+export function panelRowIds(groups: readonly SearchPanelGroup[], hot: readonly HotCoinCard[] = []): string[] {
+  return [
+    ...hot.map((coin) => `${HOT_GROUP}/${coin.key}`),
+    ...groups.flatMap((group) => group.rows.map((row) => `${group.id}/${row.key}`)),
+  ];
 }
+
+/** The group id the Hot cards are numbered under. */
+export const HOT_GROUP = "hot";
 
 /** Alt+1..4 picks All, Coins, People, Posts (read from `code`, so a Mac's Option symbols count); null for any other key. */
 export function topicKey(event: Readonly<{ altKey: boolean; ctrlKey: boolean; metaKey: boolean; code: string }>): SearchTopic | null {
