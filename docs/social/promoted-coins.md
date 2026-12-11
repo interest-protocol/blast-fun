@@ -75,8 +75,15 @@ confirms it.
    the sponsor's execute route, as every other Blast payment does. Blast's gas
    pool pays the network fee.
 4. The browser asks the settle route. The server reads the reservation it
-   registered and asks the chain. Only a checkpointed success turns the hold into
-   a paid day, which starts then and ends 24 hours later.
+   registered. If the gas pool already settled it — which is the ordinary case,
+   because its execute route settles what it submits — the row itself says
+   whether the payment succeeded; otherwise the server asks the chain. Only a
+   success turns the hold into a paid day, which starts then and ends 24 hours
+   later. A transaction that did not execute moved no SUI, so it owes no day.
+
+   Settling can be asked for again safely. A payment that succeeded but whose
+   day could not be written is answered from the reservation row the next time,
+   so a buyer is never left holding an order they paid for.
 
 Three things follow from building the payment on the server. A buyer cannot pay
 for a cheap order and claim an expensive spot, because the order and the

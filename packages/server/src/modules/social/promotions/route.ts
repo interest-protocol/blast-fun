@@ -25,7 +25,7 @@ import {
 } from "@blast/server/modules/social/route-kit/route.ts";
 import { sharedSocialRouteKit, socialMainnetClient } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { sponsorAccountKey } from "@blast/server/modules/sponsor/caller.ts";
-import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import { PostgresSponsorExecutions, type SponsorExecutionRow } from "@blast/server/modules/sponsor/executions.ts";
 import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.ts";
 import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
@@ -37,6 +37,7 @@ import {
   holdsAvailable,
   readBuyerPromotions,
   readPromotion,
+  recordedPayment,
   readPromotionOffer,
   readPromotionOpening,
   releasePromotionHold,
@@ -198,14 +199,21 @@ async function settle(context: SocialRequestContext): Promise<Response> {
  * names the digest the server itself registered, so nothing the browser sends
  * decides this; a fullnode that cannot answer leaves the order held, and the
  * buyer asks again.
+ *
+ * A reservation the gas pool's own execute route already settled is the normal
+ * case, not an edge one, and so is one settled by an earlier call of ours whose
+ * day could not be written afterwards. Both carry the outcome, so they are
+ * answered from the row without asking a fullnode again. Without that, a buyer
+ * whose payment succeeded would hold an order that can never become a day.
  */
 async function paymentConfirmed(
   context: SocialRequestContext,
   store: PostgresSponsorExecutions,
-  reservation: Readonly<{ id: string; digest: string; state: string }>,
+  reservation: SponsorExecutionRow,
   now: Date,
 ): Promise<boolean> {
-  if (reservation.state !== "submitted" && reservation.state !== "unconfirmed") return false;
+  const recorded = recordedPayment(reservation);
+  if (recorded !== "unknown") return recorded === "paid";
   const signal = AbortSignal.any([context.request.signal, AbortSignal.timeout(4_000)]);
   const effects = await presaleSponsorTransactionLookup().effects(reservation.digest, { signal }).catch(() => null);
   if (effects?.digest !== reservation.digest) return false;

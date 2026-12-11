@@ -1,4 +1,6 @@
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
+import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
 import {
   PROMOTION_HOLD_MS,
   PROMOTION_HOLDS_PER_BUYER,
@@ -126,6 +128,29 @@ export async function readPromotionOpening(
     coinTaken: rows.some((row) => row.coin_key === request.coinKey && row !== ownHold),
     holds: rows.filter((row) => row.state === "held" && row.buyer_address === request.buyer).length,
   };
+}
+
+/**
+ * What a sponsor reservation's own row already says about its payment, with no
+ * fullnode call: `paid` when the chain settled it successfully, `lost` when it
+ * can never be paid now, `unknown` while it is still in flight. The gas pool's
+ * execute route settles a reservation itself, so `executed` is the ordinary way
+ * a paid promotion arrives here, not an edge case.
+ */
+export function recordedPayment(
+  reservation: Readonly<{ state: SponsorReservationState; outcome: SponsorExecutionOutcome | null }>,
+): "paid" | "lost" | "unknown" {
+  switch (reservation.state) {
+    case "executed":
+      return reservation.outcome?.status === "success" ? "paid" : "lost";
+    case "submitted":
+    case "unconfirmed":
+      return "unknown";
+    // `failed_execution` included: a transaction that did not execute moved no
+    // SUI, whatever its outcome row says, so no day is owed for it.
+    default:
+      return "lost";
+  }
 }
 
 /** Whether this buyer may open one more hold. */

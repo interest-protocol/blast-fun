@@ -5,11 +5,14 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { COIN_SOURCES, kindOf, SENDER } from "../../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
 import { evaluateWithdrawPolicy } from "@blast/core/modules/sponsor/policy.ts";
-import { PROMOTION_DEFAULT_PRICE_MIST } from "@blast/core/modules/social/contracts/promotions.ts";
+import { PROMOTION_DEFAULT_PRICE_MIST, promotionOrderRequest } from "@blast/core/modules/social/contracts/promotions.ts";
+import { SPONSOR_RESERVATION_STATES } from "@blast/server/modules/sponsor/reservations.ts";
 
+import { recordedPayment } from "./orders.ts";
 import { promotionPayment } from "./payment.ts";
 
 const TREASURY = normalizeSuiAddress("0xb1a57");
+const COIN_KEY = `0x${"ab".repeat(32)}`;
 const payment = () => promotionPayment({ buyer: SENDER, treasury: TREASURY, amountMist: PROMOTION_DEFAULT_PRICE_MIST });
 
 test("the gas pool accepts a promotion's payment however the buyer holds its SUI", async () => {
@@ -49,4 +52,42 @@ test("the payment never touches the gas coin, which the gas pool owns", async ()
     [...(command.SplitCoins ? [command.SplitCoins.coin] : []), ...(command.MergeCoins ? [command.MergeCoins.destination] : [])]
       .some((argument) => argument.$kind === "GasCoin"));
   assert.equal(gasCoin, false);
+});
+
+test("a reservation's own row decides whether the day is owed, for every state it can be in", () => {
+  const paid = { status: "success", gasUsed: 1n } as const;
+  const failed = { status: "failure", gasUsed: 1n } as const;
+  // Every state the gas pool can record, so a new one cannot slip in as "paid".
+  const verdicts = SPONSOR_RESERVATION_STATES.map((state) =>
+    [state, recordedPayment({ state, outcome: state === "executed" || state === "failed_execution" ? paid : null })] as const);
+  assert.deepEqual(verdicts, [
+    ["reserving", "lost"],
+    ["reservation_failed", "lost"],
+    ["reserved", "lost"],
+    ["submitted", "unknown"],
+    ["executed", "paid"],
+    ["failed_execution", "lost"],
+    ["unconfirmed", "unknown"],
+    ["expired", "lost"],
+  ]);
+  // The gas pool's execute route settles a reservation itself, so a paid
+  // promotion normally arrives already executed: it must not need a second
+  // fullnode answer, and a failed execution must never pay out a day.
+  assert.equal(recordedPayment({ state: "executed", outcome: failed }), "lost");
+  assert.equal(recordedPayment({ state: "executed", outcome: null }), "lost");
+  assert.equal(recordedPayment({ state: "failed_execution", outcome: failed }), "lost");
+  // A transaction that did not execute moved no SUI, so no day is owed even if
+  // an outcome row somehow says success.
+  assert.equal(recordedPayment({ state: "failed_execution", outcome: paid }), "lost");
+});
+
+test("the browser cannot name the amount, the recipient or the fact of payment", () => {
+  // The order request carries one field. Anything else is refused, so nobody
+  // can add a client-supplied price, treasury or spot without this failing.
+  assert.deepEqual(Object.keys(promotionOrderRequest.shape), ["coin_key"]);
+  for (const extra of ["amount_mist", "price_mist", "treasury", "hours", "spot", "digest", "paid"]) {
+    const parsed = promotionOrderRequest.safeParse({ coin_key: COIN_KEY, [extra]: "1" });
+    assert.equal(parsed.success, false, `${extra} must be refused`);
+  }
+  assert.equal(promotionOrderRequest.safeParse({ coin_key: COIN_KEY }).success, true);
 });
