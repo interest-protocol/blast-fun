@@ -9,7 +9,7 @@ import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../.
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
@@ -96,8 +96,8 @@ type Fixture = Readonly<{
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
-  holdersSql(query: string): Promise<readonly string[]>;
-  planTouches(sql: string, relation: string): Promise<boolean>;
+  holdersSql(query: string): Promise<readonly { sql: string; params: readonly unknown[] }[]>;
+  scansOf(statements: readonly { sql: string; params: readonly unknown[] }[], relation: string): Promise<number>;
   trades(query: string): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -194,30 +194,29 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     /* A reader that records the SQL it is handed. The response is identical whichever why shape ran,
        so no assertion on the body can tell them apart: forcing the flagged shape on every read left
        both suites green. Only the statement itself shows which one the read chose. */
-    const sqlSeen: string[] = [];
-    const recorder = new Proxy(replica, {
-      get(target, key, receiver) {
+    const sqlSeen: { sql: string; params: readonly unknown[] }[] = [];
+    const recording = (target: ReadableDatabase) => new Proxy(target, {
+      get(inner, key, receiver) {
         if (key !== "read") {
-          const value = Reflect.get(target, key, receiver) as unknown;
-          return typeof value === "function" ? value.bind(target) : value;
+          const value = Reflect.get(inner, key, receiver) as unknown;
+          return typeof value === "function" ? value.bind(inner) : value;
         }
         return (sql: string, params?: readonly unknown[]) => {
-          sqlSeen.push(sql);
-          return target.read(sql, params as never);
+          sqlSeen.push({ sql, params: params ?? [] });
+          return inner.read(sql, params as never);
         };
       },
     });
-    /* The second handle is counted, not thrown from. Throwing diverged from production exactly
-       where the guard matters: swallowing the error is the house style in this very read
-       (`readHolderLedgers` ends `catch { return null }`), so a count moved onto `ledgerDatabase`
-       inside a try/catch left the test green while the work still ran. A counter records the
-       attempt whether or not anyone catches it. */
-    let ledgerReads = 0;
+    /* Both handles record into one list, rather than the second being counted. Counting the
+       handle counts acquisitions, not reads: taking it once when the routes are built
+       (`const ledger = ledgerDatabase()`) left the counter at zero for every later read. A
+       statement is what matters, so record statements from either handle and let the one content
+       guard below judge them all. */
     const recorded = createSocialHomeRoutes({
       ...common,
       kit: kitWith(true),
-      database: () => recorder,
-      ledgerDatabase: () => { ledgerReads += 1; return autocommitReader(webPool, "social"); },
+      database: () => recording(replica),
+      ledgerDatabase: () => recording(autocommitReader(webPool, "social")),
     });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
@@ -227,20 +226,36 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
-      /* GENERIC_PLAN (PostgreSQL 16+) plans a statement with its parameters still unbound, so a
-         recorded statement can be asked what it actually reads. The planner names the relations
-         it touches, which is why this sees through an upper-cased table name, a view or a
-         function -- none of which a search of the SQL text can see. */
-      planTouches: async (sql, relation) => {
-        const plan = await admin.query(`EXPLAIN (GENERIC_PLAN, FORMAT JSON) ${sql}`);
-        return new RegExp(relation, "i").test(JSON.stringify(plan.rows[0]));
+      /*
+       * Runs the recorded statements and asks the server what they touched, rather than reading
+       * their text or their plan. `pg_stat_xact_user_tables` reports the current transaction's own
+       * scan counts immediately, with none of the cross-backend flush delay of
+       * `pg_stat_user_tables`, and it counts a scan however the statement reached the table: an
+       * upper-cased name, a view, a SQL or plpgsql function, or dynamic SQL inside a built-in like
+       * `query_to_xml`. The plan does not show any of the last three -- a function body is not
+       * inlined when it holds a subquery, and dynamic SQL is a string until it runs.
+       *
+       * Rolled back, so nothing a statement did survives into the next assertion.
+       */
+      scansOf: async (statements, relation) => {
+        await admin.query("BEGIN");
+        try {
+          for (const statement of statements) {
+            await admin.query(statement.sql, [...statement.params]);
+          }
+          const counted = await admin.query(
+            "SELECT coalesce(sum(seq_scan + idx_scan), 0)::int AS n FROM pg_stat_xact_user_tables WHERE relname = $1",
+            [relation],
+          );
+          return Number((counted.rows[0] as { n: number }).n);
+        } finally {
+          await admin.query("ROLLBACK");
+        }
       },
       holdersSql: async (query) => {
         sqlSeen.length = 0;
-        ledgerReads = 0;
         const response = await recorded.HOLDERS(get(`/api/social/home/holders${query}`), testClient());
         assert.equal(response.status, 200, await response.clone().text());
-        assert.equal(ledgerReads, 0, "the holders read reached a second database handle, which the recorder does not see");
         return [...sqlSeen];
       },
       trades: (query) => all.TRADES(get(`/api/social/home/trades${query}`), testClient()),
@@ -436,7 +451,7 @@ test("why=1 answers each thesis's post, age and rockets, and never reaches a cal
   }));
 
 test("a plain holders read never sends the reaction-counting statement to the database", { skip }, () =>
-  withFixture(async ({ admin, activity, holdersSql, planTouches }) => {
+  withFixture(async ({ admin, activity, holdersSql, scansOf }) => {
     const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
     const [, , mayaBuy] = activity;
     await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)",
@@ -450,32 +465,40 @@ test("a plain holders read never sends the reaction-counting statement to the da
        replaces went stale within the hour. */
     const plain = await holdersSql(`${coin}&limit=10`);
     const asked = await holdersSql(`${coin}&limit=10&why=1`);
+    const textOf = (statements: readonly { sql: string }[]) => statements.map((statement) => statement.sql);
+    const plainSql = textOf(plain);
+    const askedSql = textOf(asked);
 
     /* Set difference against the two constants, not a search for "social_reactions": a count moved
        behind a view whose text does not name the table would slip past a substring check, and so
        would a second statement added alongside. The two reads must differ in exactly one
        statement, and it must be these two. */
-    assert.equal(asked.length, plain.length, "why=1 added or dropped a statement");
-    assert.deepEqual(plain.filter((sql) => !asked.includes(sql)), [HOLDER_WHYS_PLAIN_SQL],
+    assert.equal(askedSql.length, plainSql.length, "why=1 added or dropped a statement");
+    assert.deepEqual(plainSql.filter((sql) => !askedSql.includes(sql)), [HOLDER_WHYS_PLAIN_SQL],
       "the plain read did not send HOLDER_WHYS_PLAIN_SQL, or sent something else alongside it");
-    assert.deepEqual(asked.filter((sql) => !plain.includes(sql)), [HOLDER_WHYS_SQL],
+    assert.deepEqual(askedSql.filter((sql) => !plainSql.includes(sql)), [HOLDER_WHYS_SQL],
       "the why=1 read did not send HOLDER_WHYS_SQL, or sent something else alongside it");
 
-    /* The assertion that holds the claim. The set difference above pins *which constant ran*; it
-       cannot see what the constant does, because editing a constant moves both sides of the
-       comparison at once. Upper-casing the table name inside the shared template defeated a text
-       search while every plain read still counted rockets. The planner is not fooled by spelling.
-       Every recorded statement, not just the whys one, so a count added anywhere is caught. */
-    for (const sql of plain) {
-      assert.equal(await planTouches(sql, "social_reactions"), false,
-        `a plain holders read planned a scan of social_reactions:\n${sql}`);
-    }
-    assert.equal(await planTouches(HOLDER_WHYS_SQL, "social_reactions"), true,
-      "the why=1 statement no longer reads social_reactions at all");
+    /*
+     * The assertion that holds the claim, and the only one that survives an author who does not
+     * spell the table the way this test does. The set difference above pins *which constant ran*
+     * and cannot see what the constant does, since editing a constant moves both sides at once.
+     * Reading the SQL text missed an upper-cased name; reading the plan missed a function body and
+     * dynamic SQL. Running the statements and asking the server what they scanned misses none of
+     * those, because by then the table has been read or it has not.
+     */
+    assert.equal(await scansOf(plain, "social_reactions"), 0,
+      `a plain holders read scanned social_reactions:\n${plainSql.join("\n---\n")}`);
+    /* The positive control. Without it a `scansOf` that silently returned 0 -- a renamed stat
+       view, a relation spelled differently -- would make the assertion above unfalsifiable. */
+    assert.ok(await scansOf(asked, "social_reactions") > 0,
+      "why=1 did not scan social_reactions, so the check above proves nothing");
 
-    /* Restored from the previous revision, which dropped it silently: the count belongs outside
-       the DISTINCT ON, or it runs once per candidate thesis instead of once per answered holder. */
-    assert.match(HOLDER_WHYS_SQL, /FROM \(\s*\n?\s*SELECT DISTINCT ON/,
+    /* The count belongs outside the DISTINCT ON, or it runs once per candidate thesis instead of
+       once per answered holder. Position, not the outer wrapper: the regex this replaces matched
+       as long as a wrapper existed, so moving the count back inside and keeping the wrapper passed
+       it -- which is not what its message claimed. */
+    assert.ok(HOLDER_WHYS_SQL.indexOf("social_reactions") < HOLDER_WHYS_SQL.indexOf("DISTINCT ON"),
       "the rockets count moved back inside the DISTINCT ON");
   }));
 
