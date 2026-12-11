@@ -231,6 +231,9 @@ async function graduateCurve(admin: Fixture["admin"]): Promise<void> {
     VALUES ($1,'launch',$1,$2,$3,'cetus',$1,$4,42000,0)`, [hex("fa01"), CURVE, `${hex("f")}::cetus::Venue`, QUOTE]);
 }
 
+/** Drop the trades past the market watermark: the replica's commits after a read took its bounds. */
+const settle = (admin: Fixture["admin"]) =>
+  admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint > (SELECT checkpoint_hi_inclusive FROM watermarks WHERE pipeline = 'market')");
 /** A trade on CURVE's own curve: no sale, at its event's slot. */
 const onCurve = (at: number, side: "buy" | "sell", actor: string, dollars: number, checkpoint: number, extra: Partial<ChainActivityRow> = {}): ChainActivityRow =>
   ({ ...trade(side, actor, dollars, at), checkpoint, coin_type: CURVE, presale_id: null, venue: "blast_curve", ...extra });
@@ -286,7 +289,11 @@ test("burnable presale FDV uses the indexed supply after a burn", { skip }, asyn
 });
 
 test("gap 3: holders carry their basis by the portfolio's rule; a named account only when it shares its portfolio", { skip }, () =>
-  withFixture(async ({ holders }) => {
+  withFixture(async ({ admin, holders }) => {
+    // The whale traded past the watermark: committed after the read took its bounds, so its balance and ledger may disagree.
+    const racing = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.deepEqual(racing.holders.filter((holder) => holder.actor.type === "address").map((holder) => [holder.basis_usd, holder.basis_complete]), [[null, false]]);
+    await settle(admin);
     const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
     const byKey = new Map(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, holder]));
     assert.deepEqual([...byKey.keys()], [W.anon, "maya", "leo"], "largest first, maya's two wallets one holder, the pool left out");
@@ -298,7 +305,7 @@ test("gap 3: holders carry their basis by the portfolio's rule; a named account 
     const leo = byKey.get("leo")!;
     assert.deepEqual([leo.basis_usd, leo.basis_complete, leo.pnl_usd, leo.average_entry_usd], [null, false, null, null]);
     assert.equal(leo.value_usd, "12.50", "his balance's value is public");
-    // The anonymous wallet: chain data, answered. It holds exactly what it bought; the trades past the watermark do not count.
+    // The anonymous wallet: chain data, answered. It holds exactly what it bought.
     const anon = byKey.get(W.anon)!;
     assert.deepEqual([anon.basis_usd, anon.basis_complete, anon.value_usd, anon.pnl_usd, anon.pnl_multiple], ["1500.00", true, "1875.00", "375.00", "1.2500"]);
     assert.equal(anon.share_bps, 0);
@@ -310,8 +317,13 @@ test("exits=1 adds what each holder sold; unknown proceeds, a private portfolio 
       const page = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&exits=1`), "home-holders-page", "public, s-maxage=10");
       return Object.fromEntries(page.holders.map((holder) => [holder.actor.type === "account" ? holder.actor.callsign : holder.actor.address, [holder.sold_atoms, holder.proceeds_usd]]));
     };
+    await settle(admin);
     // Maya sold 250 for $10 from her second wallet; the whale 50,000 for $2,000, before any buy the ledger saw. Leo is private.
     assert.deepEqual(await exits(), { [W.anon]: ["50000000000000", "2000.00"], maya: ["250000000000", "10.00"], leo: [null, null] });
+    // A claim past the presale bound may be in a balance but never in the ledger: Maya is unknown until the next read.
+    await seedChainRead(admin, { activity: [row("presale_claim", W.mayaA, Date.now() + HOUR, { checkpoint: 9_000_000, coin_amount: "1000000000" })] });
+    assert.deepEqual((await exits()).maya, [null, null]);
+    await settle(admin);
     // A newcomer that bought and never sold: a known zero.
     const newcomer = hex("bb02");
     await seedChainRead(admin, {
@@ -365,12 +377,14 @@ test("a curve coin's holders have their entry and exits, filling and graduated, 
     assert.deepEqual(await figures(), filling);
     const tradesHidden = await ok<HomeHoldersPage>(await holders(`?coin=${encodeURIComponent(CURVE)}&limit=10&exits=1`, false), "home-holders-page", "public, s-maxage=10");
     assert.ok(tradesHidden.holders.every((holder) => holder.sold_atoms === null && holder.proceeds_usd === null), "trading hidden: no exits");
-    // A balance committed after the read took its bounds is ahead of the ledger: that holder is unknown, the others stand.
-    const balanceAt = (owner: string, checkpoint: number) => admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = $3 WHERE coin_type = $1 AND owner = $2", [CURVE, owner, checkpoint]);
-    await balanceAt(keeper, 9_000_000_000);
+    // A trade committed after the read took its bounds may be in a balance but not in the ledger: that holder is
+    // unknown, the others stand. Maya's B wallet holds nothing, so only the trade can show her sale.
+    const pastBound = [onCurve(Date.now() + HOUR, "sell", keeper, 1, 9_000_000), onCurve(Date.now() + HOUR, "sell", W.mayaB, 1, 9_000_001)];
+    await seedChainRead(admin, { activity: pastBound });
     const ahead = await figures();
-    assert.deepEqual([ahead[keeper], ahead[trader]], [unknown, filling[trader]]);
-    await balanceAt(keeper, 50_000);
+    assert.deepEqual([ahead[keeper], ahead.maya, ahead[trader]], [unknown, unknown, filling[trader]]);
+    await admin.query("DELETE FROM blast_infra_fixture.activity WHERE checkpoint >= 9000000");
+    assert.deepEqual(await figures(), filling);
 
     await graduateCurve(admin);
     assert.deepEqual(await figures(), filling, "graduating changes nobody's history");

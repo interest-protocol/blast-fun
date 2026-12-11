@@ -65,9 +65,11 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  *   answer the unknown basis and exits rather than a low total.
  * - **One chain state.** The bounds are read first and every balance after
  *   them. The market pipeline commits balances, trades and its watermark
- *   together, so a holder with a balance set past the bound (read beside the
- *   ledger, by key, so Home's top-holders scan stays on its index) answers the
- *   unknown basis and exits.
+ *   together, so a holder with a trade past the market bound, or a claim
+ *   past the presale bound, answers the unknown basis and exits (read beside
+ *   the ledger; it also finds a wallet the trade emptied, whose balance row
+ *   is gone). A transfer past the bound changes no trade history, so the
+ *   figures match what the next read finds.
  * - **Thesis.** A named holder's `why`: its latest active why on one of its
  *   own posts about the coin (a commit, claim or trade the naming rule
  *   attributes to it now), as its theses and the coin's discussion count
@@ -190,13 +192,20 @@ export const CURVE_HOLDER_LEDGER_SQL = `
 assertChainReadThroughViews(CURVE_HOLDER_LEDGER_SQL);
 
 /**
- * $1 the coin, $2 wallets: when each balance was last set (`updated_checkpoint`, the market pipeline's checkpoint that
- * wrote it), one key probe per wallet.
+ * $1 wallets, $2 the coin, $3 the market bound's checkpoint, $4 the earlier bound's time, $5 the trade kinds, $6 the
+ * sale (null for none), $7 the presale bound's checkpoint: the wallets whose balance may hold what the ledger cannot,
+ * a trade of the coin past the market bound or a claim of the sale past the presale bound (balances follow the market
+ * pipeline). A row's time is its checkpoint's, so each wallet reads only the `(actor, timestamp_ms)` range since then.
  */
-export const BALANCE_CHECKPOINTS_SQL = `
-  SELECT cb.owner, cb.updated_checkpoint::text AS checkpoint FROM chain_read_v1.coin_balances cb
-  WHERE cb.coin_type = $1::text AND cb.owner = ANY($2::text[])`;
-assertChainReadThroughViews(BALANCE_CHECKPOINTS_SQL);
+export const MOVED_PAST_BOUND_SQL = `
+  SELECT w.address AS actor FROM unnest((SELECT $1::text[])) AS w(address)
+  WHERE EXISTS (
+    SELECT 1 FROM chain_read_v1.activity a
+    WHERE a.actor = w.address AND a.timestamp_ms >= $4::bigint
+      AND ((a.coin_type = $2::text AND a.kind = ANY($5::text[]) AND a.checkpoint > $3::bigint)
+        OR (a.presale_id = $6::text AND a.kind = 'presale_claim' AND a.checkpoint > $7::bigint)))`;
+assertChainReadThroughViews(MOVED_PAST_BOUND_SQL);
+const BALANCE_TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 
 /** Basis per whole token: cents over tokens, twelve significant digits; null for an empty side. */
 export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: number): string | null {
@@ -237,7 +246,7 @@ function walletsOfHolders(
   return walletsOf;
 }
 
-/** `unknown`: the holders a wallet of which went past the cap or has a balance set past the bound, or with a trade that cannot establish a basis. */
+/** `unknown`: the holders a wallet of which went past the cap or traded or claimed past the bounds, or with a trade that cannot establish a basis. */
 type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly CostBasisRow[]>; unknown: ReadonlySet<string> }>;
 /** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
 type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
@@ -253,34 +262,36 @@ async function readHolderLedgers(
   key: LedgerKey,
   coinType: string,
   walletsOf: ReadonlyMap<string, ReadonlySet<string>>,
-  bounds: Readonly<{ presaleCheckpoint: number; marketCheckpoint: number }>,
+  bounds: Readonly<{ presaleCheckpoint: number; marketCheckpoint: number; marketClockMs?: number; presaleClockMs?: number }>,
 ): Promise<HolderLedgers | null> {
   const holderOfWallet = new Map<string, string>();
   for (const [who, wallets] of walletsOf) for (const wallet of wallets) holderOfWallet.set(wallet, who);
   if (holderOfWallet.size === 0) return { rows: new Map(), unknown: new Set() };
   let ledger: readonly CostBasisRow[];
-  let balances: readonly Readonly<{ owner: string; checkpoint: string }>[];
+  let moved: readonly Readonly<{ actor: string }>[];
   try {
     const wallets = [...holderOfWallet.keys()];
     const cap = COST_BASIS_ROWS_PER_WALLET + 1;
-    [{ rows: ledger }, { rows: balances }] = await Promise.all([
+    [{ rows: ledger }, { rows: moved }] = await Promise.all([
       "presaleId" in key
         ? db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
         : db.read<CostBasisRow>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
-      db.read<{ owner: string; checkpoint: string }>(BALANCE_CHECKPOINTS_SQL, [coinType, wallets]),
+      db.read<{ actor: string }>(MOVED_PAST_BOUND_SQL, [
+        wallets, coinType, bounds.marketCheckpoint, Math.min(bounds.marketClockMs ?? 0, bounds.presaleClockMs ?? 0), BALANCE_TRADE_KINDS,
+        "presaleId" in key ? key.presaleId : null, bounds.presaleCheckpoint,
+      ]),
     ]);
   } catch {
     return null;
   }
-  return holderLedgersOf(ledger, balances, holderOfWallet, bounds.marketCheckpoint);
+  return holderLedgersOf(ledger, moved, holderOfWallet);
 }
 
-/** The ledger rows by holder, and the holders whose figures are unknown: a wallet past the cap, an unaccounted trade, or a balance set past `marketCheckpoint`. */
+/** The ledger rows by holder, and the holders whose figures are unknown: a wallet past the cap, an unaccounted trade, or a wallet that traded or claimed past the bounds. */
 function holderLedgersOf(
   ledger: readonly CostBasisRow[],
-  balances: readonly Readonly<{ owner: string; checkpoint: string }>[],
+  moved: readonly Readonly<{ actor: string }>[],
   holderOfWallet: ReadonlyMap<string, string>,
-  marketCheckpoint: number,
 ): HolderLedgers {
   const rows = new Map<string, CostBasisRow[]>();
   const perWallet = new Map<string, number>();
@@ -294,8 +305,8 @@ function holderLedgersOf(
     else rows.set(who, [row]);
   }
   for (const [wallet, count] of perWallet) if (count > COST_BASIS_ROWS_PER_WALLET) unknown.add(holderOfWallet.get(wallet)!);
-  // Read after the bounds, a balance set past them is ahead of the ledger they cap: mixed states, so unknown.
-  for (const row of balances) if (Number(row.checkpoint) > marketCheckpoint) unknown.add(holderOfWallet.get(row.owner)!);
+  // The balances were read after the bounds: a trade or claim past them may be in a balance, never in the ledger they cap.
+  for (const row of moved) unknown.add(holderOfWallet.get(row.actor)!);
   return { rows, unknown };
 }
 
