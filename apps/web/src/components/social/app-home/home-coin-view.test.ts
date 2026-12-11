@@ -9,7 +9,7 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
+import { changeView, homeCoinView, listStandouts, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -453,6 +453,31 @@ test("view: a rank-only row shows a partly priced volume without its +, as the f
   const view = rankedHomeCoinView(ranked as unknown as Parameters<typeof rankedHomeCoinView>[0], NOW);
   assert.equal(view.activity?.volume.text, "$5.8K");
   assert.match(view.activity?.volume.label ?? "", /priced subtotal/);
+});
+
+// The venue a sale will migrate to is set at creation, so it says nothing about today. Reading it
+// as a pool gave a sale still raising a DEX market's figures, and a DEX market has no tracked count
+// to fall back on, so its trade count vanished — the same cell, and the same cause, as #540.
+test("a sale that only names its migration venue still counts its own trades", () => {
+  const traded = { events: 9, buyers: 4, sellers: 2, backers: 0, claimers: 0 };
+  const sale = (over: Record<string, unknown>) => coin("s", {
+    launch_id: null, presale_id: "sale", curve: null, progress_bps: null,
+    activity: { ...coin("s").activity, ...traded }, ...over,
+  });
+
+  assert.equal(trackedTrades(sale({ lifecycle: "open", venue: "cetus" }), "24h"), 9, "still raising on its own sale");
+  assert.equal(trackedTrades(sale({ lifecycle: "funded", venue: "bluefin" }), "24h"), 9, "funded, pool not made yet");
+  // Once it has actually migrated the pool is real, and the read's covered count is the only total.
+  assert.equal(trackedTrades(sale({ lifecycle: "migrated", venue: "cetus" }), "24h"), null, "a real pool has no tracked total");
+  // A sale that migrates somewhere we do not treat as a graduation venue is still migrated.
+  assert.equal(trackedTrades(sale({ lifecycle: "migrated", venue: "aftermath" }), "24h"), null, "migrated is migrated");
+  // Only a sale names a venue before the pool exists. A coin that was never a Blast launch, on the
+  // same venue, has had its pool all along.
+  const ecosystem = coin("e", { launch_id: null, presale_id: null, curve: null, progress_bps: null, venue: "cetus", lifecycle: "live", activity: { ...coin("e").activity, ...traded } });
+  assert.equal(trackedTrades(ecosystem, "24h"), null, "an ecosystem pool is a pool");
+  // `blast_curve` says the curve is the market even on a row that carries no curve to say it.
+  const rankOnly = coin("r", { launch_id: null, curve: null, progress_bps: null, lifecycle: "migrated", venue: "blast_curve", activity: { ...coin("r").activity, ...traded } });
+  assert.equal(trackedTrades(rankOnly, "24h"), 9, "a curve coin's own trades, with no curve row to prove it");
 });
 
 test("lane: a rank-only row needs both its lifecycle and its venue, because each one alone lies", () => {
