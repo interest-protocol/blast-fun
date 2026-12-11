@@ -76,6 +76,26 @@ test("a wallet whose SUI has no price a day ago still reports the move over ever
   assert.deepEqual(result.coin_summary?.move_24h, { usd: 10, pct: 50 });
 });
 
+test("a SUI commitment moves with the SUI price instead of sitting at today's value on both sides", async () => {
+  const db = { read: async () => ({ rows: [{ ord: 1, price_usd: "4", at_24h: "0 2" }] }) } as unknown as ReadableDatabase;
+  // CodeRabbit on #592: 100 SUI committed, $10 of USDC, SUI 2 -> 4. The wallet went from $210 to
+  // $410, so holding the commitment at its current $400 on both sides reported no move at all.
+  const committed = {
+    ...portfolio,
+    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "10000000", usd: "10.00" } },
+    positions: [{
+      presale_id: `0x${"1".repeat(64)}`, symbol: "SALE", commitment: "100000000000", status: "open" as const,
+      claimed_tokens: null, claimed_quote_refund: null, quote_symbol: "SUI", quote_decimals: 9, sale_decimals: 9,
+      ...NO_COST_BASIS,
+    }],
+    commitments: { committed_usd: "400.00", claimable_usd: "0.00" },
+    coins: [],
+  };
+  const result = await summarizePortfolio(db, committed, 1000, true);
+  assert.equal(result.coin_summary?.move_24h?.usd, 200);
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 200 / 210 * 100) < 1e-9);
+});
+
 test("rolling movement uses the original wallet valuation while history supplies the opening price", async () => {
   const db = { read: async () => ({ rows: [
     { ord: 1, price_usd: "8", at_24h: "0 1", at_day_open: "0 4" },
@@ -96,23 +116,33 @@ test("rolling movement keeps subcent cash and commitments and skips zero-valued 
     { ord: 1, price_usd: "2", at_24h: "0 1" },
     { ord: 2, price_usd: "0.014", at_24h: "0 0.007" },
   ] }) } as unknown as ReadableDatabase;
+  // Commitments are derived from the positions, so a subcent commitment needs the position behind
+  // it: 0.001 SUI, worth 0.002 now and 0.001 a day ago.
   const dust = {
     ...portfolio,
     balances: { sui: { atoms: "1000000", usd: "0.00", usd_subcent: 0.002 }, usdc: { atoms: "1000", usd: "0.00", usd_subcent: 0.001 } },
-    commitments: { committed_usd: "0.00", committed_usd_subcent: 0.003, claimable_usd: "0.00", claimable_usd_subcent: 0.004 },
+    positions: [{
+      presale_id: `0x${"2".repeat(64)}`, symbol: "DUST", commitment: "1000000", status: "open" as const,
+      claimed_tokens: null, claimed_quote_refund: null, quote_symbol: "SUI", quote_decimals: 9, sale_decimals: 9,
+      ...NO_COST_BASIS,
+    }],
+    commitments: { committed_usd: "0.00", committed_usd_subcent: 0.002, claimable_usd: "0.00" },
     coins: [
       { ...portfolio.coins![0]!, balance: "1", decimals: 0, value_usd: "0.01", value_usd_exact: "0.014" },
       { ...portfolio.coins![0]!, coin_type: CREATE_TEST_SUI_QUOTE_TYPE, balance: "1", decimals: null, value_usd: "0.00", value_usd_exact: "0" },
     ],
   };
+  // 0.019 against 0.010: cash 0.001, the commitment 0.002 against 0.001, SUI 0.002 against 0.001,
+  // the coin 0.014 against 0.007, and the zero-valued test SUI on neither side.
   const result = await summarizePortfolio(db, dust, 1000, true);
-  assert.deepEqual(result.coin_summary?.move_24h, { usd: 0.008, pct: 50 });
+  assert.equal(result.coin_summary?.move_24h?.usd, 0.009);
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 90) < 1e-9);
 
-  // A coin we cannot value a day ago sits out, leaving the move over the cash: 0.010 against 0.009.
+  // A coin we cannot value a day ago sits out, leaving 0.005 against 0.003.
   const unknownDecimals = { ...dust, coins: [{ ...dust.coins[0]!, decimals: null }] };
   const cashOnly = (await summarizePortfolio(db, unknownDecimals, 1000, true)).coin_summary?.move_24h;
-  assert.equal(cashOnly?.usd, 0.001);
-  assert.ok(Math.abs(cashOnly!.pct - 100 / 9) < 1e-9);
+  assert.equal(cashOnly?.usd, 0.002);
+  assert.ok(Math.abs(cashOnly!.pct - 200 / 3) < 1e-9);
 });
 
 test("an unpriced coin preserves known cents, omits daily change, and avoids history reads", async () => {
