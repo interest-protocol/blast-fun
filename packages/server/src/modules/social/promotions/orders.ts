@@ -132,6 +132,43 @@ export async function readPromotionOpening(
 export const holdsAvailable = (opening: PromotionOpening) => opening.holds < PROMOTION_HOLDS_PER_BUYER;
 
 /**
+ * The lock every claim takes, so two buyers can never be sold the fifth of
+ * four spots. A number of this table's own, written here rather than derived,
+ * so it is the same in every process and every release. Advisory locks share
+ * one space across the cluster: nothing else may use this number.
+ */
+const PROMOTION_CLAIM_LOCK = 4_681_221_903_765_344_297n;
+
+export type PromotionClaim =
+  | Readonly<{ status: "held"; order: PromotionRecord }>
+  | Readonly<{ status: "refused"; reason: "already_promoted" | "no_spot"; freeAtMs: number | null }>;
+
+/**
+ * Takes a spot for this coin, or says why not — the cap, the coin and the
+ * buyer's own open holds all decided under one lock, with the hold written
+ * before it is released. Checking the cap and then inserting in two
+ * transactions would let two buyers past a last free spot and take 25 SUI for
+ * a spot that does not exist.
+ *
+ * A buyer who already holds this coin gets that hold back, so asking twice
+ * never opens a second order.
+ */
+export async function claimPromotionSpot(
+  orders: PromotedOrders,
+  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; spots: number; now: Date }>,
+): Promise<PromotionClaim> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [PROMOTION_CLAIM_LOCK.toString()]);
+  await sweepPromotions(orders, request.now);
+  const opening = await readPromotionOpening(orders, request);
+  if (opening.ownHold) return { status: "held", order: opening.ownHold };
+  if (opening.coinTaken) return { status: "refused", reason: "already_promoted", freeAtMs: opening.freeAtMs };
+  if (opening.taken >= request.spots || !holdsAvailable(opening)) {
+    return { status: "refused", reason: "no_spot", freeAtMs: opening.freeAtMs };
+  }
+  return { status: "held", order: await holdPromotion(orders, request) };
+}
+
+/**
  * Writes the hold a payment is built against. The row exists before the
  * transaction is built, so the id the gas pool reserves is already the order's.
  */
@@ -150,6 +187,22 @@ export async function holdPromotion(
   const row = rows[0];
   if (!row) throw new Error("Promotion hold wrote no row");
   return promotionRecordOf(row);
+}
+
+/**
+ * Stretches a hold to cover the window in which its payment can still execute.
+ * The gas pool refuses a reservation at or after its expiry, so a hold that
+ * outlives the reservation cannot be paid after it lapses — without this, a
+ * buyer could sign in time, land on chain, and find the order already expired.
+ */
+export async function extendPromotionHold(orders: PromotedOrders, id: string, until: Date, now: Date): Promise<void> {
+  await orders.write(
+    "mission_control_promoted_coin",
+    `UPDATE mission_control_promoted_coin
+        SET holds_until = GREATEST(holds_until, $2::timestamptz), updated_at = $3::timestamptz
+      WHERE id = $1::uuid AND state = 'held'`,
+    [id, until, now],
+  );
 }
 
 /** Gives up a hold whose payment could not be built, so the coin is free at once. */

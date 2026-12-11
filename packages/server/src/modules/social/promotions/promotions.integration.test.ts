@@ -8,11 +8,14 @@ import { autocommitReader, withTransaction } from "@blast/core/modules/database/
 import { PROMOTION_DEFAULT_PRICE_MIST, PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
 
 import {
+  claimPromotionSpot,
+  extendPromotionHold,
   holdPromotion,
   pullPromotion,
   readBuyerPromotions,
   readLivePromotions,
   readPromotion,
+  readPromotionOffer,
   readPromotionOpening,
   releasePromotionHold,
   settlePromotion,
@@ -27,6 +30,7 @@ const CURVE = `0x${"c3".repeat(32)}`;
 const COIN_TYPE = `0x${"d4".repeat(32)}::meme::MEME`;
 const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
+const THIRD_DIGEST = "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu";
 
 /**
  * The promoted-coin orders over a disposable database, as `blast_web`: the
@@ -110,10 +114,35 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     assert.deepEqual(mine.map(({ coin_key, state }) => [coin_key, state]), [[COIN_TYPE, "pulled"], [CURVE, "ended"]]);
     assert.deepEqual(await readBuyerPromotions(autocommitReader(web, "launchpad-promoted"), OTHER), []);
 
+    // A hold stretches to cover the window its payment can still execute in.
+    const stretched = await run((orders) => holdPromotion(orders, { coinKey: `0x${"f6".repeat(32)}`, buyer: BUYER, ...price, now: bought }));
+    const reach = new Date(bought.getTime() + PROMOTION_HOLD_MS + 600_000);
+    await run((orders) => extendPromotionHold(orders, stretched.promotion_id, reach, bought));
+    await run((orders) => sweepPromotions(orders, new Date(bought.getTime() + PROMOTION_HOLD_MS + 1_000)));
+    assert.equal((await run((orders) => readPromotion(orders, stretched.promotion_id)))?.state, "held",
+      "a payment that can still execute is never swept away");
+    const settled = await run((orders) => settlePromotion(orders, { id: stretched.promotion_id, digest: THIRD_DIGEST, hours: 24, now: bought }));
+    assert.equal(settled?.state, "paid");
+
     // A hold the server gives up frees the coin at once.
     const released = await run((orders) => holdPromotion(orders, { coinKey: CURVE, buyer: BUYER, ...price, now: later }));
     await run((orders) => releasePromotionHold(orders, released.promotion_id, later));
     assert.equal((await run((orders) => readPromotion(orders, released.promotion_id)))?.state, "expired");
+
+    // Six buyers asking at once for the last spots: the cap holds, and nobody
+    // is charged for a spot that does not exist.
+    const claims = await Promise.all(Array.from({ length: 6 }, (_, index) =>
+      run((orders) => claimPromotionSpot(orders, {
+        coinKey: `0x${String(index + 10).repeat(32).slice(0, 64)}`,
+        buyer: `0x${String(index + 20).repeat(32).slice(0, 64)}`,
+        ...price, spots: 4, now: later,
+      }))));
+    assert.equal(claims.filter(({ status }) => status === "held").length, 4, "four spots, four holds");
+    assert.deepEqual(
+      claims.filter((claim) => claim.status === "refused").map((claim) => claim.status === "refused" && claim.reason),
+      ["no_spot", "no_spot"],
+    );
+    assert.equal((await run((orders) => readPromotionOffer(orders, later))).taken, 4);
   } finally {
     await web.end();
     await database.drop();

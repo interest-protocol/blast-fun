@@ -32,7 +32,8 @@ import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/m
 import { promotionEligibility } from "./eligibility.ts";
 import { promotionPaymentKind } from "./payment.ts";
 import {
-  holdPromotion,
+  claimPromotionSpot,
+  extendPromotionHold,
   holdsAvailable,
   readBuyerPromotions,
   readPromotion,
@@ -93,6 +94,7 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   const now = new Date();
   const inTransaction = orders(context);
 
+  // A cheap look first, so an obvious refusal never pays for the coin read.
   const opening = await inTransaction(async (promoted) => {
     await sweepPromotions(promoted, now);
     return readPromotionOpening(promoted, { coinKey, buyer, now });
@@ -100,18 +102,19 @@ async function buy(context: SocialRequestContext): Promise<Response> {
 
   if (opening.ownHold === null) {
     if (opening.coinTaken) return refused(context, "already_promoted");
-    if (opening.taken >= settings.spots) return refused(context, "no_spot", opening.freeAtMs);
-    if (!holdsAvailable(opening)) return refused(context, "no_spot", opening.freeAtMs);
+    if (opening.taken >= settings.spots || !holdsAvailable(opening)) return refused(context, "no_spot", opening.freeAtMs);
     const ineligible = await promotionEligibility(socialFeedDatabase(), coinKey, now.getTime());
     if (ineligible) return refused(context, ineligible);
   }
 
   // The order exists before the payment is built, so the id the gas pool
-  // reserves is the order's own and a second ask returns the first answer.
-  const order = opening.ownHold
-    ?? await inTransaction((promoted) => holdPromotion(promoted, {
-      coinKey, buyer, amountMist: settings.priceMist, priceVersion: settings.priceVersion, now,
-    }), "social.promotion_hold");
+  // reserves is the order's own and a second ask returns the first answer. The
+  // spot is claimed under the table's lock, so the cap holds under a race.
+  const claim = await inTransaction((promoted) => claimPromotionSpot(promoted, {
+    coinKey, buyer, amountMist: settings.priceMist, priceVersion: settings.priceVersion, spots: settings.spots, now,
+  }), "social.promotion_claim");
+  if (claim.status === "refused") return refused(context, claim.reason, claim.freeAtMs);
+  const order = claim.order;
 
   try {
     const sponsor = sponsorService();
@@ -129,6 +132,10 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
       reservationId: order.promotion_id,
     });
+    // The hold now covers the whole window the payment can execute in.
+    await inTransaction((promoted) => extendPromotionHold(
+      promoted, order.promotion_id, new Date(sponsorship.expires_at_ms + PROMOTION_SETTLE_GRACE_MS), new Date(),
+    ), "social.promotion_extend");
     return context.json({
       status: "ready",
       promotion_id: order.promotion_id,
@@ -211,6 +218,13 @@ async function paymentConfirmed(
  * buyer was signing: the money arrived, so the day is owed.
  */
 const PROMOTION_FALLBACK_HOURS = 24;
+
+/**
+ * How long after its payment can no longer execute a hold still waits to be
+ * settled, so a payment that landed in the last second of its window is never
+ * swept away before the browser reports back.
+ */
+const PROMOTION_SETTLE_GRACE_MS = 300_000;
 
 const record = (order: PromotionRecord & Readonly<{ buyer?: string }>): PromotionRecord => ({
   promotion_id: order.promotion_id,

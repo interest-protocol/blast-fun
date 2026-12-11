@@ -87,6 +87,9 @@ unique across the orders.
 
 A hold lasts two minutes. If nobody signs, it expires and the coin is on sale
 again. A buyer may hold two at once, so nobody can sit on every spot for free.
+Taking a spot happens under the table's own lock, so two buyers asking for the
+last one at the same instant can never both be charged: one gets the spot and
+the other is told there is none.
 
 Before any of that, the buyer's own read says what a spot costs today, how long
 a day lasts, how many spots there are, how many are taken and when the next one
