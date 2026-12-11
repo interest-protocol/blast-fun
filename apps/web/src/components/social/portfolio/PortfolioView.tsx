@@ -591,10 +591,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData;
   const launches = wallets === null || wallets.length > 0;
   const earnings = data.creatorEarnings;
   return <div className={styles.claims}>
-    <section aria-labelledby={organize ? undefined : "pf-vesting"} className={styles.claimsPart}>
-      {organize ? null : <h3 className={styles.claimsH} id="pf-vesting">Vesting</h3>}
-      <PortfolioVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
-    </section>
+    <PortfolioVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
     <ClaimsSection fold={organize} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
       <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
     </ClaimsSection>
@@ -623,7 +620,9 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData;
  */
 function PortfolioVesting({ data, nowMs, claims, organize }: Readonly<{ data: PortfolioViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims>; organize: boolean }>) {
   const phone = usePhoneLayout();
-  const holdings = organize ? data.holdings : null;
+  // Still signing in or reading the account: the skeleton stands alone, because a heading over it would name content nobody has yet.
+  if (!organize) return <section className={styles.claimsPart}><PendingHoldings failed={false} tab="claims" /></section>;
+  const holdings = data.holdings;
   const positions = holdings?.positions.filter(position =>
     positionView(projectClaimPosition(position, claims), data.hidden, nowMs).right.kind === "claim",
   ) ?? [];
@@ -633,13 +632,13 @@ function PortfolioVesting({ data, nowMs, claims, organize }: Readonly<{ data: Po
   const known = holdings !== null && !data.holdingsFailed;
   const listClasses = { list: styles.pfList, row: styles.posRow };
   return <>
-    {/* While the holdings are still loading there is nothing to head: the allocations below show the skeleton. */}
-    {organize ? <section aria-labelledby="pf-claimable" className={styles.claimsPart}>
+    <section aria-labelledby="pf-claimable" className={styles.claimsPart}>
       <h3 className={styles.claimsH} id="pf-claimable">Available to claim</h3>
       {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
       {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
       {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} title="Nothing ready to claim yet" /> : null}
-    </section> : null}
+      {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} tab="claims" retry={data.retryHoldings} />}
+    </section>
     {allocations === null ? null : <section aria-labelledby="pf-allocations" className={styles.claimsPart}>
       <h3 className={styles.claimsH} id="pf-allocations">Presale allocations</h3>
       {allocations}
@@ -663,7 +662,8 @@ function ClaimsSection({ fold, title, count, heading, children }: Readonly<{ fol
 
 function presaleAllocations(data: PortfolioViewData, nowMs: number, claims: ReturnType<typeof useToastedClaims>, allocations: NonNullable<PortfolioViewData["holdings"]>["vestings"]) {
   if (data.mode === "visitor" || data.mode === "no-account") return null;
-  if (!data.holdings) return data.holdingsFailed ? <PendingHoldings failed message={data.holdingsErrorMessage} tab="claims" retry={data.retryHoldings} /> : null;
+  // A failed or pending read is reported once, in the claimable section above; a second copy here would read as two separate failures.
+  if (!data.holdings) return null;
   if (!allocations.length) return null;
   return <VestingsList claims={claims} classes={{ list: styles.pfList, row: styles.posRow }} hidden={data.hidden} nowMs={nowMs} vestings={allocations} />;
 }

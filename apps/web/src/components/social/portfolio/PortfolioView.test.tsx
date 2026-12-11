@@ -128,6 +128,13 @@ test("Claims is the viewer's own money: no vesting utility for a visitor (2026-1
   }
 });
 
+test("Claims shows the holdings skeleton while they load, never a blank panel (2026-12-11)", async () => {
+  const html = await render({ mode: "ready", holdings: null, holdingsFailed: false }, "claims");
+  // Dropping the vesting utility took the shell that used to own this skeleton with it.
+  assert.match(html, /aria-label="Loading your holdings"/);
+  assert.doesNotMatch(text(html), /Nothing ready to claim yet/);
+});
+
 test("R3-74-AC-1: the hero — Total value, the total in money() form, today's line, the three figures, Withdraw and Deposit", async () => {
   const t = text(await render());
   // The Portfolio board: the eye and the chip beside the label, the move's sign on the dollars, the tiles to the cent.
