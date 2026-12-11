@@ -48,6 +48,15 @@ async function key(text: string, inputType = "insertText") {
   });
 }
 
+/** The same, with the character the key put in, as a browser reports it on an InputEvent. */
+async function keyed(text: string, data: string) {
+  const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setValue.call(box(), text);
+    box().dispatchEvent(new window.InputEvent("input", { bubbles: true, inputType: "insertText", data }));
+  });
+}
+
 test("a market cap box takes typing digit by digit and shows the filter once left", async () => {
   const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
   const root = createRoot(mount);
@@ -110,6 +119,15 @@ test("a market cap box takes typing digit by digit and shows the filter once lef
   await key("1000000000", "insertFromComposition");
   assert.equal(box().value, "1M");
   assert.equal(saved.choice.rows.mcMin, "1000000");
+
+  // A comma keypad's decimal mark is the decimal mark: "1,5M" is 1.5M, never 15M (#1033).
+  await key("1");
+  await keyed("1,", ",");
+  assert.equal(box().value, "1.");
+  await keyed("1.5", "5");
+  await keyed("1.5M", "M");
+  assert.equal(box().value, "1.5M");
+  assert.equal(saved.choice.rows.mcMin, "1500000");
 
   // Reset clears the box and the filter.
   const reset = [...window.document.querySelectorAll("button")].find((button) => button.textContent === "Reset")!;

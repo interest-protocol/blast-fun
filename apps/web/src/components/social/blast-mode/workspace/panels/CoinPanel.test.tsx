@@ -14,7 +14,7 @@ import { notifyShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { walletCoinViews } from "#web/components/social/coins/coin-model.ts";
-import { waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
+import { setInputValue, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
 import { ACCESS_TOKEN, walletReads } from "../../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { TradeSendInput } from "#web/components/social/trade/trade-kit.ts";
 import {
@@ -391,7 +391,7 @@ test("coin tabs preserve separate side drafts and another panel through remount"
       const input = document.querySelector<HTMLInputElement>(
         '[data-panel-amount]',
       )!;
-      input.value = text;
+      setInputValue(input, text);
       input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     });
   try {
@@ -544,7 +544,7 @@ test("two inline cards keep independent side drafts and their own busy send", as
     await act(async () => button("A", "Sell").click());
     assert.equal(amount("A").value, "9");
     await act(async () => {
-      amount("A").value = "17";
+      setInputValue(amount("A"), "17");
       amount("A").dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     });
     await act(async () => button("A", "Trades").click());
@@ -890,7 +890,7 @@ test("fee payment requires explicit consent and hidden panels stop reads and sub
       const input = document.querySelector<HTMLInputElement>(
         '[aria-label="Trade amount in USD"]',
       )!;
-      input.value = "101";
+      setInputValue(input, "101");
       input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
     });
     assert.doesNotMatch(document.body.textContent!, /0.001234567/);

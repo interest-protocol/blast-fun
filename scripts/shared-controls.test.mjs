@@ -47,3 +47,51 @@ test('select and disclosure geometry cannot be bypassed elsewhere in the website
   assert.equal(lint('const x = <DisclosureButton leadingIcon={<DotsIcon />}>More</DisclosureButton>', file).length, 0);
   assert.equal(lint('import {ChevronIcon} from "./Icons"; const x = <a href="/portfolio"><ChevronIcon /></a>', file).length, 0);
 });
+
+// Fails if an amount field is added that reads a comma keypad's `0,1` as 1, or refuses it (#1033).
+const READER = 'import { decimalFieldProps, decimalText } from "#web/lib/decimal-input.ts"; ';
+
+function decimalMessages(code, filename) {
+  return lint(code, filename).filter((message) => message.messageId === 'decimal' || message.messageId === 'wrapper');
+}
+
+test('an amount field reads a typed comma as the decimal mark', () => {
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" {...decimalFieldProps(setAmount)} />').length, 0);
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" onChange={e => set(decimalText(e))} />').length, 0);
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages('const x = <input inputMode="decimal" value={a} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="numeric" onChange={e => set(e.target.value)} />').length, 0);
+  // Handlers a helper in the same file builds are read through to the helper.
+  const helper = 'const box = (key) => ({ onChange: (e) => set(key, decimalText(e)) }); ';
+  assert.equal(decimalMessages(READER + helper + 'const x = <TextField inputMode="decimal" {...box("min")} />').length, 0);
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" {...box("min")} />').at(0).messageId, 'decimal', 'a spread this file does not build proves nothing');
+  assert.equal(decimalMessages('const x = <FieldInput inputMode="decimal" num placeholder="0" />', 'apps/web/src/components/blast-ui/kit/Field.example.tsx').length, 0, 'kit examples render no state');
+  assert.equal(decimalMessages('const x = <AmountField label="Sell" onChange={e => set(e.target.value)} />', 'apps/web/src/components/blast-ui/kit/Field.example.client.tsx').length, 0);
+});
+
+// Every door the review of #567 found open in this rule. A new amount field must not slip through one.
+test('the comma reader cannot be dodged', () => {
+  const kit = 'apps/web/src/components/blast-ui/kit/Field.tsx';
+  // A mode the rule cannot read as a plain literal is treated as an amount field.
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode={"decimal"} onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode={mode} onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  // A kit wrapper that sets the mode for its call sites: the call site is the field.
+  const panel = 'import { AmountField } from "#web/components/blast-ui/kit/Field.tsx"; ';
+  assert.equal(decimalMessages(READER + panel + 'const x = <AmountField label="Sell" onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages(READER + panel + 'const x = <AmountField label="Sell" {...decimalFieldProps(set, { locked: busy })} />').length, 0);
+  assert.equal(decimalMessages(READER + 'import { AmountField as Money } from "../../../kit/Field.tsx"; const x = <Money label="Sell" onChange={e => set(e.target.value)} />', 'apps/web/src/components/blast-ui/blocks/home/swap/SwapDialog.tsx').at(0).messageId, 'decimal', 'an alias, and a relative path, are the same panel');
+  assert.equal(decimalMessages('function AmountField() { return <span />; } const x = <AmountField form={form} />').length, 0, 'a local component only shares the name');
+  // A new wrapper has to register itself, because its call sites are checked by name.
+  assert.equal(decimalMessages('export function MoneyField({ inputMode = "decimal", ...props }) { return <input {...props} inputMode={inputMode} />; }', kit).at(0).messageId, 'wrapper');
+  assert.equal(decimalMessages('export function AmountField({ inputMode = "decimal", ...props }) { return <input {...props} inputMode={inputMode} />; }', kit).length, 0);
+  // The mode arriving in a spread object instead of an attribute.
+  const typing = 'const typing = (textual) => textual ? { spellCheck: false } : { inputMode: "decimal" }; ';
+  assert.equal(decimalMessages(typing + 'const x = <TextField {...typing(false)} onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages(READER + typing + 'const x = <TextField {...typing(false)} onChange={e => set(decimalText(e))} />').length, 0);
+  // A plain handler after the shared one replaces it; before it, the spread still wins.
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" {...decimalFieldProps(set)} onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" onChange={e => set(e.target.value)} {...decimalFieldProps(set)} />').length, 0);
+  // The name alone is not the reader: not in a handler, and not the shared import.
+  assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" data-reader={decimalText} onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
+  assert.equal(decimalMessages('const decimalText = (e) => e.target.value; const x = <TextField inputMode="decimal" onChange={e => set(decimalText(e))} />').at(0).messageId, 'decimal');
+});

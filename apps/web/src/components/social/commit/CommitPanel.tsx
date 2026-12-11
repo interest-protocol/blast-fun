@@ -13,7 +13,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 
 import { Sheet, SheetClose, SheetDock, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { groupedExact } from "@blast/core/web/exact-amount.ts";
-import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { qty } from "@blast/core/web/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, coinMoney, commitAmounts, commitPresets, commitPrimary, commitRefusal, commitTerms, conversionLine, presetAmount, sanitizeAmount, type CommitInput, type CommitPrimary, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
@@ -501,9 +501,7 @@ function CommitAmount({ controls }: Readonly<{ controls: ReturnType<typeof useCo
             id={amountId}
             inputMode="decimal"
             placeholder="0"
-            onChange={(event) => setTyped(sanitizeAmount(decimalText(event), swapCoin?.decimals ?? quoteCoin.decimals))}
-            onPaste={(event) => pasteDecimal(event, (text) => setTyped(sanitizeAmount(text, swapCoin?.decimals ?? quoteCoin.decimals)))}
-            onDrop={(event) => dropDecimal(event, (text) => setTyped(sanitizeAmount(text, swapCoin?.decimals ?? quoteCoin.decimals)))}
+            {...decimalFieldProps((text) => setTyped(sanitizeAmount(text, swapCoin?.decimals ?? quoteCoin.decimals)))}
             ref={attachAmount}
             value={typed}
           />

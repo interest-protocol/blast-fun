@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -352,7 +353,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         aria-invalid={pay.invalid}
         id={BRIDGE_FIELD.amount}
         label="From"
-        onChange={(event) => on.onAmount(event.target.value)}
+        {...decimalFieldProps(on.onAmount, { locked: pay.locked })}
         readOnly={pay.locked}
         sub={<><span>{pay.usd}</span><WalletLine address={pay.walletAddress} text={pay.wallet} /></>}
         top={(

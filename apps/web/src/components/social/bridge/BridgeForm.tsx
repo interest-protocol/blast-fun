@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { track } from "@vercel/analytics";
 import clsx from "clsx";
@@ -1005,7 +1006,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
             disabled={busy}
             id={`${id}-amount`}
             inputMode="decimal"
-            onChange={(event) => onAmount(event.currentTarget.value)}
+            {...decimalFieldProps(onAmount)}
             placeholder="0"
             value={amount}
           />

@@ -11,7 +11,7 @@ export const AMOUNT_REFUSALS: Readonly<Record<AmountRefusal, string>> = {
   negative: "Enter an amount above zero; amounts cannot be negative.",
   zero: "Enter an amount above zero.",
   malformed: "Enter a plain number, such as 12.5.",
-  grouping: "Use a point for decimals, such as 0.5. Commas may only separate thousands, such as 1,000.5.",
+  grouping: "Remove the comma from the amount.",
   precision: "That amount has more decimal places than this asset allows.",
   overflow: "That amount is larger than Sui can carry.",
 };

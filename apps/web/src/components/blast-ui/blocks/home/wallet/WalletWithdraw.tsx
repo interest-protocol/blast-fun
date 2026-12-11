@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Button } from "@base-ui/react/button";
 import { useRef } from "react";
 
@@ -215,7 +216,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         aria-invalid={view.amountBad}
         id={WITHDRAW_FIELD.amount}
         label="Send"
-        onChange={(event) => view.onAmount(event.currentTarget.value)}
+        {...decimalFieldProps(view.onAmount, { locked: held })}
         readOnly={held}
         sub={<><span>{view.usd}</span>{from ? <CopyAddress className="num" copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}</>}
         top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}

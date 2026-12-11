@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalText, keepCaret } from "#web/lib/decimal-input.ts";
 import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { Chip } from "../../../kit/Chip.tsx";
@@ -198,9 +199,11 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       const input = event.target;
       const before = typing[box] ?? filter[box] ?? "";
       const { inputType = "" } = event.nativeEvent as Partial<InputEvent>;
-      const text = boxText(input.value, PASTE_INPUT.has(inputType));
+      // A comma keypad types the decimal mark as a comma, which `boxText` would otherwise strip ("1,5M" as 15M).
+      const text = boxText(decimalText(event), PASTE_INPUT.has(inputType));
       const shown = text ?? before;
-      if (shown !== input.value) keepCaret(input, input.value.length - shown.length, shown);
+      // The caret stays where the trader is typing, not at the end of the rewritten text.
+      if (shown !== input.value) keepCaret(input, (input.selectionStart ?? input.value.length) - (input.value.length - shown.length), shown);
       if (text === null) return;
       setTyping((now) => ({ ...now, [box]: text }));
       set({ [box]: text });
@@ -256,18 +259,6 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
 }
 
 type CapBox = "mcMin" | "mcMax";
-
-/**
- * Puts the caret back where the trader was typing once React has rewritten a box's text to `shown` (a
- * refused or cleaned keystroke), which would otherwise move it to the end. Skipped if the box has lost
- * focus or changed again by then.
- */
-function keepCaret(input: HTMLInputElement, dropped: number, shown: string): void {
-  const at = Math.max(0, (input.selectionStart ?? input.value.length) - dropped);
-  requestAnimationFrame(() => {
-    if (input.ownerDocument.activeElement === input && input.value === shown) input.setSelectionRange(at, at);
-  });
-}
 
 function withoutEmpty(filter: DesktopLaneFilter): DesktopLaneFilter {
   return Object.fromEntries(Object.entries(filter).filter(([, value]) => value !== undefined && value !== "" && value !== false));

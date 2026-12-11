@@ -70,7 +70,7 @@ import { decodeTradeAction, ECOSYSTEM_COIN_VIEWS, encodeTradeAction, tradableCoi
 import { useSwapCompetitions } from "../competitions/swap-competitions.ts";
 import { SwapCompetitionNotice } from "../competitions/SwapCompetitionNotice.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "./use-wallet-coin-balance";
 import { useOtherWalletFunds, WalletFundingSwitch } from "./WalletFundingSwitch";
 import type { WalletActionDraft } from "./wallet-action-draft";
@@ -826,9 +826,7 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balance
             disabled={locked}
             id={`${id}-amount`}
             inputMode="decimal"
-            onChange={(event) => onAmount(decimalText(event))}
-            onPaste={(event) => pasteDecimal(event, onAmount)}
-            onDrop={(event) => dropDecimal(event, onAmount)}
+            {...decimalFieldProps(onAmount)}
             placeholder="0"
             ref={amountRef}
             value={amount}

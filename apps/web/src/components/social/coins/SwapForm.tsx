@@ -34,7 +34,7 @@ import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-cli
 import { estimateReads, usdPriceText, type TradeRouteFinder } from "../trade/trade-estimate.ts";
 import { TRADE_QUOTE_SHOWN_REFRESH_MS, tradeRequestKey, type TradeQuoteSnapshot } from "../trade/trade-quotes.ts";
 import { exactMaxAmount, tokenAmountAtoms, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../trade/trade-ticket.ts";
-import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
@@ -602,9 +602,7 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiv
                 disabled={locked}
                 id={`${id}-amount`}
                 inputMode="decimal"
-                onChange={(event) => onField(typedAmount(decimalText(event), inCoin.decimals))}
-                onPaste={(event) => pasteDecimal(event, (text) => onField(typedAmount(text, inCoin.decimals)))}
-                onDrop={(event) => dropDecimal(event, (text) => onField(typedAmount(text, inCoin.decimals)))}
+                {...decimalFieldProps((text) => onField(typedAmount(text, inCoin.decimals)))}
                 placeholder="0"
                 ref={inputRef}
                 value={field.typed}

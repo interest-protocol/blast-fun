@@ -29,7 +29,10 @@ export function pasteDecimal(event: ClipboardEvent<HTMLInputElement>, apply: (te
   if (!pasted.includes(",")) return;
   event.preventDefault();
   const input = event.currentTarget;
-  apply(insertDecimal(input.value, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, pasted));
+  const end = input.selectionEnd ?? input.value.length;
+  const text = capped(input, insertDecimal(input.value, input.selectionStart ?? input.value.length, end, pasted));
+  keepCaret(input, text.length - (input.value.length - end), text);
+  apply(text);
 }
 
 /**
@@ -46,5 +49,63 @@ export function dropDecimal(event: DragEvent<HTMLInputElement>, apply: (text: st
   if (input.ownerDocument.activeElement === input && input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0) === dropped) return;
   event.preventDefault();
   input.focus();
-  apply(decimalPoint(dropped.trim()));
+  apply(capped(input, decimalPoint(dropped.trim())));
+}
+
+/**
+ * Puts the caret back where the trader is typing once React has rewritten the
+ * field's text, which would otherwise send it to the end: a comma typed into
+ * `15` gives `1.5`, and the next digit must land where the comma went.
+ * Skipped if the field has lost focus or changed again by then.
+ */
+export function keepCaret(input: HTMLInputElement, at: number, shown: string): void {
+  const view = input.ownerDocument?.defaultView;
+  if (!view) return;
+  const caret = Math.max(0, Math.min(at, shown.length));
+  view.requestAnimationFrame(() => {
+    if (input.ownerDocument.activeElement === input && input.value === shown) input.setSelectionRange(caret, caret);
+  });
+}
+
+/** `maxLength` is the browser's cut on typed and pasted text; text written past the browser keeps to it. */
+function capped(input: HTMLInputElement, text: string): string {
+  return input.maxLength >= 0 ? text.slice(0, input.maxLength) : text;
+}
+
+/**
+ * The handlers an amount field needs so a comma is read as the decimal mark it
+ * is on a comma keypad, whichever way the text arrives: typed, pasted or
+ * dropped, with the caret left where the trader was typing. Every
+ * `inputMode="decimal"` amount field spreads these, so no field is left
+ * refusing `0,1` (#1033); `scripts/eslint/shared-controls.mjs` fails a field
+ * that does not.
+ *
+ * `locked` is a field that holds still while its form counts or sends: a paste
+ * and a drop still reach a `readOnly` field's handlers, where the browser
+ * itself would have ignored both.
+ *
+ * A field may keep its own `onInput` with the three readers below instead
+ * (`CoinTradeFields`), and reads a comma exactly the same way: `onInput` fires
+ * on every edit, while React's `onChange` fires only where its value tracker
+ * agrees the value changed — which the blast-mode panels' jsdom harness does
+ * not, whichever way a test types. In a browser the two are the same here.
+ */
+export function decimalFieldProps(apply: (text: string) => void, options?: Readonly<{ locked?: boolean }>) {
+  const locked = options?.locked ?? false;
+  return {
+    onChange: (event: FormEvent<HTMLInputElement>) => {
+      if (locked) return;
+      const input = event.currentTarget;
+      const end = input.selectionEnd ?? input.value.length;
+      const text = decimalText(event);
+      if (text !== input.value) keepCaret(input, text.length - (input.value.length - end), text);
+      apply(text);
+    },
+    onPaste: (event: ClipboardEvent<HTMLInputElement>) => {
+      if (!locked) pasteDecimal(event, apply);
+    },
+    onDrop: (event: DragEvent<HTMLInputElement>) => {
+      if (!locked) dropDecimal(event, apply);
+    },
+  };
 }

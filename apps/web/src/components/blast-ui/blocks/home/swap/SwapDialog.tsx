@@ -1,5 +1,6 @@
 "use client";
 
+import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -209,7 +210,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         aria-describedby={lineId}
         id={payId}
         label="Sell"
-        onChange={(event) => on.onAmount(event.target.value)}
+        {...decimalFieldProps(on.onAmount, { locked: view.locked })}
         readOnly={view.locked}
         ref={payRef}
         sub={<Dollars usd={pay.usd} />}
@@ -270,7 +271,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
               id={slippageId}
               inputMode="decimal"
               maxLength={8}
-              onChange={(event) => on.onSlippage(event.target.value)}
+              {...decimalFieldProps(on.onSlippage)}
               readOnly={view.slippage.readOnly}
               value={view.slippage.value}
             />
