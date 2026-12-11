@@ -378,7 +378,12 @@ export class ViewerStateStore {
   }
 
   async #followAccepted(target: SocialFollowTarget, following: boolean, signal: AbortSignal): Promise<void> {
-    if (target.kind === "account") await this.#client.cancelQueries({ queryKey: queryKeys.me.connections.all });
+    if (target.kind === "account") {
+      await this.#client.cancelQueries({ queryKey: queryKeys.me.connections.all });
+      // A read already on its way answered before the unfollow landed, and storing it would put the
+      // person's name back on the tape until the next one (`followed-people.ts`).
+      await this.#client.cancelQueries({ queryKey: queryKeys.me.followingWallets() });
+    }
     if (signal.aborted) return;
     for (const listener of this.#followWriteListeners) listener(target, following);
     await invalidateAfter(this.#client, target.kind === "presale" ? { kind: "follow", target: "presale", id: target.presale_id } : { kind: "follow", target: "account", id: target.callsign });
