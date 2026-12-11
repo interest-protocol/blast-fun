@@ -119,23 +119,23 @@ const examples: KitExample[] = [
     ),
   },
   {
-    id: "desktop-header-followed",
-    title: "Header, somebody you follow: their name and picture, not a wallet address",
+    id: "desktop-header-named",
+    title: "Header, a Blast account: their callsign and picture, not a wallet address",
     frame: "desktop",
     height: 64,
     render: () => (
       <HeaderExample
-        buy={{ id: "maya-1", who: { name: "Maya", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: "120.5 SUI", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit" }} />
+        buy={{ id: "maya-1", who: { name: "maya", avatar: "/blast-star-eyes-logo.png", tone: "buyer-violet" }, amount: "120.5 SUI", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit" }} />
     ),
   },
   {
-    id: "desktop-header-followed-no-picture",
-    title: "Header, a followed person with no picture, and the longest display name",
+    id: "desktop-header-named-no-picture",
+    title: "Header, a Blast account with no picture, and the longest callsign",
     frame: "desktop",
     height: 64,
     render: () => (
       <HeaderExample
-        buy={{ id: "maya-2", who: { name: "Maya Thunderbolt Capital Partners", avatar: null, tone: "buyer-violet" }, amount: "9,999.5 USDC", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit", big: true }} />
+        buy={{ id: "maya-2", who: { name: "maya_thunderbolt_cap", avatar: null, tone: "buyer-violet" }, amount: "9,999.5 USDC", coin: { symbol: "ORBIT", name: "Orbit", tone: "violet" }, href: "#orbit", big: true }} />
     ),
   },
   {

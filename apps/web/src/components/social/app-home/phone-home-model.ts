@@ -4,7 +4,7 @@
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
-import type { FollowedPerson } from "../buy-alerts/followed-people";
+import type { TapeName } from "../buy-alerts/tape-names";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
@@ -82,7 +82,7 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
  * The ticker shows the latest real trade and uses the reported wallet and venue when present. A wallet
  * `people` knows is a person the viewer follows: their name and face stand in for the short address.
  */
-export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<string, FollowedPerson>): PhoneTickerBuy | null {
+export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<string, TapeName>): PhoneTickerBuy | null {
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
   const fee = tickerFee(trade);

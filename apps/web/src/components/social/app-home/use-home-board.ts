@@ -32,6 +32,7 @@ import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
+import { wantTapeName } from "../buy-alerts/tape-names";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -142,6 +143,14 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   const [groups] = useState(() => new Map<string, HomeTradeGroup>());
   const key = latest ? `${homeCoinKey(latest.coin)}:${latest.side}:${latest.id}` : null;
   const expiresAt = latest?.expiresAt;
+  // Who this wallet is, if the tab does not know yet: the lookup in `TapeNames.tsx` answers within its
+  // own turn, so a wallet new to the tab shows its address for this fill and carries a name from the
+  // next one. A wallet already named, or asked about recently, costs nothing here.
+  const trader = latest?.actor ?? null;
+  const tradedAt = latest?.atMs;
+  useEffect(() => {
+    if (trader !== null && tradedAt !== undefined) wantTapeName(trader, tradedAt);
+  }, [trader, tradedAt]);
   useEffect(() => {
     if (!key || expiresAt === undefined) return;
     const timer = window.setTimeout(() => setExpired(key), Math.max(0, expiresAt - Date.now()));
