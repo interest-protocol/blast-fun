@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { averageEntryUsd, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
+import { averageEntryUsd, parseHoldersExits, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -57,23 +57,32 @@ test("the market and holders reads take one canonical coin type; holders' limit 
   assert.equal(parseHoldersLimit(new URLSearchParams()), HOME_HOLDERS_DEFAULT);
   assert.equal(parseHoldersLimit(new URLSearchParams("limit=100")), 100);
   for (const bad of ["limit=0", "limit=101", "limit=1.5", "limit=x", "limit=5&limit=6"]) assert.throws(() => parseHoldersLimit(new URLSearchParams(bad)), invalid("limit"), bad);
+  assert.deepEqual(["", "exits=1"].map((query) => parseHoldersExits(new URLSearchParams(query))), [false, true]);
+  for (const bad of ["exits=0", "exits=true", "exits=", "exits=1&exits=1"]) assert.throws(() => parseHoldersExits(new URLSearchParams(bad)), invalid("exits"), bad);
   assert.equal(socialHomeMarketPath(COIN), `/api/social/home/market?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN, 100), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&limit=100`);
+  assert.equal(socialHomeHoldersPath(COIN, HOME_HOLDERS_DEFAULT, true), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&exits=1`);
 });
 
 test("gap 7: a chart page is one span of at most 30 days, at least $1,000 for big trades", () => {
   const params = (extra: string) => new URLSearchParams(`coin=${encodeURIComponent(COIN)}&from_ms=1000&to_ms=5000${extra}`);
-  assert.deepEqual(parseChartTradesQuery(params("")), { coinType: COIN, fromMs: 1000, toMs: 5000, minUsd: HOME_BIG_TRADE_USD });
+  assert.deepEqual(parseChartTradesQuery(params("")), { coinType: COIN, fromMs: 1000, toMs: 5000, minUsd: HOME_BIG_TRADE_USD, creator: false });
   assert.equal(parseChartTradesQuery(params("&min_usd=25000")).minUsd, 25_000);
   assert.throws(() => parseChartTradesQuery(params("&min_usd=999")), invalid("min_usd"));
   assert.throws(() => parseChartTradesQuery(new URLSearchParams(`coin=${encodeURIComponent(COIN)}&from_ms=5000&to_ms=5000`)), invalid("from_ms"));
   assert.throws(() => parseChartTradesQuery(new URLSearchParams(`coin=${encodeURIComponent(COIN)}&from_ms=0&to_ms=${31 * 86_400_000}`)), invalid("from_ms"));
   assert.throws(() => parseChartTradesQuery(new URLSearchParams(`coin=${encodeURIComponent(COIN)}&to_ms=5000`)), invalid("from_ms"));
-  assert.equal(socialHomeChartTradesPath(COIN, 1, 2, true), `/api/social/me/home/trades?coin=${encodeURIComponent(COIN)}&from_ms=1&to_ms=2`);
+  assert.equal(socialHomeChartTradesPath(COIN, 1, 2, "mine"), `/api/social/me/home/trades?coin=${encodeURIComponent(COIN)}&from_ms=1&to_ms=2`);
   // The viewer's own trades keep every trade: a `min_usd` there is refused, never silently ignored.
   assert.equal(parseChartTradesQuery(params(""), true).minUsd, HOME_BIG_TRADE_USD);
   assert.throws(() => parseChartTradesQuery(params("&min_usd=5000"), true), invalid("min_usd"));
+  // So do the creator's, and only the public read takes them.
+  assert.equal(socialHomeChartTradesPath(COIN, 1, 2, "creator"), `/api/social/home/trades?coin=${encodeURIComponent(COIN)}&from_ms=1&to_ms=2&creator=1`);
+  assert.equal(parseChartTradesQuery(params("&creator=1")).creator, true);
+  assert.throws(() => parseChartTradesQuery(params("&creator=1&min_usd=5000")), invalid("min_usd"));
+  assert.throws(() => parseChartTradesQuery(params("&creator=1"), true), invalid("creator"));
+  for (const bad of ["&creator=0", "&creator=", "&creator=1&creator=1"]) assert.throws(() => parseChartTradesQuery(params(bad)), invalid("creator"), bad);
 });
 
 test("gap 3: the average entry is the basis over the tokens held, twelve significant digits", () => {

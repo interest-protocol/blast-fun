@@ -62,7 +62,7 @@ import {
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseHoldersLimit, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { parseHoldersExits, parseHoldersLimit, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
 
@@ -295,8 +295,8 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket };
-      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params) };
+      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
     }),
     TRADES: kit.route({ name: SOCIAL_HOME_TRADES_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);

@@ -4,6 +4,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
+  HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDERS_DEFAULT,
   HOME_HOLDERS_MAX,
   type HomeHolderPosition,
@@ -17,7 +18,7 @@ import { namedOwnerSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { readTrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
-import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
+import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, readTopHolders, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
@@ -25,11 +26,14 @@ import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/source
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import {
+  ACCOUNTING_COMPLETE_SQL,
+  ACCOUNTING_FLOW_JOIN_SQL,
   COST_BASIS_KINDS,
   COST_BASIS_ROWS_PER_WALLET,
-  UNKNOWN_BASIS,
   coinBasisFigures,
+  coinExitFigures,
   costBasisBook,
+  isAccounted,
   type CostBasisRow,
 } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { quotePerToken } from "@blast/server/modules/social/presales/quote-price.ts";
@@ -45,14 +49,27 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  *   figures a wallet's Positions table shows), applied to each holder on its
  *   own: an account over every wallet the naming rule gives it (a transfer
  *   between its wallets changes nothing), an unnamed wallet over itself.
+ * - **Exits** (`exits=1`) come from the same ledger rows: what each holder
+ *   sold and the dollars it got. No statement is added.
  * - **Privacy.** A named account's figures are shown only when it shares its
  *   portfolio (`portfolio_public`, not private), as Home's traders are; the
  *   others answer the unknown basis, so its P&L is never derived from its
  *   name. An unnamed wallet is chain data only, and always answered.
  * - **Bounded.** One ledger statement for the page's wallets: per wallet a
  *   range of blast-infra's `(actor, timestamp_ms DESC)` index read oldest
- *   first, kept to this sale, at most `COST_BASIS_ROWS_PER_WALLET + 1` rows;
+ *   first, kept to this coin, at most `COST_BASIS_ROWS_PER_WALLET + 1` rows;
  *   a wallet over the cap makes its holder's basis unknown, never wrong.
+ * - **Coins.** A sale's coin, and any coin launched on a Blast curve, filling
+ *   or graduated: the indexer logs every trade of those. A coin with neither
+ *   (a tracked pool's) has only some of its trades logged, so its holders
+ *   answer the unknown basis and exits rather than a low total.
+ * - **One chain state.** The bounds are read first and every balance after
+ *   them. The market pipeline commits balances, trades and its watermark
+ *   together, so a holder with a trade past the market bound, or a claim
+ *   past either bound, answers the unknown basis and exits (read beside
+ *   the ledger; it also finds a wallet the trade emptied, whose balance row
+ *   is gone). A transfer past the bound changes no trade history, so the
+ *   figures match what the next read finds.
  * - **Thesis.** A named holder's `why`: its latest active why on one of its
  *   own posts about the coin (a commit, claim or trade the naming rule
  *   attributes to it now), as its theses and the coin's discussion count
@@ -61,6 +78,11 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  */
 
 const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().max(HOME_HOLDERS_MAX));
+
+/** `exits`, at most once and only `1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
+export function parseHoldersExits(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_HOLDER_EXITS_PARAM), HOME_HOLDER_EXITS_PARAM) !== null;
+}
 
 /** `limit`, at most once, 1 to `HOME_HOLDERS_MAX` (default `HOME_HOLDERS_DEFAULT`). */
 export function parseHoldersLimit(params: URLSearchParams): number {
@@ -100,7 +122,7 @@ const SHARING_SQL = `SELECT a.account_id::text AS account_id FROM social_account
 const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address FROM (${addressesOfAccountsSql("$1::uuid[]")}) w`;
 
 /**
- * $1 account ids, $2 the sale (null for a standalone vault coin), $3 the coin, $4 the kinds the request hides:
+ * $1 account ids, $2 the sale (null for a coin with none), $3 the coin, $4 the kinds the request hides:
  * each account's latest active why (`social_whys_author_idx`) on its own post about the coin. The coin's posts
  * are the discussion's: whys stamped with the sale (0066, and trades since 0098), or unstamped on a trade of the
  * coin. Each candidate's activity row is one probe of the view's key, kept when the naming rule names its author
@@ -147,6 +169,44 @@ export const HOLDER_LEDGER_SQL = `
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 assertChainReadThroughViews(HOLDER_LEDGER_SQL);
 
+/**
+ * $1 wallets, $2 the coin, $3 the basis kinds, $4 rows per wallet, $5 the market pipeline's committed checkpoint: the
+ * same ledger for a coin launched on a curve. Its rows name no sale, so the coin is the book's key. Once it graduates,
+ * trades outside the curve are read from balance changes, so each row carries the portfolio's completeness flag.
+ */
+export const CURVE_HOLDER_LEDGER_SQL = `
+  SELECT r.kind, r.asset_id, r.presale_id, r.actor, r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
+    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
+  FROM unnest((SELECT $1::text[])) AS w(address)
+  CROSS JOIN LATERAL (
+    SELECT a.kind, a.coin_type AS asset_id, a.presale_id, a.actor, a.quote_amount::text AS quote_amount, a.coin_amount::text AS coin_amount,
+      a.quote_refund::text AS quote_refund, a.usd_value::text AS usd_value,
+      a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
+    FROM chain_read_v1.activity a
+    WHERE a.actor = w.address AND a.coin_type = $2::text AND a.kind = ANY($3::text[]) AND a.checkpoint <= $5::bigint
+    ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
+    LIMIT $4
+  ) r
+  ${ACCOUNTING_FLOW_JOIN_SQL}
+  ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
+assertChainReadThroughViews(CURVE_HOLDER_LEDGER_SQL);
+
+/**
+ * $1 wallets, $2 the coin, $3 the market bound's checkpoint, $4 the earlier bound's time, $5 the trade kinds, $6 the
+ * sale (null for none), $7 the presale bound's checkpoint: the wallets whose balance and ledger may disagree, a trade
+ * of the coin past the market bound or a claim of the sale past either bound (balances follow the market pipeline, a
+ * claim in the ledger the presale one: a claim between them is in one and not the other). A row's time is its checkpoint's, so each wallet reads only the `(actor, timestamp_ms)` range since then.
+ */
+export const MOVED_PAST_BOUND_SQL = `
+  SELECT w.address AS actor FROM unnest((SELECT $1::text[])) AS w(address)
+  WHERE EXISTS (
+    SELECT 1 FROM chain_read_v1.activity a
+    WHERE a.actor = w.address AND a.timestamp_ms >= $4::bigint
+      AND ((a.coin_type = $2::text AND a.kind = ANY($5::text[]) AND a.checkpoint > $3::bigint)
+        OR (a.presale_id = $6::text AND a.kind = 'presale_claim' AND a.checkpoint > LEAST($7::bigint, $3::bigint))))`;
+assertChainReadThroughViews(MOVED_PAST_BOUND_SQL);
+const BALANCE_TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
+
 /** Basis per whole token: cents over tokens, twelve significant digits; null for an empty side. */
 export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: number): string | null {
   const cents = /^(0|[1-9][0-9]*)\.([0-9]{2})$/.exec(basisUsd);
@@ -154,13 +214,15 @@ export function averageEntryUsd(basisUsd: string, heldAtoms: string, decimals: n
   return quotePerToken(BigInt(cents[1]! + cents[2]!), 2, heldAtoms, decimals);
 }
 
-/** `hiddenKinds`: the activity kinds the request does not show (trades while trading is hidden); no why on one is a thesis. */
+/** `hiddenKinds`: the activity kinds the request does not show (trades while trading is hidden); no why on one is a thesis, and hidden sells answer unknown exits. */
 export type HoldersReadContext = Readonly<{
   nowMs: number;
   terms: PresaleTermsReader | null;
   hiddenKinds: readonly string[];
   /** The node's tracked pool supplies (shared, cached), for a tracked coin's shares when the index has no supply. */
   trackedPoolMarket?: typeof readTrackedPoolMarket;
+  /** Add each holder's exits (`HOME_HOLDER_EXITS_PARAM`). */
+  exits?: boolean;
 }>;
 
 /**
@@ -184,37 +246,68 @@ function walletsOfHolders(
   return walletsOf;
 }
 
-type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly CostBasisRow[]>; truncated: ReadonlySet<string> }>;
+/** `unknown`: the holders a wallet of which went past the cap or traded or claimed past the bounds, or with a trade that cannot establish a basis. */
+type HolderLedgers = Readonly<{ rows: ReadonlyMap<string, readonly CostBasisRow[]>; unknown: ReadonlySet<string> }>;
+/** What the ledger is read and keyed by: the sale, else the coin of a curve launch. */
+type LedgerKey = Readonly<{ presaleId: string } | { curveCoin: string }>;
 
-/** Every answered holder's ledger rows of the sale, and the holders a wallet of which went past the cap; null when the read failed. */
+function ledgerKeyOf(coin: CoinRow): LedgerKey | null {
+  if (coin.presale_id !== null) return { presaleId: coin.presale_id };
+  return coin.launch_id === null ? null : { curveCoin: coin.coin_type };
+}
+
+/** Every answered holder's ledger rows of the coin; null when the read failed. */
 async function readHolderLedgers(
   db: ReadableDatabase,
-  presaleId: string,
+  key: LedgerKey,
+  coinType: string,
   walletsOf: ReadonlyMap<string, ReadonlySet<string>>,
-  bounds: Readonly<{ presaleCheckpoint: number; marketCheckpoint: number }>,
+  bounds: Readonly<{ presaleCheckpoint: number; marketCheckpoint: number; marketClockMs?: number; presaleClockMs?: number }>,
 ): Promise<HolderLedgers | null> {
   const holderOfWallet = new Map<string, string>();
   for (const [who, wallets] of walletsOf) for (const wallet of wallets) holderOfWallet.set(wallet, who);
-  if (holderOfWallet.size === 0) return { rows: new Map(), truncated: new Set() };
+  if (holderOfWallet.size === 0) return { rows: new Map(), unknown: new Set() };
   let ledger: readonly CostBasisRow[];
+  let moved: readonly Readonly<{ actor: string }>[];
   try {
-    ({ rows: ledger } = await db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [
-      [...holderOfWallet.keys()], presaleId, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, bounds.presaleCheckpoint, bounds.marketCheckpoint,
-    ]));
+    const wallets = [...holderOfWallet.keys()];
+    const cap = COST_BASIS_ROWS_PER_WALLET + 1;
+    [{ rows: ledger }, { rows: moved }] = await Promise.all([
+      "presaleId" in key
+        ? db.read<CostBasisRow>(HOLDER_LEDGER_SQL, [wallets, key.presaleId, [...COST_BASIS_KINDS], cap, bounds.presaleCheckpoint, bounds.marketCheckpoint])
+        : db.read<CostBasisRow>(CURVE_HOLDER_LEDGER_SQL, [wallets, key.curveCoin, [...COST_BASIS_KINDS], cap, bounds.marketCheckpoint]),
+      db.read<{ actor: string }>(MOVED_PAST_BOUND_SQL, [
+        wallets, coinType, bounds.marketCheckpoint, Math.min(bounds.marketClockMs ?? 0, bounds.presaleClockMs ?? 0), BALANCE_TRADE_KINDS,
+        "presaleId" in key ? key.presaleId : null, bounds.presaleCheckpoint,
+      ]),
+    ]);
   } catch {
     return null;
   }
+  return holderLedgersOf(ledger, moved, holderOfWallet);
+}
+
+/** The ledger rows by holder, and the holders whose figures are unknown: a wallet past the cap, an unaccounted trade, or a wallet that traded or claimed past the bounds. */
+function holderLedgersOf(
+  ledger: readonly CostBasisRow[],
+  moved: readonly Readonly<{ actor: string }>[],
+  holderOfWallet: ReadonlyMap<string, string>,
+): HolderLedgers {
   const rows = new Map<string, CostBasisRow[]>();
   const perWallet = new Map<string, number>();
+  const unknown = new Set<string>();
   for (const row of ledger) {
     perWallet.set(row.actor, (perWallet.get(row.actor) ?? 0) + 1);
     const who = holderOfWallet.get(row.actor)!;
+    if (!isAccounted(row)) unknown.add(who);
     const own = rows.get(who);
     if (own) own.push(row);
     else rows.set(who, [row]);
   }
-  const truncated = new Set([...perWallet].flatMap(([wallet, count]) => (count > COST_BASIS_ROWS_PER_WALLET ? [holderOfWallet.get(wallet)!] : [])));
-  return { rows, truncated };
+  for (const [wallet, count] of perWallet) if (count > COST_BASIS_ROWS_PER_WALLET) unknown.add(holderOfWallet.get(wallet)!);
+  // The balances were read after the bounds: a trade or claim past them may be in a balance, never in the ledger they cap.
+  for (const row of moved) unknown.add(holderOfWallet.get(row.actor)!);
+  return { rows, unknown };
 }
 
 /** A coin's indexed supply, else (a tracked pool coin) the node's circulating supply from the shared cached read. */
@@ -231,6 +324,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const coin = coins.rows[0];
   if (!coin) throw new SocialRouteError("not_found");
   const presaleId = coin.presale_id;
+  const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
   const [holders, terms, chainSupply] = await Promise.all([
     readTopHolders(db, [facts], bounds.clockMs, limit),
@@ -242,24 +336,27 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const [people, sharing, accountWallets, whys] = await Promise.all([
     readPeople(db, accountIds),
     accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
-    accountIds.length && presaleId !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds]) : null,
+    accountIds.length && ledgerKey !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds]) : null,
     accountIds.length ? db.read<{ account_id: string; text: string }>(HOLDER_WHYS_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
   const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row.text]));
   const walletsOf = walletsOfHolders(rows, new Set((sharing?.rows ?? []).map((row) => row.account_id)), accountWallets?.rows ?? []);
-  // Only a sale coin has a basis: the ledger is keyed by the sale (T-038 stamps every trade with it).
-  const ledgers = presaleId === null ? null : await readHolderLedgers(db, presaleId, walletsOf, bounds);
+  const ledgers = ledgerKey === null ? null : await readHolderLedgers(db, ledgerKey, coin.coin_type, walletsOf, bounds);
   const price: PortfolioPrice | null = coin.price_usd !== null && coin.price_as_of_ms !== null
     ? { usd_price: coin.price_usd, as_of_ms: Number(coin.price_as_of_ms) }
     : null;
   const fresh = isFreshPrice(price ?? undefined, context.nowMs) ? price : null;
   // A sale's supply is in its terms; another coin's is on chain.
   const supply = terms?.supply.total ?? chainSupply;
-  const figuresOf = (row: HolderRow) => (presaleId === null || ledgers === null || !walletsOf.has(row.who) || ledgers.truncated.has(row.who)
-    ? UNKNOWN_BASIS
-    : coinBasisFigures(costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }), presaleId, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs));
+  const bookOf = (row: HolderRow) => (ledgers === null || !walletsOf.has(row.who) || ledgers.unknown.has(row.who)
+    ? null
+    : costBasisBook({ rows: ledgers.rows.get(row.who) ?? [], truncated: false }));
+  // The book's key, as each ledger statement names `asset_id`.
+  const key = presaleId ?? coin.coin_type;
+  const sellsShown = !context.hiddenKinds.includes("trade_sell");
   const positions = rows.map((row): HomeHolderPosition => {
-    const figures = figuresOf(row);
+    const book = bookOf(row);
+    const figures = coinBasisFigures(book, key, { balance: row.balance, decimals: coin.sale_decimals, price }, context.nowMs);
     return {
       actor: actorOf({ account_id: row.account_id, wallet: row.wallet }, people.identities),
       balance: row.balance,
@@ -268,6 +365,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
       why: row.account_id === null ? null : whyOf.get(row.account_id) ?? null,
       ...figures,
+      ...(context.exits ? coinExitFigures(sellsShown ? book : null, key) : {}),
     };
   });
   return {

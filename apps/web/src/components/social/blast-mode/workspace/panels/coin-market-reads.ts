@@ -45,7 +45,7 @@ export function fetchBigChartTrades(coinType: string, fromMs: number, toMs: numb
 export async function fetchMyChartTrades(getAccessToken: AccessTokenSource, coinType: string, fromMs: number, toMs: number, signal: AbortSignal): Promise<HomeChartTradesPage> {
   const result = await callSocialApi(
     { getAccessToken, signal },
-    socialHomeChartTradesPath(coinType, fromMs, toMs, true),
+    socialHomeChartTradesPath(coinType, fromMs, toMs, "mine"),
     { method: "GET" },
     homeChartTradesPageSchema,
   );
