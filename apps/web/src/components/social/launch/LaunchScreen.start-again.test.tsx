@@ -1562,6 +1562,19 @@ test("An image-only draft can reset and Undo", async (t) => {
   assert.equal(launchStore.get().logoUrl, logoUrl);
 });
 
+test("Undo still restores after the reset's save answer lands in the server's key order", async (t) => {
+  const page = await mountPage(t, typed());
+  await page.press();
+  const offer = await page.offer();
+  // The autosave answer: the blank draft as the server returns it, the recipient key moved.
+  const { creator_fee_recipient, ...rest } = launchStore.get().draft;
+  await act(async () => launchStore.set({ draft: { creator_fee_recipient, ...rest } }));
+  assert.equal(page.action(), null, "the blank coin does not offer Reset draft again");
+  await offer!.press();
+  assert.equal(launchStore.get().draft.name, typed().draft.name, "the coin came back");
+  assert.equal(refusal(), null);
+});
+
 test("The undo belongs to the account it was offered on", async (t) => {
   const page = await mountPage(t, typed());
   await page.press();

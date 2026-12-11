@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -117,7 +117,8 @@ const MIN_POOL_BPS = 7_000;
 export function defaultLaunchDraft(rules: LaunchRules | null): LaunchDraft {
   const quote = rules?.quotes[0] ?? DEFAULT_QUOTE;
   // The creator-fee field starts as the wallet default, so the first save tells the server this client renders it.
-  const draft = { ...blankLaunchDraft(quote), creator_fee_recipient: "" };
+  // Parsed, so the key sits where a saved draft has it: drafts are compared as JSON.
+  const draft = parseLaunchDraft({ ...blankLaunchDraft(quote), creator_fee_recipient: "" });
   return rules ? { ...draft, ...compatibleLaunchPool(draft, rules, quote) } : draft;
 }
 
@@ -200,9 +201,10 @@ const emit = () => listeners.forEach((listener) => listener());
 export const launchStore = Object.freeze({
   get: (): LaunchState => state,
   set(change: Partial<LaunchState>): void {
-    state = { ...state, ...change };
+    // A new message is an alert unless its writer says it is a no in the wallet.
+    state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
     if (state.deposit && state.deposit.address !== state.selfAddress) {
-      state = { ...state, deposit: null, publishError: null, publishStep: null, sheetOpen: false };
+      state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };
     }
     emit();
   },
@@ -432,7 +434,20 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
     if (filled?.graduation_target !== graduation_target || filled.virtual_quote !== virtual_quote) return true;
   }
   const defaults = defaultLaunchDraft(current.rules);
-  return !sameLaunchDraft({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }, defaults);
+  return !sameLaunchDraft(storedForm({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }), defaults);
+}
+
+/**
+ * A draft as the server stores it, so a saved answer compares equal to the
+ * form it came from: canonical key order, and no recipient at all (a draft
+ * saved by a client without the field) read as the wallet default.
+ */
+function storedForm(draft: LaunchDraft): LaunchDraft {
+  try {
+    return parseLaunchDraft(draft.creator_fee_recipient === undefined && draft.creator_x_handle === undefined ? { ...draft, creator_fee_recipient: "" } : draft);
+  } catch {
+    return draft;
+  }
 }
 
 type DraftEditAvailability = Pick<LaunchState, "phase" | "sheetOpen" | "staleDraft" | "publishing" | "publishedLaunchId">;

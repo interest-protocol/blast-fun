@@ -5,7 +5,7 @@ import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { fillLaunchAmounts, initialLaunchState, issuesOf, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
+import { fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
@@ -159,3 +159,26 @@ test("a publishing draft keeps only its first buy editable, so a stranded creato
   assert.equal(launchStore.get().dirty, false);
 });
 
+
+test("a saved default draft is not a started coin in any key order, and no recipient reads as the default", () => {
+  launchStore.reset(fresh({ accountId: "account-a" }));
+  const { creator_fee_recipient, ...rest } = launchStore.get().draft;
+  assert.equal(creator_fee_recipient, "", "a fresh draft starts on the wallet default");
+  assert.equal(launchDraftStarted(launchStore.get()), false);
+  // A save answer comes back in the server's key order.
+  launchStore.set({ draft: { creator_fee_recipient, ...rest } });
+  assert.equal(launchDraftStarted(launchStore.get()), false, "the reordered default is still untouched");
+  // A draft saved by a client without the recipient field.
+  launchStore.set({ draft: rest });
+  assert.equal(launchDraftStarted(launchStore.get()), false, "no recipient is the default, not a choice");
+  launchStore.set({ draft: { ...rest, creator_fee_recipient: "@pip" } });
+  assert.equal(launchDraftStarted(launchStore.get()), true, "an X recipient is the creator's own choice");
+});
+
+test("a new launch message is an alert unless its writer says it is the wallet's no", () => {
+  launchStore.reset(fresh());
+  launchStore.set({ publishError: "Launch cancelled. Nothing was sent.", publishCancelled: true });
+  assert.equal(launchStore.get().publishCancelled, true);
+  launchStore.set({ publishError: "Blast is still tracking this transaction." });
+  assert.equal(launchStore.get().publishCancelled, false, "a later refusal is not shown as a calm pause");
+});
