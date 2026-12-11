@@ -41,8 +41,9 @@
  * nothing between (Jose, 2026-12-11). Connecting is a press of its own that redraws the form, and
  * from then on every slot is reserved again and the button holds its height through every state.
  */
-.gone { display: none; }
-.bare.bare { min-block-size: 0; }
+/* Both outrank what they switch off: the kit's `.ws-rt` display and `.line.line`'s reserved height. */
+[data-blast-ui] .route.gone { display: none; }
+[data-blast-ui] .line.bare { min-block-size: 0; }
 
 /*
  * A coin with its chain's badge. The coin is cut away around the badge instead of the badge carrying a

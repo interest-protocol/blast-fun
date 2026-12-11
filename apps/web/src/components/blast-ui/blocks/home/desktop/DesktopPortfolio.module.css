@@ -90,23 +90,11 @@
 .hero { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 /* The total and, when some coins have no price, the mark that says so. */
 .bigRow { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-.mark {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border-radius: 50%;
-  color: var(--c-muted, #98989F);
-  transition: color var(--t1) linear, background-color var(--t1) linear;
-}
-.mark svg { inline-size: 1.125rem; block-size: 1.125rem; }
-@media (hover: hover) and (pointer: fine) {
-  .mark:hover { color: var(--c-ink, #F5F5F7); background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.08); }
-}
-.mark:focus-visible { color: var(--c-ink, #F5F5F7); }
-@media (prefers-reduced-motion: reduce) { .mark { transition: none; } }
+/* The kit's 32 px icon button holds it; only the glyph is smaller, to sit beside the total not shout. */
+[data-blast-ui] .mark.mark { flex: none; color: var(--c-muted, #98989F); }
+[data-blast-ui] .mark.mark > svg { inline-size: 1.125rem; block-size: 1.125rem; }
+@media (hover: hover) and (pointer: fine) { [data-blast-ui] .mark.mark:hover { color: var(--c-ink, #F5F5F7); } }
+[data-blast-ui] .mark.mark:focus-visible { color: var(--c-ink, #F5F5F7); }
 .big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
 .big small { font-size: 1.25rem; font-weight: 600; color: var(--c-muted, #98989F); }
 .today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }

@@ -288,7 +288,7 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
 function PartialMark() {
   return (
     <HoverTip say={PARTIAL_BALANCE_NOTE}>
-      <button aria-label={PARTIAL_BALANCE_NOTE} className={styles.mark} type="button"><InfoIcon /></button>
+      <IconButton aria-label={PARTIAL_BALANCE_NOTE} className={styles.mark} size="xs"><InfoIcon /></IconButton>
     </HoverTip>
   );
 }

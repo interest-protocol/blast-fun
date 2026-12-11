@@ -167,10 +167,12 @@ export type HeaderStart = Readonly<{
   initialPage?: WalletTab | null;
   /** Initial corner sound. A volume also shows the volume control. */
   cornerSound?: Readonly<{ on: boolean; volume?: number }>;
+  /** Some coins have no price, so the total is a part of the money and says so. */
+  unpriced?: boolean;
 }>;
 
 /** The header as Home draws it: the live buy on the left, money (balance, ⚡ Preset), then you. */
-export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound }: HeaderStart) {
+export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false, open: initialOpen, coins, total = BOARD_TOTAL, today = BOARD_TODAY, live = false, initialPage = null, cornerSound: initialSound, unpriced = false }: HeaderStart) {
   const [page, setPage] = useState(initialPage);
   const [sound, setSound] = useState(initialSound);
   const [menu, setMenu] = useState(menuOpen);
@@ -204,7 +206,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
   };
   const money = signedIn ? <>
     <DesktopBalance loading={who === "loading"} onWallet={() => undefined}
-      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, ...popover("portfolio") })} />
+      portfolio={who === "loading" ? null : examplePortfolio(who === "empty", { total, today: shownToday, coins: rows, hotkey: keys.actions.portfolio, trade, page, onPage: setPage, unpriced, ...popover("portfolio") })} />
     {preset}
   </> : preset;
   return (
@@ -234,11 +236,12 @@ function presetBalances(who: HeaderStart["who"]) {
 function examplePortfolio(empty: boolean, view: Readonly<{
   total: string; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
   trade: (key: string, side: "buy" | "sell") => void; open: boolean; onOpenChange: (open: boolean) => void;
-  page: WalletTab | null; onPage: (page: WalletTab | null) => void;
+  page: WalletTab | null; onPage: (page: WalletTab | null) => void; unpriced: boolean;
 }>): DesktopPortfolioProps {
-  const { trade, ...rest } = view;
+  const { trade, unpriced, ...rest } = view;
   return {
     ...rest,
+    pricedSubtotal: !empty && unpriced,
     total: empty ? "$0.00" : view.total,
     today: empty ? null : view.today,
     todayUsd: empty || !view.today ? null : "$96.40",

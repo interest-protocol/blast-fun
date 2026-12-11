@@ -13,7 +13,6 @@ import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type Walle
 
 /** The boards' demo wallet address (Main.dc.html `ADDR`). */
 const ADDRESS = "0x7a3f9c2e5b8d41f06a2c9e7b3d5f81a4c6e0b29d7f3a5c8e1b4d6f9a2c7e0b3d";
-const SHORT = "0x7a3f…0b3d";
 const FRIEND = "0x5c3e" + "9a2c7e0b3d".repeat(5) + "7f3a5c" + "9e1a";
 
 /**
@@ -64,15 +63,15 @@ const QR = { d: boardQr(ADDRESS), size: QR_SIZE };
 const tile = (symbol: string, tone: WalletCoinMark["tone"]): WalletCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
 const pay = (symbol: "SUI" | "USDC"): WalletCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
 
-/** The desktop board's held coins, by value. */
+/** The desktop board's held coins in the order `withdrawRows` sends them: cash, then by value. */
 const ROWS: readonly WalletWithdrawRow[] = [
+  [pay("SUI"), "Sui", "$448.32", "140.1"],
+  [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
   [tile("AUG", "warn"), "August", "$4,298.42", "29.04M"],
   [tile("STONE", "cyan"), "Stone Cut", "$2,677.68", "55.55M"],
-  [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
   [tile("VELA", "cyan"), "Vela", "$982.01", "10.45M"],
   [tile("SNOW", "violet"), "Snowball", "$945.92", "18.16M"],
   [tile("SUN", "warn"), "Sun", "$572.19", "4.73M"],
-  [pay("SUI"), "Sui", "$448.32", "140.1"],
   [tile("DRIFT", "neutral"), "Drift", "$412.98", "14.24M"],
   [tile("CLOUD", "warn"), "Cloudline", "$378.13", "15.19M"],
 ].map(([mark, name, usd, amount]) => {
