@@ -1,6 +1,6 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
-import { traderProfileKey, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { traderProfileKey, type TraderProfile, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
 /** Public identities only, named at each trade's time; one bounded indexed lookup. */
 export async function readTraderProfiles(db: ReadableDatabase, traders: readonly TraderProfileRequest[]): Promise<TraderProfiles> {
@@ -23,4 +23,13 @@ export async function readTraderProfiles(db: ReadableDatabase, traders: readonly
     traderProfileKey({ address: row.address, timestampMs: Number(row.timestamp_ms) }),
     row.callsign ? { callsign: row.callsign, avatarUrl: row.avatar_url } : null,
   ]));
+}
+
+/**
+ * One wallet's public identity at one moment, for the live tape: the same read as above for a single
+ * trader, so one cached answer serves every tab watching that fill. `null` when nothing names it.
+ */
+export async function readTraderProfile(db: ReadableDatabase, trader: TraderProfileRequest): Promise<TraderProfile | null> {
+  const profiles = await readTraderProfiles(db, [trader]);
+  return profiles[traderProfileKey(trader)] ?? null;
 }
