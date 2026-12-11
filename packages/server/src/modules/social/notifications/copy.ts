@@ -121,7 +121,10 @@ export function renderNotification(row: NotificationRow, nowMs: number): SocialN
     sub,
     occurred_at_ms: Number(row.occurred_at_ms),
     read: row.read,
-    href: row.kind === "referral_paid" ? "/invites" : `/coin/${row.launch_id}`,
+    // The reads return no row without a launch but a referral's, so the last
+    // arm is unreachable; it is here because a dead `/coin/null` must not be
+    // what a reader taps if that ever stops being true.
+    href: row.kind === "referral_paid" ? "/invites" : row.launch_id === null ? "/" : `/coin/${row.launch_id}`,
     presale: null,
     coin,
     actor,

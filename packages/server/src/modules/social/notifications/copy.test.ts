@@ -82,3 +82,12 @@ test("the first-party notification boundary keeps complete producer copy", () =>
   assert.equal(socialNotificationPageSchema.safeParse(page).success, false);
   assert.deepEqual(socialNotificationWirePageSchema.parse(page), page);
 });
+
+test("a row with no launch never offers a dead coin link", () => {
+  // The reads exclude such a row; if one ever reached here it must not send
+  // the reader to /coin/null.
+  const orphan = renderNotification(row({ kind: "graduated", launch_id: null, coin_name: null, coin_symbol: null, coin_icon_url: null, coin_token: null }), NOW);
+  assert.equal(orphan.href, "/");
+  assert.equal(orphan.coin, null);
+  assert.equal(renderNotification(row({ kind: "referral_paid", launch_id: null }), NOW).href, "/invites");
+});
