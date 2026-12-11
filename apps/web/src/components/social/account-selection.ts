@@ -62,17 +62,17 @@ export type BlastAccountOffer = "signed-out" | "add";
  * session in this browser: an account that signs in with X or Google is
  * already there, so the menu shows that sign-in signed out of this browser
  * instead of offering to add an account the trader already has
- * (Jose, 2026-12-11). `hasXOrGoogleSignIn` null means the account has not
- * loaded, or came from a server without the field, so neither entry is
- * offered rather than the wrong one.
+ * (Jose, 2026-12-11). `hasXOrGoogleSignIn` undefined or null means the account
+ * has not loaded, or came from a server without the field (where `me` leaves it
+ * out), so neither entry is offered rather than the wrong one.
  */
 export function blastAccountOffer(state: Readonly<{
   active: AccountSession;
   privyReady: boolean;
   privySignedIn: boolean;
-  hasXOrGoogleSignIn: boolean | null;
+  hasXOrGoogleSignIn: boolean | null | undefined;
 }>): BlastAccountOffer | null {
-  if (state.active !== "wallet" || !state.privyReady || state.privySignedIn || state.hasXOrGoogleSignIn === null) {
+  if (state.active !== "wallet" || !state.privyReady || state.privySignedIn || state.hasXOrGoogleSignIn == null) {
     return null;
   }
   return state.hasXOrGoogleSignIn ? "signed-out" : "add";
@@ -80,9 +80,12 @@ export function blastAccountOffer(state: Readonly<{
 
 /**
  * How the account's X or Google sign-in reads in the menu: the method as its
- * name, the X handle and the embedded wallet's address, so the row carries the
- * same identity it will once that sign-in is live. The handle is the only clue
- * to the method, so an account with none is named for itself.
+ * name, the X handle and the embedded wallet's address. A handle means X; an
+ * account with none is named for itself, because `me` does not say which of
+ * the two it is. The live row names the method Privy verified last and takes
+ * its address from Privy's own user, so a rare account with an X handle and a
+ * newer Google sign-in, or with two embedded addresses, reads differently
+ * there.
  */
 export function blastAccountEntry(
   account: Pick<SocialMeAccount, "x_handle" | "wallets"> | null,

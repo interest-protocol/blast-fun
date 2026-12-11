@@ -77,7 +77,7 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
   const { account } = useSocialAccount();
   const offer = blastAccountOffer({
     active,
-    hasXOrGoogleSignIn: account?.x_or_google_sign_in ?? null,
+    hasXOrGoogleSignIn: account?.x_or_google_sign_in,
     privyReady: privy.ready,
     privySignedIn: privy.authenticated,
   });
@@ -166,7 +166,7 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
         />
       )}
       {offer === "add" && (
-        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add Blast account</BlastMenuItem>
+        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add account</BlastMenuItem>
       )}
       {(wallet.active || active === "privy") && (
         <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>
@@ -205,7 +205,7 @@ function AccountRow({ session, name, address, pendingSession, onSelect }: Readon
         <b><span className="nm">{suiName ?? name}</span></b>
         {address && (
           <span className={styles.accountMenuDetails}>
-            {suiName && <span className="nm">{name} ·</span>}
+            {suiName && <><span className="nm">{name}</span><span aria-hidden="true">·</span></>}
             <span>{shortAddress(address)}</span>
           </span>
         )}
@@ -221,30 +221,34 @@ function AccountRow({ session, name, address, pendingSession, onSelect }: Readon
   );
 }
 
+/* Exported for the account-menu fixture, which renders every data case inside a real menu. */
 /**
  * The account's X or Google sign-in, which this browser has no session for: the
  * trader is in this account by their wallet, so the row is theirs to sign back
  * into, not an account to add (Jose, 2026-12-11). It carries no check, because
  * nothing switches until the sign-in lands.
  */
-function SignedOutAccountRow({ address, disabled, handle, name, onSignIn }: Readonly<{
+export function SignedOutAccountRow({ address, disabled, handle, name, onSignIn }: Readonly<{
   address: string | null;
   disabled: boolean;
   handle: string | null;
   name: string;
   onSignIn: () => void;
 }>) {
+  // The same SuiNS lookup the live rows make, from the same five-minute cache.
   const suiName = useWalletSuiName(address);
 
   return (
     <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={disabled} onClick={onSignIn}>
       <span className={styles.mtext}>
         <b><span className="nm">{suiName ?? name}</span></b>
-        <span className={styles.accountMenuDetails}>
-          {suiName && <span className="nm">{name} ·</span>}
-          {handle && <span className="nm">@{handle}{address && " ·"}</span>}
-          {address && <span>{shortAddress(address)}</span>}
-        </span>
+        {(suiName || handle || address) && (
+          <span className={styles.accountMenuDetails}>
+            {suiName && <><span className="nm">{name}</span><span aria-hidden="true">·</span></>}
+            {handle && <><span className="nm">@{handle}</span>{address && <span aria-hidden="true">·</span>}</>}
+            {address && <span>{shortAddress(address)}</span>}
+          </span>
+        )}
       </span>
       <span className={styles.accountSignIn}>Sign in</span>
     </BlastMenuItem>
