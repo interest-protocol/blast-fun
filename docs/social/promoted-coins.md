@@ -86,7 +86,10 @@ reservation id. And one payment can never buy two spots, because the digest is
 unique across the orders.
 
 A hold lasts two minutes. If nobody signs, it expires and the coin is on sale
-again. A buyer may hold two at once, so nobody can sit on every spot for free.
+again. Once the payment exists, the hold stretches to outlive the window that
+payment can still execute in, so a buyer who signs in the last second never
+lands on chain and finds the order already gone. A buyer may hold two at once,
+so nobody can sit on every spot for free.
 Taking a spot happens under the table's own lock, so two buyers asking for the
 last one at the same instant can never both be charged: one gets the spot and
 the other is told there is none.
