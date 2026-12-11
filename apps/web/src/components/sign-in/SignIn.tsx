@@ -5,6 +5,8 @@ import { SIGN_IN_DRAFT_EVENT } from "#web/components/social/sign-in-draft.ts";
 import { redirect } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { shortAddress } from "@blast/core/lib/format.ts";
+
 import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -23,7 +25,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { isWalletRejection, type WalletSigner } from "./wallet-sign-in-client.ts";
 import styles from "./SignIn.module.css";
-import { methodsDisabled, oauthErrorState, PRIVY_OAUTH_PROVIDERS, PRIVY_WALLET_LOGIN, SIGN_IN_ATTEMPT_STORAGE_KEY, SIGN_IN_IDLE, SIGN_IN_METHOD_LABELS, SIGN_IN_METHOD_NAMES, SOCIAL_SIGN_IN_METHODS, signInMessage, storedAttempt, waitingMethod, walletLoginErrorState, type PrivySignInMethod, type SignInMethod, type SignInState, type SuiSignInMethod } from "./sign-in-flow";
+import { methodsDisabled, oauthErrorState, picksAddress, PRIVY_OAUTH_PROVIDERS, PRIVY_WALLET_LOGIN, SIGN_IN_ATTEMPT_STORAGE_KEY, SIGN_IN_IDLE, SIGN_IN_METHOD_LABELS, SIGN_IN_METHOD_NAMES, SOCIAL_SIGN_IN_METHODS, signInMessage, storedAttempt, waitingMethod, walletLoginErrorState, type PrivySignInMethod, type SignInMethod, type SignInState, type SuiSignInMethod } from "./sign-in-flow";
 
 type SuiWalletSignerModule = typeof import("./sui-wallet-signer");
 let suiWalletSignerModule: SuiWalletSignerModule | null = null;
@@ -110,8 +112,8 @@ export function SignInContent({
         <p className={styles.groupLabel}>Addresses shared by {state.method.wallet.name}</p>
         <div className={styles.methods}>
           {state.accounts.map(({ address, signer }) => (
-            <Button className={styles.addressChoice} key={address} onClick={() => onChooseAddress?.(signer)} size="lg" variant="secondary">
-              {address}
+            <Button aria-label={`Use wallet address ${address}`} className={styles.addressChoice} key={address} onClick={() => onChooseAddress?.(signer)} size="lg" variant="secondary">
+              {shortAddress(address, 10, 8)}
             </Button>
           ))}
         </div>
@@ -396,10 +398,10 @@ function useSignInFlow(
     try {
       const accounts = await suiWalletSignerModule.connectSuiSignInAccounts(method.wallet);
       if (generation !== attemptGeneration.current) return;
-      if (accounts.length === 1 && !method.slush && !wallet.active) {
-        await signWithAddress(method, accounts[0].signer, generation);
-      } else {
+      if (picksAddress(accounts.length, wallet.active)) {
         setState({ status: "choose-address", method, accounts });
+      } else {
+        await signWithAddress(method, accounts[0].signer, generation);
       }
     } catch (error) {
       if (generation === attemptGeneration.current) {
