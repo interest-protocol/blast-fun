@@ -7,17 +7,17 @@
 }
 
 .icon > svg {
-  width: 18px;
-  height: 18px;
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
 :global(.k-field:is(.md, .sm)) > .icon > svg {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
 }
 
 :global(.k-field):has(> .icon:first-child) {
-  padding-left: 12px;
+  padding-left: 0.75rem;
 }
 
 /* The brighter label tone of popovers and sheets (the board sets it inline). */
