@@ -45,10 +45,13 @@ export function FollowedPeople({ accountId, getAccessToken }: Readonly<{
   }, client);
 
   const people = buyAlerts ? read.data?.people : undefined;
+  // `dataUpdatedAt` as well as the people themselves: an unfollow drops a name below (and so does a
+  // failed refresh), and the next answer may be the very array we already had, which React Query hands
+  // back by the same reference. Every landed read reconciles; an answer that changes nothing is a no-op.
   useEffect(() => {
     if (people) setFollowedPeople(people);
     else forgetFollowedPeople();
-  }, [people]);
+  }, [people, read.dataUpdatedAt]);
   // An unfollow here takes the name off the tape at once; the invalidated read then confirms it.
   useEffect(() => viewer?.subscribeFollowWrites((target, following) => {
     if (!following && target.kind === "account") forgetFollowedPerson(target.callsign);
