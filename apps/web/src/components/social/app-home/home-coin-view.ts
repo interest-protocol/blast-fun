@@ -143,7 +143,7 @@ const HOUR_ZERO_FRESH_MS = 45_000;
 type MarketFacts = Readonly<{
   venue: AppHomeCoin["venue"];
   lifecycle: AppHomeCoin["lifecycle"];
-  presale_id?: AppHomeCoin["presale_id"];
+  presale_id: AppHomeCoin["presale_id"];
   curve?: AppHomeCoin["curve"];
 }>;
 
@@ -151,20 +151,25 @@ type MarketFacts = Readonly<{
  * The coin trades on a DEX pool rather than on its Blast curve, which decides every figure a pool
  * has and a curve does not, and the Graduated lane (`rankedHomeColumn`).
  *
- * `"blast_curve"` is the curve itself, and says so whether or not the row carries a `curve` — a
- * rank row carries none. Past that a migrator venue means a real pool, for an ecosystem coin that
- * was never a Blast launch as much as for one that graduated into it, and it outranks a `curve` row
- * that has not caught up, since the venue comes from the graduated vault.
+ * Venue `"blast_curve"` is the curve itself, so there the curve's own word is the whole answer, and
+ * a row with no curve to speak — a rank row — is not a pool. A live frame flips a graduating coin's
+ * lifecycles and keeps `blast_curve` until the next read (`graduatedRow`, `app-home-live.ts`), so
+ * that row's migrated curve is exactly how it says its pool is there.
+ *
+ * Any other migrator venue means a real pool: for an ecosystem coin that was never a Blast launch
+ * as much as for one that graduated into it. It outranks a `curve` row that has not caught up,
+ * since the venue comes from the graduated vault.
  *
  * The one thing a migrator venue does not mean is a pool that does not exist yet. A Blast sale
- * names the venue it will migrate to when it is created, so that venue sits on a sale that is
- * still raising. Reading it as a pool filed such a sale under Graduated and handed it a DEX
- * market's figures, which have no tracked count to fall back on (`trackedTrades`), so it lost the
- * trade count it did have — the same cell, and the same cause, as #540, where the other half of
- * this was `lifecycle` read alone: a launch says `"migrated"` from the moment its coin exists.
+ * names the venue it will migrate to when it is created, so that venue sits on a sale that is still
+ * raising. Read as a pool, such a sale needed a covered DEX zero before Home would say nobody
+ * traded, so a sale nobody had committed to reported its comparison unavailable instead of saying
+ * so (`noTradesVerdict`). Its commitments were never trades either way (`trackedTrades` turns any
+ * row with backers down), which is the half of this that `lifecycle` read alone already got wrong
+ * for curves in #540: a launch says `"migrated"` from the moment its coin exists on chain.
  */
 function isDexMarket(row: MarketFacts): boolean {
-  if (row.venue === "blast_curve") return false;
+  if (row.venue === "blast_curve") return row.curve?.lifecycle === "migrated";
   if (isMigratorVenue(row.venue)) return !saleStillRaising(row);
   return row.lifecycle === "migrated" && !onItsOwnCurve(row);
 }
@@ -175,7 +180,7 @@ function isDexMarket(row: MarketFacts): boolean {
  * migration venue before there is a pool at it.
  */
 function saleStillRaising(row: MarketFacts): boolean {
-  return row.presale_id !== null && row.presale_id !== undefined && row.lifecycle !== "migrated";
+  return row.presale_id !== null && row.lifecycle !== "migrated";
 }
 
 /**
