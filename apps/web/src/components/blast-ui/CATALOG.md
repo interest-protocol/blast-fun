@@ -242,6 +242,18 @@ The board's full-width "More" under a list (`.k-more`): a quiet 44 px row with a
 | `more-button` | More, under a list | phone |
 | `more-button-busy` | More, loading the next rows | phone |
 
+### PasteChip
+
+[kit/PasteChip.tsx](kit/PasteChip.tsx) · examples [kit/PasteChip.example.tsx](kit/PasteChip.example.tsx) · `/dev/ui#kit/PasteChip`
+
+"Paste" inside a field where pasting is the normal way in (an address, a coin type): one tap instead of a long-press.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `paste-chip-address` | Empty address field | both |
+| `paste-chip-filled` | Filled address field | both |
+| `paste-chip-search` | Empty search field | both |
+
 ### Price
 
 [kit/Price.tsx](kit/Price.tsx) · examples [kit/Price.example.tsx](kit/Price.example.tsx) · `/dev/ui#kit/Price`

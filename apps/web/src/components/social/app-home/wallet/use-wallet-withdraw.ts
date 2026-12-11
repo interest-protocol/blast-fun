@@ -71,18 +71,6 @@ function listNote(rows: readonly unknown[] | null, held: boolean): string | null
   return held ? "No coin matches. Try the ticker." : "No coins yet. Deposit to start.";
 }
 
-/** Pastes the clipboard into the recipient, unless a send already started; a blocked read focuses the field instead. */
-function pasteRecipient(sending: () => boolean, set: (text: string) => void) {
-  const field = () => focusWithdrawField("to");
-  try {
-    navigator.clipboard.readText().then((text) => {
-      if (!sending()) set(text.trim());
-    }, field);
-  } catch {
-    field();
-  }
-}
-
 /**
  * The wallet's Withdraw, live: pick a coin you hold, the amount (Max and presets), a 0x address or a
  * name.sui (looked up once the typing rests), three seconds to Undo, then the V1 send. Key it by the
@@ -243,13 +231,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onSent }: Wal
       setFailure(null);
     },
     toBad: form.toBad,
-    onPaste: () => {
-      if (busy) return;
-      pasteRecipient(() => held.current, (text) => {
-        setTo(text);
-        setFailure(null);
-      });
-    },
     resolved: form.resolved,
     fee,
     line: form.line,

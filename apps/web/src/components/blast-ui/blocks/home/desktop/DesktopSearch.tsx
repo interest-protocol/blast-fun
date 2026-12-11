@@ -9,6 +9,7 @@ import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "../../../kit/KitDialog.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { capNumber } from "../dollar-text.ts";
 import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
 import type { MoneyRange } from "../money-range.ts";
@@ -83,7 +84,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
         wide
       >
         <KitDialogHeader title="Search" />
-        <FieldBox size="md">
+        <FieldBox element="div" size="md">
           <SearchIcon />
           <FieldBoxInput
             aria-activedescendant={activeId}
@@ -101,6 +102,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             spellCheck={false}
             value={query}
           />
+          <PasteChip size="xs" target={input} value={query} />
         </FieldBox>
         {children}
       </KitDialogPopup>

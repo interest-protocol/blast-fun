@@ -6,6 +6,7 @@ import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { PasteChip } from "#web/components/blast-ui/kit/PasteChip.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
@@ -427,6 +428,7 @@ export function SearchSheet() {
           value={raw}
         />
         <SearchClear clear={() => fill("")} empty={!raw} home={home} />
+        <PasteChip target={input} value={raw} />
       </FieldGroup>
       {home || groups.length || empty || failed || loading ? (
         <div className={styles.res} ref={results}>

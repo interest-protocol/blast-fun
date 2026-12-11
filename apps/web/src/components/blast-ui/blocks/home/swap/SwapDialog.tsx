@@ -14,6 +14,7 @@ import { AmountField, AmountOutput, FieldBox, FieldBoxInput, Presets } from "../
 import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
+import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { LoadingIndicator } from "../../../LoadingIndicator.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
@@ -327,6 +328,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
         <SearchIcon />
         <FieldBoxInput aria-label="Search coins" autoComplete="off" onChange={(event) => onQuery(event.target.value)} onKeyDown={onKeyDown}
           placeholder="Search coins" ref={queryRef} spellCheck={false} value={picker.query} />
+        <PasteChip size="xs" target={queryRef} value={picker.query} />
       </FieldBox>
       <div aria-label="Base coins" className={clsx("sw-chips", styles.baseCoins)} role="group">
         {picker.chips.map(({ coin, current }) => (
