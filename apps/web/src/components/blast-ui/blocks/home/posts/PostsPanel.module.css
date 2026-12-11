@@ -8,7 +8,6 @@
 /* The phone list sits 16px under the tab row, as the board's list does. */
 .phoneList { margin-top: 16px; }
 
-.panel :global(.hp-wrap) { justify-content: start; }
 .panel :global(.hp-rail) {
   /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
   top: calc(64px + var(--home-tabs-height, 0px));
@@ -22,17 +21,9 @@
   column-gap: 0.5rem;
 }
 
-.panel .gridWrap:global(.hp-wrap) {
-  grid-template-columns: minmax(0, 1fr) 18.75rem;
-}
-
 .panel .grid:global(.hp-grid) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   align-items: start;
   margin-inline: 0;
-}
-
-@container (max-width: 960px) {
-  .panel .gridWrap:global(.hp-wrap) { grid-template-columns: minmax(0, 1fr); }
 }

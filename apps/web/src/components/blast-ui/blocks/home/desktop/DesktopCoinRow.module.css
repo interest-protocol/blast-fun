@@ -12,7 +12,7 @@
   display: inline-flex;
   padding: 0.125rem 0.125rem 0.0625rem;
   border-radius: 0.375rem;
-  background: var(--c-card, #151518);
+  background: var(--card-ground, #09090c);
 }
 
 /* The ticker is never cut (blast-ui skill): whole when it fits, broken inside itself when it cannot. */

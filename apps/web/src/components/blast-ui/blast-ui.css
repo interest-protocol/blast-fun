@@ -26,6 +26,14 @@
   --ink: #1d1d1f; --ink-2: #3a3a3e; --muted: var(--blast-light-muted); --faint: var(--blast-light-faint);
   /* A card's lit top edge (dark mode) and its hairline. */
   --card-lit: rgba(255, 255, 255, 0);
+  /*
+   * A card is one material: light catches its top edge and falls away to the page's ground.
+   * The sheen is a fixed 180px, not a percentage, so a tall lane and a short rail module
+   * catch the light the same way instead of the gradient stretching with the box.
+   * Light mode has no ground to fall to, so the card stays its flat white.
+   */
+  --card-sheen: none;
+  --card-ground: var(--card);
   --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-press: #b8125c; --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
   --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
   --notification-dot: var(--pink-ink);
@@ -109,6 +117,8 @@
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
     --card-lit: rgba(255, 255, 255, .028);
+    --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 4.5rem, rgba(255, 255, 255, 0) 11.25rem);
+    --card-ground: #09090c;
     --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
@@ -145,6 +155,8 @@
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
   --card-lit: rgba(255, 255, 255, .028);
+  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, .065), rgba(255, 255, 255, .018) 4.5rem, rgba(255, 255, 255, 0) 11.25rem);
+  --card-ground: #09090c;
   --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
@@ -190,6 +202,8 @@
 }
 
 @media (prefers-contrast: more) {
+  /* The dark sheen is set at (0,2,0); match it or the gradient survives high contrast. */
+  [data-blast-ui][data-blast-ui] { --card-sheen: none; }
   [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
 }
 

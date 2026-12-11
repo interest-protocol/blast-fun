@@ -17,8 +17,8 @@ export function postsWords(count: number): string {
 /**
  * The desktop Posts tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Talked about",
  * the coins several posts are about with their live figures, and "Calls", the calls that went
- * furthest (a press opens the post). A section with no rows is left out; with neither, the rail is
- * an empty column.
+ * furthest (a press opens the post). A section with no rows is left out; with neither, the rail
+ * keeps its track and stays quiet, so the feed beside it never re-measures.
  */
 export function PostsRail({ talk, calls, onOpenCall }: Readonly<{
   talk: readonly RailTalk[];

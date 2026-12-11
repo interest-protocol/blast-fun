@@ -295,7 +295,7 @@
   inset-block-start: -.5rem;
   inset-inline-end: 0;
   padding-inline-start: .25rem;
-  background: var(--c-card, #121217);
+  background: var(--card-ground, #09090c);
   color: var(--c-muted, #8B8B96);
   font-size: .625rem;
   line-height: .75rem;
