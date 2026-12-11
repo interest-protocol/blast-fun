@@ -25,6 +25,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/notifications/:id/read", ["POST"]],
   ["/api/social/me/bridge-withdrawals/:withdrawal_id/settle", ["POST"]],
   ["/api/social/me/mayan-bridge-out/:reservation_id/settle", ["POST"]],
+  ["/api/social/home/trader/:address/:at", ["GET", "HEAD"]],
   ["/api/presale/bridge/transfers/:id", ["GET", "HEAD"]],
   ["/api/social/me/watchlist/:presale_id", ["PUT", "DELETE"]],
   ["/api/social/follows/presale/:presale_id", ["PUT", "DELETE"]],
