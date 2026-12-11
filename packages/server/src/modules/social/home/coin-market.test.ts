@@ -3,9 +3,10 @@ import test from "node:test";
 
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { homeHolderPositionSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { averageEntryUsd, parseHoldersExits, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseHoldersExits, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -62,7 +63,49 @@ test("the market and holders reads take one canonical coin type; holders' limit 
   assert.equal(socialHomeMarketPath(COIN), `/api/social/home/market?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}`);
   assert.equal(socialHomeHoldersPath(COIN, 100), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&limit=100`);
+  assert.deepEqual(["", "why=1"].map((query) => parseHoldersWhy(new URLSearchParams(query))), [false, true]);
+  for (const bad of ["why=0", "why=true", "why=", "why=1&why=1"]) assert.throws(() => parseHoldersWhy(new URLSearchParams(bad)), invalid("why"), bad);
   assert.equal(socialHomeHoldersPath(COIN, HOME_HOLDERS_DEFAULT, true), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&exits=1`);
+  assert.equal(socialHomeHoldersPath(COIN, HOME_HOLDERS_DEFAULT, false, true), `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&why=1`);
+  assert.equal(
+    socialHomeHoldersPath(COIN, HOME_HOLDERS_DEFAULT, true, true),
+    `/api/social/home/holders?coin=${encodeURIComponent(COIN)}&exits=1&why=1`,
+  );
+});
+
+test("a holder's why answers its post, its time and that post's rockets only when asked", () => {
+  // The three fields travel together: a reader that shows the rockets must be able to open what it rockets.
+  const holder = {
+    actor: {
+      type: "address",
+      address: `0x${"1".repeat(64)}`,
+      short: "0x1111…1111",
+    },
+    balance: "1",
+    share_bps: 1,
+    value_usd: null,
+    average_entry_usd: null,
+    why: "Slow supply, real buybacks.",
+    why_entry_id: "a:1:0:0:0",
+    why_at_ms: 1_700_000_000_000,
+    why_rockets: 9,
+    basis_usd: null,
+    basis_complete: false,
+    pnl_usd: null,
+    pnl_multiple: null,
+  };
+  assert.equal(homeHolderPositionSchema.safeParse(holder).success, true);
+  // A holder with no why answers all three as null, never a zero that reads as "nobody rocketed it".
+  assert.equal(homeHolderPositionSchema.safeParse({ ...holder, why: null, why_entry_id: null, why_at_ms: null, why_rockets: null }).success, true);
+  // Without why=1 the fields are absent, which is how a tab from before this change still parses a holder.
+  const without = Object.fromEntries(
+    Object.entries(holder).filter(([key]) => !key.startsWith("why_")),
+  );
+  assert.equal(homeHolderPositionSchema.safeParse(without).success, true);
+  // Still strict about the shape: a rocket count is a whole number, never negative and never a string.
+  for (const bad of [-1, "9", 1.5]) {
+    assert.equal(homeHolderPositionSchema.safeParse({ ...holder, why_rockets: bad }).success, false, String(bad));
+  }
 });
 
 test("gap 7: a chart page is one span of at most 30 days, at least $1,000 for big trades", () => {
@@ -112,4 +155,16 @@ test("gap 6: `held` ranks the most holders first, a coin without a count last, a
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [2, "held", "z::z::Z", 0, 0, 0, 0, 0, null, 5]), "held"), invalid("cursor"));
   const encoded = encodeHomeCursor({ sort: "newest", coinType: "z::z::Z", score: 0, breadth: 0, activity: 0, recency: 0, volume: 0, latestMs: null, launchedMs: 5 });
   assert.equal(decodeHomeCursor(encoded, "newest").holders, null);
+});
+
+test("a plain holders read does not ask the database to count rockets", () => {
+  /* The fields are gated in the mapping as well, but that is not enough: PostgreSQL computes a
+     selected expression whether or not the caller reads it, so a reader that did not ask for why=1
+     would still pay for a correlated count per returned holder on a read every coin page makes. */
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("social_reactions"), false, "no reaction counting on a plain read");
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("created_at_ms"), false, "no why age on a plain read");
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("w.entry_id,"), false, "no why entry id on a plain read");
+  assert.equal(HOLDER_WHYS_SQL.includes("social_reactions"), true, "why=1 still counts rockets");
+  /* Both shapes answer the why's text, which is what a plain holders read has always carried. */
+  [HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL].forEach((sql) => assert.equal(sql.includes("w.text"), true));
 });

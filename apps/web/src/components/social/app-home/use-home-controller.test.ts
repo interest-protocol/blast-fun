@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import test from "node:test";
 
 import { createElement } from "react";
@@ -48,7 +50,7 @@ test("choices: each applies to the latest prefs, so two in one press both hold",
     home.openTab("posts");
     return null;
   }
-  renderToStaticMarkup(createElement(Probe));
+  renderToStaticMarkup(createElement(PresetPrefsProvider, { initial: PRESET_DEFAULT_PREFS }, createElement(Probe)));
   assert.equal(saved.tabFilters.trending, NO_TAB_FILTER);
   assert.equal(saved.sort, "trending");
   assert.equal(saved.lane, "graduated");

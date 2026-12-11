@@ -22,7 +22,11 @@ const LINES: Readonly<Record<BridgeStarting, string>> = {
   off: "Bridge is off here. Deposit on Sui instead.",
 };
 
-/** Base's form, its first coin, before the live panel is ready: the same frame, so nothing moves when it arrives. */
+/**
+ * Base's form, its first coin, before the live panel is ready: the same frame, so nothing moves when
+ * it arrives. The amount is empty here and in the panel that replaces it, so both are the short
+ * frame and the button stays where it is, whether or not an outside wallet is remembered.
+ */
 export function bridgeStartingView(state: BridgeStarting): BridgePanelView {
   const chain: BridgeChain = "base";
   const [native] = CHAINS[chain].tokens;
