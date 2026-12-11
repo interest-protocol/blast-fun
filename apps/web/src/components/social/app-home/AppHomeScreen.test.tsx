@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { registerHooks } from "node:module";
 import test from "node:test";
 
@@ -52,7 +54,7 @@ test("Home shares one unread count across first-frame layouts and phone tab swit
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   const frames = () => [...container.querySelectorAll("[data-frame]")];
-  const show = () => act(async () => root.render(<AppHomeScreen initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={nowMs} seeds={null} trading={false} />));
+  const show = () => act(async () => root.render(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><AppHomeScreen initial={null} initialPrefs={APP_HOME_DEFAULT_PREFS} nowMs={nowMs} seeds={null} trading={false} /></PresetPrefsProvider>));
   const open = async (label: string) => {
     const button = [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === label);
     assert.ok(button, label);

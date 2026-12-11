@@ -44,6 +44,19 @@ test("the menu carries Notifications, the row the phone header's bell left to it
   await act(async () => root.unmount());
 });
 
+test("every row's glyph is drawn at the row size, so none can fill the menu", async () => {
+  // A kit icon with no width/height is sized by its icon-button rules; in a menu row it
+  // grew to fill the popup and pushed the label off the screen (seen on dev, 2026-12-11).
+  const { menu, root } = await open({ unread: true });
+  const glyphs = [...menu.children].map((row) => row.querySelector("svg")!);
+  assert.equal(glyphs.length, 3);
+  for (const glyph of glyphs) {
+    assert.equal(glyph.getAttribute("width"), "20", `${glyph.parentElement?.textContent} has an unsized glyph`);
+    assert.equal(glyph.getAttribute("height"), "20");
+  }
+  await act(async () => root.unmount());
+});
+
 test("nothing unread leaves the row and the ball plain; no page means no row", async () => {
   const read = await open({});
   const alerts = read.menu.children[1]!;

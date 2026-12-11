@@ -411,6 +411,18 @@ export const homePositionHolderSchema = z.strictObject({
   basis_complete: portfolioBasisCompleteSchema,
   pnl_usd: portfolioPnlUsdSchema,
   pnl_multiple: portfolioPnlMultipleSchema,
+  why_entry_id: z
+    .xor([z.null(), z.string().min(1).max(128)])
+    .describe("With why=1: the post the why is on, so a reader can open it or rocket it; null exactly when why is.")
+    .optional(),
+  why_at_ms: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe("With why=1: when the why was written; null exactly when why is.")
+    .optional(),
+  why_rockets: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe("With why=1: rockets on that post; null exactly when why is.")
+    .optional(),
   sold_atoms: z
     .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)$/)])
     .describe("With exits=1: every token atom the holder sold; \"0\" when it never sold, null when any sale is unknown.")
