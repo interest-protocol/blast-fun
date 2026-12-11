@@ -54,26 +54,27 @@ CI runs only some database integration suites, so run the affected workspace's
 Rust reader, populated-reader and analytics warehouse suites have their own
 commands ([branches and checks](README.md#branches-and-checks)).
 
-Before adding a PR to the merge queue, the CodeRabbit check has passed on the
-head commit; no check or a pending one means wait. Fix every CodeRabbit review
-thread, or answer it in the thread with the reason it stays. Either Fable or Astra
-must review the diff.
+Either Fable or Astra must review every PR.
 
-We review on one CodeRabbit seat, and that seat's hourly allowance shrinks with
-the number of reviews it spends in a rolling seven days, so a pull request should
-cost one review, or two when it needs a fix round — never one per push. Open a
-pull request as a draft while you are still pushing: drafts are not reviewed, and
-marking it ready reviews the finished work. A later push no longer starts a review
-by itself (`auto_incremental_review: false` in `.coderabbit.yaml`), so when a fix
-round changes the head, ask once, by hand, with `@coderabbitai full review`, and
-only when the head is final — any push while that review runs cancels it. Never
-ask after every fix.
+CodeRabbit is a second reviewer we ask for, not an automatic one. One seat covers
+this repository and blast-infra, and its hourly allowance shrinks with the reviews
+spent in a rolling seven days — 10 an hour while we stay under 50 a week, 1 an hour
+past 80 — so spend it where a bug costs money.
 
-The gate is a review that read the head, not a green check. With automatic
-incremental review off, the CodeRabbit check reads skipped on a later push and
-still counts as passing, and a rate-limited request leaves no review at all. So
-before you queue, check that CodeRabbit's newest real review names the head
-commit:
+Ask for it when the PR touches `packages/server`, `packages/core`, `apps/workers`,
+a database migration, or a money path (sponsor, launch, bridge, trading), and on
+any PR over about 400 changed lines. Put the `deep-review` label on the PR, or type
+`@coderabbitai full review` once the head is final — any push while that review
+runs cancels it, so ask when you are done pushing. Never ask again after each fix:
+one review for the finished branch, a second only if the fix round changes it.
+
+Do not ask on anything smaller — web UI, CSS, copy, docs, config, the registry.
+Those merge on the gates and the model review.
+
+When you did ask, CodeRabbit has to agree before you queue: fix every CodeRabbit
+thread, or answer it in the thread with the reason it stays, and check that its
+newest real review names the head commit. The check alone proves nothing — it
+reads skipped, and still passes, when no review ran:
 
 ```bash
 gh api --paginate repos/interest-protocol/blast-fun/pulls/<n>/reviews \
@@ -81,11 +82,7 @@ gh api --paginate repos/interest-protocol/blast-fun/pulls/<n>/reviews \
 ```
 
 `--paginate` because GitHub returns 30 reviews a page, and the length filter
-because CodeRabbit also files near-empty review records when it answers a thread.
-The last line must name the head commit; anything else means ask again and wait
-for it.
-
-One exception: a pull request whose only changed files are excluded by
-`path_filters` — a lock file on its own — has nothing for CodeRabbit to review,
-so it is skipped and a manual request cannot override that. Say so in the pull
-request and merge on the other gates.
+because CodeRabbit files near-empty review records when it answers a thread. The
+last line must name the head commit; anything else means ask again and wait for
+it. A PR whose only changed files are excluded by `path_filters` — a lock file on
+its own — cannot be reviewed at all: say so in the PR and merge on the gates.
