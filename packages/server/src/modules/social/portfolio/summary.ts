@@ -58,7 +58,7 @@ async function portfolioMoves(
     const suiMove = change === null ? null : { usd: suiValue, change24hPct: change / 100 };
     return {
       today: hasFullPrices && wholeTotal ? todayMove(dayOpenMoves(coins, byOrder), suiMove, total) : null,
-      rolling: includeRollingMove ? rollingMove(coins, balances, portfolio.positions, byOrder, nowMs) : null,
+      rolling: includeRollingMove ? rollingMove(coins, balances, portfolio, byOrder, nowMs) : null,
     };
   } catch {
     // Missing history must not hide independently known portfolio totals.
@@ -79,28 +79,35 @@ function dayOpenMoves(coins: readonly PortfolioCoin[], prices: ReadonlyMap<numbe
 /** Value the same holdings at the original wallet snapshot and at the 24-hour cutoff. */
 function rollingMove(
   coins: readonly PortfolioCoin[], balances: NonNullable<SocialPortfolio["balances"]>,
-  positions: SocialPortfolio["positions"], prices: ReadonlyMap<number, PriceRow>, nowMs: number,
+  portfolio: SocialPortfolio, prices: ReadonlyMap<number, PriceRow>, nowMs: number,
 ): Move {
-  const sui = valuedDollars(balances.sui.usd, balances.sui.usd_subcent);
+  const row = prices.get(1);
   const usdc = exactAtoms(balances.usdc.atoms, PORTFOLIO_BALANCE_DECIMALS.usdc);
-  const committed = commitmentSides(positions, prices.get(1), nowMs);
-  const openingSui = balances.sui.atoms === "0" ? ZERO_EXACT : valueAtCutoff(balances.sui.atoms, PORTFOLIO_BALANCE_DECIMALS.sui, prices.get(1));
-  if (sui === null || usdc === null || committed === null) return null;
-  // SUI with no price a day ago leaves the wallet's own SUI out of both sides, as a held coin does.
-  let current = addExact(usdc, addExact(committed.current, openingSui === null ? ZERO_EXACT : sui));
-  let opening = addExact(usdc, addExact(committed.opening, openingSui ?? ZERO_EXACT));
+  // Both sides of SUI come from the same atoms and the same price row, so one is not rounded to
+  // cents while the other is exact --- an asymmetry worth up to half a cent, which showed as a
+  // -28.6% move on a wallet holding a cent and a half of SUI and nothing else.
+  const noSui = balances.sui.atoms === "0";
+  const suiNow = noSui ? ZERO_EXACT : valueAtPrice(balances.sui.atoms, PORTFOLIO_BALANCE_DECIMALS.sui, row?.price_usd);
+  const suiThen = noSui ? ZERO_EXACT : valueAtPrice(balances.sui.atoms, PORTFOLIO_BALANCE_DECIMALS.sui, row?.at_24h?.split(" ")[1]);
+  const committed = commitmentSides(portfolio, row, nowMs);
+  if (usdc === null || suiNow === null || committed === null) return null;
+  let current = addExact(usdc, addExact(committed.current, suiNow));
+  // Anything we cannot value a day ago is held at today's value on BOTH sides. It then contributes
+  // nothing to the move while still counting in what the move is measured against, so the
+  // percentage describes the whole wallet instead of the part that happens to be comparable. The
+  // price read only takes a five-minute bucket from the hour before the cutoff, so "not comparable"
+  // covers every coin younger than a day: measuring over the comparable part alone would have
+  // reported +2.00% on a wallet that is 95% a coin launched this morning.
+  let opening = addExact(usdc, addExact(committed.opening, suiThen ?? suiNow));
   for (const [index, coin] of coins.entries()) {
     // Test SUI has a fixed zero wallet valuation and needs no price history.
     if (TEST_SUI_COIN_TYPES.includes(coin.coin_type)) continue;
     const value = exactDecimal(coin.value_usd_exact ?? coin.value_usd);
+    // A coin with no value now is in neither the wallet's total nor its move.
+    if (value === null) continue;
     const previous = valueAtCutoff(coin.balance, coin.decimals, prices.get(index + 2));
-    // A coin with no price a day ago cannot be compared with itself, so it counts on neither side.
-    // It must not take the whole move down with it: a wallet holding one coin that nobody has
-    // priced in 24 hours still has a move over everything else in it, and the response already
-    // says that unpriced assets are left out of these figures.
-    if (value === null || previous === null) continue;
     current = addExact(current, value);
-    opening = addExact(opening, previous);
+    opening = addExact(opening, previous ?? value);
   }
   if (opening.n === 0n) return null;
   const scale = Math.max(current.scale, opening.scale);
@@ -122,19 +129,26 @@ function rollingMove(
  * have no cutoff price in this read, sits out of both sides exactly as an unpriced holding does.
  */
 function commitmentSides(
-  positions: SocialPortfolio["positions"], sui: PriceRow | undefined, nowMs: number,
+  portfolio: SocialPortfolio, sui: PriceRow | undefined, nowMs: number,
 ): Readonly<{ current: Exact; opening: Exact }> | null {
-  if (positions === null) return null;
-  const open = { current: ZERO_EXACT, opening: ZERO_EXACT };
-  const live = positions.filter((position) => position.status !== "delivered");
-  if (live.length === 0) return open;
+  const { positions, commitments } = portfolio;
+  if (!commitments) return null;
+  const flat = (part: "committed" | "claimable") =>
+    valuedDollars(commitments[`${part}_usd`], commitments[`${part}_usd_subcent`]) ?? ZERO_EXACT;
+  const held = () => {
+    const both = addExact(flat("committed"), flat("claimable"));
+    return { current: both, opening: both };
+  };
+  const live = positions === null ? [] : positions.filter((position) => position.status !== "delivered");
   const now = sui?.price_usd ?? null;
   const before = sui?.at_24h?.split(" ")[1] ?? null;
-  if (now === null || before === null) return null;
+  // Nothing to revalue, or no pair of prices to revalue it with: whatever the response reports for
+  // the commitments now is what both sides carry.
+  if (positions === null || live.length === 0 || now === null || before === null) return held();
   const valued = live.map(commitmentPosition);
   // as_of_ms is the valuation's own instant, so the chosen price counts as fresh for it.
   const at = (price: string) => valueCommitments(valued, { sui: { usd_price: price, as_of_ms: nowMs } }, nowMs).commitments;
-  return pairedCommitments(at(now), at(before));
+  return pairedCommitments(at(now), at(before), flat);
 }
 
 function commitmentPosition(position: PortfolioPosition): ValuedPosition {
@@ -156,15 +170,19 @@ function commitmentPosition(position: PortfolioPosition): ValuedPosition {
   };
 }
 
-function pairedCommitments(now: PortfolioCommitments, before: PortfolioCommitments) {
+function pairedCommitments(
+  now: PortfolioCommitments, before: PortfolioCommitments, flat: (part: "committed" | "claimable") => Exact,
+) {
   let current = ZERO_EXACT;
   let opening = ZERO_EXACT;
   for (const part of ["committed", "claimable"] as const) {
     const a = valuedDollars(now[`${part}_usd`], now[`${part}_usd_subcent`]);
     const b = valuedDollars(before[`${part}_usd`], before[`${part}_usd_subcent`]);
-    if (a === null || b === null) continue;
-    current = addExact(current, a);
-    opening = addExact(opening, b);
+    // A category with no cutoff value --- claimable sale tokens have no cutoff price in this read
+    // --- is held at what the response reports for it now, on both sides.
+    const [side, other] = a === null || b === null ? [flat(part), flat(part)] : [a, b];
+    current = addExact(current, side);
+    opening = addExact(opening, other);
   }
   return { current, opening };
 }
@@ -174,7 +192,11 @@ function valuedDollars(cents: string | null, subcent: number | undefined) {
 }
 
 function valueAtCutoff(atoms: string, decimals: number | null | undefined, row: PriceRow | undefined) {
+  return valueAtPrice(atoms, decimals, row?.at_24h?.split(" ")[1]);
+}
+
+function valueAtPrice(atoms: string, decimals: number | null | undefined, price: string | null | undefined) {
   const held = exactAtoms(atoms, decimals);
-  const price = exactDecimal(row?.at_24h?.split(" ")[1]);
-  return held !== null && price !== null && price.n > 0n ? multiplyExact(held, price) : null;
+  const rate = exactDecimal(price);
+  return held !== null && rate !== null && rate.n > 0n ? multiplyExact(held, rate) : null;
 }

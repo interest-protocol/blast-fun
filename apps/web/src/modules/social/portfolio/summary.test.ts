@@ -52,7 +52,7 @@ test("opted-in summaries measure the priced holdings against rolling 24-hour pri
   assert.deepEqual(partial.coin_summary?.move_24h, full.coin_summary?.move_24h);
 });
 
-test("a holding nobody priced a day ago leaves the rest of the wallet with a move", async () => {
+test("a holding nobody priced a day ago counts in what the move is measured against, not in the move", async () => {
   const db = { read: async () => ({ rows: [
     { ord: 1, price_usd: "4", at_24h: "0 2" },
     { ord: 2, price_usd: "2", at_24h: "0 1" },
@@ -61,8 +61,11 @@ test("a holding nobody priced a day ago leaves the rest of the wallet with a mov
   const priced = { ...portfolio.coins![0]!, balance: "10000", decimals: 3, value_usd: "20.00", value_usd_exact: "20" };
   const fresh = { ...priced, coin_type: "fresh", value_usd: "50.00", value_usd_exact: "50" };
   const result = await summarizePortfolio(db, { ...portfolio, coins: [priced, fresh] }, 1000, true);
-  // SUI 4 + USDC 10 + coin 20 against SUI 2 + USDC 10 + coin 10: the day-old coin is on neither side.
-  assert.deepEqual(result.coin_summary?.move_24h, { usd: 12, pct: 12 / 22 * 100 });
+  // 84 against 72: USDC 10, SUI 4 against 2, the priced coin 20 against 10, and the $50 coin
+  // launched today held at 50 on both sides. Measuring over the comparable part alone would call
+  // this +54.5% on a wallet that moved 14%.
+  assert.equal(result.coin_summary?.move_24h?.usd, 12);
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 12 / 72 * 100) < 1e-9);
 });
 
 test("a wallet whose SUI has no price a day ago still reports the move over everything else", async () => {
@@ -72,8 +75,10 @@ test("a wallet whose SUI has no price a day ago still reports the move over ever
   ] }) } as unknown as ReadableDatabase;
   const coin = { ...portfolio.coins![0]!, balance: "10000", decimals: 3, value_usd: "20.00", value_usd_exact: "20" };
   const result = await summarizePortfolio(db, { ...portfolio, coins: [coin] }, 1000, true);
-  // USDC 10 + coin 20 against USDC 10 + coin 10: the wallet's own SUI counts on neither side.
-  assert.deepEqual(result.coin_summary?.move_24h, { usd: 10, pct: 50 });
+  // 34 against 24: the wallet's own SUI is held at 4 on both sides, so it is still in what the
+  // move is measured against.
+  assert.equal(result.coin_summary?.move_24h?.usd, 10);
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 10 / 24 * 100) < 1e-9);
 });
 
 test("a SUI commitment moves with the SUI price instead of sitting at today's value on both sides", async () => {
@@ -96,7 +101,7 @@ test("a SUI commitment moves with the SUI price instead of sitting at today's va
   assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 200 / 210 * 100) < 1e-9);
 });
 
-test("rolling movement uses the original wallet valuation while history supplies the opening price", async () => {
+test("both sides of SUI come from one price row, so a stale wallet valuation cannot leak into the move", async () => {
   const db = { read: async () => ({ rows: [
     { ord: 1, price_usd: "8", at_24h: "0 1", at_day_open: "0 4" },
     { ord: 2, price_usd: "4", at_24h: "0 1", at_day_open: "0 2" },
@@ -106,9 +111,12 @@ test("rolling movement uses the original wallet valuation while history supplies
     balances: { ...portfolio.balances!, sui: { atoms: "1000000000", usd: "2.00" } },
     coins: [{ ...portfolio.coins![0]!, balance: "10000", decimals: 3, value_usd: "20.00", value_usd_exact: "20" }],
   };
+  // The wallet still reports $2.00 of SUI while the price row says 8: 38 against 21, both sides of
+  // SUI valued from that row rather than one from the row and one rounded to cents.
   const result = await summarizePortfolio(db, staleCurrent, 1000, true);
-  assert.deepEqual(result.coin_summary?.move_24h, { usd: 11, pct: 11 / 21 * 100 });
-  assert.equal(result.coin_summary?.today?.usd, 11.75, "legacy today still uses the current history price");
+  assert.equal(result.coin_summary?.move_24h?.usd, 17);
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 17 / 21 * 100) < 1e-9);
+  assert.equal(result.coin_summary?.today?.usd, 11.75, "legacy today still uses the wallet's own valuation");
 });
 
 test("rolling movement keeps subcent cash and commitments and skips zero-valued test SUI", async () => {
@@ -138,11 +146,12 @@ test("rolling movement keeps subcent cash and commitments and skips zero-valued 
   assert.equal(result.coin_summary?.move_24h?.usd, 0.009);
   assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 90) < 1e-9);
 
-  // A coin we cannot value a day ago sits out, leaving 0.005 against 0.003.
+  // A coin whose decimals we do not know cannot be valued a day ago, so it is held at 0.014 on
+  // both sides: 0.019 against 0.017.
   const unknownDecimals = { ...dust, coins: [{ ...dust.coins[0]!, decimals: null }] };
-  const cashOnly = (await summarizePortfolio(db, unknownDecimals, 1000, true)).coin_summary?.move_24h;
-  assert.equal(cashOnly?.usd, 0.002);
-  assert.ok(Math.abs(cashOnly!.pct - 200 / 3) < 1e-9);
+  const flatCoin = (await summarizePortfolio(db, unknownDecimals, 1000, true)).coin_summary?.move_24h;
+  assert.equal(flatCoin?.usd, 0.002);
+  assert.ok(Math.abs(flatCoin!.pct - 0.002 / 0.017 * 100) < 1e-9);
 });
 
 test("an unpriced coin preserves known cents, omits daily change, and avoids history reads", async () => {
@@ -152,6 +161,24 @@ test("an unpriced coin preserves known cents, omits daily change, and avoids his
   const missing = await summarizePortfolio(db, { ...portfolio, coins: null }, 1000);
   assert.equal(missing.coins, null);
   assert.equal(missing.coin_summary?.value_usd, null);
+});
+
+test("the daily figure counts the exact holding, and a zero day-open price is no opening at all", async () => {
+  const rows = (dayOpen: string) => ({ rows: [
+    { ord: 1, price_usd: "4", at_24h: "0 2", at_day_open: "0 4" },
+    { ord: 2, price_usd: "2", at_24h: "0 1", at_day_open: dayOpen },
+  ] });
+  // Two places beyond cents: main counted $20.00 of this coin, which lost the holding's tail.
+  const exact = { ...portfolio.coins![0]!, value_usd: "20.00", value_usd_exact: "20.0049" };
+  const db = { read: async () => rows("0 1") } as unknown as ReadableDatabase;
+  const withTail = await summarizePortfolio(db, { ...portfolio, coins: [exact] }, 1000);
+  const centsOnly = await summarizePortfolio(db, { ...portfolio, coins: [{ ...exact, value_usd_exact: null }] }, 1000);
+  assert.equal(withTail.coin_summary?.today?.usd, 12.00245);
+  assert.equal(centsOnly.coin_summary?.today?.usd, 12);
+
+  // A price of literally zero is not an opening price: main read it as a 142.9% gain.
+  const zeroOpen = { read: async () => rows("0 0") } as unknown as ReadableDatabase;
+  assert.equal((await summarizePortfolio(zeroOpen, { ...portfolio, coins: [exact] }, 1000)).coin_summary?.today, null);
 });
 
 test("history failure leaves the portfolio summary usable", async () => {
