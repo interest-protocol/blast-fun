@@ -7,11 +7,8 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { Button } from "./Button";
 import { SkeletonBox } from "./Skeleton";
-import { impactLine, useHealthRead } from "./service-status.ts";
+import { connectionLabels, impactLine, useHealthRead } from "./service-status.ts";
 import styles from "./ServiceStatus.module.css";
-
-const backendLabels = { healthy: "Operational", degraded: "Degraded", unavailable: "Unavailable" };
-const suiLabels = { healthy: "Operational", stale: "Delayed", unavailable: "Unavailable" };
 
 /**
  * The one calm line a page shows instead of empty lists while they are late
@@ -33,20 +30,17 @@ export function ListsLate({ className }: Readonly<{ className?: string }>) {
 
 function useServiceHealth() {
   const health = useHealthRead();
-  const data = health.data;
-  const fresh = data && !health.isError && !health.isStale;
-  const backend = fresh ? data.backend : null;
-  const sui = fresh ? data.sui.status : null;
+  const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
+  const backend = fresh?.backend ?? null;
+  const sui = fresh?.sui.status ?? null;
   const pending = health.isPending;
   const online = backend === "healthy" && sui === "healthy";
-  const label = statusLabel(pending, Boolean(fresh), online);
+  const label = statusLabel(pending, fresh !== null, online);
   const tone = pending || !fresh ? "unknown" : online ? "healthy" : "degraded";
-  const unknownLabel = "Checking…";
-  const backendLabel = backend ? backendLabels[backend] : unknownLabel;
-  const suiLabel = sui ? suiLabels[sui] : unknownLabel;
+  const { backend: backendLabel, sui: suiLabel } = connectionLabels(fresh);
 
   // A failed or stale read says what to do instead of listing "Unknown" twice.
-  const checked = pending || Boolean(fresh);
+  const checked = pending || fresh !== null;
   const impact = checked ? impactLine(backend, sui) : "We can’t check right now.";
 
   return { health, pending, label, tone, backendLabel, suiLabel, impact, checked };

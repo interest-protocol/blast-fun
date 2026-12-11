@@ -3,7 +3,7 @@ import test from "node:test";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { ServiceStatus } from "./ServiceStatus";
-import { impactLine } from "./service-status.ts";
+import { connectionLabels, impactLine } from "./service-status.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -55,4 +55,15 @@ test("a disruption says what the user will notice, not a raw state", () => {
   assert.equal(impactLine("degraded", "healthy"), "Coin lists may be late or empty. Your balances are safe.");
   assert.equal(impactLine("healthy", "stale"), "Trades and balances may update slowly.");
   assert.equal(impactLine("degraded", "stale"), "Coin lists may be late or empty, and trades may confirm slowly.");
+});
+
+test("a healthy connection reads as the trip it measured, a hurt one as the fault", () => {
+  const sui = { status: "healthy" as const, checkpoint: "9007199254740993", timestampMs: 1 };
+  const health = { checkedAt: 1, backend: "healthy" as const, sui, latencyMs: { backend: 24, sui: 41 } };
+  assert.deepEqual(connectionLabels(null), { backend: "Checking\u2026", sui: "Checking\u2026" });
+  assert.deepEqual(connectionLabels(health), { backend: "24 ms", sui: "41 ms" });
+  assert.deepEqual(connectionLabels({ ...health, latencyMs: { backend: null, sui: null } }), { backend: "Operational", sui: "Operational" });
+  assert.deepEqual(connectionLabels({
+    ...health, backend: "degraded", sui: { status: "stale", checkpoint: null, timestampMs: null },
+  }), { backend: "Degraded", sui: "Delayed" });
 });

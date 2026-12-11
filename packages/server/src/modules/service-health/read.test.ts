@@ -46,3 +46,24 @@ test("invalid checkpoint responses cannot become healthy", async () => {
     assert.equal((await readServiceHealth({ ...healthy, sui: async () => value })).sui.status, "unavailable");
   }
 });
+
+test("each probe reports its own round trip, and one that never answered reports none", async () => {
+  const both = await readServiceHealth(healthy);
+  assert.deepEqual(serviceHealthSchema.parse(both), both);
+  for (const trip of [both.latencyMs.backend, both.latencyMs.sui]) {
+    assert.equal(Number.isInteger(trip) && Number(trip) >= 0, true);
+  }
+
+  // Both starts are read in call order, and a throwing probe never reads an end: the last reading is the backend's.
+  const suiDown = await readServiceHealth({
+    ...healthy, sui: () => { throw new Error("no node"); }, sinceStart: trips([5, 12, 29]),
+  });
+  assert.equal(suiDown.latencyMs.sui, null);
+  assert.equal(suiDown.latencyMs.backend, 24);
+});
+
+/** A clock that hands out the given readings in order, as the probes start and finish. */
+function trips(readings: readonly number[]): () => number {
+  let next = 0;
+  return () => readings[next++] ?? 0;
+}
