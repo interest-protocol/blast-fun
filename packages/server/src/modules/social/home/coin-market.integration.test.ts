@@ -9,13 +9,14 @@ import { seedChainRead, type ChainActivityRow, type ChainPresaleRow } from "../.
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { advanceWatermark, urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
-import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
+import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTerms, PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createSocialConfigReader } from "@blast/core/modules/social/config/reader.ts";
 import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL } from "@blast/server/modules/social/home/holders.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
 import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
@@ -95,7 +96,8 @@ type Fixture = Readonly<{
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
-  holdersSql(query: string): Promise<readonly string[]>;
+  holdersSql(query: string): Promise<readonly { sql: string; params: readonly unknown[] }[]>;
+  scansOf(statements: readonly { sql: string; params: readonly unknown[] }[], relation: string): Promise<number>;
   trades(query: string): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -192,20 +194,30 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     /* A reader that records the SQL it is handed. The response is identical whichever why shape ran,
        so no assertion on the body can tell them apart: forcing the flagged shape on every read left
        both suites green. Only the statement itself shows which one the read chose. */
-    const sqlSeen: string[] = [];
-    const recorder = new Proxy(replica, {
-      get(target, key, receiver) {
+    const sqlSeen: { sql: string; params: readonly unknown[] }[] = [];
+    const recording = (target: ReadableDatabase) => new Proxy(target, {
+      get(inner, key, receiver) {
         if (key !== "read") {
-          const value = Reflect.get(target, key, receiver) as unknown;
-          return typeof value === "function" ? value.bind(target) : value;
+          const value = Reflect.get(inner, key, receiver) as unknown;
+          return typeof value === "function" ? value.bind(inner) : value;
         }
         return (sql: string, params?: readonly unknown[]) => {
-          sqlSeen.push(sql);
-          return target.read(sql, params as never);
+          sqlSeen.push({ sql, params: params ?? [] });
+          return inner.read(sql, params as never);
         };
       },
     });
-    const recorded = createSocialHomeRoutes({ ...common, kit: kitWith(true), database: () => recorder });
+    /* Both handles record into one list, rather than the second being counted. Counting the
+       handle counts acquisitions, not reads: taking it once when the routes are built
+       (`const ledger = ledgerDatabase()`) left the counter at zero for every later read. A
+       statement is what matters, so record statements from either handle and let the one content
+       guard below judge them all. */
+    const recorded = createSocialHomeRoutes({
+      ...common,
+      kit: kitWith(true),
+      database: () => recording(replica),
+      ledgerDatabase: () => recording(autocommitReader(webPool, "social")),
+    });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -214,6 +226,40 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      /*
+       * Runs the recorded statements and asks the server what they touched, rather than reading
+       * their text or their plan. `pg_stat_xact_user_tables` reports the current transaction's own
+       * scan counts immediately, with none of the cross-backend flush delay of
+       * `pg_stat_user_tables`, and it counts a scan however the statement reached the table: an
+       * upper-cased name, a view, a SQL or plpgsql function, or dynamic SQL inside a built-in like
+       * `query_to_xml`. The plan does not show any of the last three -- a function body is not
+       * inlined when it holds a subquery, and dynamic SQL is a string until it runs.
+       *
+       * Rolled back, so nothing a statement did survives into the next assertion.
+       */
+      scansOf: async (statements, relation) => {
+        /* One connection, not the pool: `pool.query` takes a fresh checkout per call, so BEGIN,
+           the replays, the stat read and ROLLBACK could land on different backends, and the stat
+           read would then see none of the scans. It happens to work on an idle pool, which is
+           exactly the kind of accident this file exists to not rely on. */
+        const client = await admin.connect();
+        try {
+          await client.query("BEGIN");
+          for (const statement of statements) {
+            await client.query(statement.sql, [...statement.params]);
+          }
+          /* coalesce on idx_scan itself: it is NULL for a table with no index, and NULL would make
+             the sum read 0 -- the positive control would catch that, but loudly rather than never. */
+          const counted = await client.query(
+            "SELECT coalesce(sum(seq_scan + coalesce(idx_scan, 0)), 0)::int AS n FROM pg_stat_xact_user_tables WHERE relname = $1",
+            [relation],
+          );
+          return Number((counted.rows[0] as { n: number }).n);
+        } finally {
+          await client.query("ROLLBACK").catch(() => undefined);
+          client.release();
+        }
+      },
       holdersSql: async (query) => {
         sqlSeen.length = 0;
         const response = await recorded.HOLDERS(get(`/api/social/home/holders${query}`), testClient());
@@ -413,25 +459,55 @@ test("why=1 answers each thesis's post, age and rockets, and never reaches a cal
   }));
 
 test("a plain holders read never sends the reaction-counting statement to the database", { skip }, () =>
-  withFixture(async ({ admin, activity, holdersSql }) => {
+  withFixture(async ({ admin, activity, holdersSql, scansOf }) => {
     const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
     const [, , mayaBuy] = activity;
     await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4)",
       [uuid(0xe0), entry(mayaBuy!), A.maya, "Adding on the breakout"]);
 
     /* The point of two shapes is which statement runs, and that is invisible in the response. This
-       is the assertion that fails if the read stops choosing: pointing line 293 at the flagged
-       shape unconditionally left every other test in both suites passing. */
+       is the assertion that fails if the read stops choosing: replacing the
+       `context.why === true ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL` expression in
+       `readHomeHolders` with the flagged shape alone left every other test in both suites
+       passing. Named rather than cited by line, because a line number is how the comment this
+       replaces went stale within the hour. */
     const plain = await holdersSql(`${coin}&limit=10`);
-    assert.equal(plain.some((sql) => sql.includes("social_reactions")), false, "a plain read asked the database to count rockets");
-    assert.equal(plain.some((sql) => sql.includes("social_whys")), true, "the plain read still asks for the why text");
-
     const asked = await holdersSql(`${coin}&limit=10&why=1`);
-    assert.equal(asked.some((sql) => sql.includes("social_reactions")), true, "why=1 did not ask for rockets");
-    /* And the count sits outside the DISTINCT ON, so it runs once per answered holder rather than
-       once per candidate thesis the holders hold on this coin. */
-    const rockets = asked.find((sql) => sql.includes("social_reactions"))!;
-    assert.match(rockets, /FROM \(\s*\n?\s*SELECT DISTINCT ON/, "the rockets count is inside the DISTINCT ON again");
+    const textOf = (statements: readonly { sql: string }[]) => statements.map((statement) => statement.sql);
+    const plainSql = textOf(plain);
+    const askedSql = textOf(asked);
+
+    /* Set difference against the two constants, not a search for "social_reactions": a count moved
+       behind a view whose text does not name the table would slip past a substring check, and so
+       would a second statement added alongside. The two reads must differ in exactly one
+       statement, and it must be these two. */
+    assert.equal(askedSql.length, plainSql.length, "why=1 added or dropped a statement");
+    assert.deepEqual(plainSql.filter((sql) => !askedSql.includes(sql)), [HOLDER_WHYS_PLAIN_SQL],
+      "the plain read did not send HOLDER_WHYS_PLAIN_SQL, or sent something else alongside it");
+    assert.deepEqual(askedSql.filter((sql) => !plainSql.includes(sql)), [HOLDER_WHYS_SQL],
+      "the why=1 read did not send HOLDER_WHYS_SQL, or sent something else alongside it");
+
+    /*
+     * The assertion that holds the claim, and the only one that survives an author who does not
+     * spell the table the way this test does. The set difference above pins *which constant ran*
+     * and cannot see what the constant does, since editing a constant moves both sides at once.
+     * Reading the SQL text missed an upper-cased name; reading the plan missed a function body and
+     * dynamic SQL. Running the statements and asking the server what they scanned misses none of
+     * those, because by then the table has been read or it has not.
+     */
+    assert.equal(await scansOf(plain, "social_reactions"), 0,
+      `a plain holders read scanned social_reactions:\n${plainSql.join("\n---\n")}`);
+    /* The positive control. Without it a `scansOf` that silently returned 0 -- a renamed stat
+       view, a relation spelled differently -- would make the assertion above unfalsifiable. */
+    assert.ok(await scansOf(asked, "social_reactions") > 0,
+      "why=1 did not scan social_reactions, so the check above proves nothing");
+
+    /* The count belongs outside the DISTINCT ON, or it runs once per candidate thesis instead of
+       once per answered holder. Position, not the outer wrapper: the regex this replaces matched
+       as long as a wrapper existed, so moving the count back inside and keeping the wrapper passed
+       it -- which is not what its message claimed. */
+    assert.ok(HOLDER_WHYS_SQL.indexOf("social_reactions") < HOLDER_WHYS_SQL.indexOf("DISTINCT ON"),
+      "the rockets count moved back inside the DISTINCT ON");
   }));
 
 test("a holder's rockets are its newest thesis's, not an older post's", { skip }, () =>
