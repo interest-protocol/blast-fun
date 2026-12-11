@@ -9,6 +9,8 @@ import styles from "./PortfolioSell.module.css";
 
 export type PortfolioSellPct = 25 | 50 | 75 | 100;
 const SELL_PRESETS: readonly PortfolioSellPct[] = [25, 50, 75, 100];
+/** The last share reads Max, as every trade preset row does; its name says what Max sells. */
+const shareOf = (pct: PortfolioSellPct, name: string) => pct === 100 ? `max, all your ${name}` : `${pct}% of ${name}`;
 
 export type QuickSellControl = Readonly<{
   /** The active wallet holds the coin; false or absent while it does not (or is unknown). */
@@ -58,8 +60,8 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (
-        <BlastMenuItem aria-label={terms ? `Sell ${pct}% of ${name}. ${terms}.` : `Sell ${pct}% of ${name}`} className={clsx("mm-i", styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
-          {pct}%
+        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx("mm-i", styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
+          {pct === 100 ? "Max" : `${pct}%`}
         </BlastMenuItem>
       ))}
     </BlastMenu>

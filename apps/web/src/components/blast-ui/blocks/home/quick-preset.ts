@@ -5,9 +5,10 @@
  */
 export type QuickPreset = Readonly<{ label: string; amount: string | null }>;
 
-/** A preset's spoken name ("25% of your SUI, 35.025 SUI"); the amount stays unsaid while it is unknown or amounts are hidden. */
+/** A preset's spoken name ("25% of your SUI, 35.025 SUI"; the last is "Max, all your SUI, 140.1 SUI"); the amount stays unsaid while it is unknown or amounts are hidden. */
 export function presetSaid(preset: QuickPreset, coin: string, amountsHidden = false): string {
-  return preset.amount === null || amountsHidden ? `${preset.label} of your ${coin}` : `${preset.label} of your ${coin}, ${preset.amount} ${coin}`;
+  const share = preset.label === "Max" ? `Max, all your ${coin}` : `${preset.label} of your ${coin}`;
+  return preset.amount === null || amountsHidden ? share : `${share}, ${preset.amount} ${coin}`;
 }
 
 const QUICK_AMOUNT = /^(?=.*[1-9])\d{1,9}(\.\d{1,6})?$/;

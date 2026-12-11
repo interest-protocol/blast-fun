@@ -102,7 +102,7 @@ test("a sale right after another is cut from what is left until the balance read
   assert.equal(unsold("250", second), "250");
 });
 
-test("a preset sells its share in atoms, and 100% is the whole balance exactly", () => {
+test("a preset sells its share in atoms, and Max is the whole balance exactly", () => {
   assert.equal(sellAtoms("1000000001", 100), 1000000001n);
   assert.equal(sellAtoms("1000000001", 25), 250000000n);
   assert.equal(atomsDecimal(250000000n, 6), "250");

@@ -138,8 +138,8 @@ const WALLET = { SUI: 140.1, USDC: 1930.12 } as const;
 /** A thin wallet, so the presets can be seen as shares of a small balance. */
 const THIN_WALLET = { SUI: 7.5, USDC: 0.09 } as const;
 const PRICE = { SUI: 3.62, USDC: 1 } as const;
-const shares = (...amounts: readonly string[]) => amounts.map((amount, at) => ({ label: `${25 * (at + 1)}%`, amount }));
-/** The sheet's presets as Home's quickPercentPresets builds them for these wallets: 25, 50, 75 and 100%, cut down, never up. */
+const shares = (...amounts: readonly string[]) => amounts.map((amount, at) => ({ label: at === 3 ? "Max" : `${25 * (at + 1)}%`, amount }));
+/** The sheet's presets as Home's quickPercentPresets builds them for these wallets: 25, 50, 75% and Max, cut down, never up. */
 const PRESETS_OF = new Map<number, ReturnType<typeof shares>>([
   [WALLET.SUI, shares("35.025", "70.05", "105.075", "140.1")],
   [WALLET.USDC, shares("482.53", "965.06", "1447.59", "1930.12")],
