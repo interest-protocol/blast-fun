@@ -16,7 +16,7 @@ export function PhoneStage({ children, over, frameRef }: Readonly<{ children: Re
       <KitDefs />
       <div className={`nosb ${styles.scroll}`}>
         <div className={styles.fill}>
-          <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
+          <PhoneHeader homeHref="#home" wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
           {children}
         </div>
       </div>
