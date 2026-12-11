@@ -16,15 +16,24 @@ class HealthReadError extends Error {
   }
 }
 
+/**
+ * One health answer, plus what this browser's own round trip to it took.
+ * The server's trips are its own: this is the one the person is waiting on.
+ */
+export type HealthRead = ServiceHealth & Readonly<{ readMs: number }>;
+
 export function useHealthRead() {
   return useQuery({
     queryKey: ["service-health"],
-    async queryFn({ signal }) {
+    async queryFn({ signal }): Promise<HealthRead> {
+      const started = performance.now();
       const response = await fetch("/api/social/health", {
         cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       });
       if (!response.ok) throw new HealthReadError(response.status);
-      return serviceHealthSchema.parse(await response.json());
+      const body: unknown = await response.json();
+      const readMs = Math.max(0, Math.round(performance.now() - started));
+      return { ...serviceHealthSchema.parse(body), readMs };
     },
     staleTime: HEALTH_STALE_MS,
     refetchInterval: (query) => pollInterval(HEALTH_POLL_MS, query),
@@ -61,22 +70,34 @@ export function impactLine(backend: ServiceHealth["backend"] | null, sui: Servic
 
 const backendLabels = { healthy: "Operational", degraded: "Degraded", unavailable: "Unavailable" };
 const suiLabels = { healthy: "Operational", stale: "Delayed", unavailable: "Unavailable" };
-const checkingLabel = "Checking…";
+const checkingLabel = "Checking\u2026";
+
+/** Milliseconds while they read as milliseconds; past a second a trader reads "2.9 s" faster than four digits. */
+function trip(latencyMs: number): string {
+  return latencyMs < 1_000 ? `${latencyMs} ms` : `${(latencyMs / 1_000).toFixed(1)} s`;
+}
 
 /**
- * What each connection row reads. A healthy connection shows the round trip the
- * server just measured, because the number says both "up" and "fast"; a hurt one
- * keeps the word, which is what matters then. An older server sends no trip.
+ * What each connection row reads. A healthy connection shows the round trip
+ * measured on the path that serves it, because the number says both "up" and
+ * "fast"; a hurt one keeps the word, which is what matters then.
+ *
+ * The rows differ in who did the measuring, which is why they are named for
+ * whose connection they are: "Yours" is this browser's trip to the health
+ * answer, the one the person is waiting on. The other two are the server's own
+ * trips to the backend and to its Sui node, which no browser can measure. An
+ * older server sends neither, and those rows fall back to the word.
  */
-export function connectionLabels(health: ServiceHealth | null): Readonly<{ backend: string; sui: string }> {
-  if (!health) return { backend: checkingLabel, sui: checkingLabel };
-  const trip = (latencyMs: number | null, label: string) => (latencyMs === null ? label : `${latencyMs} ms`);
+export function connectionLabels(health: HealthRead | null): Readonly<{ you: string; backend: string; sui: string }> {
+  if (!health) return { you: checkingLabel, backend: checkingLabel, sui: checkingLabel };
+  const serverTrip = (latencyMs: number | null, label: string) => (latencyMs === null ? label : trip(latencyMs));
   return {
+    you: trip(health.readMs),
     backend: health.backend === "healthy"
-      ? trip(health.latencyMs.backend, backendLabels.healthy)
+      ? serverTrip(health.latencyMs.backend, backendLabels.healthy)
       : backendLabels[health.backend],
     sui: health.sui.status === "healthy"
-      ? trip(health.latencyMs.sui, suiLabels.healthy)
+      ? serverTrip(health.latencyMs.sui, suiLabels.healthy)
       : suiLabels[health.sui.status],
   };
 }

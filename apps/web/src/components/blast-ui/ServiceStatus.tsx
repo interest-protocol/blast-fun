@@ -37,13 +37,13 @@ function useServiceHealth() {
   const online = backend === "healthy" && sui === "healthy";
   const label = statusLabel(pending, fresh !== null, online);
   const tone = pending || !fresh ? "unknown" : online ? "healthy" : "degraded";
-  const { backend: backendLabel, sui: suiLabel } = connectionLabels(fresh);
+  const { you: yourLabel, backend: backendLabel, sui: suiLabel } = connectionLabels(fresh);
 
   // A failed or stale read says what to do instead of listing "Unknown" twice.
   const checked = pending || fresh !== null;
   const impact = checked ? impactLine(backend, sui) : "We can’t check right now.";
 
-  return { health, pending, label, tone, backendLabel, suiLabel, impact, checked };
+  return { health, pending, label, tone, yourLabel, backendLabel, suiLabel, impact, checked };
 }
 
 export function ServiceStatus({ mobile = false, navigation = false, popupId }: Readonly<{ mobile?: boolean; navigation?: boolean; popupId?: string }>) {
@@ -51,7 +51,7 @@ export function ServiceStatus({ mobile = false, navigation = false, popupId }: R
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { health, pending, label, tone, backendLabel, suiLabel, impact, checked } = useServiceHealth();
+  const { health, pending, label, tone, yourLabel, backendLabel, suiLabel, impact, checked } = useServiceHealth();
 
   if (!navigation && tone !== "degraded" && !open && !focused) return null;
 
@@ -72,6 +72,7 @@ export function ServiceStatus({ mobile = false, navigation = false, popupId }: R
               <Popover.Title className={styles.title}>Service status</Popover.Title>
               <p className={styles.summary} role="status">{label}</p>
               {checked ? <dl className={styles.facts}>
+                <div><dt>Your connection</dt><dd>{yourLabel}</dd></div>
                 <div><dt>Backend connection</dt><dd>{backendLabel}</dd></div>
                 <div><dt>Sui connection</dt><dd>{suiLabel}</dd></div>
               </dl> : null}

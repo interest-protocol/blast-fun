@@ -54,16 +54,29 @@ test("each probe reports its own round trip, and one that never answered reports
     assert.equal(Number.isInteger(trip) && Number(trip) >= 0, true);
   }
 
-  // Both starts are read in call order, and a throwing probe never reads an end: the last reading is the backend's.
+  // Both starts are read in call order; here Sui answers on a microtask and the backend a turn later,
+  // so a shared end reading would give the backend Sui's trip or the pair's, not its own 29 - 5.
+  const measured = await readServiceHealth({
+    ...healthy,
+    backend: () => new Promise((resolve) => { setImmediate(() => resolve("healthy")); }),
+    sinceStart: trips([5, 12, 20, 29]),
+  });
+  assert.deepEqual(measured.latencyMs, { backend: 24, sui: 8 });
+
+  // A throwing probe never reads an end, so the last reading is again the backend's.
   const suiDown = await readServiceHealth({
     ...healthy, sui: () => { throw new Error("no node"); }, sinceStart: trips([5, 12, 29]),
   });
-  assert.equal(suiDown.latencyMs.sui, null);
-  assert.equal(suiDown.latencyMs.backend, 24);
+  assert.deepEqual(suiDown.latencyMs, { backend: 24, sui: null });
 });
 
-/** A clock that hands out the given readings in order, as the probes start and finish. */
+/** A clock that hands out the given readings in order, as the probes start and finish, and no more. */
 function trips(readings: readonly number[]): () => number {
   let next = 0;
-  return () => readings[next++] ?? 0;
+  return () => {
+    const reading = readings[next];
+    assert.notEqual(reading, undefined, `the clock was read ${next + 1} times for ${readings.length} readings`);
+    next += 1;
+    return Number(reading);
+  };
 }

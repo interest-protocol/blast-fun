@@ -5,11 +5,16 @@ export const HEALTH_STALE_MS = 45_000;
 /** How long one health answer is shared: by each server process and, for what is left of it, by the CDN. */
 export const HEALTH_SHARED_MS = 5_000;
 
-/** Each probe's own round trip, or null where it never answered. An older server sends none. */
+/**
+ * Each probe's own round trip, or null where it never answered. An older server
+ * sends none, and a later one must never cost the whole answer: a missing or
+ * malformed trip reads as no trip, so the status itself still gets through.
+ */
+const noTrips = { backend: null, sui: null };
 const latencySchema = z.object({
   backend: z.number().int().nonnegative().nullable(),
   sui: z.number().int().nonnegative().nullable(),
-}).default({ backend: null, sui: null });
+}).catch(noTrips);
 
 export const serviceHealthSchema = z.object({
   checkedAt: z.number().int().nonnegative(),
