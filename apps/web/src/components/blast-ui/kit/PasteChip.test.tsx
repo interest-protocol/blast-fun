@@ -74,6 +74,8 @@ test("a refused or empty read changes nothing and leaves the field focused for a
   assert.deepEqual(changes, []);
   // Said in the field's own live region too, which a modal sheet does not hide from VoiceOver.
   assert.equal(field.status(), EMPTY_CLIPBOARD);
+  await act(async () => field.chip()!.click());
+  assert.equal(field.status(), `${EMPTY_CLIPBOARD}\u00A0`, "a repeat differs, or VoiceOver skips it");
 
   // A second refusal in a row: this browser will not let the chip read, so say how to paste.
   clipboard = () => Promise.reject(new window.DOMException("Read permission denied.", "NotAllowedError"));

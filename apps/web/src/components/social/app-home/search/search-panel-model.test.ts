@@ -149,3 +149,9 @@ test("the coins read gets a whole coin type as written, since the exact lookup m
   assert.equal(coinSearchQuery("$MOON"), "moon");
   assert.equal(coinSearchQuery("0xABAB"), "0xabab");
 });
+
+test("a Home coin pasted without its leading zeros still matches its Home row", () => {
+  const padded = coin("PAD", "Padded", { address: `0x${"0".repeat(8)}${"ab".repeat(28)}::moon::MOON` });
+  const pasted = `0x${"ab".repeat(28)}::moon::MOON`;
+  assert.deepEqual(homeCoinMatches([padded], coinSearchQuery(pasted).toLowerCase()).map((c) => c.symbol), ["PAD"]);
+});

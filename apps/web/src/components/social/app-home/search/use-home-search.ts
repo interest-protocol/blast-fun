@@ -76,7 +76,8 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   const settled = (!wantPeople && !wantCoins) || read.key === key;
 
   // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
-  const homeRows = useMemo(() => homeCoinMatches(coins, term).map(homeCoinRow), [coins, term]);
+  // A pasted coin type matches in its canonical form (zero-padded, `0x2` → `0x…02`), as Home's addresses are.
+  const homeRows = useMemo(() => homeCoinMatches(coins, coinQuery.toLowerCase()).map(homeCoinRow), [coins, coinQuery]);
   const onHome = useMemo(() => new Set(coins.map((coin) => coin.address)), [coins]);
   const listed = useMemo(
     () => (wantCoins ? listedCoins(coinQuery, read.coins).filter((coin) => !onHome.has(coin.coinType)) : []),

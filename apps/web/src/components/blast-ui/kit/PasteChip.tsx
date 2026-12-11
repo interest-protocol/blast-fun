@@ -45,6 +45,7 @@ export function PasteChip({ target, value, disabled = false, size = "sm" }: Past
   if (!supported) return null;
 
   // Said in the field's own live region too: a toast's region sits outside a modal sheet, where VoiceOver may not read it.
+  // Outside a sheet a hint may be read twice; better twice than not at all.
   // VoiceOver skips a repeat of the last message, so a repeat adds a no-break space.
   const say = (text: string) => setSaid((last) => (last === text ? `${text}\u00A0` : text));
 
