@@ -416,7 +416,7 @@ function CoinButton({ coin, label, off, onClick, verified }: Readonly<{ coin: Sw
     <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb" onClick={onClick}>
       <CoinFace coin={coin} />
       <span>{coin.symbol}</span>
-      {verified ? <VerifiedMark /> : null}
+      {verified ? <VerifiedMark size="l" /> : null}
       <CoinCaretIcon />
     </KitButton>
   );
