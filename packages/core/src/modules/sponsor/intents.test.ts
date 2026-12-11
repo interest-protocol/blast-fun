@@ -30,7 +30,7 @@ const EXPECTED: Record<SponsorIntent, readonly unknown[]> = {
   vesting: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
   creator_caps: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
   launch_claim: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
-  promote: [false, "trusted", false, false, true, { identity: false }, false, false],
+  promote: [false, "withdraw", false, true, false, { identity: false }, true, false],
 };
 
 test("each intent uses its configured sponsorship policy", () => {

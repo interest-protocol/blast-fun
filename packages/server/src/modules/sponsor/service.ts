@@ -419,6 +419,15 @@ export type PresaleSponsorService = Readonly<{
   recoverBridgeOut(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
   sponsorBridgeOut(request: Extract<SponsorKindRequest, { intent: "bridge_out" }>): Promise<SponsorResponse>;
   /**
+   * A promoted coin's payment, built by the promotions route from the order it
+   * just wrote (`contracts/promotions.ts`): the buyer's own SUI to the
+   * promotions treasury, carrying the order's row id as its reservation id, so
+   * a buyer who asks twice gets the first answer instead of a second payment.
+   * The withdrawal policy still checks the bytes. In-process only.
+   */
+  recoverPromote(request: RecoverBridgeWithdrawal): Promise<SponsorResponse | null>;
+  sponsorPromote(request: Extract<SponsorKindRequest, { intent: "promote" }>): Promise<SponsorResponse>;
+  /**
    * Steps 3 to 12 of the route below; throws its `PresaleRouteError`s. Every
    * caller uses the IP request rate and any daily limits for its intent
    * (step 9b), counted only once the kind passed the policy and the dry run.
@@ -510,6 +519,9 @@ export function createSponsorService(
     recoverBridgeWithdrawal: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_withdraw"),
     recoverBridgeOut: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "bridge_out"),
     sponsorBridgeOut: (request: Extract<SponsorKindRequest, { intent: "bridge_out" }>) =>
+      sponsor(request, { ipCounted: true, serverBuilt: true }),
+    recoverPromote: (request: RecoverBridgeWithdrawal) => recoverBridgeReservation(dependencies.reservations, request, "promote"),
+    sponsorPromote: (request: Extract<SponsorKindRequest, { intent: "promote" }>) =>
       sponsor(request, { ipCounted: true, serverBuilt: true }),
     sponsor: (request: SponsorKindRequest) =>
       sponsor(request, { ipCounted: false }),

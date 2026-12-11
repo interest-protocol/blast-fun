@@ -2,6 +2,15 @@ import { z } from "zod";
 
 import { parseBlastTradeFee, type BlastTradeFee } from "@blast/core/lib/blast-trade-fee.ts";
 import { boundedInteger } from "@blast/core/lib/config/bounded-integer.ts";
+import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import {
+  PROMOTION_DEFAULT_HOURS,
+  PROMOTION_DEFAULT_PRICE_MIST,
+  PROMOTION_DEFAULT_SPOTS,
+  PROMOTION_PRICE_VERSION,
+  PROMOTION_SPOTS,
+} from "@blast/core/modules/social/contracts/promotions.ts";
+import { normalizeSuiAddress } from "@mysten/sui/utils";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import {
   optionalSecret,
@@ -131,6 +140,8 @@ export type RuntimeConfig = Readonly<{
   /** Null when shared public caching is not configured: reads go uncached. */
   publicReadNamespaces: Readonly<Record<PublicReadScope, string>> | null;
   presaleFollow: PresaleFollowLimits;
+  /** Null while `BLAST_PROMOTION_TREASURY` is unset or promotions are paused: nothing can be bought. */
+  promotions: PromotionSettings | null;
   /** The partner quota namespace, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
   quotaNamespace: string;
 }>;
@@ -205,7 +216,54 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       fleetSlots: concurrencyFromEnvironment(environment, "BLAST_PRESALE_FOLLOW_FLEET_LIMIT", DEFAULT_PRESALE_FOLLOW_LIMITS.fleetSlots, 32),
       processSlots: concurrencyFromEnvironment(environment, "BLAST_PRESALE_FOLLOW_PROCESS_LIMIT", DEFAULT_PRESALE_FOLLOW_LIMITS.processSlots, 16),
     },
+    promotions: promotionSettings(environment),
     quotaNamespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
+  };
+}
+
+/**
+ * What a promoted coin costs and where the money goes (`contracts/promotions.ts`).
+ *
+ * - `BLAST_PROMOTION_TREASURY`: the Sui address every payment is sent to. Unset
+ *   keeps promotions closed, so a deployment that has nowhere to be paid never
+ *   sells one.
+ * - `BLAST_PROMOTIONS_PAUSED=1`: stops selling. Nothing new can be bought, and
+ *   the days already paid for keep running, because the money arrived and the
+ *   day is owed. To stop one of those, an operator pulls it with a reason
+ *   (`promotions/admin-route.ts`); at most four run at a time, so stopping the
+ *   product completely is this switch plus up to four pulls.
+ * - `BLAST_PROMOTION_PRICE_SUI`, `BLAST_PROMOTION_SPOTS`, `BLAST_PROMOTION_HOURS`:
+ *   the price, how many run at once and how long each lasts, so Jose can move
+ *   the price without a deploy. The spots cap can only narrow what
+ *   `PROMOTION_SPOTS` allows; it can never add a spot, and never spot 1.
+ */
+export type PromotionSettings = Readonly<{
+  treasury: string;
+  priceMist: bigint;
+  spots: number;
+  hours: number;
+  priceVersion: string;
+}>;
+
+function promotionSettings(environment: Environment): PromotionSettings | null {
+  const treasury = environment.BLAST_PROMOTION_TREASURY?.trim();
+  if (!treasury || environment.BLAST_PROMOTIONS_PAUSED === "1") return null;
+  if (!SUI_OBJECT_ID_PATTERN.test(normalizeSuiAddress(treasury))) {
+    throw new Error("BLAST_PROMOTION_TREASURY must be a Sui address.");
+  }
+  const sui = environment.BLAST_PROMOTION_PRICE_SUI?.trim();
+  const priceMist = sui === undefined || sui === ""
+    ? PROMOTION_DEFAULT_PRICE_MIST
+    : parsed("BLAST_PROMOTION_PRICE_SUI must be a whole number of SUI from 1 to 100000.", () => {
+      const value = z.coerce.number().int().min(1).max(100_000).parse(sui);
+      return BigInt(value) * 1_000_000_000n;
+    });
+  return {
+    treasury: normalizeSuiAddress(treasury),
+    priceMist,
+    spots: boundedInteger(environment, "BLAST_PROMOTION_SPOTS", PROMOTION_DEFAULT_SPOTS, 0, PROMOTION_SPOTS.length),
+    hours: boundedInteger(environment, "BLAST_PROMOTION_HOURS", PROMOTION_DEFAULT_HOURS, 1, 168),
+    priceVersion: PROMOTION_PRICE_VERSION,
   };
 }
 
