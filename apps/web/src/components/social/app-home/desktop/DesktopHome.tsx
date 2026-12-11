@@ -296,7 +296,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopHeader
           money={money}
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-          buy={desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames))} naming={tapeNames.naming} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames))} names={tapeNames} onSignIn={signIn}
           accountState={accountState}
           switchingWallet={switchingWallet}
           guestMenu={preferences}

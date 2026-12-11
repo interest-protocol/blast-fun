@@ -5,7 +5,7 @@ import type { SocialFollowingWallets } from "@blast/core/modules/social/contract
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
 import {
-  ANSWER_CEILING_MS, ANSWER_TTL_MS, WANT_TTL_MS, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
+  ANSWER_CEILING_MS, ANSWER_TTL_MS, WANT_TTL_MS, holdTapeName, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
   learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNames,
   subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName,
 } from "./tape-names.ts";
@@ -204,11 +204,12 @@ test("a followed trader's fill is never read: that read already named them", (t)
   assert.deepEqual(tapeNamesWanted(NOW), [], "and so a viewer's own follows cost no reads at all");
 });
 
-test("the oldest ask goes first, and one whose fill is long gone is dropped", (t) => {
+test("the newest ask goes first, and one whose fill is long gone is dropped", (t) => {
   naming(t);
   const fills = [1, 2, 3].map(fill);
   for (const [at, id] of fills.entries()) wantTapeName(id, STRANGER, NOW - at * 1000);
-  assert.deepEqual(tapeNamesWanted(NOW), [...fills].reverse());
+  assert.deepEqual(tapeNamesWanted(NOW), fills,
+    "the most recent fill is the one the tape is showing, so it is worth reading first");
   assert.deepEqual(tapeNamesWanted(NOW + 90_000), [], "a fill long gone is not worth a name any more");
 });
 
@@ -400,4 +401,50 @@ test("the published names say whether naming is on, not merely that nobody is na
   setTapeNamesEnabled(false, NOW);
   assert.equal(tapeNamesNow().naming, false, "off, which a pinned name has to act on");
   assert.equal(tapeNamesNow().trades.size, 0);
+});
+
+test("a fill still on screen keeps its name across the answer's expiry, tick by tick", (t) => {
+  naming(t);
+  // The real cadence, which no earlier test walked: the fill arrives, its read lands a moment later,
+  // and the sweep ticks every ten seconds while the trader goes on looking at it.
+  wantTapeName(FILL, STRANGER, NOW);
+  holdTapeName(FILL, STRANGER);
+  const landed = NOW + 1_200;
+  learnTapeName(FILL, profile("maya"), landed);
+
+  const blank: number[] = [];
+  for (let at = NOW + 5_000; at <= NOW + 180_000; at += 5_000) {
+    expireTapeNames(at);
+    // Whatever the sweep does, a renewal is a read: answer it as the reader would.
+    if (tapeNamesWanted(at).includes(FILL)) learnTapeName(FILL, profile("maya"), at + 400);
+    if (tapeNamesNow().trades.get(FILL)?.callsign !== "maya") blank.push(at - NOW);
+  }
+  assert.deepEqual(blank, [], "the callsign is on the fill at every tick, not only inside the first window");
+
+  // And it is a renewal, not a name kept for ever: once the trader has gone private the next read
+  // says so, and the name goes at that tick.
+  expireTapeNames(NOW + 240_000);
+  const asked = tapeNamesWanted(NOW + 240_000).includes(FILL);
+  assert.equal(asked, true, "the lapse asks again while the fill is held");
+  learnTapeName(FILL, null, NOW + 240_400);
+  assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, undefined, "and a trader who went private loses it");
+});
+
+test("a fill that has left the screen is let go, not renewed for ever", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  learnTapeName(FILL, profile("maya"), NOW);
+  holdTapeName(FILL, STRANGER);
+  holdTapeName(null);
+  expireTapeNames(NOW + ANSWER_TTL_MS + 1);
+  assert.equal(tapeNamesNow().trades.has(FILL), false, "nothing holds it, so it expires as before");
+  assert.deepEqual(tapeNamesWanted(NOW + ANSWER_TTL_MS + 1), [], "and it is not asked about again");
+});
+
+test("the fill on screen is read first, then the newest", (t) => {
+  naming(t);
+  for (const n of [1, 2, 3, 4]) wantTapeName(fill(n), wallet(String(n)), NOW + n);
+  holdTapeName(fill(2), wallet("2"));
+  assert.deepEqual(tapeNamesWanted(NOW + 10), [fill(2), fill(4), fill(3), fill(1)],
+    "the held fill leads, and the rest go newest first: a name nobody can see is worth least");
 });

@@ -11,9 +11,12 @@ const REFUSED = new Set([400]);
 export class TraderNameRefused extends Error {}
 
 /**
- * The reader has no row at that cursor — `404 not_found`, never cached. It means "not yet", not "no":
- * the live hint can reach this tab before the replica has the row. A row that exists but names nobody
- * is a `null` answer instead, so this is worth exactly one more ask (`tape-names.ts`).
+ * The reader has no row at that cursor — `404 not_found`, never cached. For the cursors the tape asks
+ * about it means "not yet", not "no": every one comes from an activity hint, so the row exists and the
+ * live hint has merely outrun the replica. Worth exactly one more ask (`tape-names.ts`). It is the
+ * board that keeps the promise, by asking only about an indexed fill (`use-home-board.ts`): a venue
+ * swap's cursor has no activity row and never will, so asking about one would retry for ever.
+ * A row that exists but names nobody is a `null` answer instead, and that one is settled.
  */
 export class TraderNameMissing extends Error {}
 

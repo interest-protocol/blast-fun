@@ -173,17 +173,20 @@ test("a fill the viewer has no receipt for reaches the tape", async () => {
   }
 });
 
-test("the tape asks who an unnamed wallet is, so its next fill carries a name", async () => {
+test("a swap cue names nobody: its cursor is the venue's, and no reader holds a row at it", async () => {
   forgetOwnTrades();
   forgetTapeNames();
   setTapeNamesEnabled(true);
   const home = await mountLive();
   try {
     await home.trade(cue({ actor: OTHER_ADDRESS }));
-    assert.equal(home.latest?.actor, OTHER_ADDRESS);
-    // By the fill's own cursor, not the wallet: the naming rule is applied at the trade's own time,
-    // and no wallet address goes into a URL.
-    assert.deepEqual(tapeNamesWanted(), ["50:1:0:0"], "the lookup in TapeNames.tsx answers this on its own turn");
+    assert.equal(home.latest?.actor, OTHER_ADDRESS, "the fill still reaches the tape, by its address");
+    // A name is read by the fill's own cursor, and only an activity hint's cursor is one the reader
+    // holds a row at. This cue is a swap from the price stream: the indexer writes `activity` for
+    // Blast-launched coins, and an ecosystem coin's swaps go to its own table, so asking here would
+    // be a 404 on every tab for every fill, for ever, with no retry able to fix it. The hint for a
+    // Blast coin's fill arrives on its own and carries the cursor that does resolve.
+    assert.deepEqual(tapeNamesWanted(), [], "so nothing is asked, and the trader keeps a short address");
   } finally {
     forgetTapeNames();
     await home.close();

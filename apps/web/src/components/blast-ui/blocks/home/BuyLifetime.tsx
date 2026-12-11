@@ -12,10 +12,11 @@ import styles from "./BuyLifetime.module.css";
  * pinned until focus leaves.
  *
  * `pinnedWhile` is anything that makes the pinned copy wrong rather than merely old -- the tape's
- * names, which the trader can switch off while a pill holds focus. The pin is a snapshot, so a name
- * in it would otherwise stay readable after the switch said no names. Letting go of the pin shows the
- * live buy instead, which may be a newer trade; that is the lesser of the two, because the trader has
- * just acted on this very tape and a stale name is the thing they asked to be rid of.
+ * naming state, which changes when the trader switches names off in another tab, when a trader on
+ * screen goes private, and when a name lapses and is re-read. The pin is a snapshot, so a name in it
+ * would otherwise stay readable after the names themselves had moved on. Letting go of the pin shows
+ * the live buy instead, which may be a newer trade; that is the lesser of the two, because the trader
+ * has just acted on this very tape and a name that is no longer true is the worse thing to leave up.
  */
 export function useFocusedBuy<Buy>(buy: Buy | null, pinnedWhile?: unknown) {
   const [focused, setFocused] = useState<Buy | null>(null);

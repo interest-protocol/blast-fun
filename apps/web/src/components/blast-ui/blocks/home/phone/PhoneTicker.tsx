@@ -50,10 +50,12 @@ export type PhoneTickerProps = Readonly<{
   buy: PhoneTickerBuy | null;
   /**
    * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
-   * a name in it has to be let go when the switch goes -- another tab can flip it while this pill
-   * holds focus. Defaults to the names being on, which is what a buy carrying one already implies.
+   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
+   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
+   * any value that stays the same object while the names do. Undefined pins until blur, which is
+   * right for a buy whose name cannot change under it.
    */
-  naming?: boolean;
+  names?: unknown;
 
   /** Whether `buy` is still on its timer. Once it runs out the bar goes and the pill dims. */
   fresh?: boolean;
@@ -101,8 +103,8 @@ function useRoll(buy: PhoneTickerBuy | null): Seen {
  * an empty board (`Quiet`); it keeps the pill's height either way, so the tabs
  * never move.
  */
-export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, movers, startHref, moversWindow = "24h", naming = true }: PhoneTickerProps) {
-  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, naming);
+export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, movers, startHref, moversWindow = "24h", names }: PhoneTickerProps) {
+  const { current: buy, onFocus, onBlur } = useFocusedBuy(latest, names);
   // A trade landing must not pull a link out from under a finger or a keyboard: while the quiet row
   // holds focus or a press, it stays, and the trade takes the slot once the trader lets go.
   const [held, setHeld] = useState(false);

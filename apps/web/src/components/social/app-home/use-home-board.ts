@@ -32,7 +32,7 @@ import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
 import { useHomePools } from "./use-home-pools";
-import { ANSWER_TTL_MS, wantTapeName } from "../buy-alerts/tape-names";
+import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -159,8 +159,10 @@ export function useHomeTradeHistory(own?: ReadonlySet<string>) {
   useEffect(() => {
     if (trader === null || tradeId === null) return;
     wantTapeName(tradeId, trader);
-    const again = window.setInterval(() => wantTapeName(tradeId, trader), ANSWER_TTL_MS);
-    return () => window.clearInterval(again);
+    // Held while it is the fill on screen, so a name that is still true is renewed in place when its
+    // answer lapses, and one that is not goes the moment the re-read says so.
+    holdTapeName(tradeId, trader);
+    return () => holdTapeName(null);
   }, [trader, tradeId]);
   useEffect(() => {
     if (!key || expiresAt === undefined) return;
@@ -327,7 +329,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false }: Readonly<{
+  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false, indexed = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
@@ -338,6 +340,13 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     quoteAtoms?: string;
     actor?: string;
     physical?: boolean;
+    /**
+     * This fill came from an activity hint, so the indexer holds a row at `cursor` and the trader can
+     * be looked up by it. A price-stream cue carries the venue swap's cursor instead, which `activity`
+     * has no row for -- the indexer writes activity for Blast-launched coins only, and an ecosystem
+     * coin's swaps go to `tracked_pool_trades` -- so asking about one is a 404 that no retry can fix.
+     */
+    indexed?: boolean;
   }>) => {
     const key = homeCoinKey(row);
     const { id, actorOnly, trader, venue: tradeVenue, pop, own } = noteHomeTrade({ seen, groups }, key, {
@@ -350,7 +359,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
 
     const quote = quoteType ? createQuoteOf(quoteType) : null;
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
-    const position = physical ? cursor : undefined;
+    const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
       ? {
         id, position, coin: row, actor: trader, side, atMs, venue: tradeVenue, amount, pay: quote.symbol, big: solidLarge(usd),
@@ -390,6 +399,8 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
       ...trade, atMs: trade.timestampMs, side: trade.kind === "trade_buy" ? "buy" : "sell",
       // Fee coverage means the indexer decoded this exact fill rather than inferring a net trade.
       physical: trade.fees !== undefined,
+      // An activity hint is the indexer's own row, so its cursor is one the reader can be asked about.
+      indexed: true,
     });
   });
   useEffect(() => {

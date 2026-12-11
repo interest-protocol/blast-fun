@@ -72,6 +72,9 @@ const NO_NAMES: TapeNames = { trades: NOBODY, people: NOBODY, naming: false };
 const listeners = new Set<() => void>();
 const wantListeners = new Set<() => void>();
 
+/** The fill on screen now, renewed in place by `expireTapeNames` rather than dropped. */
+let held: Readonly<{ tradeId: string; actor: string }> | null = null;
+
 /** Off until the host says otherwise: nothing is named, and nothing is asked. */
 let naming = false;
 /** Replaced whole by each followed-wallets read; the viewer's own answer, so it wins over a read. */
@@ -163,10 +166,27 @@ export function expireTapeNames(nowMs: number = Date.now()): void {
   let gone = false;
   for (const [tradeId, { atMs }] of looked) {
     if (nowMs - atMs < ANSWER_TTL_MS || wanted.has(tradeId)) continue;
+    // The fill the trader is still looking at gets asked again instead of blanked. The phone keeps
+    // the last fill on screen long after its pill's 8 s, so deleting here took the callsign off a row
+    // being read and left a short address until the next trade arrived. An interval in the board used
+    // to re-ask, but it ran on the fill's clock while the answer lapses on its own, which is 0.3-2 s
+    // later, so every tick fell inside the window and did nothing. Here there is only one clock.
+    if (held !== null && held.tradeId === tradeId && naming) {
+      wantTapeName(tradeId, held.actor, nowMs);
+      continue;
+    }
     looked.delete(tradeId);
     gone = true;
   }
   if (gone) republish();
+}
+
+/**
+ * The one fill the tape is showing, so its name can be renewed while it is up rather than expiring
+ * under the trader's eyes. `null` when the tape shows no fill. Only one is held: the tape shows one.
+ */
+export function holdTapeName(tradeId: string | null, actor: string | null = null): void {
+  held = tradeId !== null && actor !== null ? { tradeId, actor } : null;
 }
 
 /**
@@ -179,6 +199,7 @@ export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): vo
   if (!on) {
     wanted.clear();
     missed.clear();
+    held = null;
   }
   // Turning it back on must not bring a lapsed name with it. Expiry is stopped while the switch is
   // off, so what this tab remembers may be a trader who has gone private since; age it before it is
@@ -266,7 +287,13 @@ export function wantTapeName(tradeId: string, actor: string, nowMs: number = Dat
  */
 export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
   for (const [tradeId, { askedFor }] of wanted) if (nowMs - askedFor > WANT_TTL_MS) dropWant(tradeId);
-  return [...wanted].sort((a, b) => a[1].askedFor - b[1].askedFor).map(([tradeId]) => tradeId);
+  // Newest first, and the fill on screen ahead of all of them. The tape shows one fill at a time, so
+  // oldest-first spent a busy tab's whole allowance on fills that had already scrolled away and read
+  // the one the trader was looking at last -- the only one whose name anybody would have seen.
+  return [...wanted]
+    .sort((a, b) => b[1].askedFor - a[1].askedFor)
+    .map(([tradeId]) => tradeId)
+    .sort((a, b) => Number(b === held?.tradeId) - Number(a === held?.tradeId));
 }
 
 /**

@@ -57,10 +57,12 @@ export type DesktopHeaderProps = Readonly<{
   buy: DesktopBuy | null;
   /**
    * Whether the device's "Show trader names" switch is on. The focused pill is a pinned snapshot, so
-   * a name in it has to be let go when the switch goes -- another tab can flip it while this pill
-   * holds focus. Defaults to the names being on, which is what a buy carrying one already implies.
+   * a name in it has to be let go when the naming changes at all -- another tab can flip the switch,
+   * and a trader can go private, while this pill holds focus. Pass the tape's whole naming state:
+   * any value that stays the same object while the names do. Undefined pins until blur, which is
+   * right for a buy whose name cannot change under it.
    */
-  naming?: boolean;
+  names?: unknown;
 
   /** Signed in: the account menu. Null shows Sign in in its place. */
   account: Readonly<{
@@ -98,9 +100,9 @@ export function DesktopHeader({
   switchingWallet = false,
   guestMenu,
   onSignIn,
-  naming = true,
+  names,
 }: DesktopHeaderProps) {
-  const ticker = useFocusedBuy(buy, naming);
+  const ticker = useFocusedBuy(buy, names);
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   return (
