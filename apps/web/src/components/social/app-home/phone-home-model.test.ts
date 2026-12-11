@@ -53,20 +53,33 @@ test("wallet pill: a total of a million or more is written compactly, so the bel
 });
 
 test("ticker: a fill carries its side, wallet, and verified venue", () => {
-  assert.equal(tickerTrade(null), null);
+  /** Nobody the viewer follows has traded here: every wallet is a stranger's. */
+  const nobody = new Map();
+  assert.equal(tickerTrade(null, nobody), null);
   const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false };
-  const pill = tickerTrade({ ...fill, side: "buy" });
+  const pill = tickerTrade({ ...fill, side: "buy" }, nobody);
   assert.equal(pill?.verb, "bought");
   assert.equal(pill?.coin.symbol, "CAT");
   assert.ok(pill?.who.name.startsWith("0x12") && pill.who.name.endsWith("cdef"), pill?.who.name);
-  const sale = tickerTrade({ ...fill, side: "sell", venue: "cetus" });
+  const sale = tickerTrade({ ...fill, side: "sell", venue: "cetus" }, nobody);
   assert.equal(sale?.verb, "sold");
   assert.match(sale?.details ?? "", /^Cetus · Dec 7.*18:00 UTC$/);
   assert.equal(sale?.fee, undefined, "an unknown fee leaves the line out");
-  const exact = tickerTrade({ ...fill, side: "sell", fees: { quote: "1", meme: "2500000", quoteDecimals: 6, quoteSymbol: "USDC" } });
+  const exact = tickerTrade({ ...fill, side: "sell", fees: { quote: "1", meme: "2500000", quoteDecimals: 6, quoteSymbol: "USDC" } }, nobody);
   assert.equal(exact?.fee, "Trade fee 0.000001 USDC + 0.0025 CAT");
-  const free = tickerTrade({ ...fill, side: "buy", fees: { quote: "0", meme: "0", quoteDecimals: 9, quoteSymbol: "SUI" } });
+  const free = tickerTrade({ ...fill, side: "buy", fees: { quote: "0", meme: "0", quoteDecimals: 9, quoteSymbol: "SUI" } }, nobody);
   assert.equal(free?.fee, "Trade fee 0");
+});
+
+test("ticker: a buy by somebody the viewer follows carries their name and face", () => {
+  const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
+  const people = new Map([[fill.actor, { callsign: "maya", name: "Maya", avatar: "https://img/maya.png", tone: "violet" }]] as const);
+
+  assert.deepEqual(tickerTrade(fill, people)?.who, { name: "Maya", avatar: "https://img/maya.png", tone: "violet" }, "the pill draws her face and her name");
+  assert.equal(tickerTrade({ ...fill, actor: "0xsomebody" }, people)?.who.name.startsWith("0xso"), true, "a stranger keeps the short address");
+  assert.equal(tickerTrade({ ...fill, side: "sell" }, people)?.who.name, "Maya", "a later trade of hers is hers too");
+  assert.equal(tickerTrade({ ...fill, actor: null }, people)?.who.name, "A trader", "a fill that names no wallet names no one");
+  assert.ok(tickerTrade(fill, new Map())?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
 });
 
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {

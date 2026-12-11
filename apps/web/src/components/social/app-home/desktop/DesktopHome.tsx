@@ -63,6 +63,7 @@ import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useSignedOut } from "../use-following-rows";
+import { useFollowedPeople } from "../../buy-alerts/followed-people";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
@@ -182,6 +183,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const tab: DesktopHomeTab = home.tab;
   const launches = tab === "launches";
   const tradeHistory = useHomeTradeHistory();
+  // A buy by somebody the viewer follows carries their name and face on the pill.
+  const followedPeople = useFollowedPeople();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
   const { read, board, live, stats, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 
@@ -228,20 +231,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const openHotkeys = () => setHeaderOpen("hotkeys");
   const announce = useHomeKeys({
     keys, home, sheet: walletReady && portfolio.desktop !== null, onPortfolio: portfolio.toggle, onSwap: () => swap.open(),
-    onFollowing: () => {
-      if (signedOut) {
-        signIn();
-        return null;
-      }
-      // On Trending with the chip on, the key turns it off; anywhere else it opens Trending with it on.
-      if (tab === "trending" && home.following) {
-        setFollowing(false);
-        return "Following off";
-      }
-      home.openFollowing();
-      restartTrending();
-      return "Following on";
-    },
     onHelp: () => setHeaderOpen((open) => open === "hotkeys" ? undefined : "hotkeys"),
   });
 
@@ -309,7 +298,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         <DesktopHeader
           money={money}
           walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
-          buy={desktopBuyOf(tickerTrade(trades.latestTrade))} onSignIn={signIn}
+          buy={desktopBuyOf(tickerTrade(trades.latestTrade, followedPeople))} onSignIn={signIn}
           accountState={accountState}
           switchingWallet={switchingWallet}
           guestMenu={preferences}
@@ -347,8 +336,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               // Posts draws its own tab panel inside the kit's resets.
               ? <HomePosts balances={balances} frame="desktop" home={home} nowMs={nowMs} onBuy={tap} trading={trading} view={home.view} />
               : <div className={styles.kit} data-kit="">
-                {/* The board's list surface (`k-card list`); a grid of cards sits bare on the page. */}
-                <div className={clsx("k-card list", home.view === "grid" && "bare")}>
+                {/*
+                  * The board's list surface (`k-card list`). A grid of cards sits bare on the page, and so
+                  * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
+                  * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
+                  */}
+                <div className={clsx("k-card list", (home.view === "grid" || tab === "launches") && "bare")}>
                 {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
                   : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
@@ -400,8 +393,6 @@ type HomeKeysInput = Readonly<{
   onPortfolio: () => void;
   onSwap: () => void;
   onHelp: () => void;
-  /** The Following key: what it did, for the dock to read out (null when it only opened sign-in). */
-  onFollowing: () => string | null;
 }>;
 
 /**
@@ -419,7 +410,7 @@ function useSlotOpen(slot: string): readonly [boolean, (open: boolean) => void] 
  * takes its own) and Blast mode (no host yet). Quiet while typing, in a dialog or with a modifier.
  * Returns what the last key did, for the page to read out.
  */
-function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowing }: HomeKeysInput): string {
+function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp }: HomeKeysInput): string {
   const pushRoute = useRoutePush();
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();
@@ -438,7 +429,6 @@ function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp, onFollowi
         home.setPay(next);
         return `Pay with ${PAY_COIN[next]}`;
       }
-      case "following": return onFollowing();
       case "view":
         home.setView(home.view === "list" ? "grid" : "list");
         return home.view === "list" ? "Grid" : "List";

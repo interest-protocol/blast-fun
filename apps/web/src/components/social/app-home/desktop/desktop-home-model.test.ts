@@ -63,19 +63,38 @@ test("a key does nothing while typing, with a modifier, on a repeat or once take
 test("saved keys hold only when every key is one and unique", () => {
   const saved = JSON.parse(JSON.stringify({ ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, launch: "K" } }));
   assert.equal(keysFrom(saved).actions.launch, "K");
-  assert.equal(keysFrom({ ...saved, actions: { ...saved.actions, launch: "B" } }), DEFAULT_HOTKEYS);
-  assert.equal(keysFrom({ ...saved, actions: { ...saved.actions, launch: "KK" } }), DEFAULT_HOTKEYS);
-  assert.equal(keysFrom({ actions: saved.actions }), DEFAULT_HOTKEYS);
-  assert.equal(keysFrom("nope"), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "B" } }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "KK" } }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ actions: saved.actions }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom("nope"), DEFAULT_HOTKEYS);
+  // A set this device cannot use still leaves Q on the tab in the first place.
+  const turned = [...DESKTOP_TAB_ORDER].reverse();
+  assert.deepEqual(turned.map((tab) => keysFrom("nope", turned).tabs[tab]), ["Q", "W", "E"]);
 });
 
-test("keys saved while Following was a tab keep E, now on the Following filter", () => {
-  const { following, ...actions } = { ...DEFAULT_HOTKEYS.actions, launch: "K" };
-  const old = keysFrom({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, following } });
-  assert.equal(old.actions.following, "E");
-  assert.equal(old.actions.launch, "K");
-  assert.deepEqual(Object.keys(old.tabs).toSorted(), [...DESKTOP_TAB_ORDER].toSorted());
-  assert.deepEqual(hotkeyTarget(press("e"), DEFAULT_HOTKEYS, false), { kind: "action", action: "following" });
+test("keys saved while Following held one deal the three tabs Q W E again", () => {
+  const actions = { ...DEFAULT_HOTKEYS.actions, launch: "K", following: "E" };
+  const old = keysFrom({ actions, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R" } });
+  assert.equal("following" in old.actions, false, "the Following key is gone");
+  assert.equal(old.actions.launch, "K", "the reader's own action keys stay");
+  assert.deepEqual(old.tabs, DEFAULT_HOTKEYS.tabs, "and the strip reads Q W E");
+  assert.deepEqual(hotkeyTarget(press("e"), old, false), { kind: "tab", tab: "posts" }, "E is Posts, never Following");
+  const savedAsATab = keysFrom({ actions: DEFAULT_HOTKEYS.actions, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R", following: "E" } });
+  assert.deepEqual(savedAsATab.tabs, DEFAULT_HOTKEYS.tabs);
+});
+
+test("the migrated keys are dealt over the reader's own strip, and an action on Q W E is swapped, not dropped", () => {
+  const [launches, trending, posts] = DESKTOP_TAB_ORDER;
+  const turned = [posts!, launches!, trending!];
+  const saved = { actions: { ...DEFAULT_HOTKEYS.actions, following: "E" }, tabs: { [posts!]: "Q", [launches!]: "W", [trending!]: "R" } };
+  const dealt = keysFrom(saved, turned);
+  assert.deepEqual(turned.map((tab) => dealt.tabs[tab]), ["Q", "W", "E"], "the strip still reads Q W E left to right");
+  assert.deepEqual(hotkeyTarget(press("q"), dealt, false), { kind: "tab", tab: posts }, "Q reaches the tab in the first place");
+
+  const taken = keysFrom({ actions: { ...DEFAULT_HOTKEYS.actions, view: "E", following: "G" }, tabs: { ...DEFAULT_HOTKEYS.tabs, posts: "R" } });
+  assert.deepEqual(taken.tabs, DEFAULT_HOTKEYS.tabs, "Posts takes E");
+  assert.equal(taken.actions.view, "R", "and the action that held E takes the key Posts gave up");
+  assert.equal(taken.actions.launch, DEFAULT_HOTKEYS.actions.launch, "the rest of the reader's keys are untouched");
 });
 
 test("a saved tab order holds only with each tab once; moves clamp", () => {
@@ -90,12 +109,12 @@ test("a saved tab order holds only with each tab once; moves clamp", () => {
   assert.deepEqual(moveTab(DESKTOP_TAB_ORDER, first!, -5), DESKTOP_TAB_ORDER);
 });
 
-test("a moved tab takes its new place's key, so the strip reads Q W R left to right", () => {
+test("a moved tab takes its new place's key, so the strip reads Q W E left to right", () => {
   const [first, second, third] = DESKTOP_TAB_ORDER;
   const board = DEFAULT_HOTKEYS.tabs;
   const next = moveTab(DESKTOP_TAB_ORDER, third!, 0);
   const dealt = keysInOrder(DESKTOP_TAB_ORDER, next, board);
-  assert.deepEqual(next.map((tab) => dealt[tab]), ["Q", "W", "R"], "the keys stay in the strip's order");
+  assert.deepEqual(next.map((tab) => dealt[tab]), ["Q", "W", "E"], "the keys stay in the strip's order");
   assert.equal(dealt[third!], "Q", "the tab that moved to the front answers to the first key");
   assert.equal(dealt[first!], "W", "and the one it displaced takes the next");
   // Keys a reader set themselves move the same way: by place, keeping the order they put them in.

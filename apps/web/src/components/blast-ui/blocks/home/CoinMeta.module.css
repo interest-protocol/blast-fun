@@ -40,15 +40,110 @@
   row-gap: 0;
 }
 
+/* Every other part drops whole by wrapping onto the clipped second line. The first part has nothing
+   to wrap past, so it stays on the first line however wide it is and was cut at the line's edge with
+   no ellipsis: "Vol $184.2M" read "Vol $184.2", a different number, and silently. It cannot be made
+   to drop (an oversized flex item holds its line even with an empty item before it), so instead it
+   gives way and says so. Measured on a graduated line row at 320px, the widest volume clears the
+   edge by 5px, so this is a guard rather than something seen today. The ellipsis sits on the inner
+   text because `.part` is an `inline-flex` box, where `text-overflow` draws nothing. The First buy
+   press is spared: a coin with no age leaves the press as the only part, so it is the first part
+   too, and clipping it would cut away the `::after` that makes its 44px hit area and its focus ring.
+   A figure can afford to lose its tail; a control cannot lose the finger that reaches it. */
+[data-blast-ui] .meta[data-one-line] > :first-child:not([data-part="first"]) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+[data-blast-ui] .meta[data-one-line] > :first-child:not([data-part="first"]) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A rotating row keeps every figure that shares the slot mounted, one on top of the other in a
+   single grid cell, and shows one. The cell is as wide as the widest of them, so the slot is the
+   same width on every turn and nothing after it moves: no blinking links, no sliding, and the line
+   wraps exactly as it does when it is not rotating, dropping the links whole when the row runs out
+   of room. The first attempt did the opposite, pinning the links and letting the figure shrink into
+   an ellipsis, which spent the row's width on link glyphs and left the number as `Vol …`, or cut a
+   holder count to `1…`. A figure that cannot be read whole is worth less than no figure, and the
+   links are what this row gives up first (see `CoinMetaProps.trail`). `visibility` rather than
+   `display` keeps every figure's width in the cell, and takes the hidden ones out of the
+   accessibility tree, which the stable spoken pair replaces.
+
+   The turn slides downward: the figure leaving lifts 0.42em out of the line and the next comes down
+   from that same place into it, the two overlapping (Jose, 2026-12-11, after comparing a cut, two fade lengths, a slide and a blur
+   on a real row at 390px, with a real tick beside them to judge against). A 210ms fade shipped
+   first and he could not see it on a phone at all, and an effect nobody can see does not earn its
+   place (LEAN-1). Two arguments were put against the slide and lost on the evidence: it borrows
+   the roll's gesture, so a real tick in the same 20px is no longer the only thing that moves, and
+   the travel is clipped by this 1.125rem line. He judged both against the real thing and chose the
+   slide anyway, and the second objection is now answered rather than overruled: the turn goes
+   downward (Jose, 2026-12-11, having compared the two on his phone — "down feels more natural to
+   me, but it's very hard to tell for a human"). A price roll always rises, so a turn that descends
+   leaves the roll the only thing on this line moving upward, which is what HEAT-2 wants: both his
+   preference and the ladder point one way, so do not flip it back for tidiness.
+
+   The direction is close to subliminal at 0.42em, and he said so. What a trader actually reads is
+   the crossfade; the travel only makes the swap feel deliberate instead of like a glitch. That is
+   the whole job, and it is why more distance is not worth buying with more clipping.
+
+   It is a transition and not a keyframe, so it never plays on mount, where a scroll, a re-rank or
+   a lane switch would otherwise animate a change that never happened. `visibility` stays the
+   resting state and flips with the motion: on opacity alone the invisible figures would still take
+   hit-tests, and the last of them in the DOM would own the tooltip whichever one was showing.
+   Transform works here only because a grid item is blockified; on a plain inline span it would do
+   nothing. Every row still turns on the one clock, as HEAT-6 requires: a per-row stagger would
+   pull the eye down the list and leave something moving a fifth of the time, where one turn reads
+   as a single event. */
+[data-blast-ui] .meta[data-one-line][data-rotating] .slot {
+  display: inline-grid;
+  align-items: center;
+}
+[data-blast-ui] .meta[data-one-line][data-rotating] .slot > * {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-0.42em);
+  transition: opacity 80ms linear, transform 160ms linear, visibility 0s linear 80ms;
+}
+[data-blast-ui] .meta[data-one-line][data-rotating] .slot > [data-on] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  /* The figure must be solid while it is still moving, or the movement is spent on something nobody
+     can see. The first slide shipped with `--ease-std` and an 80ms delay on both properties, and the
+     measured result was 0.00px of visible travel: fully opaque at 300ms, by which time a hard
+     ease-out (.23, 1, .32, 1) had finished the whole rise. Jose reported it as no animation on a
+     real phone, and he was right. Opacity now lands at 80ms with no delay and the travel is linear
+     over 260ms, which leaves 3.78px of the 5.46px rise in front of the eye (sampled at 390px) —
+     about seven tenths of it.
+     Linear on purpose: an ease-out front-loads the distance into the invisible part. Keep the two
+     numbers in step, and keep the figure solid well before the travel is spent. */
+  transition: opacity 80ms linear, transform 260ms linear, visibility 0s;
+}
+/* The clock never runs under reduced motion, so this only catches a turn already in flight. */
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .meta[data-one-line][data-rotating] .slot > * {
+    transition: none;
+  }
+}
+
 /* A one-line row with the First buy press: nothing is clipped around the press (its 44 px hit area and
    focus ring reach past the line), so the line stays on one row and the text before it truncates instead. */
 [data-blast-ui] .meta[data-one-line][data-press] {
   flex-wrap: nowrap;
   overflow: visible;
 }
+/* Only the age comes before the press, and it is the part that gives way: without this it is `flex: none`
+   and the press is pushed out over the market cap instead. The ellipsis is on the inner text, because
+   `.part` is an `inline-flex` box and `text-overflow` draws nothing on one. */
 [data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) {
   flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
+}
+[data-blast-ui] .meta[data-one-line][data-press] > :not(:last-child) > * {
   overflow: hidden;
   text-overflow: ellipsis;
 }

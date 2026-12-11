@@ -2,7 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
@@ -83,19 +83,35 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
       </>
     );
   }
+  const head = (
+    <div className="hp-head">
+      {sort}
+      <div aria-live="polite" className="np-slot">{pill}</div>
+    </div>
+  );
+  return <DesktopPanel {...props} head={head} list={list} moreRows={more} />;
+}
+
+/**
+ * The desktop panel: the feed, and the rail beside it. With nothing to put in the rail the feed takes
+ * its 300px track and the 24px gap, rather than sitting beside 324px of nothing; the rail returns the
+ * moment either section has something to say.
+ */
+function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
+  PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
+  // The rail keeps its track whether or not it has anything in it. Giving the space back when it
+  // is empty re-measures every post the moment a later page adds a call or a second post about
+  // one coin, and that read lands mid-scroll.
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className={clsx("hp-wrap", grid && styles.gridWrap)}>
+        <div className="hp-wrap">
           <div className="hp-feed">
-            <div className="hp-head">
-              {sort}
-              <div aria-live="polite" className="np-slot">{pill}</div>
-            </div>
+            {head}
             {list}
-            {more}
+            {moreRows}
           </div>
-          <PostsRail calls={props.calls ?? []} onOpenCall={props.onOpenCall ?? (() => undefined)} talk={props.talk ?? []} />
+          <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />
         </div>
       </div>
     </div>

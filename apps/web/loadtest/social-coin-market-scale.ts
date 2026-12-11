@@ -9,7 +9,8 @@
 // price history over 25 hours, its 100 largest holders being accounts with up to 400 rows each of
 // it, and two vesting schedules. For the parity gaps: 50,000 active whys on activity rows (each by
 // the row's own account; four on each of the hot coin's 100 largest holders' rows) and trust flags
-// on a third of the sales.
+// on a third of the sales. One hot curve coin repeats the hot coin's trades and holders with no
+// sale, five of its largest holders being bots with 100,000 trades each of other curve coins.
 //
 // `bench` runs each statement under EXPLAIN (ANALYZE) — planning + execution, SCALE_RUNS times
 // after 3 warm-ups — as `blast_replica` (the routes read the replica), then each whole read as its
@@ -31,8 +32,8 @@ import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/dat
 import { PRESALE_BACKER_SAMPLE_COMMITS } from "@blast/core/modules/social/contracts/presales.ts";
 import type { PresaleTerms } from "@blast/core/modules/presale/terms/index.ts";
 import { COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { BIG_TRADES_SQL, MY_TRADES_SQL, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
-import { HOLDER_LEDGER_SQL, HOLDER_WHYS_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { BIG_TRADES_SQL, COIN_CREATOR_SQL, WALLET_TRADES_SQL, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
+import { CURVE_HOLDER_LEDGER_SQL, HOLDER_LEDGER_SQL, HOLDER_WHYS_SQL, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { CALL_WHYS_SQL, readCalls } from "@blast/server/modules/social/profiles/calls.ts";
 import { readStatusCounts } from "@blast/server/modules/social/presales/summary.ts";
 import { MARKET_COIN_SQL, MARKET_TRADES_SQL, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
@@ -65,6 +66,10 @@ const OPEN_PAGE = Array.from({ length: 20 }, (_, i) => `0x${`5a1e${(2 + i * 10).
 /** A holder of the hot coin with the most rows of it, two wallets, sharing its portfolio. */
 const HEAVY = { account: "00000000-0000-4000-8000-000000000001", wallets: [`0x${"a11e71".padStart(64, "0")}`] };
 const WHYS = 50_000;
+/** The hot curve coin: the hot coin's trades and holders again, launched on a curve with no sale. */
+const curveCoin = `0x${"c0de".padStart(64, "0")}::coin::HOTCURVE`;
+/** Of its largest holders, this many are bots, each with this many trades of other curve coins. */
+const CURVE_BOTS = 5, CURVE_BOT_ROWS = Math.min(100_000, ACTIVITY / 10);
 
 async function seed() {
   const admin = createPool(URL_, { max: 2 });
@@ -217,6 +222,31 @@ async function seed() {
      SELECT ${presaleId("n")}, true, 'scale', $1::bigint, $1::bigint FROM generate_series(0, ${PRESALES - 1}) n WHERE n % 3 = 0`,
     [NOW],
   );
+  await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type,name,symbol,decimals) VALUES ($1,'Hot curve','HOTCURVE',9),($2,'USDC','USDC',6) ON CONFLICT DO NOTHING", [curveCoin, USDC]);
+  await admin.query(`INSERT INTO pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+    VALUES ('blast_curve:0xc701','blast_curve',$1,$2,'live',1,$3,'7000000000','{"graduation_target":"8000000000"}')`, [curveCoin, USDC, NOW - 26 * DAY]);
+  await admin.query(`INSERT INTO coins (coin_type,decimals,launcher,creator,metadata,pool_key,created_checkpoint,created_at_ms,currency_supply,balance_0x0)
+    VALUES ($1,9,$2,$2,'{}','blast_curve:0xc701',1,$3,1000000000000000000,0)`, [curveCoin, HEAVY.wallets[0], NOW - 26 * DAY]);
+  // A third of its rows come from balance changes, so the completeness flag is read for them.
+  await admin.query(
+    `INSERT INTO blast_infra_fixture.activity (checkpoint, tx_slot, event_slot, part, timestamp_ms, digest, kind, product, actor, tx_sender,
+       presale_id, coin_type, quote_type, quote_amount, coin_amount, quote_refund, usd_value, usd_price_as_of_ms, venue)
+     SELECT checkpoint + 20000000, tx_slot, CASE WHEN checkpoint % 3 = 0 THEN 4294967295 ELSE event_slot END, part, timestamp_ms, 'C' || digest,
+       CASE WHEN kind = 'presale_claim' THEN 'trade_buy' ELSE kind END, 'market', actor, tx_sender,
+       NULL, $2, quote_type, quote_amount, coin_amount, NULL, coalesce(usd_value, 5), usd_price_as_of_ms, 'blast_curve'
+     FROM blast_infra_fixture.activity WHERE coin_type = $1 AND checkpoint >= 20000000`,
+    [hotCoin, curveCoin],
+  );
+  await admin.query(
+    `INSERT INTO blast_infra_fixture.activity (checkpoint, tx_slot, event_slot, part, timestamp_ms, digest, kind, product, actor, tx_sender,
+       presale_id, coin_type, quote_type, quote_amount, coin_amount, quote_refund, usd_value, usd_price_as_of_ms, venue)
+     SELECT 60000000 + b * 1000000 + i, 0, 1, 0, $1::bigint - 25::bigint * ${DAY} + i * 20::bigint, 'Db' || b || '-' || i,
+       CASE WHEN i % 2 = 0 THEN 'trade_buy' ELSE 'trade_sell' END, 'market', ${wallet("1 + b")}, ${wallet("1 + b")},
+       NULL, '0x' || lpad('b07' || to_hex(i % 500), 64, '0') || '::coin::B', $2, 5000000, 100000000000, NULL, 5, $1::bigint, 'blast_curve'
+     FROM generate_series(0, ${CURVE_BOTS - 1}) b, generate_series(0, ${CURVE_BOT_ROWS - 1}) i`,
+    [NOW, USDC],
+  );
+  await admin.query("INSERT INTO blast_infra_fixture.coin_balances SELECT $2, owner, balance, 1 FROM blast_infra_fixture.coin_balances WHERE coin_type = $1", [hotCoin, curveCoin]);
   await admin.query(advanceWatermark(100_000_000, 0, "market"));
   await admin.query(advanceWatermark(100_000_000, 0, "presale"));
   await admin.query("VACUUM ANALYZE");
@@ -279,7 +309,7 @@ async function bench() {
   const plans: Record<string, string> = {};
   const problems: string[] = [];
   const nowMs = Date.now();
-  const terms = async (id: string) => (id === hotPresale ? { presaleId: id, supply: { total: "1000000000000000000" } } as unknown as PresaleTerms : null);
+  const terms = async (id: string) => (id === hotPresale ? { presaleId: id, supply: { total: "1000000000000000000" }, burnable: false } as unknown as PresaleTerms : null);
 
   // The answers first.
   const market = await readHomeMarket(replica, hotCoin, { nowMs, terms, hiddenKinds: [] });
@@ -293,8 +323,8 @@ async function bench() {
   console.log(`holders: ${holders.holders.length}, ${shared.length} with a basis`);
   if (holders.holders.length !== 100 || shared.length === 0) problems.push(`holders: ${holders.holders.length} rows, ${shared.length} with a basis`);
   const [big, mine] = await Promise.all([
-    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000 }, null, { nowMs, hiddenKinds: [] }),
-    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - 7 * DAY, toMs: clock, minUsd: 1_000 }, HEAVY.wallets, { nowMs, hiddenKinds: [] }),
+    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000, creator: false }, null, { nowMs, hiddenKinds: [] }),
+    readChartTrades(replica, { coinType: hotCoin, fromMs: clock - 7 * DAY, toMs: clock, minUsd: 1_000, creator: false }, HEAVY.wallets, { nowMs, hiddenKinds: [] }),
   ]);
   console.log(`chart: ${big.trades.length} big trades (truncated ${big.truncated}), ${mine.trades.length} of the heavy wallet's`);
   if (big.trades.length === 0 || mine.trades.length === 0) problems.push("chart: an overlay is empty");
@@ -321,16 +351,25 @@ async function bench() {
   timings.push(await explained(replicaPool, "market trades statement, the hot coin (60,000 trades in its day)", MARKET_TRADES_SQL, [hotCoin, clock, marketCp, ["trade_buy", "trade_sell"]], plans));
   timings.push(await explained(replicaPool, "market coin statement (price, four opening prices, vesting, pool reserves)", MARKET_COIN_SQL, [hotCoin, clock], plans));
   timings.push(await explained(replicaPool, "holders' ledger statement, the hot coin's 100 largest (400 rows each)", HOLDER_LEDGER_SQL, [holderWallets, hotPresale, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, marketCp, marketCp], plans));
+  timings.push(await explained(replicaPool, `curve holders' ledger statement, the hot curve coin's 100 largest, ${CURVE_BOTS} of them bots`, CURVE_HOLDER_LEDGER_SQL, [holderWallets, curveCoin, [...COST_BASIS_KINDS], COST_BASIS_ROWS_PER_WALLET + 1, marketCp], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 24 h", BIG_TRADES_SQL, [hotCoin, clock - DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
   timings.push(await explained(replicaPool, "big trades statement, the hot coin, 30 days", BIG_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], "1000", 201], plans));
-  timings.push(await explained(replicaPool, "my trades statement, a holder's wallet, 7 days", MY_TRADES_SQL, [hotCoin, clock - 7 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets, 201], plans));
+  timings.push(await explained(replicaPool, "my trades statement, a holder's wallet, 7 days", WALLET_TRADES_SQL, [hotCoin, clock - 7 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets, 201], plans));
+  timings.push(await explained(replicaPool, "creator lookup statement, the hot coin", COIN_CREATOR_SQL, [hotCoin], plans));
+  timings.push(await explained(replicaPool, "creator trades statement, the hot coin, 30 days", WALLET_TRADES_SQL, [hotCoin, clock - 30 * DAY, clock, marketCp, ["trade_buy", "trade_sell"], HEAVY.wallets.slice(0, 1), 201], plans));
   timings.push(await explained(replicaPool, "facepile statement, a 20-sale list page", BACKER_SAMPLE_SQL, [OPEN_PAGE, PRESALE_BACKER_SAMPLE_COMMITS], plans));
   timings.push(await explained(replicaPool, "parity: holders' whys statement, the hot coin's 100 largest", HOLDER_WHYS_SQL, [holderAccounts, hotPresale, hotCoin, []], plans));
   timings.push(await explained(replicaPool, "parity: calls' whys statement, the heavy holder's calls", CALL_WHYS_SQL, [HEAVY.account, calledSales], plans));
   timings.push(await explained(replicaPool, "parity: tab counts statement, 2,000 sales, verified_team=true", countStatements[0]!.text, countStatements[0]!.values, plans));
   timings.push(await timed("whole read: /home/market, the hot coin", () => readHomeMarket(replica, hotCoin, { nowMs, terms, hiddenKinds: [] })));
   timings.push(await timed("whole read: /home/holders?limit=100, the hot coin", () => readHomeHolders(replica, hotCoin, 100, { nowMs, terms, hiddenKinds: [] })));
-  timings.push(await timed("whole read: /home/trades, the hot coin, 24 h", () => readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000 }, null, { nowMs, hiddenKinds: [] })));
+  timings.push(await timed("whole read: /home/holders?limit=100&exits=1, the hot coin", () => readHomeHolders(replica, hotCoin, 100, { nowMs, terms, hiddenKinds: [], exits: true })));
+  const curveHolders = await readHomeHolders(replica, curveCoin, 100, { nowMs, terms, hiddenKinds: [], exits: true });
+  const curveExits = curveHolders.holders.filter((holder) => typeof holder.sold_atoms === "string" && holder.sold_atoms !== "0").length;
+  console.log(`curve holders: ${curveHolders.holders.length}, ${curveExits} with exits`);
+  if (curveExits === 0) problems.push("curve holders: none has exits");
+  timings.push(await timed("whole read: /home/holders?limit=100&exits=1, the hot curve coin", () => readHomeHolders(replica, curveCoin, 100, { nowMs, terms, hiddenKinds: [], exits: true })));
+  timings.push(await timed("whole read: /home/trades, the hot coin, 24 h", () => readChartTrades(replica, { coinType: hotCoin, fromMs: clock - DAY, toMs: clock, minUsd: 1_000, creator: false }, null, { nowMs, hiddenKinds: [] })));
   timings.push(await timed("whole read: tab counts, unfiltered", () => readStatusCounts(replica, { nowMs })));
   timings.push(await timed("whole read: /profiles/{callsign}/calls, the heavy holder", () => readCalls(replica, HEAVY.account, nowMs)));
 

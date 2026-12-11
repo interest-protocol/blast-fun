@@ -6,8 +6,8 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
-import { DEFAULT_HOTKEYS, HOME_ACTIONS, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
+import { DESKTOP_TAB_KEYS, DESKTOP_TAB_ORDER, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/desktop-tabs.ts";
+import { DEFAULT_HOTKEYS, HOME_ACTIONS, keysInOrder, setHotkey, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 
 export const KEYS_KEY = "blast.keys";
 export const TABS_KEY = "blast.tabs";
@@ -17,20 +17,36 @@ export const DEFAULT_DESKTOP_PREFS: DesktopPrefs = { keys: DEFAULT_HOTKEYS, tabs
 
 const ONE_KEY = /^[A-Z0-9/?.,;'[\]\\=`-]$/;
 
-/** Saved keys, when every action and tab has one key and no two share it; else the board's. */
-export function keysFrom(raw: unknown): HomeHotkeys {
-  if (typeof raw !== "object" || raw === null) return DEFAULT_HOTKEYS;
+/**
+ * Saved keys, when every action and tab has one key and no two share it; else the board's.
+ * `tabOrder` is the reader's own strip (`tabsFrom`), because a key belongs to a place in it: the
+ * board's keys are dealt over that strip, so Q always reaches the tab in the first place.
+ */
+export function keysFrom(raw: unknown, tabOrder: readonly DesktopHomeTab[] = DESKTOP_TAB_ORDER): HomeHotkeys {
+  const dealt = keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DESKTOP_TAB_KEYS);
+  const board: HomeHotkeys = { ...DEFAULT_HOTKEYS, tabs: dealt };
+  if (typeof raw !== "object" || raw === null) return board;
   const { actions, tabs } = raw as Record<string, unknown>;
-  if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return DEFAULT_HOTKEYS;
+  if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return board;
+  const a = actions as Record<string, unknown>;
   const t = tabs as Record<string, unknown>;
-  // Keys saved while Following was a tab keep its key on the Following action that replaced it.
-  const a: Record<string, unknown> = { following: t.following, ...actions };
   const all = [...HOME_ACTIONS.map((id) => a[id]), ...DESKTOP_TAB_ORDER.map((id) => t[id])];
-  if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return DEFAULT_HOTKEYS;
-  return {
+  if (!all.every((key) => typeof key === "string" && ONE_KEY.test(key)) || new Set(all).size !== all.length) return board;
+  const saved: HomeHotkeys = {
     actions: Object.fromEntries(HOME_ACTIONS.map((id) => [id, a[id]])) as Record<HomeAction, string>,
     tabs: Object.fromEntries(DESKTOP_TAB_ORDER.map((id) => [id, t[id]])) as Record<DesktopHomeTab, string>,
   };
+  if (!("following" in a) && !("following" in t)) return saved;
+  // Saved while Following held a key: it is gone, and the three tabs take the board's Q W E. A tab
+  // key the reader set themselves goes with the four-key strip; an action sitting on Q, W or E takes
+  // the tab's old key, the swap the Shortcuts dialog would make.
+  let keys = saved;
+  for (const tab of DESKTOP_TAB_ORDER) {
+    const change = setHotkey(keys, `t:${tab}`, dealt[tab]);
+    if ("why" in change) return board;
+    keys = change.keys;
+  }
+  return keys;
 }
 
 /** A saved order, when it holds each tab once; else the board's. An order saved with the old Following tab keeps the rest in place. */
@@ -74,7 +90,11 @@ function stored(key: string): string {
 
 function snapshot(): DesktopPrefs {
   const text = `${stored(KEYS_KEY)}\n${stored(TABS_KEY)}\n${unsavedCount}`;
-  if (cached?.text !== text) cached = { text, prefs: { keys: keysFrom(read(KEYS_KEY)), tabs: tabsFrom(read(TABS_KEY)), ...unsaved } };
+  if (cached?.text !== text) {
+    // The keys are dealt over the strip in force, so an order this device would not keep still counts.
+    const tabs = unsaved.tabs ?? tabsFrom(read(TABS_KEY));
+    cached = { text, prefs: { tabs, keys: unsaved.keys ?? keysFrom(read(KEYS_KEY), tabs) } };
+  }
   return cached.prefs;
 }
 

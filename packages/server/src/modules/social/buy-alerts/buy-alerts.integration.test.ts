@@ -8,7 +8,7 @@ import { accountId, activityAssets, activityOrigin, activityRow, activityWallets
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 
-test("followed buy alerts: a named buy of a shown coin has a card; a missing row or coin is an uncached 404; everything else is a cached null; followed wallets stay private", { skip: !databaseUrl }, async () => {
+test("followed buy alerts: a named buy of a shown coin has a card; a missing row or coin is an uncached 404; everything else is a cached null; followed wallets and their people stay private", { skip: !databaseUrl }, async () => {
   const fixture = await createActivityStreamFixture(databaseUrl!, Date.now());
   try {
     const { admin, now } = fixture;
@@ -81,8 +81,14 @@ test("followed buy alerts: a named buy of a shown coin has a card; a missing row
     const followed = await wallets(fixture.bearer("maya"));
     assert.equal(followed.status, 200);
     assert.equal(followed.headers.get("cache-control"), "private, no-store");
-    assert.deepEqual(await followed.json(), { wallets: [activityWallets.late] }, "the private account's wallet is never listed");
-    assert.deepEqual(await (await wallets(fixture.bearer("solo"))).json(), { wallets: [] });
+    const listed = (await followed.json()) as { wallets: string[]; people: { wallet: string; actor: { type: string; callsign: string } }[] };
+    assert.deepEqual(listed.wallets, [activityWallets.late], "the private account's wallet is never listed");
+    // The person comes with the wallet, so a tab names their trade as it lands instead of reading a card.
+    assert.equal(listed.people.length, 1);
+    assert.equal(listed.people[0]?.wallet, activityWallets.late);
+    assert.equal(listed.people[0]?.actor.type, "account");
+    assert.ok(listed.people[0]?.actor.callsign, "and is named by the same rule the card used");
+    assert.deepEqual(await (await wallets(fixture.bearer("solo"))).json(), { wallets: [], people: [] });
   } finally {
     await fixture.close();
   }

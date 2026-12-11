@@ -9,7 +9,7 @@ const { createRoot } = await import("react-dom/client");
 const { TileRing } = await import("../../kit/Tile.tsx");
 const { PhoneCoinRow } = await import("./phone/PhoneCoinRow.tsx");
 const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
-const { BOARD_NEW, BOARD_GRADUATED } = await import("./phone/example-phone-coins.ts");
+const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
@@ -207,6 +207,101 @@ test("a list row keeps the figures that carry signal in its gray line and drops 
   assert.ok(!/\$0|\b0 (trades|sells)/.test(zeroLine), `zero counts are left out, got "${zeroLine}"`);
 });
 
+/**
+ * A phone row has about 140px for its gray line, and a coin trading hard fills it many times over.
+ * Left to wrap, the reported row stood four lines tall while its neighbours stood one, and the lane
+ * came apart (2026-12-10). So the line is held to one row and the row carries only what fits: how
+ * old it is, how much traded and how many hold it, with the links last because they are the first
+ * thing worth giving up. What the row leaves out it leaves out for a reader too, so a glance and a
+ * screen reader get the same row; the desktop row, which has the width, still draws all of it.
+ */
+test("a busy coin never grows the phone row: one line, its best figure first, the rest taking turns", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const busy = {
+    ...BOARD_NEW[0]!,
+    age: "31m",
+    holders: 10,
+    holderChange: BUSY_HOLDER_CHANGE,
+    links: { x: "#x", web: "#web", telegram: "#tg" },
+    activity: BUSY_ACTIVITY,
+  };
+  await act(async () => root.render(<PhoneCoinRow coin={busy} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  assert.ok(meta.hasAttribute("data-one-line"), "the phone row's line is held to one row");
+
+  const drawn = meta.cloneNode(true) as Element;
+  for (const spoken of drawn.querySelectorAll(".vh")) spoken.remove();
+  for (const waiting of drawn.querySelectorAll('[data-part="turn"] > span > *:not([data-on])')) waiting.remove();
+  const seen = (drawn.textContent ?? "").replace(/\s+/g, " ");
+  for (const gone of ["buys", "sells", "Liq", "5m"]) {
+    assert.ok(!seen.includes(gone), `${gone} is left to the coin page, got "${seen}"`);
+  }
+  assert.ok(seen.includes("31m"), `the age stays on the row, got "${seen}"`);
+
+  // One figure fits after the age, so the row shows the figure that is most worth knowing about this
+  // coin and the rest take turns in that slot. Holders are arriving fast here, which beats an
+  // ordinary volume, so the holder count leads: this is the figure the old fixed order always cut.
+  assert.equal((drawn.querySelector('[data-part="turn"]')?.textContent ?? "").trim(), "10", `the holder count leads, got "${seen}"`);
+
+  // Every figure that shares the slot stays mounted and one is shown, so the slot is always as wide
+  // as its widest figure. That is what keeps the links from blinking and sliding on the clock: the
+  // first attempt let the figure shrink instead, and spent the row's width on link glyphs.
+  const sharing = [...meta.querySelectorAll('[data-part="turn"] > span > *')];
+  assert.equal(sharing.length, 4, "volume, holders, the trade count and liquidity share the slot");
+  const inSlot = sharing.map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim());
+  assert.ok(inSlot.some((text) => text.includes("27 trades")), `the narrow line takes the pair as one count, got ${JSON.stringify(inSlot)}`);
+  assert.ok(!inSlot.some((text) => text.includes("buys")), `and never the pair itself, got ${JSON.stringify(inSlot)}`);
+  assert.deepEqual(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "exactly one of them is shown");
+
+  // `data-part` is also what the CSS keys on to spare the First buy press, so it is pinned here.
+  const order = [...meta.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"));
+  assert.deepEqual(order, ["age", "turn", "trail"]);
+
+  // The eye gets one figure at a time, so the reader gets all of them once instead of hearing the
+  // row's name change under them every few seconds.
+  assert.ok(meta.hasAttribute("data-rotating"), "a row with more figures than slots is marked rotating");
+  assert.equal(meta.querySelector('[data-part="turn"]')?.getAttribute("aria-hidden"), "true", "the turning slot is not read twice");
+  const stable = (meta.querySelector(":scope > .vh")?.textContent ?? "");
+  for (const heard of ["holders", "traded in the last 24 hours"]) {
+    assert.ok(stable.toLowerCase().includes(heard), `the reader hears the ${heard} whatever the clock shows, got "${stable}"`);
+  }
+
+  // The row speaks what it shows, no less and no more: a reader gets the same figures a glance does,
+  // with their full words. What the row leaves to the coin page it leaves there for everyone, so the
+  // dropped figures must not linger as spoken-only text either.
+  const heard = meta.cloneNode(true) as Element;
+  for (const hidden of heard.querySelectorAll("[aria-hidden='true']")) hidden.remove();
+  const said = (heard.textContent ?? "").replace(/\s+/g, " ");
+  assert.ok(said.includes("10 holders"), `the holder count is spoken, got "${said}"`);
+  for (const gone of ["buys and sells", "of liquidity", "27 trades"]) {
+    assert.ok(!said.includes(gone), `"${gone}" is left to the coin page for a reader too, got "${said}"`);
+  }
+  // Holders arriving fast are pink to the eye; colour is no signal to a reader, so the words are spoken.
+  assert.ok(said.includes("more in the last 5 minutes"), `fast growth is spoken, not colour alone, got "${said}"`);
+
+  // The row's own label says "31m old" in words, so the bare figure here is for the eye only and a
+  // reader hears the age once.
+  const row = container.querySelector(".k-row")!;
+  const spokenRow = [...row.querySelectorAll("[id$='-main'], [id$='-facts']")].map((part) => {
+    const copy = part.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll("[aria-hidden='true']")) hidden.remove();
+    return copy.textContent ?? "";
+  }).join(" ").replace(/\s+/g, " ");
+  assert.equal(spokenRow.match(/31m/g)?.length, 1, `the age is spoken once, got "${spokenRow}"`);
+
+  // The desktop row has the width, so it still draws every figure.
+  const wideCoin = { ...priced, age: busy.age, holders: busy.holders, holderChange: busy.holderChange, activity: busy.activity };
+  await act(async () => root.render(<DesktopCoinRow coin={wideCoin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const wide = (container.querySelector(".k-row-main .k-row-sub")?.textContent ?? "").replace(/\s+/g, " ");
+  for (const kept of ["19 buys", "8 sells", "Liq $12.4K"]) assert.ok(wide.includes(kept), `the desktop row keeps ${kept}, got "${wide}"`);
+  // The count is the narrow line's stand-in for the pair. Showing both would say one thing twice.
+  assert.ok(!wide.includes("27 trades"), `the wide row keeps the pair and not its total, got "${wide}"`);
+});
+
 test("lane rows give a never-traded coin the First buy press, the row's own ⚡", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -226,6 +321,108 @@ test("lane rows give a never-traded coin the First buy press, the row's own ⚡"
     await act(async () => cue.click());
   }
   assert.deepEqual(pressed, [`desktop ${fresh.key}`, `phone ${fresh.key}`]);
+});
+
+test("a never-traded coin with links keeps the First buy press whole, not squeezed by the links after it", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // Links moved to the end of the line, so the press stopped being its last part. The line's rule
+  // truncates every part but the last to keep one row, which clipped away the `::after` that makes
+  // the press's 44px hit area and cut the words "First buy"; and with both on a 130px line the age
+  // shrank to no width at all, leaving its dot behind. The press ends the line now, so nothing
+  // after it is squeezed to nothing or pushed out over the market cap. Holders are here too,
+  // because the component must not rely on the lane's mapper to keep a bought coin from this state.
+  const fresh = { ...priced, holders: 7, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true }, links: { x: "https://x.com/paper" } };
+  await act(async () => root.render(
+    <PhoneCoinRow coin={fresh} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />,
+  ));
+  const meta = container.querySelector("[data-one-line]");
+  assert.ok(meta, "the phone row's line is held to one row");
+  const parts = [...meta.children].map((part) => part.getAttribute("data-part"));
+  // The press and the links together left the age no width at all, and its dot behind. The press wins
+  // the room: the links are what this row gives up first, and the coin page still shows them.
+  assert.deepEqual(parts, ["age", "first"]);
+  const press = meta.querySelector('[data-part="first"]');
+  assert.ok(press?.querySelector("button"), "the press is inside its own marked part, which the CSS spares");
+  assert.ok((meta.textContent ?? "").startsWith(String(fresh.age)), `the age keeps its place before the press, got "${meta.textContent}"`);
+  assert.equal(meta.querySelector(".lr-soc"), null, "the links give way to the press on this line");
+});
+
+test("the desktop First buy press keeps the room its hit area needs", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // `data-press` is what stops the line clipping the press's 44px `::after` and its focus ring. The
+  // desktop row sets `oneLine` and never `compact`, so a condition that reads `compact` silently
+  // drops the attribute here while the phone stays right. The phone row covers the other half.
+  const fresh = { ...priced, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  await act(async () => root.render(<DesktopCoinRow coin={fresh} lane="new" quickBuy={QUICK_BUY_2_SUI} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  assert.ok(meta.querySelector("button"), "the never-traded desktop row has its First buy press");
+  assert.ok(meta.hasAttribute("data-press"), "so the line gives the press its room");
+});
+
+test("a lane with no age shows two figures, because the room is the row's not the page's", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // Only the New lane spends a slot on the age. Graduating and graduated rows have that room back,
+  // and cutting them to one figure would have taken away something they were already showing.
+  const coin = { ...BOARD_NEW[0]!, holders: 10, holderChange: BUSY_HOLDER_CHANGE, activity: BUSY_ACTIVITY };
+  await act(async () => root.render(<PhoneCoinRow coin={coin} lane="graduating" quickBuy={null} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub");
+  assert.ok(meta, "the row has its line");
+  const parts = [...meta.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"));
+  assert.ok(!parts.includes("age"), `a lane with no age spends no slot on it, got ${JSON.stringify(parts)}`);
+  const figures = parts.filter((key) => key !== "trail" && key !== "lead");
+  assert.equal(figures.length, 2, `two figures fit where the age does not, got ${JSON.stringify(parts)}`);
+  // The trade count is wider than the holder count it would share the slot with, and this lane pins
+  // its leader, so taking it here wraps the slot onto the clipped second line and the row loses the
+  // holder count. jsdom has no layout, so the guard is the key: the count never reaches this lane.
+  const slot = meta.querySelector('[data-part="turn"]');
+  const sharing = slot ? [...slot.children].map((figure) => (figure.textContent ?? "").replace(/\s+/g, " ").trim()) : [];
+  assert.ok(!sharing.some((text) => text.includes("trades")), `and never the trade count, got ${JSON.stringify(sharing)}`);
+});
+
+test("buys and sells never ride the narrow slot, at any turn", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // `19 buys \u00b7 8 sells` is wider than the whole line, so its turn would show an empty slot.
+  const coin = { ...BOARD_NEW[0]!, age: "31m", holders: 10, holderChange: BUSY_HOLDER_CHANGE, activity: BUSY_ACTIVITY };
+  await act(async () => root.render(<PhoneCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  const said = (meta.querySelector(":scope > .vh")?.textContent ?? "").toLowerCase();
+  assert.ok(!said.includes("buys"), `buys and sells stay on the wide line, got "${said}"`);
+});
+
+test("a never-traded coin with no age leaves the First buy press alone on the line, still whole", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // With no age the press is the line's only part, so it is the first part as well as the last. The
+  // rule that truncates a too-wide first figure must not reach it: clipping a control cuts away the
+  // `::after` that makes its 44px hit area and its focus ring, which a figure losing its tail does not.
+  const fresh = { ...priced, age: null, activity: { volume: { window: "24h", text: null, label: "No trades yet" }, firstBuy: true } };
+  await act(async () => root.render(
+    <PhoneCoinRow coin={fresh} lane="new" quickBuy={{ amount: "5", coin: "SUI", enough: true, signs: false }} onQuickBuy={() => {}} />,
+  ));
+  const meta = container.querySelector("[data-one-line]");
+  assert.ok(meta, "the phone row's line is held to one row");
+  const parts = [...meta.children].map((part) => part.getAttribute("data-part"));
+  assert.deepEqual(parts, ["first"], "the press is the only part, so it is both first and last");
+  assert.ok(meta.querySelector('[data-part="first"] button'), "and it is still a press");
 });
 
 test("the List keeps the Blast mark beside the Quick Buy chip", async (t) => {
@@ -269,6 +466,39 @@ test("Trending name marks are focusable links to their own row's coin", async (t
     assert.equal(mark.tabIndex, 0, "Tab reaches the mark");
     assert.ok(mark.hasAttribute("data-base-ui-tooltip-trigger"), "focus can open the tip");
   }
+});
+
+/**
+ * A measured zero is a reading, not a gap. The labelled `Holders` cell shows its `0`, the same
+ * figure the coin page gives, so a coin whose only buyer sold out reads as counted rather than
+ * broken; a count nobody has read keeps its empty cell and its reason. The inline holder line on a
+ * row still drops a zero, which the row test above holds.
+ */
+test("a counted zero fills the Holders cell, an unread count leaves it empty", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const base = NEW_GRID[0]!;
+  await act(async () => root.render(<ul>
+    <DesktopCoinCard coin={{ ...base, holders: 0 }} quickBuy={null} onQuickBuy={() => {}} />
+    <DesktopCoinCard coin={{ ...base, holders: null, statsPending: false }} quickBuy={null} onQuickBuy={() => {}} />
+  </ul>));
+  // The card draws its own `li`, so the two cards are the list's own children.
+  const cell = (index: number) => [...container.querySelectorAll("ul > li")][index]!.querySelectorAll(".cell")[3]!;
+  const drawn = (holder: Element) => {
+    const copy = holder.cloneNode(true) as Element;
+    for (const hidden of copy.querySelectorAll(".vh")) hidden.remove();
+    return (copy.querySelector(".value")?.textContent ?? "").trim();
+  };
+  assert.equal(cell(0).querySelector(".label")?.textContent, "Holders");
+  assert.equal(drawn(cell(0)), "0", "nobody holding reads 0");
+  // A counted figure is spoken once, by the card's link label; the cell adds no title of its own.
+  assert.equal(cell(0).getAttribute("title"), null);
+  assert.match([...container.querySelectorAll("ul > li")][0]!.querySelector("a")?.getAttribute("aria-label") ?? "", /0 holders/, "the card's label says the zero");
+  assert.equal(drawn(cell(1)), "", "an unread count draws nothing");
+  assert.equal(cell(1).getAttribute("title"), "Holders: no reading yet");
 });
 
 // Every desktop card draws every stat row (board 2026-12-09). A figure nobody knows leaves its cell
@@ -460,4 +690,33 @@ test("the portfolio sheet and the swap's curve figures never stand a dash in for
   for (const row of rows) assert.ok(row.gainMissing?.note, "each missing gain still says why");
   assert.equal(curveUsd(null, 9, "3.2"), "");
   assert.equal(curveUsd(1n, 9, null), "");
+});
+
+test("a held row spends its line on the figures, because Sell took the rest", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // Sell beside the bolt reserves 8rem of the row at 390px, which leaves this line 90px against an
+  // unheld row's 130px. Measured in Chromium: the age plus its dot plus the widest figure needs
+  // 93.6px of that, so the whole line wrapped onto the clipped second row and the coin showed its
+  // ticker and its age and nothing else. jsdom has no layout, so the guard is what reaches the line.
+  const coin = { ...BOARD_NEW[0]!, holders: 10, holderChange: BUSY_HOLDER_CHANGE, activity: BUSY_ACTIVITY };
+  const quickSell = { onSell: () => {}, out: "SUI" as const, slippagePct: 5, held: true, disabled: false };
+  await act(async () => root.render(<PhoneCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} quickSell={quickSell} />));
+  const meta = container.querySelector(".k-row-main .k-row-sub")!;
+  const parts = [...meta.querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part"));
+  // What has to hold: the age is gone and the figures lead the line. The links may follow — they are
+  // last and `flex: none`, so when they do not fit only they wrap, and the figures keep their room.
+  assert.ok(!parts.includes("age"), `a held row spends no room on the age, got ${JSON.stringify(parts)}`);
+  assert.equal(parts[0], "turn", `the figures lead the line, got ${JSON.stringify(parts)}`);
+  // One slot, not a pinned leader: this row has less room than the lane that drops the age, not more.
+  const sharing = [...meta.querySelector('[data-part="turn"] > *')!.children];
+  assert.ok(sharing.length >= 3, `every figure shares the one slot, got ${sharing.length}`);
+  assert.equal(sharing.filter((figure) => figure.hasAttribute("data-on")).length, 1, "and one of them shows");
+  // The eye loses the age; a reader must not. The row's own label still says it.
+  const spoken = (container.querySelector(".k-row-main")?.parentElement?.textContent ?? "").replace(/\s+/g, " ");
+  // The age itself, not the word: `includes("old")` was being satisfied by "h-old-ers" on this row.
+  assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
 });

@@ -3,12 +3,13 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
-import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SearchIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "../../../kit/KitDialog.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
+import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { capNumber } from "../dollar-text.ts";
 import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
 import type { MoneyRange } from "../money-range.ts";
@@ -33,6 +34,7 @@ export type DesktopSearchProps = Readonly<{
 /** Home's Search launcher and centered results dialog. */
 export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpenChangeComplete, hotkey, listId, activeId, onKeyDown, children }: DesktopSearchProps) {
   const input = useRef<HTMLInputElement>(null);
+  const inputId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const from = useRef<HTMLElement | null>(null);
   const changeOpen = (next: boolean) => {
@@ -83,8 +85,8 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
         wide
       >
         <KitDialogHeader title="Search" />
-        <FieldBox size="md">
-          <SearchIcon />
+        <FieldBox element="div" size="md">
+          <FieldBoxIcon htmlFor={inputId}><SearchIcon /></FieldBoxIcon>
           <FieldBoxInput
             aria-activedescendant={activeId}
             aria-autocomplete="list"
@@ -93,6 +95,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             aria-label="Search coins, people and posts"
             autoComplete="off"
             enterKeyHint="go"
+            id={inputId}
             onChange={(event) => onQueryChange(event.target.value.slice(0, 64))}
             onKeyDown={onKeyDown}
             placeholder="Search coins, people and posts"
@@ -101,6 +104,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
             spellCheck={false}
             value={query}
           />
+          <PasteChip size="xs" target={input} value={query} />
         </FieldBox>
         {children}
       </KitDialogPopup>

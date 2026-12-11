@@ -94,6 +94,28 @@ export type CostBasisRow = Readonly<{
 export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean }>;
 
 /**
+ * Chain PnL's completeness flag for the ledger row `r`, and the join that reads it: false for an unresolved trade or a
+ * balance-derived one that shares its transaction with an opposite curve trade, null for a balance-derived one chain
+ * PnL has not classified. Either makes the position's figures unknown (`isAccounted`).
+ */
+export const ACCOUNTING_COMPLETE_SQL = `CASE WHEN r.kind = 'trade_unresolved' THEN false
+      WHEN r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
+        THEN flow.accounting_complete
+      ELSE true END`;
+export const ACCOUNTING_FLOW_JOIN_SQL = `LEFT JOIN LATERAL (
+    SELECT p.accounting_complete FROM chain_read_v1.blast_pnl_activity p
+    WHERE r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
+      AND p.kind = r.kind AND p.checkpoint = r.checkpoint AND p.tx_slot = r.tx_slot
+      AND p.event_slot = r.event_slot AND p.part = r.part
+    LIMIT 1
+  ) flow ON true`;
+
+/** Whether the row can establish a basis; a ledger that does not read the flag (undefined) takes every row. */
+export function isAccounted(row: CostBasisRow): boolean {
+  return row.accounting_complete !== false && row.accounting_complete !== null;
+}
+
+/**
  * Each wallet's oldest rows of the four kinds, in chain order: a backward
  * scan of blast-infra's `(actor, timestamp_ms DESC)` index per wallet,
  * stopped at the cap, so an account's read is bounded by its wallets. Only a
@@ -115,10 +137,7 @@ export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncate
 const LEDGER_SQL = `
   SELECT r.kind, coalesce(launch.coin_type, r.coin_type, r.presale_id) AS asset_id, r.presale_id, r.actor,
     r.quote_amount, r.coin_amount, r.quote_refund, r.usd_value,
-    CASE WHEN r.kind = 'trade_unresolved' THEN false
-      WHEN r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
-        THEN flow.accounting_complete
-      ELSE true END AS accounting_complete,
+    ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete,
     r.digest, r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part
   FROM unnest((SELECT $1::text[])) AS w(address)
   CROSS JOIN LATERAL (
@@ -136,13 +155,7 @@ const LEDGER_SQL = `
   ) r
   LEFT JOIN (SELECT c.presale_id, c.coin_type FROM ${BLAST_LAUNCH_COINS} c WHERE c.presale_id IS NOT NULL) launch
     ON launch.presale_id = r.presale_id
-  LEFT JOIN LATERAL (
-    SELECT p.accounting_complete FROM chain_read_v1.blast_pnl_activity p
-    WHERE r.kind IN ('trade_buy', 'trade_sell') AND r.event_slot = 4294967295
-      AND p.kind = r.kind AND p.checkpoint = r.checkpoint AND p.tx_slot = r.tx_slot
-      AND p.event_slot = r.event_slot AND p.part = r.part
-    LIMIT 1
-  ) flow ON true
+  ${ACCOUNTING_FLOW_JOIN_SQL}
   ORDER BY r.timestamp_ms, r.checkpoint, r.tx_slot, r.event_slot, r.part`;
 
 export const COST_BASIS_STATEMENTS = Object.freeze({ ledger: LEDGER_SQL });
@@ -259,6 +272,12 @@ export type CoinLedgerState = Readonly<{
   unknown: boolean;
   /** Proceeds less cost of everything sold, 10⁻¹⁸ dollars, signed; null once some sale's cost or proceeds is unknown. */
   realised: bigint | null;
+  /**
+   * Everything sold, whatever it cost: the atoms and their proceeds in 10⁻¹⁸ dollars. Null once some sale's amount
+   * or proceeds is unknown. A sale of tokens with no known cost still has known proceeds, so this can be known
+   * where `realised` is not.
+   */
+  exits: Readonly<{ sold: bigint; proceeds: bigint }> | null;
 }>;
 
 /**
@@ -298,7 +317,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
   const commitments = new Map<string, Commitments>();
   const coin = (assetId: string): MutableCoin => {
     let state = coins.get(assetId);
-    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, unknown: false, realised: 0n }));
+    if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
     return state;
   };
   const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null) => {
@@ -354,9 +373,16 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
 
   const sellTokens = (row: CostBasisRow) => {
     const sold = atomsOf(row.coin_amount);
-    if (sold === null || sold === 0n) return;
+    if (sold === 0n) return;
     const state = coin(row.asset_id);
     const proceeds = usdOf(row.usd_value);
+    state.exits = state.exits === null || sold === null || proceeds === null
+      ? null
+      : { sold: state.exits.sold + sold, proceeds: state.exits.proceeds + proceeds };
+    if (sold === null) {
+      state.realised = null;
+      return;
+    }
     if (state.tracked === 0n) {
       // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
       state.realised = null;
@@ -401,6 +427,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
         const state = coin(row.asset_id);
         state.unknown = true;
         state.realised = null;
+        state.exits = null; // it may have been a sale
         break;
       }
       case "presale_commit": {
@@ -471,6 +498,19 @@ export function coinBasisFigures(book: CostBasisBook | null, key: string, holdin
   return { basis_usd: basisUsd, basis_complete: true, pnl_usd: centsDifference(value, basisUsd), pnl_multiple: multiple };
 }
 
+/** What a holder sold of a coin and the dollars it got; both null when any part is unknown, `"0"` and `"0.00"` when it never sold. */
+export type CoinExitFigures = Readonly<{ sold_atoms: string | null; proceeds_usd: string | null }>;
+
+export const UNKNOWN_EXITS: CoinExitFigures = Object.freeze({ sold_atoms: null, proceeds_usd: null });
+
+/** One coin's exits, by the same `key` as `coinBasisFigures`. The total and its dollars, so several holders' average exit is Σ dollars ÷ Σ tokens. */
+export function coinExitFigures(book: CostBasisBook | null, key: string): CoinExitFigures {
+  if (book === null || book.truncated) return UNKNOWN_EXITS;
+  const state = book.coins.get(book.saleCoins.get(key) ?? key);
+  if (!state) return { sold_atoms: "0", proceeds_usd: cents(0n) };
+  return state.exits === null ? UNKNOWN_EXITS : { sold_atoms: state.exits.sold.toString(), proceeds_usd: cents(state.exits.proceeds) };
+}
+
 /**
  * A call's multiple: the presale acquisition's tokens at the price now
  * over what they cost — the same arithmetic as `coinBasisFigures`, so a
@@ -517,7 +557,7 @@ export function costBasisFiguresOf(
   for (const row of ledger.rows) {
     if (row.accounting_complete === null && includeUnavailableReason) {
       unaccounted.set(row.asset_id, { ...UNKNOWN_BASIS, basis_unavailable_reason: "missing_trade_classification" });
-    } else if ((row.accounting_complete === false || row.accounting_complete === null) && !unaccounted.has(row.asset_id)) {
+    } else if (!isAccounted(row) && !unaccounted.has(row.asset_id)) {
       unaccounted.set(row.asset_id, UNKNOWN_BASIS);
     }
   }

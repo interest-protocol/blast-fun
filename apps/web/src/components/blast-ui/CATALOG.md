@@ -21,6 +21,16 @@ The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41 8831–8839
 | --- | --- | --- |
 | `account-menu` | Account menu: press the avatar (a phone docks it over a dimmed page) | both |
 
+### NotFoundPanel
+
+[NotFoundPanel.tsx](NotFoundPanel.tsx) · examples [NotFoundPanel.example.tsx](NotFoundPanel.example.tsx) · `/dev/ui#NotFoundPanel`
+
+The one Blast 404, for every route that can miss: the root layout's catch-all, the launchpad, a presale path and a social page (Jose approved it 2026-12-10).
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `not-found-panel` | 404: the one not-found page, on every route that can miss | both |
+
 ### WalletMenuFrame
 
 [WalletMenuFrame.tsx](WalletMenuFrame.tsx) · examples [WalletMenuFrame.example.tsx](WalletMenuFrame.example.tsx) · `/dev/ui#WalletMenuFrame`
@@ -231,6 +241,18 @@ The board's full-width "More" under a list (`.k-more`): a quiet 44 px row with a
 | --- | --- | --- |
 | `more-button` | More, under a list | phone |
 | `more-button-busy` | More, loading the next rows | phone |
+
+### PasteChip
+
+[kit/PasteChip.tsx](kit/PasteChip.tsx) · examples [kit/PasteChip.example.tsx](kit/PasteChip.example.tsx) · `/dev/ui#kit/PasteChip`
+
+"Paste" inside a field where pasting is the normal way in (an address, a coin type): one tap instead of a long-press.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `paste-chip-address` | Empty address field | both |
+| `paste-chip-filled` | Filled address field | both |
+| `paste-chip-search` | Empty search field | both |
 
 ### Price
 
@@ -479,6 +501,8 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (bala
 | `desktop-home-frame-preset` | Home frame, ⚡ Preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-presale` | Header, a presale commit | desktop |
+| `desktop-header-followed` | Header, somebody you follow: their name and picture, not a wallet address | desktop |
+| `desktop-header-followed-no-picture` | Header, a followed person with no picture, and the longest display name | desktop |
 | `desktop-header-signed-out` | Header, signed out: the ⚡ Preset beside Sign in | desktop |
 | `desktop-header-no-buy` | Header, before the first buy | desktop |
 | `desktop-header-worst` | Worst case: longest buyer handle, longest ticker, a nine-figure buy | desktop |
@@ -609,9 +633,9 @@ A phone Home row.
 | `phone-coin-row` | Launches, New lane, as on the board | phone |
 | `phone-coin-row-graduating` | Launches, Graduating lane (no age) | phone |
 | `phone-coin-row-graduated` | Launches, Graduated lane: line rows | phone |
-| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, pay coin, graduated without a price | phone |
+| `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
-| `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T | phone |
+| `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
 
 ### PhoneFilterSheet
@@ -713,6 +737,9 @@ The phone Home ticker links to the traded coin.
 | --- | --- | --- |
 | `phone-ticker` | Ticker, latest buy | phone |
 | `phone-ticker-long` | Ticker, long name and a big USDC buy | phone |
+| `phone-ticker-followed` | Ticker, somebody you follow (name and picture) | phone |
+| `phone-ticker-followed-no-picture` | Ticker, somebody you follow with no picture: their initial on their own tint | phone |
+| `phone-ticker-followed-long` | Worst case: a followed person with the longest display name | phone |
 | `phone-ticker-live` | Ticker, live buys | phone |
 | `phone-ticker-arrives` | Ticker, first buy arrives over the tabs | phone |
 | `phone-ticker-kept` | Ticker, the last trade after its timer (dimmed, age in its label) | phone |

@@ -1,0 +1,70 @@
+/*
+ * The one Blast 404 (Jose, 2026-12-10). The column, the type and the spacing come from
+ * `EmptyState`'s `page` variant; what is here is the mark, the code and the two actions.
+ */
+
+/* The mark sits in its own pink glow. The glow is decoration: no figure rides on it. */
+.mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 8.25rem;
+  block-size: 8.25rem;
+}
+.mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, var(--pink) 0%, transparent 68%);
+  opacity: 0.22;
+  animation: notFoundBreathe 3.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+.helmet {
+  position: relative;
+  inline-size: 5.25rem;
+  block-size: auto;
+}
+
+@keyframes notFoundBreathe {
+  0%, 100% { opacity: 0.16; transform: scale(0.94); }
+  50% { opacity: 0.3; transform: scale(1.04); }
+}
+
+.code {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 6.5rem;
+  line-height: 6rem;
+  letter-spacing: -0.03em;
+  color: transparent;
+  background: linear-gradient(180deg, var(--ink) 18%, var(--muted) 130%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+/*
+ * `Controls.module.css` owns a control's geometry and sets its height and padding `!important`, so
+ * the only way to a 44px target is its own custom properties.
+ */
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+}
+.acts a {
+  --control-height: 2.75rem;
+  --control-pad: 1.5rem;
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 760px) {
+  .code { font-size: 4rem; line-height: 3.5rem; }
+  .acts { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark::before { animation: none; opacity: 0.24; }
+}

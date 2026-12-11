@@ -26,6 +26,17 @@
   --ink: #1d1d1f; --ink-2: #3a3a3e; --muted: var(--blast-light-muted); --faint: var(--blast-light-faint);
   /* A card's lit top edge (dark mode) and its hairline. */
   --card-lit: rgba(255, 255, 255, 0);
+  /*
+   * Matte content, glass on top (Jose picked this direction 2026-12-11): a content card is the
+   * page's own ground with one neutral hairline, and no sheen at all. Sheen, blur and shadow
+   * belong to surfaces that float above the page and will go away again. Light keeps the card
+   * white against the page's grey, which is that separation without the lift.
+   * --glass-ground is stated here too, so the floating tier has a light value of its own rather
+   * than depending on every light path overriding --layer-fill.
+   */
+  --card-sheen: none;
+  --card-ground: var(--card);
+  --glass-ground: #ffffff;
   --pink: var(--blast-light-pink); --pink-ink: var(--blast-light-pink-ink); --pink-press: #b8125c; --pink-soft: #fff0f6; --pink-soft-2: #ffe2ef; --pink-text: #c0125e; --pink-line: #f6bcd6;
   --notification-unread: color-mix(in srgb, var(--pink) 4%, var(--card));
   --notification-dot: var(--pink-ink);
@@ -109,6 +120,13 @@
     --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
     --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
     --card-lit: rgba(255, 255, 255, .028);
+    /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
+       blur and shadow belong to the floating tier. These two were the app's own copy of the
+       board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
+       change is only visible once they change here too. */
+    --card-sheen: none;
+    --card-ground: #0a0a0d;
+    --glass-ground: #131318;
     --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
     --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
     --notification-dot: var(--pink);
@@ -145,6 +163,13 @@
   --bg: #0a0a0d; --card: #121217; --raised: #18181e; --track: #1d1d23; --hair: #222228; --hair-2: #2e2e35;
   --ink: #f5f5f7; --ink-2: #d1d1d6; --muted: #98989f; --faint: #636369;
   --card-lit: rgba(255, 255, 255, .028);
+    /* Matte content (Jose, 2026-12-11). The card is the page colour with one hairline; sheen,
+     blur and shadow belong to the floating tier. These two were the app's own copy of the
+     board's tokens and sit on [data-blast-ui], so they beat the board's :root: the board
+     change is only visible once they change here too. */
+  --card-sheen: none;
+  --card-ground: #0a0a0d;
+  --glass-ground: #131318;
   --pink-press: #e8317f; --pink-soft: rgba(255, 76, 152, .12); --pink-soft-2: rgba(255, 76, 152, .2); --pink-text: #ff80b8; --pink-line: rgba(255, 76, 152, .38);
   --notification-unread: color-mix(in srgb, var(--pink) 5%, var(--card));
   --notification-dot: var(--pink);
@@ -190,6 +215,8 @@
 }
 
 @media (prefers-contrast: more) {
+  /* The dark sheen is set at (0,2,0); match it or the gradient survives high contrast. */
+  [data-blast-ui][data-blast-ui] { --card-sheen: none; }
   [data-blast-ui] :is(.k-glass, .k-glass-thick) { --hair: rgba(var(--tint-rgb), .24); --hair-2: rgba(var(--tint-rgb), .4); }
 }
 
@@ -697,10 +724,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --action-fill:linear-gradient(180deg,#dc2275,var(--pink-ink));
   --action-press:var(--pink-press);
   /* The rail's Launch pill: a quiet tint whose plus carries the pink; hover adds a faint pink ring. */
-  --rail-action-bg:rgba(var(--tint-rgb),.07);
+  --rail-action-bg:rgba(var(--tint-rgb),.06);
   --rail-action-bg-hover:rgba(var(--tint-rgb),.11);
   --rail-action-bg-press:rgba(var(--tint-rgb),.05);
-  --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.09),inset 0 1px 0 rgba(var(--tint-rgb),.06);
+  --rail-action-edge:inset 0 0 0 1px rgba(var(--tint-rgb),.08);
   --rail-action-ring:inset 0 0 0 1px color-mix(in srgb,var(--pink-accent) 35%,transparent);
   --on-action:var(--on-pink);
   --focus-color:var(--ink);

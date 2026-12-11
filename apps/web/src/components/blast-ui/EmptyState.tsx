@@ -5,10 +5,13 @@ import styles from "./EmptyState.module.css";
 
 /**
  * The one empty, not-found and read-failure message (System board): a short
- * title, an optional sentence and the next useful action (a `size="sm"`
- * Button), centred in a quiet tonal box. `framed` puts it on its own card when
- * nothing else frames it. Show it only after a successful read confirms there
- * is nothing (or the read failed), never while loading.
+ * title, an optional sentence and the next useful action, centred in a quiet
+ * tonal box. `framed` puts it on its own card when nothing else frames it.
+ * `page` is the same message at page size, for a screen that is nothing but
+ * this message. A slot's action is one `size="sm"` Button; a page may offer
+ * two, since a reader who landed nowhere has more than one useful move. Show
+ * it only after a successful read confirms there is nothing (or the read
+ * failed), never while loading.
  */
 export function EmptyState({
   title,
@@ -16,6 +19,7 @@ export function EmptyState({
   action,
   illustration,
   framed = false,
+  page = false,
   compact = false,
   row = false,
   role,
@@ -30,6 +34,8 @@ export function EmptyState({
   /** Optional decorative artwork above the title. */
   illustration?: ReactNode;
   framed?: boolean;
+  /** The message is the whole screen (a 404, a failed load), not a slot inside one. */
+  page?: boolean;
   /** A settled empty result inside an already compact data slot. */
   compact?: boolean;
   /** An empty result in a sidebar or short list. */
@@ -45,7 +51,7 @@ export function EmptyState({
 }>) {
   const Title = heading ? (`h${heading}` as const) : "p";
   return (
-    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
+    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration}
       <Title className={styles.title}>{title}</Title>
       {children ? <p className={styles.body}>{children}</p> : null}

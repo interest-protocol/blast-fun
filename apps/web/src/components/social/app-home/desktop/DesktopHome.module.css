@@ -1,35 +1,27 @@
 /* The rail is followed by the workspace column and its sticky header. */
-.page { display: flex; min-height: 100vh; min-width: 0; }
+/*
+ * Home's one measure, read by the header (DesktopHeader.module.css) and the body (.gut below),
+ * so the two can never drift apart again: 1536px, centred in the column, with
+ * 24px on the left and 60px on the right, where the corner dock's 36px strip sits on a window
+ * too narrow to leave it room outside. AppShell.module.css repeats the three values on the header
+ * skeleton, which renders outside this element.
+ */
+.page { display: flex; min-height: 100vh; min-width: 0; --home-measure: 96rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
 .column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
-.gut { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px 96px; }
-.page[data-launches] .gut {
-  container: launches / inline-size;
-  width: calc(100% - var(--blast-space-4) - 2.5rem);
-  max-width: 105rem;
-  margin-inline: var(--blast-space-4) auto;
-  padding-inline: 0;
-}
-/* Keep the corner controls in the reserved right gutter while the board fills the window. */
-@media (width < 125rem) {
-  .page[data-launches] :global([data-desktop-corner]) {
-    flex-direction: column;
-    right: .5rem;
-    bottom: .75rem;
-  }
-}
-@media (width < 125rem) and (pointer: coarse) {
-  .page[data-launches] :global([data-desktop-corner]) { right: .25rem; }
-}
+/* Why 1536 and not full bleed. Jose asked for the width the two trading sites he compares us with
+ * use. The reviewing session measured both in his browser at his 1861px window, recommended 96rem,
+ * and reported his approval ("yes send it", 2026-12-11); the number reached this file through that
+ * session, not from Jose directly. Read at a 1445px window, the first site looked uncapped; at
+ * 1861px both cap and centre, at 1420px and 1536px. The 1445 reading missed it because a 1420 cap fills
+ * a 1445 window. We take the wider of the two. At a 1920 window that is three lanes of about
+ * 478px, against 353px under the old 1180 cap. Body and header share max-width and auto margins,
+ * so their edges stay together at every width. */
+.gut { width: 100%; max-width: var(--home-measure); margin: 0 auto; padding: 0 var(--home-gutter-right) 6rem var(--home-gutter-left); }
+/* Launches takes the same measure as every other tab; it only names the container the lane count reads. */
+.page[data-launches] .gut { container: launches / inline-size; }
 .lists { padding-top: 8px; }
 .body { margin-top: 24px; min-width: 0; }
-.page[data-launches] .gut .body { margin-top: .5rem; }
-.page[data-launches] .gut .lists :global(.hm-lhd)::before {
-  inset-inline: calc(-1 * var(--blast-space-4));
-  bottom: 0;
-  -webkit-mask-image: none;
-  mask-image: none;
-}
 
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .lane { display: flex; flex-direction: column; min-width: 0; }
@@ -44,8 +36,12 @@
 .laneList :global([data-list-row]) :is(a, button) { scroll-margin-top: calc(var(--lane-header-top) + 3.5rem); }
 .laneList .compactSwitch, .compactEnd { display: none; }
 
-/* Three 340px lanes, two 8px gaps, and 8px of list padding on both edges. */
-@container launches (width < calc(3 * 21.25rem + 2rem)) {
+/*
+ * Three 340px lanes, two 8px gaps, and each lane's own 4px of card padding on both edges:
+ * 3 * (340 + 8) + 16 = 1060px. `.lane-col` is `container-type: inline-size`, which measures the
+ * content box, so a lane's padding comes out of the width its rows read.
+ */
+@container launches (width < calc(3 * 21.75rem + 1rem)) {
   .laneList { --lane-header-top: calc(var(--pin-top) + 2.75rem); }
   .lanes { grid-template-columns: minmax(0, 1fr); }
   .lane:not([data-current="true"]), .wideEnd { display: none; }
@@ -55,7 +51,8 @@
     align-items: center;
     min-block-size: 2.75rem;
     padding-block: 0;
-    background: var(--c-card, #121217);
+    /* The lane panel is `bare` here, so the switch covers the page, not a card surface. */
+    background: var(--c-bg, #0a0a0d);
   }
   .laneList .compactSwitch::after { display: none; }
 }
@@ -80,7 +77,9 @@
   background: linear-gradient(var(--bg), transparent);
 }
 /* Trending (every coin, or the followed ones): one list of rows. */
-.list { display: grid; gap: 0; max-width: 720px; min-width: 0; }
+/* Reached only with no rows (list view hands rows to `DesktopTrending`), so it carries no width cap:
+   every Home body is the gutter's full measure. */
+.list { display: grid; gap: 0; min-width: 0; }
 .note { margin: 0; padding: 16px 12px; }
 .retry { display: flex; justify-content: center; padding: 1rem 0; }
 .retry:empty { display: none; }

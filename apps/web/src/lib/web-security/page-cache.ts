@@ -11,6 +11,15 @@ import { REFERRAL_COOKIE } from "@blast/core/modules/social/referrals/contracts.
 export const PAGE_CACHE_FAMILIES = ["home", "coin", "presale", "competitions", "profile", "post"] as const;
 export type PageCacheFamily = (typeof PAGE_CACHE_FAMILIES)[number];
 
+/**
+ * Families that existed and are gone. A switch value still naming one is
+ * ignored instead of throwing, so a deploy made before the variable is
+ * cleaned up builds and serves as if the name were absent. `bonding` went
+ * with the V1 catalog page (2026-12-10). Drop a name from here once no
+ * environment lists it; the page-cache doc says which still do.
+ */
+const RETIRED_FAMILIES: readonly string[] = ["bonding"];
+
 /** Internal prefix of the stored twins. Only the proxy's own rewrite serves one. */
 export const SHARED_PAGE_PREFIX = "/shared-page";
 
@@ -20,7 +29,8 @@ export const SHARED_PAGE_PREFIX = "/shared-page";
  * unknown name fails, so a typo cannot silently leave a family off or on.
  */
 export function parsePageCacheFamilies(raw: string | undefined): ReadonlySet<PageCacheFamily> {
-  const names = (raw ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+  const names = (raw ?? "").split(",").map((name) => name.trim())
+    .filter((name) => name !== "" && !RETIRED_FAMILIES.includes(name));
   for (const name of names) {
     if (!(PAGE_CACHE_FAMILIES as readonly string[]).includes(name)) {
       throw new Error(`BLAST_PAGE_CACHE must list only: ${PAGE_CACHE_FAMILIES.join(", ")}.`);

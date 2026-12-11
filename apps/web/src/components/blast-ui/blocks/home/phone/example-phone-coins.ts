@@ -2,6 +2,7 @@
  * The frozen board's three Launches lanes, first frame, as phone coins. Example data only:
  * the screen maps real coins into the same shape.
  */
+import type { CoinActivityView } from "../CoinActivity.tsx";
 import type { PhoneCoin } from "./coin.ts";
 
 export const BOARD_NEW: readonly PhoneCoin[] = [
@@ -53,3 +54,36 @@ export const BOARD_GRADUATED: readonly PhoneCoin[] = [
   { key: "fjord", href: "#fjord", symbol: "FJORD", name: "Fjord", logo: null, kind: "graduated", progress: null, priceUsd: "0.000159", marketCap: "$159K", change: { text: "−1.5%", dir: "down" }, age: "5d", links: {}, hot: false, verified: false, spark: [15.4, 18.7, 23.2, 20.6, 18.4, 18.3, 22.4, 22.2, 22.5, 24.8, 25, 20.2, 15.5, 16.5, 12.8, 9.6, 5.1, 2.7, 0.3, 2.2, 0, 1.8], creator: { name: "@lunawhale", avatar: null }, tone: "warn" },
   { key: "grove", href: "#grove", symbol: "GROVE", name: "Grove", logo: null, kind: "graduated", progress: null, priceUsd: "0.000178", marketCap: "$178K", change: { text: "+3.2%", dir: "up" }, age: "5d", links: {}, hot: false, verified: false, spark: [0, 5.8, 15.1, 11.1, 9.7, 8.8, 16.1, 21.2, 16.8, 10.4, 21.3, 16.9, 8.3, 5.3, 14.7, 19.3, 10.2, 18.4, 25, 21.5, 23.9, 22.7], creator: { name: "@tidewatch", avatar: null }, tone: "violet" },
 ];
+
+/**
+ * What a row's gray meta line carries when a coin is actually trading: holders and their five-minute
+ * move, the window's volume, its buys and sells, and the pool's liquidity. No example coin above
+ * carries any of it, so the catalog never drew the line until these went in; a busy coin is the one
+ * case that decides the row's height, so every list example needs one.
+ */
+export const BUSY_ACTIVITY: CoinActivityView = {
+  volume: { window: "24h", text: "$1.7K", label: "$1,742 traded in the last 24 hours" },
+  tradeSides: { buys: "19", sells: "8", label: "19 buys and 8 sells in the last 24 hours" },
+  trades: { text: "27", label: "27 trades in the last 24 hours" },
+  liquidity: { text: "$12.4K", label: "$12,400 of liquidity" },
+};
+
+/** The same line at the top of the scale: five-figure counts and a seven-figure pool. */
+export const HEAVY_ACTIVITY: CoinActivityView = {
+  volume: { window: "24h", text: "$184.2M", label: "$184,246,901 traded in the last 24 hours" },
+  tradeSides: { buys: "18.4K", sells: "9.1K", label: "18,412 buys and 9,077 sells in the last 24 hours" },
+  trades: { text: "27.5K", label: "27,489 trades in the last 24 hours" },
+  liquidity: { text: "$12.4M", label: "$12,432,900 of liquidity" },
+};
+
+/** Nobody has traded it: the line carries the First buy press instead of figures. */
+export const FIRST_BUY_ACTIVITY: CoinActivityView = {
+  volume: { window: "24h", text: null, label: "No trades yet" },
+  firstBuy: true,
+};
+
+/** Holders arriving fast enough to draw the count pink (`fastHolderGrowth`), far in the future so it never expires mid-capture. */
+export const BUSY_HOLDER_CHANGE = { count: 24, expiresAtMs: 4_102_444_800_000 } as const;
+
+/** A holder count that just fell: the one case that puts a minus sign and its own window on the line. */
+export const LOST_HOLDER_CHANGE = { count: -1, expiresAtMs: 4_102_444_800_000 } as const;

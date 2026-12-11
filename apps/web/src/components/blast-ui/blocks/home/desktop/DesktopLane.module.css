@@ -4,7 +4,13 @@
 .lane .header[data-stage] {
   min-block-size: 2.75rem;
   padding-block: 0;
-  background: var(--c-card, #121217);
+  /*
+   * The lane is its own card now, so the head takes that card's material rather than a flat
+   * `--c-card`, which would read as a lighter band across the top of a darker surface. It stays
+   * opaque so an arriving row's glow does not bleed up behind the title.
+   */
+  background-color: var(--card-ground, #0a0a0d);
+  background-image: var(--card-sheen, none);
 }
 .title {
   flex: 1 1 auto;
@@ -18,7 +24,13 @@
 @container (width < 19rem) {
   .header .metrics { display: none; }
 }
-.danceLane {
+/*
+ * `k-card` brings `[data-blast-ui] .k-card{display:block}` at (0,2,0), which outranks a lone
+ * module class, so the empty lane needs three classes to stay a flex column and let
+ * `.danceBody` grow into the lane. Every class here is this module's own: `.laneList` belongs
+ * to DesktopHome's module, so naming it here would compile to a class no element carries.
+ */
+.lane.danceLane.danceLane {
   display: flex;
   flex-direction: column;
   block-size: 100%;

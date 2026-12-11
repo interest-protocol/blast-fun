@@ -411,6 +411,14 @@ export const homePositionHolderSchema = z.strictObject({
   basis_complete: portfolioBasisCompleteSchema,
   pnl_usd: portfolioPnlUsdSchema,
   pnl_multiple: portfolioPnlMultipleSchema,
+  sold_atoms: z
+    .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)$/)])
+    .describe("With exits=1: every token atom the holder sold; \"0\" when it never sold, null when any sale is unknown.")
+    .optional(),
+  proceeds_usd: z
+    .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/)])
+    .describe("With exits=1: the dollars those sales brought, each at its own time; null exactly when sold_atoms is.")
+    .optional(),
 });
 
 export const homeChartTradeSchema = z.strictObject({
@@ -847,7 +855,7 @@ export const homeChartTradesPageSchema = z
     as_of: socialAsOfSchema,
   })
   .describe(
-    "Redesign gap 7 (contracts/coin-market.ts HomeChartTradesPage): the chart's big trades (GET /api/social/home/trades) or the viewer's own (GET /api/social/me/home/trades), newest first.",
+    "Redesign gap 7 (contracts/coin-market.ts HomeChartTradesPage): the chart's big trades (GET /api/social/home/trades), the coin creator's (the same with creator=1) or the viewer's own (GET /api/social/me/home/trades), newest first.",
   )
   .meta({
     $id: "https://blast-v2.invalid/social/contracts/home-chart-trades-page.schema.json",
