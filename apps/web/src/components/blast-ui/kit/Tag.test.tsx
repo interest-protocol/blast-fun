@@ -71,7 +71,13 @@ test("the verified mask and the Known deployer mark draw the same check", () => 
   const css = readFileSync(new URL("./kit.css", import.meta.url), "utf8");
   const masks = css.match(/\.k-vb\{background:#FF4C98;[^}]*\}/g) ?? [];
   assert.ok(masks.length > 0);
-  for (const mask of masks) assert.ok(mask.includes(`d='${VERIFIED_CHECK_PATH}'`), "the kit mask is the shared check");
+  for (const mask of masks) {
+    assert.ok(mask.includes(`d='${VERIFIED_CHECK_PATH}'`), "the kit mask is the shared check");
+    // The mask's circle is fitted `center/contain`, so a box wider than it is tall draws the same
+    // circle with dead width beside it, and the plate behind the mark rounds the box. That is how the
+    // mark's plate came to read as a capsule. The size belongs in the base rule alone, set once.
+    assert.doesNotMatch(mask, /width:|height:/, "the mask rule never sizes the mark");
+  }
   const deployer = renderToStaticMarkup(<CoinVerifiedMark />);
   assert.match(deployer, /aria-label="Known deployer"/);
   assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
