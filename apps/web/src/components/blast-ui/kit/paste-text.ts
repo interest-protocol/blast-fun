@@ -49,6 +49,12 @@ export function fillField(input: HTMLInputElement, text: string): void {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** What to do instead when reads keep being refused: the platform's own paste, in its words. */
+export function pasteHint(touch: boolean, mac: boolean): string {
+  if (touch) return "Hold the field to paste";
+  return mac ? "Press ⌘V to paste" : "Press Ctrl+V to paste";
+}
+
 let denied = false;
 /** The permission query has answered (or there is none to ask), so the chip may show without flashing. */
 let settled = false;

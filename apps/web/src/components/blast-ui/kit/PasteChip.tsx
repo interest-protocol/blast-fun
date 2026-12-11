@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore, type RefObject } from "react";
+import { useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { KitButton } from "./KitButton.tsx";
 import { kitToast } from "./kit-toast.tsx";
-import { fillField, pasteSupport, readClipboard } from "./paste-text.ts";
+import { fillField, pasteHint, pasteSupport, readClipboard } from "./paste-text.ts";
 import styles from "./PasteChip.module.css";
 
 /** Said when the clipboard holds no text: what to do next, not what went wrong. */
-export const EMPTY_CLIPBOARD = "Copy an address first, then tap Paste";
+export const EMPTY_CLIPBOARD = "Copy first, then tap Paste";
 
 /** This browser can paste from the chip right now (false on the server and until Chrome's permission answers). */
 export function usePasteSupport(): boolean {
@@ -33,13 +33,15 @@ export type PasteChipProps = Readonly<{
  * its own change handler and leaves focus in it.
  *
  * A refused read (the trader dismissed Safari's bubble or Chrome's prompt) just focuses the field
- * for a normal paste; an empty clipboard also says what to do next. Text typed while a prompt was
+ * for a normal paste; a second refusal in a row (a browser that always refuses, such as an in-app
+ * view) also names the platform's own paste, and an empty clipboard says what to do next. Text typed while a prompt was
  * up is never replaced. The chip follows the field in the tab order, and a pointer press never
  * takes focus from the field, so a phone keyboard that is up stays up.
  */
 export function PasteChip({ target, value, disabled = false, size = "sm" }: PasteChipProps) {
   const supported = usePasteSupport();
   const [said, setSaid] = useState("");
+  const refusals = useRef(0);
   if (!supported) return null;
 
   async function paste() {
@@ -51,11 +53,20 @@ export function PasteChip({ target, value, disabled = false, size = "sm" }: Past
     input.focus({ preventScroll: true });
     // Typed while Chrome's prompt was open: the trader's text wins.
     if (input.value !== "") return;
-    if (result.kind === "empty") kitToast({ tone: "neutral", text: EMPTY_CLIPBOARD });
-    if (result.kind !== "text") return;
+    if (result.kind === "refused") {
+      refusals.current += 1;
+      // One dismissal is a choice; a second in a row means this browser will not let the chip read.
+      if (refusals.current > 1) kitToast({ tone: "neutral", text: pasteHint(window.matchMedia("(pointer: coarse)").matches, /Mac|iPhone|iPad/.test(navigator.userAgent)) });
+      return;
+    }
+    refusals.current = 0;
+    if (result.kind === "empty") {
+      kitToast({ tone: "neutral", text: EMPTY_CLIPBOARD });
+      return;
+    }
     fillField(input, result.text);
     // VoiceOver skips a repeat of the last message, so a second paste adds a no-break space.
-    setSaid((last) => (last === "Pasted" ? "Pasted " : "Pasted"));
+    setSaid((last) => (last === "Pasted" ? "Pasted\u00A0" : "Pasted"));
   }
 
   return (

@@ -4,7 +4,7 @@ import test from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { window } = installTestDom();
-const { fillField, pastedText, pasteSupport, readClipboard, resetPasteSupportForTest } = await import("./paste-text.ts");
+const { fillField, pasteHint, pastedText, pasteSupport, readClipboard, resetPasteSupportForTest } = await import("./paste-text.ts");
 
 function setNavigator(name: "clipboard" | "permissions", value: unknown) {
   Object.defineProperty(window.navigator, name, { value, configurable: true });
@@ -21,6 +21,12 @@ test("a paste keeps one trimmed line, and blank text is nothing to paste", () =>
   assert.equal(pastedText("0x5c3e\r\n9e1a"), "0x5c3e9e1a");
   assert.equal(pastedText(" \n\t "), null);
   assert.equal(pastedText(""), null);
+});
+
+test("the hint names the platform's own paste", () => {
+  assert.equal(pasteHint(true, true), "Hold the field to paste");
+  assert.equal(pasteHint(false, true), "Press ⌘V to paste");
+  assert.equal(pasteHint(false, false), "Press Ctrl+V to paste");
 });
 
 test("a read tells text from an empty clipboard and from a refusal", async () => {
