@@ -14,11 +14,15 @@ const NO_MOVE = { today: null, rolling: null };
 
 /** Keep all-wallet totals without sending every holding or fetching their chart series. */
 export async function summarizePortfolio(
-  db: ReadableDatabase, portfolio: SocialPortfolio, nowMs: number, includeRollingMove = false,
+  db: ReadableDatabase, portfolio: SocialPortfolio, nowMs: number,
+  // Both are required, with no default between them: a caller that forgets the rows gets commitments
+  // that never move, and nothing at the call site would have said so. Deleting either argument is now
+  // a type error instead.
+  includeRollingMove: boolean,
   // The position rows the response was built from, not its wire projection: that projection carries
   // the amounts already claimed, where the valuation wants the amounts still to claim, and it drops
   // the quote's type and price altogether.
-  positions: readonly ValuedPosition[] | null = null,
+  positions: readonly ValuedPosition[] | null,
 ): Promise<SocialPortfolio> {
   const coins = (portfolio.coins ?? []).filter((coin) => coin.balance !== "0");
   const priced = coins.filter((coin) => coin.value_usd !== null);
@@ -159,38 +163,44 @@ function commitmentSides(
   let current = ZERO_EXACT;
   let opening = ZERO_EXACT;
   for (const position of live) {
-    // The position's own quote price is dropped so the valuation reaches for the price we hand it.
-    // Its par and test-SUI rules still win on coin type, and a quote we have no price of our own for
-    // comes back incomplete on both sides, which holds that position flat instead of guessing.
+    // The position's own quote price is DROPPED ON PURPOSE for the comparison --- do not restore it
+    // as an oversight. `positionQuote` prefers a position's own price over the one we pass, so
+    // leaving it in place would value both sides at today's price and report no move at all.
+    // Five tests fail if it is restored, checked by restoring it; the fixtures carry a `quote_type`
+    // and a `quote_price` for that reason, since rows without them cannot tell the two prices apart.
     const asked = { ...position, quote_price: null };
-    const at = (price: string | null) => price === null
-      ? null
-      : knownCommitment(valueCommitments([asked], { sui: { usd_price: price, as_of_ms: nowMs } }, nowMs).commitments);
-    const held = at(now);
-    if (held === null) continue;
-    const was = at(before);
-    current = addExact(current, held.value);
-    opening = addExact(opening, was !== null && was.complete && held.complete ? was.value : held.value);
+    const side = (price: string) => worthOf(valueCommitments([asked], { sui: { usd_price: price, as_of_ms: nowMs } }, nowMs));
+    const held = side(now);
+    const was = before === null ? null : side(before);
+    if (was !== null && held.complete && was.complete) {
+      current = addExact(current, held.value);
+      opening = addExact(opening, was.value);
+      continue;
+    }
+    // Not comparable, so it is held flat --- but at what the UNTOUCHED row is worth, which is what
+    // the response reports for it. Dropping the quote price is exactly what makes WAL, DEEP and
+    // hashiBTC unpriceable here, so holding the stripped row's worth instead would sit a $50,000
+    // hashiBTC commitment at zero and leave it out of the wallet it is most of.
+    const flat = worthOf(valueCommitments([position], { sui: { usd_price: now, as_of_ms: nowMs } }, nowMs));
+    current = addExact(current, flat.value);
+    opening = addExact(opening, flat.value);
   }
   return { current, opening };
 }
 
-/** What a valuation came to, and whether every part of it could be priced. */
-function knownCommitment(commitments: PortfolioCommitments) {
-  let value = ZERO_EXACT;
-  let complete = true;
-  for (const part of ["committed", "claimable"] as const) {
-    // The complete figure when there is one, and what could be valued when there is not.
-    const known = valuedDollars(commitments[`${part}_usd`] ?? commitments[`known_${part}_usd`] ?? null, commitments[`${part}_usd_subcent`]);
-    if (known === null) return null;
-    value = addExact(value, known);
-    complete &&= commitments[`${part}_usd`] !== null;
-  }
-  return { value, complete };
+/** What a valuation came to, unrounded, and whether every part of it could be priced. */
+function worthOf(valued: ReturnType<typeof valueCommitments>) {
+  return {
+    value: addExact(valued.exact.committed, valued.exact.claimable),
+    complete: valued.complete.committed && valued.complete.claimable,
+  };
 }
 
 function flatCommitment(commitments: PortfolioCommitments, part: "committed" | "claimable") {
-  return valuedDollars(commitments[`${part}_usd`], commitments[`${part}_usd_subcent`]) ?? ZERO_EXACT;
+  // The complete figure when there is one, and what could be valued when there is not: a category
+  // we could only partly value still belongs in what the move is measured against.
+  const usd = commitments[`${part}_usd`] ?? commitments[`known_${part}_usd`] ?? null;
+  return valuedDollars(usd, commitments[`${part}_usd_subcent`]) ?? ZERO_EXACT;
 }
 
 function positivePrice(price: string | null | undefined) {
