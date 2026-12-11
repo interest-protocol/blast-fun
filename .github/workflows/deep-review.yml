@@ -15,6 +15,11 @@ on:
     types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]
   pull_request_review:
     types: [submitted, dismissed]
+  # `main` is a required check inside the merge queue too, and a required check that never
+  # reports there holds the queue forever. There is no pull request to read in a merge group,
+  # and the label was already enforced before the pull request could be queued, so this run
+  # exists only to report.
+  merge_group:
 
 permissions:
   contents: read
@@ -25,7 +30,7 @@ defaults:
     shell: bash
 
 concurrency:
-  group: deep-review-${{ github.event.pull_request.number }}
+  group: deep-review-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,7 +39,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Pass the merge group
+        if: github.event_name == 'merge_group'
+        run: echo "Checked on the pull request before it entered the queue."
       - name: Check CodeRabbit read the head commit
+        if: github.event_name != 'merge_group'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
