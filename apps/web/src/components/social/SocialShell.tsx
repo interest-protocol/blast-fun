@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
+import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
 import { useListTraversal } from "#web/components/blast-ui/list-restoration.ts";
 import { ToastProvider } from "#web/components/blast-ui/Toasts.tsx";
@@ -65,7 +67,7 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  * `rail` fills the right column on every page but the coin Home, whose ledger takes the width; it
  * column and `banner` sits above the page; both may be empty.
  */
-type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
+type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
 
 export function SocialShell({ curveTrade = null, ...props }: SocialShellProps) {
   return <ToastProvider><CurveTradeSetupContext value={curveTrade}><SocialShellContent {...props} /></CurveTradeSetupContext></ToastProvider>;
@@ -106,6 +108,7 @@ function useSocialHeader({
 
 function SocialShellContent({
   banner,
+  initialPreset = PRESET_DEFAULT_PREFS,
   initialSession = null,
   initialProfile = null,
   rail,
@@ -149,6 +152,7 @@ function SocialShellContent({
   return (
     <BalancesProvider value={balances}>
     <ShellPortfolioProvider value={shared}>
+    <PresetPrefsProvider initial={initialPreset}>
     <UnreadNotificationsProvider value={unread}>
     <WatchlistProvider getAccessToken={viewer.getAccessToken} signedIn={viewer.signedIn && viewer.callsign !== null} viewerKey={watchlistViewerKey}>
     <FeedOverlaysProvider value={overlays}>
@@ -194,6 +198,7 @@ function SocialShellContent({
     </FeedOverlaysProvider>
     </WatchlistProvider>
     </UnreadNotificationsProvider>
+    </PresetPrefsProvider>
     </ShellPortfolioProvider>
     </BalancesProvider>
   );

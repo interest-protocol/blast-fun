@@ -4,7 +4,10 @@ import { useReducer } from "react";
 
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 
-import { withPay, withQuick, type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
+import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
+import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
+
+import { type AppHomePrefs, type AppHomeTab, type AppHomeView, type FilterTab, type LaneChoice, type QuickBuy, type QuickPay, type TabFilter, type TrendingWindow } from "./app-home-model";
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
@@ -64,7 +67,9 @@ export function quickBuyPress(input: Readonly<{
  */
 export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: AppHomePrefs) => AppHomePrefs) => void) {
   const [buys, dispatch] = useReducer(quickBuyReducer, NO_QUICK_BUYS);
-  const quick: QuickBuy = { amount: prefs.amount, pay: prefs.pay, slippageBps: prefs.slippageBps, amounts: prefs.amounts };
+  // The ⚡ preset is the shell's, so the header carries the same figures on every page.
+  const [preset, setPreset] = usePresetPrefs();
+  const quick: QuickBuy = preset;
   return {
     tab: prefs.tab,
     openTab: (tab: AppHomeTab) => update((now) => ({ ...now, tab })),
@@ -91,9 +96,9 @@ export function useHomeController(prefs: AppHomePrefs, update: (change: (prefs: 
     setFollowing: (following: boolean) => update((now) => ({ ...now, following })),
     quick,
     /** Sets the ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
-    setQuick: (next: QuickBuy) => update((now) => withQuick(now, next)),
+    setQuick: (next: QuickBuy) => setPreset((now) => withPresetQuick(now, next)),
     /** Switches the pay coin and brings back that coin's own amount. */
-    setPay: (pay: QuickPay) => update((now) => withPay(now, pay)),
+    setPay: (pay: QuickPay) => setPreset((now) => withPresetPay(now, pay)),
     buys,
     buy: dispatch,
   };

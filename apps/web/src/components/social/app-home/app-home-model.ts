@@ -1,13 +1,12 @@
 import { APP_HOME_COLUMNS, APP_HOME_LAUNCHES_WINDOW, quietForDay, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_WINDOW, HOME_TRENDING_WINDOWS, HOME_WINDOW_MS, type HomeTrendingWindow, type HomeV1Window } from "@blast/core/modules/social/contracts/home.ts";
 import { HOME_ROLLING_WINDOWS, rolledHomeLaneVolume } from "@blast/core/modules/social/contracts/home-lanes.ts";
-import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "@blast/core/modules/social/contracts/trades.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { DisplayPrice } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { HomeCoin } from "@blast/core/modules/social/contracts/home.ts";
 import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { capNumber } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
-import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
+import { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES, type QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
 
 import { coinAtPrice } from "../coin-home/live-market.ts";
 import { marketVolume, noTradesVolume, rankVolume, volumeFigure, type HomeBuyRoute, type MarketVolume } from "../coin-home/home-model.ts";
@@ -26,7 +25,6 @@ export const APP_HOME_PREFS_COOKIE = "blast.appHome.v2";
 export const APP_HOME_PREFS_MAX_AGE_S = 365 * 24 * 3_600;
 
 export type AppHomeView = "list" | "grid";
-export type QuickPay = "sui" | "usdc";
 /**
  * Home's tabs, in the board's order: the launch board, Trending and Posts. The coins the traders you
  * follow bought are Trending's Following filter (`AppHomePrefs.following`), not a tab of their own
@@ -75,13 +73,6 @@ const NO_TAB_FILTERS: Readonly<Record<FilterTab, TabFilter>> = Object.freeze({ t
 
 export type AppHomePrefs = Readonly<{
   view: AppHomeView;
-  /** The one quick-buy amount every ⚡ spends, as typed (`"1"`, `"2.5"`), in `pay`. */
-  amount: string;
-  pay: QuickPay;
-  /** Each pay coin's own amount (`amounts[pay]` is `amount`): switching coin brings its amount back. */
-  amounts: Readonly<Record<QuickPay, string>>;
-  /** The ⚡ buys' max slippage, in basis points. */
-  slippageBps: number;
   /** The tab Home opens on. */
   tab: AppHomeTab;
   /** The lane Launches shows: the phone's one lane at a time, and the desktop grid's. */
@@ -112,21 +103,14 @@ export type PhoneChoices = Readonly<Record<AppHomeColumn, LaneChoice>>;
 export const NO_CHOICE: LaneChoice = Object.freeze({ rows: Object.freeze({}), known: false });
 const NO_CHOICES: PhoneChoices = Object.freeze({ new: NO_CHOICE, graduating: NO_CHOICE, graduated: NO_CHOICE });
 
-// The board's own figures: a first tap small enough not to think about, in either coin.
-export const DEFAULT_QUICK_AMOUNT: Readonly<Record<QuickPay, string>> = Object.freeze({ sui: "2", usdc: "5" });
-
-/** The ⚡ slippage menu, topped by the most a trade quote accepts (5%) (Jose, 2026-12-03). */
-export const SLIPPAGE_CHOICES = [50, 100, 300, SOCIAL_TRADE_MAX_SLIPPAGE_BPS] as const;
+export { DEFAULT_QUICK_AMOUNT, SLIPPAGE_CHOICES };
+export type { QuickPay };
 
 /** Launches reads, ranks and moves over one window, the day (Jose, 2026-12-02: no window picker on Home). */
 export const LAUNCHES_WINDOW = APP_HOME_LAUNCHES_WINDOW;
 
 export const APP_HOME_DEFAULT_PREFS: AppHomePrefs = Object.freeze({
   view: "list",
-  amount: DEFAULT_QUICK_AMOUNT.sui,
-  pay: "sui",
-  amounts: DEFAULT_QUICK_AMOUNT,
-  slippageBps: 100,
   tab: "launches",
   lane: "new",
   phone: NO_CHOICES,
@@ -237,19 +221,8 @@ export function parseAppHomePrefs(value: string | null | undefined): AppHomePref
   }
   if (typeof raw !== "object" || raw === null) return APP_HOME_DEFAULT_PREFS;
   const prefs = raw as Record<string, unknown>;
-  const pay = pick(prefs.pay, ["sui", "usdc"] as const, "sui");
-  const saved = (typeof prefs.amounts === "object" && prefs.amounts !== null ? prefs.amounts : {}) as Record<string, unknown>;
-  const amountOf = (value: unknown, coin: QuickPay) => typeof value === "string" && isQuickAmount(value) ? value : DEFAULT_QUICK_AMOUNT[coin];
-  const amount = amountOf(prefs.amount ?? saved[pay], pay);
   return {
     view: pick(prefs.view, ["list", "grid"] as const, "list"),
-    pay,
-    amount,
-    amounts: { sui: pay === "sui" ? amount : amountOf(saved.sui, "sui"), usdc: pay === "usdc" ? amount : amountOf(saved.usdc, "usdc") },
-    // A choice saved above today's top (the old 10%) keeps the most the menu offers.
-    slippageBps: typeof prefs.slippageBps === "number" && prefs.slippageBps > SOCIAL_TRADE_MAX_SLIPPAGE_BPS
-      ? SOCIAL_TRADE_MAX_SLIPPAGE_BPS
-      : pick(prefs.slippageBps, SLIPPAGE_CHOICES, APP_HOME_DEFAULT_PREFS.slippageBps),
     // The Following tab (before 2026-12-09) is Trending with its Following chip on.
     tab: prefs.tab === "following" ? "trending" : pick(prefs.tab, APP_HOME_TABS, "launches"),
     lane: pick(prefs.lane, APP_HOME_COLUMNS, "new"),
@@ -268,15 +241,6 @@ function tabFiltersOf(value: unknown): Readonly<Record<FilterTab, TabFilter>> {
   return Object.fromEntries(FILTER_TABS.map((tab) => [tab, tabFilterOf(tab, raw[tab])])) as Record<FilterTab, TabFilter>;
 }
 
-/** The prefs with a new ⚡ amount, pay coin and slippage; the amount is also kept as that coin's own. */
-export function withQuick(prefs: AppHomePrefs, next: QuickBuy): AppHomePrefs {
-  return { ...prefs, amount: next.amount, pay: next.pay, slippageBps: next.slippageBps, amounts: { ...prefs.amounts, [next.pay]: next.amount } };
-}
-
-/** The prefs paying in `pay`, with that coin's own amount back. */
-export function withPay(prefs: AppHomePrefs, pay: QuickPay): AppHomePrefs {
-  return { ...prefs, pay, amount: prefs.amounts[pay] };
-}
 
 /**
  * The Set-Cookie line for the prefs. Only what differs from the default is stored, so the cookie stays
@@ -308,7 +272,7 @@ function appHomePrefsValue(prefs: AppHomePrefs): string {
     return filter === NO_TAB_FILTER ? [] : [[tab, filter]];
   }));
   return encodeURIComponent(JSON.stringify({
-    view: prefs.view, amount: prefs.amount, pay: prefs.pay, amounts: prefs.amounts, slippageBps: prefs.slippageBps, tab: prefs.tab, lane: prefs.lane, phone,
+    view: prefs.view, tab: prefs.tab, lane: prefs.lane, phone,
     sort: prefs.sort, ...(prefs.headerSort === null ? {} : { headerSort: prefs.headerSort }), trendingWindow: prefs.trendingWindow, tabFilters,
     ...(prefs.following ? { following: true } : {}),
   }));
