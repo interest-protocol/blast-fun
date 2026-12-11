@@ -143,7 +143,7 @@ test("a browser without an extension can sign in with Slush Web", () => {
   assert.deepEqual(buttons(html).map(text), ["Continue with X", "Continue with Google", "Slush", "Ethereum &amp; Solana wallets"]);
 });
 
-test("the address picker offers each shared address in full", () => {
+test("the address picker shortens each shared address and keeps the full one for assistive tech", () => {
   const addresses = ["ab", "cd"].map((byte) => `0x${byte.repeat(32)}`);
   const accounts = addresses.map((address) => ({ address, signer: {
     connect: async () => address, signPersonalMessage: async () => "", disconnect: async () => undefined,
@@ -151,5 +151,14 @@ test("the address picker offers each shared address in full", () => {
   const html = render(<SignInContent state={{ status: "choose-address", method: slush, accounts }} walletAvailable />);
   const document = new JSDOM(html).window.document;
   assert.equal(document.querySelector("h2")?.textContent, "Choose a wallet address");
-  assert.deepEqual([...document.querySelectorAll("button")].map((button) => button.textContent), [...addresses, "Reconnect wallet"]);
+  assert.deepEqual(
+    [...document.querySelectorAll("button")].map((button) => button.textContent),
+    [...addresses.map((address) => `${address.slice(0, 10)}\u2026${address.slice(-8)}`), "Reconnect wallet"],
+  );
+  // WCAG 2.5.3: the spoken name repeats the visible label, and the full address is the title.
+  assert.deepEqual(
+    [...document.querySelectorAll("button[aria-label]")].map((button) => button.getAttribute("aria-label")),
+    addresses.map((address) => `Use wallet address ${address.slice(0, 10)}\u2026${address.slice(-8)}`),
+  );
+  assert.deepEqual([...document.querySelectorAll("button[title]")].map((button) => button.getAttribute("title")), addresses);
 });
