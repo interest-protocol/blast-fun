@@ -3,17 +3,15 @@
 import type { LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
-import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { SocialNotification, SocialNotificationPage } from "@blast/core/web/contracts/notifications.ts";
 
-import { mePresalesQuery } from "../queries";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import type { AccessTokenSource } from "../viewer-state-client";
@@ -90,13 +88,6 @@ export function NotificationsScreen() {
   const account = viewer.signedIn ? liveAccount : null;
   const accountId = account?.account_id ?? null;
   const client = useAppQueryClient();
-  const holdings = useQuery({
-    ...mePresalesQuery(viewer.getAccessToken ?? (async () => null)),
-    enabled: accountId !== null && viewer.getAccessToken !== undefined,
-    refetchInterval: (query) => pollInterval(60_000, query),
-    refetchOnWindowFocus: true,
-  }, client);
-  const vestingClaimCount = accountId === null ? 0 : (holdings.data?.vestings.filter((vesting) => Number(vesting.claimable) > 0).length ?? 0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [generation, setGeneration] = useState(0);
   const [loadingMoreOwner, setLoadingMoreOwner] = useState<AbortSignal | null>(null);
@@ -258,7 +249,6 @@ export function NotificationsScreen() {
       onMore={more}
       onRetry={() => setGeneration((value) => value + 1)}
       signIn={<SignInLink className="btn btn-primary btn-sm" />}
-      vestingClaimCount={vestingClaimCount}
     />
   );
 }

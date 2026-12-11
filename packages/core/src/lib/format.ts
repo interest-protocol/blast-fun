@@ -178,6 +178,16 @@ const VENUE_NAMES: Readonly<Record<string, string>> = {
   aftermath: "Aftermath",
 };
 
+/**
+ * The venues a graduated coin trades on: every known venue except the curve
+ * it came from. Beside `VENUE_NAMES` because that is the one list of venues
+ * we know; a caller that needs to find a venue by its displayed name reads
+ * this, rather than keeping a second list of its own.
+ */
+export const DEX_VENUES: readonly string[] = Object.freeze(
+  Object.keys(VENUE_NAMES).filter((venue) => venue !== "blast_curve"),
+);
+
 /** A known venue's display name (`Bonding curve`, `Cetus`, `Bluefin`, `Aftermath`), or null. */
 export function knownVenueName(venue: string): string | null {
   const key = venue.toLowerCase();
