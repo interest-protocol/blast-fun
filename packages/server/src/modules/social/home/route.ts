@@ -59,7 +59,7 @@ import {
   type HomeHoldersPage,
 } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { parseChartTradesQuery, readChartTrades } from "@blast/server/modules/social/home/chart-trades.ts";
-import { parseHoldersLimit, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
+import { parseHoldersLimit, parseHoldersWhy, readHomeHolders } from "@blast/server/modules/social/home/holders.ts";
 import { parseMarketCoin, readHomeMarket } from "@blast/server/modules/social/home/market.ts";
 import type { PoolNetHold } from "@blast/server/modules/social/home/pool-sides.ts";
 import type { HolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -294,8 +294,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket };
-      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      const ctxRead = { ...context(ctx), trackedPoolMarket, why: parseHoldersWhy(params) };
+      /* `why` is in the key: two requests differing only in it must not share an entry, or an older
+         tab is handed fields it refuses, or the asking caller is answered without them. */
+      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.why]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
     }),
     TRADES: kit.route({ name: SOCIAL_HOME_TRADES_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);

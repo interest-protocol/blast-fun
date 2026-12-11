@@ -380,6 +380,24 @@ export const homePositionHolderSchema = z.strictObject({
     .describe(
       "A named holder's latest active why on its own post about the coin; null without one or for an unnamed wallet.",
     ),
+  /*
+   * The three below answer the why above: which post it is, when it was written and how many
+   * rockets it has, so the holder's thesis can be opened and reacted to from the holders list.
+   * Optional because they are opt-in (`why=1`): absent, not null, for a caller that did not ask,
+   * since this object is strict and an older tab would refuse the whole page over an unknown key.
+   */
+  why_entry_id: z
+    .xor([z.null(), z.string().min(1).max(128)])
+    .describe("The activity entry the why was written on; null without a why.")
+    .optional(),
+  why_at_ms: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe("When the why was written, in milliseconds; null without a why.")
+    .optional(),
+  why_rockets: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe("Rockets on the why's post; null without a why.")
+    .optional(),
   basis_usd: portfolioBasisUsdSchema,
   basis_complete: portfolioBasisCompleteSchema,
   pnl_usd: portfolioPnlUsdSchema,

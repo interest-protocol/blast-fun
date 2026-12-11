@@ -5,7 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { HOME_BIG_TRADE_USD, HOME_HOLDERS_DEFAULT, socialHomeChartTradesPath, socialHomeHoldersPath, socialHomeMarketPath } from "@blast/core/modules/social/contracts/coin-market.ts";
 import { HOME_DEFAULT_QUERY } from "@blast/core/modules/social/contracts/home.ts";
 import { parseChartTradesQuery } from "@blast/server/modules/social/home/chart-trades.ts";
-import { averageEntryUsd, parseHoldersLimit } from "@blast/server/modules/social/home/holders.ts";
+import { HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL, averageEntryUsd, parseHoldersLimit, parseHoldersWhy } from "@blast/server/modules/social/home/holders.ts";
 import { decimalDifference, parseMarketCoin, usdOfSides } from "@blast/server/modules/social/home/market.ts";
 import { supplyOf } from "@blast/server/modules/social/home/fdv.ts";
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
@@ -100,4 +100,28 @@ test("gap 6: `held` ranks the most holders first, a coin without a count last, a
   assert.throws(() => decodeHomeCursor(encodeCursor("discover", [2, "held", "z::z::Z", 0, 0, 0, 0, 0, null, 5]), "held"), invalid("cursor"));
   const encoded = encodeHomeCursor({ sort: "newest", coinType: "z::z::Z", score: 0, breadth: 0, activity: 0, recency: 0, volume: 0, latestMs: null, launchedMs: 5 });
   assert.equal(decodeHomeCursor(encoded, "newest").holders, null);
+});
+
+test("the holders read answers a thesis post, its age and its rockets only when why=1 asks", () => {
+  assert.equal(parseHoldersWhy(new URLSearchParams()), false);
+  assert.equal(parseHoldersWhy(new URLSearchParams("why=1")), true);
+  /* Only "1". A caller sending why=0 or why=true has misread the contract, and answering it as
+     false would hide that: the three fields would be missing with no error to explain why. */
+  for (const bad of ["why=0", "why=true", "why=", "why=1&why=1"]) {
+    assert.throws(() => parseHoldersWhy(new URLSearchParams(bad)), invalid("why"), bad);
+  }
+  /* The query shape, not just the mapping: PostgreSQL computes a selected expression whether or
+     not the caller reads it, so a plain read must not carry the correlated rockets subquery at
+     all. This is the only place that can be checked -- the shape is invisible in the response. */
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("social_reactions"), false);
+  assert.equal(HOLDER_WHYS_PLAIN_SQL.includes("created_at_ms"), false);
+  assert.equal(HOLDER_WHYS_SQL.includes("social_reactions"), true);
+  for (const sql of [HOLDER_WHYS_PLAIN_SQL, HOLDER_WHYS_SQL]) assert.equal(sql.includes("w.text"), true);
+});
+
+test("the holders path asks for the why fields only when told to", () => {
+  const coin = "0x2::sui::SUI";
+  assert.equal(socialHomeHoldersPath(coin).includes("why="), false);
+  assert.equal(socialHomeHoldersPath(coin, 10).includes("why="), false);
+  assert.equal(new URLSearchParams(socialHomeHoldersPath(coin, 10, { why: true }).split("?")[1]).get("why"), "1");
 });
