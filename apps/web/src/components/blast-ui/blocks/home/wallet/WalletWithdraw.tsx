@@ -7,6 +7,7 @@ import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Fiel
 import { CheckIcon, CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { CopyAddress } from "../../../CopyAddress.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
@@ -127,11 +128,14 @@ function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
  * The wallet's Withdraw tab (Main.dc.html `#ws-panel` when Withdraw is picked): pick a coin you hold,
  * then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
  */
-export function WalletWithdraw({ view }: Readonly<{ view: WalletWithdrawView }>) {
+/** The wallet a withdrawal leaves from: its name for the line, its address for the copy. */
+export type WithdrawFrom = Readonly<{ name: string; address: string }>;
+
+export function WalletWithdraw({ view, from }: Readonly<{ view: WalletWithdrawView; /** The wallet it leaves from, where nothing else on screen names it. */ from?: WithdrawFrom }>) {
   const announcement = view.step === "list" ? (view.rows === null ? "Loading your coins" : "") : view.announce;
   return (
     <>
-      {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm view={view} /> : <WithdrawDone view={view} />}
+      {view.step === "list" ? <WithdrawList view={view} /> : view.step === "form" ? <WithdrawForm from={from} view={view} /> : <WithdrawDone view={view} />}
       <span className="vh" role="status">{announcement}</span>
     </>
   );
@@ -157,7 +161,7 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           value={view.query}
         />
       </FieldBox>
-      <div className={styles.results} ref={results}>
+      <div className={styles.results} data-ws-results="" ref={results}>
         {view.rows === null ? (
           <div className="k-sk-visual"><SkeletonCoins /></div>
         ) : (
@@ -200,7 +204,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
   );
 }
 
-function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }> }>) {
+function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: WithdrawFrom }>) {
   // While it counts or sends, the amount, coin and address hold still.
   const held = view.counting || view.sending;
   const to = useRef<HTMLInputElement>(null);
@@ -213,7 +217,7 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         label="Send"
         onChange={(event) => view.onAmount(event.currentTarget.value)}
         readOnly={held}
-        sub={<span>{view.usd}</span>}
+        sub={<><span>{view.usd}</span>{from ? <CopyAddress className="num" copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}</>}
         top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className="k-coin sw-cb ws-tk" onClick={view.onChange}>
@@ -248,12 +252,16 @@ function WithdrawForm({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
         />
         <PasteChip disabled={held} target={to} value={view.to} />
       </FieldBox>
-      {view.resolved ? <p className="ws-res num">{view.resolved}</p> : null}
+      {/* Once there is an address to look up, the name it resolves to has its row waiting, so the button
+          never drops when the lookup lands. With no address there is nothing coming, and no empty row. */}
+      {/* Reserved, not conditional: the first character typed or pasted into the address must not move
+          the button. Empty it is a blank 20px line. */}
+      <p className={`ws-res num ${styles.resolved}`}>{view.to ? view.resolved : null}</p>
       <dl className="ws-rows">
         <FeeRow fee={view.fee} />
         <div><dt>Arrives</dt><dd>In seconds</dd></div>
       </dl>
-      <p aria-live="polite" className="ws-line" data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
+      <p aria-live="polite" className={`ws-line ${styles.line}`} data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
       <div className="ws-go">
         {/* Base UI's Button, not KitButton: an unready press still runs, to focus the field that needs work. */}
         <Button aria-busy={view.sending} aria-disabled={view.off} className="k-btn pri xl" onClick={view.onPress}>

@@ -8,3 +8,29 @@
 .value {
   font: inherit;
 }
+
+/*
+ * `inline`: an address that reads as part of a sentence or a field's sub-line. The kit's control sets
+ * its height and padding with `!important`, so those come back through its custom properties, and the
+ * height is pinned because the properties only tie with the kit's own `[data-ui-size="xs"]` rule --
+ * at equal specificity the last sheet Next happens to order would win (the 2026-12-08 incident).
+ */
+.control.inline {
+  --control-height: 1.25rem;
+  --control-pad-block: 0;
+  --control-pad-start: 0;
+  --control-pad-end: 0;
+  --control-surface: transparent;
+  --control-shadow: none;
+  --control-gap: 0.25rem;
+  font: inherit;
+  text-align: end;
+  min-block-size: 1.25rem !important;
+  max-block-size: 1.25rem !important;
+}
+
+@media (pointer: coarse) {
+  /* A finger gets the kit's real 44px floor. Growing a hit area out of flow was the other option and
+     it does not survive a line wedged between two buttons, so the layout reserves this height. */
+  .control.inline { min-block-size: 2.75rem !important; max-block-size: 2.75rem !important; }
+}

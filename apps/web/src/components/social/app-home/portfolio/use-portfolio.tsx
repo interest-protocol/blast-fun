@@ -425,7 +425,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const todayMark = ticks.marks.today;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
-    allWallets,
     pricedSubtotal: hasPricedSubtotal(state, hidden),
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,

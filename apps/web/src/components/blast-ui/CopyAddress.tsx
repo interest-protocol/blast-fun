@@ -18,12 +18,18 @@ function breakable(preview: string): ReactNode {
   })];
 }
 
-export function CopyAddress({ value, label, copyLabel, name, className, tabIndex, stopPropagation }: Readonly<{
+export function CopyAddress({ value, label, copyLabel, name, className, inline, tabIndex, stopPropagation }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
   name?: string | null;
   className?: string;
+  /**
+   * Reads as a plain line of words that happens to copy, not a chip: no surface, no padding, and the
+   * height of one line so the row it sits in does not grow. A finger still gets the kit's 44px floor,
+   * so a layout that places this inside a fixed row reserves that height for it.
+   */
+  inline?: boolean;
   tabIndex?: number;
   stopPropagation?: boolean;
 }>) {
@@ -33,7 +39,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, tabIndex
 
   return (
     <CopyButton
-      className={clsx(styles.control, className)}
+      className={clsx(styles.control, inline && styles.inline, className)}
       failureMessage="Couldn’t copy the address."
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
       tabIndex={tabIndex}

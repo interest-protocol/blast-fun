@@ -15,3 +15,15 @@
 [data-blast-ui] .results .note {
   margin-block-start: 1rem;
 }
+
+
+/*
+ * The same rule as the bridge: nothing between the amount and the button moves. The resolved name keeps
+ * its row before one is known, and the sentence keeps two lines, which is what a long .sui name takes.
+ */
+.resolved.resolved { min-block-size: 1.25rem; }
+.line.line { min-block-size: 2.5rem; }
+@media (pointer: coarse) {
+  /* As on the bridge: the `inline` copy line takes its 44px floor and this row reserves the height. */
+  .step.step :global(.k-amt-sub) { min-block-size: 2.75rem; }
+}

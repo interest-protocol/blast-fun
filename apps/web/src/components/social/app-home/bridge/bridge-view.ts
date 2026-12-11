@@ -84,17 +84,21 @@ export type PickInputs = Readonly<{
   query: string;
   tokens: readonly PickToken[];
   current: string;
-  /** The balance shown on the current coin's row ("450 USDC"); other rows show none. */
+  /** The balance shown on the current coin's row ("450 USDC"). */
   held: string;
+  /** What the other rows' coins hold, by key, where it is already read. */
+  holds?: Readonly<Record<string, string>>;
 }>;
 
-export function pickStep({ title, chain, chains, query, tokens, current, held }: PickInputs): Omit<BridgePickStep, "announce"> {
+export function pickStep({ title, chain, chains, query, tokens, current, held, holds }: PickInputs): Omit<BridgePickStep, "announce"> {
   const name = chainName(chain);
   const other = chain === "sui" ? null : chain;
   const matches = other ? matchTokens(tokens, query, other) : [...tokens];
   const rows: BridgePickRow[] = matches.slice(0, PICK_ROWS).map((token) => {
     const on = token.key === current;
-    const amount = on ? held : "";
+    // `holds` is the other rows' reading. The coin you are on shows its own balance or stays blank
+    // until that read lands, so the row never names a figure the send does not check.
+    const amount = on ? held : (holds?.[token.key] ?? "");
     return {
       key: token.key,
       coin: bridgeCoin(token.symbol, token.logo, chain),
@@ -266,13 +270,17 @@ export type FormInputs = Readonly<{
   outUsd: number | null;
   quoting: boolean;
   wallet: Readonly<{ name: string; address: string }> | null;
+  /** The Blast wallet's address, beside its name; null until it is read. */
+  blast?: string | null;
   route: Readonly<{ type: string | null; eta: number | null }> | null;
   line: Readonly<{ text: string; err: boolean }>;
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   locked: boolean;
   flipOff: boolean;
-  details: Readonly<{ rate: string; minimum: string; fee: string; slippage: string; refund: string | null }> | null;
+  details: Readonly<{ rate: string; minimum: string; /** True where a redemption fee can still move the figure, so it is not a floor. */ mayChange: boolean; fee: string; slippage: string; refund: string | null }> | null;
   detailsOpen: boolean;
+  /** Whether this direction states a fee of its own (inbound does; outbound folds it into the minimum). */
+  fees: boolean;
   recent: readonly BridgeRecentRow[];
 }>;
 
@@ -284,17 +292,22 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
   const get = bridgeCoin(input.get.symbol, input.get.logo, input.get.chain);
   const other = CHAINS[input.chain].label;
   const line = walletLine(input.wallet);
+  const blast = input.blast ? walletLine({ name: "Blast wallet", address: input.blast }) : "Blast wallet";
+  // The addresses travel beside their lines, so each line copies the exact wallet it names.
+  const blastAt = input.blast ?? null;
+  const lineAt = input.wallet?.address ?? null;
   return {
     step: "form",
     pay: {
       coin: pay,
       label: `${input.into ? "From" : "Send"} ${pay.symbol} on ${pay.chain}. Change`,
-      balance: input.balance === null ? "" : `Balance ${input.balance} `,
+      balance: input.balance ?? "",
       max: input.max,
       amount: input.amount,
       invalid: input.invalid,
       usd: input.payUsd === null ? "" : `≈ ${usdText(input.payUsd)}`,
-      wallet: input.into ? line : "Blast wallet",
+      wallet: input.into ? line : blast,
+      walletAddress: input.into ? lineAt : blastAt,
       locked: input.locked,
     },
     get: {
@@ -303,10 +316,13 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
       amount: input.quoting ? "…" : input.out ?? "0",
       zero: input.out === null,
       usd: input.outUsd === null ? "" : `≈ ${usdText(input.outUsd)}`,
-      wallet: input.into ? "Blast wallet" : line,
+      wallet: input.into ? blast : line,
+      walletAddress: input.into ? blastAt : lineAt,
     },
-    flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff, turned: !input.into },
+    flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff },
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
+    quoting: input.quoting,
+    fees: input.fees,
     line: input.line,
     action: input.action,
     cancel: false,

@@ -58,6 +58,8 @@ export type BridgeDemo = Readonly<{
   wallets: boolean;
   approving: string | null;
   details: boolean;
+  /** A route whose fee is set at redemption, so the figure above the button is not a floor. */
+  mayChange: boolean;
   job: BridgeDemoJob | null;
   show: boolean;
 }>;
@@ -66,7 +68,7 @@ type BridgeDemoJob = Readonly<{ fromCh: string; toCh: string; tile: BridgeTile; 
 
 const BRIDGE_DEMO: BridgeDemo = {
   chain: "base", dir: "in", ext: "USDC", sui: "SUI", wallet: null, amount: "", quoting: false, repriced: false, msg: "", stage: "",
-  pick: null, query: "", wallets: false, approving: null, details: false, job: null, show: false,
+  pick: null, query: "", wallets: false, approving: null, details: false, mayChange: false, job: null, show: false,
 };
 
 const fmt = (n: number, dp: number) => n.toLocaleString("en-US", { maximumFractionDigits: dp, minimumFractionDigits: 0 });
@@ -113,6 +115,7 @@ function demoFacts(s: BridgeDemo) {
     quoted: amount > 0 && !small && !quoting,
     eta: demoEta(ck),
     walletLine: wallet ? wallet.name + " · " + short(WALLET_ADDRESS[family]) : "",
+    walletAt: wallet ? WALLET_ADDRESS[family] : null,
   };
 }
 type DemoFacts = ReturnType<typeof demoFacts>;
@@ -191,11 +194,12 @@ function walletsView(s: BridgeDemo, f: DemoFacts): Omit<BridgeWalletsStep, "anno
   };
 }
 
-function formLine(s: BridgeDemo, f: DemoFacts, minT: string, err: string, payC: BridgeCoin, getC: BridgeCoin): string {
+function formLine(s: BridgeDemo, f: DemoFacts, minT: string, err: string): string {
   if (s.msg || err) return s.msg || err;
   if (s.repriced && f.quoted) return "Rate moved. You now get at least " + minT + ".";
   if (!f.quoted || !f.wallet || f.wrong) return "";
-  return "Send " + kfmt(f.amount) + " " + f.payT + " on " + payC.chain + ". Get at least " + minT + " on " + getC.chain + ". Fee " + usd(f.feeUsd) + ".";
+  /* The facts rows above the button carry the minimum and the fee now, so a quiet form says nothing. */
+  return "";
 }
 
 function formLabel(s: BridgeDemo, f: DemoFacts): string {
@@ -230,8 +234,9 @@ function payField(s: BridgeDemo, f: DemoFacts, payC: BridgeCoin): BridgeFormStep
   const has = f.payBal != null;
   return {
     coin: payC, label: (f.into ? "From " : "Send ") + payC.symbol + " on " + payC.chain + ". Change",
-    balance: has ? "Balance " + kfmt(f.payBal ?? 0) + " " : "", max: has && f.payMax > 0,
-    amount: s.amount, invalid: f.over || f.small, usd: "≈ " + usd(f.usdIn), wallet: f.into ? f.walletLine : "Blast wallet", locked: s.stage !== "",
+    balance: has ? kfmt(f.payBal ?? 0) : "", max: has && f.payMax > 0,
+    amount: s.amount, invalid: f.over || f.small, usd: "≈ " + usd(f.usdIn), wallet: f.into ? f.walletLine : "Blast wallet",
+    walletAddress: f.into ? f.walletAt : null, locked: s.stage !== "",
   };
 }
 
@@ -240,6 +245,7 @@ function getField(f: DemoFacts, getC: BridgeCoin): BridgeFormStep["get"] {
   return {
     coin: getC, label: "Get " + getC.symbol + " on " + getC.chain + ". Change", amount: f.quoting ? "…" : quotedAmount, zero: !f.quoted,
     usd: "≈ " + usd(f.quoted ? f.outN * PX[f.getT] : 0), wallet: f.into ? "Blast wallet" : f.walletLine,
+    walletAddress: f.into ? null : f.walletAt,
   };
 }
 
@@ -248,7 +254,7 @@ function detailsRows(s: BridgeDemo, f: DemoFacts, minT: string): BridgeFormStep[
   const price = f.getT === "USDC" ? kfmt(1 / PX[f.payT]) + " " + f.payT : usd(PX[f.getT]);
   return {
     rate: "1 " + f.getT + " = " + price, open: s.details,
-    minimum: minT, fee: usd(f.feeUsd), slippage: "Auto", refund: f.into ? "Refund on " + f.chainName : "USDC back on Sui",
+    minimum: minT, mayChange: s.mayChange, fee: usd(f.feeUsd), slippage: "Auto", refund: f.into ? "Refund on " + f.chainName : "USDC back on Sui",
   };
 }
 
@@ -265,9 +271,12 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
     step: "form",
     pay: payField(s, f, payC),
     get: getField(f, getC),
-    flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy, turned: !f.into },
+    flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     route: f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null,
-    line: { text: busy ? "" : formLine(s, f, minT, err, payC, getC), err: !!(err || s.msg) },
+    quoting: live && f.quoting,
+    // The fixture bridges in both directions; only the inbound one states a fee.
+    fees: f.into,
+    line: { text: busy ? "" : formLine(s, f, minT, err), err: !!(err || s.msg) },
     action: { label: formLabel(s, f), busy: busy || (live && f.quoting), off: busy || (live && !ready) },
     cancel: s.stage === "sign",
     details: detailsRows(s, f, minT),

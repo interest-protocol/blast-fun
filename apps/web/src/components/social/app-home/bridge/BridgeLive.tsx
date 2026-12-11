@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 
 import {
   BridgeView,
@@ -14,18 +14,19 @@ import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 
+import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
+
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
 import { bridgeOutReadyLine, useBridgeOut, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
 import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
-import { quoteFacts } from "../../bridge/bridge-guard.ts";
+import { estimatesBridgeInReceipt, quoteFacts } from "../../bridge/bridge-guard.ts";
 import {
   actionDisabled,
   actionLabel,
   amountText,
   bridgeAmountField,
   bridgeBalanceText,
-  CHAINS,
   DESTINATIONS,
   displayAmount,
   presetField,
@@ -34,6 +35,7 @@ import {
 import { explorerLink, refundPlace, type BridgeRow, type BridgeSdk } from "../../bridge/bridge-sdk.ts";
 import type { BridgeChain } from "../../bridge/bridge-config.ts";
 import { useBridgeRowStatus, type OnArrived } from "../../bridge/RecentBridges.tsx";
+import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { PrivyCoinSignerBridge } from "../../coins/signers.tsx";
 import { sellPresetAtoms } from "../../trade/trade-ticket.ts";
 import { BRIDGE_IDLE, bridgeStartingView } from "./bridge-starting.ts";
@@ -55,7 +57,11 @@ export type BridgeLiveProps = Readonly<{
   signedIn: boolean;
   onSignIn: () => void;
   onDone?: () => void;
+  /** The Blast wallet's coins, as already read for the wallet. */
+  coins?: readonly WalletCoinView[];
 }>;
+
+type DirectionProps = Readonly<{ card: BridgeCardView; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }>;
 
 /** Which screen of the panel shows: the form, a picker, the wallet list, or one bridge's status. */
 type Screen =
@@ -109,7 +115,10 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
     source: props.source,
   });
   const outgoing = card.outgoing && card.reverse;
-  return outgoing ? <Outbound card={card} onDone={props.onDone} /> : <Inbound card={card} onDone={props.onDone} />;
+  // Each direction is its own view, so what says "just flipped" lives above both.
+  const flippedRef = useRef(false);
+  const shared = { card, flippedRef, blast: props.blastAddress, onDone: props.onDone };
+  return outgoing ? <Outbound {...shared} coins={props.coins} /> : <Inbound {...shared} />;
 }
 
 /** The panel's own screen, the search, the open details and every bridge it watches. */
@@ -269,7 +278,7 @@ function flip(card: BridgeCardView) {
   } as unknown as MouseEvent<HTMLButtonElement>);
 }
 
-function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () => void }>) {
+function Inbound({ card, flippedRef, blast, onDone }: DirectionProps) {
   const form = useBridgeForm(card.form);
   const panel = usePanel(card.form.sdk, card.form.onArrived);
   const { selection, reads, send, action } = form;
@@ -354,11 +363,12 @@ function Inbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () 
     shownRow,
     now,
     wallet,
+    blast,
     reverse: card.reverse,
   });
   return (
     <>
-      <BridgeView on={on} view={view} />
+      <BridgeView flippedRef={flippedRef} on={on} view={view} />
       {panel.watchers(form.rows)}
       {send.feeReview ? (
         <BridgeFeeSheet onBack={send.dismissFee} onClosed={() => send.clearFee(send.feeReview!)} onSend={send.confirmFee} open={send.feeOpen} />
@@ -372,6 +382,8 @@ type InboundExtras = Readonly<{
   shownRow: BridgeRow | undefined;
   now: number;
   wallet: Readonly<{ name: string; address: string }> | null;
+  /** The Blast wallet the coins land in. */
+  blast: string | null;
   /** Sui to another chain is on here (dev origin or flag): otherwise the flip stays off. */
   reverse: boolean;
 }>;
@@ -438,10 +450,13 @@ function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: n
   return { pay, get: out > 0 ? out / 1e6 : null };
 }
 
-function inboundLine(form: BridgeFormView, extras: InboundExtras): FormInputs["line"] {
+function inboundLine(form: BridgeFormView): FormInputs["line"] {
   const { facts } = form.reads;
-  const { token, to, info } = form.selection;
+  const { to } = form.selection;
   if (form.amountError) return { text: plainLine(form.amountError), err: true };
+  /* Outbound says this; inbound only changed the button label, which left the two directions wording
+     the same refusal differently and the worst case on screen for an amount the trader cannot send. */
+  if (form.action.kind === "short") return { text: `Not enough ${form.selection.token.symbol}.`, err: true };
   if (form.send.rateChanged && facts)
     return {
       text: `Rate moved. You now get at least ${facts.minimum} ${to.symbol}.`,
@@ -453,12 +468,6 @@ function inboundLine(form: BridgeFormView, extras: InboundExtras): FormInputs["l
       text: plainLine(line.text),
       err: line.tone === "error" || line.tone === "short",
     };
-  if (facts && extras.wallet && form.action.kind === "bridge") {
-    return {
-      text: `Send ${form.amount} ${token.symbol} on ${info.label}. Get at least ${facts.minimum} ${to.symbol} on Sui. Fee ${facts.fee}.`,
-      err: false,
-    };
-  }
   return { text: "", err: false };
 }
 
@@ -489,6 +498,7 @@ function inboundDetails(form: BridgeFormView): FormInputs["details"] {
   return {
     rate: per === null ? "" : `1 ${to.symbol} = ${amountText(per, token.decimals)} ${token.symbol}`,
     minimum: `${facts.minimum} ${to.symbol}`,
+    mayChange: estimatesBridgeInReceipt(shown),
     fee: facts.fee,
     slippage: `${shown.slippageBps / 100}%`,
     // Mayan's refunds page: a Blink order refunds on the source chain; an auction route refunds USDC on Sui.
@@ -515,7 +525,10 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
     out: reads.facts?.amount ?? null,
     outUsd: reads.facts ? usd.get : null,
     quoting: reads.waiting && !reads.facts && !form.error,
+    // Inbound quotes a Mayan fee as its own figure, so the row is there from the first rate.
+    fees: true,
     wallet: extras.wallet,
+    blast: extras.blast,
     route:
       reads.facts || (reads.waiting && !form.error)
         ? {
@@ -523,10 +536,11 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
             eta: reads.shown?.etaSeconds ?? null,
           }
         : null,
-    line: inboundLine(form, extras),
+    line: inboundLine(form),
     action: {
       label: inboundLabel(form, extras),
-      off: form.switchingNetwork || actionDisabled(form.action),
+      /* The same rule as outbound: no worst case on screen, nothing to press. */
+      off: form.switchingNetwork || actionDisabled(form.action) || (form.action.kind === "bridge" && !form.reads.facts),
       busy: pending,
     },
     locked: form.inputsDisabled,
@@ -537,7 +551,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   };
 }
 
-function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: () => void }>) {
+function Outbound({ card, flippedRef, blast, coins, onDone }: DirectionProps & Pick<BridgeLiveProps, "coins">) {
   const form = useBridgeOut({
     ...card.form,
     chainChoice: card.form.chainChoice,
@@ -598,12 +612,12 @@ function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: ()
     },
   };
 
-  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel);
+  const view = shownRow ? statusView(shownRow, panel, now) : outboundView(form, card, panel, { blast, holds: holdsOf(coins) });
   const { feeReview } = form;
   return (
     <>
       <PrivyCoinSignerBridge onChange={form.onPrivy} />
-      <BridgeView on={on} view={view} />
+      <BridgeView flippedRef={flippedRef} on={on} view={view} />
       {panel.watchers(form.rows)}
       {feeReview ? (
         <BridgeFeeSheet
@@ -620,7 +634,17 @@ function Outbound({ card, onDone }: Readonly<{ card: BridgeCardView; onDone?: ()
   );
 }
 
-function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): BridgePanelView {
+type OutboundExtras = Readonly<{ blast: string | null; holds: Readonly<Record<string, string>> }>;
+
+/** What the wallet's own SUI and USDC hold, by the picker's keys. Matched on the coin's identity: any coin can call itself USDC. */
+function holdsOf(coins: BridgeLiveProps["coins"]): OutboundExtras["holds"] {
+  return Object.fromEntries((coins ?? []).flatMap((coin) => {
+    const symbol = coin.key === "sui" ? "SUI" : coin.key === "usdc" ? "USDC" : null;
+    return symbol ? [[symbol, `${bridgeBalanceText(coin.atoms, coin.decimals)} ${symbol}`]] : [];
+  }));
+}
+
+function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel, extras: OutboundExtras): BridgePanelView {
   const { chain, info, from } = form;
   const announce = form.step ?? "";
   if (panel.screen.kind === "wallets")
@@ -669,13 +693,14 @@ function outboundView(form: BridgeOutView, card: BridgeCardView, panel: Panel): 
                 logo: option.logo,
               })),
               current: from,
+              holds: extras.holds,
               held: form.balance.status === "ready" ? `${bridgeBalanceText(form.balance.atoms, form.input.decimals)} ${from}` : "",
             },
       ),
       announce,
     };
   }
-  return { ...formStep(outboundForm(form, card, panel)), announce };
+  return { ...formStep(outboundForm(form, card, panel, extras.blast)), announce };
 }
 
 function outboundDetails(form: BridgeOutView): FormInputs["details"] {
@@ -683,13 +708,14 @@ function outboundDetails(form: BridgeOutView): FormInputs["details"] {
   return {
     rate: "",
     minimum: `${form.minimum} ${form.output.symbol}`,
+    mayChange: form.ask ? estimatesBridgeOutReceipt(form.ask) : false,
     fee: "",
     slippage: form.slippageBps === undefined ? "" : `${form.slippageBps / 100}%`,
     refund: form.refund ? `${form.refund} USDC back on Sui` : "USDC back on Sui",
   };
 }
 
-function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel): FormInputs {
+function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel, blast: string | null): FormInputs {
   const { chain, info, from, output } = form;
   const wallet = form.source.current;
   const atoms = form.balance.status === "ready" ? form.balance.atoms : null;
@@ -711,12 +737,21 @@ function outboundForm(form: BridgeOutView, card: BridgeCardView, panel: Panel): 
     out: form.estimated,
     outUsd: null,
     quoting: (form.waitingForAmount || form.quote.isFetching) && !form.estimated && Boolean(form.ask),
+    // Mayan takes its fees out of the minimum above, so outbound has no fee of its own to state.
+    fees: false,
     wallet,
+    blast,
     route: form.estimated || form.quote.isFetching ? { type: null, eta: null } : null,
     line: outboundLine(form, card.form.signedIn),
     action: {
       label: form.step ?? form.actionLabel,
-      off: form.locked || form.disableSend,
+      /*
+       * A send needs only the approval, while the worst case needs a minimum, and Mayan may answer
+       * with neither a positive expected amount nor a minimum -- on a fresh quote or on the reply to
+       * a moved rate. That left "Bridge" live with no route, no worst case, no fee and "0" to come.
+       * Nothing is pressable until the form can say what it commits to.
+       */
+      off: form.locked || form.disableSend || (Boolean(form.ask) && !form.minimum),
       busy: form.busy,
     },
     locked: form.locked,
@@ -734,11 +769,5 @@ function outboundLine(form: BridgeOutView, signedIn: boolean): FormInputs["line"
   if (!signedIn || !form.wallet) return { text: "", err: false };
   const ready = bridgeOutReadyLine(form);
   if (ready && form.ask) return { text: plainLine(ready), err: false };
-  if (form.estimated && form.minimum) {
-    return {
-      text: `Send ${form.amount} ${form.from} on Sui. Get at least ${form.minimum} ${form.output.symbol} on ${CHAINS[form.chain].label}.`,
-      err: false,
-    };
-  }
   return { text: "", err: false };
 }

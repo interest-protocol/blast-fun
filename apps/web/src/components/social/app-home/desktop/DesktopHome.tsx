@@ -143,7 +143,9 @@ function useDrawerPages(open: boolean) {
   return {
     page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
     onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : closeWallet("drawer")),
-    pageBody: <WalletHost active={open} frame="desktop" place="drawer" />,
+    // `live` goes false the moment Back is pressed, so a counting Undo stands down there and not
+    // when the slide ends; the panel stays drawn for its way out.
+    pageBody: (live: boolean) => <WalletHost active={open && live} frame="desktop" place="drawer" />,
   };
 }
 

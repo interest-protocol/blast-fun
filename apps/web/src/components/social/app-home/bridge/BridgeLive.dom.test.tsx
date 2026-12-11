@@ -156,8 +156,12 @@ test("signed out, an amount gets Mayan's rate in the board's form: amount, route
     const out = await waitFor(() => /^24\.7\d+$/.test(panel.q("output")?.textContent ?? "") && panel.q("output"), "the quoted SUI");
     assert.equal(out.hasAttribute("data-zero"), false);
     assert.match(panel.q(".ws-rt")?.textContent ?? "", /Fast~35s/);
+    // The worst case sits on the form, above the button, with no press needed to see it.
+    // The coin's fallback letter sits between the two, decorative and aria-hidden.
+    assert.match(panel.q(".ws-rows")?.textContent ?? "", /At least[^0-9]*24\.42\d* SUI/);
     await panel.click(panel.q(".ws-dt"));
-    assert.match(panel.q(".ws-q")?.textContent ?? "", /At least24\.42\d* SUI/);
+    // Details keeps what the form does not already show.
+    assert.match(panel.q(".ws-q")?.textContent ?? "", /Slippage/);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
     assert.equal("swapperAddress" in asked.quotes[0]!, false);
     assert.equal("destinationAddress" in asked.quotes[0]!, false);

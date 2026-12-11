@@ -16,7 +16,6 @@ import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wall
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { WalletDialog } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
-import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
@@ -253,7 +252,12 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
 
   const panel = (shown: WalletTab) => {
     if (shown === "bridge") return <BridgePanel frame={frame} onDone={close} />;
-    if (shown === "withdraw") return <WalletWithdraw view={withdraw} />;
+    // In the drawer nothing else on screen names the sending wallet, so the line carries it — and its
+    // full address, so one press copies the exact wallet.
+    if (shown === "withdraw") {
+      const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
+      return <WalletWithdraw from={from} view={withdraw} />;
+    }
     return <DepositPanel address={address} qr={qr} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
   };
 
@@ -278,13 +282,9 @@ function WalletFrame({ frame, place, view, tab, activeWallet, portfolio, panel, 
   close: () => void;
 }>) {
   if (place === "drawer") {
-    // The drawer draws the page's back arrow, name and tabs; the panel and its wallet line are the wallet's.
-    return (
-      <>
-        {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}
-        {view === null ? null : panel(tab)}
-      </>
-    );
+    // The drawer draws the page's back arrow and tabs. Each panel names the wallet where it uses it: Deposit's
+    // address, Withdraw's and Bridge's amount field.
+    return view === null ? null : panel(tab);
   }
   if (frame === "desktop") {
     return (

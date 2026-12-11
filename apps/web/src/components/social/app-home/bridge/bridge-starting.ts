@@ -40,6 +40,7 @@ export function bridgeStartingView(state: BridgeStarting): BridgePanelView {
       out: null,
       outUsd: null,
       quoting: false,
+    fees: true,
       wallet: null,
       route: null,
       line: { text: LINES[state], err: state !== "loading" },

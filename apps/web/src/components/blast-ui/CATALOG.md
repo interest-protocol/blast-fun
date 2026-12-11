@@ -928,8 +928,6 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 
 [blocks/home/wallet/WalletWithdraw.tsx](blocks/home/wallet/WalletWithdraw.tsx) · examples [blocks/home/wallet/WalletWithdraw.example.tsx](blocks/home/wallet/WalletWithdraw.example.tsx) · `/dev/ui#blocks/home/wallet/WalletWithdraw`
 
-The wallet's Withdraw tab (Main.dc.html `#ws-panel` when Withdraw is picked): pick a coin you hold, then the amount with Max and presets, where it goes (0x address or name.sui), the 3 s Undo and Sent.
-
 | Example | Title | Frame |
 | --- | --- | --- |
 | `wallet-withdraw-list` | Wallet, Withdraw: your coins by value, as on the board | desktop |
