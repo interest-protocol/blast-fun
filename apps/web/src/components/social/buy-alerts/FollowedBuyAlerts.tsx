@@ -1,25 +1,26 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 
-import { SOCIAL_FOLLOWING_WALLETS_PATH, socialFollowingWalletsSchema, type SocialBuyAlert } from "@blast/core/modules/social/contracts/buy-alerts.ts";
-import { FollowedBuyAlert } from "#web/components/blast-ui/FollowedBuyAlert.tsx";
+import { SOCIAL_FOLLOWING_WALLETS_PATH, socialFollowingWalletsSchema } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { activityHints, tabActivityHints } from "../home/activity-hints";
 import { callSocialApi, type TokenSource } from "../social-api";
-import { FOLLOWING_WALLETS_STALE_MS, FollowedBuys, buyAlertCoinHref, followedBuyOf, readBuyAlertCard } from "./followed-buys";
+import { FOLLOWING_WALLETS_STALE_MS, FollowedBuys, followedBuyOf, readBuyAlertCard } from "./followed-buys";
+import { forgetFollowedPeople, rememberFollowedPerson } from "./followed-people";
 
 const SURFACE = "followed-buys";
 
 /**
- * The shell's followed buy host, mounted once for a signed-in viewer with an
- * account. Off when the device's "Buy alerts from people you follow" switch
- * is off, and while the viewer follows nobody with a named wallet (no hint
- * subscription then).
+ * The shell's followed buy host, mounted once for a signed-in viewer with an account. It draws nothing:
+ * a buy by somebody the viewer follows shows on the live tape like any other, with their name and face
+ * in place of the short address (`followed-people.ts`). Off when the device's "Show who you follow by
+ * name" switch is off, and while the viewer follows nobody with a named wallet (no hint subscription
+ * then).
  */
 export function FollowedBuyAlerts({ accountId, ownWallets, getAccessToken }: Readonly<{
   accountId: string;
@@ -43,7 +44,8 @@ export function FollowedBuyAlerts({ accountId, ownWallets, getAccessToken }: Rea
   }, client);
   const followed = useMemo(() => new Set(wallets.data ?? []), [wallets.data]);
   const own = useMemo(() => new Set(ownWallets), [ownWallets]);
-  const [shown, setShown] = useState<SocialBuyAlert | null>(null);
+  // The names belong to the viewer who follows those people: another account starts from nobody.
+  useEffect(() => forgetFollowedPeople, [accountId]);
 
   useEffect(() => {
     if (!buyAlerts || followed.size === 0) return undefined;
@@ -55,7 +57,7 @@ export function FollowedBuyAlerts({ accountId, ownWallets, getAccessToken }: Rea
       random: Math.random,
       visible: () => document.visibilityState !== "hidden",
       readCard: (id) => readBuyAlertCard(id),
-      show: setShown,
+      show: rememberFollowedPerson,
     });
     const off = activityHints(SURFACE, hints, (hint) => followedBuyOf(hint, followed, own) !== null).subscribe((hint) => {
       const buy = hint && followedBuyOf(hint, followed, own);
@@ -67,13 +69,5 @@ export function FollowedBuyAlerts({ accountId, ownWallets, getAccessToken }: Rea
     };
   }, [buyAlerts, followed, own]);
 
-  const close = useCallback(() => setShown(null), []);
-  if (!buyAlerts) return null;
-  // The polite region stays mounted while alerts are on, so screen readers announce each card added to it.
-  // A newer buy replaces the card: a new key mounts it fresh.
-  return (
-    <div aria-label="Buys from people you follow" aria-live="polite" role="status">
-      {shown === null ? null : <FollowedBuyAlert alert={shown} coinHref={buyAlertCoinHref(shown.coin)} key={shown.activity_id} onClose={close} />}
-    </div>
-  );
+  return null;
 }

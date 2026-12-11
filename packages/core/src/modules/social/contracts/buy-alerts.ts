@@ -6,8 +6,9 @@ import { SOCIAL_FOLLOW_LIMIT } from "./follows.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
 /**
- * Followed buy alerts: when someone a signed-in viewer follows buys a coin,
- * the viewer's open tabs show one small card ("Maya bought $120 of ORBIT").
+ * Followed buys: when someone a signed-in viewer follows buys a coin, the
+ * viewer's open tabs show that buy on the live tape under the person's name
+ * and face ("Maya bought $120 of ORBIT") rather than a short wallet address.
  *
  * The public activity hint carries the trader's wallet (`actor`). Each tab
  * keeps the wallets of the people it follows and ignores every other hint; on

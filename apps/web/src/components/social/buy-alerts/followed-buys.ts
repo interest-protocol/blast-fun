@@ -1,32 +1,26 @@
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { socialBuyAlertPath, socialBuyAlertResponseSchema, type SocialBuyAlert } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 
 import { isTradeUnderDollar } from "#web/components/launchpad/activity/small-trades.ts";
 
-import { presaleHref } from "../feed-ui/shell-bridge-model";
 import type { FreshnessHint } from "../home/feed-freshness";
 
 /**
- * Followed buy alerts, browser side. The tab already holds the public
- * activity hints; each hint names its trade's wallet (`actor`). This tab
- * keeps the wallets of the people the viewer follows and drops every other
- * hint, so the server does no per-viewer work when a trade lands.
+ * Followed buys, browser side. The tab already holds the public activity
+ * hints; each hint names its trade's wallet (`actor`). This tab keeps the
+ * wallets of the people the viewer follows and drops every other hint, so the
+ * server does no per-viewer work when a trade lands.
  *
  * A kept hint waits a random share of `ALERT_SPREAD_MS` (one buy reaches
  * every follower's tab at once; the card reads then spread), then reads the
- * trade's public card. A `null` card (a private account, a wallet no longer
- * named) or a `404` (no row or coin yet, a hidden sale) shows nothing. The
- * card must name the hint's wallet. A buy under $1 shows nothing, as the
- * trades list hides it.
+ * trade's public card. That card is what puts a name and a face to the wallet
+ * on the live tape (`followed-people.ts`). A `null` card (a private account, a
+ * wallet no longer named) or a `404` (no row or coin yet, a hidden sale) names
+ * nobody. The card must name the hint's wallet. A buy under $1 is ignored, as
+ * the trades list hides it.
  */
 
 /** The followed wallets are read once and stay fresh this long; a follow or unfollow here reads them again. */
 export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
-
-/** The card's coin link: the sale's page, or a curve coin's own page. */
-export function buyAlertCoinHref(coin: SocialBuyAlert["coin"]): string {
-  return coin.presale_id === null ? coinPagePath(coin.coin_type) : presaleHref(coin.presale_id);
-}
 
 /** A kept hint's card read waits a uniform share of this long. */
 export const ALERT_SPREAD_MS = 2_000;

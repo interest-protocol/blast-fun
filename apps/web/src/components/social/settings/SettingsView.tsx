@@ -58,7 +58,7 @@ export type SettingsViewProps = Readonly<{
   accountReady?: boolean;
   callsign: string | null;
   celebrate: boolean;
-  /** This device's followed buy cards (`buyAlerts`). */
+  /** Whether this device names people the viewer follows on the live tape (`buyAlerts`). */
   buyAlerts: boolean;
   /** The explorer shown: the account's in `account` mode, else this device's. */
   explorer: SocialExplorer;

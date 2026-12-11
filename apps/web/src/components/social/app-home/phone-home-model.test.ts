@@ -69,6 +69,16 @@ test("ticker: a fill carries its side, wallet, and verified venue", () => {
   assert.equal(free?.fee, "Trade fee 0");
 });
 
+test("ticker: a buy by somebody the viewer follows carries their name and face", () => {
+  const fill = { id: "t1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
+  const people = new Map([[fill.actor, { name: "Maya", avatar: "https://img/maya.png" }]]);
+
+  assert.deepEqual(tickerTrade(fill, people)?.who, { name: "Maya", avatar: "https://img/maya.png" });
+  assert.equal(tickerTrade({ ...fill, actor: "0xsomebody" }, people)?.who.name.startsWith("0xso"), true, "a stranger keeps the short address");
+  assert.equal(tickerTrade({ ...fill, actor: null }, people)?.who.name, "A trader", "a fill that names no wallet names no one");
+  assert.ok(tickerTrade(fill)?.who.name.startsWith("0x12"), "with nobody known the pill is as it was");
+});
+
 test("ticker: an alias keeps its animation and a second physical fill can take its place", () => {
   const aggregate = { id: "43:1:4294967295:0", expiresAt: 8_000, coin: coin(), side: "buy" as const, atMs: 42, actor: null, amount: 12, pay: "SUI", big: false };
   const actor = "0x" + "1".repeat(64);
