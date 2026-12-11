@@ -72,8 +72,9 @@
 
 /* The trader's name can arrive while their buy is still in the bar: the read that says who the
    wallet is answers in a moment, and the pill lives eight seconds (`tape-names.ts`). The ball is
-   drawn either way, so only this text changes; it fades rather than snapping from an address to a
-   callsign. Reduce Motion gets the swap with no fade. */
+   drawn either way, so the row does not gain an element mid-fill; this text does change width,
+   because a callsign is not an address, so it fades rather than snapping under the reader's eye.
+   Reduce Motion gets the swap with no fade. */
 [data-blast-ui] .who {
   animation: headerWhoIn 160ms ease-out both;
 }

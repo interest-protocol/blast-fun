@@ -84,8 +84,9 @@ function tickerFee(trade: HomeTickerTrade): string | undefined {
  * `people` names is a public Blast account: their callsign and face stand in for the short address.
  *
  * Named or not, the trader gets a ball, tinted from whatever identifies them, because a name can
- * arrive while their fill is still on the tape and a ball appearing then would shove the pill wider
- * (`tape-names.ts`). Only the text changes, and the ticker crossfades it.
+ * arrive while their fill is still on the tape (`tape-names.ts`) and a ball appearing from nothing
+ * at that moment would shove the pill sideways. The text still changes width — a callsign is not an
+ * address — so the ticker crossfades it rather than snapping.
  */
 export function tickerTrade(trade: HomeTickerTrade | null, people: ReadonlyMap<string, TapeName>): PhoneTickerBuy | null {
   if (!trade) return null;

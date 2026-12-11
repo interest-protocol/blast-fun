@@ -34,10 +34,18 @@ import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarB
 export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone: AvatarTone }>;
 
 /**
- * How long any answer stands. A name shown to every viewer must drop soon after its account goes
- * private, and the read behind it is cached 10 s at the edge, so asking again is cheap.
+ * How long an answer stands before it is read again. A name shown to every viewer must drop soon
+ * after its account goes private, and the read behind it is cached 10 s at the edge, so asking again
+ * is cheap. It stays on screen while that re-read is in flight: an active trader's wallet comes round
+ * every few seconds, and blanking their callsign back to an address once a minute would be a blink
+ * for nothing. It goes the moment the re-read says nobody, or fails.
  */
 export const ANSWER_TTL_MS = 60_000;
+/**
+ * And a hard ceiling. A wallet that stops trading is never read again, so without this its name would
+ * sit in the map for as long as the tab is open; past this it is gone whether or not anybody asked.
+ */
+export const ANSWER_CEILING_MS = 5 * 60_000;
 /** Wallets remembered from reads. A tab's tape turns over; the oldest answers go first. */
 const LOOKED_CAP = 200;
 /** A wallet the tape showed this long ago is no longer worth asking about: its fill has left. */
@@ -53,8 +61,11 @@ const wantListeners = new Set<() => void>();
 let naming = false;
 /** Replaced whole by each followed-wallets read; the viewer's own answer, so it wins over a read. */
 let followed: ReadonlyMap<string, TapeName> = NOBODY;
-/** One entry per wallet read, `name: null` when nothing names it. `atMs` is when it was answered. */
-const looked = new Map<string, Readonly<{ name: TapeName | null; atMs: number }>>();
+/**
+ * One entry per wallet read, `name: null` when nothing names it. `atMs` is when it was answered, and
+ * `rereading` marks an answer past its window that is still on screen while it is asked again.
+ */
+const looked = new Map<string, Readonly<{ name: TapeName | null; atMs: number; rereading?: true }>>();
 /** Wallets the tape has shown and this map cannot name, with the time each was added. */
 const wanted = new Map<string, Readonly<{ atMs: number; askedFor: number }>>();
 /** The two fills merged, with a new identity on every change, so React redraws what shows a name. */
@@ -91,11 +102,11 @@ function republish() {
   for (const listener of listeners) listener();
 }
 
-/** Drops every answer older than the window, so a lapsed name leaves the map where it is noticed. */
-function dropLapsed(nowMs: number): void {
+/** Every answer past the hard ceiling, gone, whether or not the tape ever showed that wallet again. */
+function dropStale(nowMs: number): void {
   let gone = false;
   for (const [wallet, { atMs }] of looked) {
-    if (nowMs - atMs < ANSWER_TTL_MS) continue;
+    if (nowMs - atMs < ANSWER_CEILING_MS) continue;
     looked.delete(wallet);
     gone = true;
   }
@@ -148,13 +159,20 @@ export function forgetTapeNames(): void {
 }
 
 /**
- * A wallet the tape is showing. Nothing happens when this map already names it, or when its answer
- * still stands; an answer past its window is dropped here, so a name never outlives it on screen.
+ * A wallet the tape is showing. Nothing happens when this map already names it and that answer still
+ * stands. Past its window the wallet is asked again, and its name holds the screen until the answer
+ * lands; past the ceiling above it is dropped outright.
  */
 export function wantTapeName(wallet: string, atMs: number, nowMs: number = Date.now()): void {
   if (!naming) return;
-  dropLapsed(nowMs);
-  if (followed.has(wallet) || looked.has(wallet) || wanted.has(wallet)) return;
+  dropStale(nowMs);
+  if (followed.has(wallet) || wanted.has(wallet)) return;
+  const answer = looked.get(wallet);
+  // Still inside its window: nothing to ask. Past it: ask again, and keep whatever it says meanwhile.
+  if (answer) {
+    if (nowMs - answer.atMs < ANSWER_TTL_MS) return;
+    looked.set(wallet, { ...answer, rereading: true });
+  }
   // `atMs` is the chain's, as the hint carried it: the same value in every tab, so every tab asks the
   // same URL. The read takes a time ahead of its own clock as now; the want ages by this clock.
   wanted.set(wallet, { atMs, askedFor: nowMs });
@@ -188,6 +206,18 @@ export function learnTapeName(wallet: string, profile: TraderProfile | null, now
 /** A wallet whose read was refused outright: remembered as unnamed, so nothing asks again this window. */
 export function refuseTapeName(wallet: string, nowMs: number = Date.now()): void {
   learnTapeName(wallet, null, nowMs);
+}
+
+/**
+ * A wallet whose re-read failed. A name holding the screen past its window goes now: it was kept only
+ * to spare a blink while the answer was on its way, and an answer that never comes is not a reason to
+ * keep showing somebody who may have gone private. The ask stands, so a later turn tries again.
+ */
+export function failTapeName(wallet: string): void {
+  const answer = looked.get(wallet);
+  if (!answer?.rereading) return;
+  looked.delete(wallet);
+  republish();
 }
 
 /** The people known by wallet at this moment. The hook below is how a component should read them. */

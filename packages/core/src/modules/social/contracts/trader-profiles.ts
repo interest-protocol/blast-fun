@@ -9,8 +9,8 @@ export const TRADER_PROFILES_PATH = "/api/social/home/trader-profiles";
  * The batch read above is a list's: a tab asks about the four traders it is showing, so its URL is
  * that tab's own and no two tabs share an answer. The live tape asks about one wallet the instant its
  * trade lands, from every tab at once, so the URL carries one wallet and the trade's own chain time —
- * the same URL in every tab, cached `public, s-maxage=10` like a buy alert's card. One stranger's
- * fill then costs the origin one read however many tabs are watching.
+ * the same URL in every tab, cached `public, s-maxage=10`. One stranger's fill then costs the
+ * origin one read per region however many tabs are watching.
  *
  * `atMs` is the time the naming rule is evaluated at, as `namedOwnerSql` evaluates it. A chain time
  * may lead this server's clock, so a time in the future is read as now rather than refused.

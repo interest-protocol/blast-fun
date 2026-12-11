@@ -11,7 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useViewerStateStore } from "../ViewerState";
 import { callSocialApi, type TokenSource } from "../social-api";
 import { loadTraderName, TraderNameRefused } from "./trader-name-read.ts";
-import { forgetFollowedName, forgetFollowedNames, learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
+import { failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
 
 /** The followed people are read once and stay fresh this long; a follow or unfollow here reads them again. */
 export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
@@ -139,13 +139,17 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
     let timer: number | undefined;
     const spread = (wait: number) => wait + Math.random() * LOOKUP_SPREAD_MS;
 
+    // The one place a read is armed. A turn already waiting is left alone, so nothing ever runs two
+    // chains of reads at once: the sweep and a new wallet both come through here.
     function schedule(wait: number) {
       if (!live || timer !== undefined || document.visibilityState === "hidden") return;
-      timer = window.setTimeout(() => void ask(), wait);
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void ask();
+      }, wait);
     }
 
     async function ask() {
-      timer = undefined;
       if (asking || !live || document.visibilityState === "hidden") return;
       const next = tapeNamesWanted()[0];
       if (!next) return;
@@ -160,12 +164,16 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
         refuseTapeName(next.address);
       } else {
         failures += 1;
+        // A name that was holding the screen while this answer was on its way goes now.
+        failTapeName(next.address);
       }
       schedule(nameReadWait(failures));
     }
 
     const stop = subscribeTapeNameWants(() => schedule(spread(LOOKUP_WAIT_MS)));
-    const sweep = window.setInterval(() => void ask(), LOOKUP_SWEEP_MS);
+    // What a hold, a hidden tab or a lost notification left behind, at whatever the holding-off says:
+    // through `schedule`, so a sweep during an outage cannot shorten the hold or start a second chain.
+    const sweep = window.setInterval(() => schedule(nameReadWait(failures)), LOOKUP_SWEEP_MS);
     // A tab brought back to the front catches up on the fills it slept through, spread like any other.
     const woke = () => void (document.visibilityState === "visible" && schedule(spread(LOOKUP_WAIT_MS)));
     document.addEventListener("visibilitychange", woke);

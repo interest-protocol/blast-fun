@@ -1,20 +1,27 @@
 import { traderProfilePath, traderProfileSchema, type TraderProfile, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 
-/** A 4xx says the ask itself is wrong, so asking again would only repeat it. */
+/**
+ * The ask itself is wrong, so asking again would only repeat the answer: a malformed wallet or time
+ * (400), or no such route (404). Every other refusal — a rate limit, a gate challenge, a timeout —
+ * is the server being busy or unwell, which is a failure to hold off from and try again.
+ */
+const REFUSED = new Set([400, 404]);
+
 export class TraderNameRefused extends Error {}
 
 /**
  * Who one wallet was at one moment, or `null` when nothing names it.
  *
  * One wallet per URL, carrying the trade's own chain time, so every tab watching that fill asks the
- * very same URL and the answer is shared for 10 s at the edge: the origin reads a stranger once
- * however many tabs are open (`contracts/trader-profiles.ts`). `credentials: "omit"` because the
- * answer is nobody's in particular — the naming rule is the same for every viewer.
+ * very same URL and the answer is shared for 10 s at the edge: the origin reads a stranger once per
+ * region however many tabs are open (`contracts/trader-profiles.ts`). The answer is nobody's in
+ * particular — the naming rule is the same for every viewer — so although `gatedFetch` sends the
+ * site's own cookies, nothing in the answer depends on them and the edge does not key on them.
  */
 export async function loadTraderName(trader: TraderProfileRequest, signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfile | null> {
-  const response = await request(traderProfilePath(trader), { credentials: "omit", signal });
-  if (response.status >= 400 && response.status < 500) throw new TraderNameRefused(`Trader name refused: ${response.status}`);
+  const response = await request(traderProfilePath(trader), { signal });
+  if (REFUSED.has(response.status)) throw new TraderNameRefused(`Trader name refused: ${response.status}`);
   if (!response.ok) throw new Error(`Trader name unavailable: ${response.status}`);
   return traderProfileSchema.parse(await response.json());
 }

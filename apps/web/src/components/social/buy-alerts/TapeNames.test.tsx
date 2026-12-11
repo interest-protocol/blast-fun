@@ -105,3 +105,50 @@ test("unmounting mid-read keeps nothing, so a stale answer cannot name a later t
     forgetTapeNames();
   }
 });
+
+test("a 429 is the server being busy, not a wrong ask: it holds off instead of settling the wallet", async () => {
+  const { loadTraderName, TraderNameRefused } = await import("./trader-name-read.ts");
+  const answer = (status: number) => async () => new Response(status === 200 ? "null" : "", { status });
+  assert.equal(await loadTraderName({ address: `0x${"a".repeat(64)}`, timestampMs: 1 }, AbortSignal.timeout(1_000), answer(200)), null);
+  for (const status of [400, 404]) {
+    await assert.rejects(() => loadTraderName({ address: `0x${"a".repeat(64)}`, timestampMs: 1 }, AbortSignal.timeout(1_000), answer(status)),
+      TraderNameRefused, `${status} is this ask being wrong`);
+  }
+  for (const status of [401, 408, 429, 500, 503]) {
+    await assert.rejects(() => loadTraderName({ address: `0x${"a".repeat(64)}`, timestampMs: 1 }, AbortSignal.timeout(1_000), answer(status)),
+      (error: Error) => !(error instanceof TraderNameRefused), `${status} is worth trying again later`);
+  }
+});
+
+test("a failing endpoint is asked less and less, and nothing can start a second chain of reads", async () => {
+  const { forgetTapeNames, setTapeNamesEnabled, wantTapeName } = await import("./tape-names.ts");
+  const { FAIL_HOLD_MS } = await import("./TapeNames.tsx");
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const at: number[] = [];
+  const host = await mount(async () => {
+    at.push(Date.now());
+    throw new Error("Trader name unavailable: 503");
+  });
+  try {
+    // Four reads of a dead endpoint. `schedule` is the only thing that arms one and it leaves a turn
+    // already waiting alone, so the holds can only grow — and a second wallet wanted in the middle of
+    // a hold, which is what the sweep does on its own turn, cannot buy itself a read of its own.
+    await act(async () => {
+      wantTapeName(`0x${"f".repeat(64)}`, Date.now());
+      await waitFor(() => at.length >= 1, "the first read goes out");
+      wantTapeName(`0x${"e".repeat(64)}`, Date.now());
+      await waitFor(() => at.length >= 4, "it keeps trying, a read at a time");
+    });
+    const gaps = at.slice(1, 4).map((time, index) => time - at[index]!);
+    assert.equal(gaps.length, 3);
+    for (const [index, gap] of gaps.entries()) {
+      assert.ok(gap >= FAIL_HOLD_MS * 0.9, `gap ${index} waits out the hold rather than coming straight back (${gaps.join(", ")})`);
+      if (index > 0) assert.ok(gap >= gaps[index - 1]! * 0.9, `gap ${index} does not shrink (${gaps.join(", ")})`);
+    }
+    assert.ok(gaps[2]! > gaps[0]!, `the hold doubles as the failures add up (${gaps.join(", ")})`);
+  } finally {
+    await host.close();
+    forgetTapeNames();
+  }
+});
