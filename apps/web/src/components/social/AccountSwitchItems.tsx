@@ -25,11 +25,12 @@ import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { signInMethodName, useWalletSuiName, walletCookie, walletSessionName } from "./account-wallets";
-import { switchAccountSession, type AccountSession } from "./account-selection";
+import { blastAccountEntry, blastAccountOffer, switchAccountSession, type AccountSession } from "./account-selection";
 import { fetchWalletIdentity } from "./coins/coins-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
 import { walletIdentityQuery, walletIdentityScope } from "./queries";
 import { useSocialViewer } from "./SignInGate";
+import { useSocialAccount } from "./use-social-account";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useWalletSession } from "./WalletSession";
 
@@ -72,6 +73,15 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
   const walletAddress = walletRead.data?.address;
   const walletName = walletSessionName(walletAddress);
   const privyAddress = findEmbeddedSuiWallet(privy.user)?.address;
+  // The account itself, already read by `SocialSession`, says which sign-ins it has.
+  const { account } = useSocialAccount();
+  const offer = blastAccountOffer({
+    active,
+    hasXOrGoogleSignIn: account?.x_or_google_sign_in,
+    privyReady: privy.ready,
+    privySignedIn: privy.authenticated,
+  });
+  const blastAccount = blastAccountEntry(account ?? null);
 
   function reportWithdrawalBlock(): boolean {
     const block = withdrawalSwitchBlock();
@@ -146,8 +156,17 @@ function AccountChoices({ active, closeMenu, walletScope }: Readonly<{
           <AccountRow session="wallet" name={walletName} address={walletAddress} pendingSession={pendingSession} onSelect={select} />
         )}
       </BlastMenuRadioGroup>
-      {privy.ready && !privy.authenticated && active === "wallet" && (
-        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add Blast account</BlastMenuItem>
+      {offer === "signed-out" && (
+        <SignedOutAccountRow
+          address={blastAccount.address}
+          disabled={pending}
+          handle={blastAccount.handle}
+          name={blastAccount.name}
+          onSignIn={() => signIn("privy")}
+        />
+      )}
+      {offer === "add" && (
+        <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("privy")}>Add account</BlastMenuItem>
       )}
       {(wallet.active || active === "privy") && (
         <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={pending} onClick={() => signIn("wallet")}>
@@ -186,7 +205,7 @@ function AccountRow({ session, name, address, pendingSession, onSelect }: Readon
         <b><span className="nm">{suiName ?? name}</span></b>
         {address && (
           <span className={styles.accountMenuDetails}>
-            {suiName && <span className="nm">{name} ·</span>}
+            {suiName && <><span className="nm">{name}</span><span aria-hidden="true">·</span></>}
             <span>{shortAddress(address)}</span>
           </span>
         )}
@@ -199,5 +218,39 @@ function AccountRow({ session, name, address, pendingSession, onSelect }: Readon
         )}
       </span>
     </BlastMenuRadioItem>
+  );
+}
+
+/* Exported for the account-menu fixture, which renders every data case inside a real menu. */
+/**
+ * The account's X or Google sign-in, which this browser has no session for: the
+ * trader is in this account by their wallet, so the row is theirs to sign back
+ * into, not an account to add (Jose, 2026-12-11). It carries no check, because
+ * nothing switches until the sign-in lands.
+ */
+export function SignedOutAccountRow({ address, disabled, handle, name, onSignIn }: Readonly<{
+  address: string | null;
+  disabled: boolean;
+  handle: string | null;
+  name: string;
+  onSignIn: () => void;
+}>) {
+  // The same SuiNS lookup the live rows make, from the same five-minute cache.
+  const suiName = useWalletSuiName(address);
+
+  return (
+    <BlastMenuItem className={clsx(styles.mitem, styles.accountChoice)} closeOnClick={false} disabled={disabled} onClick={onSignIn}>
+      <span className={styles.mtext}>
+        <b><span className="nm">{suiName ?? name}</span></b>
+        {(suiName || handle || address) && (
+          <span className={styles.accountMenuDetails}>
+            {suiName && <><span className="nm">{name}</span><span aria-hidden="true">·</span></>}
+            {handle && <><span className="nm">@{handle}</span>{address && <span aria-hidden="true">·</span>}</>}
+            {address && <span>{shortAddress(address)}</span>}
+          </span>
+        )}
+      </span>
+      <span className={styles.accountSignIn}>Sign in</span>
+    </BlastMenuItem>
   );
 }

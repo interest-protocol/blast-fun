@@ -20,6 +20,7 @@ import { usePrivySessionMounted } from "#web/components/presale/providers/PrivyS
 import { switchAccountSession, type AccountSession } from "#web/components/social/account-selection.ts";
 import { signInMethodName } from "#web/components/social/account-wallets.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 import { useWalletSession } from "#web/components/social/WalletSession.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -82,6 +83,7 @@ export function SignInContent({
   unavailable = false,
   headingId = HEADING_ID,
   additionalAccount,
+  returningSignIn = false,
   resumeAccount,
   resumeMethod,
   onResumeAccount,
@@ -96,6 +98,8 @@ export function SignInContent({
   unavailable?: boolean;
   headingId?: string;
   additionalAccount?: AccountSession;
+  /** The account already signs in this way, so the sheet returns to a sign-in instead of adding one. */
+  returningSignIn?: boolean;
   resumeAccount?: AccountSession;
   resumeMethod?: string;
   onResumeAccount?: (account: AccountSession) => void;
@@ -103,7 +107,7 @@ export function SignInContent({
   const waiting = waitingMethod(state);
   const disabled = unavailable || methodsDisabled(state);
   const message = signInMessage(state, additionalAccount !== undefined);
-  const title = signInTitle(additionalAccount);
+  const title = signInTitle(additionalAccount, returningSignIn);
 
   if (state.status === "choose-address") {
     return (
@@ -184,12 +188,13 @@ export function SignInContent({
   );
 }
 
-function signInTitle(additionalAccount?: AccountSession): string {
+function signInTitle(additionalAccount?: AccountSession, returningSignIn = false): string {
   if (additionalAccount === "wallet") {
     return "Sign in with Slush";
   }
   if (additionalAccount === "privy") {
-    return "Add sign-in account";
+    // The trader taps their own X or Google row: this signs that account in, it does not add one.
+    return returningSignIn ? "Sign in" : "Add sign-in account";
   }
   return "Join Blast";
 }
@@ -478,6 +483,7 @@ export function SignInSheet() {
 function PrivySignInSheet() {
   const viewer = useSocialViewer();
   const { user } = usePrivySession();
+  const { account } = useSocialAccount();
   const resumeAccount = useResumableAccount();
   const [mode, setMode] = useState<"default" | AccountSession | null>(null);
   const additionalAccount = mode === "wallet" || mode === "privy" ? mode : undefined;
@@ -517,6 +523,7 @@ function PrivySignInSheet() {
       <SheetClose onClick={close} />
       <SignInContent
         additionalAccount={additionalAccount}
+        returningSignIn={account?.x_or_google_sign_in ?? false}
         onMethod={flow.start}
         onChooseAddress={flow.chooseAddress}
         onResumeAccount={flow.resume}

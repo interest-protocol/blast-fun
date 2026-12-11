@@ -365,9 +365,13 @@
 .accountMenu .mitem.accountsTrigger:focus-visible,
 .accountSubmenu .mitem.accountChoice:focus-visible { outline: 1px solid var(--focus-color); outline-offset: -0.125rem; }
 .accountChoice { min-height: 3.5rem; }
-.accountMenuDetails { display: flex; gap: 0.25rem; white-space: nowrap; }
+/* Each value truncates on its own; the separators never do, so a long handle does not eat one. */
+.accountMenuDetails { display: flex; gap: 0.25rem; white-space: nowrap; min-width: 0; }
+.accountMenuDetails > [aria-hidden="true"] { flex: none; }
 .accountChoiceStatus { display: grid; flex: none; width: 1.125rem; height: 1.125rem; place-items: center; }
 .accountChoiceStatus svg { display: block; width: 1rem; height: 1rem; }
+/* The sign-in a wallet session can return to: the row's action, where a live session carries its check. */
+.accountSignIn { flex: none; font-size: 0.8125rem; font-weight: 600; }
 .acctMe .mtext > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .danger { color: var(--down); }
 /* OA-41: the viewer's row ends in a faint chevron (oa41 8140). */
