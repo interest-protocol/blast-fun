@@ -17,6 +17,7 @@ import type { HomeChartTradesPage, HomeCoinMarket, HomeHoldersPage } from "@blas
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createSocialHomeRoutes } from "@blast/server/modules/social/home/route.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
 import { takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { installRuntimeConfig } from "../../../../test/fixtures/config/runtime-config.ts";
 import { readHomeTerms } from "./runtime.ts";
@@ -93,6 +94,7 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  cachedHolders(query: string): Promise<Response>;
   trades(query: string): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
 }>;
@@ -183,6 +185,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const common = { database: () => replica, ledgerDatabase: () => autocommitReader(webPool, "social"), wallets: accounts, config: reader.getSocialConfig, now: () => now, terms: termsSource };
     const all = createSocialHomeRoutes({ ...common, kit: kitWith(true) });
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
+    /* The production runtime gives HOLDERS a 10 s in-process cache. Without one here the cache key
+       is never exercised, so a key that forgets a parameter reads as correct however carefully. */
+    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -190,6 +195,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       activity: rows,
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       trades: (query) => all.TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
     });
@@ -335,3 +341,49 @@ test("Home keeps market and holder data when its runtime terms source is unavail
     ]);
   }, readHomeTerms);
 });
+
+/* A cache hit answers with what is left of the entry's ten seconds, so its s-maxage counts down
+   and this matches the header's shape rather than a fixed 10. */
+async function cachedOk(response: Response): Promise<HomeHoldersPage> {
+  const body: unknown = await response.json();
+  assert.equal(response.status, 200, JSON.stringify(body));
+  assert.deepEqual(validator.validate("home-holders-page", body).errors, []);
+  assert.match(response.headers.get("cache-control") ?? "", /^public, s-maxage=\d+/);
+  return body as HomeHoldersPage;
+}
+
+test("why=1 answers each thesis's post, age and rockets, and never reaches a caller that did not ask", { skip }, () =>
+  withFixture(async ({ admin, activity, holders, cachedHolders }) => {
+    const entry = (row: ChainActivityRow) => `a:${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
+    const [, , mayaBuy, , , leoBuy] = activity;
+    await admin.query("INSERT INTO social_whys (why_id, entry_id, author_account_id, text) VALUES ($1, $2, $3, $4), ($5, $6, $7, $8)",
+      [uuid(0xd0), entry(mayaBuy!), A.maya, "Adding on the breakout", uuid(0xd1), entry(leoBuy!), A.leo, "Leo's case"]);
+    /* Two rockets on maya's post and a fire that is not one, so the count is of rockets and not of
+       reactions. Leo's post has none, which must read as 0 rather than null: he has a why. */
+    await admin.query("INSERT INTO social_reactions (entry_id, account_id, reaction) VALUES ($1,$2,'rocket'),($1,$3,'rocket'),($1,$2,'fire')",
+      [entry(mayaBuy!), A.maya, A.leo]);
+    const byName = (page: HomeHoldersPage, callsign: string) =>
+      page.holders.find((holder) => holder.actor.type === "account" && holder.actor.callsign === callsign)!;
+
+    const asked = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10&why=1`), "home-holders-page", "public, s-maxage=10");
+    assert.equal(byName(asked, "maya").why_entry_id, entry(mayaBuy!));
+    assert.equal(byName(asked, "maya").why_rockets, 2, "rockets only, not every reaction");
+    assert.equal(typeof byName(asked, "maya").why_at_ms, "number");
+    assert.equal(byName(asked, "leo").why_rockets, 0, "a why nobody reacted to is 0, not null");
+    /* The anonymous wallet has no account and so no why: all three null, never absent, because the
+       caller asked and a missing key would be indistinguishable from the read having failed. */
+    const anon = asked.holders.find((holder) => holder.actor.type === "address")!;
+    assert.deepEqual([anon.why_entry_id, anon.why_at_ms, anon.why_rockets], [null, null, null]);
+
+    /* A caller that did not ask gets no such keys at all. Absent, not null: the holder schema is
+       strict, so an older tab refuses the whole page over a key it does not know. */
+    const plain = await ok<HomeHoldersPage>(await holders(`${coin}&limit=10`), "home-holders-page", "public, s-maxage=10");
+    assert.equal(plain.holders.every((holder) => !("why_entry_id" in holder)), true);
+    assert.equal(byName(plain, "maya").why, "Adding on the breakout", "the text is answered either way");
+
+    /* And the cache keeps them apart. Plain first, then why=1 on the same instance inside the
+       window: a key without `why` would hand the second caller the first answer. */
+    assert.equal("why_entry_id" in byName(await cachedOk(await cachedHolders(`${coin}&limit=10`)), "maya"), false);
+    assert.equal(byName(await cachedOk(await cachedHolders(`${coin}&limit=10&why=1`)), "maya").why_entry_id, entry(mayaBuy!));
+    assert.equal("why_entry_id" in byName(await cachedOk(await cachedHolders(`${coin}&limit=10`)), "maya"), false);
+  }));

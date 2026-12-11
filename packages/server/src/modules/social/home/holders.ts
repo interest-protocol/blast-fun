@@ -4,6 +4,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
+  HOME_HOLDER_WHY_PARAM,
   HOME_HOLDERS_DEFAULT,
   HOME_HOLDERS_MAX,
   type HomeHolderPosition,
@@ -69,6 +70,39 @@ export function parseHoldersLimit(params: URLSearchParams): number {
   return socialParameter(limitSchema, values.length === 1 ? values[0] : null, "limit");
 }
 
+/** One row of `HOLDER_WHYS_SQL`; the last three only when `why=1` asked for them. */
+type WhyRow = {
+  account_id: string;
+  text: string;
+  entry_id?: string;
+  created_at_ms?: string;
+  rockets?: number;
+};
+
+/**
+ * The three `why_` fields, or nothing at all. A caller that did not ask gets no keys: the holder
+ * schema is strict, so an older tab would refuse the whole page over a key it does not know, and
+ * `null` would fail it exactly as a value would. A holder with no why gets all three as null.
+ */
+function whyFields(why: boolean, row: WhyRow | undefined): Record<string, string | number | null> {
+  if (!why) return {};
+  if (row === undefined || row.entry_id === undefined) {
+    return { why_entry_id: null, why_at_ms: null, why_rockets: null };
+  }
+  return {
+    why_entry_id: row.entry_id,
+    why_at_ms: row.created_at_ms === undefined ? null : Number(row.created_at_ms),
+    why_rockets: row.rockets ?? 0,
+  };
+}
+
+/** `why`, at most once, only ever `1`: the opt-in for the three `why_` fields. */
+export function parseHoldersWhy(params: URLSearchParams): boolean {
+  const values = params.getAll(HOME_HOLDER_WHY_PARAM);
+  if (values.length === 0) return false;
+  return socialParameter(z.literal("1").transform(() => true), values.length === 1 ? values[0] : null, HOME_HOLDER_WHY_PARAM);
+}
+
 /**
  * $1 coin type: the coin's identity and price. Every coin Home lists by id has holders here: a shown sale, a
  * launch vault coin, a curve still filling or a tracked pool (`HOME_LIST_COIN_SOURCES`). A coin of a hidden sale
@@ -106,8 +140,10 @@ const ACCOUNT_WALLETS_SQL = `SELECT w.account_id::text AS account_id, w.address 
  * coin. Each candidate's activity row is one probe of the view's key, kept when the naming rule names its author
  * for it now.
  */
-export const HOLDER_WHYS_SQL = `
-  SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text
+const holderWhysSql = (why: boolean) => `
+  SELECT DISTINCT ON (w.author_account_id) w.author_account_id::text AS account_id, w.text${why ? `, w.entry_id,
+    (EXTRACT(EPOCH FROM w.created_at) * 1000)::bigint::text AS created_at_ms,
+    (SELECT count(*)::int FROM social_reactions r WHERE r.entry_id = w.entry_id AND r.reaction = 'rocket') AS rockets` : ""}
   FROM social_whys w
   CROSS JOIN LATERAL (
     SELECT a.kind, a.actor, a.timestamp_ms AS occurred_at_ms, a.coin_type FROM chain_read_v1.activity a
@@ -118,7 +154,16 @@ export const HOLDER_WHYS_SQL = `
     AND e.kind IN ('presale_commit', 'presale_claim', 'trade_buy', 'trade_sell') AND NOT (e.kind = ANY($4::text[]))
     AND ${namedOwnerSql("e")} = w.author_account_id
   ORDER BY w.author_account_id, w.created_at DESC, w.entry_id`;
+/**
+ * Two shapes. The rockets count is a correlated subquery on each returned row, and PostgreSQL
+ * computes a selected expression whether or not the caller reads it, so a reader that did not ask
+ * for `why=1` must not pay for reaction counting on a read every open coin page makes. The why's
+ * text is answered either way; only the post's id, its age and its rockets are behind the flag.
+ */
+export const HOLDER_WHYS_SQL = holderWhysSql(true);
+export const HOLDER_WHYS_PLAIN_SQL = holderWhysSql(false);
 assertChainReadThroughViews(HOLDER_WHYS_SQL);
+assertChainReadThroughViews(HOLDER_WHYS_PLAIN_SQL);
 
 /**
  * $1 wallets, $2 the sale, $3 the basis kinds, $4 rows per wallet, $5 and $6
@@ -159,6 +204,8 @@ export type HoldersReadContext = Readonly<{
   nowMs: number;
   terms: PresaleTermsReader | null;
   hiddenKinds: readonly string[];
+  /** `why=1`: answer each holder's thesis post, its age and its rockets as well as its text. */
+  why?: boolean;
   /** The node's tracked pool supplies (shared, cached), for a tracked coin's shares when the index has no supply. */
   trackedPoolMarket?: typeof readTrackedPoolMarket;
 }>;
@@ -243,9 +290,9 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     readPeople(db, accountIds),
     accountIds.length ? db.read<{ account_id: string }>(SHARING_SQL, [accountIds]) : null,
     accountIds.length && presaleId !== null ? db.read<{ account_id: string; address: string }>(ACCOUNT_WALLETS_SQL, [accountIds]) : null,
-    accountIds.length ? db.read<{ account_id: string; text: string }>(HOLDER_WHYS_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
+    accountIds.length ? db.read<WhyRow>(context.why === true ? HOLDER_WHYS_SQL : HOLDER_WHYS_PLAIN_SQL, [accountIds, presaleId, coin.coin_type, context.hiddenKinds]) : null,
   ]);
-  const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row.text]));
+  const whyOf = new Map((whys?.rows ?? []).map((row) => [row.account_id, row]));
   const walletsOf = walletsOfHolders(rows, new Set((sharing?.rows ?? []).map((row) => row.account_id)), accountWallets?.rows ?? []);
   // Only a sale coin has a basis: the ledger is keyed by the sale (T-038 stamps every trade with it).
   const ledgers = presaleId === null ? null : await readHolderLedgers(db, presaleId, walletsOf, bounds);
@@ -266,7 +313,8 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
       share_bps: shareBps(row.balance, supply),
       value_usd: fresh ? atomsToUsd(row.balance, coin.sale_decimals, fresh.usd_price) : null,
       average_entry_usd: figures.basis_complete && figures.basis_usd !== null ? averageEntryUsd(figures.basis_usd, row.balance, coin.sale_decimals) : null,
-      why: row.account_id === null ? null : whyOf.get(row.account_id) ?? null,
+      why: row.account_id === null ? null : whyOf.get(row.account_id)?.text ?? null,
+      ...whyFields(context.why === true, row.account_id === null ? undefined : whyOf.get(row.account_id)),
       ...figures,
     };
   });

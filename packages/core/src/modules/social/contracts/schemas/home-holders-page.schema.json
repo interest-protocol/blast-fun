@@ -127,6 +127,43 @@
         },
         "pnl_multiple": {
           "$ref": "https://blast-v2.invalid/social/contracts/portfolio-response.schema.json#/$defs/pnl_multiple"
+        },
+        "why_entry_id": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          ],
+          "description": "The activity entry the why was written on; null without a why."
+        },
+        "why_at_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "When the why was written, in milliseconds; null without a why."
+        },
+        "why_rockets": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "Rockets on the why's post; null without a why."
         }
       },
       "additionalProperties": false,

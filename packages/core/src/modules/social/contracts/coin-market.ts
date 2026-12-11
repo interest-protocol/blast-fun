@@ -133,13 +133,22 @@ export function socialHomeMarketPath(coinType: string): string {
   return `${SOCIAL_HOME_MARKET_PATH}?${new URLSearchParams({ coin: coinType }).toString()}`;
 }
 
+/**
+ * Asks the holders read to say which post each thesis came from, when it was written and how many
+ * rockets it has. Opt-in, because a holder parses strictly: a tab loaded before this existed would
+ * refuse a whole page carrying fields it does not know, so only a caller that asks for them gets them.
+ */
+export const HOME_HOLDER_WHY_PARAM = "why";
+
 /** `GET /api/social/home/holders` for one coin. */
 export function socialHomeHoldersPath(
   coinType: string,
   limit: number = HOME_HOLDERS_DEFAULT,
+  why = false,
 ): string {
   const params = new URLSearchParams({ coin: coinType });
   if (limit !== HOME_HOLDERS_DEFAULT) params.set("limit", String(limit));
+  if (why) params.set(HOME_HOLDER_WHY_PARAM, "1");
   return `${SOCIAL_HOME_HOLDERS_PATH}?${params.toString()}`;
 }
 
