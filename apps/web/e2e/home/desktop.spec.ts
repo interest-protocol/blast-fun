@@ -843,23 +843,21 @@ test("desktop: Trending gets new holder counts from a migrated coin's live pool"
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const holders = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) }).locator(".tr-hold");
   await holders.locator("[data-holder-change]").waitFor();
+  // August joins the stream with the second page of the read: a tick before its pool is live is lost.
+  await live({ scope: `pool:${poolOf(COINS.AUG!)}` });
   await stub.tick({ symbol: "AUG", holders: 52 });
   await holders.locator('[data-holder-change="12"][title="12 more holders over 5 minutes"]').waitFor();
   await holders.getByText("52 holders", { exact: true }).waitFor({ state: "attached" });
 });
 
-// TODO: after a `holders_unavailable` frame the Trending cell still shows the last count and its
-// 5-minute change (checked 2026-12-11 on dev, and on the 2026-12-07 app code with today's stub).
-// Since 806e38cac an unavailable count leaves the cell empty, so that is what this expects.
-test("desktop: Trending drops a migrated coin's holder count when its snapshot goes, and rebaselines when it returns", {
-  todo: "the cell keeps the last count and change after holders_unavailable",
-}, async (t) => {
+test("desktop: Trending drops a migrated coin's holder count when its snapshot goes, and rebaselines when it returns", async (t) => {
   const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
   await row("MOON").waitFor();
   await live({ scope: "home_lanes" });
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const holders = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) }).locator(".tr-hold");
+  await live({ scope: `pool:${poolOf(COINS.AUG!)}` });
   await stub.tick({ symbol: "AUG", holders: 52 });
   await holders.locator('[data-holder-change="12"]').waitFor();
   await stub.tick({ symbol: "AUG", capPct: 0, holderSnapshot: "unavailable" });

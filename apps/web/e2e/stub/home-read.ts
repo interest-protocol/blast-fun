@@ -57,12 +57,14 @@ export class Board {
   readonly coins = new Map<number, BoardCoin>();
   readonly lanes: Record<Lane, number[]> = { new: [], graduating: [], graduated: [] };
   readonly born = new Map<number, number>();
+  /** Coins whose holder snapshot went away (a `holders_unavailable` tick): their reads carry no count either. */
+  readonly holdersUnavailable = new Set<number>();
   #added = 0;
 
   constructor() { this.reset(); }
 
   reset(): void {
-    this.stats.clear(); this.coins.clear(); this.born.clear(); this.#added = 0;
+    this.stats.clear(); this.coins.clear(); this.born.clear(); this.holdersUnavailable.clear(); this.#added = 0;
     const now = Date.now();
     for (const lane of LANES) {
       this.lanes[lane] = [];
@@ -114,10 +116,8 @@ export class Board {
       quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
       price_usd: (this.freeze ? Number((s.cap / 1e9).toPrecision(2)) : s.cap / 1e9).toFixed(12), price_as_of_ms: now - 5_000, change_24h_bps: s.change,
       live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },
-      spark: graduated ? sparkOf(s.cap, s.change / 100, n, now) : [], holders: s.holders, holders_as_of_ms: now - 5_000, fdv_usd: `${s.cap}.00`,
-      ...(liveMetrics && { holder_baseline_5m: {
-        holders: s.holders, holders_at_start: 40, market_checkpoint: 100, as_of_ms: now - 1_000, valid_until_ms: now + 60_000,
-      } }),
+      spark: graduated ? sparkOf(s.cap, s.change / 100, n, now) : [], fdv_usd: `${s.cap}.00`,
+      ...this.#holderFields(n, liveMetrics, now),
       activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, buyers: 3, sellers: 1, backers: 0, claimers: 0, bought: [AMOUNT], sold: [], committed: [], latest_ms: now - 10_000, preview: [] },
       ...(dexSides && coin.symbol === "AUG" && { dex_swaps: {
         scope: "cetus_bluefin", count: 28, to_ms: now, market_checkpoint: 100, sides: { buys: 21, sells: 7 },
@@ -130,6 +130,16 @@ export class Board {
       ...(liveMetrics && coin.symbol === "AUG" && { pool_liquidity: {
         chain: "sui", pool_key: poolOf(coin), usd: "90000.00", reserves_as_of_ms: now - 5_000,
       } }),
+    };
+  }
+
+  /** The read's holder count and, with live metrics, its 5-minute baseline; none while the coin's snapshot is gone. */
+  #holderFields(n: number, liveMetrics: boolean, now: number) {
+    if (this.holdersUnavailable.has(n)) return { holders: null, holders_as_of_ms: null };
+    const { holders } = this.stats.get(n)!;
+    return {
+      holders, holders_as_of_ms: now - 5_000,
+      ...(liveMetrics && { holder_baseline_5m: { holders, holders_at_start: 40, market_checkpoint: 100, as_of_ms: now - 1_000, valid_until_ms: now + 60_000 } }),
     };
   }
 
