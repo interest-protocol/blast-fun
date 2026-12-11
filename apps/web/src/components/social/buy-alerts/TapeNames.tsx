@@ -11,13 +11,13 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useViewerStateStore } from "../ViewerState";
 import { callSocialApi, type TokenSource } from "../social-api";
 import { EXPIRE_EVERY_MS, FOLLOWING_WALLETS_STALE_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
-import { loadTraderName, TraderNameRefused } from "./trader-name-read.ts";
-import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
+import { loadTraderName, TraderNameMissing, TraderNameRefused } from "./trader-name-read.ts";
+import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
 
 /** What one read came back with. A read never throws here, so the loop below needs no try of its own. */
 type NameAnswer =
   | Readonly<{ outcome: "named"; profile: Awaited<ReturnType<typeof loadTraderName>> }>
-  | Readonly<{ outcome: "refused" | "failed" }>;
+  | Readonly<{ outcome: "refused" | "missing" | "failed" }>;
 
 /**
  * One wallet's read, with its failures turned into an answer. It lives out here rather than inside
@@ -43,6 +43,7 @@ async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<N
   } catch (cause) {
     // A refusal is this ask being wrong, not the server being unwell: the caller settles the wallet
     // as unnamed so nothing asks again this window, instead of holding off and trying later.
+    if (cause instanceof TraderNameMissing) return { outcome: "missing" };
     return { outcome: cause instanceof TraderNameRefused ? "refused" : "failed" };
   }
 }
@@ -168,6 +169,11 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
         learnTapeName(next, answer.profile);
       } else if (answer.outcome === "refused") {
         refuseTapeName(next);
+      } else if (answer.outcome === "missing") {
+        // Not indexed yet rather than nobody: the ask stands for one more turn, and the server never
+        // cached this, so the next one can land. A second miss settles it as unnamed.
+        failures = 0;
+        if (!missTapeName(next)) refuseTapeName(next);
       } else {
         failures += 1;
         // A name that was holding the screen while this answer was on its way goes now.

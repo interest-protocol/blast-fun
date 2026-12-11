@@ -6,7 +6,7 @@ import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-
 
 import {
   ANSWER_CEILING_MS, ANSWER_TTL_MS, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
-  learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNames,
+  learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNames,
   subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName,
 } from "./tape-names.ts";
 
@@ -340,4 +340,32 @@ test("a followed trader held while the switch was off still costs no read when i
   wantTapeName(FILL, MAYA, NOW);
   setTapeNamesEnabled(true, NOW);
   assert.deepEqual(tapeNamesWanted(NOW), [], "the follow names them, so the held slot asks nothing");
+});
+
+test("a fill the reader does not have yet is asked once more, and settled on the second miss", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.equal(missTapeName(FILL), true, "not indexed yet is not an answer, so the ask stands");
+  assert.deepEqual(tapeNamesWanted(NOW), [FILL], "and it is still the fill to ask about");
+
+  assert.equal(missTapeName(FILL), false, "but only one more turn");
+  // The caller settles it then, which is what takes it off the list.
+  refuseTapeName(FILL, NOW);
+  assert.deepEqual(tapeNamesWanted(NOW), [], "so a cursor no reader will ever hold cannot be asked for ever");
+  assert.equal(tapeNamesNow().trades.get(FILL), undefined, "and the fill keeps its short address");
+});
+
+test("an answer clears the second turn, so a later lapse gets its own", (t) => {
+  naming(t);
+  wantTapeName(FILL, STRANGER, NOW);
+  assert.equal(missTapeName(FILL), true);
+  learnTapeName(FILL, profile("whale"), NOW);
+  const lapsed = NOW + ANSWER_TTL_MS + 1;
+  wantTapeName(FILL, STRANGER, lapsed);
+  assert.equal(missTapeName(FILL), true, "the fill that answered once is not held to an older miss");
+});
+
+test("a miss for a fill nothing is asking about is not a reason to come back", (t) => {
+  naming(t);
+  assert.equal(missTapeName(FILL), false, "the switch going off, or the want lapsing, ends the ask");
 });

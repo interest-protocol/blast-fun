@@ -78,6 +78,11 @@ let followed: ReadonlyMap<string, TapeName> = NOBODY;
 const looked = new Map<string, Readonly<{ name: TapeName | null; atMs: number; rereading?: true }>>();
 /** Trades the tape has shown and nothing can name, with the time each was asked about. */
 const wanted = new Map<string, Readonly<{ askedFor: number }>>();
+/**
+ * Fills the reader did not have yet, so their ask stands for one more turn. Bounded like the rest: a
+ * fill that misses twice is settled, so this can only ever hold the fills of one turn's worth of asks.
+ */
+const missed = new Set<string>();
 /** The two fills, with a new identity on every change, so React redraws what shows a name. */
 let shown: TapeNames = NO_NAMES;
 /**
@@ -214,6 +219,7 @@ export function forgetFollowedNames(): void {
 export function forgetTapeNames(): void {
   looked.clear();
   wanted.clear();
+  missed.clear();
   offered = null;
   followed = NOBODY;
   naming = false;
@@ -261,10 +267,27 @@ export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
  */
 export function learnTapeName(tradeId: string, profile: TraderProfile | null, nowMs: number = Date.now()): void {
   wanted.delete(tradeId);
+  missed.delete(tradeId);
   looked.delete(tradeId);
   looked.set(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, atMs: nowMs });
   while (looked.size > LOOKED_CAP) looked.delete(looked.keys().next().value!);
   republish();
+}
+
+/**
+ * A fill the reader does not have yet. `true` when its ask stands and the caller should come back,
+ * `false` when it has already had that second turn and should now be settled as unnamed.
+ *
+ * The answer is never cached, so asking again is the whole remedy: the hint can reach this tab before
+ * the replica has the row, and one more turn a few hundred ms later is enough for the usual lag. One
+ * retry and no more, because a cursor the reader will never hold — a fill on a coin outside the trade
+ * feed's coverage — would otherwise be asked about for as long as it stayed on screen.
+ */
+export function missTapeName(tradeId: string): boolean {
+  if (missed.has(tradeId)) return false;
+  if (!wanted.has(tradeId)) return false;
+  missed.add(tradeId);
+  return true;
 }
 
 /** A trade whose read was refused outright: remembered as unnamed, so nothing asks again this window. */

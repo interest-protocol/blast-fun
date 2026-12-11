@@ -106,18 +106,24 @@ test("unmounting mid-read keeps nothing, so a stale answer cannot name a later t
   }
 });
 
-test("a 429 is the server being busy, not a wrong ask: it holds off instead of settling the fill", async () => {
-  const { loadTraderName, TraderNameRefused } = await import("./trader-name-read.ts");
+test("each refusal is read for what it is: a wrong ask, a fill not indexed yet, or a busy server", async () => {
+  const { loadTraderName, TraderNameMissing, TraderNameRefused } = await import("./trader-name-read.ts");
   const answer = (status: number) => async () => new Response(status === 200 ? "null" : "", { status });
-  assert.equal(await loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(200)), null);
-  for (const status of [400, 404]) {
-    await assert.rejects(() => loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(status)),
-      TraderNameRefused, `${status} is this ask being wrong`);
-  }
+  const ask = (status: number) => loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(status));
+  assert.equal(await ask(200), null, "a trade the reader has, naming nobody");
+
+  await assert.rejects(() => ask(400), TraderNameRefused, "400 is this ask being wrong, and will be next time too");
+  // 404 is the one the server draws a line under: the row is not there *yet*, and it was not cached,
+  // so it is worth one more ask rather than settling the fill as unnamed.
+  await assert.rejects(() => ask(404), TraderNameMissing, "404 is not indexed yet, which is not an answer");
+  await assert.rejects(() => ask(404), (error: Error) => !(error instanceof TraderNameRefused), "so it is not a refusal");
+
   for (const status of [401, 408, 429, 500, 503]) {
-    await assert.rejects(() => loadTraderName("150:2:3:1", AbortSignal.timeout(1_000), answer(status)),
-      (error: Error) => !(error instanceof TraderNameRefused), `${status} is worth trying again later`);
+    await assert.rejects(() => ask(status),
+      (error: Error) => !(error instanceof TraderNameRefused) && !(error instanceof TraderNameMissing), `${status} is worth trying again later`);
   }
+  // And a cursor no reader could hold never leaves the tab at all.
+  await assert.rejects(() => loadTraderName("nope", AbortSignal.timeout(1_000), answer(200)), TraderNameRefused);
 });
 
 test("a failing endpoint is asked less and less, and nothing can start a second chain of reads", async () => {

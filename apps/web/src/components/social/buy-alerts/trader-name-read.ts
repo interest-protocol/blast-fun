@@ -2,13 +2,20 @@ import { ACTIVITY_ID_PATTERN, tradeTraderPath, traderProfileSchema, type TraderP
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 
 /**
- * The ask itself is wrong, so asking again would only repeat the answer: a malformed wallet or time
- * (400), or no such route (404). Every other refusal — a rate limit, a gate challenge, a timeout —
- * is the server being busy or unwell, which is a failure to hold off from and try again.
+ * The ask itself is wrong, so asking again would only repeat the answer: a malformed cursor (400).
+ * Every other refusal — a rate limit, a gate challenge, a timeout — is the server being busy or
+ * unwell, which is a failure to hold off from and try again.
  */
-const REFUSED = new Set([400, 404]);
+const REFUSED = new Set([400]);
 
 export class TraderNameRefused extends Error {}
+
+/**
+ * The reader has no row at that cursor — `404 not_found`, never cached. It means "not yet", not "no":
+ * the live hint can reach this tab before the replica has the row. A row that exists but names nobody
+ * is a `null` answer instead, so this is worth exactly one more ask (`tape-names.ts`).
+ */
+export class TraderNameMissing extends Error {}
 
 /**
  * Who made one trade, or `null` when nothing names them.
@@ -25,6 +32,7 @@ export async function loadTraderName(tradeId: string, signal: AbortSignal, reque
   // an answer that cannot exist.
   if (!ACTIVITY_ID_PATTERN.test(tradeId)) throw new TraderNameRefused(`Not a trade a reader holds: ${tradeId}`);
   const response = await request(tradeTraderPath(tradeId), { signal });
+  if (response.status === 404) throw new TraderNameMissing(`Trade not indexed yet: ${tradeId}`);
   if (REFUSED.has(response.status)) throw new TraderNameRefused(`Trader name refused: ${response.status}`);
   if (!response.ok) throw new Error(`Trader name unavailable: ${response.status}`);
   return traderProfileSchema.parse(await response.json());
