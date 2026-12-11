@@ -7,12 +7,17 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
+import { BellIcon } from "../../../kit/icons.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBolt, PersonGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneProfileMenu.module.css";
 
 export type PhoneProfileMenuProps = Readonly<{
   profileHref: string;
+  /** The notifications page; the menu carries its row, which the phone header's bell left to it. */
+  notificationsHref?: string;
+  /** Unread notifications: a pink dot on the row and on the ball, which is visible with the menu shut. */
+  unread?: boolean;
   /** The reader's own picture; the person glyph stands in without one. */
   avatar?: string | null;
   avatarCard?: AccountFaceCard;
@@ -30,17 +35,15 @@ export type PhoneProfileMenuProps = Readonly<{
 }>;
 
 /**
- * The tab bar's profile ball and the menu it opens above the bar.
+ * The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications
+ * (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings. The ball
+ * carries the unread dot, so a shut menu still says there is something new.
  */
-export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+export function PhoneProfileMenu({ profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
   const blocked = pending || switchingWallet;
   const className = `tab press m-pf ${styles.ball}`;
-  const face = (
-    <span aria-hidden="true" className={styles.face}>
-      {pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}
-    </span>
-  );
+  const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
   if (blocked || onSignIn) {
     return (
       <Button aria-haspopup={onSignIn ? "dialog" : undefined} aria-label={pending ? "Loading profile" : onSignIn ? "Sign in to your profile" : "Your profile"} className={className} data-header-profile="" disabled={blocked} onClick={onSignIn}>
@@ -50,7 +53,7 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpen
   }
   return (
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
-      <Menu.Trigger aria-label="Your profile" className={className} data-header-profile="">
+      <Menu.Trigger aria-label={unread ? "Your profile, unread notifications" : "Your profile"} className={className} data-header-profile="">
         {face}
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
@@ -61,6 +64,7 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpen
               <PersonGlyph size={20} />
               <span className="t">Profile</span>
             </Menu.LinkItem>
+            {notificationsHref ? <NotificationsRow href={notificationsHref} unread={unread} /> : null}
             {onQuickBuySettings ? (
               <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
                 <MenuBolt />
@@ -71,5 +75,28 @@ export function PhoneProfileMenu({ profileHref, avatar, avatarCard, open, onOpen
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+/** The ball itself: the reader's face, with the unread dot while the menu is shut. */
+function ProfileBall({ avatar, avatarCard, pending, unread }: Pick<PhoneProfileMenuProps, "avatar" | "avatarCard"> & Readonly<{ pending: boolean; unread: boolean }>) {
+  return (
+    <>
+      <span aria-hidden="true" className={styles.face}>
+        {pending ? <HeaderPendingProfile /> : <AccountFace card={avatarCard} size={24} src={avatar}><PersonGlyph size={15} /></AccountFace>}
+      </span>
+      {unread && !pending ? <span aria-hidden="true" className={styles.alert} /> : null}
+    </>
+  );
+}
+
+/** The Notifications row, which the phone header's bell left to this menu (Jose, 2026-12-11). */
+function NotificationsRow({ href, unread }: Readonly<{ href: string; unread: boolean }>) {
+  return (
+    <Menu.LinkItem aria-label={unread ? "Notifications, unread" : "Notifications"} className="m-pm-i press" closeOnClick render={<Link href={href} />}>
+      <BellIcon />
+      <span className="t">Notifications</span>
+      {unread ? <span aria-hidden="true" className="tdot" /> : null}
+    </Menu.LinkItem>
   );
 }

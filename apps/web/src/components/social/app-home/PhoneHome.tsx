@@ -282,7 +282,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
-      homeHref={HOME_PATH} notificationsHref={NOTIFICATIONS_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }} unread={unread}
+      homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
@@ -302,7 +302,8 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       <PhoneTabBar
         current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
-          container={over} onQuickBuySettings={() => run("openQuickBuy")}
+          container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
+          onQuickBuySettings={() => run("openQuickBuy")}
           onSignIn={accountState === "guest" ? signIn : undefined}
           avatar={avatar.src} avatarCard={avatar.card}
           pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}
