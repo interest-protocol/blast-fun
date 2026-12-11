@@ -11,6 +11,7 @@ import { BackIcon } from "../../../kit/icons-overlay.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { Spinner } from "../../../kit/Spinner.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
+import { SkeletonText } from "../../../Skeleton.tsx";
 import { EASE_DRAWER, EASE_IN_OUT, T3 } from "../../../motion-tokens.ts";
 import { reducedMotion, useSlideIn } from "../../../use-slide-in.ts";
 import { ArrivedCheck, OutArrow, RefundArrow, RouteBolt, RouteClock } from "./bridge-icons.tsx";
@@ -124,6 +125,8 @@ export type BridgeFormStep = Readonly<{
   flip: Readonly<{ label: string; off: boolean }>;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
+  /** A rate is on its way: the facts rows stand in their places, waiting for their figures. */
+  quoting: boolean;
   line: Readonly<{ text: string; err: boolean }>;
   action: Readonly<{ label: string; off: boolean; busy: boolean }>;
   cancel: boolean;
@@ -225,6 +228,10 @@ function useStepFocus(rootRef: RefObject<HTMLElement | null>, step: BridgePanelV
         ? root?.querySelector<HTMLElement>(`[data-ws-opens="${openerRef.current}"]`)
         : null;
     landing?.focus({ preventScroll: true });
+    // Focusing never scrolls: that is what kept Chrome from dragging the drawer sideways toward an
+    // off-screen tab. A picked coin far down its list would then be focused out of sight, so the row
+    // asks for itself, by the least the list can move and without touching the sideways position.
+    if (picking) landing?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [rootRef, step]);
 }
 
@@ -367,36 +374,33 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         value={get.amount}
         zero={get.zero}
       />
-      {/* The route keeps its row whether or not one is known yet, so the button below never travels. */}
-      <div aria-live="polite" className={`ws-rt ${styles.route}`}>
-        {view.route ? (
-          <>
-            <span className="ws-rtn"><RouteBolt />{view.route.name}</span>
-            <span className="num ws-rte"><RouteClock />{view.route.eta}</span>
-          </>
-        ) : null}
-      </div>
-      <p aria-live="polite" className={`ws-line ${styles.line}`} data-err={view.line.err} id={BRIDGE_FIELD.line}>{view.line.text}</p>
+      <QuoteFacts view={view} />
+      {/*
+        * Directly above the button: the worst case and what it costs, as two rows a trader reads at a
+        * glance. A real message takes the slot instead, because an error or a moved rate is a
+        * consequence that needs a sentence. The slot holds its height either way.
+        */}
       <div className="ws-go">
         <KitButton aria-disabled={action.off} onClick={on.onPress} size="xl" status={action.busy ? "busy" : "idle"} variant="primary">
           <span className="num">{action.label}</span>
         </KitButton>
         {view.cancel ? <KitButton className="swap" onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
-      {/* The rate row holds its place while a rate is on its way, so Recent below it stays put. */}
-      <div className={styles.rate}>
-        {details ? (
-          <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
-            <span className="num">{details.rate}</span>
-            <span className="ws-dtl">Details<CoinCaretIcon /></span>
-          </Button>
-        ) : null}
-      </div>
+      {/* Once a rate is on its way this row holds its place, so Recent under it stays put; with nothing
+          coming it is not there, rather than a band of empty under the button. */}
+      {details || view.quoting ? (
+        <div className={styles.rate}>
+          {details ? (
+            <Button aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} className="ws-dt" onClick={on.onDetails}>
+              <span className="num">{details.rate}</span>
+              <span className="ws-dtl">Details<CoinCaretIcon /></span>
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}
       {details?.open ? (
         <dl className="ws-rows ws-q" id={BRIDGE_FIELD.details}>
-          <div><dt>At least</dt><dd className="num">{details.minimum}</dd></div>
-          <div><dt>Fee</dt><dd className="num">{details.fee}</dd></div>
           <div><dt>Slippage</dt><dd>{details.slippage}</dd></div>
           {details.refund ? <div><dt>If it fails</dt><dd>{details.refund}</dd></div> : null}
         </dl>
@@ -484,6 +488,68 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
 }
 
 /** The coin's logo or letter tile, with its chain's badge (`ws-ic`). A logo that fails falls back to the tile. */
+/**
+ * What the trader is about to agree to, directly above the button: the route, the worst case and the
+ * fee. Before an amount there is nothing on its way, so this is not there at all rather than standing
+ * empty; from the moment a rate is asked for it holds its height through waiting, the quote landing, a
+ * flip and an error, and the button never travels under a finger. A message takes the slot instead of
+ * the rows, because an error or a moved rate is a consequence that needs a sentence.
+ */
+function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
+  const { details, get, line, route } = view;
+  if (!line.text && !details && !view.quoting) return null;
+  return (
+    <>
+      <div aria-live="polite" className={`ws-rt ${styles.route}`}>
+        {route ? (
+          <>
+            <span className="ws-rtn"><RouteBolt />{route.name}</span>
+            <span className="num ws-rte"><RouteClock />{route.eta}</span>
+          </>
+        ) : null}
+      </div>
+      <div aria-live="polite" className={styles.line}>
+        {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : <FactRows coin={get.coin} details={details} />}
+      </div>
+    </>
+  );
+}
+
+/** The two figures, or their places while the rate is still coming. */
+function FactRows({ coin, details }: Readonly<{ coin: BridgeCoin; details: BridgeFormStep["details"] }>) {
+  return (
+    <dl aria-label={details ? undefined : "Getting the rate"} className={`ws-rows ${styles.facts}`} role={details ? undefined : "status"}>
+      <div>
+        <dt>At least</dt>
+        <dd className="num">{details ? <><RowCoin coin={coin} />{details.minimum}</> : <SkeletonText>0.000 SUI</SkeletonText>}</dd>
+      </div>
+      <div>
+        <dt>Fee</dt>
+        <dd className="num">{details ? details.fee : <SkeletonText>$0.00</SkeletonText>}</dd>
+      </div>
+    </dl>
+  );
+}
+
+/**
+ * The coin beside a figure in the facts rows: its logo at text size, with the same fallback tile as the
+ * big mark and no chain badge, because the two fields above already name the chains.
+ */
+function RowCoin({ coin }: Readonly<{ coin: BridgeCoin }>) {
+  const img = useRef<HTMLImageElement>(null);
+  const fallback = useRef<HTMLSpanElement>(null);
+  if (!coin.img) return <BrandTile className={styles.rowCoin} tile={coin.tile} />;
+  return (
+    <>
+      {/* A token list logo can be on any HTTPS host; the place's rule sizes it. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img alt="" className={styles.rowCoin} height={16} onError={() => { img.current?.setAttribute("hidden", ""); fallback.current?.removeAttribute("hidden"); }}
+        ref={img} referrerPolicy="no-referrer" src={coin.img} width={16} />
+      <BrandTile className={styles.rowCoin} hidden spanRef={fallback} start="hidden" tile={coin.tile} />
+    </>
+  );
+}
+
 function CoinMark({ coin, size }: Readonly<{ coin: BridgeCoin; size: 28 | 32 }>) {
   const img = useRef<HTMLImageElement>(null);
   const fallback = useRef<HTMLSpanElement>(null);

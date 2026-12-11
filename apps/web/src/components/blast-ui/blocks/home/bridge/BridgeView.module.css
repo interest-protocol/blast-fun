@@ -69,5 +69,9 @@
  * sentence runs to two, the rate row is 44px.
  */
 .route.route { min-block-size: 1.25rem; }
-.line.line { min-block-size: 2.5rem; }
+/* Two facts rows (20px each, 8px apart) or a message of up to two lines: one height, either way. */
+.line.line { min-block-size: 3rem; }
+/* The figure sits beside its coin, so the row reads as one amount. */
+.facts.facts :global(dd) { display: inline-flex; align-items: center; gap: 0.25rem; }
+.rowCoin.rowCoin { inline-size: 1rem; block-size: 1rem; border-radius: 999px; --k-s: 1rem; flex: none; }
 .rate.rate { min-block-size: 2.75rem; }

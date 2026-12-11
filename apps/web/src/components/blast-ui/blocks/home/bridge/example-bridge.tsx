@@ -192,11 +192,12 @@ function walletsView(s: BridgeDemo, f: DemoFacts): Omit<BridgeWalletsStep, "anno
   };
 }
 
-function formLine(s: BridgeDemo, f: DemoFacts, minT: string, err: string, payC: BridgeCoin, getC: BridgeCoin): string {
+function formLine(s: BridgeDemo, f: DemoFacts, minT: string, err: string): string {
   if (s.msg || err) return s.msg || err;
   if (s.repriced && f.quoted) return "Rate moved. You now get at least " + minT + ".";
   if (!f.quoted || !f.wallet || f.wrong) return "";
-  return "Send " + kfmt(f.amount) + " " + f.payT + " on " + payC.chain + ". Get at least " + minT + " on " + getC.chain + ". Fee " + usd(f.feeUsd) + ".";
+  /* The facts rows above the button carry the minimum and the fee now, so a quiet form says nothing. */
+  return "";
 }
 
 function formLabel(s: BridgeDemo, f: DemoFacts): string {
@@ -270,7 +271,8 @@ function formView(s: BridgeDemo, f: DemoFacts): Omit<BridgeFormStep, "announce">
     get: getField(f, getC),
     flip: { label: f.into ? "Switch to Sui to " + f.chainName : "Switch to " + f.chainName + " to Sui", off: busy },
     route: f.quoted || f.quoting ? { name: "Fast", eta: "~" + f.eta + "s" } : null,
-    line: { text: busy ? "" : formLine(s, f, minT, err, payC, getC), err: !!(err || s.msg) },
+    quoting: live && f.quoting,
+    line: { text: busy ? "" : formLine(s, f, minT, err), err: !!(err || s.msg) },
     action: { label: formLabel(s, f), busy: busy || (live && f.quoting), off: busy || (live && !ready) },
     cancel: s.stage === "sign",
     details: detailsRows(s, f, minT),

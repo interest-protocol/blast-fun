@@ -25,7 +25,6 @@ import {
   amountText,
   bridgeAmountField,
   bridgeBalanceText,
-  CHAINS,
   DESTINATIONS,
   displayAmount,
   presetField,
@@ -449,9 +448,9 @@ function inboundUsd(form: BridgeFormView): Readonly<{ pay: number | null; get: n
   return { pay, get: out > 0 ? out / 1e6 : null };
 }
 
-function inboundLine(form: BridgeFormView, extras: InboundExtras): FormInputs["line"] {
+function inboundLine(form: BridgeFormView): FormInputs["line"] {
   const { facts } = form.reads;
-  const { token, to, info } = form.selection;
+  const { to } = form.selection;
   if (form.amountError) return { text: plainLine(form.amountError), err: true };
   if (form.send.rateChanged && facts)
     return {
@@ -464,12 +463,6 @@ function inboundLine(form: BridgeFormView, extras: InboundExtras): FormInputs["l
       text: plainLine(line.text),
       err: line.tone === "error" || line.tone === "short",
     };
-  if (facts && extras.wallet && form.action.kind === "bridge") {
-    return {
-      text: `Send ${form.amount} ${token.symbol} on ${info.label}. Get at least ${facts.minimum} ${to.symbol} on Sui. Fee ${facts.fee}.`,
-      err: false,
-    };
-  }
   return { text: "", err: false };
 }
 
@@ -535,7 +528,7 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
             eta: reads.shown?.etaSeconds ?? null,
           }
         : null,
-    line: inboundLine(form, extras),
+    line: inboundLine(form),
     action: {
       label: inboundLabel(form, extras),
       off: form.switchingNetwork || actionDisabled(form.action),
@@ -758,11 +751,5 @@ function outboundLine(form: BridgeOutView, signedIn: boolean): FormInputs["line"
   if (!signedIn || !form.wallet) return { text: "", err: false };
   const ready = bridgeOutReadyLine(form);
   if (ready && form.ask) return { text: plainLine(ready), err: false };
-  if (form.estimated && form.minimum) {
-    return {
-      text: `Send ${form.amount} ${form.from} on Sui. Get at least ${form.minimum} ${form.output.symbol} on ${CHAINS[form.chain].label}.`,
-      err: false,
-    };
-  }
   return { text: "", err: false };
 }

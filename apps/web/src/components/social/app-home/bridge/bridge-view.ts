@@ -319,6 +319,7 @@ export function formStep(input: FormInputs): Omit<BridgeFormStep, "announce"> {
     },
     flip: { label: input.into ? `Switch to Sui to ${other}` : `Switch to ${other} to Sui`, off: input.flipOff },
     route: input.route ? { name: routeName(input.route.type), eta: etaShort(input.route.eta) } : null,
+    quoting: input.quoting,
     line: input.line,
     action: input.action,
     cancel: false,
