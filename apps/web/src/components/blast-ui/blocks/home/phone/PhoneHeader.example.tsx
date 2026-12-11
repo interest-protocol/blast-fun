@@ -45,11 +45,13 @@ const examples: KitExample[] = [
     // Jose's own account, 2026-12-11: a short total and no 24-hour move yet. The pill must hug the
     // figure instead of reserving a fixed 8rem for a move that is not there.
     id: "phone-header-switcher",
-    title: "Header with the wallet switcher: a short total, a long total, and no day read yet",
+    title: "Header with the wallet switcher: loading, a short total, a long total, a nine-figure total",
     frame: "phone",
-    height: 180,
+    height: 240,
     render: () => (
       <>
+        {/* Loading first: its two slots must be exactly as wide as the loaded ones below it. */}
+        <PhoneHeader accountState="loading" homeHref="#home" wallet={null} />
         <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
           wallet={{ value: "$171", today: null }} />
         <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
