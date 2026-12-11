@@ -2,7 +2,7 @@ import { testClient } from "../../../../../core/test/fixtures/lib/web-security/c
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createActivityStreamFixture, activityWallets, activityOrigin, accountId } from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
-import { traderProfilePath, traderProfilesPath, traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { tradeTraderPath, traderProfilesPath, traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
 const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 test("trader profiles enforce event-time public naming on replica and uncached route", { skip: !databaseUrl }, async () => {
@@ -23,26 +23,25 @@ test("trader profiles enforce event-time public naming on replica and uncached r
       [traderProfileKey(privateTrader)]: null,
       [traderProfileKey(unlinked)]: null,
     });
-    // The single-wallet route the live tape uses, under the same seeded state: the same naming rule at
-    // the same event time, but one wallet per URL so every tab's ask is the same one and the answer is
-    // shared at the edge.
-    const one = (trader: Parameters<typeof traderProfilePath>[0]) =>
-      fixture.routes().TRADER_PROFILE(new Request(activityOrigin + traderProfilePath(trader), { headers: { "x-forwarded-for": "203.0.113.92" } }), testClient("203.0.113.92"));
-    const named = await one(after);
-    assert.equal(named.status, 200);
-    assert.equal(named.headers.get("cache-control"), "public, s-maxage=10", "shared ten seconds, so one fill costs the origin one read");
-    assert.deepEqual(await named.json(), { callsign: "late", avatarUrl: null });
-    assert.equal(await (await one(before)).json(), null, "a moment before they shared, nobody");
-    assert.equal(await (await one(privateTrader)).json(), null, "a private account is never named");
-    assert.equal(await (await one(unlinked)).json(), null, "nor a wallet no account owns");
-    // A hint carries the chain's time, which can lead this server's clock. Read as now rather than
-    // refused: a tab that cannot ask would show a short address for ever.
-    const ahead = await one({ ...after, timestampMs: now + 60_000 });
-    assert.equal(ahead.status, 200);
-    assert.deepEqual(await ahead.json(), { callsign: "late", avatarUrl: null });
-    // A malformed address or time never reaches the database, and such an answer is never shared.
-    for (const path of [`/api/social/home/trader/0xnope/${now}`, `/api/social/home/trader/${activityWallets.late}/-1`, `/api/social/home/trader/${activityWallets.late}/${now}?x=1`]) {
-      const bad = await fixture.routes().TRADER_PROFILE(new Request(activityOrigin + path, { headers: { "x-forwarded-for": "203.0.113.92" } }), testClient("203.0.113.92"));
+    // The route the live tape uses, under the same seeded state: the same naming rule at the same
+    // event time, but asked for by the trade, so one URL serves every tab watching that fill and no
+    // wallet address rides in a path. The seeded tie rows are keyed `150:<n/8>:<(n/2)%4>:<n%2>`
+    // (`activity-stream-fixture.ts`): n=23 is maya's trade, n=21 late's, n=22 the private account's.
+    const tradeId = (n: number) => `150:${Math.floor(n / 8)}:${Math.floor(n / 2) % 4}:${n % 2}`;
+    const one = (activityId: string) =>
+      fixture.routes().TRADE_TRADER(new Request(activityOrigin + tradeTraderPath(activityId), { headers: { "x-forwarded-for": "203.0.113.92" } }), testClient("203.0.113.92"));
+    const maya = await one(tradeId(23));
+    assert.equal(maya.status, 200);
+    assert.equal(maya.headers.get("cache-control"), "public, s-maxage=10", "shared ten seconds, so one fill costs the origin one read");
+    assert.deepEqual(await maya.json(), { callsign: "maya", avatarUrl: null });
+    // The rule at the trade's own time, which the trade decides and no caller can move: late shares
+    // from a second before now, and this trade of theirs is two minutes old.
+    assert.equal(await (await one(tradeId(21))).json(), null, "a trade from before its trader began sharing");
+    assert.equal(await (await one(tradeId(22))).json(), null, "a private account is never named");
+    assert.equal(await (await one("150:9:9:9")).json(), null, "and a trade this tab has but the reader does not");
+    // A malformed id never reaches the database, and such an answer is never shared.
+    for (const path of ["/api/social/home/trade/nope/trader", "/api/social/home/trade/150:2:2/trader", `${tradeTraderPath(tradeId(23))}?x=1`]) {
+      const bad = await fixture.routes().TRADE_TRADER(new Request(activityOrigin + path, { headers: { "x-forwarded-for": "203.0.113.92" } }), testClient("203.0.113.92"));
       assert.equal(bad.status, 400, path);
       assert.match(bad.headers.get("cache-control") ?? "", /no-store/, path);
     }
@@ -53,7 +52,9 @@ test("trader profiles enforce event-time public naming on replica and uncached r
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: { callsign: "late", avatarUrl: null } });
     await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accountId(3)]);
     assert.deepEqual(await (await read([linked])).json(), { [traderProfileKey(linked)]: null });
-    assert.equal(await (await one(linked)).json(), null, "going private reaches the tape's read too");
+    // Going private reaches the tape's read too; the edge holds the old answer for its ten seconds.
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [accountId(1)]);
+    assert.equal(await (await one(tradeId(23))).json(), null, "going private reaches the tape's read too");
     for (const traders of [Array(5).fill(after), [{ ...after, timestampMs: now + 1 }]]) {
       const invalid = await read(traders);
       assert.equal(invalid.status, 400);
