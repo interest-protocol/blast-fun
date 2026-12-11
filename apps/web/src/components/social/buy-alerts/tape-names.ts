@@ -77,8 +77,13 @@ function nameOf(callsign: string, avatar: string | null): TapeName {
   return { callsign, avatar, tone: buyerTone(callsign) };
 }
 
-/** The map as the two fills now stand. `followed` is the viewer's own read, so it wins. */
+/**
+ * The map as the two fills now stand. `followed` is the viewer's own read, so it wins. With the
+ * switch off the tape names nobody: what this tab has already learnt stays in memory, so turning the
+ * switch back on costs no reads, but nothing of it reaches a screen.
+ */
 function merged(): ReadonlyMap<string, TapeName> {
+  if (!naming) return NOBODY;
   const next = new Map<string, TapeName>();
   for (const [wallet, { name }] of looked) if (name) next.set(wallet, name);
   for (const [wallet, name] of followed) next.set(wallet, name);
@@ -113,11 +118,37 @@ function dropStale(nowMs: number): void {
   if (gone) republish();
 }
 
-/** Whether the tape names anybody at all: the device's "Show trader names" switch. */
+/**
+ * Every answer past its window that nothing is asking about again, gone.
+ *
+ * The tape goes quiet, and the phone keeps the last trade on screen after its eight seconds are up
+ * (`use-kept-trade.ts`). Nothing else would then expire that trader's name: no fill arrives to ask
+ * about a wallet, and the edge cache behind the read has no say over what a tab is already showing.
+ * So the host calls this on its own clock, and a stranger's callsign comes off within the window
+ * whether or not anybody trades again — which is what going private has to mean for an open tab.
+ *
+ * A wallet that *is* being asked about keeps its name until that answer lands or fails
+ * (`failTapeName`), so an active trader does not blink once a minute.
+ */
+export function expireTapeNames(nowMs: number = Date.now()): void {
+  let gone = false;
+  for (const [wallet, { atMs }] of looked) {
+    if (nowMs - atMs < ANSWER_TTL_MS || wanted.has(wallet)) continue;
+    looked.delete(wallet);
+    gone = true;
+  }
+  if (gone) republish();
+}
+
+/**
+ * Whether the tape names anybody at all: the device's "Show trader names" switch. Turning it off
+ * takes every name off the tape at once, learnt ones included, not only the ones still to be read.
+ */
 export function setTapeNamesEnabled(on: boolean): void {
   if (naming === on) return;
   naming = on;
   if (!on) wanted.clear();
+  republish();
 }
 
 /** The people the viewer follows now, as the read reports them. It replaces whoever was known. */

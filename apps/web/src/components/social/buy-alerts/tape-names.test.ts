@@ -5,7 +5,7 @@ import type { SocialFollowingWallets } from "@blast/core/modules/social/contract
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
 import {
-  ANSWER_CEILING_MS, ANSWER_TTL_MS, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
+  ANSWER_CEILING_MS, ANSWER_TTL_MS, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
   learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNames,
   subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName,
 } from "./tape-names.ts";
@@ -253,4 +253,43 @@ test("a wallet on screen with no name tells the read at once", (t) => {
   learnTapeName(STRANGER, profile("whale"), NOW + 200);
   wantTapeName(STRANGER, NOW + 300, NOW + 300);
   assert.equal(told, 1, "and once named there is nothing to ask");
+});
+
+test("a name comes off a quiet tape on its own, with nobody trading to notice", (t) => {
+  naming(t);
+  learnTapeName(STRANGER, profile("whale"), NOW);
+  expireTapeNames(NOW + ANSWER_TTL_MS - 1);
+  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "inside its window it stands");
+
+  expireTapeNames(NOW + ANSWER_TTL_MS + 1);
+  assert.equal(tapeNamesNow().get(STRANGER), undefined,
+    "the phone keeps the last trade on screen long after its eight seconds, so going private has to reach it");
+});
+
+test("a name being read again survives the clock: that is the blink the grace is for", (t) => {
+  naming(t);
+  learnTapeName(STRANGER, profile("whale"), NOW);
+  const lapsed = NOW + ANSWER_TTL_MS + 1;
+  wantTapeName(STRANGER, lapsed, lapsed);
+  expireTapeNames(lapsed);
+  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "its answer is on the way");
+  learnTapeName(STRANGER, profile("whale"), lapsed + 200);
+  expireTapeNames(lapsed + 300);
+  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "and the fresh answer starts a new window");
+});
+
+test("turning the switch off takes every name off the tape, learnt ones included", (t) => {
+  naming(t);
+  let told = 0;
+  learnTapeName(STRANGER, profile("whale"), NOW);
+  setFollowedNames([person(MAYA)]);
+  t.after(subscribeTapeNames(() => { told += 1; }));
+
+  setTapeNamesEnabled(false);
+  assert.equal(told, 1, "the tape redraws without them");
+  assert.equal(tapeNamesNow().size, 0, "a viewer who turns names off sees no names, however this tab learnt them");
+
+  setTapeNamesEnabled(true);
+  assert.equal(tapeNamesNow().get(STRANGER)?.callsign, "whale", "and turning it back on costs no reads");
+  assert.equal(tapeNamesNow().get(MAYA)?.callsign, "maya");
 });

@@ -11,7 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useViewerStateStore } from "../ViewerState";
 import { callSocialApi, type TokenSource } from "../social-api";
 import { loadTraderName, TraderNameRefused } from "./trader-name-read.ts";
-import { failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
+import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
 
 /** The followed people are read once and stay fresh this long; a follow or unfollow here reads them again. */
 export const FOLLOWING_WALLETS_STALE_MS = 10 * 60_000;
@@ -40,6 +40,13 @@ export const FAIL_HOLD_MS = 2_000;
 export const FAIL_HOLD_CAP_MS = 60_000;
 /** A turn that picks up whatever a hold, a hidden tab or a lost notification left behind. */
 export const LOOKUP_SWEEP_MS = 30_000;
+/**
+ * How often names past their window are taken off the tape. It costs nothing — no read, no request —
+ * and it has to be its own clock: the tape goes quiet, the phone keeps the last trade on screen, and
+ * no fill then arrives to notice that a name has lapsed. Worst case a name is this much older than
+ * `ANSWER_TTL_MS` when it goes.
+ */
+export const EXPIRE_EVERY_MS = 10_000;
 
 /**
  * How long to wait before the next read: the gap between two good ones, or a hold that doubles with
@@ -61,8 +68,21 @@ type NameAnswer =
  * One wallet's read, with its failures turned into an answer. It lives out here rather than inside
  * the host's effect because the React compiler will not compile a `try` in a hook's body, and the
  * loop reads better for it: schedule, ask, record.
+ *
+ * It always settles, inside `LOOKUP_TIMEOUT_MS`, whatever the read does. The signal aborts the
+ * request itself, but a gate refusal sends `gatedFetch` to `/api/gate/refresh` without one
+ * (`api-gate-client.ts`), so a refresh that stalls would leave this pending — and with it the one
+ * read slot, for as long as the tab is open. The deadline below is what guarantees the loop keeps
+ * its promise to come back; a read still in flight past it is simply ignored.
  */
 async function readOneName(trader: Readonly<{ address: string; timestampMs: number }>, read: typeof loadTraderName): Promise<NameAnswer> {
+  const deadline = new Promise<NameAnswer>((resolve) => {
+    setTimeout(() => resolve({ outcome: "failed" }), LOOKUP_TIMEOUT_MS);
+  });
+  return Promise.race([answerOf(trader, read), deadline]);
+}
+
+async function answerOf(trader: Readonly<{ address: string; timestampMs: number }>, read: typeof loadTraderName): Promise<NameAnswer> {
   try {
     return { outcome: "named", profile: await read(trader, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)) };
   } catch (cause) {
@@ -130,6 +150,14 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
   // Signing out or switching account: the next viewer follows their own people. A looked-up name is
   // nobody's in particular, so it stays and its own window decides when it lapses.
   useEffect(() => forgetFollowedNames, [accountId, buyAlerts]);
+
+  // On its own clock, and whether or not the tab is in front: a name past its window comes off the
+  // tape even when nothing is trading, which is what going private must mean for a tab left open.
+  useEffect(() => {
+    if (!buyAlerts) return;
+    const expiry = window.setInterval(() => expireTapeNames(), EXPIRE_EVERY_MS);
+    return () => window.clearInterval(expiry);
+  }, [buyAlerts]);
 
   useEffect(() => {
     if (!buyAlerts) return;

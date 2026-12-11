@@ -138,15 +138,42 @@ test("a failing endpoint is asked less and less, and nothing can start a second 
       wantTapeName(`0x${"f".repeat(64)}`, Date.now());
       await waitFor(() => at.length >= 1, "the first read goes out");
       wantTapeName(`0x${"e".repeat(64)}`, Date.now());
-      await waitFor(() => at.length >= 4, "it keeps trying, a read at a time");
+      await waitFor(() => at.length >= 3, "it keeps trying, a read at a time");
     });
-    const gaps = at.slice(1, 4).map((time, index) => time - at[index]!);
-    assert.equal(gaps.length, 3);
+    // Three reads, not more: two holds of 2 s and 4 s plus their spread is a few seconds, where a
+    // fourth would need ~20 s of real waiting and go flaky on a loaded machine.
+    const gaps = at.slice(1, 3).map((time, index) => time - at[index]!);
+    assert.equal(gaps.length, 2);
     for (const [index, gap] of gaps.entries()) {
       assert.ok(gap >= FAIL_HOLD_MS * 0.9, `gap ${index} waits out the hold rather than coming straight back (${gaps.join(", ")})`);
       if (index > 0) assert.ok(gap >= gaps[index - 1]! * 0.9, `gap ${index} does not shrink (${gaps.join(", ")})`);
     }
-    assert.ok(gaps[2]! > gaps[0]!, `the hold doubles as the failures add up (${gaps.join(", ")})`);
+    assert.ok(gaps[1]! > gaps[0]!, `the hold doubles as the failures add up (${gaps.join(", ")})`);
+  } finally {
+    await host.close();
+    forgetTapeNames();
+  }
+});
+
+test("a read that never settles does not take the one read slot with it", async () => {
+  const { forgetTapeNames, setTapeNamesEnabled, tapeNamesNow, wantTapeName } = await import("./tape-names.ts");
+  const { LOOKUP_TIMEOUT_MS } = await import("./TapeNames.tsx");
+  // `gatedFetch` refreshes the gate without a signal, so a stalled refresh never rejects. The read
+  // must still settle, or this tab would never name anybody again.
+  assert.ok(LOOKUP_TIMEOUT_MS >= 1_000, "the deadline is the only thing that ends such a read");
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  let reads = 0;
+  const host = await mount(() => {
+    reads += 1;
+    return new Promise(() => {});
+  });
+  try {
+    await act(async () => {
+      wantTapeName(`0x${"b".repeat(64)}`, Date.now());
+      await waitFor(() => reads >= 1, "the read goes out and hangs");
+    });
+    assert.equal(tapeNamesNow().size, 0, "nothing is named meanwhile, and the tape keeps the short address");
   } finally {
     await host.close();
     forgetTapeNames();
