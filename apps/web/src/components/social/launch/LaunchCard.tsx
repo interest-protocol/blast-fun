@@ -23,6 +23,7 @@ import {
   launchVenueTiers,
   pct,
   type LaunchIssue,
+  type LaunchRules,
   type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -31,10 +32,10 @@ import { UploadIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuotePicker";
-import { CreatorRecipientField, Field, edit, shown, type Form } from "./LaunchForm";
-import { launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch } from "./launch-store";
-import { launchBlockedReason } from "./launch-review-model";
-import { launchCostSentence, launchPublishBlocked } from "./LaunchReview";
+import { CreatorRecipientField, Field } from "./LaunchForm";
+import { edit, shown, type Form } from "./launch-form-model";
+import { launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
+import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 import styles from "./launch-card.module.css";
@@ -449,57 +450,14 @@ export function LaunchCard({
   onLogo: (file: File) => void;
 }>) {
   const ids = useId();
-  const { state, rules, issues } = form;
+  const { state, rules } = form;
   const { draft } = state;
-  const file = useRef<HTMLInputElement>(null);
-  const logo = state.logoPreview ?? state.logoUrl;
   const unit = quoteLabel(draft.quote_type);
   const figures = launchFigures(draft, rules);
-  const blocked = launchPublishBlocked(state, issues.length === 0);
-  const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked ? null : launchCostSentence(state);
-  const quantum = selectedPostQuantum(state);
-  const quantumOffer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
 
   return (
     <div className={styles.card}>
-      <div className={styles.identity}>
-        <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
-          <IconButton
-            aria-label={logo ? "Replace the coin picture" : "Add the coin picture"}
-            className={`${cx("cr-logo")} ${lcx("lc-logo")} ${styles.logo}`}
-            data-f="logo"
-            disabled={state.saveConflict}
-            onClick={() => file.current?.click()}
-            variant="ghost"
-          >
-            <CoinMark draft={{ name: draft.name }} logo={logo} size="s112" />
-            <span aria-hidden="true" className={cx("cr-logo-badge")}>
-              <UploadIcon />
-            </span>
-          </IconButton>
-          <FileField
-            accept="image/png,image/jpeg,image/webp"
-            disabled={state.saveConflict}
-            hidden
-            onChange={(event) => {
-              const picked = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (picked) onLogo(picked);
-            }}
-            ref={file}
-          />
-          <CrErr message={shown(form, "logo")} path="logo" />
-        </div>
-        <div className={styles.names}>
-          <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
-            <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Name" type="text" />
-          </CrField>
-          <CrField error={<CrErr message={shown(form, "symbol")} path="symbol" />} htmlFor={`${ids}-sym`} label="Ticker">
-            <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={32} path="symbol" placeholder="TICKER" pre="$" type="sym" />
-          </CrField>
-        </div>
-      </div>
+      <IdentityRow form={form} ids={ids} onLogo={onLogo} />
 
       <div className={styles.links}>
         {LINKS.map((link) => (
@@ -532,21 +490,7 @@ export function LaunchCard({
 
       <PairRow form={form} />
 
-      {quantumOffer ? (
-        <div className={styles.quantum}>
-          <span className={styles.quantumName}>
-            <CoinPostQuantumMark decorative />
-            Post-quantum
-          </span>
-          <span className={styles.quantumFee}>{launchFeeLabel(rules.creation_fee, quantum ? quantumOffer.fee_mist : "0")}</span>
-          <Switch
-            aria-label="Post-quantum publishing"
-            checked={Boolean(quantum)}
-            disabled={state.sheetOpen || state.publishing}
-            onCheckedChange={(on) => launchStore.set({ selectPostQuantum: on })}
-          />
-        </div>
-      ) : null}
+      <QuantumRow rules={rules} state={state} />
 
       <CrField
         error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
@@ -557,6 +501,98 @@ export function LaunchCard({
         <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
       </CrField>
 
+      <LaunchAction form={form} />
+
+      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} />
+    </div>
+  );
+}
+
+/**
+ * The three things a coin cannot launch without, in reach of each other: the
+ * picture that carries it in a feed, its name, and its ticker.
+ */
+function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; onLogo: (file: File) => void }>) {
+  const { state } = form;
+  const { draft } = state;
+  const file = useRef<HTMLInputElement>(null);
+  const logo = state.logoPreview ?? state.logoUrl;
+  return (
+    <div className={styles.identity}>
+      <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
+        <IconButton
+          aria-label={logo ? "Replace the coin picture" : "Add the coin picture"}
+          className={`${cx("cr-logo")} ${lcx("lc-logo")} ${styles.logo}`}
+          data-f="logo"
+          disabled={state.saveConflict}
+          onClick={() => file.current?.click()}
+          variant="ghost"
+        >
+          <CoinMark draft={{ name: draft.name }} logo={logo} size="s112" />
+          <span aria-hidden="true" className={cx("cr-logo-badge")}>
+            <UploadIcon />
+          </span>
+        </IconButton>
+        <FileField
+          accept="image/png,image/jpeg,image/webp"
+          disabled={state.saveConflict}
+          hidden
+          onChange={(event) => {
+            const picked = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (picked) onLogo(picked);
+          }}
+          ref={file}
+        />
+        <CrErr message={shown(form, "logo")} path="logo" />
+      </div>
+      <div className={styles.names}>
+        <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
+          <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Name" type="text" />
+        </CrField>
+        <CrField error={<CrErr message={shown(form, "symbol")} path="symbol" />} htmlFor={`${ids}-sym`} label="Ticker">
+          <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={32} path="symbol" placeholder="TICKER" pre="$" type="sym" />
+        </CrField>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Post-quantum publishing, with what it costs either way: the deployment's
+ * creation fee, plus the worker's while it is on. The row only exists when the
+ * worker has quoted terms — there is nothing to offer otherwise.
+ */
+function QuantumRow({ rules, state }: Readonly<{ rules: LaunchRules; state: LaunchState }>) {
+  const quantum = selectedPostQuantum(state);
+  const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
+  if (!offer) return null;
+  return (
+    <div className={styles.quantum}>
+      <span className={styles.quantumName}>
+        <CoinPostQuantumMark decorative />
+        Post-quantum
+      </span>
+      <span className={styles.quantumFee}>{launchFeeLabel(rules.creation_fee, quantum ? offer.fee_mist : "0")}</span>
+      <Switch
+        aria-label="Post-quantum publishing"
+        checked={Boolean(quantum)}
+        disabled={state.sheetOpen || state.publishing}
+        onCheckedChange={(on) => launchStore.set({ selectPostQuantum: on })}
+      />
+    </div>
+  );
+}
+
+/** Launch, and under it the one line that says why it is off, or what it costs. */
+function LaunchAction({ form }: Readonly<{ form: Form }>) {
+  const { state, issues } = form;
+  const { draft } = state;
+  const blocked = launchPublishBlocked(state, issues.length === 0);
+  const reason = blocked ? launchBlockedReason(state, issues) : null;
+  const cost = blocked ? null : launchCostSentence(state);
+  return (
+    <>
       <Button
         className={styles.launch}
         data-launch=""
@@ -574,9 +610,7 @@ export function LaunchCard({
           <TickerText symbols={[draft.symbol]} text={cost} />
         </p>
       ) : null}
-
-      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} />
-    </div>
+    </>
   );
 }
 

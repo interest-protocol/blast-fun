@@ -34,7 +34,6 @@ import {
   type LaunchDraft,
   type LaunchIssue,
   type LaunchRecipient,
-  type LaunchRules,
   type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -45,14 +44,11 @@ import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCove
 import type { FieldType } from "../create/create-field-model";
 import { QuoteMark } from "../create/QuotePicker";
 import { splitShades } from "../create/create-colors.ts";
-import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
+import { goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
+import { edit, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
-export type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
-
-export const shown = (form: Form, path: string) => shownIssue(form.state, form.issues, path);
-export const edit = (change: Partial<LaunchDraft>) => launchStore.edit((draft) => ({ ...draft, ...change }));
 /** The description count appears from 90% of the limit; `maxLength` stops typing past it. */
 const DESCRIPTION_COUNT_FROM = Math.floor(LAUNCH_DESCRIPTION_MAX * 0.9);
 

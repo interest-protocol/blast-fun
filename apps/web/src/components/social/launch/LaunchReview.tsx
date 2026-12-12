@@ -16,10 +16,9 @@ import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
-import { firstBuyMemeOut, launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
 import { CheckIcon } from "../create/create-icons";
@@ -35,9 +34,8 @@ import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishActi
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
-import { launchBlockedReason } from "./launch-review-model";
+import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 
-const symbolOf = (state: LaunchState) => state.draft.symbol || "tokens";
 
 function Row({ k, children }: Readonly<{ k: string; children: ReactNode }>) {
   return <div><dt>{k}</dt><dd className="num" data-empty={children === "" ? "" : undefined}>{children}</dd></div>;
@@ -82,12 +80,6 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
   );
 }
 
-export function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  // Launching again is how a publishing draft resumes, which is what a creator
-  // who just lowered their first buy presses: `runLaunch` resumes from the
-  // steps already on chain. Only a launch that exists ends the action.
-  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.checkingDraftEdit || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
-}
 
 /**
  * Review's rail card: the money sentence and Launch. On phones the same
@@ -305,39 +297,6 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
 
 /** The Curve rows that wait for the default amounts: empty there is not missing. */
 const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise target"]);
-
-/** Whole tokens, short and rounded down, so "at least" stays true: `1.2M`, `840`. */
-const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2, roundingMode: "floor" }).format(value);
-
-/** The one-way door, said once, at the end of the money sentence above Launch (no separate card). */
-const LAUNCH_LOCK = "Launching locks the curve and pool.";
-
-/**
- * Launching's money, in one sentence: the first buy and the creation fee that
- * leave the wallet, and the least the first buy receives; the fee alone
- * without a first buy. Then what locks, so the one-way door sits beside
- * Launch. Null until the launch rules load or while the draft has an issue
- * (no figure is guessed).
- */
-export function launchCostSentence(state: LaunchState): string | null {
-  const { draft, rules } = state;
-  if (!rules || issuesOf(state).length > 0) return null;
-  const postQuantum = selectedPostQuantum(state);
-  const feeMist = BigInt(rules.creation_fee) + BigInt(postQuantum?.fee_mist ?? 0);
-  const fee = amountWith(groupedExact({ n: feeMist, scale: 9 }, 9), "SUI");
-  const feeLabel = postQuantum ? "launch fee" : "creation fee";
-  // A wallet fee goes in the money sentence, never only in a fold: the creator
-  // pays launching's network fees (owner ruling 2026-12-05), and with no
-  // creation fee and no first buy this line is the only place they are named
-  // before Launch. The amount is not known until the server builds each step.
-  const gas = postQuantum
-    ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
-    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
-  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
-  const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  const buy = amountWith(launchAmount(draft.first_buy), quoteLabel(draft.quote_type));
-  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
-}
 
 /**
  * The sheet's one line under the steps: the wallet opening, then its prompts
