@@ -7,13 +7,12 @@ import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/Desk
 import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 
-import type { PresetStore } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
 import { SLIPPAGE_CHOICES, type QuickPay } from "./app-home/app-home-model";
+import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
 import type { usePortfolio } from "./app-home/portfolio";
 import { closeWallet, openWallet, useWallet, WalletHost } from "./app-home/wallet";
@@ -40,23 +39,6 @@ function usePayBalanceText(signedIn: boolean, balances: Readonly<Record<QuickPay
   if (!signedIn) return null;
   const balance = (coin: QuickPay) => amountsHidden ? HIDDEN_AMOUNT : compactFigure(balances?.[coin] ?? null, PAY_DECIMALS[coin]) ?? "";
   return { SUI: balance("sui"), USDC: balance("usdc") };
-}
-
-/**
- * What the Preset's three controls do to the shell's preset.
- *
- * Each one asks for a change against the prefs as they are when it lands, never against the copy this
- * render closed over. Two changes in one press therefore both hold, and a write that raced another
- * tab's is applied to theirs rather than silently undoing it. Passing a finished value instead of a
- * change is the fault the preset's own tests were written for, so these are exported and tested
- * together rather than left inline.
- */
-export function presetHandlers(setQuick: PresetStore[1]) {
-  return {
-    onAmount: (amount: string) => setQuick((now) => withPresetQuick(now, { ...now, amount })),
-    onPay: (coin: PayCoin) => setQuick((now) => withPresetPay(now, coin === "SUI" ? "sui" : "usdc")),
-    onSlippage: (text: string) => setQuick((now) => withPresetQuick(now, { ...now, slippageBps: Math.round(Number(text) * 100) })),
-  };
 }
 
 /**

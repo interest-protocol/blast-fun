@@ -187,6 +187,18 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+/**
+ * The desktop chrome around every page: the one header and the right-edge dock. A component of its
+ * own so the frame below stays one readable pass of the grid, rather than growing a branch for
+ * each piece of chrome the shell draws.
+ */
+function ShellChrome({ header, dock }: Readonly<{ header?: ReactNode; dock?: ReactNode }>) {
+  return <>
+    {header ? <div className={styles.deskHeader} data-shell-desk-header="">{header}</div> : null}
+    {dock ? <div className={styles.deskDock}>{dock}</div> : null}
+  </>;
+}
+
 /** The fallback header and the shell rail hand a focused control to the board's matching one. */
 function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   const focused = document.activeElement;
@@ -560,8 +572,7 @@ function ShellFrame({
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
-        {desktopHeader ? <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div> : null}
-        {desktopDock ? <div className={styles.deskDock}>{desktopDock}</div> : null}
+        <ShellChrome dock={desktopDock} header={desktopHeader} />
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

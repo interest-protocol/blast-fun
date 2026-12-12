@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { PRESET_DEFAULT_PREFS, PRESET_PREFS_COOKIE, parsePresetPrefs, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider, usePresetPrefs, type PresetStore } from "#web/components/blast-ui/use-preset-prefs.tsx";
 
-import { presetHandlers } from "./shell-header-money.tsx";
+import { presetHandlers } from "./preset-handlers.ts";
 
 const COOKIE_VALUE = new RegExp(`${PRESET_PREFS_COOKIE.replace(/\./g, "\\.")}=([^;]*)`);
 

@@ -42,8 +42,6 @@ import { useViewerAvatar } from "./app-home/use-viewer-avatar.ts";
 export type ShellDesktopHeaderProps = Readonly<{
   /** Whether this device may trade; the drawer's ⚡ and Sell are off without it. */
   trading: boolean;
-  /** The display clock's start, as the layout read it. */
-  nowMs: number;
   /** True on Home, which lends the shell its own money (`header-extras.tsx`). */
   home: boolean;
   /** Warms the account settings read when the menu opens. */
@@ -54,7 +52,7 @@ export type ShellDesktopHeaderProps = Readonly<{
   profileHref: string | null;
 }>;
 
-export function ShellDesktopHeader({ trading, nowMs, home, onAccountMenuOpen, signInHref, profileHref }: ShellDesktopHeaderProps) {
+export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHref, profileHref }: ShellDesktopHeaderProps) {
   const extras = useHeaderExtras();
   const run = useShellActions();
   const router = useRouter();
@@ -93,7 +91,7 @@ export function ShellDesktopHeader({ trading, nowMs, home, onAccountMenuOpen, si
       buy={extras.buy}
       guestMenu={preferences}
       lead={extras.lead}
-      money={home ? extras.money : <ShellMoney nowMs={nowMs} trading={trading} />}
+      money={home ? extras.money : <ShellMoney trading={trading} />}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
       switchingWallet={switchingWallet}
@@ -113,7 +111,7 @@ function ShellWalletSwitcher() {
  * own reads. It is a component of its own so that its hooks -- a portfolio read and a quick buy --
  * never mount on Home, where Home's own are already running.
  */
-function ShellMoney({ trading, nowMs }: Readonly<{ trading: boolean; nowMs: number }>) {
+function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
   const viewer = useSocialViewer();
   const run = useShellActions();
   const [preset] = usePresetPrefs();
@@ -125,9 +123,10 @@ function ShellMoney({ trading, nowMs }: Readonly<{ trading: boolean; nowMs: numb
   const walletReady = accountState === "signed-in" && !switchingWallet;
   const [presetOpen, setPresetOpen] = useState(false);
   const { tap, runner } = useQuickBuy(quickBuys);
-  // No board off Home. The drawer's figures stay live either way: it streams prices for the coins
-  // the viewer holds (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading, nowMs });
+  // No board off Home, so no clock either: the clock is only read against a board row. The
+  // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
+  // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
+  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
   return <>
     <ShellHeaderMoney
       balances={walletReady ? balances : null}

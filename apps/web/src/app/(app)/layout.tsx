@@ -57,7 +57,6 @@ export default async function AppLayout({
       presaleDeployed={mainnetIdentity(presaleDeployment) !== null}
       rail={rail}
       trading={trading}
-      nowMs={Date.now()}
     >
       {children}
     </SocialShell>

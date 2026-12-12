@@ -140,7 +140,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   };
   const onFollowing = () => signedOut ? signIn() : setFollowing(!home.following);
   const portfolio = usePortfolio({
-    quick: home.quick, quickBuys: home, tap, board: { board, figuresOf }, balances, trading, nowMs, open: sheetOpen, onOpenChange: setSheetOpen,
+    quick: home.quick, quickBuys: home, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading && tab !== "posts",
   });
   const signedIn = viewer.signedIn && !viewer.sessionPending;
