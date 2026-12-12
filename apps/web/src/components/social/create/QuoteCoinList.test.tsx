@@ -9,7 +9,7 @@ import { quoteGroups, quoteListSearchable, quoteNoMatch, quoteSearchMatch } from
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { QuoteCoinList } = await import("./QuoteCoinList");
+const { QuoteCoinList } = await import("./QuotePicker");
 
 /** Every coin a real launchpad admits: ten from 2026-12-11, test coins apart. */
 const REAL: readonly CreateQuote[] = CREATE_QUOTES.filter((quote) => quote.quote_type !== CREATE_TEST_SUI_QUOTE_TYPE);

@@ -41,7 +41,7 @@ import { LockIcon, UploadIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "../create/fields";
 import type { FieldType } from "../create/create-field-model";
-import { QuoteCoinList } from "../create/QuoteCoinList";
+import { QuoteCoinList } from "../create/QuotePicker";
 import { QuoteMark } from "../create/QuoteMark";
 import { quotePickCloseMs } from "../create/quote-coins";
 import { splitShades } from "../create/create-colors.ts";
