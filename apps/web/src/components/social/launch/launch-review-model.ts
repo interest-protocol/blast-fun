@@ -1,4 +1,5 @@
 import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
+import { cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
 import type { LaunchState } from "./launch-store";
 
@@ -13,7 +14,8 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   if (state.saveConflict) return "Resolve the saved-draft conflict before launching.";
   if (state.phase !== "ready" || state.publishedLaunchId) return null;
   if (!state.selfAddress && (state.publishing || issues.length === 0)) return "Verify your selected wallet to launch.";
-  if (state.publishing) return null;
+  // The page note says it too, but on a phone it can scroll away above the sticky Launch.
+  if (state.publishing) return cetusPaused() && state.draft.venue === "cetus" ? CETUS_PAUSED_PUBLISHING : null;
   const { draft } = state;
   const missing = [
     draft.name.trim() ? null : "a name",

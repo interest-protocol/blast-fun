@@ -340,6 +340,15 @@ function pausedCetusIssue(issue: LaunchIssue, draft: LaunchDraft, publishing: bo
   return { ...issue, message: publishing ? CETUS_PAUSED_PUBLISHING : CETUS_PAUSED_CHOOSE };
 }
 
+/**
+ * A publishing Cetus launch waits on the pause: it keeps Launch blocked, but
+ * Review shows no warning for it, because the creator has nothing to fix and
+ * the page note already says the launch finishes once Cetus is back.
+ */
+export function waitingOnPausedCetus(state: Pick<LaunchState, "draft" | "publishing">, issue: LaunchIssue): boolean {
+  return cetusPaused() && state.publishing && state.draft.venue === "cetus" && (issue.path === "venue" || issue.path === "pool_fee");
+}
+
 export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum }: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "publishing" | "raiseMinimum">): LaunchIssue[] {
   if (!rules) return [];
   const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview }).map((issue) => pausedCetusIssue(issue, draft, publishing));

@@ -38,22 +38,22 @@ test("fresh forms and repeat launches use an allowed quote without restoring com
   try {
     createStore.reset({ quotes: [CREATE_TEST_SUI_QUOTE_TYPE], ownerId: "creator" });
     assert.equal(createStore.get().draft.quote_type, CREATE_TEST_SUI_QUOTE_TYPE);
-    assert.equal(createStore.get().draft.venue, "cetus");
+    assert.equal(createStore.get().draft.venue, "bluefin");
     createStore.set({ draft: { ...filledSample(), quote_type: CREATE_TEST_SUI_QUOTE_TYPE }, version: 1 });
     createStore.startNewDraft();
     assert.equal(createStore.get().draft.quote_type, CREATE_TEST_SUI_QUOTE_TYPE);
-    assert.equal(createStore.get().draft.venue, "cetus");
+    assert.equal(createStore.get().draft.venue, "bluefin");
     assert.equal(createStore.get().draft.name, "");
     assert.equal(createStore.get().version, 0);
     createStore.reset({ quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE] });
     assert.equal(createStore.get().draft.quote_type, CREATE_SUI_QUOTE_TYPE);
-    assert.equal(createStore.get().draft.venue, "cetus");
+    assert.equal(createStore.get().draft.venue, "bluefin");
     createStore.reset({ quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE] });
     assert.equal(createStore.get().draft.quote_type, CREATE_QUOTE_TYPE);
-    assert.equal(createStore.get().draft.venue, "cetus");
+    assert.equal(createStore.get().draft.venue, "bluefin");
     createStore.set({ draft: filledSample() });
     createStore.startNewDraft();
-    assert.equal(createStore.get().draft.venue, "cetus");
+    assert.equal(createStore.get().draft.venue, "bluefin");
     const saved = { ...filledSample(), quote_type: CREATE_TEST_SUI_QUOTE_TYPE };
     createStore.reset({ quotes: [CREATE_SUI_QUOTE_TYPE], draft: saved });
     assert.deepEqual(createStore.get().draft, saved, "unfinished amounts must not change when the policy changes");
@@ -217,7 +217,7 @@ test("steps map to the checked sections, and hashes (old section links included)
   assert.equal(readStepHash(""), null);
 });
 
-test("Cetus is first and selected by default; a Bluefin selection is kept", (t) => {
+test("Bluefin is selected by default; Cetus stays a choice once it works", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   const selections = (html: string) => {
@@ -225,9 +225,9 @@ test("Cetus is first and selected by default; a Bluefin selection is kept", (t) 
     return [...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)]
       .map((match) => [match[2]!.replace(/<[^>]+>/g, ""), match[1]]);
   };
-  assert.equal(blankDraft().venue, "cetus");
-  assert.deepEqual(selections(view(ready({ step: "raise" }))), [["Cetus", "true"], ["Bluefin", "false"]]);
-  assert.deepEqual(selections(view(ready({ draft: { ...blankDraft(), venue: "bluefin" }, step: "raise" }))), [["Cetus", "false"], ["Bluefin", "true"]]);
+  assert.equal(blankDraft().venue, "bluefin");
+  assert.deepEqual(selections(view(ready({ step: "raise" }))), [["Cetus", "false"], ["Bluefin", "true"]]);
+  assert.deepEqual(selections(view(ready({ draft: { ...blankDraft(), venue: "cetus" }, step: "raise" }))), [["Cetus", "true"], ["Bluefin", "false"]]);
 });
 
 test("Launch exposes both timings without lifting limits and review shows the selected timing", () => {
@@ -902,7 +902,7 @@ test("Cetus selection and pool fees follow the selected quote's live reservation
 });
 
 
-test("coin changes choose a compatible DEX and fee, preferring Cetus; unavailable changes preserve terms", (t) => {
+test("coin changes keep the creator's DEX when it pairs with the coin; unavailable changes preserve terms", (t) => {
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   const initial = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], bluefinOptions: { status: "ready", min_tick: -10, max_tick: 10 } });
@@ -916,8 +916,8 @@ test("coin changes choose a compatible DEX and fee, preferring Cetus; unavailabl
   assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
   assert.equal(issuesOf(createStore.get()).length, 0);
   createStore.edit((draft) => ({ ...draft, quote_type: CREATE_QUOTE_TYPE }));
-  assert.equal(createStore.get().draft.venue, "cetus");
-  assert.equal(createStore.get().draft.pool_fee, 10_000);
+  assert.equal(createStore.get().draft.venue, "bluefin", "a coin change never swaps the creator's DEX for Cetus");
+  assert.equal(createStore.get().draft.pool_fee, 500);
   ready({ draft: { ...filledSample(), venue: "cetus" }, bluefinOptions: { status: "unavailable" } });
   createStore.edit((draft) => ({ ...draft, venue: "bluefin" }));
   assert.equal(createStore.get().draft.venue, "cetus");
@@ -1064,4 +1064,19 @@ test("Runs for offers 1, 3 and 7 days; a draft saved at 14 days keeps it as a fo
   };
   assert.deepEqual(runsFor(3), ["1 day", "3 days (on)", "7 days"]);
   assert.deepEqual(runsFor(14), ["1 day", "3 days", "7 days", "14 days (on)"]);
+});
+
+test("a fresh draft starts on a fee its venue offers, and on Cetus only when Cetus alone pairs the coin", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
+  try {
+    createStore.reset({ quotes: [CREATE_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "unavailable" } });
+    assert.equal(createStore.get().draft.venue, "cetus", "Bluefin cannot pair it, so the fresh draft takes the venue that can");
+    assert.equal(createStore.get().draft.pool_fee, 10_000);
+    createStore.reset({ quotes: [CREATE_QUOTE_TYPE], bluefinOptions: { status: "ready", min_tick: -10, max_tick: 10 } });
+    assert.equal(createStore.get().draft.venue, "bluefin");
+    assert.equal(createStore.get().draft.pool_fee, 500, "1% is outside this tick range, so the nearest offered fee");
+  } finally {
+    createStore.reset();
+  }
 });

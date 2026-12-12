@@ -31,7 +31,7 @@ import { detailsSummary, listed, reviewAttention } from "../create/create-review
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishAction, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, type LaunchState } from "./launch-store";
+import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishAction, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -265,7 +265,7 @@ function FirstBuyFold({ state, issues, rules }: Readonly<{ state: LaunchState; i
  */
 export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
   const groups = reviewGroups(state);
-  const issues = visibleIssues(state, issuesOf(state));
+  const issues = visibleIssues(state, issuesOf(state)).filter((issue) => !waitingOnPausedCetus(state, issue));
   const pending = amountsPending(state);
   const cover = state.coverPreview ?? state.cover?.url;
   return (
