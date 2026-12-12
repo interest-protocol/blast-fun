@@ -15,6 +15,33 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { walletCoinViews } from "#web/components/social/coins/coin-model.ts";
 import { setInputValue, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
+
+/** What each refusing scenario says to the trader; the rest refuse without a line of their own. */
+const REFUSAL_LABEL: Readonly<Record<string, string>> = {
+  balance: "Not enough USDC",
+  "server-balance": "Not enough USDC",
+  "sell-balance": "Not enough KSTL",
+  "server-gas": "Add SUI to trade",
+};
+
+/**
+ * Waits for the panel's answer rather than for a fixed delay.
+ *
+ * A busy machine takes longer to answer, so a test that sleeps 350 ms and then asserts the estimate
+ * arrived is measuring the box it runs on. Where the scenario has a line of its own, that line is
+ * the signal; the others have nothing to poll for and still take a settle.
+ */
+async function refusalSettled(document: Document, scenario: string): Promise<void> {
+  const label = REFUSAL_LABEL[scenario];
+  if (!label) {
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+    return;
+  }
+  await waitFor(
+    () => document.querySelector("[data-trade-feedback]")?.textContent?.includes(label) ?? false,
+    `${scenario} refuses with its own reason`,
+  );
+}
 import { ACCESS_TOKEN, walletReads } from "../../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { TradeSendInput } from "#web/components/social/trade/trade-kit.ts";
 import {
@@ -1049,21 +1076,7 @@ test("wallet, balance, route, freshness and canonical quote refusals cannot exec
           </TradeTestQueries>,
         ),
       );
-      const labels: Readonly<Record<string, string>> = {
-        balance: "Not enough USDC",
-        "server-balance": "Not enough USDC",
-        "sell-balance": "Not enough KSTL",
-        "server-gas": "Add SUI to trade",
-      };
-      const expectedLabel = labels[scenario];
-      // Waiting for the refusal itself, rather than for 350 ms and hoping: a busy machine takes
-      // longer to answer, and the test is about what the panel says, not how fast it says it.
-      if (expectedLabel)
-        await waitFor(
-          () => document.querySelector("[data-trade-feedback]")?.textContent?.includes(expectedLabel) ?? false,
-          `${scenario} refuses with its own reason`,
-        );
-      else await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+      await refusalSettled(document, scenario);
       const submit =
         document.querySelector<HTMLButtonElement>("[data-coin-submit]")!;
       if (scenario === "unpayable") {
