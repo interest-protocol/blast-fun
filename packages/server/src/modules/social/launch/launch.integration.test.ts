@@ -22,7 +22,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -35,7 +35,7 @@ import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/soc
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
-import { saveLaunchPublication, saveWorkerHandoff } from "@blast/server/modules/social/launch/store.ts";
+import { abandonLaunchDraft, saveLaunchPublication, saveWorkerHandoff } from "@blast/server/modules/social/launch/store.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
 import { migrationManifest } from "../../../../../core/test/fixtures/modules/launch-migration/fixtures.ts";
@@ -958,21 +958,73 @@ test("reset cannot abandon a draft whose coin is already on chain", { skip }, ()
     const abandon = () => routes.draft.PUT(request(KAI.did, path(id), {
       method: "PUT", json: { abandon: true, creation_stamp: draft.creation_stamp },
     }), testClient());
-    const getDraft = () => routes.draft.GET(request(KAI.did, path(id)), testClient());
+    // Only a client that asks for `coin_published` gets it: an older strict schema rejects unknown fields.
+    const read = async (asks: boolean) => (await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, `${path(id)}${asks ? `&${LAUNCH_COIN_PUBLISHED_CAPABILITY}=1` : ""}`), testClient()))).coin_published;
     const abandoned = async () => (await admin.query("SELECT abandoned_at FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0].abandoned_at;
 
     // The node confirmed the coin before the client recorded it: the page that finishes the launch stays.
     await refusal(await abandon(), 409, "draft_published");
     assert.equal(await abandoned(), null);
-    assert.equal((await ok<LaunchDraftResponse>(await getDraft())).coin_published, undefined, "nothing recorded yet, so the read makes no chain call");
+    assert.equal(await read(true), undefined, "nothing recorded yet, so the read makes no chain call");
 
-    // Once the coin is recorded, the read says so and the database refuses even if the node is slow to answer.
+    // Once the coin is recorded, the read says so and the refusal holds even while the node says pending.
     await admin.query("UPDATE social_launch_drafts SET coin_type = $2 WHERE draft_id = $1", [id, COIN]);
     status = "pending";
-    assert.equal((await ok<LaunchDraftResponse>(await getDraft())).coin_published, true);
+    assert.equal(await read(true), true);
+    assert.equal(await read(false), undefined);
     await refusal(await abandon(), 409, "draft_published");
     await refusal(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { abandon: true } }), testClient()), 409, "draft_published");
+
+    // The database guard alone, as a request that raced the check would meet it: both statements keep the row.
+    for (const stamp of [draft.creation_stamp, undefined]) {
+      assert.equal(await withTransaction(admin, (tx) => abandonLaunchDraft(tx.forModule("social"), KAI.id, id, stamp)), false);
+    }
     assert.equal(await abandoned(), null);
+  }));
+
+test("reset still abandons a launch whose first wallet step never landed, and revokes a sponsored one first", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const revokes: (boolean | undefined)[] = [];
+    let status: "pending" | "failed" | "confirmed" = "pending";
+    const routes = make({
+      publicationStatus: async (_plan, _creator, _account, revoke) => {
+        revokes.push(revoke);
+        return status;
+      },
+      async sponsorCreation({ sender }) {
+        const cosigned = new Transaction();
+        cosigned.setSender(sender);
+        cosigned.setGasOwner(MIRA.wallet);
+        cosigned.setGasPrice(1_000);
+        cosigned.setGasBudget(1_000_000n);
+        cosigned.setGasPayment([{ objectId: OBJECT("f1"), version: "7", digest: DIGEST }]);
+        return { reservation_id: uuid(0x7e), transaction_bytes: toBase64(await cosigned.build()) };
+      },
+    });
+    const prepared = async (id: string, fee: "wallet" | "sponsored") => {
+      const draft = await finishedDraft(routes, png, id);
+      await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+        version: draft.version, step: "publish_coin", creator: KAI.wallet, fee,
+      } }), testClient()));
+      return () => routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { abandon: true, creation_stamp: draft.creation_stamp } }), testClient());
+    };
+    const abandoned = async (id: string) => (await admin.query("SELECT abandoned_at FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0].abandoned_at;
+
+    // A wallet step cannot be revoked; refusing it would strand every creator who never signed.
+    const wallet = uuid(0x143);
+    await ok(await (await prepared(wallet, "wallet"))());
+    assert.notEqual(await abandoned(wallet), null);
+    assert.deepEqual(revokes, [false]);
+
+    // A sponsored step is revoked first; one still pending after that is on its way, so the launch stays.
+    const sponsored = uuid(0x144);
+    const abandonSponsored = await prepared(sponsored, "sponsored");
+    await refusal(await abandonSponsored(), 409, "draft_published");
+    assert.equal(await abandoned(sponsored), null);
+    assert.deepEqual(revokes, [false, true]);
+    status = "failed";
+    await ok(await abandonSponsored());
+    assert.notEqual(await abandoned(sponsored), null);
   }));
 
 test("a failed first wallet step can return a reloaded bonding draft to editing", { skip }, () =>

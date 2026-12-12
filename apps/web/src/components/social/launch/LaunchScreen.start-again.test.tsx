@@ -15,7 +15,7 @@ const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { LaunchAccountFallback, LaunchPageFrame, LaunchSaveReopen } = await import("./LaunchScreen");
-const { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, useLaunchImages, useLaunchLoad, useLaunchSave } = await import("./use-launch-draft");
+const { DRAFT_REQUEST_TIMEOUT_MS, adoptLaunchDraft, useFreshLaunchReset, useLaunchImages, useLaunchLoad, useLaunchSave } = await import("./use-launch-draft");
 const { fillLaunchAmounts, initialLaunchState, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
@@ -68,7 +68,7 @@ function typed(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 /** The launch page's own frame, under the shell's real toasts. */
-async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: (signal?: AbortSignal) => LaunchApiOptions; autoSave?: boolean } = {}) {
+async function mountPage(t: import("node:test").TestContext, state: LaunchState, options: { save?: SaveLaunch; api?: (signal?: AbortSignal) => LaunchApiOptions; autoSave?: boolean; abandons?: boolean } = {}) {
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   dom.document.body.append(container);
@@ -84,7 +84,9 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
     // Let each test initiate the first write explicitly, without a wall-clock delay.
     flush = useLaunchSave(options.api ?? mockApi, { ...state, dirty: options.autoSave === true && state.dirty });
     images = useLaunchImages(options.api ?? mockApi, flush);
-    return <LaunchPageFrame save={options.api ? flush : options.save} state={state}><div className="card" /></LaunchPageFrame>;
+    // The live page's fresh reset also abandons the old draft on the server.
+    const resetFresh = useFreshLaunchReset(options.api ?? mockApi);
+    return <LaunchPageFrame save={options.api ? flush : options.save} state={state} {...(options.abandons ? { resetFresh } : {})}><div className="card" /></LaunchPageFrame>;
   }
   await act(async () => root.render(<ToastProvider><Page /></ToastProvider>));
   const unmount = async () => { await act(async () => root.unmount()); container.remove(); };
@@ -1549,6 +1551,35 @@ test("A stale launch can reset to a fresh draft without changing the saved attem
   const saved = await draftResponse(reset, { ...reset.draft, name: "New coin" }, 1).json() as LaunchDraftResponse;
   await act(async () => { assert.equal(adoptLaunchDraft(saved, "save"), true); });
   assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false);
+});
+
+test("A reset the server refuses because the coin is live puts that launch back on Review", async (t) => {
+  const calls: string[] = [];
+  const page = await mountPage(t, typed({ staleDraft: true }), { api: () => ({
+    getAccessToken: () => Promise.resolve("token"),
+    fetch: async (_url, init) => {
+      calls.push(init?.method ?? "GET");
+      return Response.json({ error: { code: "draft_published" } }, { status: 409 });
+    },
+  }), abandons: true });
+  const initial = launchStore.get();
+  const previousUrl = dom.window.location.href;
+  const previousHistory = dom.window.history.state;
+  t.after(() => dom.window.history.replaceState(previousHistory, "", previousUrl));
+  await page.press();
+  await waitFor(() => launchStore.get().draftId === initial.draftId, "the live launch is back in the editor");
+  assert.deepEqual(calls, ["PUT"], "one abandon, no retry");
+  assert.equal(launchStore.get().step, "review", "on Review, where Launch resumes it");
+  assert.equal(launchStore.get().draft.name, initial.draft.name);
+  assert.equal(new URL(dom.window.location.href).searchParams.has("new_draft"), false, "a reload opens the live launch, not the blank one");
+  const entry = sonner.getToasts().at(-1);
+  const toast = entry && "jsx" in entry ? entry.jsx : null;
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  await act(async () => root.render(<>{toast}</>));
+  assert.match(host.textContent ?? "", /Your coin is live/);
+  assert.doesNotMatch(host.textContent ?? "", /Retry/);
 });
 
 test("An image-only draft can reset and Undo", async (t) => {

@@ -474,6 +474,8 @@ export function canRequestLaunchEdit(current: LaunchState): boolean {
 export function canResetToFreshLaunchDraft(current: LaunchState): boolean {
   return current.phase === "ready" && current.accountId !== null && current.draftId !== null && !current.checkingDraftEdit
     && current.stored?.coin_published !== true
+    // A later step in flight means the coin landed, even before a read records it.
+    && current.publishStep !== "register_currency" && current.publishStep !== "create_launch"
     && (!current.sheetOpen || current.publishError !== null)
     && (current.publishing || current.staleDraft || current.saveConflict || current.publishedLaunchId !== null || current.sheetOpen);
 }

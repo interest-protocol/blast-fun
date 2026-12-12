@@ -48,6 +48,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
 export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
 export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
+/** Asks for `coin_published`; a client whose response schema predates the field must not receive it. */
+export const LAUNCH_COIN_PUBLISHED_CAPABILITY = "coin_published";
 export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";

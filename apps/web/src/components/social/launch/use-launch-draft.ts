@@ -25,7 +25,7 @@ export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
 /** The server’s current draft could not be recovered after an edit or publish failure. */
 const STALE_DRAFT = "Your draft couldn’t be reloaded. Reload this page, then launch again.";
 const RESET_SYNC_ADVICE = "The old draft may return when you reopen Launch.";
-const COIN_STAYS_ADVICE = "Its launch stays open. Reopen Launch to finish it.";
+const COIN_STAYS_ADVICE = "Finish its launch from Review.";
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
 export const NOT_LOADED = "Check your connection, then try again.";
 
@@ -165,6 +165,13 @@ export function useFreshLaunchReset(api: Api): () => void {
     const old = resetToFreshLaunchDraft();
     if (!old?.draftId || old.publishedLaunchId) return;
     const draftId = old.draftId;
+    const blankId = launchStore.get().draftId;
+    // Puts the live launch back in the editor, on Review, where Launch resumes it.
+    const reopenLive = () => {
+      if (blankId) clearFreshDraftHistory(old.accountId, blankId);
+      launchStore.reset({ ...old, sheetOpen: false });
+      goToLaunchStep("review");
+    };
     const retire = () => {
       const reportFailure = (sub: string) => {
         if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Retry", onClick: retire } });
@@ -174,7 +181,13 @@ export function useFreshLaunchReset(api: Api): () => void {
         const answer = await draftRequestWithin(api, (options) => abandonLaunchDraft(options, draftId, old.stored?.creation_stamp));
         // The coin landed after this page last read the draft: its launch stays, and retrying cannot change that.
         if (answer.status === "refused" && answer.code === "draft_published") {
-          if (scope()) toast("Your coin is already live", { sub: COIN_STAYS_ADVICE });
+          if (!scope()) return;
+          const current = launchStore.get();
+          // Untouched, the blank editor gives way at once; with the creator's typing in it, they choose.
+          if (current.draftId === blankId && !current.dirty && current.version === 0) {
+            reopenLive();
+            toast("Your coin is live", { sub: COIN_STAYS_ADVICE });
+          } else toast("Your coin is live", { sub: COIN_STAYS_ADVICE, action: { label: "Finish launch", onClick: reopenLive } });
           return;
         }
         if (answer.status !== "ok") reportFailure(diagnosticMessage(RESET_SYNC_ADVICE, answer));

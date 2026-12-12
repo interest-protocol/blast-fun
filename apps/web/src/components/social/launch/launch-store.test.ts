@@ -196,4 +196,5 @@ test("Reset draft is offered on a stuck launch, but never once its coin is on ch
   const launching = fresh({ phase: "ready", accountId: "account-a", draftId: "00000000-0000-4000-8000-000000000501", publishing: true });
   assert.equal(canResetToFreshLaunchDraft({ ...launching, stored: { ...stored(3), publishing: true } }), true, "a launch whose coin never landed can start over");
   assert.equal(canResetToFreshLaunchDraft({ ...launching, stored: { ...stored(3), publishing: true, coin_published: true } }), false, "the server would refuse it, so the page does not offer it");
+  assert.equal(canResetToFreshLaunchDraft({ ...launching, stored: { ...stored(3), publishing: true }, sheetOpen: true, publishStep: "register_currency", publishError: "Sui rejected it" }), false, "a later step failing means the coin landed, before any read records it");
 });
