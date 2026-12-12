@@ -159,10 +159,22 @@ export function homeWallet(address: string | null | undefined, name: string | nu
 }
 
 /** Every Home snapshot is scoped at the API boundary to the verified signer. */
+/**
+ * The active wallet's portfolio, which the drawer lists and the trading controls spend from.
+ *
+ * The money pill does not read it. It shows the account-wide total the rail and the phone's pill
+ * already show, so one figure means one thing on every page: reading this wallet for the pill is
+ * what let Home say $1.69 and a coin page $182.66 at the same instant -- both honest, both
+ * answering a different question, and a trader reads that as their funds moving.
+ *
+ * Only once the shell's own read is ready. Until then the pill keeps deriving its figure from this
+ * wallet, as it did before, because a pill that goes blank while a total is on its way is worse
+ * than a pill that is briefly scoped to one wallet.
+ */
 export function useHomeWalletPortfolio(enabled = true) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
-  const { refresh } = useShellPortfolioContext();
+  const { refresh, state: shell } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
   const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
   const scoped = useQuery({
@@ -183,7 +195,7 @@ export function useHomeWalletPortfolio(enabled = true) {
     address,
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
-    shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
+    shellState: failed ? PORTFOLIO_UNAVAILABLE : shell.status === "ready" ? shell : null,
     summaryUpdatedAt: scoped.dataUpdatedAt,
     refresh,
   };
