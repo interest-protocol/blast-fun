@@ -14,7 +14,7 @@ import styles from "./PostArt.module.css";
  */
 export function PostArt({ symbol, logo, small }: Readonly<{ symbol: string; logo: string | null; small?: boolean }>) {
   const images = useCoinImages();
-  const url = coinLogoUrl(logo, undefined, images.failed);
+  const url = coinLogoUrl(logo, null, images.failed);
   const face = tileFace(symbol);
   return (
     <span aria-hidden="true" className={clsx("hp-art", small && "sm", face.className, url && styles.logo)} data-face={face["data-face"]}>

@@ -137,7 +137,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   onQuickBuy: QuickBuyPress;
 }>) {
   const images = useCoinImages();
-  const url = coinLogoUrl(coin.logo, undefined, images.failed);
+  const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   const face = tileFace(coin.key);
   const bubble = pop ? popView(pop) : null;
   // Enough samples draw the line. Its colour is the producer's (neutral when the line covers another

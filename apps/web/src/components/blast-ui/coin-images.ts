@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 // A URL has one failure state across tabs, headers and portfolio rows. Retrying
 // after a short cooldown lets a transient image failure recover everywhere.
@@ -12,12 +13,21 @@ function publish(next: Map<string, number>) {
   failures = next;
   for (const listener of listeners) listener();
 }
-// A curated coin's mark is ours: chain metadata and presale rows describe the same coin, but their
-// art is whatever its issuer uploaded (ETH arrives as a pale square, TURBOS on a dark disc), so one
-// coin would wear two different pictures across Home, Portfolio and a coin page. Every other coin
-// keeps the icon its own metadata carries.
-export function coinLogoUrl(src: string | null | undefined, canonical: string | undefined, failed: (url: string) => boolean) {
-  return [canonical, src].find(value => value && /^(https:\/\/|data:image\/|\/(?!\/))/.test(value) && !failed(value));
+/**
+ * The one picture a coin wears, on every surface.
+ *
+ * A curated coin's mark is ours. Chain metadata, presale rows and the Home reads describe the same
+ * coin, but the art each carries is whatever its issuer uploaded, and the server prefers that art,
+ * so the same coin would wear different pictures on Home, in the portfolio and on its coin page.
+ * The lookup happens here rather than at each call site: a surface that only has the coin's key
+ * cannot forget to ask. Every other coin keeps the icon its own metadata carries.
+ *
+ * `coinKey` is the coin type where a surface has one; any other stable key simply finds no curated
+ * coin. Curated marks are mainnet identities, so another network keeps the metadata icon.
+ */
+export function coinLogoUrl(src: string | null | undefined, coinKey: string | null | undefined, failed: (url: string) => boolean, network = "mainnet") {
+  const curated = coinKey && network === "mainnet" ? coreCoin(coinKey)?.logoUrl : undefined;
+  return [curated, src].find(value => value && /^(https:\/\/|data:image\/|\/(?!\/))/.test(value) && !failed(value));
 }
 
 /**
