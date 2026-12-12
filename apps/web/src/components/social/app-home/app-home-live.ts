@@ -396,6 +396,13 @@ export type LaneViews = Readonly<Partial<Record<AppHomeColumn, HomeLaneView>>>;
 
 const hasLaneObservations = (stat: HomeLaneStat) => stat.ht !== undefined || stat.dv !== undefined || stat.rv !== undefined;
 
+// A later market-only frame must not advance retained volume. A lane can
+// also carry a dated daily total from before its most recent price.
+function laneWindowTimes(stat: HomeLaneStat, window: HomeTrendingWindow) {
+  if (window === "24h" && stat.dv && stat.dv[3] < stat.t) return { atMs: stat.dv[3], changeAtMs: stat.t };
+  return { atMs: stat.t };
+}
+
 /**
  * A lane stat's windows. A rolling window hints rolls (`wu` set, or a "0" its buckets emptied) is exact; one a read
  * took (`wu` 0) is as the read gave it, with no deadline.
@@ -410,10 +417,7 @@ function laneWindows(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, Liv
     // The engine defines these two daily moves identically. Older hints can carry
     // the previous window move alongside a newer price and its daily comparison.
     const changeBps = window === "24h" ? stat.c ?? flow[1] : flow[1];
-    // A later market-only frame must not advance a retained volume. A lane can
-    // also carry a dated daily total from before its most recent price.
-    const atMs = window === "24h" && stat.dv ? Math.min(stat.dv[3], stat.t) : stat.t;
-    windows[window] = { volumeUsd: flow[0], changeBps, atMs, ...(atMs !== stat.t && { changeAtMs: stat.t }), ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
+    windows[window] = { volumeUsd: flow[0], changeBps, ...laneWindowTimes(stat, window), ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
   }
   return windows;
 }
