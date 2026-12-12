@@ -15,8 +15,13 @@
 
 /* Home's list section under the ticker (the board's 16 px gutter; the tabs row bleeds over it). */
 .section {
-  margin-top: 16px;
-  padding: 0 16px;
+  --phone-gutter: 16px;
+  /* The kit pins .mn-st under the 60px phone header. Its row is 48px tall. */
+  --card-pin: 60px;
+  --card-heading-height: 48px;
+  timeline-scope: --fade-card;
+  margin-top: var(--phone-gutter);
+  padding: 0 var(--phone-gutter);
 }
 
 /* The shown lane holds its order under a finger. */
