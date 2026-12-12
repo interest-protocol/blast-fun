@@ -15,6 +15,7 @@ import { SocialViewerProvider } from "../SignInGate";
 import { parseAllowlist } from "./allowlist-csv";
 import { createStore, issuesOf, type CreateState } from "./create-store";
 import { CreateAside } from "./CreatePreview";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { checklistOf } from "./create-preview-model";
 import { pickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowHelp, quoteRowStep, quoteSwitchMessage } from "./quote-coins";
 import { QuotePicker } from "./QuoteSheet";
@@ -873,7 +874,7 @@ test("USDsui is the third quote with its own mark and explicit unchanged-amount 
   assert.deepEqual(quotes.map(quote => quote.symbol), ["SUI", "USDC", "USDsui"]);
   const html = renderToStaticMarkup(<QuotePicker state={ready({ draft, quotes: offered, quoteOpen: true })} />);
   assert.deepEqual([...html.matchAll(/data-q="([^"]+)"/g)].map(match => match[1]), ["SUI", "USDC", "USDsui"]);
-  assert.match(html, /3239126153783930158.png/);
+  assert.match(html, new RegExp(coreCoin(CREATE_USDSUI_QUOTE_TYPE)!.logoUrl.replaceAll(".", "\\.")));
   assert.match(html, /Target and prices in USDsui/);
   assert.equal(quoteRowHelp("USDsui"), "Buyers paying in SUI are swapped to USDsui for them.");
   assert.equal(quoteSwitchMessage(quotes[1]!, quotes[2]!), QUOTE_PICKER_COPY.unchanged);

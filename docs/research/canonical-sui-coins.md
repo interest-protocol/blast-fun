@@ -119,7 +119,9 @@ On the owner's request, BRAT was added, taking the list from 45 to 46 (Noodles-v
 
 ## Logo resolution
 
-CoinMark keeps the indexed metadata image first, then uses the exact canonical identity's Noodles logo when metadata is empty, unsafe, or fails to load. A copied ticker never receives another coin's logo. If both images fail, the stable generated placeholder remains; each failed URL is tried only once. No Noodles API requests are added at runtime.
+A curated coin draws its listed logo first, on every surface, so one coin wears one picture (changed 2026-12-12: the indexed metadata image used to win). The indexed metadata image follows, for every other coin and as the fallback when a curated mark fails to load. A copied ticker never receives another coin's logo. If both images fail, the stable generated placeholder remains; each failed URL is tried only once. No Noodles API requests are added at runtime.
+
+Ten coins draw a mark we host under `apps/web/public/blast-ui/coins/` instead of a published file, because the published one arrives flattened onto an opaque square and the round mark turns that square into a disc: SUI, USDC, USDsui, TURBOS, suiETH, SOL and the four Blast V1 coins. That folder's `README.md` records where each came from.
 
 Direct Sui mainnet gRPC `getCoinMetadata` reads on 2026-10-14 returned metadata for all 33 identities then listed and a nonempty icon URL for all except SUI (which already uses a bundled logo). They confirmed WAL's [on-chain icon](https://www.walrus.xyz/wal-icon.svg) and DEEP's [on-chain icon](https://images.deepbook.tech/icon.svg). Both issuer images responded successfully (Walrus follows an HTTPS redirect). All 33 Noodles fallback URLs returned HTTP 200 with an image content type. The earlier demo explicitly supplied null icon URLs; the app already reads indexed metadata, but lacked this fallback.
 
@@ -136,7 +138,7 @@ Direct Sui mainnet gRPC `getCoinMetadata` reads on 2026-10-14 returned metadata 
 | MMT | [Noodles logo](https://statics.noodles.fi/logo/8992504305779932469.png) |
 | HAEDAL | [Noodles logo](https://statics.noodles.fi/logo/12890268452687820622) |
 | IKA | [Noodles logo](https://statics.noodles.fi/logo/6956824444457421755.svg) |
-| TURBOS | [Noodles logo](https://statics.noodles.fi/logo/10228209484758139380.jpg) |
+| TURBOS | [Our own mark](../../apps/web/public/blast-ui/coins/turbos.svg) |
 | MAGMA | [Noodles logo](https://statics.noodles.fi/logo/11710130500610744212.svg) |
 | US | [Noodles logo](https://statics.noodles.fi/logo/518008260956216517.svg) |
 | TRUTH | [Noodles logo](https://statics.noodles.fi/logo/4420837639124659417) |
@@ -159,8 +161,8 @@ Direct Sui mainnet gRPC `getCoinMetadata` reads on 2026-10-14 returned metadata 
 | xBTC | [Noodles logo](https://statics.noodles.fi/logo/6316962245976570555.png) |
 | LBTC | [Noodles logo](https://statics.noodles.fi/logo/4836990333763181976.png) |
 | tBTC | [Noodles logo](https://statics.noodles.fi/logo/6867657403665242147.png) |
-| suiETH | [Noodles logo](https://statics.noodles.fi/logo/10536657733227645780.png) |
-| SOL | [Noodles logo](https://statics.noodles.fi/logo/4273538466776000573.jpeg) |
+| suiETH | [Our own mark](../../apps/web/public/blast-ui/coins/eth.svg) |
+| SOL | [Our own mark](../../apps/web/public/blast-ui/coins/sol.svg) |
 | XAUM | [Noodles logo](https://statics.noodles.fi/logo/16420821680781671352.png) |
 | XAGM | [Noodles logo](https://statics.noodles.fi/logo/17108638301008921494.png) |
 | USDY | [Noodles logo](https://statics.noodles.fi/logo/11307898973982214367.svg) |

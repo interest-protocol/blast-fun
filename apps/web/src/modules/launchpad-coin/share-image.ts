@@ -3,13 +3,13 @@ import { resolve } from "node:path";
 import { renderAsync, Resvg } from "@resvg/resvg-js";
 import { brandLockup, CARD_PALETTE, svgText } from "@blast/core/modules/mission-control/card-renderer/card-brand.ts";
 import { createPresaleReceiptLogo, PRESALE_RECEIPT_LOGO_SIZE, type PresaleReceiptLogo } from "@blast/core/modules/mission-control/card-renderer/presale-receipt.ts";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { blastV1Coin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { cachedCoinLogo, fetchCoinLogo } from "@blast/server/modules/presale/receipts/logo.ts";
 import { COIN_SHARE_HEIGHT, COIN_SHARE_WIDTH } from "./share.ts";
 
+const HOSTED_MARKS = "/blast-ui/coins/";
+
 const logoFor = cachedCoinLogo(fetchCoinLogo, { maxBytes: 4 * 1024 * 1024 });
-const builtInLogos = new Map([[SUI_COIN_TYPE, "sui"], [USDC_COIN_TYPE, "usdc"]]);
 const assets = resolve(process.cwd(), "../../packages/server/assets");
 const font = {
   loadSystemFonts: false,
@@ -17,22 +17,25 @@ const font = {
   fontFiles: ["Bold", "ExtraBold", "Black"].map((weight) => resolve(assets, `mission-control/fonts/Inter-${weight}.ttf`)),
 };
 
+// A mark we host is a file on disk, not a URL to fetch: `fetchCoinLogo` only accepts https.
+// Every curated coin whose logo lives under `public/blast-ui/coins/` takes this path, so a new
+// local mark needs no change here.
 export async function coinShareLogo(coin: { coinType: string | null; iconUrl: string | null }) {
-  const legacy = coin.coinType && blastV1Coin(coin.coinType);
-  if (legacy) {
-    const { default: sharp } = await import("sharp");
-    const path = resolve("public", `.${legacy.logoUrl}`);
-    const png = await sharp(path)
-      .resize(PRESALE_RECEIPT_LOGO_SIZE, PRESALE_RECEIPT_LOGO_SIZE)
-      .png()
-      .toBuffer();
-    return { logo: createPresaleReceiptLogo(png), transient: false };
+  const hosted = hostedMark(coin.coinType, coin.iconUrl);
+  if (!hosted) return logoFor(coin.iconUrl);
+  const path = resolve("public", `.${hosted}`);
+  if (hosted.endsWith(".svg")) {
+    const raster = await renderAsync(await readFile(path), { fitTo: { mode: "width", value: PRESALE_RECEIPT_LOGO_SIZE } });
+    return { logo: createPresaleReceiptLogo(raster.asPng()), transient: false };
   }
-  const builtIn = coin.coinType && builtInLogos.get(coin.coinType);
-  if (!builtIn) return logoFor(coin.iconUrl);
-  const svg = await readFile(resolve("public/blast-ui/coins", `${builtIn}.svg`));
-  const raster = await renderAsync(svg, { fitTo: { mode: "width", value: PRESALE_RECEIPT_LOGO_SIZE } });
-  return { logo: createPresaleReceiptLogo(raster.asPng()), transient: false };
+  const { default: sharp } = await import("sharp");
+  const png = await sharp(path).resize(PRESALE_RECEIPT_LOGO_SIZE, PRESALE_RECEIPT_LOGO_SIZE).png().toBuffer();
+  return { logo: createPresaleReceiptLogo(png), transient: false };
+}
+
+function hostedMark(coinType: string | null, iconUrl: string | null) {
+  const curated = coinType ? coreCoin(coinType)?.logoUrl : null;
+  return [curated, iconUrl].find((value) => value?.startsWith(HOSTED_MARKS) && !value.includes("..")) ?? null;
 }
 
 export async function renderCoinShareImage(coin: { name: string; symbol: string }, logo: PresaleReceiptLogo | null) {

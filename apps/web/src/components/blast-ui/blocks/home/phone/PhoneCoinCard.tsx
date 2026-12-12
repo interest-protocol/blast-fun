@@ -118,7 +118,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
 /** The artwork, its price line, the HOT pill and the trade pop. */
 function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
   const images = useCoinImages();
-  const logo = coinLogoUrl(coin.logo, undefined, images.failed);
+  const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
   const bubble = pop ? popView(pop) : null;
   return (
     <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
