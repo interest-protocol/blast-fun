@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -37,7 +36,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 
 import { homeCoinKey } from "../coin-home/home-model";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
-import { useSignInGate, useSocialViewer } from "../SignInGate";
+import { useOpenSignIn, useSignInGate, useSocialViewer } from "../SignInGate";
 import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
@@ -486,14 +485,6 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
   </PhoneScreen></FeedLive>;
-}
-
-/** Opens sign-in: the shell's sheet, or the sign-in page where the shell has none. */
-function useOpenSignIn(): () => void {
-  const gate = useSignInGate();
-  const run = useShellActions();
-  const router = useRouter();
-  return () => { if (!run("openSignIn")) router.push(gate.signInHref); };
 }
 
 /**

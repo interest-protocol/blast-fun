@@ -8,7 +8,6 @@
  * already read; nothing here polls.
  */
 import clsx from "clsx";
-import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -30,12 +29,11 @@ import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/block
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH } from "#web/components/blast-ui/nav.ts";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { useSignInGate, useSocialViewer } from "../../SignInGate";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
 import { followingWindow, LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
@@ -93,16 +91,24 @@ function keysQuiet(target: EventTarget | null): boolean {
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
-  const nowMs = useNow(serverNowMs, 30_000);
-  const router = useRouter();
-  const run = useShellActions();
-  const viewer = useSocialViewer();
+function useWalletSheet() {
   const { pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending);
   const switchingWallet = useAccountSwitchPending();
   const walletReady = accountState === "signed-in" && !switchingWallet;
-  const gate = useSignInGate();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  if (!walletReady && sheetOpen) setSheetOpen(false);
+  useEffect(() => {
+    if (walletReady) return () => closeWallet("drawer");
+  }, [walletReady]);
+
+  return { walletReady, sheetOpen, setSheetOpen };
+}
+
+export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
+  const nowMs = useNow(serverNowMs, 30_000);
+  const viewer = useSocialViewer();
+  const { walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -121,15 +127,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
   const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
-  if (!walletReady && sheetOpen) setSheetOpen(false);
-  useEffect(() => {
-    if (walletReady) return () => closeWallet("drawer");
-  }, [walletReady]);
-
-  const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
+  const signIn = useOpenSignIn();
   const signedOut = useSignedOut();
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
