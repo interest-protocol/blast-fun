@@ -490,9 +490,15 @@ test("a step the card sets takes a stale wizard hash out of the URL, without a h
   const { setLaunchStep, launchStore } = await import("./launch-store");
   t.after(() => launchStore.reset(ready()));
 
+  // The stub still navigates. A recorder that only records would leave the
+  // hash in place, so swapping `replaceState` for `pushState` would fail the
+  // hash assertion below and the history assertion would never be the thing
+  // that caught it — the guarantee would read as pinned while being untested.
   const pushes: string[] = [];
-  dom.window.history.pushState = ((_s: unknown, _t: string, url?: string) => {
+  const realPush = dom.window.history.pushState.bind(dom.window.history);
+  dom.window.history.pushState = ((state: unknown, title: string, url?: string) => {
     pushes.push(String(url));
+    realPush(state, title, url);
   }) as typeof dom.window.history.pushState;
   dom.window.history.replaceState(null, "", "/launch?new_draft=abc#coin");
   assert.equal(dom.window.location.hash, "#coin");
@@ -531,4 +537,57 @@ test("the stale-draft reset is a card action too: no wizard hash, nobody moved",
   assert.notEqual(old, null, "there was a draft to put aside");
   assert.deepEqual(pushes, [], "no wizard hash pushed into the creator's history");
   assert.deepEqual(scrolls, [], "and nobody thrown to the top of the page");
+});
+
+test("reopening the live draft after a refused reset moves nobody and pushes nothing", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { launchStore } = await import("./launch-store");
+  const { reopenLiveLaunchDraft } = await import("./use-launch-draft");
+  t.after(() => launchStore.reset(ready()));
+
+  const pushes: string[] = [];
+  const scrolls: number[] = [];
+  const realPush = dom.window.history.pushState.bind(dom.window.history);
+  dom.window.history.pushState = ((state: unknown, title: string, url?: string) => {
+    pushes.push(String(url));
+    realPush(state, title, url);
+  }) as typeof dom.window.history.pushState;
+  dom.window.scrollTo = ((options?: { top?: number }) => {
+    scrolls.push(options?.top ?? 0);
+  }) as typeof dom.window.scrollTo;
+
+  const live = { ...ready({ publishing: true }), accountId: "acct", draftId: "live", step: "coin" as const };
+  launchStore.reset({ ...ready(), accountId: "acct", draftId: "blank" });
+  reopenLiveLaunchDraft(live, "blank");
+
+  assert.equal(launchStore.get().step, "review", "the live draft is back on review, where Launch resumes it");
+  assert.deepEqual(pushes, [], "with no wizard hash in the creator's history");
+  assert.deepEqual(scrolls, [], "and nobody thrown to the top");
+});
+
+test("a blank draft's first save takes its wizard hash out of the URL", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { launchStore } = await import("./launch-store");
+  const { adoptLaunchDraft } = await import("./use-launch-draft");
+  t.after(() => launchStore.reset(ready()));
+
+  // `resetToFreshLaunchDraft` writes exactly this URL, hash included, and marks
+  // the account that owns the blank draft in the history state. This is the
+  // path where the cleanup is the only thing stripping the hash: no step is
+  // set, so nothing else can do it — the reopen path is covered twice and
+  // hides the gap.
+  dom.window.history.replaceState({ blastLaunchDraftOwner: "acct" }, "", "/launch?new_draft=blank#coin");
+  launchStore.reset({ ...ready(), accountId: "acct", draftId: "blank", step: "coin", version: 0, stored: null });
+
+  const saved = {
+    draft_id: "blank", version: 1, publishing: false, published_launch_id: null,
+    draft: launchStore.get().draft, rules: RULES, transactions: [],
+  } as unknown as Parameters<typeof adoptLaunchDraft>[0];
+  assert.equal(adoptLaunchDraft(saved, "save"), true, "the save is adopted");
+
+  assert.equal(dom.window.location.search, "", "the blank draft's marker is gone");
+  assert.equal(dom.window.location.hash, "", "and so is the step it was opened on");
+  assert.equal(launchStore.get().step, "coin", "with the step untouched: nothing navigated");
 });
