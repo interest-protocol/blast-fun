@@ -493,12 +493,22 @@ export function LaunchCard({
       </div>
       {/* Under the row, not inside a pill: three pills share one line, and a
           sentence in the third of them at 390px squeezed the handle to "@l"
-          and wrapped over five lines. Each message names its own link. */}
+          and wrapped over five lines.
+
+          Each line opens with its link's name. Two links can be wrong at
+          once, and then the creator has two red pills and two sentences with
+          nothing but their order tying one to the other — order a screen
+          reader does not read out and a glance does not follow. */}
       {LINKS.some((link) => shown(form, link.path)) ? (
         <div className={styles.linkErrors}>
           {LINKS.map((link) => {
             const message = shown(form, link.path);
-            return message ? <CrErr key={link.kind} message={message} path={link.path} /> : null;
+            return message ? (
+              <p className={styles.linkError} key={link.kind}>
+                <b className={styles.linkErrorWho}>{`${link.label} `}</b>
+                <CrErr message={message} path={link.path} />
+              </p>
+            ) : null;
           })}
         </div>
       ) : null}

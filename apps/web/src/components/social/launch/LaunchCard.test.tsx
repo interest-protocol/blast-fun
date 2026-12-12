@@ -249,13 +249,15 @@ test("the first buy closes once the launch exists, because the server would refu
 });
 
 test("a bad link shows its error under the row, not inside a pill", () => {
-  const message = "Use the X handle without the @";
+  const message = "Use the handle without the @";
   const html = card(ready({ draft: { ...ready().draft, x_handle: "elon/evil" }, touched: new Set(["x_handle"]), reviewed: true }));
   // Once in words. It is also the pill's `title`, which is the hover, not a line.
   assert.equal(text(html).split(message).length - 1, 1, "said once on screen");
   assert.match(html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors")), new RegExp(`title="${message}"`), "and the pill keeps it on hover");
   // Said under the row of pills, not inside the third of them: at 390px a
   // sentence in a pill squeezed the handle to "@l" over five lines.
+  // Each line opens with the link it is about, because two can be wrong at once.
+  assert.match(text(html), new RegExp(`X\\s+${message}`), "the line opens with the link it is about");
   const row = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));
   assert.doesNotMatch(row, /cr-err/, "no sentence inside the pills: three of them share one line");
   assert.match(html.slice(html.indexOf("linkErrors")), new RegExp(message), "it is in the row's own error line");

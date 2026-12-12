@@ -348,7 +348,7 @@ function validateLaunchDetails(draft: LaunchDraft, rules: LaunchRules, add: AddL
   for (const [key, message] of [["site", "Website isn't a web address"], ["docs_url", "Docs isn't a web address"], ["audit_url", "Audit report isn't a web address"]] as const) {
     if (!normalizeSaleLink(draft[key]).ok) add("details", key, message);
   }
-  if (!normalizeXHandle(draft.x_handle).ok) add("details", "x_handle", "Use the X handle without the @");
+  if (!normalizeXHandle(draft.x_handle).ok) add("details", "x_handle", "Use the handle without the @");
   if (!normalizeTelegram(draft.telegram).ok) add("details", "telegram", "Add the group name after t.me/");
 
 }

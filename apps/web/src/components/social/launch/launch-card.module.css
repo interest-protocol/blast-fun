@@ -38,6 +38,19 @@
 }
 
 /* One line per bad link, under the row of pills. */
+.linkError {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
+  margin: 0;
+}
+
+.linkErrorWho {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
 .linkErrors { display: grid; gap: 0.25rem; }
 
 /* A share the draft already pays, read-only beside the four it can edit. */
