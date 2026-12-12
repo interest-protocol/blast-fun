@@ -8,7 +8,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
-import { publishingNote } from "./launch-review-model";
+import { coinName, coinTickers, publishingNote } from "./launch-review-model";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -18,6 +18,7 @@ import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
 import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { PublishingWalletStatus } from "../PublishingWalletStatus";
 import { useActiveWallet } from "../use-active-wallet";
 import { cx } from "../create/cx";
@@ -29,7 +30,7 @@ import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet } from "./LaunchReview";
-import { amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
+import { amountsPending, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
@@ -174,12 +175,54 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
 }
 
+/**
+ * The way out of a launch that cannot finish: start another coin, while the
+ * one that started stays exactly where it is.
+ *
+ * It sits with the note that says what is stuck, because that is where a
+ * blocked creator is reading. The page header carries the same way out, but a
+ * chip beside the title is a screen away from the sentence explaining why it
+ * is needed, and on a phone the two never share a scroll.
+ *
+ * The words never offer to discard or delete anything: the coin that started
+ * keeps its draft, which is the only page that can finish its launch. "Stays
+ * here" is the whole promise, and the page keeps it — this starts a second
+ * draft and writes nothing to the first.
+ */
+export function LaunchWayOut({ onStartAnother, state }: Readonly<{ onStartAnother: () => void; state: LaunchState }>) {
+  return <div className={lcx("lc-way-out")}>
+    <p className={cx("snote")} id="lc-way-out-note">
+      <TickerText symbols={coinTickers(state)} text={`${coinName(state)} stays here while you start another.`} />
+    </p>
+    <Button aria-describedby="lc-way-out-note" onClick={onStartAnother} size="md" variant="secondary">Start another coin</Button>
+  </div>;
+}
+
+/**
+ * What a launch in flight tells its creator: what it waits on, and the way out
+ * when it cannot finish. Both read only the draft's state, so they are one
+ * decision about what to offer rather than two conditions in the page body.
+ */
+export function LaunchProgressNotice({ onStartAnother, state }: Readonly<{ onStartAnother: () => void; state: LaunchState }>) {
+  const note = publishingNote(state);
+  const wayOut = launchCannotProceed(state) && canStartAnotherLaunchDraft(state);
+  return <>
+    {note ? <p role="status"><TickerText symbols={coinTickers(state)} text={note} /></p> : null}
+    {wayOut ? <LaunchWayOut onStartAnother={onStartAnother} state={state} /> : null}
+  </>;
+}
+
 /** The shared page header and body for all four draft steps. */
 export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, children, before, after }: Readonly<{
   state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; children: ReactNode; before?: ReactNode; after?: ReactNode;
 }>) {
-  const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
-    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
+  // A launch that has started is not reset by this: its draft stays, because
+  // it is the only page that can finish it. So the header says what the press
+  // really does, in the same words as the way out beside the note, and drops
+  // the danger tone — nothing of the creator's is destroyed.
+  const started = state.publishing || state.publishedLaunchId !== null;
+  const reset = !state.sheetOpen && canStartAnotherLaunchDraft(state)
+    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant={started ? "secondary" : "danger"}>{started ? "Start another coin" : "Reset draft"}</Button>
     : <ResetDraft save={save} state={state} />;
   return (
     <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
@@ -301,7 +344,6 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
   }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
 
-  const note = publishingNote(state);
   // Neither draws anything: one reads the wallet, the other the price the page waits for.
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
@@ -311,7 +353,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
         <>
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
-          {note ? <p role="status">{note}</p> : null}
+          <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
           <StepBody creatorXAvailable={context.creator_x_available} onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>
           {/* The preview the rail shows, for the widths that have no rail: a

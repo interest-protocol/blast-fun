@@ -21,14 +21,15 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 
 import { CheckIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
-import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
+import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, CrErr, CrField, FoldList, FoldSection, MobilePreview, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
 import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { coinName, coinTickers } from "./launch-review-model";
+import { amountsPending, canStartAnotherLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -332,6 +333,7 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
     if (!running) launchStore.set({ sheetOpen: false });
   };
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
+  const reset = resetWords(state);
   return (
     <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
@@ -339,11 +341,29 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
       {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
         onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
-        onReset={!done && state.publishError && canResetToFreshLaunchDraft(state) ? onReset : undefined}
-        resetNote={state.dirty ? "Reset clears unsaved edits." : "Reset starts a new draft."}
+        // Not widened to "cannot proceed": inside an open sheet
+        // `canStartAnotherLaunchDraft` already requires a failure
+        // (`!sheetOpen || publishError !== null`), so the two conditions pick
+        // out the same launches here. The launch stuck on a paused pool is
+        // reached with this sheet shut, and the page offers it there.
+        onReset={!done && state.publishError && canStartAnotherLaunchDraft(state) ? onReset : undefined}
+        resetLabel={reset.label} resetNote={reset.note}
         returnToDraft={state.saveConflict} /> : null}
     </Sheet>
   );
+}
+
+/**
+ * What the sheet's way out says. A launch that has started is not reset by it:
+ * that draft stays, because it is the only page that can finish its launch, so
+ * nothing here may promise a reset or offer to clear it. A draft that never
+ * started publishing really is reset, and keeps the words it always had.
+ */
+function resetWords(state: LaunchState): Readonly<{ label: string; note: ReactNode }> {
+  if (state.publishing) {
+    return { label: "Start another coin", note: <TickerText symbols={coinTickers(state)} text={`${coinName(state)} stays here.`} /> };
+  }
+  return { label: "Reset draft", note: state.dirty ? "Reset clears unsaved edits." : "Reset starts a new draft." };
 }
 
 function launchSheetProgress(state: LaunchState, done: boolean) {
@@ -389,9 +409,9 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   </div>;
 }
 
-function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetNote, returnToDraft }: Readonly<{
+function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onReset, resetLabel, resetNote, returnToDraft }: Readonly<{
   recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
-  onLaunch?: () => void; onReset?: () => void; resetNote: string; returnToDraft: boolean;
+  onLaunch?: () => void; onReset?: () => void; resetLabel: string; resetNote: ReactNode; returnToDraft: boolean;
 }>) {
   return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
@@ -399,7 +419,7 @@ function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onR
       : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
-      <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">Reset draft</Button>
+      <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">{resetLabel}</Button>
     </> : null}
   </SheetCta>;
 }

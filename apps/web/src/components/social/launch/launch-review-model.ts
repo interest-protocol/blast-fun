@@ -48,6 +48,22 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
 /** What a launch with no ticker yet is called in the money sentence. */
 const symbolOf = (state: LaunchState) => state.draft.symbol || "tokens";
 
+/**
+ * How a sentence names the coin being launched: its ticker where it has one.
+ * Written `$PIP`, which `TickerText` sets in the shared class at the render
+ * site, so a long ticker wraps inside itself rather than past the card.
+ */
+export const coinName = (state: Pick<LaunchState, "draft">) => (state.draft.symbol ? `$${state.draft.symbol}` : "Your coin");
+
+/**
+ * The spellings of this coin's ticker that `TickerText` should set in the
+ * shared class: `$PIP` first, so the dollar sign is kept inside the ticker
+ * and can never wrap away from it, and the bare `PIP` an amount is followed
+ * by. Empty for a coin with no ticker yet, so nothing matches a lone `$`.
+ */
+export const coinTickers = (state: Pick<LaunchState, "draft">): readonly string[] =>
+  (state.draft.symbol ? [`$${state.draft.symbol}`, state.draft.symbol] : []);
+
 /** Whether Launch does nothing: no draft to launch, or one already launched. */
 export function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
@@ -109,7 +125,15 @@ export function publishingNote(state: Pick<LaunchState, "publishing" | "publishe
   // dev: the field is outside every locked fieldset and takes the caret, under
   // a line claiming the settings were frozen. Name what can change, and still
   // do not invite a resume this venue is about to refuse.
-  if (cetusPaused() && state.draft.venue === "cetus") return "Launching has started. Only your first buy can still change.";
+  // Name the coin that is waiting and what it waits on. "Launching has
+  // started" told a creator with one launch stuck nothing they did not
+  // already know, and nothing about which coin was holding the page.
+  // "Is launching" and not "is published": `publishing` means a publish
+  // transaction was built and saved (`publication` server-side), which is not
+  // the same as a coin on chain — the field that would prove that,
+  // `coin_published`, is declared in the contract and sent by no server on
+  // dev. Say what the page can keep.
+  if (cetusPaused() && state.draft.venue === "cetus") return `${coinName(state)} is launching and waits on its pool. Only your first buy can still change.`;
   // One page, one way on: the settings are fixed, the first buy is not, and
   // Launch resumes from the step the chain is already on.
   return "Launching has started. You can lower your first buy and resume.";
