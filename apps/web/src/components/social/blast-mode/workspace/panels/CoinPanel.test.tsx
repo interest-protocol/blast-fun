@@ -28,19 +28,28 @@ const REFUSAL_LABEL: Readonly<Record<string, string>> = {
  * Waits for the panel's answer rather than for a fixed delay.
  *
  * A busy machine takes longer to answer, so a test that sleeps 350 ms and then asserts the estimate
- * arrived is measuring the box it runs on. Where the scenario has a line of its own, that line is
- * the signal; the others have nothing to poll for and still take a settle.
+ * arrived is measuring the box it runs on. Each scenario waits for its own answer: the refusing
+ * ones for the line they show the trader, `expired` for the estimate that lets the press happen at
+ * all. The rest are refusals with no line of their own, and what they assert is that the button
+ * never came alive — there the wait is the test, and a slow machine only makes it stricter.
  */
 async function refusalSettled(document: Document, scenario: string): Promise<void> {
   const label = REFUSAL_LABEL[scenario];
-  if (!label) {
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+  if (label) {
+    await waitFor(
+      () => document.querySelector("[data-trade-feedback]")?.textContent?.includes(label) ?? false,
+      `${scenario} refuses with its own reason`,
+    );
     return;
   }
-  await waitFor(
-    () => document.querySelector("[data-trade-feedback]")?.textContent?.includes(label) ?? false,
-    `${scenario} refuses with its own reason`,
-  );
+  if (scenario === "expired") {
+    await waitFor(
+      () => document.querySelector<HTMLButtonElement>("[data-coin-submit]")?.disabled === false,
+      "an expired estimate is still pressable: the press is what finds it stale",
+    );
+    return;
+  }
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
 }
 import { ACCESS_TOKEN, walletReads } from "../../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { TradeSendInput } from "#web/components/social/trade/trade-kit.ts";
