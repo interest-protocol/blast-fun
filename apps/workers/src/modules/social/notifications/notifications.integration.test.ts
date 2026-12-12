@@ -19,6 +19,7 @@ import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/rou
 import { createSocialAlerts } from "#workers/modules/social/worker/alerts.ts";
 import { createSocialWorker, type SocialWorker } from "../worker/runtime.ts";
 import { notificationSteps } from "#workers/modules/social/notifications/generate.ts";
+import { SLOT_MAX } from "#workers/modules/social/worker/steps.ts";
 import { createSocialNotificationRoutes } from "@blast/server/modules/social/notifications/route.ts";
 import { hex, uuid } from "../../../../../../packages/core/test/kit.ts";
 
@@ -87,9 +88,6 @@ function buy(checkpoint: number, actor: string, fields: Partial<ChainActivityRow
   };
 }
 const activityId = (row: ChainActivityRow) => `${row.checkpoint}:${row.tx_slot}:${row.event_slot}:${row.part}`;
-
-/** The slot blast-infra writes for a row that is not a real event position. */
-const U32_MAX = 4_294_967_295;
 
 type Fixture = Readonly<{
   admin: Pool;
@@ -291,7 +289,7 @@ test("a buy off the curve, a dust buy, and a u32 slot on the batch edge are all 
     // holds no event position. Casting that slot to `int4` would raise
     // "integer out of range" on this pass and on every pass after it, so a
     // step that let one through would never recover.
-    const offCurve = buy(1_001, ACCOUNTS.mira.wallet, { venue: "bluefin", tx_slot: U32_MAX, event_slot: U32_MAX, part: U32_MAX });
+    const offCurve = buy(1_001, ACCOUNTS.mira.wallet, { venue: "bluefin", tx_slot: SLOT_MAX, event_slot: SLOT_MAX, part: SLOT_MAX });
     // Under a cent: Home's lists hide it, so it wakes nobody either.
     const dust = buy(1_002, ACCOUNTS.mira.wallet, { usd_value: "0.004", quote_amount: "4000" });
     const real = buy(1_003, ACCOUNTS.mira.wallet, { usd_value: "25" });
