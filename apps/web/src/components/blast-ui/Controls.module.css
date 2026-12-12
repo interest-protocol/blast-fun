@@ -180,6 +180,10 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 .button:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:0 !important; box-shadow:none !important; }
 .input:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:-0.125rem !important; box-shadow:none !important; }
 .fieldGroup:has(.input:focus-visible) { outline:none !important; box-shadow:inset 0 0 0 0.125rem var(--control-focus) !important; }
+/* Wrong beats focused, as the kit already does for .k-field and .k-amt: the focus ring above is
+   !important and covers the 1px red edge at :178, so a field holding an amount it cannot use showed
+   white for exactly as long as the trader was typing in it. The ring itself turns red and says both. */
+.fieldGroup:has(.input:focus-visible):has(.input[aria-invalid="true"]) { box-shadow:inset 0 0 0 0.125rem var(--down) !important; }
 .fieldGroup .input { padding:0.5rem 0; flex:1; width:0; border:0; background:transparent; border-radius:0 !important; box-shadow:none !important; }
 /* The input fills its frame, so the whole 44px field is its touch and focus target. */
 .fieldGroup[data-ui-size] .input { min-height:0; align-self:stretch; }

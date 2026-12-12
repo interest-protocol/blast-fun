@@ -197,8 +197,15 @@ function amountView<Input extends TradeInput>(
    * is one press away and is never stale. A number in the browser is an estimate and warns; the
    * committed action checks. Pressing with a stale low balance now succeeds, as it should.
    */
+  /*
+   * Only while editing. The preflight re-reads the balance and passes before `review`, so from
+   * there on -- connecting, signing, reconciling -- this comparison is measured against a number
+   * the chain has already contradicted. Saying "not enough" beside a wallet popup that is
+   * confirming the trade would be stating something known to be false.
+   */
   const over =
-    parsed?.ok === true && balance !== null && !balancesPending && parsed.atomic > balance;
+    state.phase === "editing" && parsed?.ok === true && balance !== null && !balancesPending
+    && parsed.atomic > balance;
   const error =
     state.input.amount.trim() && parsed && !parsed.ok
       ? AMOUNT_REFUSALS[parsed.reason]
@@ -212,9 +219,15 @@ function amountView<Input extends TradeInput>(
     "rejected",
     "succeeded",
   ].includes(state.phase);
-  /* The sentence the design system asks for, in the words its siblings use: the graduated swap
-     says "Not enough SUI for this amount." and the routed buy "Not enough USDC for this payment." */
-  const overNotice = over && payUnit !== null ? `Not enough ${payUnit} for this amount.` : null;
+  /*
+   * The sentence the design system asks for, in the words its siblings use: the graduated swap says
+   * "Not enough SUI for this amount." and the routed buy "Not enough USDC for this payment."
+   *
+   * Not for a routed payment: `CurvePayment` already draws that notice, and it carries Refresh
+   * quote, so a second line here only says the same thing twice in different words.
+   */
+  const overNotice =
+    over && payUnit !== null && payment === undefined ? `Not enough ${payUnit} for this amount.` : null;
   return { buying, error, over, overNotice, balance, decimals, ...displayedBalance, balancesPending, retryBalance, editable, valid: parsed?.ok === true };
 }
 
@@ -230,13 +243,20 @@ function payingCoin<Input extends TradeInput>(
   payment: WalletCoinBalance | undefined,
 ) {
   const side = asset === null ? null : buying ? asset.quote : asset;
+  /* The displayed ticker, not the raw one: the balance line beside it goes through `coinDisplay`,
+     and a rail that says "Balance: 2 TSUI" must not then say "Not enough TEST_SUI". */
+  const payUnit = side === null
+    ? null
+    : buying && "coinType" in side && typeof side.coinType === "string"
+      ? coinDisplay(side.coinType, side.symbol, side.symbol).symbol
+      : side.symbol;
   const direct = buying ? session.balances?.quote : session.balances?.meme;
   if (payment === undefined) {
     return {
       decimals: side?.decimals ?? null,
       balance: direct ?? null,
       balancesPending: session.balancesPending === true,
-      payUnit: side?.symbol ?? null,
+      payUnit,
       payment,
     };
   }
@@ -244,7 +264,7 @@ function payingCoin<Input extends TradeInput>(
     decimals: side?.decimals ?? null,
     balance: payment.status === "ready" ? payment.atoms : null,
     balancesPending: payment.status === "loading",
-    payUnit: side?.symbol ?? null,
+    payUnit,
     payment,
   };
 }

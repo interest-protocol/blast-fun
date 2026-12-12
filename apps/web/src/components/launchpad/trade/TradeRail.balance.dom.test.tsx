@@ -30,15 +30,20 @@ const frozen = (state: State) => ({ getState: () => state, subscribe: () => () =
    `minimumAtomic` is what `hasQuote` reads. */
 const quote = () => ({ receive: "1", minimum: "1", minimumAtomic: 1n });
 
-const editing = (direction: "buy" | "sell", amount: string): State =>
-  ({ phase: "editing", input: { ...base, direction, amount }, attempt: 0, notice: null });
+const editing = (direction: "buy" | "sell", amount: string, phase = "editing"): State =>
+  ({ phase, input: { ...base, direction, amount }, attempt: 0, notice: null }) as State;
+
+/* A routed payment: USDC at 6 decimals, against the curve's quote at 9. The difference is the
+   point -- parsing the amount at the quote's decimals instead reads 4 USDC as 4e9 and calls it
+   over a 5e6 balance, a false red that no test with one set of decimals can see. */
+const USDC_PAY = { symbol: "W", decimals: 6, quote: { coinType: "0xusdc::usdc::USDC", decimals: 6, symbol: "USDC", iconUrl: null } };
 
 type Held = { quote: bigint; meme: bigint } | null;
 
 async function field(
   direction: "buy" | "sell",
   amount: string,
-  options: { pending?: boolean; balances?: Held; payBalance?: unknown; phone?: boolean } = {},
+  options: { pending?: boolean; balances?: Held; payBalance?: unknown; phone?: boolean; payAsset?: unknown; phase?: string } = {},
 ) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -49,7 +54,10 @@ async function field(
   }
   const held = options.balances === undefined ? { quote: HELD_QUOTE, meme: HELD_MEME } : options.balances;
   const session = {
-    controllers: { buy: frozen(editing("buy", amount)), sell: frozen(editing("sell", amount)) },
+    controllers: {
+      buy: frozen(editing("buy", amount, options.phase)),
+      sell: frozen(editing("sell", amount, options.phase)),
+    },
     direction,
     setDirection() {},
     balances: held,
@@ -58,7 +66,7 @@ async function field(
   };
   const root = createRoot(container);
   await act(async () => root.render(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>
-    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={quote} receipt={() => null} paymentHeld={null} payBalance={options.payBalance as never} />
+    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={quote} receipt={() => null} paymentHeld={null} payBalance={options.payBalance as never} payAsset={options.payAsset as never} />
   </LaunchpadSignerProvider>));
   /* The rail renders an inert copy of the other direction; only the live one is asserted on. */
   const live = <T extends Element>(nodes: Iterable<T>) => [...nodes].filter((node) => node.closest(".held") === null);
@@ -98,8 +106,10 @@ test("over the balance warns in words and never kills the button", async () => {
   /* Just over, not absurd: an amount past what a u64 of atoms holds takes the overflow refusal
      instead, which is a different path and would not exercise this one. */
   const buy = await field("buy", "9876543211");
+  /* The displayed ticker, matching the balance line beside it. `TradeRail.test.tsx` forbids the raw
+     TEST_SUI on the rail, and an earlier revision of this file pinned it. */
   assert.equal(buy.invalid, "true", "a buy above the quote balance was not marked");
-  assert.match(buy.said ?? "", /Not enough TEST_SUI for this amount\./, "a buy named the wrong coin");
+  assert.match(buy.said ?? "", /Not enough TSUI for this amount\./, "a buy named the wrong coin");
   buy.cleanup();
 });
 
@@ -172,4 +182,41 @@ test("the phone sell sheet says it too, through the same slot", async () => {
   assert.equal(over.disabled, false, "phone Sell disabled the button");
   assert.doesNotMatch(over.said ?? "", /Enter an amount/, "phone Sell asked for an amount that was already entered");
   over.cleanup();
+});
+
+test("the whole quote balance on Buy is not a false red", async () => {
+  /* `>=` instead of `>` on the buy side reddens Max and says "Not enough". The whole-balance test
+     above is Sell only, so that mutation passed the suite. */
+  const exact = await field("buy", "9876543210.123456789");
+  assert.equal(exact.invalid, "false", "spending the entire quote balance was marked over");
+  assert.equal(exact.said, "", "spending the entire quote balance warned");
+  exact.cleanup();
+});
+
+test("a routed buy is parsed in the paying coin's decimals", async () => {
+  /* Parsing at the curve quote's 9 decimals instead of USDC's 6 turns 4 USDC into 4e9 atoms and
+     reddens a buy well within balance. Nothing caught that: the harness never passed `payAsset`,
+     so every routed case here ran at the quote's decimals. */
+  const within = await field("buy", "4", { payAsset: USDC_PAY, payBalance: { status: "ready", atoms: 5_000_000n } });
+  assert.equal(within.invalid, "false", "4 USDC of 5 held was marked over");
+  assert.equal(within.said, "", "4 USDC of 5 held warned");
+  within.cleanup();
+
+  const beyond = await field("buy", "6", { payAsset: USDC_PAY, payBalance: { status: "ready", atoms: 5_000_000n } });
+  assert.equal(beyond.invalid, "true", "6 USDC of 5 held was accepted");
+  /* No sentence here on purpose: `CurvePayment` already says it, and carries Refresh quote. */
+  assert.equal(beyond.said, "", "the routed payment notice was duplicated in the live region");
+  beyond.cleanup();
+});
+
+test("a trade in flight is never told it is short", async () => {
+  /* The preflight re-reads and passes before `review`, so from there on this comparison measures
+     against a number the chain has already contradicted. Saying "not enough" beside a wallet popup
+     that is confirming the trade states something known to be false. */
+  for (const phase of ["signing", "preflighting", "connecting", "reconciling"]) {
+    const live = await field("sell", "999999999999", { phase });
+    assert.equal(live.said, "", `${phase} told the trader they were short mid-trade`);
+    assert.equal(live.invalid, "false", `${phase} kept the field marked invalid mid-trade`);
+    live.cleanup();
+  }
 });
