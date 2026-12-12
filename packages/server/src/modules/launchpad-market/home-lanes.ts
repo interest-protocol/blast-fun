@@ -141,8 +141,8 @@ const sameOrder = (a: HomeLaneOrder, b: HomeLaneOrder) => HOME_WINDOWS.every((wi
 /**
  * The read's numbers against the stream's. A streamed coin keeps its own and takes from the read only
  * what it lacks, unless the read was priced later (its pool no longer streams): then the read's
- * numbers win, under the stream's checkpoint so a tab's merge still takes them, and each window keeps
- * the streamed move (the read names none). A read with no price time (`t` is its clock) never wins.
+ * numbers win, under the stream's checkpoint so a tab's merge still takes them. The read names
+ * only the daily move. A read with no price time (`t` is its clock) never wins.
  */
 function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): HomeLaneStat {
   if (current.k === 0) return read;
@@ -152,6 +152,10 @@ function withRead(current: HomeLaneStat, read: HomeLaneStat, clockMs: number): H
       const volume = read.w[window]?.[0];
       if (volume !== undefined) w[window] = [volume, current.w[window]?.[1] ?? null];
     }
+    // The engine reports the same comparison in market.change_24h_bps and windows["24h"].
+    // Replace both together, even if this read had no new volume for the day.
+    const day = w["24h"];
+    if (day && read.c !== null) w["24h"] = [day[0], read.c];
     return { ...current, t: read.t, m: read.m ?? current.m, c: read.c ?? current.c, h: read.h ?? current.h, p: read.p ?? current.p, w, ...lastTrade(current.a, read.a) };
   }
   return { ...current, m: current.m ?? read.m, c: current.c ?? read.c, h: current.h ?? read.h, p: current.p ?? read.p, w: { ...read.w, ...current.w }, ...lastTrade(current.a, read.a) };
