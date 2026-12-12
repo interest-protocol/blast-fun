@@ -170,6 +170,11 @@ export function followingSettled(read: readonly FollowingPageNumber[] | undefine
   return failed || !followingHasMore(read);
 }
 
+export function followingTruncated(read: readonly FollowingPageNumber[]): boolean {
+  const last = read.at(-1);
+  return read.length >= FOLLOWING_PAGE_CAP && last !== undefined && last.page < last.pages;
+}
+
 export function followingHasMore(read: readonly FollowingPageNumber[]): boolean {
   const last = read.at(-1);
   return last !== undefined && last.page < last.pages && read.length < FOLLOWING_PAGE_CAP;

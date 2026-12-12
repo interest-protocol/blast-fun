@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boughtByFollows, discoverRows, followedBuyKeys, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, followedBuyKeys, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingTruncated, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -18,6 +18,13 @@ function coin(key: string, over: Partial<Record<keyof HomeCoin, unknown>> = {}):
     ...over,
   } as unknown as HomeCoin;
 }
+
+test("a full Following read signals only pages left out by its cap", () => {
+  const read = Array.from({ length: FOLLOWING_PAGE_CAP }, (_, i) => ({ page: i + 1, pages: FOLLOWING_PAGE_CAP + 1 }));
+  assert.equal(followingTruncated(read.slice(0, -1)), false);
+  assert.equal(followingTruncated(read), true);
+  assert.equal(followingTruncated(read.map(item => ({ ...item, pages: FOLLOWING_PAGE_CAP }))), false);
+});
 
 test("following rows: bonding and graduated coins only, each once, as board rows", () => {
   const curve = coin("1");

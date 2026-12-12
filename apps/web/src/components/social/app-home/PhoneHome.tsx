@@ -126,7 +126,8 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     quick: home.quick, quickBuys: home, tap, balances, trading,
     // The clock rides with the board, which is read nowhere else (`use-portfolio.tsx`).
     board: board ? { ...board, nowMs } : null,
-    rowTrades: launchHoldings(trading, home) || switches.onlyHeld,
+    rowTrades: launchHoldings(trading, home),
+    filterPositions: switches.onlyHeld,
   });
   const personal = useLaunchFilters(switches, portfolio.positions, useOpenSignIn());
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that

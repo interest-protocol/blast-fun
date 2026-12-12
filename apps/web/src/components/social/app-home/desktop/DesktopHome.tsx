@@ -143,7 +143,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
-    rowTrades: (trading && tab !== "posts") || switches.onlyHeld,
+    rowTrades: (trading && tab !== "posts"),
+    filterPositions: switches.onlyHeld,
   });
   const personal = useLaunchFilters(switches, portfolio.positions, signIn);
   const signedIn = viewer.signedIn && !viewer.sessionPending;

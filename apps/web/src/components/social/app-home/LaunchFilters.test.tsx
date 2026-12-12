@@ -26,7 +26,7 @@ test("pending, empty and unavailable filters cannot leak the unfiltered board", 
 });
 
 test("the strongest accent needs a thousand-dollar buy and a fresh cooldown", () => {
-  for (const usd of [null, "1", "100", "999.99"]) assert.equal(largeBuyAccent("buy", usd, 20, 10), false);
+  for (const usd of [null, "1", "100", "999.99", "999.99999999999999"]) assert.equal(largeBuyAccent("buy", usd, 20, 10), false);
   assert.equal(largeBuyAccent("buy", "1000", 10, 10), true);
   assert.equal(largeBuyAccent("buy", "2000", 9, 10), false);
   assert.equal(largeBuyAccent("sell", "2000", 11, 10), false);

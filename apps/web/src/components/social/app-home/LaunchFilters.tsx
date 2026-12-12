@@ -91,7 +91,8 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
       onClick={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)}><FollowingIcon /><span>Following</span></Chip>
   </div>;
   const key = [onlyHeld, onlyFollowed, follows.viewer, waiting, error].join("|");
-  const notice = filterNotice(error, waiting, () => selectFilters(false, false));
+  const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??
+    (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
   return { controls, key, notice, waiting, failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }

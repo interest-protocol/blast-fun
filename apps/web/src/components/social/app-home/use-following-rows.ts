@@ -18,7 +18,7 @@ import { followedFiguresQuery, followingCoinPagesQuery } from "../coin-home/home
 import { homeCoinKey } from "../coin-home/home-model";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { boughtByFollows, followedBuyKeys, followingHasMore, followingNeedsMore, followingRows, followingSettled, followingState, withMarketFigures } from "./app-home-following";
+import { boughtByFollows, followedBuyKeys, FOLLOWING_PAGE_CAP, followingHasMore, followingTruncated, followingNeedsMore, followingRows, followingSettled, followingState, withMarketFigures } from "./app-home-following";
 
 /** The Following read's page size. */
 const FOLLOWING_READ_LIMIT = 50;
@@ -58,7 +58,8 @@ export function useLaunchFollows(active: boolean) {
     if (!active || !enabled || read.isError || !data || !followingSettled(data.pages, false)) return null;
     return followedBuyKeys(data.pages.flatMap(page => withoutTestCoins(page).coins));
   }, [active, data, enabled, read.isError]);
-  return { keys, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
+  const limit = keys && data && followingTruncated(data.pages) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null;
+  return { keys, limit, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
 }
 
 type MarketRead = Readonly<{ data?: Readonly<{ coins: readonly HomeCoin[] }>; isError: boolean }>;

@@ -6,7 +6,7 @@ import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { popView, tradeDescription, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
 import { figureSlot, rankFigures, type FigureSlot } from "./figure-rank.ts";
 import { useFigureTurn } from "./figure-turn.ts";
@@ -254,9 +254,8 @@ function tradeCueForLine(oneLine: boolean, press: boolean, pop: CoinMetaProps["p
 
 function TradeCue({ pop }: { pop: TradePop }) {
   const cue = popView(pop);
-  const label = pop.side === "buy" ? "Buy" : "Sell";
   return <span className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
-    {pop.usd !== null || pop.quote ? label + " " + cue.text : label}
+    {tradeDescription(pop)}
   </span>;
 }
 

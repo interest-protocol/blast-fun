@@ -49,10 +49,29 @@ const priced = NEW_GRID[0]!;
 const bare = { ...priced, marketCap: null, change: null, priceUsd: null };
 
 test("Home buy and sell cues preserve cents and use native amounts when USD is unknown", () => {
+  assert.equal(popView({ id: 1, side: "buy", usd: "99.999999999999999" }).tier, "small");
+  assert.equal(popView({ id: 1, side: "buy", usd: "100.00" }).tier, "big");
   assert.equal(popView({ id: 1, side: "buy", usd: "3.08" }).text, "+$3.08");
   assert.equal(popView({ id: 2, side: "sell", usd: "0.01" }).text, "−$0.01");
   assert.equal(popView({ id: 3, side: "sell", usd: null, quote: "2 SUI" }).text, "−2 SUI");
   assert.equal(popView({ id: 4, side: "buy", usd: null, quote: null }).text, "Buy");
+});
+
+test("desktop and both phone rows describe a fill without unsolicited announcements", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const pop = { id: 1, side: "sell", usd: "3.08" } as const;
+  const props = { quickBuy: null, onQuickBuy: () => {}, pop };
+  await act(async () => root.render(<>
+    <DesktopCoinRow coin={priced} lane="new" {...props} />
+    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" {...props} />
+    <PhoneCoinRow coin={BOARD_GRADUATED[0]!} lane="graduated" {...props} />
+  </>));
+  const links = [...container.querySelectorAll("a[aria-description]")];
+  assert.deepEqual(links.map(link => link.getAttribute("aria-description")), Array(3).fill("Sell −$3.08"));
+  assert.equal(links.some(link => link.closest("[aria-live]")), false);
 });
 
 test("Trending keeps the focused coin in place while its trade prints, then slides the keyed rows", async (t) => {

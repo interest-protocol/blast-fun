@@ -15,7 +15,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
-import { missingFigureWords, type TradePop } from "../desktop/coin.ts";
+import { missingFigureWords, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
@@ -107,7 +107,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -141,7 +141,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">

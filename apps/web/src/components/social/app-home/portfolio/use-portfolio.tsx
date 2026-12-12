@@ -52,6 +52,7 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
+  holdingsDemand,
   portfolioPriceCoins,
   sellAtoms,
   spend,
@@ -101,6 +102,7 @@ export type PortfolioInput = Readonly<{
   trading: boolean;
   /** Prefetch the active wallet holdings for the desktop board’s Sell buttons. */
   rowTrades?: boolean;
+  filterPositions?: boolean;
   /** The screen's own sheet state (its P key); the hook keeps one when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -196,7 +198,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const open = input.open ?? ownOpen;
   const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
   const { state, coins, holdingsReady, positions } = usePortfolioFigures({
-    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token: viewer.getAccessToken,
+    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
   const ticks = useTicks(state, coins);
 
@@ -470,13 +472,14 @@ function hasPricedSubtotal(state: PortfolioSummaryState, hidden: boolean): boole
   return !hidden && state.status === "ready" && state.summary.total_usd === null && state.summary.unpriced_assets === true;
 }
 
-function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token }: Readonly<{
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
   summaryUpdatedAt: number;
   address: string | undefined;
   open: boolean;
   rowTrades: boolean;
+  filterPositions: boolean;
   board: PortfolioInput["board"];
   token: AccessTokenSource | undefined;
 }>) {
@@ -486,7 +489,8 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   }, [portfolio, shellState]);
   // The phone's wallet sheet lists the same holdings as desktop Portfolio.
   const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned, dataUpdatedAt, holdingsReady, positions } = useHoldings({ token, open, walletOpen, rowTrades, address, summary: portfolio, summaryUpdatedAt });
+  const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
+  const { holdings, owned, dataUpdatedAt, holdingsReady, positions } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const streamed = usePortfolioPrices(owned);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
@@ -550,23 +554,21 @@ const noToken = async () => null;
  */
 function useHoldings(input: Readonly<{
   token: AccessTokenSource | undefined;
-  open: boolean;
-  walletOpen: boolean;
-  rowTrades: boolean;
+  demand: ReturnType<typeof holdingsDemand>;
   address: string | undefined;
   summary: SocialPortfolio | null;
   summaryUpdatedAt: number | undefined;
 }>) {
-  const { token, open, walletOpen, rowTrades, address, summary, summaryUpdatedAt } = input;
+  const { token, demand, address, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
-  const wanted = Boolean(address) && (open || walletOpen || rowTrades) && token !== undefined && summary !== null;
+  const wanted = Boolean(address) && demand.read && token !== undefined && summary !== null;
   const currentWalletSync = (full: SocialPortfolio | undefined) => {
     const expected = summary?.wallet_sync;
     const received = full?.wallet_sync;
     if (expected?.status !== "ready" || received?.status !== "ready") return false;
     return !expected.checkpoint || !received.checkpoint || BigInt(received.checkpoint) >= BigInt(expected.checkpoint);
   };
-  const catchingUp = (data: SocialPortfolio | undefined) => wanted && rowTrades && data !== undefined && !currentWalletSync(data);
+  const catchingUp = (data: SocialPortfolio | undefined) => wanted && demand.refresh && data !== undefined && !currentWalletSync(data);
   const { data, dataUpdatedAt, isError } = useQuery({
     ...portfolioQuery(token ?? noToken, undefined, false, address),
     // A summary refresh also enables the full read if the open sheet still has an older copy.
@@ -586,7 +588,7 @@ function useHoldings(input: Readonly<{
     if (!holdings || !holdingsReady) return "pending";
     return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
   }, [holdings, holdingsReady, isError, summary, wanted]);
-  return { holdings, owned: holdings ?? summary, dataUpdatedAt, holdingsReady, positions };
+  return { holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, positions };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */

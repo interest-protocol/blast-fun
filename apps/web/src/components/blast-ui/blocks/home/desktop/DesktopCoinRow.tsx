@@ -16,7 +16,7 @@ import { CopyControl } from "../../../kit/CopyControl.tsx";
 import { Ticker } from "../../../Ticker.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { CoinLinks } from "./CoinLinks.tsx";
-import { quickBuyLabel, quickBuyTip, rowLabel, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { quickBuyLabel, quickBuyTip, rowLabel, tradeDescription, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
@@ -87,7 +87,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   const graduated = lane === "graduated";
   return (
     <div className={clsx("k-row lr2", arrived)}>
-      <Link aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}

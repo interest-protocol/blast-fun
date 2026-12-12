@@ -5,7 +5,7 @@ import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.t
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 
-import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { atLeastPow10, exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts";
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -312,7 +312,8 @@ export function hasCurrentHomeLane(
 }
 
 export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null | undefined, now: number, next: number) {
-  return side === "buy" && Number(usd) >= 1_000 && now >= next;
+  const amount = exactDecimal(usd);
+  return side === "buy" && amount !== null && atLeastPow10(amount, 3) && now >= next;
 }
 
 /**
