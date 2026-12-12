@@ -28,7 +28,6 @@ npm run worker -w @blast/workers -- social
 | `SOCIAL_WORKER_LEASE_TTL_MS` | 30000 | Lease time to live (5 s to 50 s); a standby takes over within TTL + interval. |
 | `SOCIAL_NOTIFICATION_BATCH` | 500 | Rows read per pass by each row-bounded step: commits for milestones and notifications, holder-history rows for `milestone-holders` (10 to 5,000). |
 | `SOCIAL_NOTIFICATION_RETENTION_DAYS` | 90 | Notifications whose event is older are deleted (7 to 730). |
-| `SOCIAL_NOTIFICATION_UNLOCK_LEAD_DAYS` | 7 | How long before a team unlock backers hear of it (1 to 120). |
 | `SOCIAL_PORTFOLIO_SNAPSHOT_BATCH` | 100 | Accounts the daily portfolio snapshot values per pass (10 to 1,000); each costs two fullnode reads per wallet. |
 | `SOCIAL_PORTFOLIO_SNAPSHOT_RETENTION_DAYS` | 400 | An account's daily snapshots older than this are deleted as it gets a new one (31 to 3,650). |
 | `SOCIAL_ALERT_WEBHOOK_URL` | `PRESALE_ALERT_WEBHOOK_URL`, else none | The alert webhook (https; loopback http outside production). Without one, alerts are `social.alert` log lines only. |
@@ -47,9 +46,8 @@ Each step runs in its own transaction: it reads its cursor from `social_worker_s
 | --- | --- | --- | --- |
 | `milestone-commits` | presale | last commit `(checkpoint, tx_slot, event_slot, part)` and its time | `social_milestones`: `m:<presale>:participants:<v>` for each `participant_milestones` value a commit takes the backer count to or past for the first time, and `m:<presale>:raise:<raise_target>` when a commit takes the total to the target; with that commit's time, digest and activity id |
 | `milestone-holders` | market (and capped at the presale checkpoint) | last holder-history checkpoint read | `social_milestones`: `m:<presale>:holders:<v>` for each `holder_milestones` value a `chain_read_v1.coin_holder_history` row takes the sale coin's holder count to or past for the first time; with that row's time and coin type |
-| `notify-activity` | presale | last commit `(checkpoint, tx_slot, event_slot, part)` read | `follow` to the actor's followers when the naming rule names the actor; `fill` to a sale's followers and backers when a commit takes the backer count exactly to a milestone, or the raised total across 80% of the target |
-| `notify-lifecycle` | presale | last checkpoint read | `funded` to backers; `claim` (tokens on `migrated`, refunds on `cancelled`) to backers who have not claimed |
-| `notify-clock` | presale | last chain time read | `soon` an hour before a followed pending sale opens and an hour before a backed open sale closes; `unlock` the lead time before a backed sale's team vesting starts |
+| `notify-curve-buys` | market | last buy `(checkpoint, tx_slot, event_slot, part)` read | `follow` to the buyer's followers when the naming rule names the buyer at a `trade_buy` on a Blast curve |
+| `notify-graduations` | market | last checkpoint read | `graduated` to everyone who bought a coin on its curve, when a pool that is not that curve first appears for it |
 | `notify-retention` | none | none (every 10 minutes) | deletes notifications older than the retention, 10,000 per run |
 | `claim-settle` (R3-63) | presale | none (the open claims are the queue) | `social_transactions`: an open claim (`submitted`, with a digest) whose transaction the activity shows as a `presale_claim` becomes `confirmed` when one of its rows paid a wallet of the row's account from the row's sale, else `failed` / `mismatch`, at the chain's time; `SOCIAL_NOTIFICATION_BATCH` per pass |
 | `claim-expiry` (R3-63) | presale (its time is the clock) | last sweep's chain time (every 10 minutes) | `social_transactions`: an open claim with no digest after an hour, and a sent claim after 24 hours, becomes `failed` / `expired`; a sent vesting claim only while `chain_read_v1.transaction_evidence` has no row for its digest (one with evidence is left to the vesting step) |
@@ -66,7 +64,7 @@ To replay a notification range (for example after an outage longer than you want
 ```sql
 UPDATE social_worker_state
 SET value = jsonb_build_object('c', <checkpoint>, 't', 0, 'e', 0, 'p', 0, 'ts', <timestamp_ms of that checkpoint>)
-WHERE name = 'notify-activity';
+WHERE name = 'notify-curve-buys';
 ```
 
 Each switch of `social_notification_preferences` (Settings → Notifications) is applied when a notification is generated; a switched-off kind is not written for that account.

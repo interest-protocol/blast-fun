@@ -123,6 +123,8 @@ const live: StubLive = {
     if (change !== undefined) s.change = Math.round(change * 100);
     else s.change += Math.round((capPct ?? 1) * 100);
     if (holders !== undefined) s.holders = holders;
+    if (holderSnapshot === "unavailable") board.holdersUnavailable.add(coin.n);
+    else if (holders !== undefined || holderSnapshot === "reinstalled") board.holdersUnavailable.delete(coin.n);
     if (progress !== undefined) s.progress = Math.round(progress * 100);
     if (volume !== undefined) s.vol = volume;
     checkpoint++;

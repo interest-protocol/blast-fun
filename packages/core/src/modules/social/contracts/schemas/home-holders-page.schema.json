@@ -151,6 +151,43 @@
             }
           ],
           "description": "With exits=1: the dollars those sales brought, each at its own time; null exactly when sold_atoms is."
+        },
+        "why_entry_id": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          ],
+          "description": "With why=1: the post the why is on, so a reader can open it or rocket it; null exactly when why is."
+        },
+        "why_at_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "With why=1: when the why was written; null exactly when why is."
+        },
+        "why_rockets": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "With why=1: rockets on that post; null exactly when why is."
         }
       },
       "additionalProperties": false,

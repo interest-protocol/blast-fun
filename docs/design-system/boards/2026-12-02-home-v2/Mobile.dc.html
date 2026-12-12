@@ -726,9 +726,6 @@ textarea.k-field,.k-field.area{height:auto;min-height:96px;padding:12px 16px;ali
 }
 .k-dock{min-height:48px;padding:4px;border-radius:var(--rd-l);display:flex;align-items:center;gap:8px}
 .k-dock.lg{min-height:60px}
-.hm-bell.k-dock{min-inline-size:44px}
-.hm-bell.k-ib:is(:active,[data-touch-pressed]){transform:none;opacity:1}
-.hm-bell.k-ib:is(:active,[data-touch-pressed])::before{background:rgba(var(--c-fg-rgb,255,255,255),.14);opacity:1;transition:none}
 .k-scrim{position:absolute;inset:0;z-index:50;border:0;padding:0;margin:0;cursor:default;background:rgba(0,0,0,calc(.6*var(--c-scrim,1)));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:1;visibility:visible;transition:opacity .18s cubic-bezier(.23,1,.32,1),visibility 0s}
 .k-scrim.fixed{position:fixed}
 .k-scrim[aria-hidden="true"]{opacity:0;visibility:hidden;transition:opacity .16s cubic-bezier(.23,1,.32,1),visibility 0s linear .16s}
@@ -1046,12 +1043,18 @@ button.mp{margin:0;border:0;font:inherit;cursor:pointer}
 .wl-v{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:48px}
 .wl-tot>.k-delta{font-size:15px;line-height:20px}
 .wl-bals{display:flex;flex-direction:column}
-.wl-bal{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px;box-shadow:0 1px 0 rgba(var(--c-fg-rgb,255,255,255),.06)}
-.wl-bal:last-child{box-shadow:none}
+/* Jose, 2026-12-11: no hairline between holdings, and both sides are two fixed lines, so a coin with
+   a move is exactly as tall as one without and the list never shifts as figures arrive. */
+.wl-bal{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 4px}
 .wl-bal>img{flex:0 0 auto;width:32px;height:32px;object-fit:contain}
-.wl-bal>.wl-sym{flex:1 1 auto;font-size:15px;font-weight:600}
-.wl-bal>.num{display:flex;flex-direction:column;align-items:flex-end;font-size:15px;font-weight:600;line-height:20px}
-.wl-bal>.num>span{font-size:13px;font-weight:400;line-height:20px;color:var(--c-muted,#98989F)}
+.wl-bal>.wl-id{flex:1 1 auto;min-width:0;display:grid;grid-template-rows:20px 20px;align-content:center;justify-items:start}
+.wl-bal>.num{flex:0 0 auto;min-width:0;display:grid;grid-template-rows:20px 20px;align-content:center;justify-items:end;font-size:15px;font-weight:600;line-height:20px}
+.wl-bal>.wl-id>*,.wl-bal>.num>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wl-sym{font-size:15px;font-weight:600;line-height:20px}
+.wl-amt{font-size:13px;font-weight:400;line-height:20px;color:var(--c-muted,#98989F)}
+.wl-val{font-size:15px;font-weight:600;line-height:20px}
+.wl-val[data-none]{font-size:13px;font-weight:400;color:var(--c-muted,#98989F)}
+.wl-bal>.num>.k-delta{font-size:13px;font-weight:400;line-height:20px}
 .wl-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .wl-acts>.k-btn{--h:44px;--fs:15px;--ic:18px;padding:0 8px}
 .wl-pf{align-self:center;--h:44px;--fs:15px}
@@ -1199,7 +1202,6 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 </a>
 <span style="flex: 1 1 0"></span>
 <button type="button" class="mp press num" aria-haspopup="dialog" aria-expanded="{{wlOpen}}" aria-label="Wallet $14,251, up $96.40 today" onClick="{{openWl}}"><span class="mp-v">$14,251</span><span class="k-delta mp-d" data-dir="up">+$96.40</span></button>
-<a href="NotificationsMobile.dc.html" class="k-ib sm k-glass k-dock hm-bell" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg></a>
 </header>
 
 <div style="padding: 0 16px">
@@ -1408,10 +1410,10 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <a href="SearchMobile.dc.html" aria-label="Search" class="tab press" style="height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
 <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg><b class="tab-w">Search</b>
 </a>
-<button type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="{{pmOpenStr}}" aria-controls="pm-menu" class="tab press m-pf" onClick="{{togglePm}}" style="width: 100%; border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
+<button type="button" aria-label="Your profile" aria-haspopup="menu" aria-expanded="{{pmOpenStr}}" aria-controls="pm-menu" class="tab press m-pf" onClick="{{togglePm}}" style="position: relative; width: 100%; border: 0; background: transparent; padding: 0; font: inherit; cursor: pointer; height: 48px; border-radius: var(--rd-m); display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: var(--c-ink-3,#B4B4BB)">
 <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: radial-gradient(120% 120% at 28% 18%,rgba(255,255,255,0.16),transparent 46%), linear-gradient(150deg,var(--c-ball-hi,#36363E),var(--c-ball-lo,#1D1D23) 70%); color: var(--c-ink-2,#D1D1D6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 1px rgba(0,0,0,calc(0.45*var(--c-sh,1))), 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),0.05), 0 8px 16px -8px rgba(0,0,0,calc(0.8*var(--c-sh,1)))">
 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg>
-</span><b class="tab-w">You</b>
+</span><span aria-hidden="true" style="position: absolute; top: 2px; right: calc(50% - 13px); width: 7px; height: 7px; border-radius: 50%; background: var(--c-pink-ink,#FF4C98); box-shadow: 0 0 0 2px var(--c-bg,#0A0A0D)"></span><b class="tab-w">You</b>
 </button>
 </nav>
 
@@ -1426,6 +1428,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <sc-if value="{{pmOpen}}" hint-placeholder-val="{{ false }}"><button type="button" class="m-pm-scrim" tabindex="-1" aria-label="Close menu" onClick="{{closePm}}"></button>
 <div class="k-glass-thick m-pm" id="pm-menu" role="menu" aria-label="Profile menu">
 <a href="ProfileMobile.dc.html" role="menuitem" class="m-pm-i press"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg><span class="t">Profile</span></a>
+<a href="NotificationsMobile.dc.html" role="menuitem" class="m-pm-i press" aria-label="Notifications, unread"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg><span class="t">Notifications</span><span class="tdot" aria-hidden="true"></span></a>
 <button type="button" role="menuitem" class="m-pm-i press" aria-haspopup="dialog" aria-label="{{qbSetLabel}}" data-low="{{qbLow}}" onClick="{{pmQb}}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"></path></svg><span class="t">Quick buy</span><span class="v"><span class="n num">{{qbAmtShow}}</span><img src="{{qbIcon}}" alt=""><span>{{qbCoin}}</span></span></button>
 </div></sc-if>
 
@@ -1461,7 +1464,7 @@ a.k-row:hover,button.k-row:hover{box-shadow:none}
 <span class="k-grab" aria-hidden="true"></span>
 <div class="wl-tot"><h2 class="vh" id="wl-t">Wallet</h2><span class="wl-v num">$14,251<span class="rf-c">.38</span></span><span class="k-delta num" data-dir="up">+$96 today</span></div>
 <div class="wl-bals">
-<sc-for list="{{wlBals}}" as="b" hint-placeholder-count="2"><div class="wl-bal"><img src="{{b.icon}}" alt="" width="32" height="32"><span class="wl-sym">{{b.sym}}</span><span class="num">{{b.amt}}<span>{{b.usd}}</span></span></div></sc-for>
+<sc-for list="{{wlBals}}" as="b" hint-placeholder-count="2"><div class="wl-bal"><img src="{{b.icon}}" alt="" width="32" height="32"><span class="wl-id"><span class="wl-sym">{{b.sym}}</span><span class="wl-amt">{{b.amt}}</span></span><span class="num"><span class="wl-val">{{b.usd}}</span><span class="k-delta num" data-dir="{{b.dir}}">{{b.pct}}</span></span></div></sc-for>
 </div>
 <div class="wl-acts">
 <sc-for list="{{wlActs}}" as="a" hint-placeholder-count="3"><button type="button" class="k-btn line" aria-haspopup="dialog" onClick="{{a.open}}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{{a.d}}"></path></svg>{{a.label}}</button></sc-for>
@@ -3088,7 +3091,7 @@ class Component extends DCLogic {
       vwAria: this.viewNow() === 'grid' ? 'Show as list' : 'Show as grid', toggleView: function () { self.toggleView(); },
       wlOpen: this.state.wl ? 'true' : 'false', wlHidden: this.state.wl ? 'false' : 'true', wlRef: this.wlRef,
       openWl: function () { self.openWl(); }, closeWl: function () { self.closeWl(); }, wlDown: function (e) { self.wlDown(e); },
-      wlBals: [{ sym: 'SUI', icon: QIC.SUI, amt: '140.10', usd: '$' + (140.10 * 3.62).toFixed(2) }, { sym: 'USDC', icon: QIC.USDC, amt: '1,930.12', usd: '$1,930.12' }],
+      wlBals: [{ sym: 'SUI', icon: QIC.SUI, amt: '140.1', usd: '$' + (140.10 * 3.62).toFixed(2), pct: '+2.4%', dir: 'up' }, { sym: 'USDC', icon: QIC.USDC, amt: '1,930.12', usd: '$1,930.12', pct: '0.0%', dir: 'flat' }],
       wlActs: [['Deposit', 'M12 4v11M7 10l5 5 5-5M5 20h14'], ['Withdraw', 'M12 20V9M7 14l5-5 5 5M5 4h14'], ['Bridge', 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4']].map(function (a) { return { label: a[0], d: a[1], open: function () { self.openWs(a[0]); } }; }),
       wsHidden: this.state.wlSub ? 'false' : 'true', wsTitle: this.state.wlSub || 'Deposit',
       wsIco: { Deposit: 'M12 4v11M7 10l5 5 5-5M5 20h14', Withdraw: 'M12 20V9M7 14l5-5 5 5M5 4h14', Bridge: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }[this.state.wlSub || 'Deposit'], closeWs: function () { self.closeWs(); },

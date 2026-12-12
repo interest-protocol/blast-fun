@@ -269,10 +269,11 @@ for (const frame of FRAMES) {
     await august.locator('[title="24h volume: $735"]').waitFor();
   });
 
-  test(`${frame}: the Launches, Trending, Following and Posts tabs each open their list`, async (t) => {
+  // Following is a chip on Trending now, not a tab (desktop.spec.ts covers it).
+  test(`${frame}: the Launches, Trending and Posts tabs each open their list`, async (t) => {
     const home = await openHome(t, { frame });
     await home.row("MOON").waitFor();
-    for (const name of ["Trending", "Following", "Posts", "Launches"]) {
+    for (const name of ["Trending", "Posts", "Launches"]) {
       await home.page.getByRole("tab", { name, exact: true }).click();
       await eventually(async () => (await selectedTab(home.page)) === name, `${name} selected`);
     }

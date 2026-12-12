@@ -388,15 +388,39 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 [data-blast-ui] :is(h1, h2, h3)[tabindex="-1"]:focus-visible { box-shadow: none; }
 /* One inset treatment for standalone fields and their composite wrappers. */
 [data-blast-ui] { --field-focus: inset 0 0 0 0.125rem var(--ink); }
-[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not([data-kit] *)):focus-visible {
+[data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not([data-kit] *, .k-field *, .k-amt *)):focus-visible {
   outline: none;
   border-color: var(--ink);
   box-shadow: var(--field-focus);
 }
+/*
+ * A kit wrapper is the field. `.k-field` and `.k-amt` (kit.css) draw the resting edge and the ring
+ * around everything they hold, so the input inside one draws neither: the rule above skips it, and
+ * this one rings the wrapper. Without the pair, a bare input inside a rounded wrapper painted its
+ * own square inset box inside the wrapper's rounded edge (the Portfolio drawer's Search coin and the
+ * Bridge amounts, 2026-12-11). The ring follows the input's own `:focus-visible`, not the wrapper's
+ * `:focus-within`, so tabbing to a button the field holds (Paste, Max) shows that button's ring and
+ * never two at once.
+ */
+[data-blast-ui] :is(.k-field, .k-amt):has(:is(input, textarea, select):focus-visible) {
+  outline: 0.125rem solid var(--focus-color);
+  outline-offset: -0.125rem;
+}
+/*
+ * The ring covers the outermost 2 px of the field, which is where the kit paints the 1 px red edge of
+ * a field holding something it cannot use, so a field that is wrong while you are typing in it would
+ * have shown white (2026-12-11). Wrong beats focused: the ring itself turns red and says both.
+ */
+[data-blast-ui] :is(.k-field, .k-amt):has(:is(input, textarea, select):focus-visible):is([aria-invalid="true"], :has(:is(input, textarea, select)[aria-invalid="true"])) {
+  outline-color: var(--c-down, #FF6B7E);
+}
 @media (forced-colors: active) {
-  [data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):focus-visible {
+  [data-blast-ui] :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="button"], [type="submit"], [type="reset"]), textarea, select):where(:not(.k-field *, .k-amt *)):focus-visible {
     outline: 0.125rem solid Highlight !important;
     outline-offset: -0.125rem;
+  }
+  [data-blast-ui] :is(.k-field, .k-amt):has(:is(input, textarea, select):focus-visible) {
+    outline: 0.125rem solid Highlight;
   }
 }
 :where([data-blast-ui]) ::selection { background: var(--pink-soft-2); color: var(--ink); }

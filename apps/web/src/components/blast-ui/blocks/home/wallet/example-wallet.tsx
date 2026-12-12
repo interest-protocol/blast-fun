@@ -13,7 +13,6 @@ import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type Walle
 
 /** The boards' demo wallet address (Main.dc.html `ADDR`). */
 const ADDRESS = "0x7a3f9c2e5b8d41f06a2c9e7b3d5f81a4c6e0b29d7f3a5c8e1b4d6f9a2c7e0b3d";
-const SHORT = "0x7a3f…0b3d";
 const FRIEND = "0x5c3e" + "9a2c7e0b3d".repeat(5) + "7f3a5c" + "9e1a";
 
 /**
@@ -64,15 +63,15 @@ const QR = { d: boardQr(ADDRESS), size: QR_SIZE };
 const tile = (symbol: string, tone: WalletCoinMark["tone"]): WalletCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
 const pay = (symbol: "SUI" | "USDC"): WalletCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
 
-/** The desktop board's held coins, by value. */
+/** The desktop board's held coins in the order `withdrawRows` sends them: cash, then by value. */
 const ROWS: readonly WalletWithdrawRow[] = [
+  [pay("SUI"), "Sui", "$448.32", "140.1"],
+  [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
   [tile("AUG", "warn"), "August", "$4,298.42", "29.04M"],
   [tile("STONE", "cyan"), "Stone Cut", "$2,677.68", "55.55M"],
-  [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
   [tile("VELA", "cyan"), "Vela", "$982.01", "10.45M"],
   [tile("SNOW", "violet"), "Snowball", "$945.92", "18.16M"],
   [tile("SUN", "warn"), "Sun", "$572.19", "4.73M"],
-  [pay("SUI"), "Sui", "$448.32", "140.1"],
   [tile("DRIFT", "neutral"), "Drift", "$412.98", "14.24M"],
   [tile("CLOUD", "warn"), "Cloudline", "$378.13", "15.19M"],
 ].map(([mark, name, usd, amount]) => {
@@ -158,7 +157,7 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
 /** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's. */
 export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
   const [query, setQuery] = useState("");
-  if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} short={SHORT} />;
+  if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} />;
   if (tab === "withdraw") {
     const view = withdrawView(withdraw);
     if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw view={view} />;
@@ -191,6 +190,42 @@ const PHONE_WALLET: PortfolioWalletProps = {
     { key: "0xaug::august::AUGUST", symbol: "AUG", amount: "1,204,000.00", usd: "$4,298.00" },
   ],
 };
+
+/**
+ * A real trader's wallet (Jose's, 2026-12-11): more coins than the sheet can show, tickers and
+ * balances far longer than the board's two, one coin with a move and one with no price at all.
+ * This is the case the sheet has to survive — it must open at the top, scroll its list, and keep
+ * every row the same height.
+ */
+const PHONE_WALLET_FULL: PortfolioWalletProps = {
+  total: "$171.36",
+  today: null,
+  pricedSubtotal: true,
+  activeWallet: { label: "Main", address: "0x0169a7e4b36f1d2c8e5a4f9b1c7d3e8a5b2c6d4e9f0a1b2c3d4e5f60718665" },
+  allWallets: true,
+  balances: [
+    { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" },
+    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "3.37", usd: "$3.37" },
+    { key: "0xjoey::joey::JOEY", symbol: "JOEY", amount: "6,030,597.85", usd: "$153.82" },
+    { key: "0xnogas::nogas::NOGAS", symbol: "NOGAS", amount: "187,706.07", usd: "$10.78" },
+    { key: "0xblasty::blasty::BLASTY", symbol: "BLASTY", amount: "217,669.54", usd: "$1.74", gain: { pct: "−28.5%", dir: "down" } },
+    { key: "0xoooo::oooo::OOOO", symbol: "oooo", amount: "96,308.83", usd: "$0.57", gain: { pct: "−9.6%", dir: "down" } },
+    { key: "0xsmack::smack::SMACKCITY", symbol: "SMACKCITY", amount: "41,002.10", usd: "$0.23", gain: { pct: "−10.2%", dir: "down" } },
+    { key: "0xnpc::npc::NPCSUI", symbol: "NPCsui", amount: "100,000.00", usd: "$0.07" },
+    { key: "0xghost::ghost::GHOST", symbol: "GHOST", amount: "12,004,991.00", usd: null },
+    { key: "0xwire::wire::WIRE", symbol: "WIRE", amount: "8,221.40", usd: "$0.06", gain: { pct: "+142.0%", dir: "up" } },
+  ],
+};
+
+/** The phone wallet sheet with a full wallet: the list scrolls, the sheet does not. */
+export function PhoneWalletFullExample() {
+  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={PHONE_WALLET_FULL} />;
+}
+
+/** A wallet with one coin: the sheet hugs it instead of leaving dead space under the actions. */
+export function PhoneWalletSmallExample() {
+  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={{ total: "$0.35", today: null, balances: [{ key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" }] }} />;
+}
 
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */
 export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {

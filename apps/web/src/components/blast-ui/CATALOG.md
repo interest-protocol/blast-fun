@@ -537,6 +537,7 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 | --- | --- | --- |
 | `desktop-portfolio` | Portfolio sheet with Quick Sell | desktop |
 | `desktop-portfolio-loading` | Portfolio sheet, coins loading (stand-in rows at the rows' height) | desktop |
+| `desktop-portfolio-unpriced` | Portfolio sheet with a coin no price reaches (the mark beside the total, No price in the row) | desktop |
 | `desktop-portfolio-empty` | Portfolio sheet, no coins yet | desktop |
 
 ### DesktopRail
@@ -658,13 +659,14 @@ The phone Home's Filters sheet: the Tabs row, then the current list's own filter
 
 [blocks/home/phone/PhoneHeader.tsx](blocks/home/phone/PhoneHeader.tsx) · examples [blocks/home/phone/PhoneHeader.example.tsx](blocks/home/phone/PhoneHeader.example.tsx) · `/dev/ui#blocks/home/phone/PhoneHeader`
 
-The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with today's move and notifications when signed in, or Sign in for guests.
+The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wallet pill with today's move when signed in, or Sign in for guests.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `phone-header` | Header, signed in | phone |
-| `phone-header-down-unread` | Header, a red day, unread notifications | phone |
+| `phone-header-down` | Header, a red day | phone |
 | `phone-header-worst` | Worst case: a nine-figure wallet, a nine-figure day, no day read yet | phone |
+| `phone-header-switcher` | Header with the wallet switcher: loading, a short total, a long total, a nine-figure total | phone |
 | `phone-header-signed-out` | Header, signed out | phone |
 
 ### PhoneListCard
@@ -682,7 +684,7 @@ Home's list on the phone: the rounded card holding the rows (or the grid of card
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-The tab bar's profile ball and the menu it opens above the bar.
+The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -902,6 +904,8 @@ The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wa
 | Example | Title | Frame |
 | --- | --- | --- |
 | `wallet-phone` | Phone wallet sheet: total, SUI and USDC, Deposit, Withdraw, Bridge | phone |
+| `wallet-phone-full` | Phone wallet sheet: ten coins, one with no price — the list scrolls, the sheet does not | phone |
+| `wallet-phone-small` | Phone wallet sheet: one coin — the sheet hugs it | phone |
 
 ### WalletDeposit
 

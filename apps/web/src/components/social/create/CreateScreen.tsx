@@ -1,4 +1,5 @@
 "use client";
+import { CETUS_MOVED_NOTE } from "#web/lib/cetus-paused.ts";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { quoteDisplaySymbol } from "./quote-coins";
 
@@ -310,6 +311,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
   return (
     <>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
+      <VenueMovedNotice moved={state.venueMoved} />
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
       {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}
@@ -667,4 +669,8 @@ function restoreLocalDraft(patch: Pick<CreateState, "fees" | "publish" | "quotes
     return "adopted";
   }
   return "review";
+}
+
+function VenueMovedNotice({ moved }: Readonly<{ moved: boolean }>) {
+  return moved ? <p role="status">{CETUS_MOVED_NOTE}</p> : null;
 }

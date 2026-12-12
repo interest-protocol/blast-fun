@@ -1,11 +1,13 @@
 import { mainnetIdentity } from "@blast/core/modules/presale/deployment/mainnet-identity.ts";
 import { backendPrivateServerRead } from "@blast/server/private/relay.ts";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { ReactNode } from "react";
 
 import { FeelProvider } from "#web/components/blast-feel/index.ts";
 import { RouteFeedback } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { BlastUiRoot } from "#web/components/blast-ui/BlastUiRoot.tsx";
+import { APP_HOME_PREFS_COOKIE } from "#web/components/social/app-home/app-home-model.ts";
+import { parsePresetPrefs, PRESET_PREFS_COOKIE } from "#web/components/blast-ui/preset-prefs.ts";
 import { serverTradeAvailability, type CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { PresaleProviders } from "#web/components/presale/providers/PresaleProviders.tsx";
 import { selectedAccountSession } from "#web/components/social/account-selection.ts";
@@ -29,6 +31,9 @@ export default async function AppLayout({
   }
 
   const { presale: config, presaleDeployment, bridge, bridgeOut } = webConfig();
+  const jar = await cookies();
+  // The ⚡ preset rides every page, so the shell reads it; Home's older cookie seeds a reader who has not set it since.
+  const preset = parsePresetPrefs(jar.get(PRESET_PREFS_COOKIE)?.value, jar.get(APP_HOME_PREFS_COOKIE)?.value);
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce");
   const initialAccount = await readHeaderSession(
@@ -45,6 +50,7 @@ export default async function AppLayout({
   const shell = (
     <SocialShell
       banner={banner}
+      initialPreset={preset}
       curveTrade={curveTrade}
       initialSession={initialAccount?.session ?? null}
       initialProfile={initialAccount?.profileSeed ?? null}

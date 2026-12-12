@@ -260,7 +260,7 @@ test("a row with no gain draws no dash and says why", () => {
 });
 
 test("a holding shows how much of it you hold, and a sub-cent value is never $0.00", () => {
-  assert.equal(portfolioCoinOf({ ...COIN, decimals: 6, balance: "1500000" }, false).amount, "1.50 STONE");
+  assert.equal(portfolioCoinOf({ ...COIN, decimals: 6, balance: "1500000" }, false).amount, "1.5 STONE");
   // Without its decimals the amount cannot be read, so the row shows none.
   assert.equal(portfolioCoinOf(COIN, false).amount, null);
   assert.equal(portfolioCoinOf({ ...COIN, value_usd: "0.00", value_usd_exact: "0.004" }, false).value, "<$0.01");
@@ -271,14 +271,14 @@ test("the wallet's cash is a row of its own: an amount, no gain, no coin page an
   assert.equal(sui.key, SUI_COIN_TYPE);
   assert.equal(sui.name, "Sui");
   assert.equal(sui.value, "$507.16");
-  assert.equal(sui.amount, "140.10 SUI");
+  assert.equal(sui.amount, "140.1 SUI");
   assert.equal(sui.href, undefined);
   assert.equal(sui.buy, undefined);
   assert.equal(sui.gain, null);
   assert.equal(sui.gainMissing?.note, "Cash in your wallet, so there is no gain to measure.");
-  // Dust is never 0.00 and a sub-cent value is never $0.00.
+  // Dust reads as the amount it is, as it does in Withdraw; a sub-cent value is never $0.00.
   const usdc = cashCoinOf("USDC", { units: 0.0004, usd: 0.0004 }, false);
-  assert.equal(usdc.amount, "<0.01 USDC");
+  assert.equal(usdc.amount, "0.0004 USDC");
   assert.equal(usdc.value, "<$0.01");
   assert.equal(cashCoinOf("USDC", { units: 1, usd: null }, false).value, "", "no dollar rate: nothing, never a dash");
 });

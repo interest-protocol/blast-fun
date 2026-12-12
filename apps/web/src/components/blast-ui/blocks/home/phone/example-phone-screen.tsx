@@ -88,7 +88,7 @@ export function LaunchesScreenExample({ lane = 0, fresh = false, arrivals = fals
         launchHref="#launch"
         onSwap={() => setSwapOpen((open) => !open)}
         profile={profile ?? (
-          <PhoneProfileMenu container={frame} onOpenChange={setMenu} onQuickBuySettings={() => setQb(true)} open={menu} profileHref="#profile" />
+          <PhoneProfileMenu container={frame} notificationsHref="#notifications" onOpenChange={setMenu} onQuickBuySettings={() => setQb(true)} open={menu} profileHref="#profile" unread />
         )}
         searchHref="#search"
         swapOpen={swapOpen}

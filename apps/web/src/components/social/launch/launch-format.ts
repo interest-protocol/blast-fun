@@ -1,7 +1,8 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
-import { launchCreatorFeeRecipient, type LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, type LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { fieldNumber, NO_VALUE } from "@blast/core/web/format.ts";
 
 export function creatorRecipientLabel(draft: LaunchDraft): string | null {
   const recipient = launchCreatorFeeRecipient(draft);
@@ -10,9 +11,23 @@ export function creatorRecipientLabel(draft: LaunchDraft): string | null {
   return null;
 }
 
-/** A whole-coin figure, short: `10.2K`, `1.25M`, `840`. */
+/** A whole-coin figure, short: `10.2K`, `1.25M`, `840`, and to 4 places under 1 (`0.0228` hashiBTC). */
 export function compact(value: number): string {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2 }).format(value);
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: compactPlaces(value) }).format(value);
+}
+
+function compactPlaces(value: number): number {
+  if (value >= 1_000) return 1;
+  return value >= 1 ? 2 : 4;
+}
+
+/**
+ * A typed amount in its quote: `4,800`, `0.0187`; `—` while empty. Every
+ * place the draft stores (the field keeps no more), so the review never shows
+ * a rounder amount than the launch submits.
+ */
+export function launchAmount(value: number): string {
+  return value > 0 ? fieldNumber(value, LAUNCH_AMOUNT_DECIMALS) : NO_VALUE;
 }
 
 /** The quote coin's symbol as amounts read (`SUI`, `USDC`). */

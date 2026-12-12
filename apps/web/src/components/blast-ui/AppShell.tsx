@@ -168,7 +168,7 @@ function pageHasWalletActions(pathname: string | null): boolean {
 }
 
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
-  return pathname === "/presale" || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || (home && aside === null);
+  return pathname === "/presale" || pathname === "/competitions" || pathname?.startsWith("/competitions/") === true || pathname?.startsWith("/vesting") === true || pathname?.startsWith("/coin/") === true || pathname?.startsWith(NOTIFICATIONS_PATH) === true || (home && aside === null);
 }
 
 function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Readonly<{ hidden: boolean }>) {
@@ -188,11 +188,9 @@ function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
 }
 
 /** The Home controls occupy their final slots while the board streams in. */
-function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Readonly<{
+function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   onSearch: () => void;
   onSwap: () => void;
-  notificationsHref: string;
-  unread: boolean;
 }>) {
   const fallback = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -227,7 +225,7 @@ function StreamingHomeHeader({ onSearch, onSwap, notificationsHref, unread }: Re
         <DesktopHeader account={null} accountState="loading" buy={null} />
       </div>
       <div className={styles.homeHeaderPhone}>
-        <PhoneHeader accountState="loading" homeHref={HOME_PATH} notificationsHref={notificationsHref} unread={unread} wallet={null} />
+        <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
         <div className={styles.homeFallbackTabs}>
           <PhoneTabBar current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
         </div>
@@ -556,7 +554,7 @@ function ShellFrame({
           </div>
         </nav>
 
-        {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} notificationsHref={notificationsHref ?? NOTIFICATIONS_PATH} unread={unreadCount > 0} />}
+        {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

@@ -23,7 +23,8 @@
               "funded",
               "soon",
               "unlock",
-              "call_up"
+              "call_up",
+              "graduated"
             ]
           },
           "title": {
@@ -124,6 +125,42 @@
                   "display_name",
                   "avatar_url",
                   "verified"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "coin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "coin_key": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-f]{64}$"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "icon_url": {
+                    "type": "string"
+                  },
+                  "coin_type": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "coin_key",
+                  "name",
+                  "symbol",
+                  "icon_url"
                 ],
                 "additionalProperties": false
               }

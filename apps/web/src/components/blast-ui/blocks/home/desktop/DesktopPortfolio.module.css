@@ -4,17 +4,27 @@
  */
 
 /* The pill: the total in white, cents small and grey, then the 24-hour move. */
-.pill.pill { position: relative; gap: 0.5rem; padding: 0 0.75rem; color: var(--c-ink, #F5F5F7); }
+.pill.pill { position: relative; gap: 0.5rem; padding: 0 0.5rem 0 0.75rem; color: var(--c-ink, #F5F5F7); }
+/* It opens the portfolio, so it carries a caret and answers the cursor: the kit's chip hover is 3 % of
+   the ink over the chip fill, which on this one button read as no answer at all (Jose, 2026-12-11). */
+[data-blast-ui] .pill.pill > .caret { inline-size: 0.875rem; block-size: 0.875rem; color: var(--c-muted, #98989F); transition: transform var(--t2) var(--ease-std), color var(--t1) linear; }
+[data-blast-ui] .pill.pill[aria-expanded="true"] .caret { transform: rotate(180deg); color: var(--c-ink, #F5F5F7); }
+[data-blast-ui] .pill.pill[aria-expanded="true"] { background: var(--c-fill-hi, #24242B); box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.16); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .pill.pill:hover { background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1); }
+  [data-blast-ui] .pill.pill:hover .caret { color: var(--c-ink, #F5F5F7); }
+}
+@media (prefers-reduced-motion: reduce) { [data-blast-ui] .pill.pill > .caret { transition: none; } }
 .total { font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; }
 .cents { font-size: 0.8125rem; font-weight: 500; color: var(--c-muted, #98989F); }
 .move.move { margin: 0; padding: 0 0.125rem; font-size: 0.8125rem; }
-/* While the total loads: a stand-in at the pill's usual width, so nothing beside it moves. */
-.pillSkeleton { display: block; width: 9rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
+/* While the total loads: a stand-in at the pill's usual width, caret included, so nothing moves. */
+.pillSkeleton { display: block; width: 10rem; height: 2.25rem; border-radius: var(--rd-s, 0.5rem); }
 .deposit.deposit { height: 2.25rem; }
 
 /* Narrower headers: the live buy pill has gone (it clips itself away); then the cents, then the move. */
-@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 7.5rem; } }
-@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 5.5rem; } }
+@media (max-width: 57.5rem) { .cents:not([data-keep]) { display: none; } .pillSkeleton { width: 8.5rem; } }
+@media (max-width: 52.5rem) { .move { display: none; } .pillSkeleton { width: 6.5rem; } }
 
 /* The drawer: full height on the right, sliding in over the faded page. */
 .drawer.drawer {
@@ -35,6 +45,14 @@
 .drawer.drawer[data-starting-style],
 .drawer.drawer[data-ending-style] { transform: translateX(100%); }
 .drawer.drawer[data-ending-style] { transition-duration: var(--t2); transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
+/*
+ * The drawer's own glass, thicker than the kit's 80 % (Jose, 2026-12-11). Deposit and Bridge are
+ * mostly empty, so the page behind showed through them and the glass's saturation pushed its pink;
+ * the overview's rows hid the same bleed, and the four pages read as different surfaces. At 94 %
+ * every page of the drawer is the same colour and the blur still softens what moves behind it.
+ * Light mode already fills to 94 % through the kit, and its rule outranks this one.
+ */
+[data-blast-ui] .drawer.drawer { --layer-fill: color-mix(in srgb, var(--glass-ground, #131318) 94%, transparent); }
 /* Close, back and the tabs are one 40 px row, whichever layer shows. */
 .close.close { position: absolute; z-index: 1; inset-block-start: 1rem; inset-inline-end: 1rem; inline-size: 2.5rem; block-size: 2.5rem; }
 
@@ -70,13 +88,41 @@
 /* Every block starts and ends on the gutter; the corner belongs to Close. */
 .head { padding: 0 4rem 0.5rem 1rem; }
 .hero { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+/* The total and, when some coins have no price, the mark that says so. */
+.bigRow { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+/* The kit's 32 px icon button holds it; only the glyph is smaller, to sit beside the total not shout. */
+[data-blast-ui] .mark.mark { flex: none; color: var(--c-muted, #98989F); }
+[data-blast-ui] .mark.mark > svg { inline-size: 1.125rem; block-size: 1.125rem; }
+@media (hover: hover) and (pointer: fine) { [data-blast-ui] .mark.mark:hover { color: var(--c-ink, #F5F5F7); } }
+[data-blast-ui] .mark.mark:focus-visible { color: var(--c-ink, #F5F5F7); }
 .big { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; color: var(--c-ink, #F5F5F7); white-space: nowrap; }
 .big small { font-size: 1.25rem; font-weight: 600; color: var(--c-muted, #98989F); }
 .today.today { margin: 0; padding: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .note { margin: 0; padding: 0 1rem; }
 
 .pageHead { flex: none; display: flex; align-items: center; gap: 0.5rem; padding: 0 4rem 0.75rem 1rem; }
+/*
+ * The three pages as tabs wear the outline of the three buttons they slid up from, so the head is
+ * one control across the drawer rather than a filled tab bar replacing outlined buttons (Jose,
+ * 2026-12-11). The kit's segmented row is already the buttons' 40 px and corner, so only the well
+ * and the thumb change: the row keeps the buttons' hairline, and the open page is a quiet fill
+ * inside it instead of a raised grey slab.
+ */
 .pageTabs { flex: 1; min-inline-size: 0; }
+[data-blast-ui] .pageTabs.pageTabs {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.12);
+}
+[data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) {
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.1);
+  box-shadow: none;
+}
+/* The kit sizes an icon from the control that holds it; a segment holds a 16 px one, as the buttons do. */
+[data-blast-ui] .pageTabs.pageTabs > button > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+@media (prefers-contrast: more) {
+  [data-blast-ui] .pageTabs.pageTabs { box-shadow: inset 0 0 0 1px var(--muted); }
+  [data-blast-ui] .pageTabs.pageTabs > :global(.k-thumb) { background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.22); }
+}
 .pageBody { flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
 /* A tall list scrolls; it never squeezes the field above it. */
 .pageBody.pageBody > *,
@@ -108,7 +154,11 @@
 .io > * { min-width: 0; }
 
 /* One grid for the header and every row, so Value and Gain line up and never touch. */
-.th.th, .row.row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 8rem; column-gap: 0.75rem; padding-inline: 0 0.5rem; }
+/* The coin takes the room the figures do not: Value and Gain are short, and a name was cut while
+   they kept spare width (Jose, 2026-12-11). Actions keep their 8 rem: Sell and the quick buy need it. */
+.th.th, .row.row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 8rem; column-gap: 0.75rem; padding-inline: 0 0.5rem; }
+/* The name under the ticker ends in an ellipsis rather than running under the Value column. */
+.coinName { overflow: hidden; text-overflow: ellipsis; }
 .th.th { margin-inline: 0.5rem; }
 .th > :first-child { padding-inline-start: 0.5rem; }
 .list.list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 0.5rem 1rem; }
@@ -125,5 +175,8 @@
 .actions.actions :global(.k-qbuy.ct-bolt) { padding: 0 0.75rem; margin: 0; }
 /* The loading and empty rows: one row's height (the board's `.pf-row` is 60 px tall), centred. */
 .state { min-height: 3.75rem; display: flex; align-items: center; justify-content: center; padding: 0.5rem 1rem; }
-/* A gain we cannot measure (bought outside Blast): a muted dash, and the cell's title says why. */
-.none { color: var(--c-muted, #98989F); }
+/* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
+   says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
+[data-blast-ui] .row.row .none { color: var(--c-muted, #98989F); }
+/* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
+.noGain { cursor: default; }

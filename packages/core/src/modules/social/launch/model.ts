@@ -5,11 +5,12 @@ import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
-import { createQuoteOf, CREATE_LOGO_MAX_BYTES, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
+import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeSaleTagline, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 /**
@@ -111,9 +112,42 @@ export const LAUNCH_LOGO_MAX_BYTES = CREATE_LOGO_MAX_BYTES;
 const BPS = 10_000;
 
 /**
- * ADR 0054's recommended lane with Blast's allocation folded in (Fable
- * review 2026-10-29): V = T = 8,000, the largest curve share whose pool
- * still opens at the curve's last price.
+ * The default curve's shape, pump's: virtual quote to raise target is
+ * 30 : 85 SOL there, 6 : 17 here, so the price climbs ((V + T) / V)^2 = 14.7x
+ * from the first trade to graduation. Blast's curve has no virtual tokens; the
+ * unsold curve tokens burned at graduation play their part.
+ */
+export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
+/** The default raise target in dollars; each quote coin gets it at its live price. */
+export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
+
+/**
+ * Places a launch amount shows and rounds to in this quote: 4 for hashiBTC
+ * (0.053, 0.0187), else 2. Never past `LAUNCH_AMOUNT_DECIMALS`, which a
+ * saved draft must keep.
+ */
+export const launchAmountDecimals = (quoteType: string): number => Math.min(presaleTargetDecimals(quoteType), LAUNCH_AMOUNT_DECIMALS);
+
+const significant = (value: number, digits: number): number => Number(value.toPrecision(digits));
+
+/**
+ * The default starting liquidity and raise target in a quote worth `quoteUsd`
+ * dollars: $3,000 to 2 significant figures, and the curve's shape for the
+ * starting liquidity, to 4 significant figures. Null without a price.
+ */
+export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
+  if (!(quoteUsd > 0)) return null;
+  const places = launchAmountDecimals(quoteType);
+  const target = Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places));
+  const virtual = Number(significant((target * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
+  return target > 0 && target <= LAUNCH_MAX_AMOUNT && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
+}
+
+/**
+ * A new draft. The amounts stay empty until the page knows the quote's price
+ * (`launchDefaultAmounts`). The split is the largest curve share whose pool
+ * opens at the curve's last price on the default shape with Blast's 2.5% of
+ * the tokens and 1.5% of the raise (model.test.ts derives it from the rules).
  */
 export function blankLaunchDraft(quoteType: string): LaunchDraft {
   return {
@@ -124,10 +158,10 @@ export function blankLaunchDraft(quoteType: string): LaunchDraft {
     burnable: true,
     sell_burn_bps: 0,
     quote_type: quoteType,
-    virtual_quote: 8_000,
-    graduation_target: 8_000,
-    curve_bps: 7_823,
-    pool_bps: 1_927,
+    virtual_quote: 0,
+    graduation_target: 0,
+    curve_bps: 8_194,
+    pool_bps: 1_556,
     recipients: [],
     venue: "cetus",
     pool_fee: 10_000,
@@ -463,6 +497,13 @@ export type LaunchArguments = Readonly<{
   feeRate: bigint;
   firstBuy: bigint;
 }>;
+
+/** SUI spent in addition to gas, including the first buy only for a SUI-quoted launch. */
+export function launchOwnSui(draft: LaunchDraft, rules: LaunchRules): bigint {
+  const quote = launchQuote(draft);
+  const firstBuy = quote?.quote_type === CREATE_SUI_QUOTE_TYPE ? toAtomic(draft.first_buy, quote.decimals) : 0n;
+  return BigInt(rules.creation_fee) + firstBuy;
+}
 
 /** The SDK arguments a finished draft converts to; throws for a draft with issues. */
 export function launchArguments(draft: LaunchDraft, rules: LaunchRules): LaunchArguments {

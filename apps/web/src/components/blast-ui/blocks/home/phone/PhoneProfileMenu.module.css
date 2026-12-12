@@ -1,6 +1,7 @@
 /* The board's inline look of the profile ball in the tab bar, and a positioner that steps out
    of the way: kit.css places the menu from the phone frame's corner, not from the ball. */
 [data-blast-ui] .ball.ball {
+  position: relative;
   width: 100%;
   border: 0;
   background: transparent;
@@ -31,4 +32,16 @@
 
 [data-blast-ui] .place {
   display: contents;
+}
+
+/* Unread notifications, with the menu shut: the board's dot, over the ball's top right. */
+[data-blast-ui] .alert {
+  position: absolute;
+  top: calc(50% - 0.75rem - 0.0625rem);
+  right: calc(50% - 0.75rem - 0.0625rem);
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--c-pink-ink, #ff4c98);
+  box-shadow: 0 0 0 2px var(--c-bg, #0a0a0d);
 }

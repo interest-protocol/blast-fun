@@ -44,7 +44,7 @@ import { walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSignInGate, useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
 import { useWalletWithdraw, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
-import { qrPath, shortAddress } from "./wallet-model.ts";
+import { qrPath } from "./wallet-model.ts";
 import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
@@ -140,7 +140,7 @@ function DepositPanel({ address, qr, creation, signer, fetching, error, onRetry 
   onRetry: () => void;
 }>) {
   if (address && qr) {
-    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} short={shortAddress(address)} />;
+    return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
   }
   const code = depositErrorCode(creation, signer, error);
   if (fetching || code === null) return <SpinnerRow label="Loading your address" />;

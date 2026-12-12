@@ -8,9 +8,6 @@ import type { HeaderAccountState } from "#web/components/social/use-header-accou
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
-import { Glass } from "../../../kit/Glass.tsx";
-import { IconButtonLink } from "../../../kit/IconButton.tsx";
-import { BellIcon } from "../../../kit/icons.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
 import styles from "./PhoneHeader.module.css";
@@ -26,9 +23,6 @@ export type PhoneWallet = Readonly<{
 
 export type PhoneHeaderProps = Readonly<{
   homeHref: string;
-  notificationsHref: string;
-  /** Unread notifications: a pink dot on the bell. */
-  unread?: boolean;
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
   walletSwitcher?: ReactNode;
@@ -52,10 +46,11 @@ function walletLabel(wallet: PhoneWallet): string {
 }
 
 /**
- * The phone Home's sticky 60 px header (`header.bar`): the helmet home, the wallet pill with
- * today's move and notifications when signed in, or Sign in for guests.
+ * The phone Home's sticky 60 px header (`header.bar`): the helmet home and the wallet pill
+ * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
+ * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, notificationsHref, unread, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
   return (
     <header className={`bar ${styles.bar}`}>
       <Link aria-label="Blast home" className="press hm-prod" href={homeHref}>
@@ -74,24 +69,12 @@ export function PhoneHeader({ homeHref, notificationsHref, unread, wallet, walle
             </Button>
           </>
         ) : (
-          <Button {...touchPress} className={`mp press ${styles.signIn}`} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
+          <Button {...touchPress} className="mp press" data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
             <span className="mp-v">Sign in</span>
           </Button>
         )}
       </div>
-      <PhoneNotifications accountState={accountState} notificationsHref={notificationsHref} unread={unread} wallet={wallet} />
     </header>
   );
 }
 
-function PhoneNotifications({ accountState, notificationsHref, unread = false, wallet }: Pick<PhoneHeaderProps, "accountState" | "notificationsHref" | "unread" | "wallet">) {
-  const signedIn = accountState ? accountState === "signed-in" : wallet !== null;
-  if (!signedIn) return null;
-  return (
-    <Glass className="hm-bell" dock="md" render={
-      <IconButtonLink {...touchPress} aria-label={unread ? "Notifications, unread" : "Notifications"} dot={unread} href={notificationsHref} size="sm">
-        <BellIcon />
-      </IconButtonLink>
-    } />
-  );
-}

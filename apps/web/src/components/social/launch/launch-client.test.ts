@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Transaction } from "@mysten/sui/transactions";
+import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
+import { MIST_PER_SUI, toBase64 } from "@mysten/sui/utils";
 import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
-import { toBase64 } from "@mysten/sui/utils";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { launchDraftResponseSchema } from "@blast/core/modules/social/contracts/launch.ts";
-import { fetchLatestLaunchDraft, fetchLaunchDraft, requestLaunchStep } from "./launch-client.ts";
+import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, requestLaunchStep, saveLaunchDraft } from "./launch-client.ts";
 import { publishLaunch } from "./launch-publish-flow.ts";
-import { readLatestLaunchDraft } from "#web/lib/backend-api/latest-launch-draft.ts";
 
 const id = "00000000-0000-4000-8000-000000000101";
 const address = `0x${"a".repeat(64)}`;
@@ -23,9 +22,6 @@ const draft = {
   published_launch_id: null, issues: [{ section: "coin", path: "name", message: "Add a name" }], rules,
 };
 const api = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async () => Response.json(body) });
-const legacyList = { drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] };
-const listUrl = "https://dev.blast.test/api/social/me/launches?creator_fee_recipient=1";
-const resumeUrl = `${listUrl}&resume=true`;
 
 test("launch reads accept unfinished stored drafts and reject malformed nested rules", async () => {
   const result = await fetchLaunchDraft(api(draft), id);
@@ -33,119 +29,22 @@ test("launch reads accept unfinished stored drafts and reject malformed nested r
   if (result.status === "ok") assert.deepEqual(result.body, draft);
   const bad = await fetchLaunchDraft(api({ ...draft, rules: { ...rules, creation_fee: 1 } }), id);
   assert.equal(bad.status, "error");
+  const latest = await fetchLaunchDrafts(api({ drafts: [{ draft_id: id, version: 1, updated_at_ms: 2, name: "", symbol: "", logo_url: null }] }));
+  assert.equal(latest.status, "ok");
+  if (latest.status === "ok") assert.equal(latest.body.drafts[0]?.draft_id, id);
   assert.ok(!launchDraftResponseSchema.safeParse({ ...draft, draft: { ...draft.draft, first_buy: 0.00001 } }).success);
 });
 
-test("Launch resumes a versioned draft in one browser request against the legacy backend", async () => {
-  const browserPaths: string[] = [];
-  const upstreamPaths: string[] = [];
-  const fetch: typeof globalThis.fetch = async (input, init) => {
-    const request = new Request(new URL(String(input), resumeUrl), init);
-    browserPaths.push(request.url);
-    request.headers.set("cookie", "blast_session=test");
-    request.headers.set("if-none-match", '"composed"');
-    return readLatestLaunchDraft(request, async (incoming) => {
-      upstreamPaths.push(incoming.url);
-      assert.equal(incoming.headers.get("authorization"), "Bearer token");
-      assert.equal(incoming.headers.get("cookie"), "blast_session=test");
-      assert.equal(incoming.headers.has("if-none-match"), false);
-      return Response.json(upstreamPaths.length === 1 ? legacyList : draft);
-    });
-  };
-  const result = await fetchLatestLaunchDraft({ ...api(null), fetch });
-  assert.deepEqual(result, { status: "ok", body: draft, httpStatus: 200 });
-  assert.deepEqual(browserPaths, [resumeUrl]);
-  assert.deepEqual(upstreamPaths, [listUrl, `https://dev.blast.test/api/social/me/launches/${id}?creator_fee_recipient=1`]);
-});
-
-test("a rolling deploy can still load the draft through the old web adapter", async () => {
-  const paths: string[] = [];
-  const fetch: typeof globalThis.fetch = async (input) => {
-    paths.push(String(input));
-    return Response.json(paths.length === 1 ? legacyList : draft);
-  };
-  const result = await fetchLatestLaunchDraft({ ...api(null), fetch });
-  assert.deepEqual(result, { status: "ok", body: draft, httpStatus: 200 });
-  assert.equal(paths.length, 2);
-});
-
-test("the launch adapter preserves refusals and only an authenticated empty result starts fresh", async () => {
-  let emptyCalls = 0;
-  const empty = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
-    emptyCalls++;
-    return Response.json({ drafts: [] });
-  });
-  assert.equal(emptyCalls, 1);
-  assert.equal(empty.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(await empty.json(), { draft: null });
-  for (const [status, code] of [[401, "unauthorized"], [403, "forbidden"], [429, "rate_limited"]] as const) {
-    const refusal = Response.json({ error: { code } }, { status, headers: { "Retry-After": "9", "X-Request-ID": "refusal-trace", "CDN-Cache-Control": "public, max-age=60" } });
-    let calls = 0;
-    const output = await readLatestLaunchDraft(new Request(resumeUrl), async () => {
-      calls++;
-      return refusal;
-    });
-    assert.equal(calls, 1);
-    assert.equal(output.status, status);
-    assert.equal(output.headers.get("cache-control"), "private, no-store");
-    assert.equal(output.headers.has("cdn-cache-control"), false);
-    assert.equal(output.headers.get("retry-after"), "9");
-    assert.equal(output.headers.get("x-request-id"), "refusal-trace");
-    assert.deepEqual(await output.json(), { error: { code } });
-  }
-  const bad = await readLatestLaunchDraft(new Request(resumeUrl), async () => Response.json({ drafts: [{ draft_id: "../settings" }] }));
-  assert.equal(bad.status, 502);
-  assert.deepEqual(await bad.json(), { error: { code: "invalid_response" } });
-  const html = await readLatestLaunchDraft(new Request(resumeUrl), async () =>
-    new Response("<html>", { headers: { "Content-Type": "text/html", "Set-Cookie": "blast_session=; Max-Age=0" } }));
-  assert.equal(html.status, 502);
-  assert.equal(html.headers.get("content-type"), "application/json");
-  assert.equal(html.headers.has("set-cookie"), false);
-});
-
-test("a failed or aborted legacy detail read never creates a fresh launch", async () => {
-  const controller = new AbortController();
-  const canceled = new Request(resumeUrl, { signal: controller.signal });
-  let calls = 0;
-  const aborted = await readLatestLaunchDraft(canceled, async () => {
-    calls++;
-    controller.abort();
-    return Response.json(legacyList);
-  });
-  assert.equal(calls, 1);
-  assert.equal(aborted.status, 503);
-
-  const missing = Response.json({ error: { code: "not_found" } }, { status: 404, headers: { "X-Request-ID": "detail-trace" } });
-  const result = await readLatestLaunchDraft(new Request(resumeUrl), async (incoming) =>
-    incoming.url === listUrl ? Response.json(legacyList) : missing);
-  assert.equal(result.status, 404);
-  assert.equal(result.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(await result.json(), { error: { code: "not_found" } });
-  assert.equal(result.headers.get("x-request-id"), "detail-trace");
-});
-
-test("an interrupted body or canceled empty reply remains unavailable", async () => {
-  const controller = new AbortController();
-  const canceledEmpty = await readLatestLaunchDraft(new Request(resumeUrl, { signal: controller.signal }), async () => {
-    controller.abort();
-    return Response.json({ drafts: [] });
-  });
-
-  const interruptedBody = await readLatestLaunchDraft(new Request(resumeUrl), async (incoming) => {
-    if (incoming.url === listUrl) return Response.json(legacyList);
-    const body = new ReadableStream({
-      start(stream) { stream.error(new DOMException("Interrupted", "AbortError")); },
-    });
-    return new Response(body, { headers: { "X-Request-ID": "detail-trace" } });
-  });
-
-  for (const result of [canceledEmpty, interruptedBody]) {
-    assert.equal(result.status, 503);
-    assert.equal(result.headers.get("cache-control"), "private, no-store");
-    assert.equal(result.headers.get("retry-after"), "5");
-    assert.deepEqual(await result.json(), { error: { code: "service_unavailable" } });
-  }
-  assert.equal(interruptedBody.headers.get("x-request-id"), "detail-trace");
+test("every draft call says this client renders a creator-fee recipient, so the server shows and saves drafts that have one", async () => {
+  const urls: string[] = [];
+  const seen = (body: unknown) => ({ getAccessToken: async () => "token", fetch: async (url: RequestInfo | URL) => { urls.push(String(url)); return Response.json(body); } });
+  await fetchLaunchDrafts(seen({ drafts: [] }));
+  await fetchLaunchDraft(seen(draft), id);
+  await saveLaunchDraft(seen(draft), id, 1, draft.draft, {});
+  await abandonLaunchDraft(seen({}), id);
+  await requestLaunchStep(seen({}), id, 1, address, "publish_coin", null, "wallet");
+  assert.equal(urls.length, 5);
+  for (const url of urls) assert.equal(new URL(url, "https://blast.test").searchParams.get("creator_fee_recipient"), "1", url);
 });
 
 test("launch step keeps byte decoding in the signing verifier and accepts additive plan fields", async () => {
@@ -155,6 +54,36 @@ test("launch step keeps byte decoding in the signing verifier and accepts additi
   const result = await requestLaunchStep(api(plan), id, 1, address, "publish_coin", null, "sponsored");
   assert.equal(result.status, "ok");
   if (result.status === "ok") assert.equal(result.body.steps[0].sponsorship?.transaction_bytes, "%not base64%");
+});
+
+test("the launch refusal gives the signer an exact deposit before any signature", async () => {
+  const funding = { kind: "gas", balance_mist: "20000000", gas_mist: "2000000001", launch_mist: "1000000000" };
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "insufficient_gas", funding } }, { status: 409 }) },
+    client: {} as ClientWithCoreApi,
+    storage: { getItem: () => null, setItem: () => assert.fail("unexpected save"), removeItem: () => assert.fail("unexpected delete") },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("unexpected signing"),
+  }), {
+    deposit: { address, title: "Deposit 2.980000001 SUI", quoted: true },
+    message: "You have 0.02 SUI. You need 3.000000001 SUI in total. That includes a 2.000000001 SUI gas reserve and 1 SUI in launch costs. Code: insufficient_gas.",
+  });
+});
+
+test("an older launch refusal reads the signer balance and uses the initial gas reserve", async () => {
+  const client = { core: { async getBalance({ owner }: { owner: string }) {
+    assert.equal(owner, address);
+    return { balance: { balance: "1" } };
+  } } } as unknown as ClientWithCoreApi;
+  await assert.rejects(publishLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error: { code: "insufficient_gas" } }, { status: 409 }) },
+    client, storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: () => assert.fail("unexpected signing"),
+  }), {
+    deposit: { address, title: "Deposit 1.999999999 SUI", quoted: true },
+    message: "You have 0.000000001 SUI. You need 2 SUI for the launch gas reserve. Code: insufficient_gas.",
+  });
 });
 
 test("malformed launch plans keep the specific refusal before any wallet or chain call", async () => {
@@ -189,75 +118,85 @@ test("launch verifies the wallet before sponsorship, then refuses altered bytes 
   }
 });
 
-test("a wallet-paid launch step is built, signed and sent by the creator, with no sponsor", async () => {
-  // The creator pays launch gas (owner ruling 2026-12-05): the server answers a
-  // resolved transaction with no sponsorship, and the browser submits it itself.
+test("saved bytes carried past a first-buy change are looked up, and a failed one is rebuilt in the same attempt", async () => {
   const transaction = new Transaction();
   transaction.setSender(address);
-  transaction.setGasPrice(1_000);
-  transaction.setGasBudget(1_080_000_000n);
-  transaction.setGasPayment([{ objectId: `0x${"c".repeat(64)}`, version: "7", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: `0x${"ab".padStart(64, "0")}`, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
   transaction.moveCall({ target: `${address}::example::call` });
-  const own = await transaction.build();
-  const plan = { draft_id: id, version: 1, launchpad_original_package_id: address,
-    core_original_package_id: address, deployment_fingerprint: "a".repeat(64),
-    steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] };
-  const calls: string[] = [];
-  const saved: string[] = [];
-  const failed = { $kind: "FailedTransaction", FailedTransaction: { digest: "failed" } };
-  const client = {
-    core: {
-      async getTransaction({ digest }: { digest: string }) { throw new TransactionError("notFound", digest); },
-      async executeTransaction({ transaction: bytes }: { transaction: Uint8Array }) {
-        calls.push(`execute ${toBase64(bytes)}`);
-        return failed;
-      },
-      async waitForTransaction() { return failed; },
-    },
-  } as unknown as ClientWithCoreApi;
-
+  const built = await transaction.build();
+  const saved = { bytes: toBase64(built), digest: TransactionDataBuilder.getDigestFromBytes(built), reservationId: id, package: address, corePackage: address };
+  const progress = (carried: boolean) => JSON.stringify({ version: 1, transactions: { publish_coin: { ...saved, ...(carried ? { carried: true } : {}) } } });
+  // If the original lands during the funding check, resume its receipt without
+  // asking for a deposit or replacing the only saved copy of its digest.
+  let lookups = 0;
+  const lateReceipt = { core: { getTransaction: async ({ digest }: { digest: string }) => {
+    assert.equal(digest, saved.digest);
+    if (++lookups === 1) throw new TransactionError("notFound", digest);
+    return { $kind: "Transaction", Transaction: { digest } };
+  } } } as unknown as ClientWithCoreApi;
+  const confirmed = new Error("observed the original receipt");
   await assert.rejects(publishLaunch({
-    api: { getAccessToken: async () => "token", fetch: async (url, init) => {
-      calls.push(`fetch ${String(url)} ${JSON.parse(String(init?.body)).fee}`);
-      return Response.json(plan);
-    } },
-    client,
-    storage: { getItem: () => null, setItem: (_key, value) => { saved.push(value); }, removeItem: () => {} },
-    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
-    sign: async (bytes) => {
-      calls.push(`sign ${toBase64(bytes)}`);
-      return { bytes: toBase64(bytes), signature: "signature" };
-    },
-  }), /failed on-chain/);
+    api: { getAccessToken: async () => "token", fetch: async () => Response.json({
+      error: { code: "insufficient_gas", funding: { kind: "gas", balance_mist: "0", gas_mist: "2000000000", launch_mist: "0" } },
+    }, { status: 409 }) },
+    client: lateReceipt, draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    storage: { getItem: () => progress(false), setItem: () => assert.fail("unexpected overwrite"), removeItem: () => {} },
+    sign: () => assert.fail("unexpected signing"),
+    onConfirmed: (_step, digest) => { assert.equal(digest, saved.digest); throw confirmed; },
+  }), (error) => error === confirmed);
+  // The lookup says those bytes failed on chain.
+  const client = { core: { getTransaction: async () => ({ $kind: "FailedTransaction" }) } } as unknown as ClientWithCoreApi;
 
-  // One plan request, the server's own bytes signed and sent to Sui, and no sponsor call.
-  assert.deepEqual(calls, [
-    `fetch /api/social/me/launches/${id}/publish?creator_fee_recipient=1 wallet`,
-    `sign ${toBase64(own)}`,
-    `execute ${toBase64(own)}`,
-  ]);
-  const checkpoint = JSON.parse(saved[0]!) as { transactions: { publish_coin: Record<string, unknown> } };
-  assert.equal(checkpoint.transactions.publish_coin.bytes, toBase64(own));
-  assert.equal(checkpoint.transactions.publish_coin.reservationId, undefined);
+  // Carried bytes failed for a version the draft moved past: that is not this
+  // attempt's news, so the step is built again. The server's answer here is
+  // malformed, which is where this attempt stops — after asking for the step.
+  for (const [carried, message] of [[true, /invalid launch step/], [false, /failed on-chain/]] as const) {
+    const written: string[] = [];
+    await assert.rejects(publishLaunch({
+      api: api({}), client,
+      storage: { getItem: () => progress(carried), setItem: (_key, value) => written.push(value), removeItem: () => {} },
+      draftId: id, version: 1, creator: address, fee: "sponsored", progress: () => {},
+      sign: async () => { throw new Error("unexpected signing"); },
+    }), message, String(carried));
+    // Either way the failed step is dropped, so nothing resends those bytes.
+    assert.deepEqual(JSON.parse(written.at(-1)!).transactions, {});
+  }
 });
 
-test("a refused launch step names its reason, so a sponsor's gas cap is not a bare dry_run_failed", async () => {
-  const refuse = (error: Record<string, unknown>) => publishLaunch({
-    api: { getAccessToken: async () => "token", fetch: async () => Response.json({ error }, { status: 422 }) },
-    client: {} as ClientWithCoreApi,
-    storage: { getItem: () => null, setItem: () => { throw new Error("unexpected checkpoint"); }, removeItem: () => {} },
-    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
-    sign: async () => { throw new Error("unexpected signing"); },
-  });
+test("carried bytes this attempt signed and lost on chain are reported, not rebuilt again", async () => {
+  const transaction = new Transaction();
+  transaction.setSender(address);
+  transaction.setGasBudget(1_000_000n);
+  transaction.setGasPrice(1_000n);
+  transaction.setGasPayment([{ objectId: `0x${"ab".padStart(64, "0")}`, version: "1", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" }]);
+  transaction.moveCall({ target: `${address}::example::call` });
+  const built = await transaction.build();
+  const digest = TransactionDataBuilder.getDigestFromBytes(built);
+  const saved = { bytes: toBase64(built), digest, package: address, corePackage: address, carried: true };
+  const plan = { draft_id: id, version: 1, launchpad_original_package_id: address, core_original_package_id: address,
+    deployment_fingerprint: "a".repeat(64), steps: [{ kind: "publish_coin", transaction: await transaction.toJSON() }] };
+  // Never found by a lookup: the chain's answer to these bytes is the send's
+  // own, and it is a failure.
+  const client = { core: {
+    getTransaction: async () => { throw new TransactionError("notFound", digest); },
+    getBalance: async () => ({ balance: { balance: String(10n * MIST_PER_SUI) } }),
+    executeTransaction: async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest } }),
+    waitForTransaction: async () => ({ $kind: "FailedTransaction", FailedTransaction: { digest } }),
+  } } as unknown as ClientWithCoreApi;
 
-  await assert.rejects(refuse({ code: "dry_run_failed", move_abort: null, reason: "gas_cap_exceeded" }), {
-    message: "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry. Code: dry_run_failed/gas_cap_exceeded.",
-  });
-  await assert.rejects(refuse({ code: "insufficient_gas" }), {
-    message: "Add SUI to this wallet to cover the network fees, then launch again. Code: insufficient_gas.",
-  });
-  // Only published reasons reach the screen; any other server text stays off it.
-  await assert.rejects(refuse({ code: "dry_run_failed", reason: "node said <b>no</b>" }), {
-    message: "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry. Code: dry_run_failed.",
-  });
+  // These bytes failed for this attempt, carried or not: rebuilding the step
+  // here would ask the creator to sign and send the same launch a second time.
+  let signs = 0;
+  await assert.rejects(publishLaunch({
+    api: api(plan), client,
+    storage: { getItem: () => JSON.stringify({ version: 1, transactions: { publish_coin: saved } }), setItem: () => {}, removeItem: () => {} },
+    draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+    sign: async (bytes) => {
+      signs += 1;
+      return { bytes: toBase64(bytes), signature: "sig" };
+    },
+  }), /failed on-chain/);
+  assert.equal(signs, 1);
 });

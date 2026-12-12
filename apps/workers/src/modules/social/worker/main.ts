@@ -102,8 +102,6 @@ export function openSocialWorker(
       ...notificationSteps({
         batchSize: config.batchSize,
         retentionDays: config.retentionDays,
-        unlockLeadDays: config.unlockLeadDays,
-        participantMilestones,
       }),
       // Last: once a UTC day it values every account (OA-25 Q16); nothing else reads it.
       ...portfolioSnapshotSteps({

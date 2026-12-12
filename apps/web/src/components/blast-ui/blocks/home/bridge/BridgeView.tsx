@@ -126,6 +126,8 @@ export type BridgeFormStep = Readonly<{
   flip: Readonly<{ label: string; off: boolean }>;
   /** Mayan's route and arrival time once quoting starts. */
   route: Readonly<{ name: string; eta: string }> | null;
+  /** Nothing to show under the fields and nothing coming, so their reserved places are not held. */
+  bare: boolean;
   /** A rate is on its way: the facts rows stand in their places, waiting for their figures. */
   quoting: boolean;
   /**
@@ -504,6 +506,10 @@ function WalletLine({ text, address }: Readonly<{ text: string; address?: string
  * moved the button on a flip, which lands on an empty amount because each direction is its own
  * component. Holding the message line only after a press moved it when a balance read finished. The
  * brief asks that flipping move neither field nor the button, so the cost is paid once, here.
+ *
+ * The one exception is `bare`: with no wallet and an empty form nothing can arrive but a keystroke,
+ * and holding 130 px for it left the button floating (Jose, 2026-12-11). Every case above has a
+ * wallet, so none of them is `bare`.
  */
 function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const { action, details, get, line, route } = view;
@@ -517,7 +523,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
   const terms = (details !== null || view.quoting) && !action.off;
   return (
     <>
-      <div aria-live="polite" className={`ws-rt ${styles.route}`}>
+      <div aria-live="polite" className={clsx("ws-rt", styles.route, view.bare && styles.gone)}>
         {route ? (
           <>
             <span className="ws-rtn"><RouteBolt />{route.name}</span>
@@ -525,7 +531,7 @@ function QuoteFacts({ view }: Readonly<{ view: BridgeFormStep }>) {
           </>
         ) : null}
       </div>
-      <div aria-live="polite" className={styles.line}>
+      <div aria-live="polite" className={clsx(styles.line, view.bare && styles.bare)}>
         {terms ? <FactRows coin={get.coin} details={details} fees={view.fees} quoting={view.quoting} /> : null}
         {line.text ? <p className="ws-line" data-err={line.err} id={BRIDGE_FIELD.line}>{line.text}</p> : null}
       </div>

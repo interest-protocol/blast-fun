@@ -5,9 +5,12 @@ import { addProtocolAllocation } from "@interest-protocol/blast-sdk/launchpad";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 
-import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {
   blankLaunchDraft,
+  LAUNCH_CURVE_SHAPE,
+  launchDefaultAmounts,
+  launchFigures,
   launchArguments,
   launchIssues,
   launchSplit,
@@ -38,13 +41,16 @@ const RULES: LaunchRules = {
 };
 const LOGO = "https://assets.blast.fun/create-logos/pip.webp";
 
+/** The page's default amounts for SUI at $0.63 (2026-12-03): 4,800 / 1,694. */
+const SUI_AMOUNTS = launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0.63)!;
+
 function finished(change: Partial<LaunchDraft> = {}): LaunchDraft {
-  return { ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), name: "Pip", symbol: "PIP", ...change };
+  return { ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), ...SUI_AMOUNTS, name: "Pip", symbol: "PIP", ...change };
 }
 
 /** Curve-terminal and DEX-opening valuations, as the SDK derives them from the plan the draft builds. */
-function valuations(draft: LaunchDraft) {
-  const args = launchArguments(draft, RULES);
+function valuations(draft: LaunchDraft, rules = RULES) {
+  const args = launchArguments(draft, rules);
   const economics = deriveLaunchEconomics({
     atomicSupply: memeAtomicSupply(draft.decimals),
     allocationPlan: addProtocolAllocation(args.allocationPlan, { memeBps: BigInt(RULES.protocol_meme_bps), quoteBps: BigInt(RULES.protocol_quote_bps) }),
@@ -59,6 +65,44 @@ test("the default draft is complete once named, and its pool opens at the curve'
   assert.deepEqual(launchIssues(draft, { rules: RULES, logoUrl: LOGO }), []);
   const { curve, dex } = valuations(draft);
   assert.ok(Math.abs(dex - curve) / curve < 0.001, `pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
+});
+
+test("the default split is the largest curve share whose pool opens at the curve's last price under the rules", () => {
+  // Constant product with virtual quote V: the curve ends at (V + T)^2 / (V * curve) per token; the pool opens at
+  // (1 - Blast's raise share) * T / pool. Equal prices: pool / curve = (1 - q) * V * T / (V + T)^2.
+  const { virtual: v, raise: t } = LAUNCH_CURVE_SHAPE;
+  const ratio = (1 - RULES.protocol_quote_bps / 10_000) * (v * t) / (v + t) ** 2;
+  const available = 10_000 - RULES.protocol_meme_bps;
+  const curve = Math.round(available / (1 + ratio));
+  const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
+  assert.deepEqual([blank.curve_bps, blank.pool_bps], [curve, available - curve]);
+  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve");
+});
+
+test("each raise coin defaults to $3,000 at its price, never past four places", () => {
+  const rules: LaunchRules = {
+    ...RULES,
+    quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_HASHI_BTC_QUOTE_TYPE],
+    cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_HASHI_BTC_QUOTE_TYPE]: [[200, 10_000]] },
+  };
+  const cases = [
+    [CREATE_SUI_QUOTE_TYPE, 0.63, { virtual_quote: 1_694, graduation_target: 4_800 }],
+    [CREATE_QUOTE_TYPE, 0.9998, { virtual_quote: 1_059, graduation_target: 3_000 }],
+    [CREATE_HASHI_BTC_QUOTE_TYPE, 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
+    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 458.8, graduation_target: 1_300 }],
+  ] as const;
+  for (const [quote, usd, expected] of cases) {
+    const amounts = launchDefaultAmounts(quote, usd);
+    assert.deepEqual(amounts, expected, `${quote} at $${usd}`);
+    const draft = finished({ quote_type: quote, ...amounts });
+    assert.deepEqual(parseLaunchDraft(JSON.parse(JSON.stringify(draft))), draft, "a saved draft keeps the amounts");
+    assert.deepEqual(launchIssues(draft, { rules, logoUrl: LOGO }), []);
+    const { curve, dex } = valuations(draft, rules);
+    assert.ok(Math.abs(dex - curve) / curve < 0.001, `${quote}: pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
+    const figures = launchFigures(draft, rules)!;
+    assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
+  }
+  assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
 });
 
 test("a supplied creator X recipient must resolve to a nonempty handle before publishing", () => {
@@ -182,9 +226,9 @@ test("pool fee shares must add up to 100%, with distinct fee recipients", () => 
   assert.ok(launchIssues(finished({ burn_fee_bps: 100 }), { rules: RULES, logoUrl: LOGO }).some((issue) => issue.path === "fee_total"));
 });
 
-test("a draft needs its logo, name and ticker", () => {
+test("a draft needs its logo, name, ticker and amounts", () => {
   const issues = launchIssues(blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), { rules: RULES, logoUrl: null });
-  assert.deepEqual(issues.map((issue) => issue.path), ["logo", "name", "symbol"]);
+  assert.deepEqual(issues.map((issue) => issue.path), ["logo", "name", "symbol", "virtual_quote", "graduation_target"]);
   assert.deepEqual(launchIssues(finished({ symbol: "1PIP" }), { rules: RULES, logoUrl: LOGO }).map((issue) => issue.path), ["symbol"]);
 });
 

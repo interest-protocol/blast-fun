@@ -12,6 +12,22 @@ import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/da
  */
 
 /** blast-infra's pipelines (`chain_read_v1.watermark`): `market` writes trades and prices, `presale` presales, lifecycle and activity. */
+/**
+ * The slot sentinel, and the widest slot a row can hold: blast-infra writes
+ * `u32::MAX` in `tx_slot`, `event_slot` and `part` for a row that is not a
+ * real event position (a balance row), so a slot does not fit `int4`. The
+ * columns are `bigint`; a cursor that lands on such a row and casts its
+ * slots to `::int` raises "integer out of range" on that pass and on every
+ * pass after it, which stops the step for good.
+ *
+ * It lives here, beside `readStepCursor`, because it belongs to the cursor
+ * and not to any one step. It was copied into both step modules, their two
+ * integration tests and the loadtest, and in #585 one copy was raised while
+ * the rest stayed: a sentinel every reader must agree on is worth exactly
+ * one definition.
+ */
+export const SLOT_MAX = 4_294_967_295;
+
 export type SocialWorkerPipeline = "market" | "presale";
 
 export type SocialWorkerBounds = Readonly<{

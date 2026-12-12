@@ -1,24 +1,31 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
+import { Chip } from "../../../kit/Chip.tsx";
+import { WalletIcon } from "../../../kit/icons.tsx";
 import { PhoneHeader } from "./PhoneHeader.tsx";
+
+/** The app's wallet switcher stands in as the board's address pill. */
+function AddressPill() {
+  return <Chip aria-label="Wallets, active: 0x7a3f…c91e" num><WalletIcon />0x7a3f…c91e</Chip>;
+}
 
 const examples: KitExample[] = [
   {
-    // The phone board's first frame: $14,251, up $96.40 today, no unread.
+    // The phone board's first frame: $14,251, up $96.40 today.
     id: "phone-header",
     title: "Header, signed in",
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
+      <PhoneHeader homeHref="#home" wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
     ),
   },
   {
-    id: "phone-header-down-unread",
-    title: "Header, a red day, unread notifications",
+    id: "phone-header-down",
+    title: "Header, a red day",
     frame: "phone",
     height: 60,
     render: () => (
-      <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread wallet={{ value: "$1,204,880", today: { text: "−1.15%", dir: "down" } }} />
+      <PhoneHeader homeHref="#home" wallet={{ value: "$1,204,880", today: { text: "−1.15%", dir: "down" } }} />
     ),
   },
   {
@@ -28,9 +35,29 @@ const examples: KitExample[] = [
     height: 120,
     render: () => (
       <>
-        <PhoneHeader homeHref="#home" notificationsHref="#notifications" unread
+        <PhoneHeader homeHref="#home"
           wallet={{ value: "$1,284,000,000.75", today: { text: "\u221277.88%", dir: "down" } }} />
-        <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={{ value: "$0.00", today: null }} />
+        <PhoneHeader homeHref="#home" wallet={{ value: "$0.00", today: null }} />
+      </>
+    ),
+  },
+  {
+    // Jose's own account, 2026-12-11: a short total and no 24-hour move yet. The pill must hug the
+    // figure instead of reserving a fixed 8rem for a move that is not there.
+    id: "phone-header-switcher",
+    title: "Header with the wallet switcher: loading, a short total, a long total, a nine-figure total",
+    frame: "phone",
+    height: 240,
+    render: () => (
+      <>
+        {/* Loading first: its two slots must be exactly as wide as the loaded ones below it. */}
+        <PhoneHeader accountState="loading" homeHref="#home" wallet={null} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
+          wallet={{ value: "$171", today: null }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
+          wallet={{ value: "$14,251", today: { text: "+0.68%", dir: "up" } }} />
+        <PhoneHeader accountState="signed-in" homeHref="#home" walletSwitcher={<AddressPill />}
+          wallet={{ value: "$1,284,000,000.75", today: { text: "\u221277.88%", dir: "down" } }} />
       </>
     ),
   },
@@ -40,7 +67,7 @@ const examples: KitExample[] = [
     title: "Header, signed out",
     frame: "phone",
     height: 60,
-    render: () => <PhoneHeader homeHref="#home" notificationsHref="#notifications" wallet={null} />,
+    render: () => <PhoneHeader homeHref="#home" wallet={null} />,
   },
 ];
 
