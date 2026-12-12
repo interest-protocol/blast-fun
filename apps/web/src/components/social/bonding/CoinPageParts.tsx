@@ -337,7 +337,16 @@ const CHECK_BANDS: Readonly<Record<"top10" | "dev", readonly [number, number]>> 
 
 type CheckState = "ok" | "watch" | "risk";
 
-/** The checks the board names, in its order, less the two no read answers yet (snipers, insiders). */
+/**
+ * The checks the board names, in its order, less the ones no read answers.
+ *
+ * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Three of them
+ * have data on the read this page makes. `sniper_bps` and `insider_bps` ride on the lane stat
+ * Home's stream carries and this page's does not decode; supply is on the market read, which the
+ * page does not make. None of the three is drawn greyed, pending or as a dash: a check with no
+ * measurement behind it is not a check, and a row that only ever says "unknown" teaches people to
+ * skip the block.
+ */
 const CHECK_KEYS = ["top10", "dev", "liq"] as const;
 
 const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
@@ -359,6 +368,10 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  * behind and the sentence a screen reader hears. The verdict is the worst state among the checks
  * that have a figure: with nothing measured there is no word at all, because "Clean" over a coin
  * nobody has looked at is a lie told confidently.
+ *
+ * The word is true of the checks drawn under it and claims nothing wider, which is why it is spoken
+ * with their number: the eye gets the word over the list it covers, and a reader who cannot see
+ * that list is told how much ground it covers rather than being left to assume all of it.
  */
 export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
   const rows = CHECK_KEYS.flatMap((key) => {
@@ -371,7 +384,7 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
   return <section className={`${styles.card} ${styles.checks}`} aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {worst ? <span aria-label={`${VERDICT[worst]} on ${states.length} ${states.length === 1 ? "check" : "checks"}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
