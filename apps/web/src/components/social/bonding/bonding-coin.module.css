@@ -143,9 +143,17 @@
     position: sticky;
     top: var(--stick-top, 5rem);
     /*
-     * Its own height, not the column's. A stretched item fills the column and the cap below then
-     * holds it there, which drew 134px of blank card under the button and, at the foot of the page,
-     * carried the Buy/Sell switch up under the header.
+     * Its own height, not the column's: a stretched item fills the column and the cap below then
+     * holds it there, which drew 134px of blank card under the button.
+     *
+     * It does not stop the card riding up at the foot of the page. Wherever the cap bites, the
+     * column ends 84px before the card could stay pinned -- 96px of trailing page padding less the
+     * 12px the cap leaves -- so the top reaches -8 and the Buy/Sell switch goes under the header,
+     * at 1366x650 exactly as at 1440x900. That is what a sticky box does when its container ends.
+     * Amount, presets and slippage stay on the screen and one notch of the wheel brings the switch
+     * back; the alternatives are to shrink the box on every screen or to hard-code this page's
+     * trailing space, so it is written down rather than tuned away. Where the card is shorter than
+     * the cap -- 1920x1080 -- it holds its top to the last pixel of the page.
      */
     align-self: start;
     /* Never taller than the screen under the header: a Buy button below the fold cannot be pressed. */
