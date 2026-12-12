@@ -23,22 +23,19 @@ import {
 } from "@blast/core/web/contracts/wallets.ts";
 
 import type { SettingsPatch } from "./settings-model";
-import { callSocialApi, type ApiResult, type SocialApiOptions } from "../social-api.ts";
+import { callSocialApi, exactSocialResponse, type ApiResult, type SocialApiOptions } from "../social-api.ts";
 
 /**
  * Settings and wallet actions use the current viewer's authenticated session.
  */
 type Options = SocialApiOptions;
 
-// The shared API can add settings before this web build knows about them.
-const settingsResponse = socialSettingsResponseSchema.strip();
-
 export function fetchSettings(options: Options): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, settingsResponse);
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, socialSettingsResponseSchema);
 }
 
 export function saveSettings(options: Options, patch: SettingsPatch): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, settingsResponse);
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, socialSettingsResponseSchema);
 }
 
 /** `purpose` "unlink" asks for the message that proves the wallet agrees to leave; the default is a link. */
@@ -48,7 +45,8 @@ export function requestWalletChallenge(
   purpose?: SocialWalletChallengePurpose,
 ): Promise<ApiResult<SocialWalletChallenge>> {
   const body = purpose ? { address, purpose } : { address };
-  return callSocialApi(options, SOCIAL_WALLET_CHALLENGE_PATH, { method: "POST", body }, socialWalletChallengeSchema);
+  // Read exactly as declared: this is what the reader signs.
+  return callSocialApi(options, SOCIAL_WALLET_CHALLENGE_PATH, { method: "POST", body }, exactSocialResponse(socialWalletChallengeSchema));
 }
 
 export function linkWallet(
