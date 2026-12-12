@@ -4,6 +4,7 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { coinStatsOf, traderHealthOf } from "#web/components/social/app-home/trader-stats.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -78,7 +79,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ChartCard, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -853,7 +854,27 @@ function coinPageMarket(page: CoinPage, view: View) {
   return { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint: provenance?.checkpoint ?? null };
 }
 
-function CoinTradePlacement({ execution, symbol }: Readonly<{ execution: ReactNode; symbol: string | null }>) {
+/**
+ * The checks, built from the row the facts row already paid for.
+ *
+ * `traderHealthOf` and `coinStatsOf` are Home's own: the same share reads the same on both screens,
+ * carries the same "old" marker when the feed is behind, and says the same sentence aloud. The live
+ * stat is not passed because this page's stream decodes only the header figures -- the lanes stream
+ * Home listens to carries the health numbers, this one does not -- so the read is the whole source,
+ * and that is why Snipers and Insiders, which no read answers, draw no row rather than an empty one.
+ */
+function CoinChecks({ view }: Readonly<{ view: View }>) {
+  const { coin } = useHomeCoin(view.identity.coinType, null);
+  const market = useHomeCoinMarket(view.identity.coinType, null);
+  if (!coin) return null;
+  const health = traderHealthOf(undefined, "24h", undefined, false, coin);
+  const liquidity = market.liquidityUsd === null ? undefined
+    : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
+  // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
+  return <ChecksPanel stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })} />;
+}
+
+function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
@@ -869,6 +890,10 @@ function CoinTradePlacement({ execution, symbol }: Readonly<{ execution: ReactNo
   return <>
     {phone ? (
       <>
+        {/* The phone has no pinned column, so the checks take their place in the page's own flow,
+            after the market and before the details. Leaving them out at 390px would have shipped a
+            panel that exists on one width only. */}
+        {checks}
         <div className={styles.tradeDock} data-coin-trade-dock="">
           <Button aria-haspopup="dialog" onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });
@@ -882,9 +907,11 @@ function CoinTradePlacement({ execution, symbol }: Readonly<{ execution: ReactNo
     ) : (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
         <div className={styles.pinZone}>
-          <section aria-label="Trade" className={`${styles.card} ${styles.tradeCard}`} ref={hydrated ? placeExecution : undefined}>
+          {/* `tradeCard` is gone with the rule that pinned it: the block around it holds the pin now. */}
+          <section aria-label="Trade" className={styles.card} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>
+          {checks}
         </div>
       </aside>
     )}
@@ -1027,7 +1054,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} />
+        <CoinTradePlacement execution={slot("execution")} checks={<CoinChecks view={view} />} symbol={view.identity.symbol} />
         <div className={styles.details}>
           {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
             <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>

@@ -62,6 +62,22 @@
 .pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
 .pressureWallets { color: var(--muted); }
 
+/* The checks: a label and a share per row, and one word for the lot. */
+.checks { display: grid; gap: .75rem; }
+.checksHead { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.checksHead h2 { margin: 0; font-size: .9375rem; font-weight: 650; }
+.verdict { border-radius: var(--r-inner); padding: .125rem .5rem; font-size: .75rem; font-weight: 650; background: var(--chip); color: var(--ink-2); }
+.verdict[data-state="ok"] { color: var(--up); }
+.verdict[data-state="risk"] { color: var(--down); }
+.checkRows { display: grid; gap: .5rem; margin: 0; }
+.checkRows > div { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.checkRows dt { color: var(--muted); font-size: .8125rem; }
+.checkRows dd { margin: 0; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.checkRows > div[data-state="watch"] dd { color: var(--warn); }
+.checkRows > div[data-state="risk"] dd { color: var(--down); }
+/* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
+.said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .activityPanel { margin-top: .625rem; }
 .progressCard .raised b { font-size: 1.5rem; }
 .progressCard .stats { margin-top: .75rem; }
@@ -138,67 +154,42 @@
  */
 @container coin-page (width >= 52rem) {
   /*
-   * The Buy box follows the reader down; the column does not. Pinning the whole column would carry
-   * everything that joins it later -- Checks, Claim fees -- off the bottom of the screen, which is
-   * why the board pins the box on its own (canvas note n3). The column stretches over both grid
-   * rows so the box has the page's height to travel in; a box in a content-height column cannot
-   * move at all.
+   * The Buy box and the cards under it pin together, as one block.
+   *
+   * Three layouts were measured here and only this one keeps every card reachable AND on the
+   * screen. Pinning the whole column (what the page did first) carried Checks off the bottom, which
+   * is the fault canvas note n3 records. Pinning the box alone, inside a row holding the column's
+   * slack, fixed the overlap but pushed Checks to the column's end -- measured y=1337 on a
+   * graduated coin at 1440x900, a screenful and a half below the fold, which is the same fault by
+   * another route. Pinning the group puts Checks directly under the box where the board draws it,
+   * and no card can hide behind another because they travel as one piece.
+   *
+   * The column is content-height, so the block is only as tall as its cards; the cap is what keeps
+   * it honest once enough of them join, and the overflow is `auto` rather than `contain`, so the
+   * page keeps scrolling when the rail reaches its end.
    */
-  .aside {
-    align-self: stretch;
-    /*
-     * One explicit row, and it takes the column's slack. The cards that follow -- Checks, Your
-     * position -- land in implicit `auto` rows below it, so the first row is exactly the space the
-     * Buy box may travel through and the pin ends where the next card begins. Without it the box
-     * stays pinned over its own siblings: a card placed after it scrolls up and disappears behind
-     * it, which at 1440x900 meant Checks was never visible at all.
-     */
-    grid-template-rows: minmax(0, 1fr);
-  }
-  /*
-   * The trade card alone, inside the one row that holds the slack. `.aside > .card` would catch
-   * every card that joins the column -- Checks, Your position -- and pin them all to the same top,
-   * one over another; pinning inside the row bounds the travel instead of naming the exception.
-   */
-  .pinZone > .tradeCard {
+  /* The column spans both grid rows, so the block inside it has the page's height to travel in. */
+  .aside { align-self: stretch; }
+  .pinZone {
     position: sticky;
     top: var(--stick-top, 5rem);
+    display: grid;
     /*
-     * Its own height, not the column's: a stretched item fills the column and the cap below then
-     * holds it there, which drew 134px of blank card under the button.
-     *
-     * It does not stop the card riding up at the foot of the page. Wherever the cap bites, the
-     * column ends 84px before the card could stay pinned -- 96px of trailing page padding less the
-     * 12px the cap leaves -- so the top reaches -8 and the Buy/Sell switch goes under the header,
-     * at 1366x650 exactly as at 1440x900. That is what a sticky box does when its container ends.
-     * Amount, presets and slippage stay on the screen and one notch of the wheel brings the switch
-     * back; the alternatives are to shrink the box on every screen or to hard-code this page's
-     * trailing space, so it is written down rather than tuned away. Where the card is shorter than
-     * the cap -- 1920x1080 -- it holds its top to the last pixel of the page.
+     * Each card keeps its own height. Without this the grid shares the cap between them and shrinks
+     * the Buy box to fit: at 1366x650 it came out 388px against its 511px of content, and since a
+     * card clips what overflows, "Buy AUG" sat 109px below the card's own edge with no way to
+     * reach it. The cap belongs to the block, and the block scrolls; the cards do not shrink.
      */
-    align-self: start;
+    grid-auto-rows: max-content;
+    gap: 1.25rem;
     /*
-     * Never taller than the screen under the header -- a Buy button below the fold cannot be
-     * pressed -- and never taller than the row it travels in, so a short column cannot hold a card
-     * bigger than itself. Whatever the cap cuts off scrolls inside the card, so no control is out
-     * of reach.
-     *
-     * The box still leaves at the foot of the page, and that is the point of the row rather than a
-     * fault in it: the row ends where Checks begins, so the last screenful hands the column over.
-     * Measured at the foot with a probe card in place: 1440x900 and 1920x1080 on a graduated coin
-     * hold top 76; a bonding coin, whose card is taller, goes to -70 as it leaves. In every case
-     * the card below is fully visible and never overlapped, which is what the pin is bounded for.
+     * Never taller than the screen under the header: a Buy button below the fold cannot be pressed,
+     * and a check nobody scrolls to is not a check. Past the cap the block scrolls inside itself,
+     * so every card stays reachable without the page moving under the reader.
      */
-    max-height: min(100%, calc(100dvh - var(--stick-top, 5rem) - 0.75rem));
-    /*
-     * Only what the cap cuts off scrolls here, and the wheel carries on to the page at either end.
-     * `overscroll-behavior: contain` stopped it dead: with the pointer over the box -- the largest
-     * panel on the page, and usually with nothing of its own to scroll -- the page did not move at
-     * all, which reads as a broken site rather than a pinned panel.
-     */
+    max-height: calc(100dvh - var(--stick-top, 5rem) - 0.75rem);
     overflow: auto;
-  }
-}
+  }}
 /* Stack once the terminal cannot keep a readable chart beside the trade column. */
 
 

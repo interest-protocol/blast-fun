@@ -17,6 +17,8 @@ import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBou
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
+import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+
 import styles from "./bonding-coin.module.css";
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
@@ -317,6 +319,67 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       </span>
     </p>
   </div>;
+}
+
+/**
+ * How a check reads: a share low enough to ignore, one worth a look, one worth stopping at.
+ *
+ * The bands are this change's one product judgment -- nothing in the contracts or the design system
+ * sets them -- so they live here, named, rather than scattered as literals through the panel. They
+ * are deliberately generous at the top: on a curve the earliest buyers hold most of the supply by
+ * construction, so a bonding coin with a concentrated top ten is ordinary rather than alarming, and
+ * a panel that shouts at every new coin teaches people to ignore it.
+ */
+const CHECK_BANDS: Readonly<Record<"top10" | "dev", readonly [number, number]>> = {
+  top10: [2_000, 4_000],
+  dev: [500, 1_500],
+};
+
+type CheckState = "ok" | "watch" | "risk";
+
+/** The checks the board names, in its order, less the two no read answers yet (snipers, insiders). */
+const CHECK_KEYS = ["top10", "dev", "liq"] as const;
+
+const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
+
+function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
+  if (stat.none) return undefined;
+  if (key === "dev" && stat.sold) return "risk";
+  const band = key === "top10" ? CHECK_BANDS.top10 : key === "dev" ? CHECK_BANDS.dev : undefined;
+  if (!band) return undefined;
+  return stat.value <= band[0] ? "ok" : stat.value <= band[1] ? "watch" : "risk";
+}
+
+/**
+ * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
+ * of them.
+ *
+ * Every figure comes from `coinStatsOf`, the builder Home's own rows use, so a share reads the same
+ * here as it does on the board a visitor just came from, down to the "old" marker when the feed is
+ * behind and the sentence a screen reader hears. The verdict is the worst state among the checks
+ * that have a figure: with nothing measured there is no word at all, because "Clean" over a coin
+ * nobody has looked at is a lie told confidently.
+ */
+export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
+  const rows = CHECK_KEYS.flatMap((key) => {
+    const stat = stats[key];
+    return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
+  });
+  if (rows.length === 0) return null;
+  const states = rows.flatMap(([, , state]) => (state ? [state] : []));
+  const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
+  return <section className={`${styles.card} ${styles.checks}`} aria-labelledby="coin-checks">
+    <div className={styles.checksHead}>
+      <h2 id="coin-checks">Checks</h2>
+      {worst ? <span className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+    </div>
+    <dl className={styles.checkRows}>
+      {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
+        <dt>{STAT_WORD[key]}</dt>
+        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+      </div>)}
+    </dl>
+  </section>;
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
