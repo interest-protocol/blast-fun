@@ -161,6 +161,8 @@ test("New is its own stage with one age control: it opens on the last two weeks,
   assert.equal(discoverQueryOf(fresh).age, "14d");
   assert.doesNotMatch(socialHomePath(discoverQueryOf(fresh)), /[?&]age=/);
   assert.deepEqual(viewStateOf(new URLSearchParams("stage=new&age=14d")), fresh);
+  assert.deepEqual(viewStateOf(new URLSearchParams("age=14d")), HOME_DEFAULT_FEED);
+  assert.equal(viewStateOf(new URLSearchParams("stage=graduated&age=14d")).age, "all");
   for (const age of ["1h", "24h", "7d"] as const) {
     const shorter = { ...fresh, age };
     assert.equal(viewSearchOf(shorter), `?stage=new&age=${age}`);
