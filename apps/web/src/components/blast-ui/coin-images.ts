@@ -12,8 +12,12 @@ function publish(next: Map<string, number>) {
   failures = next;
   for (const listener of listeners) listener();
 }
+// A curated coin's mark is ours: chain metadata and presale rows describe the same coin, but their
+// art is whatever its issuer uploaded (ETH arrives as a pale square, TURBOS on a dark disc), so one
+// coin would wear two different pictures across Home, Portfolio and a coin page. Every other coin
+// keeps the icon its own metadata carries.
 export function coinLogoUrl(src: string | null | undefined, canonical: string | undefined, failed: (url: string) => boolean) {
-  return [src, canonical].find(value => value && /^(https:\/\/|data:image\/|\/(?!\/))/.test(value) && !failed(value));
+  return [canonical, src].find(value => value && /^(https:\/\/|data:image\/|\/(?!\/))/.test(value) && !failed(value));
 }
 
 /**
