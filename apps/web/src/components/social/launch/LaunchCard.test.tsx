@@ -306,3 +306,47 @@ test("a creator resuming a launch can still copy a recipient's address", () => {
   assert.equal(lockedAt(html, "Copy this address"), false);
   assert.equal(lockedAt(html, 'data-f="creator_fee_bps"'), true, "while the shares beside it stay locked");
 });
+
+test("pressing Launch brings the first bad field on screen, not the top of the page", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(() => {
+    container.remove();
+  });
+
+  // jsdom has no scroller; record who was asked.
+  const asked: string[] = [];
+  Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: HTMLElement) {
+      asked.push(this.getAttribute("data-f") ?? this.getAttribute("data-err") ?? this.tagName);
+    },
+  });
+  let scrolledPage = false;
+  dom.window.scrollTo = () => {
+    scrolledPage = true;
+  };
+
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  // The reveal waits a frame for the row it just opened to render.
+  await act(async () => {
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+  });
+
+  // A 90% split is one issue, on the total, and its line sits under the four
+  // shares — so centring it puts the shares and the reason on screen together.
+  assert.deepEqual(asked, ["fee_total"], "the error the creator has to fix, not the page top");
+  assert.equal(scrolledPage, false, "and the page is not thrown back to the top");
+  assert.equal(launchStore.get().advancedRow, "fees", "with its row open");
+  await act(async () => root.unmount());
+});

@@ -622,7 +622,10 @@ function revealLaunchField(path: string): void {
   if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
   requestAnimationFrame(() => {
     const field = document.querySelector<HTMLElement>(`[data-f="${path}"]`) ?? document.querySelector<HTMLElement>(`[data-err="${path}"]`);
-    field?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
+    // `scrollIntoView` is missing in jsdom and in old Safari for options, so
+    // ask before calling: a throw inside a frame callback is unhandled.
+    if (typeof field?.scrollIntoView !== "function") return;
+    field.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
   });
 }
 
