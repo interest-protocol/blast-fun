@@ -179,6 +179,10 @@ details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }
 /* Focus: buttons take an attached ring; a field's edge is drawn inside it, so focus never floats off. */
 .button:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:0 !important; box-shadow:none !important; }
 .input:focus-visible { outline:0.125rem solid var(--control-focus) !important; outline-offset:-0.125rem !important; box-shadow:none !important; }
+/* The same for a bare input with no .fieldGroup around it: its red edge at :178 is a box-shadow the
+   focus ring above replaces outright, so it too showed white while being typed in. No input does
+   this today -- closed here so the next one to be marked invalid does not inherit it. */
+.input[aria-invalid="true"]:focus-visible { outline-color:var(--down) !important; }
 .fieldGroup:has(.input:focus-visible) { outline:none !important; box-shadow:inset 0 0 0 0.125rem var(--control-focus) !important; }
 /* Wrong beats focused, as the kit already does for .k-field and .k-amt: the focus ring above is
    !important and covers the 1px red edge at :178, so a field holding an amount it cannot use showed
