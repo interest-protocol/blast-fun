@@ -22,7 +22,7 @@ import {
   ringOf,
   type AppHomePrefs,
 } from "./app-home-model.ts";
-import type { LiveStat } from "./app-home-live.ts";
+import { laneStat, type LiveStat } from "./app-home-live.ts";
 import { windowMove } from "./desktop/trending-rows.ts";
 import { rankVolume } from "../coin-home/home-model.ts";
 
@@ -454,6 +454,30 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   assert.equal(liveFigures(curve, { window: "24h", stat: flow }).volume.text, "$723", "a price-only checkpoint cannot fence a curve volume");
   const socialOnly = { ...curve, activity: { ...curve.activity, to_ms: NOW + 1 } };
   assert.equal(liveFigures(socialOnly, { window: "24h", stat: flow }).volume.text, "$723", "a newer social summary has no indexed volume of its own");
+});
+
+test("joining a lane cannot put a previous day back on a filling curve", () => {
+  const snapshot = coin("a", { venue: "blast_curve", lifecycle: "live", price_as_of_ms: NOW - 8_000, change_24h_bps: -526,
+    activity: { ...coin("a").activity, window: "24h", bought: [{ usd: "64.61", usd_complete: true, atoms: "1" }] } });
+  const held = { k: 50, t: NOW - 8_000, l: "live" as const, c: -526, h: 4, m: "20000", p: 500,
+    w: { "24h": ["64.61", -2377] as [string, number] } };
+  const joined = laneStat({ ...held, dv: ["320.87", true, 50, NOW - 67_614_157] })!;
+  const figures = liveFigures(snapshot, { window: "24h", stat: joined, nowMs: NOW });
+  assert.equal(figures.volume.text, "$65");
+  assert.equal(figures.changeBps, -526);
+  const updated = laneStat({ ...held, c: 0, t: NOW + 100, dv: ["67.89", true, 51, NOW + 100] })!;
+  const after = liveFigures(snapshot, { window: "24h", stat: updated, nowMs: NOW + 100 });
+  assert.deepEqual([after.changeBps, after.volume.usd], [0, "67.89"]);
+  const migrated = coin("a", { venue: "cetus", lifecycle: "migrated", activity: snapshot.activity });
+  assert.equal(liveFigures(migrated, { window: "24h", stat: joined }).volume.usd, "320.87", "a curve subtotal cannot replace a DEX observation");
+});
+
+test("a stale positive curve sample cannot make a quiet day look active", () => {
+  const row = coin("b", { venue: "blast_curve", lifecycle: "live", last_trade_ms: NOW - 100_000_000,
+    activity: { ...coin("b").activity, window: "24h", events: 0 } });
+  const flow = stat({ dayVolume: { usd: "676.49", complete: true, checkpoint: 33, atMs: NOW - 103_125_258 } });
+  const figures = liveFigures(row, { window: "24h", stat: flow, nowMs: NOW });
+  assert.deepEqual([figures.volume.usd, figures.liveTradeWindow, figures.changeBps], [null, null, null]);
 });
 
 test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {

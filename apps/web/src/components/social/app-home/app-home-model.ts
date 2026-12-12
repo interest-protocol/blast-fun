@@ -585,8 +585,13 @@ function windowFlow(stat: LiveStat | undefined, window: HomeTrendingWindow, obse
 function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeTrendingWindow, dexRead: AppHomeCoin["dex_swaps"]) {
   const volume = live.stat?.dayVolume;
   if (window !== "24h" || !volume) return undefined;
-  // The social activity clock cannot replace an indexed volume sample.
-  if (!dexRead && row.dex_volume === undefined) return volume;
+  // Before migration the whole market is the curve. A newer full-day pool read
+  // covers it, unlike a followed account, another timeframe or a single DEX pool.
+  if (!dexRead && row.dex_volume === undefined) {
+    const curveDay = row.venue === "blast_curve" && row.lifecycle !== "migrated"
+      && row.activity.scope === "pool" && row.activity.window === window;
+    return curveDay && row.activity.to_ms > volume.atMs ? undefined : volume;
+  }
   const checkpoint = dexRead?.market_checkpoint ?? (row.dex_volume !== undefined ? row.live_inputs?.price_checkpoint : undefined);
   const observedAt = dexRead?.to_ms ?? row.activity.to_ms;
   return volume.checkpoint >= (checkpoint ?? 0) && volume.atMs >= observedAt ? volume : undefined;

@@ -407,7 +407,10 @@ function laneWindows(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, Liv
     if (!flow) continue;
     const until = isRolling(window) ? stat.wu?.[window] : undefined;
     const rolled = isRolling(window) && (until === undefined ? flow[0] === "0" : until > 0);
-    windows[window] = { volumeUsd: flow[0], changeBps: flow[1], ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
+    // The engine defines these two daily moves identically. Older hints can carry
+    // the previous window move alongside a newer price and its daily comparison.
+    const changeBps = window === "24h" ? stat.c ?? flow[1] : flow[1];
+    windows[window] = { volumeUsd: flow[0], changeBps, ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
   }
   return windows;
 }

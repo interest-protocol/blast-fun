@@ -549,7 +549,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
   const { figuresOf, feedLive, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
-  const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? figuresOf(row).changeBps : null);
+  const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
   return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
@@ -631,8 +631,9 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
     if (!("activity" in row)) {
       return <PhoneCoinRow coin={rankedHomeCoinView(row, nowMs)} detailsPending key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
+    const figures = figuresOf(row);
     return coinNode(row, {
-      column: followingColumn(row), figures: figuresOf(row), hot: false, nowMs, showChart, view: "list",
+      column: followingColumn(row), figures: figures.changeWindow === window ? figures : { ...figures, changeWindow: window, changeBps: null }, hot: false, nowMs, showChart, view: "list",
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
       pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
     });
