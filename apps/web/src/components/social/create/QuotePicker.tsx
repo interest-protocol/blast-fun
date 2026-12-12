@@ -1,19 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { CREATE_QUOTES } from "@blast/core/web/contracts/create.ts";
-import { CoinArtwork } from "#web/components/blast-ui/CoinArtwork.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { draftQuote, switchDraftQuote } from "@blast/core/modules/social/create/model.ts";
 
-import { CheckIcon } from "./create-icons";
 import { createStore, type CreateState } from "./create-store";
+import { QuoteCoinList } from "./QuoteCoinList";
 import { cx } from "./cx";
-import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowStep, quoteSwitchMessage, quoteUnavailableReason } from "./quote-coins";
+import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteSwitchMessage, quoteUnavailableReason } from "./quote-coins";
 
 /**
  * R3-42 / R3-86: Create's "Raise in" picker, oa41's `openQuotePicker`: a
@@ -36,16 +34,6 @@ import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePick
  * ↑ / ↓ move between the rows.
  */
 
-/**
- * A quote coin's round mark, 24 or 34 px (the gate's `mark(k, …, { round:
- * true })`): SUI's drop on white with the gate's hairline ring
- * (`.mk-sui.round::after`), USDC's own disc.
- */
-export function QuoteMark({ symbol, size = 24 }: Readonly<{ symbol: string; size?: 18 | 20 | 24 | 28 | 34 }>) {
-  const coin = CREATE_QUOTES.find(quote => quote.symbol === symbol || quoteDisplaySymbol(quote.symbol) === symbol);
-  return <span aria-hidden="true" className={cx("cr-qmark", size === 34 && "s34")} style={{ "--qmark": `${size / 16}rem` } as CSSProperties}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" src={null} size={size} /></span>;
-}
-
 export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
   const toast = useToast();
   const titleId = "cr-quote-title";
@@ -54,7 +42,7 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
   // The coin a pick has just checked, until the sheet closes a beat later.
   const [landing, setLanding] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rows = useRef<(HTMLButtonElement | null)[]>([]);
+  const focus = useRef<HTMLElement | null>(null);
   useEffect(
     () => () => {
       if (timer.current !== null) clearTimeout(timer.current);
@@ -89,52 +77,26 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
     }, quotePickCloseMs(prefersReducedMotion()));
   };
   const quotes = availablePickerQuotes(state);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = quoteRowStep(event.key, rows.current.indexOf(document.activeElement as HTMLButtonElement | null), quotes.length);
-    if (step === null) return;
-    event.preventDefault();
-    rows.current[step]?.focus();
-  };
   if (quotes.length === 0 || quotes.length === 1 && quotes[0]?.quote_type === current.quote_type) return null;
   return (
     <Sheet
       className={cx("cr-qsheet")}
-      initialFocus={() => rows.current[Math.max(0, quotes.findIndex((quote) => quote.quote_type === checked))] ?? null}
+      initialFocus={() => focus.current}
       labelledBy={titleId}
       onRequestClose={close}
       open={state.quoteOpen}
     >
       <SheetClose onClick={close} />
       <SheetHeading id={titleId} title={QUOTE_PICKER_COPY.title} />
-      <div aria-label="Raise in" className={cx("qp-group")} onKeyDown={onKeyDown} role="radiogroup">
-        {quotes.map((quote, index) => {
-          const unavailable = quoteUnavailableReason(state, quote.quote_type);
-          return (
-            <button
-              aria-checked={quote.quote_type === checked}
-              aria-disabled={unavailable !== null}
-              className={cx("qp-row")}
-              data-q={quote.symbol}
-              key={quote.quote_type}
-              onClick={() => pick(quote)}
-              ref={(row) => {
-                rows.current[index] = row;
-              }}
-              role="radio"
-              type="button"
-            >
-              <QuoteMark size={34} symbol={quote.symbol} />
-              <span className={cx("t")}>
-                <b>{quoteDisplaySymbol(quote.symbol)}</b>
-                <span>{unavailable ?? quote.note}</span>
-              </span>
-              <span aria-hidden="true" className={cx("qp-check")}>
-                <CheckIcon />
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <QuoteCoinList
+        busy={landing !== null}
+        checked={checked}
+        focusRef={focus}
+        label={QUOTE_PICKER_COPY.title}
+        onPick={pick}
+        quotes={quotes}
+        reasonFor={(quoteType) => quoteUnavailableReason(state, quoteType)}
+      />
       {quotes.some((quote) => quote.symbol === "TEST_SUI") ? <p className={cx("qp-foot")}>TSUI is a test coin on Bluefin. Buyers need TSUI; it has no real value.</p> : null}
     </Sheet>
   );

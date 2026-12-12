@@ -38,7 +38,7 @@ import { cx } from "./cx";
 import { draftMoney, draftShort, draftTarget, quoteAffix } from "./create-money";
 import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "./fields";
 import { COVER_GUIDE, coverHint, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
-import { QuoteMark } from "./QuotePicker";
+import { QuoteMark } from "./QuoteMark";
 import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvailable } from "./quote-coins";
 import { goToStep, review } from "./create-navigation";
 

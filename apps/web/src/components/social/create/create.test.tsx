@@ -700,7 +700,10 @@ test("R3-42-AC-1/5, R3-86-AC-2: the picker is oa41's sheet: Raise in, its lead, 
   const html = view(ready({ draft: filledSample(), quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE], suiPrice: SUI_PRICE, quoteOpen: true }));
   const text = words(html);
   assert.match(text, new RegExp(QUOTE_PICKER_COPY.title));
-  assert.match(html, /<div aria-label="Raise in" class="[^"]*\bqp-group" role="radiogroup">/);
+  assert.match(html, /<div aria-label="Raise in" class="[^"]*\bqp-list" role="radiogroup">/);
+  // Six coins or fewer stay one unlabelled group with no search field, as the gate drew them.
+  assert.match(html, /role="radiogroup"><section class="[^"]*\bqp-sect[^"]*"><div class="[^"]*\bqp-group/);
+  assert.doesNotMatch(html, /Search coins|qp-glabel/);
   assert.deepEqual([...html.matchAll(/aria-checked="(true|false)"[^>]*data-q="([A-Z]+)"/g)].map((match) => `${match[2]}:${match[1]}`), ["SUI:false", "USDC:true"]);
   assert.match(text, /SUI Target and prices in SUI USDC Target and prices in dollars/);
   // Every row carries the check, shown only on the chosen one (CSS); no ink circle, no `on` fill.

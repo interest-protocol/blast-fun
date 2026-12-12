@@ -10,16 +10,6 @@
 :global([data-blast-ui]) .lc-static { display: flex; align-items: baseline; gap: 0.375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .lc-static > span { color: var(--muted); font-weight: 500; }
 /* The raise-coin menu (the Sort menu's box and rows): mark, ticker over name, a check on the chosen coin. */
-:global([data-blast-ui]) .lc-quote-menu { min-width: 15rem; max-width: calc(100vw - 1.5rem); max-height: min(26rem, calc(100dvh - 6rem)); overflow-y: auto; padding: 0.3125rem; border-radius: var(--r-sm); background: var(--card); box-shadow: var(--sh-pop); }
-:global([data-blast-ui]) .lc-quote-option { display: flex; align-items: center; gap: 0.75rem; min-height: max(44px, 3.25rem); padding: 0.5rem 0.75rem 0.5rem 0.625rem; border-radius: var(--r-button); color: var(--ink-2); cursor: pointer; outline: none; transition: background-color var(--t1) var(--ease-std); }
-:global([data-blast-ui]) .lc-quote-option > svg { width: 1rem; height: 1rem; flex: none; margin-left: auto; color: var(--ink); }
-:global([data-blast-ui]) .lc-quote-name { display: grid; min-width: 0; line-height: 1.25; }
-:global([data-blast-ui]) .lc-quote-name b { font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
-:global([data-blast-ui]) .lc-quote-name span { font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .lc-quote-option[aria-checked="true"] { background: var(--bg); }
-@media (hover: hover) and (pointer: fine) { :global([data-blast-ui]) .lc-quote-option:hover { background: var(--hair); } }
-:global([data-blast-ui]) .lc-quote-option:active { background: var(--hair); transition-duration: 0s; }
-:global([data-blast-ui]) .lc-quote-option:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: -0.125rem; }
 /* The Advanced split's cards, spaced as the step's own. */
 /* Two figures a row at every width (never a lone one), set apart by space, not filled boxes (MA-6). */
 :global([data-blast-ui]) .lc-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--blast-space-4) var(--blast-space-6); margin: 0; }

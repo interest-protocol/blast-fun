@@ -2,6 +2,8 @@ import { CREATE_QUOTES, type CreateDraft, type CreateQuote } from "@blast/core/w
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
 import { draftQuote, venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { normalizeTradeCoinQuery } from "@blast/core/modules/social/contracts/trades.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 
 import type { CreateState } from "./create-store";
 
@@ -39,6 +41,77 @@ export function quoteRowStep(key: string, index: number, count: number): number 
 export function quoteRowHelp(symbol: string): string {
   if (symbol === "TEST_SUI" || symbol === "TSUI") return "Fake coins for testing. Buyers pay in TSUI.";
   return symbol === "SUI" ? "Buyers paying in USDC are swapped to SUI for them." : `Buyers paying in SUI are swapped to ${symbol} for them.`;
+}
+
+/**
+ * R3-90: how the sheet draws the coins it was given. Up to six it is the plain
+ * grouped list the gate drew. Past that — the launchpad admits ten from
+ * 2026-12-11, and more each month — it gains a search field and splits into
+ * the catalog's own groups, so the list never becomes a long scroll the trader
+ * has to read end to end.
+ */
+export const QUOTE_SEARCH_FROM = 7;
+
+export function quoteListSearchable(count: number): boolean {
+  return count >= QUOTE_SEARCH_FROM;
+}
+
+/** The order the groups read in; a category not named here follows, alphabetically. */
+const QUOTE_GROUP_ORDER: readonly string[] = ["Stablecoins", "Sui ecosystem", "Bitcoin", "Memes"];
+
+/**
+ * A quote's group: the curated catalog's category, in the picker's words.
+ * A community coin and a V1 launch are both memes to a trader, and neither is
+ * a Blast coin (Jose, 2026-12-11: LOFI, BLUB, MANIFEST and ONE "are not blast
+ * coins. They are meme coins"), so the two categories read as one group.
+ */
+export function quoteGroup(quoteType: string): string {
+  const category = coreCoin(quoteType)?.category;
+  if (!category) return "Test coins";
+  if (category === "Stablecoin") return "Stablecoins";
+  return category === "Community" || category === "Legacy" ? "Memes" : category;
+}
+
+/** Ticker, name or coin type, folded as the swap picker folds a search. */
+export function quoteSearchMatch(quote: CreateQuote, query: string): boolean {
+  const search = normalizeTradeCoinQuery(query).toLowerCase();
+  if (search === "") return true;
+  const type = quote.quote_type.toLowerCase();
+  return quoteDisplaySymbol(quote.symbol).toLowerCase().includes(search) ||
+    quote.name.toLowerCase().includes(search) ||
+    (search.startsWith("0x") && (type.includes(search) || type.replace(/0x0+([0-9a-f])/g, "0x$1").includes(search)));
+}
+
+/** The swap picker's wording for a search that found nothing (`noMatchText`). */
+export function quoteNoMatch(query: string): string {
+  return `No coins match “${query.trim()}”.`;
+}
+
+export type QuoteGroup = Readonly<{ label: string; quotes: readonly CreateQuote[] }>;
+
+/**
+ * The rows the sheet draws: one unlabelled group in the list's own order while
+ * it is short, else the catalog's groups, each keeping that order inside it.
+ * A search narrows the rows and leaves the groups where they are.
+ */
+export function quoteGroups(quotes: readonly CreateQuote[], query: string): readonly QuoteGroup[] {
+  const matched = quotes.filter((quote) => quoteSearchMatch(quote, query));
+  if (!quoteListSearchable(quotes.length)) return matched.length > 0 ? [{ label: "", quotes: matched }] : [];
+  const groups = new Map<string, CreateQuote[]>();
+  for (const quote of matched) {
+    const label = quoteGroup(quote.quote_type);
+    const rows = groups.get(label);
+    if (rows) rows.push(quote);
+    else groups.set(label, [quote]);
+  }
+  return [...groups.entries()]
+    .map(([label, rows]) => ({ label, quotes: rows as readonly CreateQuote[] }))
+    .sort((a, b) => groupRank(a.label) - groupRank(b.label) || a.label.localeCompare(b.label));
+}
+
+function groupRank(label: string): number {
+  const index = QUOTE_GROUP_ORDER.indexOf(label);
+  return index < 0 ? QUOTE_GROUP_ORDER.length : index;
 }
 
 /** The coins the sheet lists, in the gate's order: those offered now, and the draft's own. */

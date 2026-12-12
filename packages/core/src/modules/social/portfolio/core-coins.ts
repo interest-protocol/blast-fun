@@ -8,7 +8,7 @@ export const USDC_POOL_QUOTE: PoolQuote = { coinType: USDC_COIN_TYPE, symbol: "U
 
 /** Blast V1 coins by mainnet type. Jose confirmed the deployer for each marked entry. */
 export const BLAST_V1_COINS = [
-  { symbol: "MANIFEST", name: "MANIFEST", decimals: 9, category: "Legacy", coinType: "0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST", logoUrl: "/blast-ui/coins/v1-manifest.jpg", poolKey: "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", additionalTapePool: "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6", verifiedTeam: true },
+  { raiseIn: true, symbol: "MANIFEST", name: "MANIFEST", decimals: 9, category: "Legacy", coinType: "0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST", logoUrl: "/blast-ui/coins/v1-manifest.jpg", poolKey: "bluefin:0x15a1adef56e1b716c29a6ce7df539fd7b8080da283199c92c6caa6f641a61c3f", additionalTapePool: "cetus:0x91b262b36f9626f741ad1c2980779aafde29bc85afdc48e56c47292ff21ef7d6", verifiedTeam: true },
   { symbol: "Wheels", name: "Blast Wheels", decimals: 9, category: "Legacy", coinType: "0x6a9c2ded791f1eea4c23ac9bc3dbebf3e5b9f828a9837c9dd62d5e5698aac3ee::wheels::WHEELS", logoUrl: "/blast-ui/coins/v1-wheels.jpg", poolKey: "bluefin:0x80fb27ef521bf319a4218953538b251e65934eab55d160149aae77a58ca4e1b6", verifiedTeam: true },
   { symbol: "BLAST", name: "OurBlastBot", decimals: 9, category: "Legacy", coinType: "0x577a8addf60a34d4c705914ad066a3b28c3fc40d365ed0d9dfc408f29b4725d3::blast::BLAST", logoUrl: "/blast-ui/coins/v1-ourblastbot.jpg", poolKey: "bluefin:0x4e5fa326153868e9a023ce07b8dde5370e92e01824834abbab892540b42ec29c", verifiedTeam: true },
   { symbol: "HELMET", name: "Trench Helmet", decimals: 9, category: "Legacy", coinType: "0x1c1d9ff4d3ab6f819cab3601cc3089b149a9b18dd8c9fd24e5bfcf63f1d4236f::helmet::HELMET", logoUrl: "/blast-ui/coins/v1-helmet.jpg", poolKey: "cetus:0x16ce327a5406aecff8a1f3a0d4ef2d6304ff43a009fe0521c89bb2864fe1a9d2", verifiedTeam: true },
@@ -66,12 +66,20 @@ export const CORE_COINS = [
   { symbol: "XAGM", name: "Matrixdock Silver", decimals: 9, category: "Real assets", coinType: "0x64bddec0f898ccaa022b8a6e0a5f75d80f53177b87a9795dd15aefe9ac12ee6c::xagm::XAGM", logoUrl: "https://statics.noodles.fi/logo/17108638301008921494.png" },
   { symbol: "USDY", name: "Ondo US Dollar Yield", decimals: 6, category: "Real assets", coinType: "0x960b531667636f39e85867775f52f6b1f220a058c4de786905bdf761e06a56bb::usdy::USDY", logoUrl: "https://statics.noodles.fi/logo/11307898973982214367.svg" },
   { symbol: "HIPPO", name: "sudeng", decimals: 9, category: "Community", coinType: "0x8993129d72e733985f7f1a00396cbd055bad6f817fee36576ce483c8bbb8b87b::sudeng::SUDENG", logoUrl: "https://statics.noodles.fi/logo/12367217475693369235.png" },
-  { symbol: "LOFI", name: "LOFI", decimals: 9, category: "Community", coinType: "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI", logoUrl: "https://statics.noodles.fi/logo/3577845151260351905.png", poolKey: "cetus:0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d" },
-  { symbol: "BLUB", name: "BLUB", decimals: 2, category: "Community", coinType: "0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::BLUB::BLUB", logoUrl: "https://statics.noodles.fi/logo/4626651705687178628.jpg", poolKey: "cetus:0x40a372f9ee1989d76ceb8e50941b04468f8551d091fb8a5d7211522e42e60aaf" },
+  { raiseIn: true, symbol: "LOFI", name: "LOFI", decimals: 9, category: "Community", coinType: "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI", logoUrl: "https://statics.noodles.fi/logo/3577845151260351905.png", poolKey: "cetus:0xd6918afa64d432b84b48088d165b0dda0b7459463a7d66365f7ff890cae22d2d" },
+  { raiseIn: true, symbol: "BLUB", name: "BLUB", decimals: 2, category: "Community", coinType: "0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::BLUB::BLUB", logoUrl: "https://statics.noodles.fi/logo/4626651705687178628.jpg", poolKey: "cetus:0x40a372f9ee1989d76ceb8e50941b04468f8551d091fb8a5d7211522e42e60aaf" },
   { symbol: "BRAT", name: "BRAT", decimals: 9, category: "Community", coinType: "0xd883b9dc7708547a4b578e3a4ec20a34c5fd866bc61caacbcb4330474032202e::brat::BRAT", logoUrl: "https://statics.noodles.fi/logo/12540594340818269028", poolKey: "cetus:0xfb85561e287cb588cc6de79d9c1279409894c77a4ad6582ea86e8a95f1bfdc8e" },
   ...BLAST_V1_COINS,
-  { symbol: "ONE", name: "JustOneSui", decimals: 6, category: "Community", coinType: "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP", logoUrl: "https://statics.noodles.fi/logo/14207055064415664154.jpeg", poolKey: "cetus:0x1f30ac740fec626467ac825121314185a9a2feacd88185d70cea7e092d07fd3a", verifiedCommunity: true },
+  { raiseIn: true, symbol: "ONE", name: "JustOneSui", decimals: 6, category: "Community", coinType: "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP", logoUrl: "https://statics.noodles.fi/logo/14207055064415664154.jpeg", poolKey: "cetus:0x1f30ac740fec626467ac825121314185a9a2feacd88185d70cea7e092d07fd3a", verifiedCommunity: true },
 ] as const;
+
+/**
+ * The catalog coins a creator may raise in, in catalog order. `create.ts`
+ * builds its quote rows from these, so a new raise coin is one `raiseIn: true`
+ * on a row that already carries the struct tag, the decimals and the pool its
+ * price comes from — never a second copy of the address.
+ */
+export const CATALOG_QUOTE_COINS = CORE_COINS.filter((coin) => "raiseIn" in coin && coin.raiseIn);
 
 const byType = new Map<string, typeof CORE_COINS[number]>(CORE_COINS.map(coin => [coin.coinType, coin]));
 
