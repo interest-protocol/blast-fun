@@ -124,9 +124,12 @@ export function pickerQuotes(offered: readonly string[], draft: Pick<CreateDraft
 export function quoteUnavailableReason(state: Pick<CreateState, "quotes" | "draft" | "cetusTiers" | "bluefinOptions">, quoteType: string): string | null {
   if (!state.quotes.includes(quoteType)) return "Not available for new presales";
   if (venueAvailable(state, "cetus", quoteType) || venueAvailable(state, "bluefin", quoteType)) return null;
+  // Two different answers: the check has not run yet, so waiting helps; or it
+  // ran and no venue carries this coin, where waiting helps with nothing and
+  // the next move is another coin.
   return state.cetusTiers === null
     ? "Pool availability could not be checked. Try again shortly."
-    : "No supported DEX is available for this coin. Try again shortly.";
+    : "No pool venue carries this coin. Raise in another one.";
 }
 
 /** Only SUI/USDC switches have an indexed conversion rate. */

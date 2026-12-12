@@ -94,13 +94,13 @@ test("a coin the venues cannot support says why and answers no press", async () 
         label="Raise in"
         onPick={(quote) => picked.push(quote.symbol)}
         quotes={REAL}
-        reasonFor={(quoteType) => (quoteType === quoteOf("BLUB").quote_type ? "No supported DEX is available for this coin." : null)}
+        reasonFor={(quoteType) => (quoteType === quoteOf("BLUB").quote_type ? "No pool venue carries this coin. Raise in another one." : null)}
       />,
     );
   });
   const blub = host.querySelector<HTMLButtonElement>('[role="radio"][data-q="BLUB"]')!;
   assert.equal(blub.getAttribute("aria-disabled"), "true");
-  assert.match(blub.textContent ?? "", /No supported DEX is available for this coin\./);
+  assert.match(blub.textContent ?? "", /No pool venue carries this coin\. Raise in another one\./);
   await act(async () => blub.click());
   assert.deepEqual(picked, []);
   await act(async () => root.unmount());
