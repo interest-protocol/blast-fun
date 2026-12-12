@@ -28,7 +28,7 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRefreshOnFocus } from "./curve-trade-provider-model";
 import { noteOwnTrade } from "../chart/chart-live-price";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -157,6 +157,45 @@ export function CurveTradeProvider({
     setRefreshes(generation);
     return generation;
   }, []);
+
+  /*
+   * Coming back to the tab re-reads the curve and the balances.
+   *
+   * Without this the rail's "not enough" warning is computed from a balance read once per wallet,
+   * so a trader who deposits in another tab returns to a warning that is simply wrong and cannot
+   * clear it -- every other refresh() path is behind the trade button. The press itself still
+   * checks against a fresh read, so this makes the shown number honest; it does not make the
+   * trade safe, which the preflight already did.
+   *
+   * refresh() rather than a balance-only read: it costs one extra curve read per focus, and a
+   * curve that moved while the trader was away wants re-reading anyway. Splitting the two would
+   * mean restructuring a read path the Home swap shares.
+   *
+   * `shouldRefreshOnFocus` holds the guards and the reasons for them.
+   */
+  const settledAt = useRef(0);
+  useEffect(() => {
+    if (!balancesPending) settledAt.current = Date.now();
+  }, [balancesPending]);
+  useEffect(() => {
+    if (!wallet?.identity) return undefined;
+    const refreshIfStale = () => {
+      const allowed = shouldRefreshOnFocus({
+        visible: document.visibilityState === "visible",
+        wallet: true,
+        settledAt: settledAt.current,
+        now: Date.now(),
+        phases: (["buy", "sell"] as const).map((key) => controllers[key].getState().phase),
+      });
+      if (allowed) refresh();
+    };
+    window.addEventListener("focus", refreshIfStale);
+    document.addEventListener("visibilitychange", refreshIfStale);
+    return () => {
+      window.removeEventListener("focus", refreshIfStale);
+      document.removeEventListener("visibilitychange", refreshIfStale);
+    };
+  }, [balancesPending, controllers, refresh, wallet?.identity]);
   const curveRef = useRef(curve);
   useEffect(() => {
     if (curve.status === "ok") curveRef.current = curve;
