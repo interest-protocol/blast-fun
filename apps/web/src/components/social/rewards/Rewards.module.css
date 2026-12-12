@@ -87,7 +87,7 @@
 /*
  * Portfolio's side card (Portfolio board): padded 18px, 12px apart, washed
  * pink from the top; the 15/650 title, the 30/650 figure and its line, then
- * the last payout and Open rewards, each above a hairline.
+ * the last payout and Open Claims, each above a hairline.
  */
 .side { padding: 1.125rem; display: flex; flex-direction: column; gap: 0.75rem; }
 :global([data-blast-ui]) .side:global(.card) { background: linear-gradient(180deg, color-mix(in srgb, var(--pink) 7%, transparent), transparent 60%), var(--card); }
