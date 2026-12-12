@@ -1,16 +1,18 @@
 /* Glue for the board's inline styles on the lane (the CSP drops inline style attributes). The
    popover rules out-rank kit.css's `[data-blast-ui] .k-actions` as the board's inline style does. */
 .lane {
-  composes: surface from "../LaunchLane.module.css";
+  composes: surface from "../../../FadeCard.module.css";
+  --card-pin: var(--lane-header-top, 0px);
   min-width: 0;
 }
+.header { composes: heading from "../../../FadeCard.module.css"; }
 .lane .header[data-stage] {
   /* The list card has 4px of padding. Meet its inner edge without moving the title or the rows. */
   margin: -0.25rem -0.25rem 0;
   padding: 0.25rem 0.5rem 0 1rem;
-  min-block-size: 3rem;
+  min-block-size: var(--fade-start);
   border-radius: var(--rd-l) var(--rd-l) 0 0;
-  background-color: var(--card);
+  background-color: var(--bg);
 }
 .lane .header[data-stage]::after { content: none; }
 .title {
@@ -47,15 +49,15 @@
 .empty { margin: 0; padding: 16px 12px; color: var(--c-muted, #98989F); }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
 
-/* Only the sticky title samples moving content. Keep the table itself opaque. */
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   @media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
     .lane .header[data-stage] {
-      /* Fade to the exact lane colour before the first row. Keep the blur when pinned. */
-      background-color: color-mix(in srgb, var(--card) 78%, transparent);
-      background-image: linear-gradient(to bottom right, var(--card-lit) 10%, transparent 50%);
+      background-color: color-mix(in srgb, var(--bg) 94%, transparent);
       -webkit-backdrop-filter: blur(1.25rem) saturate(155%);
       backdrop-filter: blur(1.25rem) saturate(155%);
+    }
+    .lane .header[data-stage]::before {
+      background-image: linear-gradient(to bottom right, var(--card-lit) 10%, transparent 50%);
     }
   }
 }

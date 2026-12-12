@@ -1,0 +1,38 @@
+/* One surface, including its heading. Short cards reach the canvas sooner.
+   A phone's tabs sit above the card, so both inherit these stops from their group. */
+.surface, .heading {
+  --fade-start: var(--card-heading-height, 3rem);
+  --fade-end: min(100%, 35rem);
+}
+[data-blast-ui] .surface:global(.k-card) {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--card) var(--fade-start), var(--bg) var(--fade-end));
+  box-shadow: none;
+}
+
+/* The foreground stays at full contrast. Only the paint behind it follows the scroll. */
+.heading { isolation: isolate; }
+.heading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--card);
+}
+@supports (animation-timeline: view()) and (animation-range: exit-crossing 0% exit-crossing 1rem) {
+  .surface {
+    view-timeline-name: --fade-card;
+    view-timeline-inset: var(--card-pin, 0px) 0px;
+  }
+  .heading::before {
+    animation: card-light linear both;
+    animation-timeline: --fade-card;
+    animation-range: exit-crossing 0% exit-crossing calc(var(--fade-end) - var(--fade-start));
+  }
+}
+@keyframes card-light {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

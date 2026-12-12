@@ -37,8 +37,10 @@ Competitions, Swap, phones and the shared library sheet.
   - One surface system for both themes, with Apple-calibrated neutrals. Dark:
     ground `#0a0a0d`, card `#121217`, ink `#f5f5f7`, muted `#98989f`. Light:
     ground `#f5f5f7`, card `#fff`, ink `#1d1d1f`, muted `#6e6e73`.
-  - Cards are a fill, plus a lit top edge in dark mode (`--card-lit`); no
-    hairline ring (`--sh-1` carries no 1px outline).
+  - **Fade cards** are the default for content on the page (2026-12-12).
+    The heading and body share one surface with a soft highlight at the top.
+    The fill blends into the page below. Use the same treatment on phones
+    and desktop. See [Fade cards](#fade-cards).
   - The top bar is a translucent material.
 - **Spacing** is on the 8-point scale (2026-12-09): 4 micro (an icon and its
   label, a track's inset), 8 compact (related controls), 12 inside a component
@@ -192,6 +194,27 @@ input, a new payment interaction, financial copy or an animation library.
    tokens and verified local outliers, the independent launchpad theme, and the
    campaign/access/legal/tool/fallback surfaces. Assign exact files per slice;
    do not treat one shared-token change as a completed all-UI pass.
+
+## Fade cards
+
+Use [FadeCard.module.css](../../apps/web/src/components/blast-ui/FadeCard.module.css)
+for page content cards, including lists. Keep floating menus, sheets and
+interactive controls on their own surfaces so they remain distinct from the page.
+
+- Compose `surface` on the kit card. Start at `--card` and reach `--bg` at
+  the bottom or 35rem, whichever comes first. The first 3rem hold the title
+  colour. Set `--card-heading-height` if the heading has a different height.
+  Use `--card-lit` for a soft highlight, with no top rule, side outline,
+  inset ring or divider between the heading and the first row.
+- Compose `heading` on a positioned title. For sticky titles, set `--card-pin`
+  to the sticky offset. When a phone toolbar sits outside the list, place
+  `timeline-scope: --fade-card` on their nearest shared parent. A pinned
+  title follows its own card's colour in both scroll directions. Keep a
+  readable static surface when scroll timelines are unavailable.
+- Fade only the background. Preserve text, icons, focus rings, live flashes
+  and touch targets. Check short and long lists, both themes, and the top,
+  middle and bottom on phone and desktop. The final row must be as legible
+  as the first.
 
 ## Surface, type and control roles
 

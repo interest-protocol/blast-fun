@@ -42,7 +42,7 @@ export type PhoneTabsProps = Readonly<{
   /** The filter button; null leaves its space empty (a list with nothing to filter). */
   filter: PhoneTabsFilter | null;
   onFilter: () => void;
-  /** The row is pinned under the header: a hairline under it. */
+  /** The row is pinned under the header. */
   stuck?: boolean;
 }>;
 
@@ -92,7 +92,7 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
   }, [tab, tabs]);
 
   return (
-    <div className="mn-st" data-stuck={stuck ? "true" : "false"}>
+    <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
       <Tabs.Root className="mn-row" onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
         <Tabs.List aria-label="Home lists" className={`mn-tabs ${styles.tabs}`} ref={list}>
           {tabs.map((id) => {
