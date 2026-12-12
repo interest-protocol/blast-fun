@@ -52,6 +52,16 @@
 .details { grid-area: details; }
 .aside { grid-area: aside; }
 
+/* Which way the window leaned: one bar of dollars, with the wallets on each side under it. */
+.pressure { display: grid; gap: .375rem; }
+.pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
+.pressureBuy { fill: var(--up); }
+.pressureSell { fill: var(--down); }
+.pressureRow { display: flex; justify-content: space-between; gap: .75rem; margin: 0; font-size: .75rem; color: var(--muted); }
+.pressureRow b { color: var(--ink); font-weight: 650; }
+.pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
+.pressureWallets { color: var(--muted); }
+
 .activityPanel { margin-top: .625rem; }
 .progressCard .raised b { font-size: 1.5rem; }
 .progressCard .stats { margin-top: .75rem; }
@@ -134,12 +144,23 @@
    * rows so the box has the page's height to travel in; a box in a content-height column cannot
    * move at all.
    */
-  .aside { align-self: stretch; }
+  .aside {
+    align-self: stretch;
+    /*
+     * One explicit row, and it takes the column's slack. The cards that follow -- Checks, Your
+     * position -- land in implicit `auto` rows below it, so the first row is exactly the space the
+     * Buy box may travel through and the pin ends where the next card begins. Without it the box
+     * stays pinned over its own siblings: a card placed after it scrolls up and disappears behind
+     * it, which at 1440x900 meant Checks was never visible at all.
+     */
+    grid-template-rows: minmax(0, 1fr);
+  }
   /*
-   * The trade card alone, by name. `.aside > .card` would catch every card that joins the column --
-   * Checks, Your position -- and pin them all to the same top, one over another.
+   * The trade card alone, inside the one row that holds the slack. `.aside > .card` would catch
+   * every card that joins the column -- Checks, Your position -- and pin them all to the same top,
+   * one over another; pinning inside the row bounds the travel instead of naming the exception.
    */
-  .aside > .tradeCard {
+  .pinZone > .tradeCard {
     position: sticky;
     top: var(--stick-top, 5rem);
     /*
@@ -156,8 +177,19 @@
      * the cap -- 1920x1080 -- it holds its top to the last pixel of the page.
      */
     align-self: start;
-    /* Never taller than the screen under the header: a Buy button below the fold cannot be pressed. */
-    max-height: calc(100dvh - var(--stick-top, 5rem) - 0.75rem);
+    /*
+     * Never taller than the screen under the header -- a Buy button below the fold cannot be
+     * pressed -- and never taller than the row it travels in, so a short column cannot hold a card
+     * bigger than itself. Whatever the cap cuts off scrolls inside the card, so no control is out
+     * of reach.
+     *
+     * The box still leaves at the foot of the page, and that is the point of the row rather than a
+     * fault in it: the row ends where Checks begins, so the last screenful hands the column over.
+     * Measured at the foot with a probe card in place: 1440x900 and 1920x1080 on a graduated coin
+     * hold top 76; a bonding coin, whose card is taller, goes to -70 as it leaves. In every case
+     * the card below is fully visible and never overlapped, which is what the pin is bounded for.
+     */
+    max-height: min(100%, calc(100dvh - var(--stick-top, 5rem) - 0.75rem));
     /*
      * Only what the cap cuts off scrolls here, and the wheel carries on to the page at either end.
      * `overscroll-behavior: contain` stopped it dead: with the pointer over the box -- the largest

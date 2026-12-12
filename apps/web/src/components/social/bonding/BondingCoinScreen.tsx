@@ -4,6 +4,7 @@ import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
@@ -77,7 +78,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ChartCard, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ChartCard, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -622,7 +623,8 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
     <ProgressCard view={view} tradeId={tradeId}>{phone ? null : facts}</ProgressCard>
   );
   return <>
-    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated ? overview : null} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
+    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated ? overview : null}
+      pressure={<CoinPressure view={view} streamed={streamed} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
     {!chart || !graduated ? overview : null}
     {phoneProgress && facts ? <div className={`${styles.card} ${styles.progressFacts}`}>{facts}</div> : null}
     {activity}
@@ -709,6 +711,8 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
     dev: coin?.trader_stats?.dev ?? null,
     /** Dollars bought minus dollars sold in the window; null when a trade in it is unpriced. */
     netUsd: coin?.trader_stats?.net_usd ?? null,
+    /** What the window's dollars and wallets were split between buying and selling. */
+    pressure: windowPressure(coin?.activity ?? null),
     volume: volume ? <VolumeText volume={volume} /> : isLoading ? pending : undefined,
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
@@ -750,6 +754,22 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   if (!prices.usd) return coin.change_24h_bps;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
   return repriced.change_24h_bps ?? coin.change_24h_bps;
+}
+
+/**
+ * The window's buying against its selling: dollars on each side, and the wallets behind them.
+ *
+ * The dollars are summed as numbers because they size a bar, not a trade. Every figure the bar
+ * prints keeps the exact string the read sent.
+ */
+function windowPressure(activity: HomeCoin["activity"] | null) {
+  if (!activity) return null;
+  const total = (rows: ReadonlyArray<{ usd: string | null }>) =>
+    rows.reduce((sum, row) => sum + (row.usd === null ? 0 : Number(row.usd)), 0);
+  const bought = total(activity.bought);
+  const sold = total(activity.sold);
+  if (bought + sold <= 0) return null;
+  return { bought, sold, buyers: activity.buyers, sellers: activity.sellers };
 }
 
 /** A share in basis points as a percentage, to the tenth: 4,512 reads "45.1%". */
@@ -804,6 +824,12 @@ function poolFacts(view: View): Readonly<{ exists: boolean; dayVolumeUsd: string
   return { exists: view.pool !== null && view.pool !== undefined, dayVolumeUsd: view.coin?.stats.day.volumeUsd ?? null };
 }
 
+/** The window's pressure, read from the row the facts above it already paid for. */
+function CoinPressure({ view, streamed }: Readonly<{ view: View; streamed: LiveCoinStats | null }>) {
+  const market = useHomeCoinMarket(view.identity.coinType, streamed);
+  return <PressureBar pressure={market.pressure} />;
+}
+
 function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed }: Readonly<{
   view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null;
 }>) {
@@ -855,9 +881,11 @@ function CoinTradePlacement({ execution, symbol }: Readonly<{ execution: ReactNo
       </>
     ) : (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
-        <section aria-label="Trade" className={`${styles.card} ${styles.tradeCard}`} ref={hydrated ? placeExecution : undefined}>
-          {hydrated ? null : execution}
-        </section>
+        <div className={styles.pinZone}>
+          <section aria-label="Trade" className={`${styles.card} ${styles.tradeCard}`} ref={hydrated ? placeExecution : undefined}>
+            {hydrated ? null : execution}
+          </section>
+        </div>
       </aside>
     )}
     {host ? createPortal(<CoinTradeVisibility value={!phone || open}>{execution}</CoinTradeVisibility>, host) : null}

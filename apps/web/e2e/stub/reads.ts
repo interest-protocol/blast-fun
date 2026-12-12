@@ -119,8 +119,11 @@ export function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL
   if (!on("live_inputs")) delete row.live_inputs;
   if (!on("live_metrics")) delete row.pool_key;
   if (on("mobile_market")) row.mobile_market = { market_cap_usd: usd(s.cap), change_1h_bps: s.change };
-  if (on("dex_volume")) {
-    const dex = coin.lane === "graduated" ? usd(s.vol) : "0";
+  // Only a coin with a pool has DEX volume. Home sends a filling curve none at all -- not a zero --
+  // so the day's figure falls back to the trades the curve itself recorded. Sending "0" instead made
+  // a bonding coin read "24h volume $0" beside a pressure bar built from that window's dollars.
+  if (on("dex_volume") && coin.lane === "graduated") {
+    const dex = usd(s.vol);
     row.dex_volume = { usd: dex, usd_complete: true, venues: { cetus: { usd: dex, usd_complete: true }, bluefin: { usd: "0", usd_complete: true } } };
   }
   if (on("trader_stats")) row.trader_stats = traderStats(coin, s);

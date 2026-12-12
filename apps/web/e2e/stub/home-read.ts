@@ -36,6 +36,26 @@ const linksOf = (sym: string, code: string) => ({
   website: code.includes("w") ? `https://${sym.toLowerCase()}.example` : null,
 });
 const AMOUNT = { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "0", usd: "0.00", usd_complete: true };
+const usdAmount = (usd: number) => ({ ...AMOUNT, usd: usd.toFixed(2) });
+
+/**
+ * What the window was bought and sold for, and by how many wallets.
+ *
+ * A lane each way, so the pressure bar can be read in all three of its states on one board: the new
+ * lane leans hard into buying, the graduating lane is nearly even, and a graduated coin sells more
+ * than it buys. HOLD is the fourth state -- every trade in its window unpriced -- which draws no bar
+ * at all, because an empty bar reads as "balanced" when the truth is "not known".
+ */
+function sides(coin: BoardCoin, s: { vol: number }) {
+  if (coin.symbol === "HOLD") return { buyers: 2, sellers: 2, bought: [AMOUNT], sold: [AMOUNT] };
+  const share = { new: 0.82, graduating: 0.52, graduated: 0.38 }[coin.lane];
+  return {
+    buyers: Math.max(1, Math.round(12 * share)),
+    sellers: Math.max(1, Math.round(12 * (1 - share))),
+    bought: [usdAmount(s.vol * share)],
+    sold: [usdAmount(s.vol * (1 - share))],
+  };
+}
 
 /** The board: every coin's stats, and each lane's membership in order (coins a spec added come first). */
 /** A seed coin's first-frame stats; numbered extras sit lower in their lane. */
@@ -118,7 +138,7 @@ export class Board {
       live_inputs: { total_supply: "1000000000000000000", circulating_supply: "1000000000000000000", open_1h_usd: null, open_24h_usd: null, baselines_until_ms: now + 60_000 },
       spark: graduated ? sparkOf(s.cap, s.change / 100, n, now) : [], fdv_usd: `${s.cap}.00`,
       ...this.#holderFields(n, liveMetrics, now),
-      activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, buyers: 3, sellers: 1, backers: 0, claimers: 0, bought: [AMOUNT], sold: [], committed: [], latest_ms: now - 10_000, preview: [] },
+      activity: { scope: "pool", window, from_ms: now - 3_600_000, to_ms: now, participants: 3, events: 9, ...sides(coin, s), backers: 0, claimers: 0, committed: [], latest_ms: now - 10_000, preview: [] },
       ...(dexSides && coin.symbol === "AUG" && { dex_swaps: {
         scope: "cetus_bluefin", count: 28, to_ms: now, market_checkpoint: 100, sides: { buys: 21, sells: 7 },
       } }),

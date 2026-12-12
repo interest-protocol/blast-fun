@@ -245,15 +245,17 @@ function CoinPriceCurrencyControl() {
 }
 
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
-export function CoinChartHeader({ identity, price, stats, metadata, showCurrency = true }: Readonly<{
-  identity: ReactNode; price: ReactNode; stats?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+export function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
+  identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
 }>) {
   return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
     <div className={styles.headerIdentity}>{identity}</div>
     <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
     <div className={styles.headerPrice}>{price}</div>
     {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
-    {stats && <div className={styles.headerStats}>{stats}</div>}
+    {/* The facts and the bar under them share the one area, so the board's reading order holds at
+        every width and a coin with no facts row still gets its pressure. */}
+    {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
   </div>;
 }
 
@@ -280,6 +282,43 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * `foot` is a phone's line under the chart (the creator, the coin's address, the last trade), so only
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
+/** The window's buying against its selling, as the board draws it under the plot. */
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number }>;
+
+/**
+ * Which way the window leaned, in one line a trader can read without arithmetic.
+ *
+ * The bar is dollars, the counts beside it are wallets: a window can be bought by one wallet and
+ * sold by forty and still lean green, and that is the thing worth seeing, so both are on the screen
+ * rather than one standing in for the other. A window with no priced trade draws nothing at all,
+ * because an empty bar reads as "balanced" when the truth is "not known".
+ */
+export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
+  if (!pressure) return null;
+  const total = pressure.bought + pressure.sold;
+  const buyShare = Math.round((pressure.bought / total) * 100);
+  return <div className={styles.pressure}>
+    {/*
+      * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
+      * in the server's HTML, so an inline width would leave the bar empty until hydration and then
+      * snap. `width` on a rect is a real attribute and arrives with the first paint.
+      */}
+    <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
+      aria-label={`Buying ${buyShare}% of the window's dollars, selling ${100 - buyShare}%`}>
+      <rect className={styles.pressureBuy} x="0" y="0" width={buyShare} height="1" />
+      <rect className={styles.pressureSell} x={buyShare} y="0" width={100 - buyShare} height="1" />
+    </svg>
+    <p className={styles.pressureRow}>
+      <span className={styles.pressureBuySide}>
+        <b>{buyShare}%</b> buying<span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+      </span>
+      <span className={styles.pressureSellSide}>
+        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
+      </span>
+    </p>
+  </div>;
+}
+
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
   return <section className={`${styles.card} ${styles.marketChart}`} aria-label="Price chart">
     {head}{children}
