@@ -21,7 +21,7 @@ import {
   type SocialPresaleViewerEntry,
 } from "@blast/core/web/contracts/presales.ts";
 
-import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, exactSocialResponse, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { CommitSaleRead } from "./commit-view";
 
 /**
@@ -114,7 +114,8 @@ export function isSocialCommitBuild(value: unknown): value is SocialCommitBuild 
  * deployment to build it against, so it asks, then signs what comes back.
  */
 export function requestCommitBuild(options: SocialApiOptions, body: SocialCommitRequest): Promise<ApiResult<SocialCommitBuild>> {
-  return callSocialApi(options, SOCIAL_COMMITS_PATH, { method: "POST", body }, socialCommitBuildSchema);
+  // Read exactly as declared: these are the bytes the reader signs.
+  return callSocialApi(options, SOCIAL_COMMITS_PATH, { method: "POST", body }, exactSocialResponse(socialCommitBuildSchema));
 }
 
 export type { AllowlistLeaf };

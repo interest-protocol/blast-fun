@@ -1,6 +1,6 @@
 import { launchClaimPath, launchClaimSchema, type LaunchClaim, type LaunchClaimRequest } from "@blast/core/web/contracts/launch-claims.ts";
 
-import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { callSocialApi, exactSocialResponse, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 
 /**
  * The launch claim's call (LP-12), through the shared session helper (`callSocialApi`):
@@ -16,5 +16,7 @@ export function isLaunchClaim(value: unknown): value is LaunchClaim {
 }
 
 export function putLaunchClaim(options: SocialApiOptions, requestId: string, body: LaunchClaimRequest): Promise<ApiResult<LaunchClaim>> {
-  return callSocialApi(options, launchClaimPath(requestId), { method: "PUT", body }, launchClaimSchema);
+  // Read exactly as declared: this answer carries the kind, and the sponsored
+  // transaction, that the reader signs.
+  return callSocialApi(options, launchClaimPath(requestId), { method: "PUT", body }, exactSocialResponse(launchClaimSchema));
 }
