@@ -1,6 +1,7 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
+import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, type LaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { fieldNumber, NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -30,10 +31,24 @@ export function launchAmount(value: number): string {
   return value > 0 ? fieldNumber(value, LAUNCH_AMOUNT_DECIMALS) : NO_VALUE;
 }
 
-/** The quote coin's symbol as amounts read (`SUI`, `USDC`). */
+
+/**
+ * The quote coin's symbol as amounts read (`SUI`, `USDC`). A coin the chain
+ * admits before this build ships still has a name: the catalog's row, and
+ * failing that the coin type's own struct name, shortened. Never an empty
+ * label — a nameless row in a picker is a coin a creator cannot identify.
+ */
 export function quoteLabel(quoteType: string): string {
   const quote = createQuoteOf(quoteType);
-  return coinDisplay(quoteType, quote?.symbol ?? "", quote?.name ?? "").symbol;
+  const known = quote ?? coreCoin(quoteType);
+  const symbol = coinDisplay(quoteType, known?.symbol ?? "", known?.name ?? "").symbol;
+  return symbol || structName(quoteType);
+}
+
+/** `0x…::lofi::LOFI` → `LOFI`, and an unreadable tag → its shortened address. */
+function structName(coinType: string): string {
+  const name = coinType.split("::").pop()?.trim();
+  return name && /^[A-Za-z][\w]*$/.test(name) ? name : shortAddress(coinType);
 }
 
 /**

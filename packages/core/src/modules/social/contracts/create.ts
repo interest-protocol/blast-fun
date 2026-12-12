@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { MIGRATOR_VENUES, type MigratorVenue as CreateVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { SUI_COIN_TYPE, SUI_USDT_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CATALOG_QUOTE_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { SALE_TAGLINE_MAX, socialSaleCoverSourceSchema, type SocialSaleCover } from "@blast/core/modules/social/contracts/sales.ts";
 import { socialUuidSchema } from "./primitives.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
@@ -143,7 +144,14 @@ export const CREATE_DEEP_QUOTE_TYPE = "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e
 /** Canonical mainnet hashiBTC, with eight decimal places. */
 export const CREATE_HASHI_BTC_QUOTE_TYPE = "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC";
 
-export type CreateQuote = Readonly<{ quote_type: string; symbol: "SUI" | "USDC" | "USDsui" | "WAL" | "DEEP" | "hashiBTC" | "TEST_SUI"; decimals: number; name: string; note: string }>;
+/**
+ * A quote coin's row. `symbol` is plain text, not a union: a new coin is one
+ * row here and one row in `CORE_COINS`, and nothing switches on the ticker.
+ */
+export type CreateQuote = Readonly<{ quote_type: string; symbol: string; decimals: number; name: string; note: string }>;
+
+/** Every row's subtitle, so a new coin needs no new wording. */
+const quoteNote = (symbol: string): string => `Target and prices in ${symbol}`;
 
 export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
   { quote_type: CREATE_SUI_QUOTE_TYPE, symbol: "SUI", decimals: 9, name: "Sui", note: "Target and prices in SUI" },
@@ -153,7 +161,27 @@ export const CREATE_QUOTES: readonly CreateQuote[] = Object.freeze([
   { quote_type: CREATE_DEEP_QUOTE_TYPE, symbol: "DEEP", decimals: 6, name: "DeepBook", note: "Target and prices in DEEP" },
   { quote_type: CREATE_HASHI_BTC_QUOTE_TYPE, symbol: "hashiBTC", decimals: 8, name: "Hashi BTC", note: "Target and prices in hashiBTC" },
   { quote_type: CREATE_TEST_SUI_QUOTE_TYPE, symbol: "TEST_SUI", decimals: 9, name: "Test Sui", note: "Fake coins for testing" },
+  // Appended, never inserted: `home-lanes.ts` sends a quote as its index here.
+  // The catalog's own raise coins (LOFI, BLUB, MANIFEST and ONE from
+  // 2026-12-11). Their tags, tickers and decimals come from `CORE_COINS`, the
+  // same rows a coin mark and the swap picker read, so the next coin is one
+  // flag there and nothing here.
+  ...CATALOG_QUOTE_COINS.map((coin) => ({
+    quote_type: coin.coinType,
+    symbol: coin.symbol,
+    decimals: coin.decimals,
+    name: coin.name,
+    note: quoteNote(coin.symbol),
+  })),
 ]);
+
+/**
+ * The raise coins as a schema list. Taken from `CREATE_QUOTES` itself, so a
+ * coin added to the catalog is accepted by the API in the same change: the
+ * list used to be written out here and went stale the first time one was
+ * added, which left a coin the picker offered and the route refused.
+ */
+export const CREATE_QUOTE_TYPE_LIST = CREATE_QUOTES.map((quote) => quote.quote_type) as [string, ...string[]];
 
 /** Create's quote coin types, normalized: the few coins every coin page prices its dollar rate from. */
 export const CREATE_QUOTE_TYPES: ReadonlySet<string> = new Set(CREATE_QUOTES.map((quote) => quote.quote_type));
@@ -419,7 +447,7 @@ export const createDraftSchema = z.strictObject({
     address: z.string().refine((value) => [...value].length <= 66).meta({"maxLength": 66}),
     bps: z.number().min(0).max(1000000).refine(Number.isInteger).meta({"type": "integer"}),
   })).min(1).max(16).readonly(),
-  quote_type: z.enum(["0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI"]).meta({"description": "The coin the sale raises: USDC (the default), SUI, USDsui, WAL, DEEP, hashiBTC, or TEST_SUI for test sales. Every amount is in this coin. Optional on a save; always in an answer."}).optional(),
+  quote_type: z.enum(CREATE_QUOTE_TYPE_LIST).meta({"description": "The coin the sale raises, one of the raise coins this build lists (`CREATE_QUOTES`): USDC is the default. Every amount is in this coin. Optional on a save; always in an answer."}).optional(),
   site: z.string().refine((value) => [...value].length <= 512).meta({"description": "R3-25: the links as typed (each optional, blank when unset); a wrong one is an issue in the links section. Optional on a save; always in an answer.", "maxLength": 512}).optional(),
   x_handle: z.string().refine((value) => [...value].length <= 512).meta({"description": "A pasted profile link or an @ is accepted and kept as the bare handle (at most 64 characters).", "maxLength": 512}).optional(),
   telegram: z.string().refine((value) => [...value].length <= 512).meta({"maxLength": 512}).optional(),
@@ -438,6 +466,33 @@ export const createDraftRequestSchema = z.strictObject({
   version: z.number().min(0).max(2147483647).refine(Number.isInteger).meta({"type": "integer"}),
   draft: createDraftSchema,
 }).meta({"title": "Save a presale draft", "description": "PUT /api/social/me/drafts/{id}: version 0 creates, the stored version replaces."});
+
+/**
+ * The coins the backend lists, as plain tags rather than this build's enum. A
+ * browser keeps running after a deploy: with an enum here, the first answer
+ * naming a coin added since that tab loaded fails whole — at `quotes[7]` —
+ * and the creator's own USDC draft stops opening until they reload. What we
+ * *accept* stays the derived list (`createDraftSchema.quote_type`), because a
+ * creator can only have picked a coin their own build offered them.
+ *
+ * One case that leaves open, weighed rather than missed: two tabs on
+ * different builds. A creator picks a new coin on the new build; a tab still
+ * on the old one loads that draft, whose `quote_type` it has never heard of,
+ * and the read fails. It costs a reload.
+ *
+ * Before paying for it, read the rest of the path. **Relaxing this field does
+ * not fix it**: `create-client.ts` hands the parsed answer to `parseDraft`,
+ * which checks `quote_type` against `CREATE_QUOTES` (`create/model.ts`) and
+ * throws anyway. A fix is both layers, and the schema half alone costs a
+ * second inlined copy of the whole draft shape in the published schema —
+ * 449 lines against the 3 below.
+ *
+ * The same mismatch during a rolling deploy has no cure at all: an old
+ * backend instance refuses the new coin in `storedDraftOf` and answers
+ * `service_unavailable`, which no reload helps. It ends when the old
+ * instances do.
+ */
+const storedQuoteTypeSchema = z.string().max(512).meta({"description": "A coin tag. Loose on purpose: a build older than the backend must read a list naming coins it has never heard of."});
 
 export const createDraftResponseSchema = z.strictObject({
   draft_id: z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "u")),
@@ -473,7 +528,7 @@ export const createDraftResponseSchema = z.strictObject({
     lp_fee_quote_bps: z.number().min(0).max(10000).refine(Number.isInteger).meta({"type": "integer"}),
     source: z.enum(["chain", "config"]),
   }),
-  quotes: z.array(z.enum(["0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC", "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI"])).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
+  quotes: z.array(storedQuoteTypeSchema).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. Coin tags, not this build's list: a browser older than the backend reads them without choking on a coin added since. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
   cetus_tiers: z.record(z.string(), z.array(z.tuple([z.number().min(1).refine(Number.isInteger).meta({"type": "integer"}), z.number().min(1).refine(Number.isInteger).meta({"type": "integer"})]).readonly()).readonly()).nullable().meta({"description": "Live permissioned Cetus tiers keyed by quote type, or null when verification failed."}).optional(),
   bluefin_options: z.xor([
     z.strictObject({

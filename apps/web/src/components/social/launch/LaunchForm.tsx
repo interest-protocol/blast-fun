@@ -8,15 +8,14 @@ import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { FileField, SelectField, TextArea } from "#web/components/blast-ui/TextField.tsx";
 import { CheckIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { fieldNumber, NO_VALUE, ppmPct } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
-import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import {
   LAUNCH_CREATOR_RECIPIENT_MAX,
   LAUNCH_DESCRIPTION_MAX,
@@ -42,7 +41,8 @@ import { LockIcon, UploadIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "../create/fields";
 import type { FieldType } from "../create/create-field-model";
-import { QuoteMark } from "../create/QuotePicker";
+import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { QuoteMark } from "../create/QuoteMark";
 import { splitShades } from "../create/create-colors.ts";
 import { goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
 import { edit, shown, type Form } from "./launch-form-model";

@@ -8,7 +8,7 @@ import { socialIntentRequestSchema, socialIntentRecordedSchema } from "./intents
 import { socialDepositRequestSchema, socialDepositSchema, socialDepositBridgeSchema } from "./deposits.ts";
 import { socialBridgeWithdrawRequestSchema, socialBridgeWithdrawalSchema, socialBridgeWithdrawQuoteSchema } from "./bridge-withdraw.ts";
 import { saleMetadataRequestSchema, socialSaleMetadataSchema, socialSaleMetadataResponseSchema } from "./sales.ts";
-import { CREATE_QUOTES, createDraftSchema, createDraftRequestSchema, createDraftResponseSchema, createDraftPageSchema } from "./create.ts";
+import { CREATE_QUOTES, CREATE_QUOTE_TYPE_LIST, createDraftSchema, createDraftRequestSchema, createDraftResponseSchema, createDraftPageSchema } from "./create.ts";
 import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "../create/model.ts";
 import { blastWorkspaceRequestSchema, blastWorkspaceResponseSchema, blastWorkspaceAcknowledgementSchema, blastWorkspaceSetupSchema } from "./blast-workspace.ts";
 import { emptyWorkspace } from "../blast-workspace/setup.ts";
@@ -57,6 +57,30 @@ parity("create-draft", createDraftSchema, { ...blankDraft(), tagline: "😀".rep
 ]);
 test("create-draft: every listed raise coin is a valid quote_type", () => {
   for (const quote of CREATE_QUOTES) assert.ok(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, quote.symbol);
+});
+/**
+ * The other direction, and the reason a raise coin must never simply be
+ * deleted from `CREATE_QUOTES`: the accepted set is that list, and a draft
+ * already saved with a coin outside it does not parse. The server fails
+ * first — `parseDraft` throws on `quote_type` and the route answers
+ * `service_unavailable` (`create/route.ts`) — and the browser's own draft
+ * contract would turn the same answer into "unreadable"
+ * (`create-client.ts`). Either way the creator cannot open their own saved
+ * work, not merely cannot save it. Retiring a coin means keeping its type
+ * accepted here while the picker stops offering it.
+ */
+// The ledger that keeps a retired coin's drafts opening lives with the order
+// pin it shares an edit with: `create-quotes.test.ts`, `OFFERED_QUOTE_TYPES`.
+
+test("create-draft: a coin outside the raise list cannot be read back, so retiring one must keep its type", () => {
+  const retired = "0x1111111111111111111111111111111111111111111111111111111111111111::old::OLD";
+  assert.ok(!CREATE_QUOTE_TYPE_LIST.includes(retired));
+  assert.equal(createDraftSchema.shape.quote_type.safeParse(retired).success, false);
+  assert.equal(createDraftResponseSchema.safeParse({
+    draft_id: id, version: 1, created_at_ms: 0, updated_at_ms: 0, draft: { ...blankDraft(), quote_type: retired },
+    logo_url: null, cover: null, published_presale_id: null, allowlist: null, issues: [],
+    fee_policy: CREATE_DEFAULT_FEE_POLICY, quotes: CREATE_QUOTE_TYPE_LIST, sui_price: null,
+  }).success, false);
 });
 parity("create-draft-request", createDraftRequestSchema, { version: 0, draft: blankDraft() }, [{ version: -1, draft: blankDraft() }]);
 parity("create-draft-page", createDraftPageSchema, { items: [], next_cursor: null }, [{ items: [], next_cursor: "invalid" }]);
