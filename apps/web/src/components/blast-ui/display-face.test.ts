@@ -81,8 +81,6 @@ const ROLES = [
   ["components/vesting/Vesting.module.css", ".page .heading h1", { weight: "650", spacing: "-1px", tabular: false }],
   ["components/vesting/Vesting.module.css", ".figures dd", { weight: "600", spacing: null, tabular: false }],
   ["components/vesting/Vesting.module.css", ".amount", { weight: "650", spacing: null, tabular: false }],
-  ["components/vesting/Creation.module.css", ".section .amountField input", { weight: "550", spacing: null, tabular: false }],
-  ["components/vesting/Creation.module.css", ".summaryAmount", { weight: "600", spacing: "-1px", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".claimAmount", { weight: "650", spacing: "-1px", tabular: false }],
   ["components/vesting/VestingDetail.module.css", ".balances dd", { weight: "600", spacing: null, tabular: false }],
 ] as const;

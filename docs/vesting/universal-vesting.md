@@ -1,5 +1,14 @@
 # Universal vesting
 
+> **Retired on the web, 2026-12-11.** Blast is a trading terminal, so creating a
+> vesting schedule is no longer a product here: `/vesting`, `/vesting/new`, the
+> wallet's own schedule list, the "Create vesting" action and the public
+> schedule lookup are gone. What remains is the public read path — one schedule
+> at `/vesting/<object ID>` — because a presale buyer's unlock schedule links
+> there and that is where unlocked tokens are claimed. The contract, the
+> blast-infra consumer and the backend write routes are untouched; the rest of
+> this document describes the retired product.
+
 Blast can create a fully funded vesting for any Sui coin without a presale,
 listing, or price feed. It supports continuous Linear vesting and 1–256 dated Checkpoint releases,
 irrevocable or cancelable. There is one fixed

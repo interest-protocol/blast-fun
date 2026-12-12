@@ -11,7 +11,7 @@ import { HomeIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { WalletIcon } from "../../../kit/icons.tsx";
-import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon, VestingIcon } from "../../../kit/icons-overlay.tsx";
+import { FeedbackIcon, HistoryIcon, InvitesIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
 import { DocsIcon, KeyboardIcon, TelegramIcon, XIcon } from "./desktop-icons.tsx";
 import { DesktopCorner } from "./DesktopCorner.tsx";
 import { DesktopHeader, type DesktopAccountItem, type DesktopBuy } from "./DesktopHeader.tsx";
@@ -34,7 +34,6 @@ export const ACCOUNT_MENU: readonly DesktopAccountItem[] = [
   { label: "Profile", href: "#profile", icon: <ProfileIcon /> },
   { label: "History", href: "#history", icon: <HistoryIcon /> },
   { label: "Invites", href: "#invites", icon: <InvitesIcon /> },
-  { label: "Vesting", href: "#vesting", icon: <VestingIcon /> },
   { label: "Settings", href: "#settings", icon: <SettingsIcon /> },
   { label: "Feedback", href: "#feedback", icon: <FeedbackIcon /> },
   { label: "Hotkeys", icon: <KeyboardIcon />, onPress: () => undefined },
@@ -57,14 +56,13 @@ const LIVE_BUYS: readonly DesktopBuy[] = [
   BOARD_BUY,
 ];
 
-/** The board's rail: Home (here), Swap S, Search; More holds Vesting, then X, Telegram and Docs. */
+/** The board's rail: Home (here), Swap S, Search; More holds X, Telegram and Docs. */
 const RAIL_ITEMS: readonly DesktopRailItem[] = [
   { id: "home", label: "Home", icon: <HomeIcon />, href: "#home" },
   { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: "S", onPress: () => undefined },
   { id: "search", label: "Search", icon: <SearchIcon />, href: "#search" },
 ];
 const RAIL_MORE: readonly (readonly DesktopRailMoreItem[])[] = [
-  [{ label: "Vesting", href: "#vesting", icon: <VestingIcon /> }],
   [
     { label: "X", href: "#x", icon: <XIcon />, external: true },
     { label: "Telegram", href: "#telegram", icon: <TelegramIcon />, external: true },

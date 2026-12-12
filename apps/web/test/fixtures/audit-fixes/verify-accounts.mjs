@@ -14,20 +14,6 @@ page.on("pageerror", error => errors.push(error.message));
 const counters = () => page.evaluate(() => ({ prepares: auditWallet.prepares, executes: auditWallet.executes, refreshes: auditWallet.refreshes }));
 const close = async () => { await page.keyboard.press("Escape"); await page.getByRole("dialog").waitFor({ state: "hidden" }); };
 const button = name => page.getByRole("button", { name, exact: true });
-async function fillCreation(amount) {
-  await button("Select coin").click();
-  await page.getByRole("button", { name: /^SUI$/ }).click();
-  await page.getByRole("textbox", { name: "Amount to lock", exact: true }).fill(amount);
-  if (await button("Use connected wallet").isEnabled()) await button("Use connected wallet").click();
-  else await page.getByRole("textbox", { name: "Recipient wallet", exact: true }).fill(`0x${"a".repeat(64)}`);
-  for (const [label, values] of [["Start date", ["15", "01", "2027"]], ["End date", ["15", "02", "2027"]]]) {
-    for (const [segment, value] of [["day", values[0]], ["month", values[1]], ["year", values[2]]]) {
-      await page.getByRole("spinbutton", { name: `${segment}, ${label}`, exact: true }).focus();
-      await page.keyboard.type(value);
-      await page.keyboard.press("Tab");
-    }
-  }
-}
 const results = [];
 async function capture(name, width) {
   await page.waitForTimeout(300);
@@ -46,19 +32,12 @@ async function capture(name, width) {
 }
 for (const width of [320, 407, 768, 1054, 1414]) {
   await page.setViewportSize({ width, height: 900 });
-  for (const view of ["detail", "vesting"]) {
+  for (const view of ["detail"]) {
     console.log(`${view} ${width} starting`);
     await page.goto(`http://127.0.0.1:42973/?view=${view}`);
     await page.getByRole("combobox", { name: "Fixture account", exact: true }).waitFor();
-    if (view === "vesting") {
-      const account = page.getByRole("combobox", { name: "Fixture account", exact: true });
-      await account.selectOption("signed-out");
-      await fillCreation("1");
-      await account.selectOption("A");
-      assert.equal(await page.getByRole("textbox", { name: "Amount to lock", exact: true }).inputValue(), "1");
-    }
-    await button(view === "detail" ? "Claim vested coins" : "Review vesting").click();
-    await button(view === "detail" ? "Confirm in wallet" : "Create vesting in wallet").click();
+    await button("Claim vested coins").click();
+    await button("Confirm in wallet").click();
     await button("Check transaction status").waitFor();
     await capture(`${view}-A-pending`, width);
     await close();
@@ -67,21 +46,12 @@ for (const width of [320, 407, 768, 1054, 1414]) {
     assert.equal(await button("Check transaction status").count(), 0);
     await account.selectOption("B");
     assert.equal(await button("Check transaction status").count(), 0);
-    if (view === "vesting") {
-      assert.equal(await page.locator("fieldset").first().isDisabled(), false);
-      assert.equal(await page.getByRole("textbox", { name: "Amount to lock", exact: true }).inputValue(), "");
-      await fillCreation("2");
-    }
     await capture(`${view}-B-ready`, width);
-    await button(view === "detail" ? "Claim vested coins" : "Review vesting").click();
-    await button(view === "detail" ? "Confirm in wallet" : "Create vesting in wallet").waitFor();
+    await button("Claim vested coins").click();
+    await button("Confirm in wallet").waitFor();
     assert.deepEqual(await counters(), { prepares: 2, executes: 1, refreshes: 0 });
     await close();
     await account.selectOption("A");
-    if (view === "vesting") {
-      assert.equal(await page.getByRole("textbox", { name: "Amount to lock", exact: true }).inputValue(), "1");
-      assert.equal(await page.getByRole("textbox", { name: "Amount to lock", exact: true }).isDisabled(), true);
-    }
     await button("Check transaction status").click();
     await page.getByRole("dialog").getByRole("button", { name: "Check transaction status", exact: true }).click();
     assert.deepEqual(await counters(), { prepares: 2, executes: 1, refreshes: 1 });

@@ -160,7 +160,7 @@ test("all section destinations and legacy claim links are URL addressable", () =
   for (const tab of ["coins", "presales", "claims"] as const) assert.equal(portfolioTabAt(portfolioPath(tab)), tab);
   assert.equal(portfolioTabAt("/portfolio", "?tab=vestings"), "claims");
   assert.equal(portfolioTabAt("/portfolio", "?tab=invalid"), "coins");
-  assert.equal(portfolioTabAt("/vesting/new"), null);
+  assert.equal(portfolioTabAt(`/vesting/0x${"1".repeat(64)}`), null);
 });
 
 test("a legacy claim link canonicalizes without a history entry, and tab links preserve the shell", async (t) => {

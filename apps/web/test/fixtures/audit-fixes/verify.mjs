@@ -19,7 +19,7 @@ async function open(view, width = 407) {
   await page.waitForTimeout(250);
 }
 async function shot(name) { await page.screenshot({ path: `${out}/screenshots/${name}.png`, fullPage: true }); }
-for (const view of (process.env.AUDIT_INTERACTIONS_ONLY ? [] : ["settings", "settings-ready", "portfolio", "create", "vesting", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position-open", "position"])) {
+for (const view of (process.env.AUDIT_INTERACTIONS_ONLY ? [] : ["settings", "settings-ready", "portfolio", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position-open", "position"])) {
   for (const width of [320, 407, 768, 1054, 1414]) {
     await open(view, width);
     if (view === "position" || view === "position-open") await page.getByRole("alert").filter({ hasText: "Your position could not load" }).waitFor();
@@ -99,30 +99,6 @@ await page.getByRole("heading", { name: "Review your presale", exact: true }).wa
 assert.ok(await page.getByRole("button", { name: /^Inspect full recipient address/ }).count() >= 5);
 await shot("presale-review-destinations");
 await page.keyboard.press("Escape");
-await open("vesting");
-await page.getByRole("button", { name: "Select coin", exact: true }).click();
-await page.getByRole("button", { name: /^SUI$/ }).click();
-await page.getByRole("textbox", { name: "Amount to lock", exact: true }).fill("1");
-await page.getByRole("button", { name: "Use connected wallet", exact: true }).click();
-// React Aria date segments exercise the same controlled fields as calendar selection.
-for (const [label, values] of [["Start date", ["15", "01", "2027"]], ["End date", ["15", "02", "2027"]]]) {
-  for (const [segment, value] of [["day", values[0]], ["month", values[1]], ["year", values[2]]]) {
-    const target = page.getByRole("spinbutton", { name: `${segment}, ${label}`, exact: true });
-    await target.focus(); await page.keyboard.type(value); await page.keyboard.press("Tab");
-  }
-}
-await page.getByRole("button", { name: "Review vesting", exact: true }).click();
-await page.getByRole("button", { name: "Create vesting in wallet", exact: true }).waitFor();
-await shot("creation-utc-review");
-await page.getByRole("button", { name: "Create vesting in wallet", exact: true }).click();
-await page.getByRole("button", { name: "Check transaction status", exact: true }).waitFor();
-await shot("creation-pending");
-await page.keyboard.press("Escape");
-await page.getByRole("dialog").waitFor({ state: "hidden" });
-await page.getByRole("button", { name: "Check transaction status", exact: true }).click();
-await page.getByRole("dialog").getByRole("button", { name: "Check transaction status", exact: true }).click();
-assert.deepEqual(await page.evaluate(() => ({ prepares: auditWallet.prepares, executes: auditWallet.executes, refreshes: auditWallet.refreshes })), { prepares: 1, executes: 1, refreshes: 1 });
-await shot("creation-pending-reopened");
 await page.emulateMedia({ reducedMotion: "reduce", contrast: "more" });
 await open("settings-ready", 320);
 await page.getByRole("button", { name: /^Inspect full Blast wallet address/ }).click();

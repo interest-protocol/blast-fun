@@ -15,7 +15,6 @@ import { CREATE_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.t
 import { DEFAULT_NOTIFICATION_PREFERENCES } from "@blast/core/modules/social/contracts/settings.ts";
 import { PUBLIC_PREFERRED_COINS, type WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { TokenPickerBody } from "#web/components/social/coins/TokenPicker.tsx";
-import { CreateVesting } from "#web/components/vesting/CreateVesting.tsx";
 import { VestingDetail } from "#web/components/vesting/VestingDetail.tsx";
 import { ChartVisual } from "#web/components/social/blast-mode/workspace/panels/NativeCoinChart.tsx";
 import { Unknown } from "#web/components/social/coin-home/MetricHelp.tsx";
@@ -35,7 +34,6 @@ const noop = () => {};
 const nowMs = Date.now();
 const coin: WalletCoinView = { ...PUBLIC_PREFERRED_COINS[0]!, atoms: 100000000000n, amount: 100 };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, gcTime: 600000 } } });
-client.setQueryData(["blast", "me", "vesting-coins", address], [coin]);
 const sale = presaleDetail(new URLSearchParams(location.search).get("view") === "position-open" ? "open" : "trading");
 client.setQueryData(presaleDetailQuery(sale.presale.presale_id).queryKey, sale);
 const schedule: Detail["schedule"] = { schedule_id: `0x${"b".repeat(64)}`, coin_type: coin.coinType, beneficiary: address, creator: address, total: "1000000000", released: "0", refunded: "0", refund_recipient: null, cancel_cap_id: null, terms: { kind: "checkpoints", checkpoints: [{ timestamp_ms: "1", cumulative_amount: "1000000000" }] }, status: "active", created_timestamp_ms: null, created_digest: null, coin_name: "Sui", coin_symbol: "SUI", coin_decimals: 9, coin_icon_url: null, indexed: true };
@@ -51,14 +49,13 @@ function Fixture() {
   const [account, setAccount] = useState(probe.account);
   const state = useCreateState();
   return <div data-blast-ui data-theme={theme}>
-    <header className="fixture-controls"><strong>Controlled audit fixture · zero financial effects</strong><label>Surface <select value={view} onChange={event => { setView(event.target.value); history.replaceState({}, "", `?view=${event.target.value}`); }}>{["settings", "settings-ready", "portfolio", "create", "vesting", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position", "position-open"].map(value => <option key={value}>{value}</option>)}</select></label><button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Toggle theme</button><label>Signing observer <select defaultValue={probe.mode} onChange={event => { probe.mode = event.target.value; }}><option>pending</option><option>reject</option><option>lost</option></select></label></header>
+    <header className="fixture-controls"><strong>Controlled audit fixture · zero financial effects</strong><label>Surface <select value={view} onChange={event => { setView(event.target.value); history.replaceState({}, "", `?view=${event.target.value}`); }}>{["settings", "settings-ready", "portfolio", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position", "position-open"].map(value => <option key={value}>{value}</option>)}</select></label><button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Toggle theme</button><label>Signing observer <select defaultValue={probe.mode} onChange={event => { probe.mode = event.target.value; }}><option>pending</option><option>reject</option><option>lost</option></select></label></header>
     <label>Fixture account <select value={account} onChange={event => { probe.account = event.target.value; setAccount(probe.account); }}><option>A</option><option>B</option><option>signed-out</option></select></label>
     <main className="fixture-main">
       {view === "settings" ? <SettingsView {...settings} /> : null}
       {view === "settings-ready" ? <SettingsView {...settings} mode="account" settings={{ privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false, explorer: "suiscan", sound: false, blast_mode_confirm_actions: false, notifications: DEFAULT_NOTIFICATION_PREFERENCES }} /> : null}
       {view === "portfolio" ? <PortfolioView data={portfolio} nowMs={nowMs} /> : null}
       {view === "create" ? <CreateView state={state} onLogo={noop} onList={noop} onPublish={noop} onRetry={noop} signIn={null} /> : null}
-      {view === "vesting" ? <CreateVesting /> : null}
       {view === "detail" ? <VestingDetail initial={{ schedule, events: [], now_ms: nowMs }} /> : null}
       {view.startsWith("picker") ? <TokenPickerBody current={null} wallet={view === "picker-known" ? [coin] : []} pins={[]} hidden={false} listCoins={async () => PUBLIC_PREFERRED_COINS} onPick={noop} purpose="vesting" balancesKnown={view === "picker-known"} /> : null}
       {view === "chart" ? <div style={{ height: 420, display: "flex", flexDirection: "column" }}><ChartVisual observations={[{ at: 1792900800000, value: "0.00000000000015001", source: "curve" }, { at: 1792987200000, value: "0.00000000000015002", source: "curve" }]} intervalMs={86400000} units="SUI" label="Tiny price range" /></div> : null}

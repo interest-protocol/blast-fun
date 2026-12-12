@@ -90,7 +90,6 @@
   "apps/web/src/components/social/profile/PnlCardSheet.tsx": 4,
   "apps/web/src/components/social/profile/ProfileConnectionCounts.tsx": 0,
   "apps/web/src/components/social/profile/ProfileCrewCard.tsx": 1,
-  "apps/web/src/components/social/profile/ProfileInvites.tsx": 0,
   "apps/web/src/components/social/profile/ProfileTabs.tsx": 0,
   "apps/web/src/components/social/referrals/InvitesPage.tsx": 0,
   "apps/web/src/components/social/rewards/RewardsParts.tsx": 0,
@@ -101,12 +100,6 @@
   "apps/web/src/components/social/settings/WalletCard.tsx": 0,
   "apps/web/src/components/social/SignInGate.tsx": 2,
   "apps/web/src/components/social/watchlist/WatchlistCard.tsx": 0,
-  "apps/web/src/components/vesting/CreateVesting.tsx": 14,
-  "apps/web/src/components/vesting/CreationReview.tsx": 1,
   "apps/web/src/components/vesting/DetailChart.tsx": 0,
-  "apps/web/src/components/vesting/ScheduleField.tsx": 1,
-  "apps/web/src/components/vesting/use-overview-claim.tsx": 1,
-  "apps/web/src/components/vesting/VestingDetail.tsx": 7,
-  "apps/web/src/components/vesting/VestingOverview.tsx": 2,
-  "apps/web/src/components/vesting/WalletAddressField.tsx": 2
+  "apps/web/src/components/vesting/VestingDetail.tsx": 7
 }

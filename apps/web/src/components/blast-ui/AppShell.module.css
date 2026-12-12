@@ -400,7 +400,6 @@
 .moreMenu .mitem { min-height: 2.5rem; border-radius: var(--rd-m); }
 :is(.moreMenu, .tabMenu) .mitem > svg { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ink-2); }
 .moreMenu .mitem > svg.outMark { width: 0.875rem; height: 0.875rem; margin-left: auto; color: var(--muted); }
-.menuSep { height: 1px; margin: 0.25rem 0.5rem; background: var(--hair); }
 @media (pointer: coarse) {
   .moreMenu .mitem { min-height: max(44px, 2.75rem); }
 }

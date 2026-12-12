@@ -284,7 +284,7 @@ a.bal>span{transition:opacity .15s linear;transform:none!important}
 @media (hover:hover) and (pointer:fine){.hm-logo:hover{background:rgba(var(--c-fg-rgb,255,255,255),.06)} }
 .hm-logo:active{background:rgba(var(--c-fg-rgb,255,255,255),.09)}
 .hm-logo:focus-visible{outline:2px solid var(--focus-color,var(--c-ink,#F5F5F7));outline-offset:2px}
-/* Rail More menu (Jose, 2026-11-22): Vesting, Socials, Docs. Live targets: x.com/blastdotfun, t.me/blastdofun (no "t" on purpose), docs.blast.fun, each in a new tab. Opens to the right of the button, closes on outside click or Escape. */
+/* Rail More menu (Jose, 2026-11-22; Vesting removed 2026-12-11 with the vesting utility): Socials, Docs. Live targets: x.com/blastdotfun, t.me/blastdofun (no "t" on purpose), docs.blast.fun, each in a new tab. Opens to the right of the button, closes on outside click or Escape. */
 .rail.mm-on{z-index:40!important}
 .mm-host{position:relative}
 .mm-host[aria-expanded="true"]>.k-tip{display:none}
@@ -1697,8 +1697,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 </button>
 <sc-if value="{{moreOpen}}" hint-placeholder-val="{{ false }}">
 <div id="rail-more" class="k-glass-thick k-pop mm" role="menu" aria-label="More">
-<a role="menuitem" class="mm-i" href="Vesting.dc.html" onClick="{{closeMore}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"></rect><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path></svg>Vesting</a>
-<div class="mm-sep" role="separator"></div>
 <a role="menuitem" class="mm-i" aria-label="Docs, opens in a new tab" href="#" onClick="{{closeMore}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M14 3v5h5M9 13h7M9 17h5"></path></svg>Docs<svg class="mm-end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"></path></svg></a>
 </div>
 </sc-if>
@@ -1749,7 +1747,6 @@ button.hp-open{margin:0;padding:0;border:0;background:none;font:inherit;text-ali
 <a role="menuitem" class="mm-i" href="Profile.dc.html" onClick="{{closeAcct}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="3.5"></circle><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"></path></svg>Profile</a>
 <a role="menuitem" class="mm-i" href="Profile.dc.html" onClick="{{closeAcct}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"></path><path d="M3.5 4.5V9H8"></path><path d="M12 7.5V12l3 2"></path></svg>History</a>
 <a role="menuitem" class="mm-i" href="Invites.dc.html" onClick="{{closeAcct}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8.5" r="3.5"></circle><path d="M3.5 19.5a6.5 6.5 0 0 1 13 0"></path><path d="M19 8v6M16 11h6"></path></svg>Invites</a>
-<a role="menuitem" class="mm-i" href="Vesting.dc.html" onClick="{{closeAcct}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"></rect><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path></svg>Vesting</a>
 <a role="menuitem" class="mm-i" href="Settings.dc.html" onClick="{{closeAcct}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>Settings</a>
 <a role="menuitem" class="mm-i" href="Feedback.dc.html" onClick="{{closeAcct}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"></path><path d="m13.5 6.5 4 4"></path></svg>Feedback</a>
 <div class="mm-sep" role="separator"></div>

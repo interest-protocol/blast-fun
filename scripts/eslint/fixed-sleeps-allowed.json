@@ -71,7 +71,6 @@
   "apps/web/src/components/social/trade/trade-quotes.test.tsx",
   "apps/web/src/components/social/use-header-session.test.tsx",
   "apps/web/src/components/vesting/VestingDetail.test.tsx",
-  "apps/web/src/components/vesting/VestingOverview.test.tsx",
   "apps/web/src/lib/query/query.test.tsx",
   "apps/web/test/fixtures/workspace/WorkspaceFixture.test.tsx"
 ]

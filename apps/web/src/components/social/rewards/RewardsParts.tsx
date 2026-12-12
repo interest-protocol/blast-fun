@@ -491,7 +491,7 @@ export function RewardsSideCard({
         </div>
       ) : null}
       <Link className={styles.see} href={CLAIMS_PATH}>
-        Open rewards
+        Open Claims
         <ChevIcon />
       </Link>
     </section>

@@ -7,11 +7,9 @@
     "components/sign-in/SignIn.module.css": 1,
     "components/social/blast-mode/workspace/WorkspaceLayout.module.css": 2,
     "components/social/coins/coins.module.css": 1,
-    "components/social/create/create.module.css": 5,
-    "components/vesting/ScheduleField.module.css": 2
+    "components/social/create/create.module.css": 5
   },
   "px": {
-    "components/blast-ui/blocks/home/desktop/DesktopDock.module.css": 13,
     "components/blast-ui/blocks/home/desktop/DesktopHeader.module.css": 8,
     "components/blast-ui/blocks/home/desktop/DesktopLane.module.css": 3,
     "components/blast-ui/blocks/home/desktop/DesktopPortfolio.module.css": 16,

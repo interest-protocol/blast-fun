@@ -8,7 +8,6 @@ export default defineConfig({
   define: { "process.env": { NODE_ENV: "development" } },
   resolve: { alias: [
     { find: "#web", replacement: `${app}/src` },
-    { find: "./creation-coins", replacement: `${here}/coins.ts` },
     { find: "./use-vesting-wallet", replacement: `${here}/wallet.ts` },
     { find: "next/image", replacement: `${here}/image.tsx` },
     { find: "next/link", replacement: `${here}/link.tsx` },

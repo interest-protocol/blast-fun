@@ -70,9 +70,6 @@ export const {
   create: CREATE_PATH,
   launch: LAUNCH_PATH,
 } = SOCIAL_PAGE_PATHS;
-/** Vesting schedules (the app route, outside the social pages). */
-export const VESTING_PATH = "/vesting";
-
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
   [PRESALES_PATH, "Presales"],
