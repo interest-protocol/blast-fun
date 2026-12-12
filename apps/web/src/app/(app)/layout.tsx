@@ -56,6 +56,8 @@ export default async function AppLayout({
       initialProfile={initialAccount?.profileSeed ?? null}
       presaleDeployed={mainnetIdentity(presaleDeployment) !== null}
       rail={rail}
+      trading={trading}
+      nowMs={Date.now()}
     >
       {children}
     </SocialShell>

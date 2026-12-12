@@ -11,7 +11,6 @@ import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
-import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
 import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
@@ -112,6 +111,12 @@ export type AppShellProps = Readonly<{
   home?: boolean;
   /** Home uses the board header even while its server data is streaming. */
   homeHeader?: boolean;
+  /**
+   * The desktop header (`social/ShellDesktopHeader.tsx`), on every page from 761px up. The thin
+   * `.topbar` below is the phone's alone now; it drew every desktop page before the board's header
+   * became the shell's.
+   */
+  desktopHeader?: ReactNode;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
   /**
@@ -221,9 +226,6 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
-      <div className={styles.homeHeaderDesktop}>
-        <DesktopHeader account={null} accountState="loading" buy={null} />
-      </div>
       <div className={styles.homeHeaderPhone}>
         <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
         <div className={styles.homeFallbackTabs}>
@@ -435,6 +437,7 @@ function ShellFrame({
   asideActions,
   home: homeOverride,
   homeHeader = false,
+  desktopHeader,
   currentItem,
   overlays,
   children,
@@ -550,6 +553,7 @@ function ShellFrame({
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
+        {desktopHeader ? <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div> : null}
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

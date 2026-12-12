@@ -122,7 +122,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const liveBoard = board?.board != null || nowMs - launchRead.dataUpdatedAt < TICKER_MOVERS_FRESH_MS;
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
-    home, tap, board, balances, trading, nowMs,
+    quick: home.quick, quickBuys: home, tap, board, balances, trading, nowMs,
     rowTrades: launchHoldings(trading, home),
   });
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
