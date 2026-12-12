@@ -232,7 +232,14 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.match(doc.body.textContent!, /Market data is catching upReload/);
   assert.doesNotMatch(doc.body.textContent!, /Complete migration|closed at migration|Couldn’t load pool market data/);
-  assert.doesNotMatch(overview.textContent!, /FDV|24h volume|pool price/);
+  // An outage shows no figure, which since the row holds its shape means a dash and not a missing
+  // cell: the labels stand, and not one of them carries a number the page could not read.
+  assert.doesNotMatch(overview.textContent!, /pool price/);
+  // An outage invents nothing, and the row still holds its shape. Every figure the outage denies is
+  // a dash in a cell that keeps its place; Holders, which the page's own read answers, stands. FDV
+  // and Liquidity are gone entirely, being figures this state can never produce rather than ones
+  // that have not arrived. Pinned whole, so a figure cannot reappear here under another name.
+  assert.equal(overview.textContent, "24h volume\u2014No figureBuyers\u2014No figureHolders212Top 10\u2014No figure");
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
@@ -332,8 +339,10 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
   seed(coin);
   assert.equal(marketVolume(coin).text, "$52.3K");
   assert.ok(overview().includes(`24h volume${marketVolume(coin).text}`), overview());
+  // An unpriced sum is a dash in a cell that keeps its place, never a cell that goes: dropping it
+  // and putting it back when a late read lands is what moved the chart under this row.
   seed({ ...coin, dex_volume: { ...coin.dex_volume!, usd: null } });
-  assert.doesNotMatch(overview(), /24h volume/);
+  assert.ok(overview().includes("24h volume\u2014No figure"), overview());
 });
 
 // This fails if a live curve's page has no 24h volume on first load while Home shows one, or shows an unknown sum as 0.
@@ -360,7 +369,7 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
   assert.equal(volume()?.dataset.timingState, "settled");
   assert.equal(volume()?.dataset.timingAsOf, "1000");
   seed({ ...coin, activity: { ...coin.activity, bought: [{ ...trade, usd: null }] } });
-  assert.equal(volume(), undefined);
+  assert.equal(volume()?.textContent, "24h volume\u2014No figure");
 });
 
 

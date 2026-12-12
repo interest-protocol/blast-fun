@@ -61,6 +61,7 @@
 .pressureRow b { color: var(--ink); font-weight: 650; }
 .pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
 .pressureWallets { color: var(--muted); }
+.pressureNote { margin: 0; font-size: .6875rem; color: var(--muted); }
 
 /* The checks: a label and a share per row, and one word for the lot. */
 .checks { display: grid; gap: .75rem; }
@@ -189,6 +190,17 @@
      */
     max-height: calc(100dvh - var(--stick-top, 5rem) - 0.75rem);
     overflow: auto;
+  }
+
+  /*
+   * A short screen is not pinned at all. At 1366x650 the Buy box alone is 511px of the 570px under
+   * the header, so pinning both left 43px of Checks -- its heading and nothing else. There is no
+   * arrangement that fits them; the honest answer is to let the column scroll with the page, where
+   * each card is read at its full height. 48rem is the floor: the box, a whole Checks card and the
+   * header, which is what 1440x900 has and 1366x650 does not.
+   */
+  @media (max-height: 47.999rem) {
+    .pinZone { position: static; max-height: none; overflow: visible; }
   }}
 /* Stack once the terminal cannot keep a readable chart beside the trade column. */
 
@@ -468,6 +480,11 @@
   .headerMetadata :global([data-coin-type-tag]) button > span:last-child { display: none; }
   .headerStats .stats { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
   .headerStats .stats > div { display: flex; align-items: baseline; gap: .375rem; }
+  /*
+   * FDV, Supply and DEX stay off the phone's row. Reviewed again now the row carries the board's own
+   * five: the headline above it already states the market cap, so FDV is valuation said twice, and
+   * at 390px the five that cannot be read off the price are worth more than a sixth that can.
+   */
   .headerStats .stats > div:is([data-market-fact="FDV"], [data-market-fact="Supply"], [data-market-fact="DEX"]) { display: none; }
   .headerStats .stats dd { margin: 0; }
 }

@@ -171,8 +171,9 @@ function useSuccessFocus(successful: boolean, active: boolean, scope: RefObject<
 function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null>, animate: ReturnType<typeof useAnimate<HTMLDivElement>>[1]) {
   useLayoutEffect(() => {
     if (flips === 0 || !scope.current) return;
-    const button = scope.current.querySelector<HTMLElement>("[data-flip]");
-    if (button) button.style.transform = `rotate(${flips * 180}deg)`;
+    // The icon turns, not the button: the button now holds a word, and a turned button draws it upside down.
+    const icon = scope.current.querySelector<HTMLElement>("[data-flip-icon]");
+    if (icon) icon.style.transform = `rotate(${flips * 180}deg)`;
     if (instantFeedback()) return;
     const panels = scope.current.querySelectorAll("[data-panel]");
     panels.forEach((panel, index) => animate(panel, { opacity: [0.6, 1], transform: [`translateY(${index ? -4 : 4}px)`, "translateY(0px)"] }, { duration: T2 / 1000, ease: EASE_OUT_ARRAY }));
@@ -553,7 +554,7 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
     if (!usesExactBalance || preset.mode !== "all") return onField(preset);
     onField(exactMaxAmount(inCoin));
   };
-  const { payLabel, flipWord } = sideWords(props.persistent ? tradeAction(inCoin, outCoin, props.focus ?? null) : null);
+  const { payLabel, flipWord } = sideWords(tradeAction(inCoin, outCoin, props.focus ?? null));
   const swapAction = <SwapAction describedBy={describedBy} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
   return (
     <div className={styles.tradeBody} ref={scope}>
@@ -593,6 +594,17 @@ function swapDescription({ id, balancePending, warning, review, quoteError, cost
  * Swap board would otherwise read "Buy". Written here rather than in the component because two
  * more ternaries in it crossed the complexity the react-doctor gate allows.
  */
+/**
+ * The flip's spoken name carries the word printed on it: "Flip to buy AUG" where the eye reads "Buy".
+ * Flipping a buy leaves you selling what you were receiving, and flipping a sell leaves you buying
+ * what you were paying with, which is why the two cases name opposite sides of the pair.
+ */
+function flipLabel(flipWord: string | null | undefined, inSymbol: string, outSymbol: string): string {
+  if (flipWord === "Sell") return `Flip to sell ${outSymbol}`;
+  if (flipWord === "Buy") return `Flip to buy ${inSymbol}`;
+  return `Flip: sell ${outSymbol} for ${inSymbol} instead`;
+}
+
 function sideWords(action: ReturnType<typeof tradeAction> | null) {
   if (action === null) return { payLabel: "Pay", flipWord: null };
   if (action === "buy") return { payLabel: "You pay", flipWord: "Sell" };
@@ -639,8 +651,9 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
         {/* The presets are shares of the coin you pay with, so they sit under its box, before the flip. */}
         {presets}
         <div className={styles.flipSlot}>
-          <button aria-label={`Flip: sell ${outCoin.symbol} for ${inCoin.symbol} instead`} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip" type="button">
-            <FlipIcon />{flipWord ? <span aria-hidden="true">{flipWord}</span> : null}
+          <button aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip" type="button">
+            <span className={styles.swapFlipIcon} data-flip-icon=""><FlipIcon /></span>
+            {flipWord ? <span aria-hidden="true">{flipWord}</span> : null}
           </button>
         </div>
         <div aria-live="polite" className={clsx(styles.amt, styles.amtOut)} data-panel="">

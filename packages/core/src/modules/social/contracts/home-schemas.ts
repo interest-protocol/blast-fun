@@ -165,8 +165,15 @@ const homeDexSwapsSchema = z.strictObject({
 /**
  * A coin's trader stats as of the read (`trader_stats=1`): the last-known values of the live
  * `coin_stats.health` frame's shares, and the window's net flow, so a row shows them before the coin's
- * next frame. Shares are floored basis points of the coin's live supply, from the balances as the read
- * finds them (the dev-sold flag is capped at the market checkpoint), so they can run a checkpoint ahead.
+ * next frame. Shares are floored basis points of the coin's *held* supply -- every tracked wallet's
+ * balance summed -- from the balances as the read finds them (the dev-sold flag is capped at the
+ * market checkpoint), so they can run a checkpoint ahead.
+ *
+ * Held, not live: the indexer counts only balances an address owns, so the bonding curve, the venue
+ * pools, the sale and the vaults are out of the numerator and the denominator both, being shared
+ * objects rather than wallets. A curve coin's share therefore says "of the coins in wallets", and is
+ * comparable with a graduated coin's. This line used to say "live supply", which had a reviewer
+ * looking for the curve's own holding inside a figure it was never part of.
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()

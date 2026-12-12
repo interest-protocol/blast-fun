@@ -201,6 +201,9 @@ export function Fact({ label, children, timing }: Readonly<{ label: string; chil
 /** One cell of the row: what it is called, what it reads, and when its number last moved. */
 export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming }>;
 
+/** A fact whose figure has not arrived: the cell keeps its place without a number in it. */
+export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
+
 export function MarketOverview({
   fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given,
 }: Readonly<{
@@ -228,11 +231,16 @@ export function MarketOverview({
     { label: "Supply", value: supply },
     { label: "DEX", value: venue ? <DexIdentity venue={venue} iconOnly size={18} /> : null },
   ];
-  const available = facts.filter(({ value }) => value != null);
+  // A screen that names its own row holds that row's shape: a cell whose figure has not arrived
+  // (`undefined`) keeps its place and draws a dash, so the row is the same width before and after a
+  // read lands and the chart under it never moves. Only a cell this coin can never fill (`null`)
+  // goes. The default row keeps dropping both, which is what a sale's row has always done with a
+  // DEX it has no venue for, and what the screens built on it are written against.
+  const available = given ? given.filter(({ value }) => value !== null) : facts.filter(({ value }) => value != null);
   if (available.length === 0) return null;
   return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value}</Fact>)}
+      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -285,18 +293,27 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 /** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
  *
  * The bar is dollars, the counts beside it are wallets: a window can be bought by one wallet and
  * sold by forty and still lean green, and that is the thing worth seeing, so both are on the screen
- * rather than one standing in for the other. A window with no priced trade draws nothing at all,
- * because an empty bar reads as "balanced" when the truth is "not known".
+ * rather than one standing in for the other.
+ *
+ * A window with no priced trade draws no bar, because an empty bar reads as "balanced" when the
+ * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
+ * when a late read lands. Reserved and empty, never collapsed.
  */
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
-  if (!pressure) return null;
+  // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
+  // cannot read as "balanced") and a blank row of the same type, so the two states measure alike
+  // whatever the font does.
+  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
+    <div className={styles.pressureTrack} />
+    <p className={styles.pressureRow}><span>&nbsp;</span></p>
+  </div>;
   const total = pressure.bought + pressure.sold;
   const buyShare = Math.round((pressure.bought / total) * 100);
   return <div className={styles.pressure}>
@@ -318,6 +335,11 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
         <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
       </span>
     </p>
+    {/* A trade the read could not price is left out of the split rather than counted as nothing, and
+        the reader is told how many, so the percentages are a statement about a known sum. */}
+    {pressure.unpriced > 0
+      ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
+      : null}
   </div>;
 }
 
@@ -397,7 +419,10 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
         <dt>{STAT_WORD[key]}</dt>
-        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+        {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
+            in a hover title and a hidden span, so the row read as an empty cell to anyone on a
+            phone, where there is no hover at all. */}
+        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
       </div>)}
     </dl>
   </section>;

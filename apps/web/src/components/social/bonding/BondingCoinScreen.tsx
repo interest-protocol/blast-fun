@@ -5,6 +5,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coinStatsOf, traderHealthOf } from "#web/components/social/app-home/trader-stats.ts";
+import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -79,7 +80,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -272,13 +273,19 @@ function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View
   const quoted = fdvInQuote(economics?.price, economics?.inputs.currencySupply, economics?.inputs.quoteDecimals);
   const ownFdv = quoted && rate ? exactText(multiplyExact(quoted, rate)) : null;
   // The same five the graduated page reads, so one coin does not describe itself two ways as it
-  // crosses. A coin on its curve has no pool yet, so Liquidity simply has nothing to say and goes.
-  const facts = marketFacts(market, holders, poolFacts(view), ownFdv ?? market.fdvUsd ?? null).filter((fact) => fact.value != null);
+  // crosses.
+  //
+  // `null` and `undefined` are not the same absence, and the row turns on the difference. `null` is
+  // a cell this coin can never fill -- a curve coin has no pool, so Liquidity has nothing to say and
+  // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
+  // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
+  // on a graduated coin whose liquidity was missing.
+  const facts = marketFacts(market, holders, poolFacts(view), ownFdv ?? market.fdvUsd ?? null).filter((fact) => fact.value !== null);
   if (facts.length === 0 && !venue) return null;
   return <dl className={styles.stats}>
     {facts.map(({ label, value, timing }) => (
       <Fact key={label} label={label} timing={timing}>
-        {label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
+        {value === undefined ? ABSENT : label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
       </Fact>
     ))}
     {venue ? <Fact label={lifecycle === "migrated" ? "Trading on" : "Graduates to"}><DexIdentity venue={venue} size={18} /></Fact> : null}
@@ -778,17 +785,27 @@ function rowFigures(coin: HomeCoin | null) {
  */
 function windowPressure(activity: HomeCoin["activity"] | null) {
   if (!activity) return null;
-  const total = (rows: ReadonlyArray<{ usd: string | null }>) =>
-    rows.reduce((sum, row) => sum + (row.usd === null ? 0 : Number(row.usd)), 0);
-  const bought = total(activity.bought);
-  const sold = total(activity.sold);
-  if (bought + sold <= 0) return null;
-  return { bought, sold, buyers: activity.buyers, sellers: activity.sellers };
-}
-
-/** A share in basis points as a percentage, to the tenth: 4,512 reads "45.1%". */
-function sharePercent(bps: number | null): string | null {
-  return bps === null ? null : `${(bps / 100).toFixed(bps >= 1000 ? 0 : 1)}%`;
+  const side = (rows: ReadonlyArray<{ usd: string | null }>) => ({
+    usd: rows.reduce((sum, row) => sum + (row.usd === null ? 0 : Number(row.usd)), 0),
+    priced: rows.filter((row) => row.usd !== null).length,
+    unpriced: rows.filter((row) => row.usd === null).length,
+  });
+  const bought = side(activity.bought);
+  const sold = side(activity.sold);
+  // A side that traded but cannot be priced is not a side that traded nothing. Counting its null
+  // prices as zero printed "100% buying / 4 wallets selling 0%" over a window where four wallets
+  // sold -- a false number on a figure people act on. With nothing to weigh it against, the split
+  // is not a fact, so the bar is not drawn at all.
+  const mute = (one: typeof bought) => one.unpriced > 0 && one.priced === 0;
+  if (mute(bought) || mute(sold)) return null;
+  if (bought.usd + sold.usd <= 0) return null;
+  return {
+    bought: bought.usd,
+    sold: sold.usd,
+    buyers: activity.buyers,
+    sellers: activity.sellers,
+    unpriced: bought.unpriced + sold.unpriced,
+  };
 }
 
 /**
@@ -824,7 +841,10 @@ function marketFacts(
     { label: "24h volume", value: volume, timing: market },
     { label: "Buyers", value: market.buyers === null ? waiting : market.buyers.toLocaleString("en-US") },
     { label: "Holders", value: holders === null ? null : holders.toLocaleString("en-US") },
-    { label: "Top", value: sharePercent(market.topShareBps) ?? waiting },
+    // "Top 10", not "Top": the cell says top what, and matches the Checks row drawn from the same
+    // figure. `shareText` is the formatter the board and Checks use, so one share cannot read
+    // "0.0%" in this row and "<0.1%" three inches away.
+    { label: "Top 10", value: shareText(market.topShareBps) ?? waiting },
     // The board's five end above. FDV is a sixth because the board is a floor: it is the one figure
     // in this row the page's own read answers, so it is on the screen before Home's read lands,
     // and on a coin still filling its curve it is not the market cap said twice -- the cap counts
@@ -903,9 +923,9 @@ function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution:
   return <>
     {phone ? (
       <>
-        {/* The phone has no pinned column, so the checks take their place in the page's own flow,
-            after the market and before the details. Leaving them out at 390px would have shipped a
-            panel that exists on one width only. */}
+        {/* The phone has no pinned column, so the checks take their place in the page's own flow:
+            last, under the activity and above the trade dock. Leaving them out at 390px would have
+            shipped a panel that exists on one width only. */}
         {checks}
         <div className={styles.tradeDock} data-coin-trade-dock="">
           <Button aria-haspopup="dialog" onClick={(event) => {
