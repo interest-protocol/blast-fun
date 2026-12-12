@@ -101,6 +101,22 @@
 @media (min-width: 761px) {
   .page { container: coin-page / inline-size; }
   .aside { scroll-margin-block-start: var(--stick-top, 5rem); }
+  /*
+   * The Buy box follows the reader down; the column does not. Pinning the whole column would carry
+   * everything that joins it later -- Checks, Claim fees -- off the bottom of the screen, which is
+   * why the board pins the box on its own (canvas note n3). The column stretches over both grid
+   * rows so the box has the page's height to travel in; a box in a content-height column cannot
+   * move at all.
+   */
+  .aside { align-self: stretch; }
+  .aside > .card {
+    position: sticky;
+    top: var(--stick-top, 5rem);
+    /* Never taller than the screen under the header: a Buy button below the fold cannot be pressed. */
+    max-height: calc(100dvh - var(--stick-top, 5rem) - 0.75rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
 }
 /* Stack once the terminal cannot keep a readable chart beside the trade column. */
 
