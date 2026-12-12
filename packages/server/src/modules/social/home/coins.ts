@@ -1,4 +1,6 @@
 import { createQuoteOf, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import type { LivePromotion } from "@blast/core/modules/social/contracts/promotions.ts";
+import { readLivePromotions } from "@blast/server/modules/social/promotions/orders.ts";
 import { APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { MIGRATOR_POOL_KEY, POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -17,6 +19,8 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 
 import {
   HOME_COINS_MAX_IDS,
+  HOME_DEFAULT_SORT,
+  isTrendingSort,
   HOME_DEFAULT_WINDOW,
   HOME_PREVIEW_ROWS,
   HOME_RECENT_BUY_MIN_USD,
@@ -49,7 +53,7 @@ import { PRICE_TIER_SPAN_MS, type PricePoint } from "@blast/core/modules/social/
 import type { readTrackedPoolLaunches, readTrackedPoolMarket, TrackedPoolMarket } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { readDiscoverFacts, type DiscoverSnapshot } from "./discover-facts.ts";
-import type { SharedPublicRead } from "../read-cache.ts";
+import { SHARED_READ_TTL_MS, type SharedPublicRead } from "../read-cache.ts";
 import { readStep, readSteps, type ReadSteps } from "@blast/server/modules/social/read-steps.ts";
 import { curveProgressBps } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { LAUNCH_LIFECYCLES, quoteRemaining, type LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery-views.ts";
@@ -73,6 +77,7 @@ import {
   decodeHomeCursor,
   HOME_DUST_USD,
   pageOf,
+  type PromotedLift,
   passesFilters,
   rankInputs,
   relevanceScore,
@@ -919,6 +924,17 @@ export type HomeReadContext = Readonly<{
   includeRollingChange?: boolean;
   /** The publisher's shared replica has the public publication view from main migrations 0183 and 0184. */
   includePostQuantum?: boolean;
+  /**
+   * Read Trending's paid spots (`mission_control_promoted_coin`, migration
+   * 0185). Off by default, and for the same reason as `includePostQuantum`
+   * above: the Dev Home publisher reads a shared replica migrated from `main`,
+   * where this table does not exist until the migration lands there. A missing
+   * table raises inside the publisher's transaction and takes its whole
+   * document down, so a read that cannot be sure the table is there does not
+   * make it. Turned on by the Home routes, which read the database our own
+   * migrations run on.
+   */
+  includePromoted?: boolean;
   includeDexVolume?: boolean;
   includeDexSwaps?: boolean;
   includeDexSides?: boolean;
@@ -1323,6 +1339,8 @@ export type HomeDiscoverBase = Readonly<{
   candidates: readonly Candidate[];
   dexVolumes?: ReadonlyMap<string, HomeDexRead>;
   trackedMarkets?: TrackedMarkets;
+  /** The coins holding Trending's paid spots right now, earliest payer first. */
+  promoted: readonly LivePromotion[];
 }>;
 
 /**
@@ -1349,7 +1367,10 @@ const basePresales = (stage: HomeBaseStage, context: HomeReadContext) => baseSet
 export function homeDiscoverBaseKey(window: HomeTrendingWindow, stage: HomeBaseStage, context: HomeReadContext): string {
   return JSON.stringify([window, baseSetOf(stage), context.hiddenKinds, Boolean(context.includeDexVolume), Boolean(context.includeRecentBuys),
     // The facts read varies by these options (`factsSql`).
-    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), Boolean(context.includePostQuantum), basePresales(stage, context)]);
+    Boolean(context.includeLiveInputs), Boolean(context.includeRollingChange), Boolean(context.includePostQuantum),
+    // A base read without the paid spots must never be served to a read that
+    // wants them, or Home would show the unpaid order for a whole cache window.
+    Boolean(context.includePromoted), basePresales(stage, context)]);
 }
 
 /** The window's bounds and the watermark; a missing watermark fails inside the timed step, so it logs as a failure. */
@@ -1394,6 +1415,13 @@ export async function readHomeDiscoverBase(
   const sidesOf = ({ bounds, window, requestMs }: DiscoverSnapshot, sales: SaleScope) =>
     step("sides", () => readSides(db, { span: homeSpan(window, bounds), bounds, kinds, sales, actors: { kind: "everyone" } },
       context.includeRecentBuys ? requestMs - HOME_RECENT_BUY_MS : undefined));
+  // Started before the facts read so the two overlap: the paid spots decide
+  // which coins the facts read has to reach, and a quiet coin that paid is not
+  // in Trending's own source.
+  const promotedRows: Promise<readonly LivePromotion[]> = context.includePromoted
+    ? sharedPromotions(db, context.nowMs, cache, step)
+    : Promise.resolve([]);
+  void promotedRows.catch(() => {});
   const load = async () => {
     const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
     const snapshot = {
@@ -1407,7 +1435,7 @@ export async function readHomeDiscoverBase(
     const sides = sidesOf(snapshot, scope);
     // Activity can fail before facts publish. The caller still awaits its original promise.
     void sides.catch(() => {});
-    return { snapshot, facts: await facts, sides };
+    return { snapshot, facts: await withPromoted(db, await facts, await promotedRows, span, context, step), sides };
   };
   const { snapshot, facts, sides: pendingSides } = cache
     ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
@@ -1429,9 +1457,12 @@ export async function readHomeDiscoverBase(
     })
     // A fresh curve starts under the dust line, so New keeps its live curves; a sale or a graduated coin still needs the line.
     .filter((candidate) => (isNewBase(stage) && ["live", "migration_ready"].includes(candidate.facts.curve_lifecycle ?? "")) || !isBlastDust(candidate.facts, candidate.marketCapUsd));
-  const [{ candidates, markets: trackedMarkets }, dexVolumes] = await Promise.all([
+  const [{ candidates, markets: trackedMarkets }, dexVolumes, promoted] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
+    // Read above, before the facts: four rows at most, changing a few times a
+    // day, one read for the fleet. Failing it costs the paid spots, never Home.
+    promotedRows.catch(() => []),
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
   const scored = candidates.map((candidate) => {
@@ -1441,12 +1472,63 @@ export async function readHomeDiscoverBase(
     const inputs = { ...candidate.inputs, volume: Number(volume.usd ?? 0) };
     return { ...candidate, inputs, score: relevanceScore({ ...candidate, inputs }, span.window, span.toMs) };
   });
-  return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets };
+  return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets, promoted };
+}
+
+/**
+ * The facts a page needs, with the coins that paid for a spot added when
+ * Trending's own source does not reach them.
+ *
+ * Trending lists live curves that someone traded a non-tiny amount of inside
+ * the window (`homeTrendingCoinSources`), while a paid spot is a row we wrote
+ * ourselves. A quiet curve -- no trade in the last day, which is exactly the
+ * kind of coin that buys visibility -- is absent from that source, and the
+ * placement only reorders coins the list already holds, so without this the
+ * buyer pays 25 SUI and is lifted nowhere. The same gap opens mid-day when a
+ * promoted coin's last trade ages out of the window.
+ *
+ * Read by id, which reaches every branch of the sources, and only for the keys
+ * the first read missed: usually none, at most four.
+ */
+async function withPromoted(
+  db: ReadableDatabase,
+  facts: ReadonlyMap<string, FactsRow>,
+  promoted: readonly LivePromotion[],
+  span: HomeSpan,
+  context: HomeReadContext,
+  step: ReturnType<typeof readSteps>,
+): Promise<ReadonlyMap<string, FactsRow>> {
+  const missing = promoted.map(({ coinKey }) => coinKey).filter((key) => !facts.has(key));
+  if (missing.length === 0) return facts;
+  const added = await step("promoted_facts", () => readCoinFacts(db, idsScope(missing), span, context));
+  if (added.size === 0) return facts;
+  const merged = new Map(facts);
+  for (const [key, row] of added) merged.set(key, row);
+  return merged;
+}
+
+/**
+ * Trending's paid spots, through the fleet-wide tier when the read has one, so
+ * 10,000 open tabs cost one query every `SHARED_READ_TTL_MS` instead of one
+ * each (`docs/architecture/latency-and-capacity.md`).
+ *
+ * The clock is the request's own, not the indexer watermark the facts are
+ * bounded by: a paid day is a row we wrote ourselves at wall-clock time, so
+ * indexer lag must not hold a day back or let an ended one linger.
+ */
+function sharedPromotions(
+  db: ReadableDatabase,
+  nowMs: number,
+  cache: Readonly<{ shared: SharedPublicRead }> | undefined,
+  step: ReturnType<typeof readSteps>,
+): Promise<readonly LivePromotion[]> {
+  const load = () => step("promoted", () => readLivePromotions(db, new Date(nowMs)));
+  return cache ? cache.shared("home.promoted:v1", load, SHARED_READ_TTL_MS) : load();
 }
 
 /** Select from every candidate before projecting the HTTP page or its compact shadow. */
 export function selectHomeDiscoverPage(
-  { candidates, bounds }: Pick<HomeDiscoverBase, "candidates" | "bounds">,
+  { candidates, bounds, promoted }: Pick<HomeDiscoverBase, "candidates" | "bounds"> & Partial<Pick<HomeDiscoverBase, "promoted">>,
   query: HomeQuery,
   cursor: HomeCursor | null,
 ) {
@@ -1460,7 +1542,23 @@ export function selectHomeDiscoverPage(
     progressBps: candidate.progressBps ?? null,
     nowMs: bounds.clockMs,
   }));
-  return pageOf(eligible, query.sort, cursor, query.limit, query.page);
+  return pageOf(eligible, query.sort, cursor, query.limit, query.page, promotedLift(query, promoted));
+}
+
+/**
+ * Trending's paid spots apply to the list Home opens on and nothing else: a
+ * Trending order (`isTrendingSort` — the app Home asks `trending`, the older
+ * one `relevant`), over every stage together, with no filter narrowing it. A
+ * trader who sorts, filters or opens a single lane is asking for an order of
+ * their own, and a paid spot never overrides that. `stage` matters as much as
+ * `sort`: the Graduated column asks for the default sort of one lane, and a
+ * paid spot has no business there.
+ */
+export function promotedLift(query: HomeQuery, promoted: readonly LivePromotion[] | undefined): PromotedLift<Candidate> | undefined {
+  if (!promoted || promoted.length === 0 || !isTrendingSort(query.sort ?? HOME_DEFAULT_SORT)) return undefined;
+  if (query.stage !== "all") return undefined;
+  if (query.minParticipants > 0 || query.age !== "all" || query.tradable || query.knownDeployer) return undefined;
+  return { promoted: promoted.map(({ coinKey }) => coinKey), keyOf: (candidate) => candidate.facts.presale_id ?? candidate.facts.coin_type };
 }
 
 /**
@@ -1469,8 +1567,8 @@ export function selectHomeDiscoverPage(
  */
 export async function readHomeDiscover(db: ReadableDatabase, query: HomeQuery, context: HomeReadContext, base?: () => Promise<HomeDiscoverBase>): Promise<HomeCoinsPage> {
   const cursor = query.cursor === null ? null : decodeHomeCursor(query.cursor, query.sort);
-  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
-  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds }, query, cursor);
+  const { asOf, bounds, span, kinds, sides, candidates, dexVolumes, trackedMarkets, promoted } = await (base ? base() : readHomeDiscoverBase(db, query.window, query.stage, context));
+  const { page, nextCursor, pageNumber, pages, total, ranked } = selectHomeDiscoverPage({ candidates, bounds, promoted }, query, cursor);
   const coins = await readStep("home_discover", "assemble", () => assembleCoins(db, { read: "home_discover", candidates: page, sides, span, bounds, kinds, actors: { kind: "everyone" }, scope: "pool", context, dexVolumes, trackedMarkets }), { window: query.window });
   const recentBuys = context.includeRecentBuys ? recentPageBuys(sides, coins, context.includeRecentBuyUsd === true) : [];
   return { coins, page: pageNumber, pages, total, ...(query.ranked ? { ranked } : {}), next_cursor: nextCursor, window: query.window, clock_ms: bounds.clockMs, as_of: asOf,

@@ -2389,7 +2389,7 @@ test("Trending with presales: live curves traded in the window rank beside every
     // $5,000 market caps: HOT traded 10 minutes ago, WARM 3 hours ago, COLD 2 days ago. TINY traded, but its market cap is $500: dust.
     const hot = await curve("c401", "HOT", "0.000005", 10 * MINUTE, 49_990);
     await curve("c402", "WARM", "0.000005", 3 * HOUR, 49_991);
-    await curve("c403", "COLD", "0.000005", 2 * DAY, 49_992);
+    const cold = await curve("c403", "COLD", "0.000005", 2 * DAY, 49_992);
     await curve("c404", "TINY", "0.0000005", 5 * MINUTE, 49_993);
     // SOLD only had a sell, which counts. LATE's buy sits above the market watermark, not yet committed.
     await curve("c405", "SOLD", "0.000005", 2 * HOUR, 49_994, "trade_sell");
@@ -2409,6 +2409,32 @@ test("Trending with presales: live curves traded in the window rank beside every
 
     const hour = await ok<HomeCoinsPage>(await discover("?window=1h&sort=relevant&presales=1&limit=50"), "home-coins-page");
     assert.deepEqual(shownCurves(hour), ["HOT"], "only the curve traded in the last hour");
+
+    // A paid spot reaches a coin Trending's own source leaves out. COLD last
+    // traded two days ago, so it is absent from every list above -- and a quiet
+    // coin is exactly the kind that buys visibility. Without reading the paid
+    // keys by id, the buyer pays 25 SUI and is lifted nowhere.
+    await admin.query(
+      `INSERT INTO mission_control_promoted_coin
+         (id, coin_key, buyer_address, amount_mist, price_version, hours, state, digest, started_at, ends_at)
+       VALUES (gen_random_uuid(), $1, $2, 25000000000, '2026-12-11', 24, 'paid', $3,
+               to_timestamp($4 / 1000.0), to_timestamp($5 / 1000.0))`,
+      [cold, W.anon, "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3", now - HOUR, now + 23 * HOUR],
+    );
+    const promotedRead = process.env.BLAST_PROMOTED_SPOTS_READ;
+    process.env.BLAST_PROMOTED_SPOTS_READ = "1";
+    try {
+      const paid = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page");
+      assert.ok(shownCurves(paid).includes("COLD"), "the coin that paid is in the list it paid to be in");
+      const place = symbols(paid.coins).indexOf("COLD");
+      assert.ok(place > 0, "and never in the first spot, which is not for sale");
+      assert.ok(place < 5, `within the paid spots, not merely present (was ${place + 1})`);
+    } finally {
+      if (promotedRead === undefined) delete process.env.BLAST_PROMOTED_SPOTS_READ;
+      else process.env.BLAST_PROMOTED_SPOTS_READ = promotedRead;
+    }
+    const unpaid = await ok<HomeCoinsPage>(await discover("?sort=relevant&presales=1&curve=1&limit=50"), "home-coins-page");
+    assert.deepEqual(shownCurves(unpaid).sort(), ["HOT", "SOLD", "WARM"], "and with the read switched off it is out of the list again");
 
     // Keyset pages over the mixed list: the same items, none twice.
     const paged: string[] = [];

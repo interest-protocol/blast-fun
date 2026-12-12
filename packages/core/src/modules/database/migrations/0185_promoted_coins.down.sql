@@ -1,0 +1,12 @@
+-- Rolling this back drops the promoted-coin orders, and nothing else.
+--
+-- The `promote` intent stays in the reservation constraints on purpose. Those
+-- rows are the record of real SUI that real buyers paid, and the constraint is
+-- validated against the rows already in the table: narrowing it back while one
+-- paid reservation exists would fail the rollback at that statement, after the
+-- orders table is gone. Deleting payment records to make a constraint pass is
+-- not an option. An intent nothing serves is harmless -- the sponsor route
+-- refuses what `SPONSOR_INTENTS` does not list, so no new row can use it --
+-- while a rollback that cannot finish, or that destroys the evidence of a
+-- payment, is not.
+DROP TABLE mission_control_promoted_coin;

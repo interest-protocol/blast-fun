@@ -5,6 +5,7 @@ import {
 } from "../modules/vesting/routes.ts";
 import { socialBridgeWithdrawRoutes } from "../modules/social/bridge-withdraw/runtime.ts";
 import { mayanBridgeOutRoutes } from "../modules/social/mayan-bridge-out/route.ts";
+import { promotionRoutes } from "../modules/social/promotions/route.ts";
 import { mayanBridgeOutAllowed } from "./mayan-bridge-out.ts";
 import type { PrivateHandler, PrivateHandlers } from "./handler.ts";
 
@@ -41,4 +42,7 @@ export const FINANCIAL_HANDLERS = {
   "social.bridge.withdraw.settle": headAsGet((request, client) =>
     socialBridgeWithdrawRoutes().settle.POST(request, client),
   ),
+  "social.promotions.mine": headAsGet((request, client) => promotionRoutes().mine(request, client)),
+  "social.promotions.buy": headAsGet((request, client) => promotionRoutes().buy(request, client)),
+  "social.promotions.settle": headAsGet((request, client) => promotionRoutes().settle(request, client)),
 } satisfies PrivateHandlers;

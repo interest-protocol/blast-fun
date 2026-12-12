@@ -51,6 +51,7 @@ test(
         "reward-coins": operator,
         "reward-blacklist": operator,
         "gas-pool-health": operator,
+        promotions: operator,
       });
       const server = createBackendServer({
         redis,

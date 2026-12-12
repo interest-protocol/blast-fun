@@ -21,7 +21,7 @@ export type HomeRankSource = Readonly<{
 /** Read rank and Home's slowest committed pipeline time from the same replica snapshot. */
 export async function readDiscoverRankSource(
   db: ReadableDatabase,
-  context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches" | "includeRecentVolume">,
+  context: Pick<HomeReadContext, "nowMs" | "hiddenKinds" | "terms" | "trackedPoolMarket" | "trackedPoolLaunches" | "includeRecentVolume" | "includePromoted">,
   revision: number,
   window: HomeRankWindow = "1h",
   { sharedBase, seedTrending = false }: Readonly<{ sharedBase?: HomeDiscoverBase; seedTrending?: boolean }> = {},
@@ -30,6 +30,10 @@ export async function readDiscoverRankSource(
   if (context.hiddenKinds.length > 0) throw new RangeError("Discover shadow requires unrestricted public activity");
   // Trending's order: the window's dollars first (`homeOrder("trending")`), the same for Blast and outside coins.
   const query = { ...HOME_DEFAULT_QUERY, window, sort: "trending" as const, presales: true };
+  // The live rank is what the browser orders its rows by, so it has to carry
+  // Trending's paid spots too; a rank without them would undo the placement a
+  // moment after the page loads. `includePromoted` comes from the caller,
+  // because the Dev publisher reads a replica without that table.
   const base = sharedBase ?? await readHomeDiscoverBase(db, window, query.stage, {
     ...context, includePresales: true, includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true,
     includeDexVolume: true, includeCurve: true,

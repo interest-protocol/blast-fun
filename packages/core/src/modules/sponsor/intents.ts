@@ -143,6 +143,18 @@ export const SPONSOR_INTENTS = {
   vesting: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: true },
   creator_caps: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: true },
   launch_claim: { builder: "server", policy: { kind: "trusted" }, dailyLimit: true, blastContracts: true },
+  /**
+   * A promoted coin's payment (Jose 2026-12-11): SUI from the buyer to the promotions
+   * treasury, built by the server so the order is bound to the transaction before the
+   * money moves. It calls no Blast package, so it needs no signing identity, and it
+   * is shaped exactly like a withdrawal — the sender's own coins to one address — so
+   * it takes the withdrawal policy as a second check on bytes the server built. The
+   * order's row id is its reservation id (`recovery`), so a buyer who asks twice gets
+   * the first answer back instead of a second payment. No daily cap: at most four
+   * promotions run at a time, each one paid for, so the gas they spend is bounded by
+   * the product, and a paying buyer is never refused by an unrelated quota.
+   */
+  promote: { builder: "server", policy: { kind: "withdraw" }, dailyLimit: false, blastContracts: false, recovery: "keyed" },
 } as const satisfies Record<string, SponsorIntentRule>;
 
 type Intents = typeof SPONSOR_INTENTS;
