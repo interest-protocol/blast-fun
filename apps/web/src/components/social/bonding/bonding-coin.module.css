@@ -120,6 +120,45 @@
   .page { container: coin-page / inline-size; }
   .aside { scroll-margin-block-start: var(--stick-top, 5rem); }
 }
+
+/*
+ * Two columns, never the stacked one. The layout stacks below 52rem (the container query that
+ * reorders the areas), and a box pinned in a stacked column is pinned to nothing: all it earns is
+ * an inner scroller the reader never asked for.
+ */
+@container coin-page (width >= 52rem) {
+  /*
+   * The Buy box follows the reader down; the column does not. Pinning the whole column would carry
+   * everything that joins it later -- Checks, Claim fees -- off the bottom of the screen, which is
+   * why the board pins the box on its own (canvas note n3). The column stretches over both grid
+   * rows so the box has the page's height to travel in; a box in a content-height column cannot
+   * move at all.
+   */
+  .aside { align-self: stretch; }
+  /*
+   * The trade card alone, by name. `.aside > .card` would catch every card that joins the column --
+   * Checks, Your position -- and pin them all to the same top, one over another.
+   */
+  .aside > .tradeCard {
+    position: sticky;
+    top: var(--stick-top, 5rem);
+    /*
+     * Its own height, not the column's. A stretched item fills the column and the cap below then
+     * holds it there, which drew 134px of blank card under the button and, at the foot of the page,
+     * carried the Buy/Sell switch up under the header.
+     */
+    align-self: start;
+    /* Never taller than the screen under the header: a Buy button below the fold cannot be pressed. */
+    max-height: calc(100dvh - var(--stick-top, 5rem) - 0.75rem);
+    /*
+     * Only what the cap cuts off scrolls here, and the wheel carries on to the page at either end.
+     * `overscroll-behavior: contain` stopped it dead: with the pointer over the box -- the largest
+     * panel on the page, and usually with nothing of its own to scroll -- the page did not move at
+     * all, which reads as a broken site rather than a pinned panel.
+     */
+    overflow: auto;
+  }
+}
 /* Stack once the terminal cannot keep a readable chart beside the trade column. */
 
 

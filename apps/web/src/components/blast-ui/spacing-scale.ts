@@ -23,7 +23,7 @@ type Kind = "spacing" | "offset" | "layout" | "size" | "line-height" | "radius" 
 /** Custom properties by kind. A custom property with a length that is not listed fails: give it a kind. */
 const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
-  [/^--(pad|px|py|gap|sheet-px|page-gutter|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset))$/, "spacing"],
+  [/^--(pad|px|py|gap|sheet-px|page-gutter|shell-page-inline|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
   [/^--(rail|aside|page-max|rail-open|home-measure|home-gutter-(left|right)|header-gutter(-end)?)$/, "layout"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.

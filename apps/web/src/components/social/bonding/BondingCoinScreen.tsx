@@ -775,7 +775,7 @@ function CoinTradePlacement({ execution, symbol }: Readonly<{ execution: ReactNo
       </>
     ) : (
       <aside className={styles.aside} id="coin-trade" tabIndex={-1}>
-        <section aria-label="Trade" className={styles.card} ref={hydrated ? placeExecution : undefined}>
+        <section aria-label="Trade" className={`${styles.card} ${styles.tradeCard}`} ref={hydrated ? placeExecution : undefined}>
           {hydrated ? null : execution}
         </section>
       </aside>
