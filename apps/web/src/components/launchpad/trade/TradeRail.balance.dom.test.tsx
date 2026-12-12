@@ -11,9 +11,15 @@ const { TradeRail } = await import("./TradeRail");
 type Input = import("./curve-adapter").CurveTradeInput;
 type State = import("../transaction/action-machine").ActionState<Input>;
 
-/* 15 TOAD held at 6 decimals; 20 TEST_SUI held at 9. */
-const HELD_MEME = 15_000_000n;
-const HELD_QUOTE = 20_000_000_000n;
+/*
+ * Deliberately past a thousands separator and past what a double holds exactly: 123,456,789.012345
+ * TOAD and 9,876,543,210.123456789 TEST_SUI. A comparison written on `Number(...)` of the displayed
+ * text reads "123,456,789.012345" as NaN and is never over, which passed a suite whose fixture held
+ * 15 and 20.
+ */
+const HELD_MEME = 123_456_789_012_345n;
+const HELD_QUOTE = 9_876_543_210_123_456_789n;
+const HELD_MEME_TEXT = "123,456,789.012345";
 const base: Input = { launchId: "0x1", direction: "sell", amount: "", slippageBps: 100n };
 const asset = { symbol: "TOAD", decimals: 6, quote: { coinType: CREATE_TEST_SUI_QUOTE_TYPE, decimals: 9, symbol: "TEST_SUI", iconUrl: null } };
 const frozen = (state: State) => ({ getState: () => state, subscribe: () => () => {}, onInvalidate: () => () => {}, edit() {}, submit() {}, chooseSigner() {}, cancel() {}, approve() {}, recheck() {}, acknowledge() {} });
@@ -27,23 +33,32 @@ const quote = () => ({ receive: "1", minimum: "1", minimumAtomic: 1n });
 const editing = (direction: "buy" | "sell", amount: string): State =>
   ({ phase: "editing", input: { ...base, direction, amount }, attempt: 0, notice: null });
 
-async function field(direction: "buy" | "sell", amount: string, pending = false) {
+type Held = { quote: bigint; meme: bigint } | null;
+
+async function field(
+  direction: "buy" | "sell",
+  amount: string,
+  options: { pending?: boolean; balances?: Held; payBalance?: unknown; phone?: boolean } = {},
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
+  const realMatchMedia = window.matchMedia;
+  if (options.phone === true) {
+    window.matchMedia = ((query: string) =>
+      ({ ...realMatchMedia(query), matches: query.includes("760px") })) as typeof window.matchMedia;
+  }
+  const held = options.balances === undefined ? { quote: HELD_QUOTE, meme: HELD_MEME } : options.balances;
   const session = {
     controllers: { buy: frozen(editing("buy", amount)), sell: frozen(editing("sell", amount)) },
     direction,
     setDirection() {},
-    /* Pending keeps the previous balance on screen -- that is the case the guard is for. With
-       `balances` dropped to undefined the `balance !== null` term short-circuits and the pending
-       term is never reached, so the assertion would hold with the guard deleted. */
-    balances: { quote: HELD_QUOTE, meme: HELD_MEME },
-    balancesPending: pending,
+    balances: held,
+    balancesPending: options.pending === true,
     refresh() {},
   };
   const root = createRoot(container);
   await act(async () => root.render(<LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>
-    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={quote} receipt={() => null} paymentHeld={null} />
+    <TradeRail session={session} asset={asset} ready reading={false} problem={null} estimate={quote} receipt={() => null} paymentHeld={null} payBalance={options.payBalance as never} />
   </LaunchpadSignerProvider>));
   /* The rail renders an inert copy of the other direction; only the live one is asserted on. */
   const live = <T extends Element>(nodes: Iterable<T>) => [...nodes].filter((node) => node.closest(".held") === null);
@@ -54,54 +69,107 @@ async function field(direction: "buy" | "sell", amount: string, pending = false)
     invalid: input?.getAttribute("aria-invalid") ?? null,
     disabled: submit?.disabled ?? null,
     help: help?.textContent ?? null,
-    /* The help line is the balance. Being over must redden it, never replace it. */
-    helpMarked: help === null ? null : help.className !== "",
-    cleanup: () => { root.unmount(); container.remove(); },
+    /* The exact class, not "has some class": the CSS-module stub hands back any name asked for, so
+       `className !== ""` passed when the mark was switched to the one the stylesheet forbids. */
+    helpClass: help?.className ?? null,
+    /* The live region above the button, where the reason goes. */
+    said: live(container.querySelectorAll("div.feedback[aria-live]"))[0]?.textContent ?? null,
+    cleanup: () => { root.unmount(); container.remove(); window.matchMedia = realMatchMedia; },
   };
 }
 
-test("an amount above the balance is refused, and the button does not offer it", async () => {
-  /* The reported bug: a well-formed amount parses, so the field read clean and the button stayed
-     live offering a trade that cannot settle. The button is the half that matters -- it is gated by
-     `valid`, not by the error text, so lighting the ring alone would be worse than doing nothing. */
-  const over = await field("sell", "999999999");
+test("over the balance warns in words and never kills the button", async () => {
+  /*
+   * The button stays live on purpose. This balance is read once per wallet and `refresh()` only
+   * runs behind the button, so gating on it strands a wallet topped up after the page opened with
+   * no way back but a reload. The preflight reads fresh and refuses in words, so the authoritative
+   * answer is one press away. A review of the first version caught this; it had the button dead.
+   */
+  const over = await field("sell", "999999999999");
   assert.equal(over.invalid, "true", "the field did not mark itself invalid");
-  assert.equal(over.disabled, true, "the button still offered a trade larger than the balance");
-  /* The balance stays on screen and goes red, rather than being replaced by prose saying the same
-     number. A first version of this fix wrote "You hold 15 TOAD." into the help line and silently
-     removed the balance, its exact-value inspector and the context for Max -- which an existing
-     routed-payment test caught. */
-  assert.match(over.help ?? "", /Balance:/, "the over-balance state replaced the balance line");
-  assert.equal(over.helpMarked, true, "the balance line was not marked as over");
+  assert.equal(over.disabled, false, "the button was disabled, stranding a wallet topped up since load");
+  assert.match(over.said ?? "", /Not enough TOAD for this amount\./, "the live region did not say which coin is short");
+  /* The balance stays on screen and reddens. A first version wrote prose into this line and
+     silently removed the balance, its exact-value inspector and the context for Max. */
+  assert.match(over.help ?? "", /Balance:/, "the over state replaced the balance line");
+  assert.equal(over.helpClass, "over", "the balance line did not take the colour-only class");
   over.cleanup();
 
-  /* Buying spends the quote coin, and `balance` is already the right side of the market, so the
-     same comparison covers it. */
-  const buy = await field("buy", "21");
-  assert.equal(buy.invalid, "true", "a buy above the quote balance was accepted");
-  assert.equal(buy.disabled, true);
+  /* Just over, not absurd: an amount past what a u64 of atoms holds takes the overflow refusal
+     instead, which is a different path and would not exercise this one. */
+  const buy = await field("buy", "9876543211");
+  assert.equal(buy.invalid, "true", "a buy above the quote balance was not marked");
+  assert.match(buy.said ?? "", /Not enough TEST_SUI for this amount\./, "a buy named the wrong coin");
   buy.cleanup();
 });
 
+test("under the balance is left entirely alone", async () => {
+  /* The case that catches a comparison inverted, or one that refuses every buy. */
+  for (const [direction, amount] of [["sell", "1000"], ["buy", "1000"]] as const) {
+    const under = await field(direction, amount);
+    assert.equal(under.invalid, "false", `${direction} under the balance was marked invalid`);
+    assert.equal(under.disabled, false, `${direction} under the balance was blocked`);
+    assert.equal(under.said, "", `${direction} under the balance said something`);
+    assert.equal(under.helpClass, "", `${direction} under the balance reddened the balance line`);
+    under.cleanup();
+  }
+});
+
 test("spending the whole balance is allowed, to the last atom", async () => {
-  /* Jose, 2026-12-11: "People can spend as much as they want." A `>=` here instead of `>` would
-     refuse Max and make the one control for spending everything impossible to use. */
-  const exact = await field("sell", "15");
+  /* Jose, 2026-12-11: "People can spend as much as they want." A `>=` here would refuse Max. */
+  const exact = await field("sell", HELD_MEME_TEXT.replaceAll(",", ""));
   assert.equal(exact.invalid, "false", "spending the entire balance was refused");
-  assert.equal(exact.disabled, false, "the button refused a trade the wallet can settle");
+  assert.equal(exact.said, "", "spending the entire balance warned");
   exact.cleanup();
 
-  const overByOneAtom = await field("sell", "15.000001");
+  const overByOneAtom = await field("sell", "123456789.012346");
   assert.equal(overByOneAtom.invalid, "true", "one atom over the balance was accepted");
   overByOneAtom.cleanup();
 });
 
-test("a balance that has not arrived is not treated as insufficient", async () => {
-  /* The opposite failure, and the worse one: a balance we are not sure of refusing a legitimate
-     trade means a slow or refreshing wallet read blocks trading. The balance on screen here is the
-     previous one and a refresh is in flight, which is what the trader sees after a trade settles:
-     stale is not the same as known, and not-sure is not over. */
-  const pending = await field("sell", "999999999", true);
-  assert.equal(pending.invalid, "false", "a trade was refused against a balance still refreshing");
+test("a balance we do not have is not treated as zero", async () => {
+  /* Unknown is not over. `balance ?? 0n` makes every amount over before the read lands, and the
+     suite passed that mutation when the fixture always had a balance. */
+  const unknown = await field("sell", "999999999999", { balances: null });
+  assert.equal(unknown.invalid, "false", "an unknown balance was read as insufficient");
+  assert.equal(unknown.disabled, false, "an unknown balance blocked the trade");
+  assert.equal(unknown.said, "", "an unknown balance warned about a number we do not have");
+  unknown.cleanup();
+
+  const pending = await field("sell", "999999999999", { pending: true, balances: null });
+  assert.equal(pending.invalid, "false", "a refreshing balance was read as insufficient");
+  assert.equal(pending.disabled, false, "a refreshing balance blocked the trade");
   pending.cleanup();
+});
+
+test("a routed buy is measured against the coin being paid, not the curve quote", async () => {
+  /* The paying coin is not the curve quote here, and `balance` must follow the payment. Comparing
+     against `balances.quote` instead passed every earlier version of this file. */
+  const short = await field("buy", "500", { payBalance: { status: "ready", atoms: 100_000_000n } });
+  assert.equal(short.invalid, "true", "a routed buy over the paying coin's balance was accepted");
+  short.cleanup();
+
+  const ample = await field("buy", "0.05", { payBalance: { status: "ready", atoms: 100_000_000n } });
+  assert.equal(ample.invalid, "false", "a routed buy within the paying coin's balance was refused");
+  ample.cleanup();
+
+  /* A routed read still loading is unknown, not zero. */
+  const loading = await field("buy", "500", { payBalance: { status: "loading" } });
+  assert.equal(loading.invalid, "false", "a loading routed balance was read as insufficient");
+  loading.cleanup();
+});
+
+test("the phone sell sheet says it too, through the same slot", async () => {
+  /*
+   * Phone Sell is the compact layout, where the rail swaps its help line for `SellQuote` and the
+   * action docks. The reason has to survive that: the feedback slot is shared, so there is nothing
+   * extra to write -- this test exists to prove the shared slot really does render there, because
+   * the alternative (a branch in `sellEntryHint`) is unreachable. That hint only renders when the
+   * button is disabled, and being over the balance deliberately no longer disables it.
+   */
+  const over = await field("sell", "999999999999", { phone: true });
+  assert.match(over.said ?? "", /Not enough TOAD for this amount\./, "phone Sell said nothing about the balance");
+  assert.equal(over.disabled, false, "phone Sell disabled the button");
+  assert.doesNotMatch(over.said ?? "", /Enter an amount/, "phone Sell asked for an amount that was already entered");
+  over.cleanup();
 });
