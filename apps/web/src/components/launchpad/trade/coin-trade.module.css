@@ -57,6 +57,15 @@
 .error {
   color: var(--down);
 }
+/*
+ * An amount over the balance. Colour only, and deliberately not `.error`: that class also sets
+ * margin, font-size and line-height, and the help line it would land on carries no class of its
+ * own, so marking it would resize the line and move everything under it. The balance has to stay
+ * exactly where it is -- Max sits beside it and the trader is reading it to correct the amount.
+ */
+.over {
+  color: var(--down);
+}
 /* A line kept only for its height: the other side's copy holds its slot. */
 .held {
   visibility: hidden;

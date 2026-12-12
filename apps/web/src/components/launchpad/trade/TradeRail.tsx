@@ -170,15 +170,33 @@ function amountView<Input extends TradeInput>(
     : null;
   const parsed =
     decimals === null ? null : parseTradeAmount(state.input.amount, decimals);
-  const error =
-    state.input.amount.trim() && parsed && !parsed.ok
-      ? AMOUNT_REFUSALS[parsed.reason]
-      : null;
   const payment = buying ? payBalance : undefined;
   const directBalance = buying ? session.balances?.quote : session.balances?.meme;
   const balance = payment === undefined ? directBalance ?? null : payment.status === "ready" ? payment.atoms : null;
   const displayedBalance = balanceDisplay(balance, decimals);
   const balancesPending = payment === undefined ? session.balancesPending : payment.status === "loading";
+  /*
+   * More than the wallet holds. `parseTradeAmount` refuses shapes -- malformed, precision,
+   * overflow -- and knows nothing of a balance, so without this a well-formed amount of any size
+   * is valid: the quote recomputes, the field stays clean and the button offers a trade that
+   * cannot settle. `balance` is already the right side of the market here (the quote coin when
+   * buying, the coin itself when selling), so one comparison covers both directions.
+   *
+   * A balance that is unknown or still arriving is NOT over. Treating it as over would block a
+   * legitimate trade on a slow or refreshing wallet read, which is the opposite failure and the
+   * worse one -- and while a refresh is in flight the balance on screen is the previous one.
+   *
+   * Carried separately from `error` rather than as a message, because an error REPLACES the help
+   * line, and the help line is the balance: the ceiling, its exact value under `InspectValue`, and
+   * Max beside it to use it. Prose restating that number costs the trader all three. So being over
+   * marks the same field and reddens the same line, and leaves the number where it was.
+   */
+  const over =
+    parsed?.ok === true && balance !== null && !balancesPending && parsed.atomic > balance;
+  const error =
+    state.input.amount.trim() && parsed && !parsed.ok
+      ? AMOUNT_REFUSALS[parsed.reason]
+      : null;
   const retryBalance = payment?.status === "unavailable" ? payment.retry : null;
   const editable = [
     "editing",
@@ -188,7 +206,7 @@ function amountView<Input extends TradeInput>(
     "rejected",
     "succeeded",
   ].includes(state.phase);
-  return { buying, error, balance, decimals, ...displayedBalance, balancesPending, retryBalance, editable, valid: parsed?.ok === true };
+  return { buying, error, over, balance, decimals, ...displayedBalance, balancesPending, retryBalance, editable, valid: parsed?.ok === true && !over };
 }
 
 function balanceDisplay(balance: bigint | null, decimals: number | null) {
@@ -407,7 +425,8 @@ function sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresol
   if (unresolved || !paymentReady) return "";
   // While the route reads, the button itself spins, so no line appears above it.
   if (!ready) return reading ? "" : "Trading is unavailable.";
-  if (amount.error) return "";
+  // An amount over the balance is entered, not missing: the reddened balance is the message.
+  if (amount.error || amount.over) return "";
   if (!amount.valid) return "Enter an amount to see your quote.";
   return hasQuote ? "" : "A quote is unavailable for this amount.";
 }
@@ -486,7 +505,7 @@ function TradeAmount<Input extends TradeInput>({
       <FieldGroup variant="amount" className={clsx(swapStyles.amt, compactSell && styles.sellInput)}>
         <div className={swapStyles.amtTop}>
           <label htmlFor={`${id}-amount`}>{amount.buying ? "You pay" : "You sell"}</label>
-          <span id={`${id}-help`} className={amount.error ? styles.error : undefined}><AmountHelp amount={amount} asset={asset} compactSell={compactSell} /></span>
+          <span id={`${id}-help`} className={amount.error ? styles.error : amount.over ? styles.over : undefined}><AmountHelp amount={amount} asset={asset} compactSell={compactSell} /></span>
         </div>
         <div className={swapStyles.amtRow}>
           <AmountFit value={state.input.amount}>
@@ -497,7 +516,7 @@ function TradeAmount<Input extends TradeInput>({
               inputMode="decimal"
               autoComplete="off"
               disabled={!amount.editable || !ready}
-              aria-invalid={Boolean(amount.error)}
+              aria-invalid={Boolean(amount.error) || amount.over}
               aria-describedby={`${id}-help`}
               {...decimalFieldProps((amount) => controller.edit({ ...state.input, amount }))}
             />
