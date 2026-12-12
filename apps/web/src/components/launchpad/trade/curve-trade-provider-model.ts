@@ -204,34 +204,31 @@ export function gateWhileUnresolved<Input = CurveTradeInput>(
   return { buy: gate(controllers.buy), sell: gate(controllers.sell) };
 }
 
-/** How long a settled balance read is treated as fresh enough not to re-read on focus. */
-export const BALANCE_FRESH_MS = 10_000;
-
 /*
- * The phases a focus re-read is allowed in. Everything else -- review, choosing-signer, connecting,
- * preflighting, signing, reconciling, ambiguous, blocked -- either has a trade in flight or is
- * showing the trader a quote they are deciding on, and refresh() already fires on entering review
- * and on being blocked.
+ * How long a settled balance is treated as fresh enough not to re-read on return.
  *
- * The safe phases are listed rather than the unsafe ones so that a phase added later is left alone
- * until someone decides it is safe, rather than silently re-reading under a trade.
+ * The same window the shared wallet-balance helper uses for the same job on this rail
+ * (`social/coins/use-wallet-coin-balance.ts`), so the two do not disagree about what stale means.
  */
-const REFRESHABLE: ReadonlySet<string> = new Set(["editing", "succeeded", "failed", "rejected"]);
+export const BALANCE_STALE_MS = 5_000;
 
 /**
- * Whether returning to the tab should re-read the curve and balances.
+ * Whether returning to the tab should re-read the wallet balances.
  *
  * The rail's "not enough" warning is computed from a balance read once per wallet, so a trader who
  * deposits in another tab comes back to a warning that is wrong and cannot be cleared from the rail.
  * This decides when that number is re-read. It does not make a trade safe -- the press already
  * checks against a fresh read -- it makes the shown number honest.
+ *
+ * There is no phase guard. This reads the balances alone: it never re-reads the curve, so it cannot
+ * move a quote under a trade being signed, and the warning it feeds is editing-only. A guard would
+ * only create a case where a skipped read is never retried.
  */
-export function shouldRefreshOnFocus(
-  input: Readonly<{ visible: boolean; wallet: boolean; settledAt: number; now: number; phases: readonly string[] }>,
+export function shouldRereadBalances(
+  input: Readonly<{ visible: boolean; reading: boolean; settledAt: number; now: number }>,
 ): boolean {
-  if (!input.visible || !input.wallet) return false;
-  /* A read still in flight has no settled time yet; re-reading on top of it buys nothing. */
-  if (input.now - input.settledAt < BALANCE_FRESH_MS) return false;
-  /* The wallet popup closing is itself a focus event, so a trade in flight must be left alone. */
-  return input.phases.every((phase) => REFRESHABLE.has(phase));
+  if (!input.visible) return false;
+  /* A read already on its way is as fresh as one started now, and two in flight race each other. */
+  if (input.reading) return false;
+  return input.now - input.settledAt >= BALANCE_STALE_MS;
 }
