@@ -140,23 +140,25 @@ const COUNT_SQL = `SELECT count(*)::int AS drafts FROM ${TABLE} WHERE account_id
   AND published_launch_id IS NULL AND coin_type IS NULL AND publication IS NULL AND abandoned_at IS NULL`;
 
 /** Reset abandons the editor draft. A pinned worker publication remains available to resume. */
-export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp?: string): Promise<void> {
+/** Answers whether a row was abandoned (or reserved): false when the guards kept it. */
+export async function abandonLaunchDraft(social: ModuleTransaction<"social">, accountId: string, draftId: string, stamp?: string): Promise<boolean> {
   if (stamp === undefined) {
     // A lost first-save response can leave the browser without a creation stamp.
     // Reserve its draft ID so even a late first insert cannot bring it back.
-    await social.write(TABLE, `INSERT INTO ${TABLE} (draft_id, account_id, version, body, abandoned_at)
+    const reserved = await social.write(TABLE, `INSERT INTO ${TABLE} (draft_id, account_id, version, body, abandoned_at)
       SELECT $1, $2, 1, '{}'::jsonb, clock_timestamp()
       WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
       ON CONFLICT (draft_id) DO UPDATE SET abandoned_at = EXCLUDED.abandoned_at
-      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.abandoned_at IS NULL
+      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.coin_type IS NULL AND ${TABLE}.abandoned_at IS NULL
         AND NOT COALESCE(${TABLE}.publication ? 'postQuantum', false)`,
     [draftId, accountId]);
-    return;
+    return (reserved.rowCount ?? 0) > 0;
   }
-  await social.write(TABLE, `UPDATE ${TABLE} SET abandoned_at = clock_timestamp()
-    WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND abandoned_at IS NULL
+  const updated = await social.write(TABLE, `UPDATE ${TABLE} SET abandoned_at = clock_timestamp()
+    WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND coin_type IS NULL AND abandoned_at IS NULL
       AND NOT COALESCE(publication ? 'postQuantum', false)
       AND ${creationStamp} = $3::numeric`, [draftId, accountId, stamp]);
+  return (updated.rowCount ?? 0) > 0;
 }
 /**
  * A draft id is one draft's across both draft tables: Create (presale) drafts share the

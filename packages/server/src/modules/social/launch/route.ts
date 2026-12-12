@@ -25,6 +25,7 @@ import {
   LAUNCH_RECIPIENT_CAPABILITY,
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
+  LAUNCH_COIN_PUBLISHED_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
   launchPostQuantumDeliverySchema,
   launchPostQuantumTermsSchema,
@@ -407,6 +408,15 @@ function stepBuildRefusal(draft: LaunchDraft, rules: LaunchRules, creator: strin
   throw new SocialRouteError(code);
 }
 
+/**
+ * Whether the draft's coin is known to exist without asking the chain: a coin
+ * type was recorded, or a later step was planned, which only follows a coin
+ * that landed. Cheap enough for every read.
+ */
+function coinRecorded(row: LaunchDraftRow): boolean {
+  return row.coinType !== null || Boolean(row.publication?.steps.register_currency || row.publication?.steps.create_launch);
+}
+
 function firstStepForReopening(row: LaunchDraftRow) {
   const publication = row.publication;
   const saved = publication?.steps.publish_coin;
@@ -453,6 +463,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
       created_at_ms: row.createdAtMs,
       ...(searchParams.get(LAUNCH_DRAFT_GENERATION_CAPABILITY) === "1" ? { creation_stamp: row.creationStamp } : {}),
       ...(searchParams.get(LAUNCH_DRAFT_RECOVERY_CAPABILITY) === "1" && firstStepForReopening(row) ? { can_request_edit: true } : {}),
+      ...(searchParams.get(LAUNCH_COIN_PUBLISHED_CAPABILITY) === "1" && coinRecorded(row) ? { coin_published: true as const } : {}),
       ...(searchParams.get(LAUNCH_POST_QUANTUM_CAPABILITY) === "1" && row.publication?.postQuantum
         ? { post_quantum: { worker: row.publication.postQuantum.worker, fee_mist: row.publication.postQuantum.fee_mist } }
         : {}),
@@ -471,6 +482,28 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     const row = await read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftIdOf(context.request), supportsCreatorRecipient(context.request), includeAbandoned));
     if (!row) throw new SocialRouteError("not_found");
     return row;
+  }
+
+  /**
+   * Whether the draft's coin exists on chain, which no reset may abandon: the
+   * creator would lose the only page that can finish its launch. A first step
+   * the node has confirmed counts even before the client recorded its coin.
+   *
+   * An unsubmitted sponsored first step is revoked here, as `editAfterFailure`
+   * does, so it cannot land after the reset; one still pending after that is
+   * on its way and may land, so it counts too. A pending wallet-fee step
+   * cannot be revoked and stays resettable: refusing it would strand every
+   * creator who never signed. If they sign those bytes after a reset, the coin
+   * lands on an abandoned draft (#596 notes this gap).
+   */
+  async function coinOnChain(context: Context, row: LaunchDraftRow): Promise<boolean> {
+    if (coinRecorded(row)) return true;
+    const publication = row.publication;
+    const first = publication?.steps.publish_coin;
+    if (!publication || !first) return false;
+    const accountKey = context.caller ? sponsorAccountKey(context.caller) : null;
+    const status = await dependencies.publicationStatus(first, publication.creator, accountKey, publication.fee === "sponsored");
+    return status === "confirmed" || (status === "pending" && publication.fee === "sponsored");
   }
 
   async function requireMediaVersion(context: Context, row: LaunchDraftRow, version: number): Promise<void> {
@@ -499,6 +532,19 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
   async function assertAllowedText(draft: LaunchDraft): Promise<void> {
     for (const [field, text] of [["name", draft.name], ["symbol", draft.symbol], ["description", draft.description], ["tagline", draft.tagline]] as const) {
       if (text.trim() && (await dependencies.findBlockedTerm(text)) !== null) throw new SocialRouteError("blocked_term", { extra: { field } });
+    }
+  }
+
+  /** Abandons a draft unless its coin is already on chain (`coinOnChain`). */
+  async function abandonDraft(context: Context, draftId: string, stamp: string | undefined): Promise<void> {
+    const readRow = () => read(context, "social.launch_read", (db) => readLaunchDraft(db, context.account!.account_id, draftId));
+    const stored = await readRow();
+    if (stored && await coinOnChain(context, stored)) throw new SocialRouteError("draft_published");
+    const abandoned = await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp), { label: "social.launch_abandon" });
+    // The database kept a draft whose coin was recorded after the check above.
+    if (!abandoned && stored) {
+      const after = await readRow();
+      if (after && coinRecorded(after)) throw new SocialRouteError("draft_published");
     }
   }
 
@@ -923,8 +969,7 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         const body = await readJson(context.request, LAUNCH_DRAFT_BODY_LIMIT_BYTES);
         if (body.abandon === true) {
           exactKeys(body, ["abandon"], ["creation_stamp"]);
-          const stamp = socialInput(launchCreationStampSchema.optional(), body.creation_stamp);
-          await context.transaction((social) => abandonLaunchDraft(social, context.account!.account_id, draftId, stamp), { label: "social.launch_abandon" });
+          await abandonDraft(context, draftId, socialInput(launchCreationStampSchema.optional(), body.creation_stamp));
           return context.json({ abandoned: true as const });
         }
         if (body.edit_after_failure === true) {

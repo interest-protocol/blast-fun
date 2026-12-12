@@ -48,6 +48,8 @@ import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 export const LAUNCH_RECIPIENT_CAPABILITY = "creator_fee_recipient";
 export const LAUNCH_DRAFT_GENERATION_CAPABILITY = "draft_generation";
 export const LAUNCH_DRAFT_RECOVERY_CAPABILITY = "draft_recovery";
+/** Asks for `coin_published`; a client whose response schema predates the field must not receive it. */
+export const LAUNCH_COIN_PUBLISHED_CAPABILITY = "coin_published";
 export const LAUNCH_POST_QUANTUM_CAPABILITY = "post_quantum";
 
 export const SOCIAL_LAUNCH_DRAFTS_PATH = "/api/social/me/launches";
@@ -201,6 +203,8 @@ export const launchDraftResponseSchema = launchDraftSummarySchema.omit({ name: t
   created_at_ms: z.number().int().nonnegative(), draft: launchDraftSchema,
   creation_stamp: launchCreationStampSchema.optional(),
   can_request_edit: z.literal(true).optional(),
+  /** The coin already exists on chain: the draft can only finish its launch, never be reset or abandoned. */
+  coin_published: z.literal(true).optional(),
   post_quantum: launchPostQuantumTermsSchema.optional(),
   publishing: z.boolean(), cover: createDraftResponseSchema.shape.cover,
   published_launch_id: z.string().regex(SUI_OBJECT_ID_PATTERN).nullable(),
