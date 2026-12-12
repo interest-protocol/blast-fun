@@ -12,6 +12,7 @@ import {
   NO_COST_BASIS,
   PORTFOLIO_PARTS,
   PORTFOLIO_BASIS_REASON_PARAM,
+  PORTFOLIO_ROLLING_MOVE_PARAM,
   SOCIAL_PORTFOLIO_ROUTE,
   type PortfolioPart,
   type SocialPortfolio,
@@ -69,6 +70,7 @@ export async function assemblePortfolio(
     includeAccountHistory?: boolean;
     view?: "full" | "summary";
     includeBasisReason?: boolean;
+    includeRollingMove?: boolean;
     /** Owner-only utility schedule visibility; the public read has no active caller. */
     utilityVestings?: () => Promise<readonly PublicVesting[]>;
   }>,
@@ -139,7 +141,10 @@ export async function assemblePortfolio(
     prices_as_of_ms: asOf.length ? Math.min(...asOf) : null,
     unavailable: PORTFOLIO_PARTS.filter((part) => parts[part] === null),
   };
-  return input.view === "summary" ? step("today", () => summarizePortfolio(db, portfolio, now())) : portfolio;
+  // `valuedAt`, not a third clock reading: the summary re-values these same positions to compare
+  // them against yesterday, and a price row crossing the 120s staleness line between the two
+  // readings would have the response report a commitment the comparison values at zero.
+  return input.view === "summary" ? step("today", () => summarizePortfolio(db, portfolio, valuedAt, input.includeRollingMove === true, positions)) : portfolio;
 }
 
 /** Verified account wallets only; the primary supplies all portfolio data. */
@@ -208,6 +213,7 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
           includeAccountHistory,
           view,
           includeBasisReason: params.get(PORTFOLIO_BASIS_REASON_PARAM) === "1",
+          includeRollingMove: params.get(PORTFOLIO_ROLLING_MOVE_PARAM) === "1",
         });
         return context.json(body);
       },

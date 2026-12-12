@@ -53,6 +53,8 @@ export const ACTIVE_PORTFOLIO_WALLET = "active";
 export const SOCIAL_PORTFOLIO_PATH = "/api/social/me/portfolio";
 /** Owner reads opt into the additional row field so older strict parsers retain their response shape. */
 export const PORTFOLIO_BASIS_REASON_PARAM = "basis_reason";
+/** Summary clients opt into the rolling move to preserve older clients’ strict response shape. */
+export const PORTFOLIO_ROLLING_MOVE_PARAM = "move_24h";
 
 /** The parts a portfolio answer may be missing, in the order `unavailable` lists them. */
 export const PORTFOLIO_PARTS = [
@@ -367,6 +369,7 @@ export const socialPortfolioSchema = z
         has_priced_holdings: z.boolean().optional(),
         known_value_usd: portfolioUsdSchema,
         known_value_usd_exact: z.number().gt(0).optional(),
+        move_24h: z.strictObject({ usd: z.number(), pct: z.number() }).nullable().optional(),
         today: z.xor([
           z.null(),
           z.strictObject({
