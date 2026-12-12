@@ -68,7 +68,7 @@ test("the protocol quotes keep their places, so a home lane's quote index still 
   // its index here, so a renumbering would mislabel every lane frame in
   // flight: the number on the catalog row fixes the place, and this pins it.
   assert.deepEqual(CREATE_QUOTES.slice(7).map((quote) => quote.symbol), ["LOFI", "BLUB", "MANIFEST", "ONE"]);
-  assert.deepEqual(CATALOG_QUOTE_COINS.map((coin) => coin.raiseIn), [1, 2, 3, 4], "the places are a sequence with no gaps");
+  assert.deepEqual(CATALOG_QUOTE_COINS.map((coin) => ("raiseIn" in coin ? coin.raiseIn : null)), [1, 2, 3, 4], "the places are a sequence with no gaps");
   assert.deepEqual(CATALOG_QUOTE_COINS.map((coin) => coin.symbol), ["LOFI", "BLUB", "MANIFEST", "ONE"]);
   // Every catalog row that carries a place is here, so a flagged coin cannot
   // be left out of the registry by sitting somewhere unexpected in the list.

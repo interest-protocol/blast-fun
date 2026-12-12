@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
+import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { draftQuote, switchDraftQuote } from "@blast/core/modules/social/create/model.ts";
 
 import { createStore, type CreateState } from "./create-store";
