@@ -5,7 +5,7 @@ import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
+import { fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
@@ -226,5 +226,6 @@ test("while Cetus is paused, a moved draft says so, and a publishing Cetus draft
   const publishing = launchStore.get();
   assert.equal(publishing.venueMoved, false);
   const venue = issuesOf(publishing).find((issue) => issue.path === "venue" || issue.path === "pool_fee");
-  assert.equal(venue?.message, "Cetus is on a short break. This launch finishes here once it’s back.", "no advice to change a fixed venue");
+  assert.equal(venue?.message, "Cetus is taking a break. This launch finishes here once it’s back.", "no advice to change a fixed venue");
+  assert.ok(venue && waitingOnPausedCetus(publishing, venue), "Review leaves it out: the page note says it, and nothing is left to fix");
 });

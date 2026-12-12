@@ -341,7 +341,8 @@ async function refusal(response: Response, status: number, code: string): Promis
   return body.error;
 }
 
-const named = (name: string): CreateDraft => ({ ...blankDraft(), name, symbol: name.slice(0, 4).toUpperCase() });
+// Pinned to Cetus: these tests admit the Cetus venue witness, whatever the default venue is.
+const named = (name: string): CreateDraft => ({ ...blankDraft(), venue: "cetus", name, symbol: name.slice(0, 4).toUpperCase() });
 
 test("migrated month drafts and explicit units retain identities, read without writes and save once", { skip }, () =>
   withDatabase(async ({ admin, routes, routesWith }) => {

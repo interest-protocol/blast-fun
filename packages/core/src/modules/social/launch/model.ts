@@ -163,7 +163,7 @@ export function blankLaunchDraft(quoteType: string): LaunchDraft {
     curve_bps: 8_194,
     pool_bps: 1_556,
     recipients: [],
-    venue: "cetus",
+    venue: "bluefin",
     pool_fee: 10_000,
     creator_fee_bps: 5_000,
     holders_fee_bps: 5_000,
