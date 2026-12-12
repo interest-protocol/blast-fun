@@ -420,7 +420,7 @@ test("Undo pushes no history and scrolls nowhere, while the wizard's own navigat
   assert.deepEqual(scrolls, [0]);
 });
 
-test("the press waits for the folded row to finish opening before it scrolls", async (t) => {
+test("the press waits for every panel between the error and the card, not just the nearest", async (t) => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
   const dom = installTestDom();
   const { act } = await import("react");
@@ -445,33 +445,90 @@ test("the press waits for the folded row to finish opening before it scrolls", a
   const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
 
-  // jsdom runs no transitions, so stand in for the panel mid-open: shorter
-  // than what it holds, which is what `opening()` reads.
+  // jsdom runs no transitions, so stand in for panels mid-open: shorter than
+  // what they hold, which is what the store reads as "still growing".
+  const panels: HTMLElement[] = [];
   for (const panel of container.querySelectorAll<HTMLElement>("[data-advanced-panel]")) {
     Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 400 });
   }
-
   await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   await act(async () => {
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
     await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
   });
-  assert.deepEqual(asked, [], "nothing is scrolled while the panel is still at height 0");
-
-  // Both panels between the error and the card: Advanced, and the Fees row.
-  const panels: HTMLElement[] = [];
   for (let box = container.querySelector<HTMLElement>('[data-err="fee_total"]')!.closest<HTMLElement>("[data-advanced-panel]"); box; box = box.parentElement?.closest<HTMLElement>("[data-advanced-panel]") ?? null) {
     panels.push(box);
   }
-  assert.ok(panels.length >= 1, "the error sits inside at least one panel");
-  await act(async () => {
-    for (const box of panels) {
-      const grown = new dom.window.Event("transitionend") as TransitionEvent & { propertyName: string };
-      Object.defineProperty(grown, "propertyName", { value: "height" });
-      box.dispatchEvent(grown);
-    }
-  });
-  assert.deepEqual(asked, ["fee_total"], "and the error lands once the row has its height");
+  assert.equal(panels.length, 2, "the error sits inside the Fees row, inside Advanced");
+  assert.deepEqual(asked, [], "nothing scrolls while both are still at height 0");
+
+  // The two panels must land at *different* times, or a version that waits only
+  // on the nearest cannot be told from one that waits on both: firing both in
+  // one step satisfies either. The inner finishes first, as it does on a real
+  // card, where the row is often already at full height inside an outer panel
+  // that has not grown yet.
+  const [inner, outer] = panels as [HTMLElement, HTMLElement];
+  await act(async () => grew(dom, inner));
+  assert.deepEqual(asked, [], "the inner row being ready is not enough: the page is still short");
+
+  await act(async () => grew(dom, outer));
+  assert.deepEqual(asked, ["fee_total"], "and the error lands once the page itself has grown");
 
   await act(async () => root.unmount());
+});
+
+/** A height transition finishing on one panel, as the browser reports it. */
+function grew(dom: { window: { Event: typeof Event } }, panel: HTMLElement): void {
+  const event = new dom.window.Event("transitionend", { bubbles: true }) as TransitionEvent & { propertyName: string };
+  Object.defineProperty(event, "propertyName", { value: "height" });
+  panel.dispatchEvent(event);
+}
+
+test("a step the card sets takes a stale wizard hash out of the URL, without a history entry", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { setLaunchStep, launchStore } = await import("./launch-store");
+  t.after(() => launchStore.reset(ready()));
+
+  const pushes: string[] = [];
+  dom.window.history.pushState = ((_s: unknown, _t: string, url?: string) => {
+    pushes.push(String(url));
+  }) as typeof dom.window.history.pushState;
+  dom.window.history.replaceState(null, "", "/launch?new_draft=abc#coin");
+  assert.equal(dom.window.location.hash, "#coin");
+
+  launchStore.reset(ready());
+  setLaunchStep("review");
+
+  // The harm was not the ugly URL: `useLaunchStepLocation` re-reads the hash on
+  // every popstate, so `#coin` pulled the step back the next time the creator
+  // pressed Back.
+  assert.equal(dom.window.location.hash, "", "the stale step is gone");
+  assert.equal(dom.window.location.search, "?new_draft=abc", "and the draft's owner marker stays");
+  assert.deepEqual(pushes, [], "replaceState, so Back still goes where it went before");
+});
+
+test("the stale-draft reset is a card action too: no wizard hash, nobody moved", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { launchStore } = await import("./launch-store");
+  const { resetToFreshLaunchDraft } = await import("./use-launch-draft");
+  t.after(() => launchStore.reset(ready()));
+
+  const pushes: string[] = [];
+  const scrolls: number[] = [];
+  dom.window.history.pushState = ((_s: unknown, _t: string, url?: string) => {
+    pushes.push(String(url));
+  }) as typeof dom.window.history.pushState;
+  dom.window.scrollTo = ((options?: { top?: number }) => {
+    scrolls.push(options?.top ?? 0);
+  }) as typeof dom.window.scrollTo;
+
+  // Stale is one of the states the reset is offered in (`canResetToFreshLaunchDraft`).
+  launchStore.reset({ ...ready(), accountId: "acct", draftId: "draft", stored: null, dirty: false, staleDraft: true });
+  const old = resetToFreshLaunchDraft();
+
+  assert.notEqual(old, null, "there was a draft to put aside");
+  assert.deepEqual(pushes, [], "no wizard hash pushed into the creator's history");
+  assert.deepEqual(scrolls, [], "and nobody thrown to the top of the page");
 });

@@ -120,6 +120,9 @@ function clearFreshDraftHistory(accountId: string | null, draftId: string): void
   if (typeof window === "undefined" || !accountId || freshDraftInHistory(accountId) !== draftId) return;
   const url = new URL(window.location.href);
   url.searchParams.delete("new_draft");
+  // The blank editor's own URL carried `#coin`; the draft going back in is not
+  // on coin, and `useLaunchStepLocation` would read that hash on the next Back.
+  url.hash = "";
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: undefined }, "", url);
 }
 

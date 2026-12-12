@@ -546,6 +546,25 @@ function stageLaunchImages(images: LaunchDraftImages): void {
 export function setLaunchStep(step: LaunchStep): void {
   blurAllocationAddress();
   if (state.step !== step) launchStore.set({ step });
+  dropStaleStepHash(step);
+}
+
+/**
+ * Takes a wizard hash out of the URL once the card has moved past it.
+ *
+ * Not cosmetic: `useLaunchStepLocation` reads `location.hash` on mount and on
+ * every `popstate`, so a leftover `#coin` pulled the step back to coin the
+ * next time the creator pressed Back, and reopened the page there after a
+ * reload — while the live draft sat on review. `replaceState`, so this adds
+ * no history entry of its own and moves nobody.
+ */
+function dropStaleStepHash(step: LaunchStep): void {
+  if (typeof window === "undefined") return;
+  const hash = window.location.hash.replace(/^#/, "");
+  if (hash === "" || hash === step || !(LAUNCH_STEPS as readonly string[]).includes(hash)) return;
+  const url = new URL(window.location.href);
+  url.hash = "";
+  window.history.replaceState(window.history.state, "", url);
 }
 
 /**
@@ -665,8 +684,13 @@ function revealLaunchField(path: string): void {
       landOn(field);
     };
     const onEnd = (event: TransitionEvent): void => {
-      if (event.propertyName !== "height") return;
-      const box = event.currentTarget;
+      // `event.target`, not `currentTarget`: `transitionend` bubbles, so the
+      // inner row finishing also reaches the outer panel's listener, and
+      // reading the listener's own element there marked the outer panel done
+      // while it was still at height 0. Pinned in LaunchCard.test.tsx, where
+      // the two panels finish at different times.
+      if (event.propertyName !== "height" || event.target !== event.currentTarget) return;
+      const box = event.target;
       if (box instanceof HTMLElement) growing.delete(box);
       if (growing.size === 0) land();
     };
