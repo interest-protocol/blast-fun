@@ -12,9 +12,9 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each.
  *
  * - `new`: live curves under `APP_HOME_PROGRESS_CUT_BPS`, newest launch first,
- *   taken from Discover's New: only launches of the last 7 days
+ *   taken from Discover's New: only launches of the last 14 days
  *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
- *   so a busy week can leave an older low curve out.
+ *   so a busy period can leave an older low curve out.
  * - `graduating`: live curves at or over the cut, and curves ready to
  *   migrate, highest progress first (fill alone; trading does not reorder).
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the

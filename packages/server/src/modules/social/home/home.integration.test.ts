@@ -2337,7 +2337,8 @@ test("New: every coin launched in its age, newest first, live-curve dust kept; o
     await curve("d01", "FRESH", 10 * MINUTE);
     await curve("d02", "MORNING", 5 * HOUR);
     await curve("d03", "MONDAY", 3 * DAY);
-    await curve("d04", "STALE", 9 * DAY);
+    await curve("d04", "WEEK2", 9 * DAY);
+    await curve("d08", "STALE", 14 * DAY + MINUTE);
     await curve("d05", "TESTQ", 5 * MINUTE, { quote: CREATE_TEST_SUI_QUOTE_TYPE });
     // A curve that graduated counts from its curve's creation, through its launch vault; its 2,000 USDC target is over the dust line.
     const grad = await curve("d06", "GRAD", 6 * HOUR, { lifecycle: "migrated", raised: "2000000000", target: "2000000000" });
@@ -2356,8 +2357,11 @@ test("New: every coin launched in its age, newest first, live-curve dust kept; o
     assert.deepEqual(week.coins[0]?.curve, { lifecycle: "live", progress_bps: 1_001, quote_remaining: "899000000" });
     assert.deepEqual(symbolsOf(await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&age=24h&limit=50"), "home-coins-page")), ["FRESH", "MORNING", "GRAD"]);
     assert.deepEqual(symbolsOf(await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&age=1h&limit=50"), "home-coins-page")), ["FRESH"]);
-    // Any other age reads New's whole week.
-    assert.deepEqual(symbolsOf(await ok<HomeCoinsPage>(await discover("?stage=new&sort=newest&limit=50"), "home-coins-page")), symbolsOf(week));
+    const twoWeeks = [...symbolsOf(week), "AFTR", "WEEK2", "EMAN"];
+    for (const age of ["", "&age=14d"]) {
+      const page = await ok<HomeCoinsPage>(await discover(`?stage=new&sort=newest&limit=50${age}`), "home-coins-page");
+      assert.deepEqual(symbolsOf(page), twoWeeks);
+    }
     // The other stages keep their own lists: no curve still filling, dust off.
     const all = await ok<HomeCoinsPage>(await discover("?sort=newest&limit=50"), "home-coins-page");
     assert.equal(symbols(all.coins).some((symbol) => ["FRESH", "MORNING", "MONDAY"].includes(symbol)), false);
