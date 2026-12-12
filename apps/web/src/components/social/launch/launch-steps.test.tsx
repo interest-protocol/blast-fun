@@ -166,7 +166,7 @@ test("Curve stays open and the rest fold into rows that show their values; a sho
   const html = renderToStaticMarkup(<CurveStep form={form(ready())} />);
   assert.match(html, /<h2 id="lc-curve-title">Curve<\/h2>/);
   assert.deepEqual(rowsOf(html), [
-    "pool folded: Pool · Cetus, 1% fee",
+    "pool folded: Pool · Bluefin, 1% fee",
     "trading folded: Curve trading fees · You get 35%",
     "split folded: Token split · Curve 81.94%, pool 15.56%",
     "raise folded: Raise split · Pool 98.5%, Blast 1.5%",
@@ -182,7 +182,7 @@ test("a coin no venue pairs with leaves its venues disabled with the reason", (t
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   const state = ready();
-  const html = text(renderToStaticMarkup(<CurveStep form={form({ ...state, reviewed: true, draft: { ...state.draft, quote_type: USDC } })} />));
+  const html = text(renderToStaticMarkup(<CurveStep form={form({ ...state, reviewed: true, draft: { ...state.draft, quote_type: USDC, venue: "cetus" } })} />));
   assert.match(html, /Cetus does not support USDC for new launches/);
 });
 

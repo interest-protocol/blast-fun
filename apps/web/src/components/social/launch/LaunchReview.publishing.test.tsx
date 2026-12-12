@@ -62,3 +62,13 @@ test("a publishing draft's first buy is reachable on Review, and nothing else is
   // A draft that is not launching is open, as it always was.
   assert.equal(launchFieldsLocked(publishing({ publishing: false, step: "coin" })), false);
 });
+
+test("a launch publishing on a paused Cetus shows no Pool warning on Review: there is nothing to fix", () => {
+  const base = publishing();
+  const html = page({ ...base, draft: { ...base.draft, venue: "cetus" } });
+  const poolNote = (markup: string) => markup.match(/id="lc-rv-pool-title">Pool<\/span> <span class="([^"]*)">([^<]*)</)?.slice(1) ?? [];
+  const settled = poolNote(page(base));
+  assert.equal(settled.length, 2, "Review renders the Pool row");
+  assert.deepEqual(poolNote(html), [settled[0], settled[1]!.replace("Bluefin", "Cetus")], "the Pool row reads like any settled pool: no attention, nothing to fix");
+  assert.doesNotMatch(html, /Cetus is taking a break/, "the page note says it once; the Pool row asks for nothing");
+});
