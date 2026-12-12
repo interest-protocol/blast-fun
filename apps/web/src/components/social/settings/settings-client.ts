@@ -30,15 +30,12 @@ import { callSocialApi, exactSocialResponse, type ApiResult, type SocialApiOptio
  */
 type Options = SocialApiOptions;
 
-// The shared API can add settings before this web build knows about them.
-const settingsResponse = socialSettingsResponseSchema.strip();
-
 export function fetchSettings(options: Options): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, settingsResponse);
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "GET" }, socialSettingsResponseSchema);
 }
 
 export function saveSettings(options: Options, patch: SettingsPatch): Promise<ApiResult<SocialSettingsResponse>> {
-  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, settingsResponse);
+  return callSocialApi(options, SOCIAL_SETTINGS_PATH, { method: "PUT", body: patch }, socialSettingsResponseSchema);
 }
 
 /** `purpose` "unlink" asks for the message that proves the wallet agrees to leave; the default is a link. */
