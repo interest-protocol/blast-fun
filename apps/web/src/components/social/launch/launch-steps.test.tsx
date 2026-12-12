@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
@@ -158,7 +159,9 @@ test("launch conversion can use the indexed USDC price without changing display 
   assert.equal(text(renderToStaticMarkup(withQueryClient(client, <RaiseMinimum />))), "505.06 / 1");
 });
 
-test("Curve stays open and the rest fold into rows that show their values; a shown error opens its row", () => {
+test("Curve stays open and the rest fold into rows that show their values; a shown error opens its row", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const rowsOf = (html: string) => [...html.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="lc-[a-z]+-title">([^<]+)<\/span> <span[^>]*>· ([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
   const html = renderToStaticMarkup(<CurveStep form={form(ready())} />);
   assert.match(html, /<h2 id="lc-curve-title">Curve<\/h2>/);
@@ -175,7 +178,9 @@ test("Curve stays open and the rest fold into rows that show their values; a sho
   assert.deepEqual(rowsOf(erring).filter((row) => row.includes(" open:")).map((row) => row.split(" ")[0]), ["split"], "only the row with the error opens");
 });
 
-test("a coin no venue pairs with leaves its venues disabled with the reason", () => {
+test("a coin no venue pairs with leaves its venues disabled with the reason", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const state = ready();
   const html = text(renderToStaticMarkup(<CurveStep form={form({ ...state, reviewed: true, draft: { ...state.draft, quote_type: USDC } })} />));
   assert.match(html, /Cetus does not support USDC for new launches/);

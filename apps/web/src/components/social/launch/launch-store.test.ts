@@ -196,3 +196,35 @@ test("leaving an empty amount and then reading the same draft keeps the price fi
   adoptLaunchDraft(stored(3), "read");
   assert.equal(launchStore.get().amountsFor, null);
 });
+
+test("while Cetus is paused, a stored Cetus draft opens on Bluefin and saves back, whatever tiers the server sends", () => {
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  const cetusDraft = { ...launchStore.get().draft, venue: "cetus" as const, pool_fee: 10_000, virtual_quote: 900, graduation_target: 2_500 };
+  adoptLaunchDraft(stored(3, cetusDraft), "read");
+  const after = launchStore.get();
+  assert.deepEqual(after.rules?.cetus_tiers, {}, "the server's Cetus tiers never reach the page");
+  assert.equal(after.draft.venue, "bluefin");
+  assert.equal(after.draft.pool_fee, 10_000, "the fee is kept when Bluefin offers it");
+  assert.equal(after.dirty, true, "the move is saved back");
+  assert.equal(issuesOf(after).some((issue) => issue.section === "pool"), false, "no pool issue left to fix");
+
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft({ ...stored(3, cetusDraft), publishing: true }, "read");
+  assert.equal(launchStore.get().draft.venue, "cetus", "a draft already publishing keeps what it signed");
+});
+
+test("while Cetus is paused, a moved draft says so, and a publishing Cetus draft waits instead of asking for a change", () => {
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  const cetusDraft = { ...launchStore.get().draft, venue: "cetus" as const, pool_fee: 10_000, virtual_quote: 900, graduation_target: 2_500 };
+  adoptLaunchDraft(stored(3, cetusDraft), "read");
+  assert.equal(launchStore.get().venueMoved, true, "the creator is told their pool moved");
+  adoptLaunchDraft(stored(4, launchStore.get().draft), "save");
+  assert.equal(launchStore.get().venueMoved, true, "the note outlasts the save that stores the move");
+
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft({ ...stored(3, cetusDraft), publishing: true }, "read");
+  const publishing = launchStore.get();
+  assert.equal(publishing.venueMoved, false);
+  const venue = issuesOf(publishing).find((issue) => issue.path === "venue" || issue.path === "pool_fee");
+  assert.equal(venue?.message, "Cetus is on a short break. This launch finishes here once it’s back.", "no advice to change a fixed venue");
+});
