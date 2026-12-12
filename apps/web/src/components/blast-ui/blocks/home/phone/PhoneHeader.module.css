@@ -43,26 +43,73 @@
   }
 }
 
+/*
+ * Every account slot keeps one width in every state — loading, signed out, a total on its own, a
+ * total with its move — so nothing on the header moves as the figures arrive (Jose, 2026-12-11:
+ * "yes reserve unconditionally, empty band is fine"; when no wasted space and nothing moves
+ * conflict, nothing moves wins).
+ *
+ * This file first did the opposite: it let the money pill collapse when an account had no move,
+ * because a short total looked adrift in dead space on Jose's phone. The dead space was real but
+ * the cause was not the width — production never sent the move at all (#592). Collapsing it would
+ * have slid the address pill 73px sideways the moment the figure arrived.
+ */
 .account {
   --header-action-height: max(44px, 2.75rem);
-  display: grid;
-  grid-template-columns: minmax(0, 7rem) minmax(0, 8rem);
-  gap: inherit;
+  --header-address-inline: 7rem;
+  --header-money-inline: 8.5rem;
+  --header-slot-gap: 0.5rem;
+  display: flex;
+  gap: var(--header-slot-gap);
   align-items: center;
-  inline-size: 15.5rem;
+  /*
+   * The row reserves both slots itself. Left to its content, a loading skeleton sized
+   * `inline-size: 100%` contributes only its min width, so the row came out 72px narrow and the
+   * address skeleton shrank to 40px against a 112px address pill.
+   */
+  flex-grow: 0;
+  flex-shrink: 1;
+  inline-size: calc(var(--header-address-inline) + var(--header-slot-gap) + var(--header-money-inline));
   min-inline-size: 0;
+}
+/*
+ * Longhands, and the root attribute, on purpose: `flex: 0 1 var(--x)` is dropped as invalid at
+ * substitution time, and kit.css sets `.mp { flex: 0 1 auto }` at a specificity that beats a bare
+ * class, which let the pill shrink 5px below its reserved width.
+ */
+/* The address is the only slot that gives way, and only once the screen runs out of room. */
+[data-blast-ui] .bar.bar .account > :first-child {
+  flex-grow: 0;
+  flex-shrink: 1;
+  flex-basis: var(--header-address-inline);
+  min-inline-size: 2.5rem;
+  overflow: hidden;
 }
 .account > span:first-child { display: grid; }
+/* The address skeleton stands in for a 32px chip, so it reserves 32px and not the 44px action
+   height the money pill keeps. */
+[data-blast-ui] .bar.bar .account > span:first-child > * { block-size: 2rem; }
+/* Holds a skeleton, Sign in, or the pill, and is the same width for all three. */
+[data-blast-ui] .bar.bar .account > :last-child {
+  flex-grow: 0;
+  flex-shrink: 0;
+  flex-basis: var(--header-money-inline);
+  inline-size: var(--header-money-inline);
+  max-inline-size: var(--header-money-inline);
+}
 [data-blast-ui] .bar.bar .account > :global(.mp) {
   block-size: var(--header-action-height);
-  min-inline-size: 0;
-  max-inline-size: none;
-  padding-inline: 0.5rem;
+  justify-content: center;
 }
-.account .signIn { grid-column: 2; justify-content: center; }
 .account :global(.mp-v) { overflow: hidden; text-overflow: ellipsis; }
 .account :global(.mp-d) { flex-shrink: 0; }
 
 @media (max-width: 360px) {
-  .account { inline-size: 12.5rem; grid-template-columns: minmax(0, 6rem) minmax(0, 1fr); }
+  .account {
+    --header-address-inline: 5.5rem;
+    --header-money-inline: 7.5rem;
+    --header-slot-gap: 0.25rem;
+  }
+
+  [data-blast-ui] .bar.bar .account > :first-child { min-inline-size: 2.25rem; }
 }

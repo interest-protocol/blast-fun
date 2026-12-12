@@ -12,7 +12,7 @@ import type { Page } from "playwright-core";
 
 import { openHome, type Frame } from "../lib/home.ts";
 
-type Row = { id: string; kind: "follow" | "fill"; title: string; sub: string; href: string; callsign: string | null };
+type Row = { id: string; kind: "follow" | "graduated"; title: string; sub: string; href: string; callsign: string | null };
 
 const ROWS: readonly Row[] = [
   { id: "42", kind: "follow", title: "Kai followed you", sub: "", href: "/@kai", callsign: "kai" },
@@ -92,7 +92,7 @@ test("phone: no notifications: no dot, and the page's empty state", async (t) =>
   const plain = home.page.getByRole("link", { name: "Notifications", exact: true }).filter({ visible: true }).first();
   await plain.waitFor({ timeout: 30_000 });
   await plain.tap();
-  await home.page.getByText("No notifications yet").waitFor({ timeout: 90_000 });
+  await home.page.getByText("Nothing yet").waitFor({ timeout: 90_000 });
 });
 
 test("desktop: the rail's bell opens the notifications page", async (t) => {

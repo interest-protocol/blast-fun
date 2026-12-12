@@ -33,11 +33,16 @@ const SETTINGS: SocialSettingsResponse = {
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
 };
 
-test("UI-07: the eight notification rows, in the design's order and words, one per stored switch", () => {
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), [...NOTIFICATION_PREFERENCE_KEYS]);
-  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), [
-    "Opens soon", "80% filled", "Last hour", "Funded", "Claims open", "Unlocks", "People you follow", "Up since your call",
-  ]);
+test("UI-07: a switch is shown only when it decides something, and every shown one is stored", () => {
+  // V2 writes two kinds (Jose, 2026-12-11), so the six presale switches and
+  // "Up since your call" are off the screen while their columns stay.
+  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.key), ["people_you_follow", "funded"]);
+  assert.deepEqual(NOTIFICATION_ROWS.map((row) => row.title), ["People you follow", "Graduations"]);
+  for (const row of NOTIFICATION_ROWS) assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(row.key), row.key);
+  for (const gone of ["opens_soon", "almost_full", "last_hour", "claims_open", "unlocks", "call_moves"]) {
+    assert.ok(NOTIFICATION_PREFERENCE_KEYS.includes(gone as never), `${gone} stays stored`);
+    assert.equal(NOTIFICATION_ROWS.find((row) => row.key === gone), undefined, `${gone} is not shown`);
+  }
   assert.equal(COPY.privacyNote, "Onchain data is public. A private account can still appear by wallet address in big-move posts, without your name.");
 });
 

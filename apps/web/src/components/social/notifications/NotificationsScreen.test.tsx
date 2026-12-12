@@ -28,8 +28,8 @@ function account(accountId: string): SocialMeAccount {
 
 function notification(accountId: string): SocialNotification {
   return {
-    id: String(["a", "b", "old-a", "older-b"].indexOf(accountId) + 1), kind: "claim", title: `${accountId} claim is ready`, sub: "Ready to claim", occurred_at_ms: 1,
-    read: false, href: `/presale/${accountId}`, presale: null, actor: null,
+    id: String(["a", "b", "old-a", "older-b"].indexOf(accountId) + 1), kind: "graduated", title: `${accountId} graduated`, sub: "Now trading", occurred_at_ms: 1,
+    read: false, href: `/coin/${accountId}`, presale: null, coin: null, actor: null,
   };
 }
 
@@ -51,9 +51,6 @@ async function mount(t: TestContext, empty = false, initialItem = notification) 
     const accountId = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "visitor";
     if (init?.method === "POST" || path.includes("?cursor=")) {
       return new Promise<Response>((answer) => { requests.push({ path, init, answer }); });
-    }
-    if (path === "/api/social/me/presales") {
-      return Promise.resolve(Response.json({ created: [], positions: [], watchlist: [], coins: [], vestings: [] }));
     }
     if (path.endsWith("/unread")) return Promise.resolve(Response.json({ unread_count: unreadCount ?? (accountId === "a" ? 3 : 7) }));
     assert.equal(path, "/api/social/me/notifications");
@@ -146,40 +143,23 @@ test("opening the page marks notifications seen through the last fetched ID", as
   assert.equal(page.unread(), 0);
 });
 
-test("one vesting link tracks eligible schedules when the inbox is empty or read", async (t) => {
+test("the page is notifications and nothing else: no vesting reminder, and no holdings read", async (t) => {
   const page = await mount(t, true);
-  const links = () => [...page.container.querySelectorAll('a[href="/portfolio?tab=vestings"]')].map((link) => link.textContent);
-  const holdings = { created: [], positions: [], watchlist: [], coins: [] };
-  const setClaimable = (amounts: readonly string[]) => act(async () => {
-    page.client.setQueryData(queryKeys.me.presales(), { ...holdings, vestings: amounts.map((claimable) => ({ claimable })) });
-    await settleQueries(page.client);
-  });
   assert.equal(page.unread(), 0);
-  assert.deepEqual(links(), []);
-  assert.match(page.container.textContent ?? "", /No notifications yet/);
-
-  await setClaimable(["0", "0.000000001"]);
-  assert.deepEqual(links(), ["1 vesting claim ready"]);
-  assert.doesNotMatch(page.container.textContent ?? "", /No notifications yet/);
-  assert.equal(seenWrites(page.requests).length, 0);
+  // Jose, 2026-12-11: V2 has no vesting, and notifications is notifications.
+  assert.equal(page.container.querySelector('a[href^="/portfolio"]'), null);
+  assert.doesNotMatch(page.container.textContent ?? "", /vesting/i);
+  assert.match(page.container.textContent ?? "", /Nothing yet/);
+  // The screen no longer polls the holdings read for a reminder it does not draw: the
+  // fetch stub answers the notification routes only, so any other read fails this test.
 
   page.serveFirstPage((owner) => ({ items: [notification(owner)], unread_count: 1, next_cursor: null }));
   await page.countRead(1);
   await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 0 })); });
-  assert.ok(page.container.querySelector('a[href="/presale/a"]'));
+  // A row points at the coin, which is where the reader can act.
+  assert.ok(page.container.querySelector('a[href="/coin/a"]'));
   assert.equal(page.unread(), 0);
-  assert.deepEqual(links(), ["1 vesting claim ready"]);
-
-  await setClaimable(["0.000000001", "100"]);
-  assert.deepEqual(links(), ["2 vesting claims ready"]);
-
-  await setClaimable(["0"]);
-  assert.deepEqual(links(), []);
-
-  await page.render(null);
-  await setClaimable(["100"]);
-  assert.match(page.container.textContent ?? "", /Sign in to see your notifications/);
-  assert.deepEqual(links(), []);
+  assert.equal(page.container.querySelector('a[href^="/portfolio"]'), null);
 });
 
 test("a failed seen write shows the unread rows again and does not retry in a loop", async (t) => {
@@ -348,16 +328,16 @@ test("a seen answer from the previous account cannot write the new account's unr
   await act(async () => { page.requests[0]!.answer(Response.json({ unread_count: 99 })); });
   assert.ok(!page.unreadWrites.slice(writesBefore).includes(99), "the previous account's answer never enters the shared cache");
   assert.equal(page.unread(), 0);
-  assert.match(page.container.textContent!, /b claim is ready/);
+  assert.match(page.container.textContent!, /b graduated/);
 });
 
 test("a revisit keeps a known empty notifications page through refresh and refresh failure", async (t) => {
   const page = await mount(t, true);
-  assert.match(page.container.textContent!, /No notifications yet/);
+  assert.match(page.container.textContent!, /Nothing yet/);
   await page.navigate();
   page.holdRefresh();
   await page.render("a", undefined, true, false);
-  assert.match(page.container.textContent!, /No notifications yet/);
+  assert.match(page.container.textContent!, /Nothing yet/);
   assert.equal(page.container.querySelector('[aria-label="Loading notifications"]'), null);
   await act(async () => {
     page.requests[0]!.answer(Response.json({ error: { code: "unavailable" } }, { status: 503 }));
@@ -365,7 +345,7 @@ test("a revisit keeps a known empty notifications page through refresh and refre
   for (let attempt = 0; attempt < 50 && !page.container.textContent?.includes("Notifications couldn’t refresh"); attempt++) {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
   }
-  assert.match(page.container.textContent!, /No notifications yet/);
+  assert.match(page.container.textContent!, /Nothing yet/);
   assert.match(page.container.textContent!, /Code: unavailable/);
 });
 
@@ -384,9 +364,9 @@ test("a previous account's older-page answer cannot clear a new account's pendin
   await act(async () => { page.button("Show older").click(); });
   await act(async () => { page.requests.filter((request) => request.path.includes("?cursor="))[0]!.answer(Response.json({ items: [notification("old-a")], next_cursor: null, unread_count: 3 })); });
   assert.equal(page.container.querySelector<HTMLButtonElement>('button[aria-busy="true"]')?.getAttribute("aria-disabled"), "true");
-  assert.doesNotMatch(page.container.textContent!, /old-a claim is ready/);
+  assert.doesNotMatch(page.container.textContent!, /old-a graduated/);
   await act(async () => { page.requests.filter((request) => request.path.includes("?cursor="))[1]!.answer(Response.json({ items: [notification("older-b")], next_cursor: null, unread_count: 7 })); });
-  assert.match(page.container.textContent!, /older-b claim is ready/);
+  assert.match(page.container.textContent!, /older-b graduated/);
 });
 
 test("the seen write finishes when navigation removes only the page", async (t) => {

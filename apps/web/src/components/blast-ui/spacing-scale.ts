@@ -23,11 +23,11 @@ type Kind = "spacing" | "offset" | "layout" | "size" | "line-height" | "radius" 
 /** Custom properties by kind. A custom property with a length that is not listed fails: give it a kind. */
 const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--blast-(space-\d+|gutter)$/, "spacing"],
-  [/^--(pad|px|py|gap|sheet-px|page-gutter|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset))$/, "spacing"],
+  [/^--(pad|px|py|gap|sheet-px|page-gutter|control-pad(-start|-end|-block)?|control-gap|field-pad-(start|end)|card-pad|header-gap|header-slot-gap|page-title-top|page-title-gap|stick-top|lead|rail-footer-(padding|control-gap|glyph-inset))$/, "spacing"],
   [/^--(pop-[rltb]|pin-top|lane-header-top|coin-post-quantum-(hit-block|link-margin))$/, "offset"],
   [/^--(rail|aside|page-max|rail-open|home-measure|home-gutter-(left|right)|header-gutter(-end)?)$/, "layout"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
-  [/^--(h|s|k-s|ic|btn|blast-control-height|control-height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|quick-trade-height|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
+  [/^--(h|s|k-s|ic|btn|blast-control-height|control-height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|quick-trade-height|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],
   [/^--(fs|lh|text-[\w-]+|font[\w-]*|display-[\w-]+|amount-font-size|amount-max-size)$/, "font"],
   // Shadows, blurs, rings, gradients, motion distances and the retired tokens' own definitions.

@@ -191,6 +191,42 @@ const PHONE_WALLET: PortfolioWalletProps = {
   ],
 };
 
+/**
+ * A real trader's wallet (Jose's, 2026-12-11): more coins than the sheet can show, tickers and
+ * balances far longer than the board's two, one coin with a move and one with no price at all.
+ * This is the case the sheet has to survive — it must open at the top, scroll its list, and keep
+ * every row the same height.
+ */
+const PHONE_WALLET_FULL: PortfolioWalletProps = {
+  total: "$171.36",
+  today: null,
+  pricedSubtotal: true,
+  activeWallet: { label: "Main", address: "0x0169a7e4b36f1d2c8e5a4f9b1c7d3e8a5b2c6d4e9f0a1b2c3d4e5f60718665" },
+  allWallets: true,
+  balances: [
+    { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" },
+    { key: "usdc", symbol: "USDC", pay: "USDC", amount: "3.37", usd: "$3.37" },
+    { key: "0xjoey::joey::JOEY", symbol: "JOEY", amount: "6,030,597.85", usd: "$153.82" },
+    { key: "0xnogas::nogas::NOGAS", symbol: "NOGAS", amount: "187,706.07", usd: "$10.78" },
+    { key: "0xblasty::blasty::BLASTY", symbol: "BLASTY", amount: "217,669.54", usd: "$1.74", gain: { pct: "−28.5%", dir: "down" } },
+    { key: "0xoooo::oooo::OOOO", symbol: "oooo", amount: "96,308.83", usd: "$0.57", gain: { pct: "−9.6%", dir: "down" } },
+    { key: "0xsmack::smack::SMACKCITY", symbol: "SMACKCITY", amount: "41,002.10", usd: "$0.23", gain: { pct: "−10.2%", dir: "down" } },
+    { key: "0xnpc::npc::NPCSUI", symbol: "NPCsui", amount: "100,000.00", usd: "$0.07" },
+    { key: "0xghost::ghost::GHOST", symbol: "GHOST", amount: "12,004,991.00", usd: null },
+    { key: "0xwire::wire::WIRE", symbol: "WIRE", amount: "8,221.40", usd: "$0.06", gain: { pct: "+142.0%", dir: "up" } },
+  ],
+};
+
+/** The phone wallet sheet with a full wallet: the list scrolls, the sheet does not. */
+export function PhoneWalletFullExample() {
+  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={PHONE_WALLET_FULL} />;
+}
+
+/** A wallet with one coin: the sheet hugs it instead of leaving dead space under the actions. */
+export function PhoneWalletSmallExample() {
+  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={{ total: "$0.35", today: null, balances: [{ key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" }] }} />;
+}
+
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */
 export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {
   const [tab, setTab] = useState<WalletTab | null>(flow ?? null);

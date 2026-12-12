@@ -66,14 +66,12 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
   assert.deepEqual(switches(html), [
     // Appearance names people on the tape; the rest are notifications, then the device and privacy switches.
     ["Show trader names", "true"],
-    ["Opens soon", "true"],
-    ["80% filled", "true"],
-    ["Last hour", "true"],
-    ["Funded", "true"],
-    ["Claims open", "true"],
-    ["Unlocks", "false"],
+    // Two notification switches, because V2 writes two kinds (Jose,
+    // 2026-12-11). The six presale switches and "Up since your call" keep
+    // their stored columns and leave the screen: a switch nobody can act on
+    // is worse than no switch.
     ["People you follow", "true"],
-    ["Up since your call", "true"],
+    ["Graduations", "true"],
     ["Celebrations", "true"],
     ["Confirm Blast mode trades", "false"],
     ["Public portfolio", "false"],
@@ -126,7 +124,9 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
   assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Celebrations", "true"]]);
-  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 10);
+  // Four pending switch rows: "People you follow" and "Graduations", plus the
+  // two privacy rows. Was ten while Notifications carried eight switches.
+  assert.equal((loading.match(/aria-hidden="true" class="text"/g) ?? []).length, 4);
   assert.match(loading, /skeleton fieldSize/);
   const error = view({ mode: "error", settings: null });
   assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button type="button"[^>]*>Try again<\/button>/);
@@ -149,7 +149,10 @@ test("persisted settings appear independently of wallet balances, and known wall
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
   const html = view({ mode: "visitor", explorer: "suivision", celebrate: false });
   assert.deepEqual(headings(html), ORDER);
-  assert.equal(switches(html).length, 12);
+  // Six: trader names, the two notification switches, celebrations, Blast-mode
+  // confirmation, and the two privacy switches. Was twelve with eight
+  // notification switches (Jose, 2026-12-11: only the ones that decide).
+  assert.equal(switches(html).length, 6);
   assert.ok(switches(html).some(([name]) => name === "Private account"));
   assert.match(html, /<option value="suiscan">Suiscan<\/option><option value="suivision" selected="">SuiVision<\/option>/);
   assert.match(html, /<b>Sign in<\/b>/);
@@ -254,6 +257,10 @@ test("failed account settings never invent notification or privacy switch values
   assert.deepEqual(states, ["Show trader names", "Celebrations"]);
   assert.match(html, /Your privacy preference could not load/);
   assert.match(html, /Your portfolio visibility could not load/);
-  assert.ok((html.match(/Unavailable/g) ?? []).length >= 9);
+  // Every switch whose stored value failed to load says so rather than
+  // showing a default: the two notification switches and the four device and
+  // privacy rows. An exact count, so a switch that starts inventing a value
+  // is a failure here instead of passing a floor.
+  assert.equal((html.match(/Unavailable/g) ?? []).length, 6);
   assert.match(html, /Inspect full Blast wallet address/);
 });

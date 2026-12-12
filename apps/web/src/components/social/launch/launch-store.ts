@@ -1,4 +1,5 @@
 import type { LaunchFundingError } from "./launch-funding.ts";
+import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, pausedCetusRules } from "#web/lib/cetus-paused.ts";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
 import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 
@@ -35,6 +36,8 @@ export type LaunchState = Readonly<{
   errorMessage: string | null;
   context: LaunchPageContext;
   rules: LaunchRules | null;
+  /** A stored Cetus draft was moved to Bluefin on load while Cetus is paused (`cetus-paused.ts`). */
+  venueMoved: boolean;
   draftId: string | null;
   version: number;
   /** Advances when a new page, read, or conflict replaces the form, not on autosave. */
@@ -127,13 +130,15 @@ export function selectedPostQuantum(state: LaunchState) {
 }
 
 export function initialLaunchState(context: LaunchPageContext): LaunchState {
-  const draft = defaultLaunchDraft(context.rules);
+  const rules = context.rules ? pausedCetusRules(context.rules) : null;
+  const draft = defaultLaunchDraft(rules);
   const quote = draft.quote_type;
   return {
     phase: context.publish.available ? "loading" : "off",
     errorMessage: null,
     context,
-    rules: context.rules,
+    rules,
+    venueMoved: false,
     draftId: null,
     version: 0,
     draftEpoch: 0,
@@ -180,6 +185,13 @@ export function compatibleLaunchPool(draft: LaunchDraft, rules: LaunchRules, quo
     : LAUNCH_VENUES.find((candidate) => launchVenueTiers(rules, candidate, quoteType).length) ?? draft.venue;
   const fees = launchVenueTiers(rules, venue, quoteType);
   return { venue, pool_fee: fees.some(([, fee]) => fee === draft.pool_fee) ? draft.pool_fee : fees.at(-1)?.[1] ?? draft.pool_fee };
+}
+
+/** A stored Cetus draft opens on Bluefin while Cetus is paused (`cetus-paused.ts`), and is saved back. */
+export function pausedCetusLaunchDraft(draft: LaunchDraft, rules: LaunchRules): LaunchDraft {
+  if (!cetusPaused() || draft.venue !== "cetus") return draft;
+  const pool = compatibleLaunchPool(draft, rules, draft.quote_type);
+  return pool.venue === draft.venue ? draft : { ...draft, ...pool };
 }
 
 /**
@@ -322,9 +334,15 @@ export function launchFieldsLocked(state: Pick<LaunchState, "publishing" | "step
 }
 
 /** What is left to fix before publishing from the form. */
+/** A paused Cetus venue says so, and never offers a change a publishing draft cannot make. */
+function pausedCetusIssue(issue: LaunchIssue, draft: LaunchDraft, publishing: boolean): LaunchIssue {
+  if (!cetusPaused() || draft.venue !== "cetus" || (issue.path !== "venue" && issue.path !== "pool_fee")) return issue;
+  return { ...issue, message: publishing ? CETUS_PAUSED_PUBLISHING : CETUS_PAUSED_CHOOSE };
+}
+
 export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum }: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "publishing" | "raiseMinimum">): LaunchIssue[] {
   if (!rules) return [];
-  const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview });
+  const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview }).map((issue) => pausedCetusIssue(issue, draft, publishing));
   if (publishing) return issues;
   issues.push(...coinTextIssues(draft).map((issue): LaunchIssue => ({
     ...issue,

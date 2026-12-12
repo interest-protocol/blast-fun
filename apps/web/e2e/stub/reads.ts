@@ -70,7 +70,7 @@ function notifications(): SocialNotification[] {
   const note = (id: string, kind: SocialNotification["kind"], title: string, sub: string, minutes: number, href: string, actor: number | null): SocialNotification =>
     ({ id, kind, title, sub, occurred_at_ms: now - minutes * 60_000, read: !unread.has(id), href, presale: null, actor: actor === null ? null : { callsign: PEOPLE[actor]!.callsign, display_name: PEOPLE[actor]!.display_name, avatar_url: null, verified: false } });
   return [
-    note("103", "fill", "Snowball is 99% to graduation", "Snowball (SNOW) graduates at 100%.", 2, coinHref(COINS.SNOW!), null),
+    note("103", "graduated", "Snowball graduated", "Now trading on Bluefin", 2, coinHref(COINS.SNOW!), null),
     note("102", "follow", "Rho bought 37.5 SUI of Stone Cut", "Someone you follow bought STONE.", 9, `/@${PEOPLE[0].callsign}`, 0),
     note("101", "call_up", "Paper Moon is up 50% since your call", "You bought 1 SUI of Paper Moon", 30, coinHref(COINS.MOON!), null),
   ];
@@ -191,7 +191,7 @@ export function readRoutes(): Route[] {
         return json(checked(z.record(z.string(), cardIdentitySchema.nullable()), body));
       },
     },
-    // Notifications: three (fill, follow, call_up), read state kept here until `resetReads`.
+    // Notifications: three (graduated, follow, call_up), read state kept here until `resetReads`.
     { method: "GET", path: "/api/social/me/notifications/unread", handle: signedIn((r) => json(unreadBody(r.url.searchParams.get("newest") === "1"))) },
     { method: "GET", path: "/api/social/me/notifications", handle: signedIn((r) => json(checked(socialNotificationWirePageSchema, { items: r.url.searchParams.get("cursor") ? [] : notifications(), next_cursor: null, unread_count: unread.size }))) },
     {
