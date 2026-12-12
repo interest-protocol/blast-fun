@@ -43,11 +43,13 @@ const usdAmount = (usd: number) => ({ ...AMOUNT, usd: usd.toFixed(2) });
  *
  * A lane each way, so the pressure bar can be read in all three of its states on one board: the new
  * lane leans hard into buying, the graduating lane is nearly even, and a graduated coin sells more
- * than it buys. HOLD is the fourth state -- every trade in its window unpriced -- which draws no bar
- * at all, because an empty bar reads as "balanced" when the truth is "not known".
+ * than it buys.
+ *
+ * The unpriced states -- a window with no priced trade at all, and one with some -- have no coin
+ * here, because no seed coin is ever handed them. They are covered where their arithmetic lives, in
+ * `coin-page-facts.test.tsx`, rather than by a branch on a symbol this board does not contain.
  */
 function sides(coin: BoardCoin, s: { vol: number }) {
-  if (coin.symbol === "HOLD") return { buyers: 2, sellers: 2, bought: [AMOUNT], sold: [AMOUNT] };
   const share = { new: 0.82, graduating: 0.52, graduated: 0.38 }[coin.lane];
   return {
     buyers: Math.max(1, Math.round(12 * share)),
