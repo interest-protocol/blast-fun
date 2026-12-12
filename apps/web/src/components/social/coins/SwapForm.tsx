@@ -27,6 +27,7 @@ import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
 import { FlipIcon, KnowCheckIcon } from "./icons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
+import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
 import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary, type SwapWalletFee, type TxRow } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
@@ -171,8 +172,9 @@ function useSuccessFocus(successful: boolean, active: boolean, scope: RefObject<
 function useSwapFlipMotion(flips: number, scope: RefObject<HTMLDivElement | null>, animate: ReturnType<typeof useAnimate<HTMLDivElement>>[1]) {
   useLayoutEffect(() => {
     if (flips === 0 || !scope.current) return;
-    const button = scope.current.querySelector<HTMLElement>("[data-flip]");
-    if (button) button.style.transform = `rotate(${flips * 180}deg)`;
+    // The icon turns, not the button: the button now holds a word, and a turned button draws it upside down.
+    const icon = scope.current.querySelector<HTMLElement>("[data-flip-icon]");
+    if (icon) icon.style.transform = `rotate(${flips * 180}deg)`;
     if (instantFeedback()) return;
     const panels = scope.current.querySelectorAll("[data-panel]");
     panels.forEach((panel, index) => animate(panel, { opacity: [0.6, 1], transform: [`translateY(${index ? -4 : 4}px)`, "translateY(0px)"] }, { duration: T2 / 1000, ease: EASE_OUT_ARRAY }));
@@ -553,11 +555,11 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
     if (!usesExactBalance || preset.mode !== "all") return onField(preset);
     onField(exactMaxAmount(inCoin));
   };
-  const payLabel = !props.persistent ? "Pay" : tradeAction(inCoin, outCoin, props.focus ?? null) === "buy" ? "You pay" : "You sell";
+  const { payLabel, flipWord } = sideWords(sideInFocus(props.focus ?? null) ? tradeAction(inCoin, outCoin, props.focus ?? null) : null);
   const swapAction = <SwapAction describedBy={describedBy} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
   return (
     <div className={styles.tradeBody} ref={scope}>
-      <SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
+      <SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} receiveLabel={props.persistent ? "You get" : "Receive"} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels}
         presets={<AmountPresets selected={selectedSellPreset(field, inCoin)} disabled={locked || !balanceKnown} onPick={pickPreset} />} />
       <TradeLine cancelled={cancelled} cost={cost} costId={`${id}-cost`} message={quoteError} noticeId={`${id}-notice`} review={review} symbols={[inCoin.symbol, outCoin.symbol]} warning={warning} />
       {retryBalance ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
@@ -580,8 +582,24 @@ function swapDescription({ id, balancePending, warning, review, quoteError, cost
   ].filter(Boolean).join(" ") || undefined;
 }
 
-function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
-  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
+/**
+ * What the pay field and the flip control are called, for the side the trade is on.
+ *
+ * The word on the flip is the side it switches to, and it is the only place a trader buying a
+ * graduated coin can see "Sell" at all: that panel has no Buy/Sell tabs, and the pay field says
+ * "You sell" only once you are already selling. A bare arrow carried the whole sell action, which
+ * is the case the icons-with-words rule exists for.
+ *
+ * A pair with no coin in focus is a swap, and neither side of it is a buy or a sell (`tradeAction`
+ * calls that "trade"), so the control stays the square it was rather than inventing a side: the
+ * Swap board would otherwise read "Buy". Written here rather than in the component because two
+ * more ternaries in it crossed the complexity the react-doctor gate allows.
+ */
+
+
+
+function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
+  balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;
   onField: (next: TradeAmount) => void; inputRef: RefObject<HTMLInputElement | null>; onPick: (side: "in" | "out") => void;
   panels: ReturnType<typeof swapPanels>; flip: () => void; presets: ReactNode;
 }>) {
@@ -619,8 +637,9 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiv
         {/* The presets are shares of the coin you pay with, so they sit under its box, before the flip. */}
         {presets}
         <div className={styles.flipSlot}>
-          <button aria-label={`Flip: sell ${outCoin.symbol} for ${inCoin.symbol} instead`} className={styles.swapFlip} data-flip="" disabled={locked} onClick={flip} title="Flip" type="button">
-            <FlipIcon />
+          <button aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip" type="button">
+            <span className={styles.swapFlipIcon} data-flip-icon=""><FlipIcon /></span>
+            {flipWord ? <span aria-hidden="true">{flipWord}</span> : null}
           </button>
         </div>
         <div aria-live="polite" className={clsx(styles.amt, styles.amtOut)} data-panel="">

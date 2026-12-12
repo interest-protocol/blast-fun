@@ -52,6 +52,33 @@
 .details { grid-area: details; }
 .aside { grid-area: aside; }
 
+/* Which way the window leaned: one bar of dollars, with the wallets on each side under it. */
+.pressure { display: grid; gap: .375rem; }
+.pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
+.pressureBuy { fill: var(--up); }
+.pressureSell { fill: var(--down); }
+.pressureRow { display: flex; justify-content: space-between; gap: .75rem; margin: 0; font-size: .75rem; color: var(--muted); }
+.pressureRow b { color: var(--ink); font-weight: 650; }
+.pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
+.pressureWallets { color: var(--muted); }
+.pressureNote { margin: 0; font-size: .6875rem; color: var(--muted); }
+
+/* The checks: a label and a share per row, and one word for the lot. */
+.checks { display: grid; gap: .75rem; }
+.checksHead { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.checksHead h2 { margin: 0; font-size: .9375rem; font-weight: 650; }
+.verdict { border-radius: var(--r-inner); padding: .125rem .5rem; font-size: .75rem; font-weight: 650; background: var(--chip); color: var(--ink-2); }
+.verdict[data-state="ok"] { color: var(--up); }
+.verdict[data-state="risk"] { color: var(--down); }
+.checkRows { display: grid; gap: .5rem; margin: 0; }
+.checkRows > div { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.checkRows dt { color: var(--muted); font-size: .8125rem; }
+.checkRows dd { margin: 0; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.checkRows > div[data-state="watch"] dd { color: var(--warn); }
+.checkRows > div[data-state="risk"] dd { color: var(--down); }
+/* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
+.said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 .activityPanel { margin-top: .625rem; }
 .progressCard .raised b { font-size: 1.5rem; }
 .progressCard .stats { margin-top: .75rem; }
@@ -128,37 +155,53 @@
  */
 @container coin-page (width >= 52rem) {
   /*
-   * The Buy box follows the reader down; the column does not. Pinning the whole column would carry
-   * everything that joins it later -- Checks, Claim fees -- off the bottom of the screen, which is
-   * why the board pins the box on its own (canvas note n3). The column stretches over both grid
-   * rows so the box has the page's height to travel in; a box in a content-height column cannot
-   * move at all.
+   * The Buy box and the cards under it pin together, as one block.
+   *
+   * Three layouts were measured here and only this one keeps every card reachable AND on the
+   * screen. Pinning the whole column (what the page did first) carried Checks off the bottom, which
+   * is the fault canvas note n3 records. Pinning the box alone, inside a row holding the column's
+   * slack, fixed the overlap but pushed Checks to the column's end -- measured y=1337 on a
+   * graduated coin at 1440x900, a screenful and a half below the fold, which is the same fault by
+   * another route. Pinning the group puts Checks directly under the box where the board draws it,
+   * and no card can hide behind another because they travel as one piece.
+   *
+   * The column is content-height, so the block is only as tall as its cards; the cap is what keeps
+   * it honest once enough of them join, and the overflow is `auto` rather than `contain`, so the
+   * page keeps scrolling when the rail reaches its end.
    */
+  /* The column spans both grid rows, so the block inside it has the page's height to travel in. */
   .aside { align-self: stretch; }
-  /*
-   * The trade card alone, by name. `.aside > .card` would catch every card that joins the column --
-   * Checks, Your position -- and pin them all to the same top, one over another.
-   */
-  .aside > .tradeCard {
+  .pinZone {
     position: sticky;
     top: var(--stick-top, 5rem);
+    display: grid;
     /*
-     * Its own height, not the column's. A stretched item fills the column and the cap below then
-     * holds it there, which drew 134px of blank card under the button and, at the foot of the page,
-     * carried the Buy/Sell switch up under the header.
+     * Each card keeps its own height. Without this the grid shares the cap between them and shrinks
+     * the Buy box to fit: at 1366x650 it came out 388px against its 511px of content, and since a
+     * card clips what overflows, "Buy AUG" sat 109px below the card's own edge with no way to
+     * reach it. The cap belongs to the block, and the block scrolls; the cards do not shrink.
      */
-    align-self: start;
-    /* Never taller than the screen under the header: a Buy button below the fold cannot be pressed. */
+    grid-auto-rows: max-content;
+    gap: 1.25rem;
+    /*
+     * Never taller than the screen under the header: a Buy button below the fold cannot be pressed,
+     * and a check nobody scrolls to is not a check. Past the cap the block scrolls inside itself,
+     * so every card stays reachable without the page moving under the reader.
+     */
     max-height: calc(100dvh - var(--stick-top, 5rem) - 0.75rem);
-    /*
-     * Only what the cap cuts off scrolls here, and the wheel carries on to the page at either end.
-     * `overscroll-behavior: contain` stopped it dead: with the pointer over the box -- the largest
-     * panel on the page, and usually with nothing of its own to scroll -- the page did not move at
-     * all, which reads as a broken site rather than a pinned panel.
-     */
     overflow: auto;
   }
-}
+
+  /*
+   * A short screen is not pinned at all. At 1366x650 the Buy box alone is 511px of the 570px under
+   * the header, so pinning both left 43px of Checks -- its heading and nothing else. There is no
+   * arrangement that fits them; the honest answer is to let the column scroll with the page, where
+   * each card is read at its full height. 48rem is the floor: the box, a whole Checks card and the
+   * header, which is what 1440x900 has and 1366x650 does not.
+   */
+  @media (max-height: 47.999rem) {
+    .pinZone { position: static; max-height: none; overflow: visible; }
+  }}
 /* Stack once the terminal cannot keep a readable chart beside the trade column. */
 
 
@@ -344,7 +387,10 @@
 .headerPrice .priceChange { order: 3; }
 .headerPrice .holderLine { display: flex; margin-inline-start: 0; font-size: .8125rem; }
 .headerStats .marketStats { padding: 0; background: none; border-radius: 0; }
-.headerStats .stats { grid-template-columns: minmax(0, .9fr) minmax(0, .8fr) minmax(0, 1.15fr) minmax(0, 1.05fr); gap: .5rem; margin: 0; }
+/* As many columns as fit, so the row holds its six facts on one line where there is room for six and
+   wraps on its own where there is not. The four fixed fractions it had were cut for a four-fact row;
+   Liquidity, Buyers and Top made it six, and fixed columns left the second line half empty. */
+.headerStats .stats { grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .5rem; margin: 0; }
 .terminalHeader .marketStats .stats > div { grid-column: auto; padding: 0; }
 .headerStats .stats dt { white-space: nowrap; }
 .headerStats .stats dd { font-size: .875rem; margin-top: .125rem; }
@@ -434,6 +480,11 @@
   .headerMetadata :global([data-coin-type-tag]) button > span:last-child { display: none; }
   .headerStats .stats { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
   .headerStats .stats > div { display: flex; align-items: baseline; gap: .375rem; }
+  /*
+   * FDV, Supply and DEX stay off the phone's row. Reviewed again now the row carries the board's own
+   * five: the headline above it already states the market cap, so FDV is valuation said twice, and
+   * at 390px the five that cannot be read off the price are worth more than a sixth that can.
+   */
   .headerStats .stats > div:is([data-market-fact="FDV"], [data-market-fact="Supply"], [data-market-fact="DEX"]) { display: none; }
   .headerStats .stats dd { margin: 0; }
 }

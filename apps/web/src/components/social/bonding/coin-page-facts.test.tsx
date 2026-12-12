@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
+
+import { BondingCoinScreen } from "./BondingCoinScreen.tsx";
+import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
+import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
+import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
+import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+
+/**
+ * Every figure here is unlike every other, on purpose. A row wired to the wrong source does not
+ * merely look odd in these tests, it prints a number that belongs to another fact, so the
+ * assertions below fail. That is the whole point: the shape of this row was already covered, and
+ * seven deliberate miswirings passed the suite that covered it.
+ */
+const FIGURES = {
+  liquidityUsd: "11000",
+  fdvUsd: "22000",
+  buyers: 3,
+  sellers: 7,
+  top10Bps: 1_234,
+  devBps: 4_321,
+  boughtUsd: "900",
+  soldUsd: "100",
+} as const;
+
+function trade(usd: string | null) {
+  return { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1000000000", usd, usd_complete: true };
+}
+
+function row(coinType: string, over: Partial<HomeCoin> = {}): HomeCoin {
+  const market = fixtureMarket();
+  return {
+    ...market,
+    presale_id: null,
+    coin_type: coinType,
+    fdv_usd: FIGURES.fdvUsd,
+    pool_liquidity: { usd: FIGURES.liquidityUsd, usd_complete: true },
+    trader_stats: {
+      top10_bps: FIGURES.top10Bps,
+      dev: { bps: FIGURES.devBps, sold: false },
+      net_usd: null,
+    },
+    activity: {
+      ...market.activity,
+      buyers: FIGURES.buyers,
+      sellers: FIGURES.sellers,
+      bought: [trade(FIGURES.boughtUsd)],
+      sold: [trade(FIGURES.soldUsd)],
+    },
+    ...over,
+  } as HomeCoin;
+}
+
+function screen(page: CoinPage) {
+  return <BondingCoinScreen page={page} verified={false} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
+    chart: <p>Chart fixture</p>, execution: <CoinExecution page={page} />,
+    activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>,
+    theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
+  }} />;
+}
+
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated") {
+  const page = coinScreenFixture(lifecycle);
+  assert.ok(page.curve.state === "available");
+  const coinType = page.curve.data.launch.coinType;
+  const client = createTestQueryClient();
+  client.setQueryData(
+    coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
+    { coins: [row(coinType, over)], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
+  );
+  return new JSDOM(renderToStaticMarkup(withQueryClient(client, screen(page)))).window.document;
+}
+
+function cell(doc: Document, label: string): string | undefined {
+  const row = doc.querySelector('[aria-label="Market overview"]');
+  return [...(row?.querySelectorAll("dt") ?? [])].find((one) => one.textContent === label)?.parentElement?.textContent;
+}
+
+function verdictOf(doc: Document): string | null {
+  return doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.textContent ?? null;
+}
+
+function checkRow(doc: Document, label: string): string | undefined {
+  const panel = doc.querySelector('[aria-labelledby="coin-checks"]');
+  return [...(panel?.querySelectorAll("dt") ?? [])].find((one) => one.textContent === label)?.parentElement?.textContent;
+}
+
+// Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
+// fixture where they differ can tell them apart.
+test("Liquidity is the pool's depth, and never the valuation standing next to it", () => {
+  const doc = paint();
+  assert.equal(cell(doc, "Liquidity"), "Liquidity$11K");
+  assert.notEqual(cell(doc, "FDV"), "FDV$11K");
+  // The same figure reaches the Checks panel, so one number cannot read two ways on one screen.
+  assert.equal(checkRow(doc, "Liq"), "Liq$11KPool liquidity");
+});
+
+// Breakage 2: Buyers drawn from the sellers. Both are small whole numbers; only distinct ones catch it.
+test("Buyers counts the wallets that bought, not the ones that sold", () => {
+  const doc = paint();
+  assert.equal(cell(doc, "Buyers"), "Buyers3");
+  assert.notEqual(cell(doc, "Buyers"), "Buyers7");
+});
+
+// Breakage 3: Top drawn from the dev's share. Both are basis points through one formatter.
+test("Top 10 is the ten largest wallets' share, not the dev's", () => {
+  const doc = paint();
+  assert.equal(cell(doc, "Top 10"), "Top 1012%");
+  assert.equal(checkRow(doc, "Top 10"), "Top 1012%Top 10 holders own 12%");
+  assert.equal(checkRow(doc, "Dev"), "Dev43%The dev holds 43%");
+});
+
+// The row, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
+test("the row reads the board's five and FDV, each figure against its own label", () => {
+  const doc = paint();
+  assert.equal(
+    doc.querySelector('[aria-label="Market overview"]')?.textContent,
+    "Liquidity$11K24h volume$1KBuyers3Holders212Top 1012%FDV$53.9K",
+  );
+});
+
+// Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its
+// sides. 900 bought against 100 sold is 90% buying by 3 wallets; inverted it reads 10% by 7.
+test("the bar's buying side is the buying side, dollars and wallets both", () => {
+  const doc = paint();
+  const buy = doc.querySelector('[class*="pressureBuy"][class*="pressure"]') ?? doc.querySelector("rect[class*=pressureBuy]");
+  const sell = doc.querySelector("rect[class*=pressureSell]");
+  assert.equal(buy?.getAttribute("x"), "0", "the buying rect starts at the left edge");
+  assert.equal(buy?.getAttribute("width"), "90", "900 bought of 1,000 is 90% of the track");
+  assert.equal(sell?.getAttribute("x"), "90");
+  assert.equal(sell?.getAttribute("width"), "10");
+  const buySide = doc.querySelector('[class*="pressureBuySide"]')?.textContent;
+  const sellSide = doc.querySelector('[class*="pressureSellSide"]')?.textContent;
+  assert.equal(buySide, "90% buying3 wallets", "the buying side carries the buyers");
+  assert.equal(sellSide, "7 walletsselling 10%", "the selling side carries the sellers");
+  const spoken = doc.querySelector("svg[class*=pressureTrack]")?.getAttribute("aria-label");
+  assert.equal(spoken, "Buying 90% of the window's dollars, selling 10%");
+});
+
+// Breakage 3 of the bar: an unpriced side counted as nothing. Four wallets sold and the read could
+// price none of it; the old sum called that $0 and printed "100% buying", over a window that was
+// not bought at all.
+test("a side the read could not price is not a side that sold nothing", () => {
+  const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 1, sellers: 4, bought: [trade("900")], sold: [trade(null)] } });
+  assert.equal(doc.querySelector('[class*="pressureBuySide"]'), null, "no split can be stated, so no bar is drawn");
+  assert.doesNotMatch(doc.body.textContent ?? "", /100% buying/);
+  // The band still holds its height, so the chart above it does not drop when a later read lands.
+  assert.ok(doc.querySelector("[class*=pressure][data-empty]"), "the empty band keeps its place");
+});
+
+// A window with some unpriced trades states its split over what it could price, and says how many
+// it left out rather than folding them in at zero.
+test("a partly unpriced window counts what it can and says what it left out", () => {
+  const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 2, sellers: 2, bought: [trade("900"), trade(null)], sold: [trade("100")] } });
+  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "90% buying2 wallets");
+  assert.match(doc.body.textContent ?? "", /1 trade left out: no price/);
+});
+
+// Breakages 6 and 7: the bands moved, and the verdict words swapped between states. Each case sits
+// on an edge, so a band that shifts by one basis point in either direction changes a word here.
+test("the bands and their words, on the edges", () => {
+  const clean = { bps: 400, sold: false };
+  const stats = (top10Bps: number, dev: { bps: number; sold: boolean }) =>
+    paint({ trader_stats: { top10_bps: top10Bps, dev, net_usd: null } });
+  assert.equal(verdictOf(stats(2_000, clean)), "Clean", "2,000bps of top-ten is the last clean reading");
+  assert.equal(verdictOf(stats(2_001, clean)), "Mixed", "a basis point past it is watched");
+  assert.equal(verdictOf(stats(4_000, clean)), "Mixed", "4,000bps is the last watched reading");
+  assert.equal(verdictOf(stats(4_001, clean)), "Risky", "past it, risky");
+  assert.equal(verdictOf(stats(1_000, { bps: 500, sold: false })), "Clean", "500bps of dev is clean");
+  assert.equal(verdictOf(stats(1_000, { bps: 501, sold: false })), "Mixed");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_500, sold: false })), "Mixed", "1,500bps of dev is the last watched reading");
+  assert.equal(verdictOf(stats(1_000, { bps: 1_501, sold: false })), "Risky");
+  // A dev who has sold is risky whatever the share, and the word says so over a clean top ten.
+  assert.equal(verdictOf(stats(1_000, { bps: 10, sold: true })), "Risky");
+  assert.equal(checkRow(paint({ trader_stats: { top10_bps: 1_000, dev: { bps: 10, sold: true }, net_usd: null } }), "Dev"), "DevSoldThe dev has sold");
+});
+
+// The verdict names the checks it is drawn from, so a trader is never left asking which ones.
+test("the verdict is spoken with the checks it covers, not their number", () => {
+  const spoken = (doc: Document) => doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label");
+  assert.equal(spoken(paint()), "Risky on top 10 and dev");
+  assert.doesNotMatch(spoken(paint()) ?? "", /\d+ checks?/);
+});
+
+// A check with no figure draws a dash. On a sale's coin the dev row has nothing to say, and the
+// reason used to live only in a hover title, which a phone never shows.
+test("a check with no figure shows a dash, not an empty cell", () => {
+  const doc = paint({ trader_stats: { top10_bps: 1_234, dev: null, net_usd: null } });
+  assert.equal(checkRow(doc, "Dev"), "Dev\u2014No dev wallet: this coin was not launched on a Blast curve");
+  assert.equal(verdictOf(doc), "Clean");
+  assert.equal(doc.querySelector('[aria-labelledby="coin-checks"] [data-state]')?.getAttribute("aria-label"), "Clean on top 10");
+});

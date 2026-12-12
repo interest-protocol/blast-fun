@@ -156,7 +156,7 @@ test("missing, loading, genuine zero, tiny ownership, and failed refresh remain 
 test("only a migrated sale mounts market data, with a separate query key from Home's ten holders", () => {
   const client = createTestQueryClient();
   const coin = fixtureMarket();
-  const query = coinsByIdsQuery([coin.presale_id!], "24h", 100, true);
+  const query = coinsByIdsQuery([coin.presale_id!], "24h", 100, "market");
   assert.notDeepEqual(
     query.queryKey,
     coinsByIdsQuery([coin.presale_id!], "24h").queryKey,
@@ -628,7 +628,7 @@ test("on the live screen, a graduated sale's market reads slow down once the str
   });
   const { pollInterval } = await import("#web/lib/query/polling.ts");
   // The period each market read's timer follows now: 15 or 60 (s).
-  const timers = () => [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, true).queryKey].map((key) => {
+  const timers = () => [marketKey, coinsByIdsQuery([detail.presale.presale_id], "24h", 100, "market").queryKey].map((key) => {
     const query = client.getQueryCache().find({ queryKey: key, exact: true })!;
     const interval = query.observers[0]!.options.refetchInterval;
     const ms = typeof interval === "function" ? interval(query as never) : interval;

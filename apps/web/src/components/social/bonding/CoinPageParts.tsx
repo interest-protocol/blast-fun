@@ -17,6 +17,8 @@ import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBou
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
 import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
+import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
+
 import styles from "./bonding-coin.module.css";
 
 export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; width: number; height: number }> }>) {
@@ -196,8 +198,14 @@ export function Fact({ label, children, timing }: Readonly<{ label: string; chil
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
+/** One cell of the row: what it is called, what it reads, and when its number last moved. */
+export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming }>;
+
+/** A fact whose figure has not arrived: the cell keeps its place without a number in it. */
+export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
+
 export function MarketOverview({
-  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
@@ -205,23 +213,34 @@ export function MarketOverview({
   supply?: ReactNode;
   venue?: string | null; tradeId?: string | null;
   timing?: NumberTiming;
+  /**
+   * The row this screen wants, in its own order, in place of the facts below. The coin page reads
+   * Liquidity, 24h volume, Buyers, Holders and Top; a sale reads its own. Same row, same cells, so
+   * the two screens cannot drift apart in how a figure is drawn -- only in which figures they show.
+   */
+  facts?: readonly MarketFact[];
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
-  const facts: ReadonlyArray<{ label: string; value: ReactNode; timing?: NumberTiming }> = [
+  const facts: readonly MarketFact[] = given ?? [
     { label: "FDV", value: fdvValue, timing: fdvTiming },
     { label: "Holders", value: holdersValue },
     { label: "Volume 24h", value: volumeValue },
     { label: "Supply", value: supply },
     { label: "DEX", value: venue ? <DexIdentity venue={venue} iconOnly size={18} /> : null },
   ];
-  const available = facts.filter(({ value }) => value != null);
+  // A screen that names its own row holds that row's shape: a cell whose figure has not arrived
+  // (`undefined`) keeps its place and draws a dash, so the row is the same width before and after a
+  // read lands and the chart under it never moves. Only a cell this coin can never fill (`null`)
+  // goes. The default row keeps dropping both, which is what a sale's row has always done with a
+  // DEX it has no venue for, and what the screens built on it are written against.
+  const available = given ? given.filter(({ value }) => value !== null) : facts.filter(({ value }) => value != null);
   if (available.length === 0) return null;
   return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value}</Fact>)}
+      {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -236,15 +255,17 @@ function CoinPriceCurrencyControl() {
 }
 
 /** One terminal header: identity, live figures and market facts, with copyable metadata below. */
-export function CoinChartHeader({ identity, price, stats, metadata, showCurrency = true }: Readonly<{
-  identity: ReactNode; price: ReactNode; stats?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
+export function CoinChartHeader({ identity, price, stats, pressure, metadata, showCurrency = true }: Readonly<{
+  identity: ReactNode; price: ReactNode; stats?: ReactNode; pressure?: ReactNode; metadata: ReactNode; showCurrency?: boolean;
 }>) {
   return <div className={styles.terminalHeader} data-coin-chart-header="" data-unit-shown="">
     <div className={styles.headerIdentity}>{identity}</div>
     <div className={styles.headerMetadata}>{metadata}<span className={styles.mobileDetails}><CoinHeaderDetails metadata={metadata} stats={stats} showCurrency={showCurrency} /></span></div>
     <div className={styles.headerPrice}>{price}</div>
     {showCurrency && <div className={styles.headerCurrency}><CoinPriceCurrencyControl /></div>}
-    {stats && <div className={styles.headerStats}>{stats}</div>}
+    {/* The facts and the bar under them share the one area, so the board's reading order holds at
+        every width and a coin with no facts row still gets its pressure. */}
+    {(stats || pressure) && <div className={styles.headerStats}>{stats}{pressure}</div>}
   </div>;
 }
 
@@ -271,6 +292,142 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * `foot` is a phone's line under the chart (the creator, the coin's address, the last trade), so only
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
+/** The window's buying against its selling, as the board draws it under the plot. */
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number }>;
+
+/**
+ * Which way the window leaned, in one line a trader can read without arithmetic.
+ *
+ * The bar is dollars, the counts beside it are wallets: a window can be bought by one wallet and
+ * sold by forty and still lean green, and that is the thing worth seeing, so both are on the screen
+ * rather than one standing in for the other.
+ *
+ * A window with no priced trade draws no bar, because an empty bar reads as "balanced" when the
+ * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
+ * when a late read lands. Reserved and empty, never collapsed.
+ */
+export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
+  // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
+  // cannot read as "balanced") and a blank row of the same type, so the two states measure alike
+  // whatever the font does.
+  if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
+    <div className={styles.pressureTrack} />
+    <p className={styles.pressureRow}><span>&nbsp;</span></p>
+  </div>;
+  const total = pressure.bought + pressure.sold;
+  const buyShare = Math.round((pressure.bought / total) * 100);
+  return <div className={styles.pressure}>
+    {/*
+      * Drawn as two rects on a 100-unit viewBox, not a styled span: the CSP drops a style attribute
+      * in the server's HTML, so an inline width would leave the bar empty until hydration and then
+      * snap. `width` on a rect is a real attribute and arrives with the first paint.
+      */}
+    <svg className={styles.pressureTrack} viewBox="0 0 100 1" preserveAspectRatio="none" role="img"
+      aria-label={`Buying ${buyShare}% of the window's dollars, selling ${100 - buyShare}%`}>
+      <rect className={styles.pressureBuy} x="0" y="0" width={buyShare} height="1" />
+      <rect className={styles.pressureSell} x={buyShare} y="0" width={100 - buyShare} height="1" />
+    </svg>
+    <p className={styles.pressureRow}>
+      <span className={styles.pressureBuySide}>
+        <b>{buyShare}%</b> buying<span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+      </span>
+      <span className={styles.pressureSellSide}>
+        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
+      </span>
+    </p>
+    {/* A trade the read could not price is left out of the split rather than counted as nothing, and
+        the reader is told how many, so the percentages are a statement about a known sum. */}
+    {pressure.unpriced > 0
+      ? <p className={styles.pressureNote}>{pressure.unpriced.toLocaleString("en-US")} {pressure.unpriced === 1 ? "trade" : "trades"} left out: no price</p>
+      : null}
+  </div>;
+}
+
+/**
+ * How a check reads: a share low enough to ignore, one worth a look, one worth stopping at.
+ *
+ * The bands are this change's one product judgment -- nothing in the contracts or the design system
+ * sets them -- so they live here, named, rather than scattered as literals through the panel. They
+ * are deliberately generous at the top: on a curve the earliest buyers hold most of the supply by
+ * construction, so a bonding coin with a concentrated top ten is ordinary rather than alarming, and
+ * a panel that shouts at every new coin teaches people to ignore it.
+ */
+const CHECK_BANDS: Readonly<Record<"top10" | "dev", readonly [number, number]>> = {
+  top10: [2_000, 4_000],
+  dev: [500, 1_500],
+};
+
+type CheckState = "ok" | "watch" | "risk";
+
+/**
+ * The checks the board names, in its order, less the ones no read answers.
+ *
+ * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Three of them
+ * have data on the read this page makes. `sniper_bps` and `insider_bps` ride on the lane stat
+ * Home's stream carries and this page's does not decode; supply is on the market read, which the
+ * page does not make. None of the three is drawn greyed, pending or as a dash: a check with no
+ * measurement behind it is not a check, and a row that only ever says "unknown" teaches people to
+ * skip the block.
+ */
+const CHECK_KEYS = ["top10", "dev", "liq"] as const;
+
+/** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "nothing";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
+
+function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
+  if (stat.none) return undefined;
+  if (key === "dev" && stat.sold) return "risk";
+  const band = key === "top10" ? CHECK_BANDS.top10 : key === "dev" ? CHECK_BANDS.dev : undefined;
+  if (!band) return undefined;
+  return stat.value <= band[0] ? "ok" : stat.value <= band[1] ? "watch" : "risk";
+}
+
+/**
+ * The checks panel: the shares that decide whether a coin is worth the risk, and one word for all
+ * of them.
+ *
+ * Every figure comes from `coinStatsOf`, the builder Home's own rows use, so a share reads the same
+ * here as it does on the board a visitor just came from, down to the "old" marker when the feed is
+ * behind and the sentence a screen reader hears. The verdict is the worst state among the checks
+ * that have a figure: with nothing measured there is no word at all, because "Clean" over a coin
+ * nobody has looked at is a lie told confidently.
+ *
+ * The word is true of the checks drawn under it and claims nothing wider, so it is spoken with
+ * their names: "Clean on top 10 and dev". A count would have a trader asking which two, which is
+ * the shape of the block leaking out through a number; the names say the same thing without the
+ * question, and stay right when a third band arrives.
+ */
+export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
+  const rows = CHECK_KEYS.flatMap((key) => {
+    const stat = stats[key];
+    return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
+  });
+  if (rows.length === 0) return null;
+  const judged = rows.filter(([, , state]) => state !== undefined);
+  const states = judged.map(([, , state]) => state);
+  const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
+  return <section className={`${styles.card} ${styles.checks}`} aria-labelledby="coin-checks">
+    <div className={styles.checksHead}>
+      <h2 id="coin-checks">Checks</h2>
+      {worst ? <span aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+    </div>
+    <dl className={styles.checkRows}>
+      {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
+        <dt>{STAT_WORD[key]}</dt>
+        {/* A check with no figure draws a dash, not a blank: on a sale's coin the reason lived only
+            in a hover title and a hidden span, so the row read as an empty cell to anyone on a
+            phone, where there is no hover at all. */}
+        <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
+      </div>)}
+    </dl>
+  </section>;
+}
+
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
   return <section className={`${styles.card} ${styles.marketChart}`} aria-label="Price chart">
     {head}{children}
