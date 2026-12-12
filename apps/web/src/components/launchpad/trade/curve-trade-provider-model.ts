@@ -203,3 +203,32 @@ export function gateWhileUnresolved<Input = CurveTradeInput>(
   });
   return { buy: gate(controllers.buy), sell: gate(controllers.sell) };
 }
+
+/*
+ * How long a settled balance is treated as fresh enough not to re-read on return.
+ *
+ * The same window the shared wallet-balance helper uses for the same job on this rail
+ * (`social/coins/use-wallet-coin-balance.ts`), so the two do not disagree about what stale means.
+ */
+export const BALANCE_STALE_MS = 5_000;
+
+/**
+ * Whether returning to the tab should re-read the wallet balances.
+ *
+ * The rail's "not enough" warning is computed from a balance read once per wallet, so a trader who
+ * deposits in another tab comes back to a warning that is wrong and cannot be cleared from the rail.
+ * This decides when that number is re-read. It does not make a trade safe -- the press already
+ * checks against a fresh read -- it makes the shown number honest.
+ *
+ * There is no phase guard. This reads the balances alone: it never re-reads the curve, so it cannot
+ * move a quote under a trade being signed, and the warning it feeds is editing-only. A guard would
+ * only create a case where a skipped read is never retried.
+ */
+export function shouldRereadBalances(
+  input: Readonly<{ visible: boolean; reading: boolean; settledAt: number; now: number }>,
+): boolean {
+  if (!input.visible) return false;
+  /* A read already on its way is as fresh as one started now, and two in flight race each other. */
+  if (input.reading) return false;
+  return input.now - input.settledAt >= BALANCE_STALE_MS;
+}

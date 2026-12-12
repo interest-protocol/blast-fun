@@ -28,7 +28,7 @@ import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances } from "./curve-trade-provider-model";
 import { noteOwnTrade } from "../chart/chart-live-price";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
@@ -161,6 +161,83 @@ export function CurveTradeProvider({
   useEffect(() => {
     if (curve.status === "ok") curveRef.current = curve;
   }, [curve]);
+
+  /*
+   * Coming back to the tab re-reads the wallet balances.
+   *
+   * Without this the rail's "not enough" warning is computed from a balance read once per wallet,
+   * so a trader who deposits in another tab returns to a warning that is wrong and cannot clear it:
+   * every other refresh() path is behind the trade button. The press itself still checks against a
+   * fresh read, so this makes the shown number honest, not the trade safe.
+   *
+   * It reads the balances alone and writes them under the key already in use, rather than calling
+   * refresh(). refresh() re-reads the curve too, which would blank the balance for the width of the
+   * read -- skeleton, dead presets, a correct warning blinking off -- and would let a node read that
+   * failed on a laptop waking up replace a working rail with "Trading couldn't load". Returning to a
+   * tab is exactly when a read is most likely to fail, so that risk belongs behind a press, not here.
+   */
+  const rereading = useRef(false);
+  const settledAt = useRef(0);
+  const pending = useRef(balancesPending);
+  const currentKey = useRef(balanceKey);
+  useEffect(() => {
+    pending.current = balancesPending;
+    currentKey.current = balanceKey;
+    if (!balancesPending) settledAt.current = Date.now();
+  }, [balanceKey, balancesPending]);
+  const rereadBalances = useCallback(() => {
+    const read = curveRef.current;
+    const signer = signers.current();
+    if (read.status !== "ok" || !signer) return;
+    rereading.current = true;
+    /*
+     * The key this re-read belongs to. Nothing cancels a read already on its way, and
+     * `balancesPending` only covers a new key until that key's own read lands -- so a slow re-read
+     * can land after a newer read and must not be written. Two ways that happens, both now routine
+     * because a wallet popup closing fires `focus`: a trade completes and refreshes while this read
+     * is out, and the stale number would undo the spend; or the wallet switches and one wallet's
+     * balance would be stapled to another's key, which also publishes it as their held balance.
+     */
+    const key = currentKey.current;
+    /* A promise chain, not an async function: the React Compiler does not support an async IIFE
+       inside a hook, and the gate refuses it. */
+    void Promise.all([
+      chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),
+      chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.memeType }),
+    ]).then(([quote, coin]) => {
+      /* Written under the key already in use, so the number updates in place instead of going
+         unknown and taking the balance line, the presets and the warning with it. */
+      setBalanceRead((previous) => previous?.identity !== key ? previous
+        : { identity: key, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
+    }).catch(() => {
+      /* Keep the number we have. A read that failed has not disproved it, and a wifi hiccup on
+         return must not empty a rail that was working. The press still checks for real. */
+    }).finally(() => {
+      rereading.current = false;
+      settledAt.current = Date.now();
+    });
+  }, [chain, signers]);
+  useEffect(() => {
+    if (!wallet?.identity) return undefined;
+    const reread = () => {
+      if (!shouldRereadBalances({
+        visible: document.visibilityState === "visible",
+        reading: rereading.current || pending.current,
+        settledAt: settledAt.current,
+        now: Date.now(),
+      })) return;
+      rereadBalances();
+    };
+    /* Both events: visibilitychange misses a click back from a wallet popup or another window,
+       which fires only focus. They arrive as a pair, which is why `reading` has to count a read
+       already on its way -- otherwise the second event of the pair reads again. */
+    window.addEventListener("focus", reread);
+    document.addEventListener("visibilitychange", reread);
+    return () => {
+      window.removeEventListener("focus", reread);
+      document.removeEventListener("visibilitychange", reread);
+    };
+  }, [rereadBalances, wallet?.identity]);
 
   // The curve (and, once a wallet is connected, its balances) read fresh from the node.
   useEffect(() => {
