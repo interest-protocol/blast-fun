@@ -117,6 +117,12 @@ export type AppShellProps = Readonly<{
    * became the shell's.
    */
   desktopHeader?: ReactNode;
+  /**
+   * The right-edge dock (`social/ShellCorner.tsx`): Sound, X, Telegram, Docs and the services dot,
+   * from 761px up. Home was the only page that drew it, so the right gutter every other page keeps
+   * for it stood empty.
+   */
+  desktopDock?: ReactNode;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
   /**
@@ -438,6 +444,7 @@ function ShellFrame({
   home: homeOverride,
   homeHeader = false,
   desktopHeader,
+  desktopDock,
   currentItem,
   overlays,
   children,
@@ -554,6 +561,7 @@ function ShellFrame({
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
         {desktopHeader ? <div className={styles.deskHeader} data-shell-desk-header="">{desktopHeader}</div> : null}
+        {desktopDock ? <div className={styles.deskDock}>{desktopDock}</div> : null}
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

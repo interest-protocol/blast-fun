@@ -15,10 +15,8 @@ import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modul
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
-import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { HomeIcon, SearchIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
-import { DesktopCorner } from "#web/components/blast-ui/blocks/home/desktop/DesktopCorner.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
 import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
@@ -34,7 +32,6 @@ import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { SITE_DOCS_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
@@ -105,8 +102,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const switchingWallet = useAccountSwitchPending();
   const walletReady = accountState === "signed-in" && !switchingWallet;
   const gate = useSignInGate();
-  const soundOn = useSoundEnabled();
-  const setSound = useSoundSwitch();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -187,6 +182,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     portfolioKey: keys.actions.portfolio,
     onHotkeys: openHotkeys,
     money,
+    soundKey: keys.actions.sound,
   });
 
   const ctx: DesktopListContext = {
@@ -270,8 +266,6 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       </main>
       <div className={styles.kit} data-kit="">
         <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }} />
-        <DesktopCorner links={{ docs: SITE_DOCS_URL, x: SITE_X_URL, telegram: SITE_TELEGRAM_URL }}
-          sound={{ on: soundOn, onChange: (on) => setSound(on) }} soundKey={keys.actions.sound} status={<ServiceStatus corner />} />
         <span className="vh" role="status">{announce}</span>
       </div>
     </div>

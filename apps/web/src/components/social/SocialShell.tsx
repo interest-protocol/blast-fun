@@ -17,6 +17,7 @@ import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
+import { ShellCorner } from "./ShellCorner.tsx";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -173,6 +174,7 @@ function SocialShellContent({
           trading={trading}
         />
       }
+      desktopDock={<ShellCorner />}
       homeHeader={isHomePath(pathname)}
       headerActions={headerActions}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}

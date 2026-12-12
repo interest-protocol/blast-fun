@@ -22,6 +22,13 @@ export type HeaderExtras = Readonly<{
   onHotkeys?: () => void;
   /** Home's money (balance pill, drawer and ⚡ Preset); the shell draws its own on every other page. */
   money?: ReactNode;
+  /**
+   * The bar's left track, empty on Home. A page with somewhere to go back to puts its back link
+   * here (the coin page), where Home carries nothing and the trade pill sits centred beside it.
+   */
+  lead?: ReactNode;
+  /** The Sound hotkey for the shell's dock; absent where the page teaches no letters. */
+  soundKey?: string;
 }>;
 
 const NONE: HeaderExtras = Object.freeze({ buy: null });
@@ -45,15 +52,16 @@ export function useHeaderExtras(): HeaderExtras {
 }
 
 /**
- * Home calls this to lend the shell its buy pill, hotkeys and money, and takes them back when it
- * unmounts, so a stale pill never outlives the board that fed it.
+ * A page calls this to lend the shell's header what only that page has -- Home its buy pill,
+ * hotkeys and money, the coin page its back link -- and takes it back when it unmounts, so a stale
+ * pill or a back link to nowhere never outlives the page that fed it.
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, names, payKey, portfolioKey, onHotkeys, money } = extras;
+  const { buy, names, payKey, portfolioKey, onHotkeys, money, lead, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, names, payKey, portfolioKey, onHotkeys, money });
+    publish({ buy, names, payKey, portfolioKey, onHotkeys, money, lead, soundKey });
     return () => publish(null);
-  }, [publish, buy, names, payKey, portfolioKey, onHotkeys, money]);
+  }, [publish, buy, names, payKey, portfolioKey, onHotkeys, money, lead, soundKey]);
 }

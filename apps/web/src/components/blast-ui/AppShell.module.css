@@ -83,11 +83,14 @@
  * hold: from the rail to the right edge, over the page. The thin bar is the phone's alone now.
  */
 .deskHeader { grid-column: 2 / -1; grid-row: 1; }
+/* The dock fixes itself to the window's bottom-right (DesktopCorner.module.css); this wrapper only
+   keeps it out of the grid's flow and out of the phone's way. */
+.deskDock { display: contents; }
 @media not all and (max-width: 760px) {
   .shell > .topbar { display: none; }
 }
 @media (max-width: 760px) {
-  .deskHeader { display: none; }
+  .deskHeader, .deskDock { display: none; }
 }
 
 /* Home on a desktop draws the board's own rail and dock (DesktopHome); the header is the shell's. */

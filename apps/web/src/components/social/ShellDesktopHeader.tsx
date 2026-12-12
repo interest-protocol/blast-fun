@@ -92,6 +92,7 @@ export function ShellDesktopHeader({ trading, nowMs, home, onAccountMenuOpen, si
       accountState={accountState}
       buy={extras.buy}
       guestMenu={preferences}
+      lead={extras.lead}
       money={home ? extras.money : <ShellMoney nowMs={nowMs} trading={trading} />}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}

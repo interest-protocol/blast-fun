@@ -24,6 +24,12 @@
  * line, and its own lift, fully out of it. The pull-up puts the pill on the money's line (y16–52):
  * the row grows to the room's own height, so `align-self` has nothing to centre it against.
  */
+/*
+ * The bar's left track. Home leaves it empty, so the pill reads as centred on the bar; the coin
+ * page puts its back link here, which is where that link used to have a row of its own above the
+ * chart. One line tall and centred on the money's line (y16-52), like the pill beside it.
+ */
+.lead { grid-column: 1; min-width: 0; height: 2.25rem; display: flex; align-items: center; }
 .live { grid-column: 2; margin-top: -0.75rem; pointer-events: none; min-width: 0; height: 4.75rem; padding: 1rem 1rem 1.5rem; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; row-gap: 2.5rem; overflow: hidden; }
 .liveLine { width: 0; height: 2.25rem; }
 /*
