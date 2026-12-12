@@ -165,3 +165,29 @@ returned history remains available by pan/zoom. Explicit Live mode retains its
 wall-clock axis. Never fabricate trades or discard real flat-price candles. Do not
 claim lifetime coverage from a capped history page. Benchmark the actual move on
 mobile and desktop; preserve explicit choices and inspected views.
+
+## A green check can answer a different question
+
+`scripts/react-doctor-gate.mjs --base <ref>` judges complexity against
+`scripts/react-doctor-complexity-legacy.json`. It is **not** the React
+diagnostics step. CI runs both, and reading the ledger's "matches" as the React
+check passing let an array-index key reach the gate on 2026-12-12. The
+diagnostics command, from the repo root and pinned as CI pins it:
+
+```
+npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base origin/dev --blocking warning
+```
+
+`apps/web`'s `doctor:react:diff` script diffs against `origin/main`, which on a
+dev branch reports a pile of files the branch never touched. Pass the branch's
+real base.
+
+Two more things that step does that are easy to misread:
+
+- `--scope lines` judges changed lines, so **moving code re-arms every latent
+  finding inside it**. A clean gate on an earlier commit says nothing about a
+  later one that only moved a block.
+- The gate runs its steps so that one red step cannot hide another. Read the
+  whole `--log-failed` output: that run failed twice, on the React diagnostics
+  *and* on `custom-properties.test.ts`, and either failure alone looks like the
+  whole story.

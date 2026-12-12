@@ -373,8 +373,13 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ fo
                   fields summing to 80% sat over "Adds up to 100%" with the
                   missing fifth share nowhere on the page. Editing them is the
                   recipients work; reading them is not optional. */}
-              {draft.fee_recipients.map((recipient, index) => (
-                <Fragment key={`${recipient.address}-${index}`}>
+              {/* Keyed by what the row says, not where it sits: a recipient has
+                  no id, two rows carrying the same wallet is a validation error
+                  (`model.ts`: "Each fee recipient needs its own wallet"), and
+                  two rows that agree on all three values render the same thing,
+                  so reuse between them changes nothing. */}
+              {draft.fee_recipients.map((recipient) => (
+                <Fragment key={`${recipient.address}|${recipient.label}|${recipient.bps}`}>
                   <span className={styles.fieldsLabel}>
                     {recipient.label || "Also paid"}
                     {recipient.address ? (
