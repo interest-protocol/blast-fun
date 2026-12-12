@@ -474,6 +474,14 @@ export const createDraftRequestSchema = z.strictObject({
  * and the creator's own USDC draft stops opening until they reload. What we
  * *accept* stays the derived list (`createDraftSchema.quote_type`), because a
  * creator can only have picked a coin their own build offered them.
+ *
+ * One case that leaves open, weighed and priced rather than missed: two tabs
+ * on different builds. A creator picks a new coin on the new build, and a tab
+ * still on the old one loads that draft, whose `quote_type` it has never
+ * heard of, so the answer fails. It needs two concurrent builds, it costs a
+ * reload, and closing it means a second inlined copy of the whole draft shape
+ * in the published schema — 449 lines against the 3 below. If this ever
+ * arrives as a real report, start here.
  */
 const storedQuoteTypeSchema = z.string().max(512).meta({"description": "The coin the sale raises, as stored. Any coin tag: a build older than the backend must still read its own drafts."});
 
