@@ -537,6 +537,18 @@ function stageLaunchImages(images: LaunchDraftImages): void {
 }
 
 /**
+ * Moves the card's step without the wizard's navigation. `goToLaunchStep`
+ * also pushes `#<step>` and throws the page to the top, which the one-page
+ * card has no use for: the hash names a screen that no longer exists, and
+ * Back then does nothing a creator can see. Start again and its undo are
+ * card actions, so they take this instead.
+ */
+function setLaunchStep(step: LaunchStep): void {
+  blurAllocationAddress();
+  if (state.step !== step) launchStore.set({ step });
+}
+
+/**
  * Restores defaults, detaches images, and opens the first step. Undo uses
  * the same draft and puts back the fields and images in a single save.
  *
@@ -569,7 +581,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
     amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
-  goToLaunchStep("coin");
+  setLaunchStep("coin");
   return before;
 }
 
@@ -598,7 +610,7 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
     amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });
-  goToLaunchStep(before.step);
+  setLaunchStep(before.step);
   return true;
 }
 
