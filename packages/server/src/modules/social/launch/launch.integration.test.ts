@@ -197,7 +197,8 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
   }
 }
 
-const named = (change: Partial<LaunchDraft> = {}): LaunchDraft => ({ ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP", description: "The smallest seed on Sui.", first_buy: 100, ...change });
+// Pinned to Cetus: these tests assert the Cetus adapter calls, whatever the default venue is.
+const named = (change: Partial<LaunchDraft> = {}): LaunchDraft => ({ ...blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), venue: "cetus", virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP", description: "The smallest seed on Sui.", first_buy: 100, ...change });
 
 /** Creates Kai's draft with a logo; answers its id and version. */
 async function finishedDraft(routes: Routes, png: Buffer, id: string, draft = named()): Promise<LaunchDraftResponse> {
