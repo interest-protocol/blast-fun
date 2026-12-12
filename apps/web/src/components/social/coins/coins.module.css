@@ -185,6 +185,8 @@
 /* The flip is a chip fill on the card. */
 .swapFlip { position: relative; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; background: var(--chip); color: var(--muted); display: grid; place-items: center; pointer-events: auto; transition: transform var(--t2) var(--ease-std), scale var(--t1) var(--ease-std), background var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
 .swapFlip svg { width: 1rem; height: 1rem; }
+/* With a word beside the arrows it becomes a pill; the square stays where there is no side to name. */
+.swapFlip[data-worded] { width: auto; grid-auto-flow: column; gap: .375rem; padding: 0 .75rem; font-size: .8125rem; font-weight: 650; color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { .swapFlip:hover { color: var(--ink); background: var(--hair-2); } }
 /* The press snaps in (scale only: a turn still running keeps easing); the release eases back. */
 .swapFlip:active { scale: .97; transition: transform var(--t2) var(--ease-std), scale 0s, background var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), color var(--t2) var(--ease-std); }
