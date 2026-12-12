@@ -18,7 +18,7 @@ import { createPool } from "@blast/core/modules/database/pool.ts";
 import { CHAIN_FIXTURE, resetSharedDatabase, urlAs } from "../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/config.ts";
-import { MILESTONE_STATEMENTS, milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
+import { MILESTONE_STATEMENTS, milestoneSteps, SLOT_MAX } from "#workers/modules/social/milestones/generate.ts";
 import type { SocialWorkerBounds, SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
 
 const URL_ = process.env.SOCIAL_SCALE_DATABASE_URL ?? "";
@@ -27,7 +27,6 @@ if (!/^postgres(ql)?:\/\/[^@]+@(127\.0\.0\.1|localhost):\d+\/\w+$/.test(URL_)) {
 }
 const NOW = Date.now();
 const ACTIVITY = 1_000_000, PRESALES = 200, BATCH = 500, HOLDER_ROWS = 200_000;
-const SLOT_MAX = 2_147_483_647;
 
 async function seed() {
   const admin = createPool(URL_, { max: 2 });
@@ -236,8 +235,9 @@ async function bench() {
     }, { label: "bench" });
     passes += 1;
     written += report;
-    const { rows } = await admin.query<{ t: number }>("SELECT (value->>'t')::int t FROM social_worker_state WHERE name = 'milestone-commits'");
-    if (rows[0]?.t === SLOT_MAX) break;
+    // `::bigint`: the sentinel does not fit `int4`.
+    const { rows } = await admin.query<{ t: string }>("SELECT (value->>'t')::bigint t FROM social_worker_state WHERE name = 'milestone-commits'");
+    if (rows[0] && Number(rows[0].t) === SLOT_MAX) break;
   }
   const backfill = { label: `commits: whole backfill (${passes} passes of ${BATCH})`, total_ms: Math.round(performance.now() - started), written };
   console.log(JSON.stringify(backfill));

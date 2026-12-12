@@ -18,7 +18,7 @@ import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/con
 import { forYouEntries } from "@blast/server/modules/social/feed/for-you.ts";
 import { createSocialAlerts } from "#workers/modules/social/worker/alerts.ts";
 import { createSocialWorker, type SocialWorker } from "../worker/runtime.ts";
-import { milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
+import { milestoneSteps, SLOT_MAX } from "#workers/modules/social/milestones/generate.ts";
 import { hex } from "../../../../../../packages/core/test/kit.ts";
 
 /**
@@ -152,9 +152,11 @@ async function drain(admin: Pool, worker: SocialWorker): Promise<number> {
     const report = await worker.runPass();
     assert.equal(report.outcome, "ok");
     total += report.counts.milestones_written;
-    const { rows } = await admin.query<{ c: number; t: number }>("SELECT (value->>'c')::bigint AS c, (value->>'t')::int AS t FROM social_worker_state WHERE name = 'milestone-commits'");
+    // `::bigint`, because the slot sentinel does not fit `int4`: casting it
+    // here raised "value 4294967295 is out of range for type integer".
+    const { rows } = await admin.query<{ c: string; t: string }>("SELECT (value->>'c')::bigint AS c, (value->>'t')::bigint AS t FROM social_worker_state WHERE name = 'milestone-commits'");
     const bound = report.bounds["milestone-commits"];
-    if (rows[0] && bound && Number(rows[0].c) >= bound.checkpoint && rows[0].t === 2_147_483_647) return total;
+    if (rows[0] && bound && Number(rows[0].c) >= bound.checkpoint && Number(rows[0].t) === SLOT_MAX) return total;
   }
   throw new Error("the milestone step never reached the watermark");
 }

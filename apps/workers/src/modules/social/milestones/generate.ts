@@ -118,7 +118,7 @@ export type MilestoneStepsConfig = Readonly<{
  * slots to `::int` raises "integer out of range" on that pass and on every
  * pass after it, which stops the step for good.
  */
-const SLOT_MAX = 4_294_967_295;
+export const SLOT_MAX = 4_294_967_295;
 
 /** The last commit a pass read: `(checkpoint, tx_slot, event_slot, part)` and its time. */
 export type CommitCursor = Readonly<{ c: number; t: number; e: number; p: number; ts: number }>;
