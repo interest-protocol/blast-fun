@@ -1,6 +1,7 @@
 import {
   LAUNCH_DRAFT_GENERATION_CAPABILITY,
   LAUNCH_DRAFT_RECOVERY_CAPABILITY,
+  LAUNCH_COIN_PUBLISHED_CAPABILITY,
   LAUNCH_POST_QUANTUM_CAPABILITY,
   LAUNCH_RECIPIENT_CAPABILITY,
   launchPostQuantumDeliverySchema,
@@ -40,7 +41,7 @@ export type LaunchApiResult<Body> = CreateApiResult<Body>;
 const recipientPath = (path: string) => `${path}?${LAUNCH_RECIPIENT_CAPABILITY}=1`;
 
 function generationPath(path: string, version?: number): string {
-  const query = new URLSearchParams({ [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1" });
+  const query = new URLSearchParams({ [LAUNCH_RECIPIENT_CAPABILITY]: "1", [LAUNCH_DRAFT_GENERATION_CAPABILITY]: "1", [LAUNCH_DRAFT_RECOVERY_CAPABILITY]: "1", [LAUNCH_COIN_PUBLISHED_CAPABILITY]: "1", [LAUNCH_POST_QUANTUM_CAPABILITY]: "1" });
   if (version !== undefined) query.set("version", String(version));
   return `${path}?${query}`;
 }
