@@ -259,7 +259,11 @@ test("a bad link shows its error under the row, not inside a pill", () => {
   // Each line opens with the link it is about, because two can be wrong at once.
   assert.match(text(html), new RegExp(`X\\s+${message}`), "the line opens with the link it is about");
   const row = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));
-  assert.doesNotMatch(row, /cr-err/, "no sentence inside the pills: three of them share one line");
+  // The class, not the substring: the pill now *points* at the error's id
+  // (`aria-describedby="cr-error-…"`), which is the tie the sentence needs.
+  assert.doesNotMatch(row, /class="[^"]*\bcr-err\b/, "no sentence inside the pills: three of them share one line");
+  assert.match(row, /aria-describedby="cr-error-x_handle"/, "and the pill names the error that explains it");
+  assert.match(html, /id="cr-error-x_handle"/, "which exists, so the tie is real");
   assert.match(html.slice(html.indexOf("linkErrors")), new RegExp(message), "it is in the row's own error line");
   // The pill still carries the mark, so the creator can see which one is wrong.
   const pill = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));

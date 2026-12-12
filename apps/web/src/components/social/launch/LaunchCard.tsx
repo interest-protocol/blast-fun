@@ -128,6 +128,10 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
         {link.mark}
         <span className={styles.slotPrefix}>{link.prefix}</span>
         <TextField
+          // The sentence lives under the row of pills, not in this one, so the
+          // tie has to be stated: without it a screen reader reads the field
+          // and never reaches what is wrong with it.
+          aria-describedby={error ? `cr-error-${link.path}` : undefined}
           aria-invalid={error !== "" || undefined}
           aria-label={`${link.label} link`}
           autoFocus
@@ -162,7 +166,7 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
   return (
     <span className={styles.slot} data-invalid={error !== "" || undefined} data-set="" title={error || undefined}>
       {link.mark}
-      <Button aria-describedby={error ? `${link.path}-err` : undefined} className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
+      <Button aria-describedby={error ? `cr-error-${link.path}` : undefined} className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
         {link.kind === "x" ? `@${value}` : value}
       </Button>
       <IconButton aria-label={`Remove the ${link.label} link`} className={styles.slotClear} onClick={() => edit({ [link.path]: "" })} size="xs">

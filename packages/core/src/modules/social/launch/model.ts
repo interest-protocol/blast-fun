@@ -330,7 +330,10 @@ function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
     else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
   }
   const feeTotal = launchFeeTotalBps(draft);
-  if (feeTotal !== BPS) add("fees", "fee_total", `Pool fee shares add up to ${pct(feeTotal)}; make them 100%`);
+  // Not the total again: every screen that shows this error shows the total
+  // beside it, large, and saying 140% three times in one panel explains what
+  // the number already said.
+  if (feeTotal !== BPS) add("fees", "fee_total", "Make the shares add up to 100%");
   if (draft.fee_recipients.length > LAUNCH_MAX_RECIPIENTS) add("fees", "fee_recipients", `At most ${LAUNCH_MAX_RECIPIENTS} fee recipients`);
   const seen = new Set<string>();
   draft.fee_recipients.forEach((row, index) => {

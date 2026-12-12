@@ -126,6 +126,27 @@ get. It must not read viewer data, cookies, request headers or the query; its
 backend reads sign `SHARED_RENDER_ADDRESS`. See
 [page cache](../../docs/security/page-cache.md).
 
+## Pictures of a screen at phone width
+
+A component rendered to static markup with its own `.module.css` can be photographed at
+390 without a dev server: put it in a 390-wide `<iframe>`, which gets its own viewport,
+so the phone rules apply inside it while the window stays wide and several cases fit
+side by side. Three traps, each of which has already cost a session an hour:
+
+- **Serve the folder over http.** Two `file://` documents both have origin "null" and
+  are cross-origin to each other, so nothing outside a frame can read it or measure it.
+- **Grow each frame from a load handler inside the page**, not from a tool call: the
+  browser tools reload the page between commands, so heights set by one call are gone
+  by the next.
+- **The full-page flag is `--full`.** A wrong long form is ignored and leaves a viewport
+  crop, and a shell fallback after it exits 0, so the file is named for a case the
+  picture does not contain. Open every capture and look for the specific thing it is
+  meant to prove.
+
+Such a frame carries the component's own CSS and none of the kit, so every shared
+control renders unstyled. Judge layout, wrapping, order and disabled state from it;
+judge how a control looks on dev.
+
 ## Loading UI
 
 Use shared skeletons for pending content and `LoadingIndicator` with
