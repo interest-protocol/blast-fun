@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -608,17 +608,29 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
 
 /** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
 function usePortfolioPrices(portfolio: SocialPortfolio | null): LivePrices {
-  const [prices, setPrices] = useState<LivePrices>(() => new Map());
   const wanted = portfolioPriceCoins(portfolio, coinKey).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
-  useEffect(() => {
-    if (!subscriptionKey) return;
+  const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);
+  return useSyncExternalStore(quotes.subscribe, quotes.read, quotes.read);
+}
+
+// Each interval of live demand owns its quotes. Closing and reopening the
+// same wallet starts at snapshot prices until the first new frame arrives.
+function portfolioQuotes(subscriptionKey: string) {
+  let prices: LivePrices = new Map();
+  function subscribe(notify: () => void) {
+    if (!subscriptionKey) return () => {};
     const priceCoins = subscriptionKey.split("|");
-    const receive = (frame: DisplayPriceFrame) => setPrices((previous) => withFrame(previous, priceCoins, frame));
+    const receive = (frame: DisplayPriceFrame) => {
+      const next = withFrame(prices, priceCoins, frame);
+      if (next === prices) return;
+      prices = next;
+      notify();
+    };
     const subscription = tabMarketStream()?.subscribe({ pools: [], priceCoins, expected: null, listener: { state: () => {}, prices: receive } });
     return () => subscription?.stop();
-  }, [subscriptionKey]);
-  return prices;
+  }
+  return { subscribe, read: () => prices };
 }
 
 function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: DisplayPriceFrame): LivePrices {

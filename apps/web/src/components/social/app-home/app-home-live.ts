@@ -410,7 +410,10 @@ function laneWindows(stat: HomeLaneStat): Partial<Record<HomeTrendingWindow, Liv
     // The engine defines these two daily moves identically. Older hints can carry
     // the previous window move alongside a newer price and its daily comparison.
     const changeBps = window === "24h" ? stat.c ?? flow[1] : flow[1];
-    windows[window] = { volumeUsd: flow[0], changeBps, ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
+    // A later market-only frame must not advance a retained volume. A lane can
+    // also carry a dated daily total from before its most recent price.
+    const atMs = window === "24h" && stat.dv ? Math.min(stat.dv[3], stat.t) : stat.t;
+    windows[window] = { volumeUsd: flow[0], changeBps, atMs, ...(atMs !== stat.t && { changeAtMs: stat.t }), ...(until && { untilMs: until }), ...(rolled && { rolled: true as const }) };
   }
   return windows;
 }

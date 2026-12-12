@@ -238,7 +238,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               filters={tabsRowFilters()}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
-              search={<>{launches && personal.controls}<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} /></>}
+              launchFilters={launches && personal.controls}
+              search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
                 onMove: (moved, to) => saveTabOrder(moveTab(tabs, moved, to)),
                 onReset: () => saveTabOrder(DEFAULT_DESKTOP_PREFS.tabs),

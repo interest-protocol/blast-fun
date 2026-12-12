@@ -32,6 +32,8 @@ export type DesktopTabsProps = Readonly<{
   unread?: Readonly<Partial<Record<DesktopHomeTab, boolean>>>;
   /** The search field (`DesktopSearch`), between the tabs and the buttons. */
   search?: ReactNode;
+  /** Personal launch filters, between the tabs and search. */
+  launchFilters?: ReactNode;
   /** List or grid; null hides the switch. */
   view: DesktopView | null;
   onView?: (view: DesktopView) => void;
@@ -72,11 +74,12 @@ function observeTabHeight(node: HTMLDivElement | null) {
   return () => observer.disconnect();
 }
 
-export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, view, onView, viewKey, filters, order }: DesktopTabsProps) {
+export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilters, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
-    <div className={`hm-lhd ${styles.toolbar}`} ref={observeTabHeight}>
+    <div className={`hm-lhd ${styles.toolbar}`} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
       <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} onValueChange={onTab} value={tab}
         items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], keyshortcuts: keys[id], dot: id !== tab && !!unread?.[id] }))} />
+      {launchFilters}
       {search}
       <div className={`hm-lhd-r ${styles.actions}`}>
         {view ? (

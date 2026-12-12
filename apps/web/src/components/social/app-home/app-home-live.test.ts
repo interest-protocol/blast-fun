@@ -128,9 +128,28 @@ test("a retained tape cut cannot hide the latest trade from the indexed read", (
   assert.equal(liveFigures(row, { window: "24h", nowMs: NOW, stat }).tapeTrades, undefined);
 });
 
+test("price updates cannot revive an older lane total after a newer full-day curve read", () => {
+  const row = {
+    ...coin(1, { venue: "blast_curve", last_trade_ms: NOW - 1_000 }),
+    activity: { ...coin(1).activity, window: "24h" as const, scope: "pool" as const, to_ms: NOW,
+      bought: [{ usd: "64.61", usd_complete: true, atoms: "1" }], sold: [], committed: [] },
+  };
+  const joined = laneStat(stat({ t: NOW - 100, w: { "24h": ["320", 125] }, dv: ["320", true, 100, NOW - 100] }))!;
+  const price = mergeStat(joined, frame(1, { checkpoint: 101, timestamp_ms: NOW + 100, windows: undefined }));
+  const move = mergeStat(price, frame(1, { checkpoint: 102, timestamp_ms: NOW + 200,
+    windows: { "24h": { change_bps: "400" } } } as Partial<CoinStatsFrame>));
+  const rejoined = laneStat(stat({ t: NOW + 100, w: { "24h": ["320", 125] }, dv: ["320", true, 100, NOW - 100] }))!;
+  for (const sample of [joined, price, move, rejoined]) {
+    assert.equal(liveFigures(row, { window: "24h", stat: sample, nowMs: NOW + 200 }).volume.text, "$65");
+  }
+  const fresh = mergeStat(move, frame(1, { checkpoint: 103, timestamp_ms: NOW + 300,
+    windows: { "24h": { change_bps: "450", volume_usd: "75" } } }));
+  assert.equal(liveFigures(row, { window: "24h", stat: fresh, nowMs: NOW + 300 }).volume.text, "$75");
+});
+
 test("lane numbers: the read's (k 0) are not live stats; the newest checkpoint wins across lanes", () => {
   assert.equal(laneStat(stat({ k: 0 })), null);
-  assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: null, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120 } } });
+  assert.deepEqual(laneStat(stat()), { checkpoint: 100, atMs: NOW, lifecycle: "live", marketCapUsd: "9000.00", changeBps: 350, holders: 12, holdersAtMs: null, progressBps: 2_500, windows: { "1h": { volumeUsd: "40.00", changeBps: 120, atMs: NOW } } });
   const stats = laneStats({ new: view([laneCoin(1, 0, { s: stat({ k: 5, m: "1.00" }) })]), graduating: view([laneCoin(1, 0, { s: stat({ k: 9, m: "2.00" }) })]) });
   assert.equal(stats.get(statKey(`${ID(1)}::c::C`))?.marketCapUsd, "2.00");
 });
@@ -569,11 +588,11 @@ test("a change past the bps range reads as unknown, not a huge number", () => {
 
 test("a lane's rolling window: hints' deadline rolls it; a read-owned one (wu 0) is as given, with no deadline", () => {
   const timed = laneStat(stat({ w: { "1h": ["40.00", 120], "5m": ["25.00", 30] }, wu: { "5m": NOW + 120_000 } }))!;
-  assert.deepEqual(timed.windows["5m"], { volumeUsd: "25.00", changeBps: 30, untilMs: NOW + 120_000, rolled: true });
+  assert.deepEqual(timed.windows["5m"], { volumeUsd: "25.00", changeBps: 30, atMs: NOW, untilMs: NOW + 120_000, rolled: true });
   const read = laneStat(stat({ w: { "1h": ["40.00", 120], "5m": ["25.00", 30] }, wu: { "5m": 0 } }))!;
-  assert.deepEqual(read.windows["5m"], { volumeUsd: "25.00", changeBps: 30 }, "no deadline, not rolled: the read's own figure");
+  assert.deepEqual(read.windows["5m"], { volumeUsd: "25.00", changeBps: 30, atMs: NOW }, "no deadline, not rolled: the read's own figure");
   const emptied = laneStat(stat({ w: { "1h": ["40.00", 120], "1m": ["0", null] } }))!;
-  assert.deepEqual(emptied.windows["1m"], { volumeUsd: "0", changeBps: null, rolled: true }, "a 0 its buckets emptied is exact");
+  assert.deepEqual(emptied.windows["1m"], { volumeUsd: "0", changeBps: null, atMs: NOW, rolled: true }, "a 0 its buckets emptied is exact");
 });
 
 test("a coin's own frame hands its rolling windows their buckets, so the tab rolls them by the clock", () => {

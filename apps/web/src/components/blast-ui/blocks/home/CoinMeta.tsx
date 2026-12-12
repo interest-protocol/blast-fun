@@ -6,7 +6,7 @@ import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { popView, tradeDescription, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
 import { figureSlot, rankFigures, type FigureSlot } from "./figure-rank.ts";
 import { useFigureTurn } from "./figure-turn.ts";
@@ -252,10 +252,30 @@ function tradeCueForLine(oneLine: boolean, press: boolean, pop: CoinMetaProps["p
   return oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null;
 }
 
+// A held phone row may leave less than 90px beside Sell. Give up the
+// redundant side word first, then fit the whole signed amount and its unit.
+function fitTradeCue(node: HTMLSpanElement) {
+  const line = node.parentElement;
+  if (!line) return;
+  const fit = () => {
+    const room = line.clientWidth - 1;
+    if (room <= 0) return;
+    node.removeAttribute("data-tight");
+    node.toggleAttribute("data-tight", node.offsetWidth > room);
+    node.style.setProperty("--cue-fit", String(Math.min(1, room / Math.max(1, node.offsetWidth))));
+  };
+  fit();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(fit);
+  observer.observe(line);
+  return () => observer.disconnect();
+}
+
 function TradeCue({ pop }: { pop: TradePop }) {
   const cue = popView(pop);
-  return <span className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
-    {tradeDescription(pop)}
+  const side = pop.side === "buy" ? "Buy" : "Sell";
+  return <span ref={fitTradeCue} className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
+    {cue.text !== side && <span>{side} </span>}{cue.text}
   </span>;
 }
 
