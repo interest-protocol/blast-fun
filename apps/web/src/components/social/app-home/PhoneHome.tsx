@@ -1,5 +1,6 @@
 "use client";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -392,7 +393,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, streamWord, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
@@ -431,7 +432,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
           const buy = inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances);
-          return <div data-list-row={key} data-stat={stat} inert={inactive} key={key}
+          return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
@@ -473,7 +474,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     <span className="vh" ref={announcement} role="status" />
     {personal.controls}
     {personal.notice}
-    <LaunchesStaleNotice visible={staleLaneBoard} />
+    <LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} />
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     {!personal.failed && <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
@@ -538,6 +539,7 @@ type TrendingListProps = Readonly<{
 function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort, live }: TrendingListProps & Readonly<{ live: boolean }>) {
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
+  useListContent("home-phone-trending", more, setMore);
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
@@ -574,6 +576,7 @@ const FOLLOWED_STEP = 10;
 function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort }: TrendingListProps) {
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
+  useListContent("home-phone-following", more, setMore);
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
   const read = useFollowingRows(followingWindow(window));
   const { figuresOf, feedLive, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });

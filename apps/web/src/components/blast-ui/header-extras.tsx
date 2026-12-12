@@ -16,6 +16,7 @@ export type HeaderExtras = Readonly<{
   buy: DesktopBuy | null;
   /** The tape's naming state; the pill lets a pinned name go when it changes. */
   names?: unknown;
+  railKeys?: Readonly<{ launch: string; swap: string; search: string }>;
   payKey?: string;
   portfolioKey?: string;
   /** Opens the board's Hotkeys sheet from the account menu; absent where there is no board. */
@@ -58,10 +59,10 @@ export function useHeaderExtras(): HeaderExtras {
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, names, payKey, portfolioKey, onHotkeys, money, lead, soundKey } = extras;
+  const { buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, names, payKey, portfolioKey, onHotkeys, money, lead, soundKey });
+    publish({ buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, soundKey });
     return () => publish(null);
-  }, [publish, buy, names, payKey, portfolioKey, onHotkeys, money, lead, soundKey]);
+  }, [publish, buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, soundKey]);
 }

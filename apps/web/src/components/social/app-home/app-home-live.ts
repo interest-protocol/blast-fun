@@ -331,18 +331,24 @@ export function rowPool(coin: AppHomeCoin): string | null {
   return coin.launch_id && coin.curve && coin.curve.lifecycle !== "migrated" ? `blast_curve:${coin.launch_id}` : null;
 }
 
-/**
- * The pools to stream without lanes: the rows in view (`inView` holds their stat keys), in board
- * order, at most `APP_HOME_LIVE_POOLS`, so every row a reader sees has moving numbers.
- */
+/** Share the fallback budget across visible lanes. Reserve one slot for
+ * incoming launches, then take a row from each lane in reading order. */
 export function viewedPools(board: Board, inView: ReadonlySet<string>): readonly string[] {
   const pools = new Set<string>();
-  for (const lane of APP_HOME_COLUMNS) for (const coin of board[lane]) {
-    if (!inView.has(statKey(coin.coin_type))) continue;
-    const pool = rowPool(coin);
-    if (pool) pools.add(pool);
+  const visible = APP_HOME_COLUMNS.map((lane) => board[lane].flatMap((coin) => {
+    const pool = inView.has(statKey(coin.coin_type)) && rowPool(coin);
+    return pool ? [pool] : [];
+  }));
+  const first = visible[0]?.shift();
+  if (first) pools.add(first);
+  const rows = Math.max(...visible.map((lane) => lane.length));
+  for (let i = 0; i < rows && pools.size < APP_HOME_LIVE_POOLS; i++) {
+    for (const lane of visible) {
+      const pool = lane[i];
+      if (pool && pools.size < APP_HOME_LIVE_POOLS) pools.add(pool);
+    }
   }
-  return [...pools].slice(0, APP_HOME_LIVE_POOLS).toSorted();
+  return [...pools].toSorted();
 }
 
 type Stage = Readonly<{ lifecycle: string | null; progressBps: number | null }>;

@@ -1,5 +1,6 @@
 "use client";
 
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -148,7 +149,7 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
  * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
  * a page with no supply, or none in circulation: the price alone.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
- * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
+ * `holder`: the viewer's entry and P&L, grouped separately from market activity.
  */
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, timing, reserveCurrency }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
@@ -184,14 +185,18 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Read
 }>) {
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
-  return <>
-    <span>{cap ? "Market cap" : priceLabel}</span><PriceSlot price={lead} reserve={leadReserve} />
+  const headline = <>
+    <span className={styles.quoteLabel}>{cap ? "Market cap" : priceLabel}</span>
+    <PriceSlot price={lead} reserve={leadReserve} />
     {/* Beside a market cap, a move still on its way (undefined) keeps its space unseen, so the line does not wrap late; a known-absent one (null) holds none. */}
     {(change || (cap && change === undefined)) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
-    {cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
-      {cap && <><span className="sr-only">Price </span><PriceSlot price={price} reserve={reserve} />{holder}</>}
-    </span>}
   </>;
+  const detail = cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
+    {cap && <><span className={holder ? undefined : "sr-only"}>Price </span><PriceSlot price={price} reserve={reserve} /></>}
+  </span>;
+  // Sale charts keep their independent currency controls and flat figure layout.
+  if (!holder) return <>{headline}{detail}</>;
+  return <><div className={styles.quote}>{headline}</div>{detail}{cap && holder}</>;
 }
 
 export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
@@ -429,7 +434,7 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={`${styles.card} ${styles.marketChart}`} aria-label="Price chart">
+  return <section className={`${styles.card} ${styles.marketChart} ${fadeCard.surface}`} data-coin-surface="" aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;

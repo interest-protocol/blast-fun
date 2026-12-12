@@ -20,7 +20,7 @@ const HOLDER_STALE_MS = 30 * 60_000;
 const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
 
 /**
- * "In at $12K · +$340 · +600%" for a holder of `coinType`, from the account's PnL since launch: every
+ * "Your position Entry cap $12K +$340 · +600%" for a holder of `coinType`, from the account's PnL since launch: every
  * venue's trades, judged coin by coin, so one coin's gap in history hides only that coin's line (the
  * profile's PnL reads the same entry). It reads only for a signed-in
  * trader whose active wallet holds this coin: once per page open, and once
@@ -57,8 +57,9 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
   const line = data?.wallet_sync.status === "ready" ? holderLine(positionOf(data.assets, coinType), supply.atoms, capUsd) : null;
   if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
   return <span className={styles.holderLine} data-holder-line="">
-    <span>In at {line.entry}</span>
-    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}>{line.pnl} · {line.percent}</span>
+    <span className={styles.positionLabel}>Your position </span>
+    <span>Entry cap {line.entry} </span>
+    <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
   </span>;
 }
 

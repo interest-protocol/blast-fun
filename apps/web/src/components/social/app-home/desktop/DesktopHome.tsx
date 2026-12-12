@@ -1,12 +1,14 @@
 "use client";
 
 /*
- * Home on a desktop (761 px and wider): the board's page. The rail, the header with the latest buy,
+ * Home on a desktop (761 px and wider): the board below the shared header, including
  * the tabs row with search, filters and the view switch, the open tab (Launches' three live lanes,
  * Trending with its Following chip, or Posts). The header carries your money (balance and ⚡ Preset) and
  * you; the portfolio slides in from the right. Every control runs on what the phone Home and the shell
  * already read; nothing here polls.
  */
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
@@ -14,11 +16,10 @@ import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modul
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { FeedbackSheet } from "#web/components/blast-ui/FeedbackSheet.tsx";
-import { HomeIcon, SearchIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
+import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitDefs } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { DesktopHotkeys } from "#web/components/blast-ui/blocks/home/desktop/DesktopHotkeys.tsx";
-import { DesktopRail, type DesktopRailItem } from "#web/components/blast-ui/blocks/home/desktop/DesktopRail.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "../../use-header-account-state";
 import { useHomeHeaderWallet } from "../use-trading-portfolio";
 import { DesktopFilterPopover } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
@@ -28,7 +29,7 @@ import { DESKTOP_TAB_NAME, DESKTOP_TAB_ORDER } from "#web/components/blast-ui/bl
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
@@ -119,11 +120,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
-  const { read, board, live, stats, staleLaneBoard, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
+  const { read, board, live, stats, staleLaneBoard, streamWord, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
   const [presses, setPresses] = useState(NO_PRESSES);
+  useListContent("home-desktop-pages", presses, setPresses);
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
   const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
@@ -162,11 +164,8 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   };
   const ordered = tabs.some((each, index) => each !== DESKTOP_TAB_ORDER[index]);
 
-  const railItems: readonly DesktopRailItem[] = [
-    { id: "home", label: "Home", icon: <HomeIcon />, href: HOME_PATH },
-    { id: "search", label: "Search", icon: <SearchIcon />, hotkey: keys.actions.search, onPress: openHomeSearch },
-    { id: "swap", label: "Swap", icon: <SwapIcon />, hotkey: keys.actions.swap, onPress: () => swap.open() },
-  ];
+  useShellAction("openHomeSwap", () => swap.open());
+  useShellAction("openHomeSearch", openHomeSearch);
   const popover = (name: HeaderPopover) => ({ open: headerOpen === name, onOpenChange: (open: boolean) => setHeaderOpen(open ? name : undefined) });
   /*
    * Home's money, lent to the shell's header. The same component every other page draws
@@ -182,6 +181,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   usePublishHeaderExtras({
     buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
     names: tapeNames,
+    railKeys: keys.actions,
     payKey: keys.actions.pay,
     portfolioKey: keys.actions.portfolio,
     onHotkeys: openHotkeys,
@@ -226,11 +226,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   return <div className={styles.page} data-desktop-home="" data-launches={launches ? "" : undefined}>
     <div className={styles.kit} data-kit="">
       <KitDefs />
-      <DesktopRail launch={{ href: LAUNCH_PATH, hotkey: keys.actions.launch }} active="home" blastMode={null} homeHref={HOME_PATH}
-        items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
-      <main className={`gut ${styles.gut}`}>
+      <div className={`gut ${styles.gut}`}>
         <h1 className="vh">Home</h1>
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">
@@ -260,15 +258,15 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                   * does Launches: each of its three lanes carries its own surface (`DesktopLane`), so a lane
                   * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                   */}
-                <div className={clsx("k-card list", (home.view === "grid" || tab === "launches") && "bare")}>
-                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
+                <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
+                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} streamWord={streamWord} stats={stats} view={home.view} />
                   : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>
               </div>}
           </div>
         </section>
-      </main>
+      </div>
       <div className={styles.kit} data-kit="">
         <DesktopHotkeys hotkeys={{ keys, tabOrder: tabs, onChange: (next) => saveDesktopPrefs({ keys: next }), hidden: HIDDEN_ACTIONS, ...popover("hotkeys") }} />
         <span className="vh" role="status">{announce}</span>

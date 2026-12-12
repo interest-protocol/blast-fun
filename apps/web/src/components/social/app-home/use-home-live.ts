@@ -43,7 +43,9 @@ const EMPTY_FLUSH: Flush = { views: {}, trails: new Map(), arrivals: { items: []
  * so coming back to lanes never replays it.
  */
 export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
-  const [laneState, setLaneState] = useState<MarketStreamState | null>(null);
+  const laneKey = APP_HOME_COLUMNS.filter((lane) => lanes.includes(lane)).join(",");
+  const [publishedState, setPublishedState] = useState<{ key: string; state: MarketStreamState } | null>(null);
+  const laneState = publishedState?.key === laneKey ? publishedState.state : null;
   const laneless = laneState === "unavailable";
   const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
   const [wasLaneless, setWasLaneless] = useState(laneless);
@@ -52,7 +54,6 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
     if (laneless && flush.arrivals.items.length) setFlush({ ...flush, arrivals: { items: [], seq: flush.arrivals.seq } });
   }
   const trailsRef = useRef(new Map<string, Trail>());
-  const laneKey = APP_HOME_COLUMNS.filter((lane) => lanes.includes(lane)).join(",");
   useEffect(() => {
     const hub = laneKey ? tabMarketStream() : null;
     if (!hub) return;
@@ -64,33 +65,52 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
     const trails = trailsRef.current;
     let trailed = false;
     let legacyMetrics = false;
+    let connected = false;
+    let published = false;
     let timer: number | null = null;
     const schedule = () => {
       if (timer !== null) return;
       timer = window.setTimeout(() => {
         timer = null;
+        if (connected && !published && followed.every((lane) => views.has(lane))) {
+          published = true;
+          setPublishedState({ key: laneKey, state: "live" });
+        }
         const items = pending;
         const nextTrails = trailed ? new Map(trails) : null;
         pending = [];
         trailed = false;
+        const batch = { views: Object.fromEntries(views), legacyMetrics };
         setFlush((current) => ({
-          views: Object.fromEntries(views), legacyMetrics,
+          ...batch,
           trails: nextTrails ?? current.trails,
           arrivals: items.length ? { items, seq: current.arrivals.seq + 1 } : current.arrivals,
         }));
       }, FLUSH_MS);
     };
-    const subscription = hub.subscribe({
+    const listener = hub.subscribe({
       pools: [],
       homeLanes: followed,
       expected: null,
       listener: {
-        state: setLaneState,
+        state: (state) => {
+          connected = state === "live";
+          if (!connected) {
+            // A reconnect must not replay arrivals accumulated before the gap.
+            pending = [];
+            published = false;
+            setPublishedState({ key: laneKey, state });
+          } else {
+            // A transport can recover before the last lane batch reaches React.
+            // Publish readiness and the corresponding figures in the same commit.
+            schedule();
+          }
+        },
         homeLane: (lane, view, datedMetrics) => {
           legacyMetrics = !datedMetrics;
           const before = views.get(lane);
           views.set(lane, view);
-          if (before) pending.push(...laneArrivals(lane, before, view, newest, Date.now()));
+          if (published && before) pending.push(...laneArrivals(lane, before, view, newest, Date.now()));
           if (lane === "new") for (const coin of view.coins.values()) newest = Math.max(newest, coin.born ?? -1);
           // Each streamed market cap extends its coin's line (at most one point per step).
           for (const coin of view.coins.values()) {
@@ -108,7 +128,7 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
       },
     });
     return () => {
-      subscription.stop();
+      listener.stop();
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [laneKey]);

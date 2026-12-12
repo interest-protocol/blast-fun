@@ -181,13 +181,14 @@ function useHeldLaunches(lanes: Parameters<typeof useLaneHold>[0], key: string) 
 }
 
 /** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
-export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoard, streamWord, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   personal: LaunchSelection;
   read: Board["read"];
   board: Board["board"];
   live: Board["live"];
   stats: Board["stats"];
   staleLaneBoard: boolean;
+  streamWord?: Board["streamWord"];
   figuresOf: Board["figuresOf"];
   pops: Board["trades"]["pops"];
   view: DesktopView;
@@ -206,7 +207,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
-  const staleNotice = <>{personal.notice}<LaunchesStaleNotice className={styles.note} visible={staleLaneBoard} /></>;
+  const staleNotice = <>{personal.notice}<LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} /></>;
 
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
     group: JSON.stringify(["launches", column, choices[column], limit, personal.key]),
@@ -297,7 +298,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
                   const key = homeCoinKey(row);
                   const stat = statKey(row.coin_type);
                   const inactive = isInactive(column, stat);
-                  return <div data-list-row={key} data-stat={stat} inert={inactive} key={key} ref={inactive ? undefined : observe}>{node}</div>;
+                  return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key} ref={inactive ? undefined : observe}>{node}</div>;
                 })}
               </RankMotion> : null}
             </DesktopLane>

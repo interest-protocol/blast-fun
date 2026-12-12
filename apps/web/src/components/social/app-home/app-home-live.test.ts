@@ -445,7 +445,11 @@ test("streamed pools: the rows in view, at most 24, one per pool", () => {
   const lane = (from: number) => Array.from({ length: 20 }, (_, i) => coin(from + i));
   const board = { new: lane(0), graduating: lane(100), graduated: lane(200) };
   const all = new Set([...board.new, ...board.graduating, ...board.graduated].map((row) => statKey(row.coin_type)));
-  assert.equal(viewedPools(board, all).length, 24);
+  const selected = viewedPools(board, all);
+  assert.equal(selected.length, 24);
+  for (const rows of Object.values(board)) {
+    assert.ok(rows.slice(0, 7).every((row) => selected.includes(row.pool_key!)), "a tall window keeps every lane subscribed");
+  }
   const seen = new Set(board.graduating.slice(5, 9).map((row) => statKey(row.coin_type)));
   assert.deepEqual(viewedPools(board, seen), board.graduating.slice(5, 9).map((row) => row.pool_key).toSorted());
   assert.deepEqual(viewedPools(board, new Set()), []);

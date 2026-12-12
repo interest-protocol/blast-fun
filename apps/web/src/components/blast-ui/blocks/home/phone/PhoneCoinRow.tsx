@@ -102,7 +102,7 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
 function RichLink({ coin, className, enter, pop, chart, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
-  const { marketCap, change } = useFigures(coin);
+  const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
@@ -136,7 +136,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
 
 /** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. Its line is held to one row too. */
 function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
-  const { marketCap, change } = useFigures(coin);
+  const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
@@ -186,13 +186,13 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
  * The market cap and change, rolling only the digits a live update changed. A figure nobody knows yet
  * shows nothing: a dash or a "New" in a number column reads as a broken board.
  */
-function useFigures(coin: PhoneCoin) {
+function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
   return {
-    // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
-    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    // A market cap or rise at the top of its lane is bold (`laneStandouts`).
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 

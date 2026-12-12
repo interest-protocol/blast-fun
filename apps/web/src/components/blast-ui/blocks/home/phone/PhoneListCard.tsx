@@ -65,7 +65,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const placed = useRef(false);
   const swapped = useSwapped(page);
   const swipeable = pages.length > 1;
-  const listClass = swipeable ? `k-card m list ${fadeCard.surface}` : "k-card m list";
+  const listClass = `k-card m list ${fadeCard.surface}`;
   // The page the server painted: shown by a CSS shift (`.pager[data-start]`, Launches' three lanes)
   // until the first layout effect scrolls to it, so a lane other than the first is already the
   // first frame (a scroll position is not in HTML).

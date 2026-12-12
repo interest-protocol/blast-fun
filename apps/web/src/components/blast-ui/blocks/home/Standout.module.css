@@ -1,9 +1,8 @@
-/* Colour is signal: a figure at the top of its Home list is pink (`laneStandouts`), on every list.
-   The compound selectors outrank the kit's own colour on the cells they sit on (`.hp-mc`, `.k-delta`,
-   the Trending `.tr-n` cells), so the pink never depends on stylesheet order. */
-[data-blast-ui] .pink,
-[data-blast-ui] .pink:global(.hp-mc),
-[data-blast-ui] .pink:global(.tr-n),
-[data-blast-ui] .pink:global(.k-delta)[data-dir] {
-  color: var(--c-pink-text, #FF80B8);
+/* Weight carries relative importance. Direction and contrast belong to the theme. */
+[data-blast-ui] .emphasis,
+[data-blast-ui] .emphasis:global(.hp-mc),
+[data-blast-ui] .emphasis:global(.tr-n),
+[data-blast-ui] .emphasis:global(.k-delta)[data-dir] {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--market-emphasis);
 }

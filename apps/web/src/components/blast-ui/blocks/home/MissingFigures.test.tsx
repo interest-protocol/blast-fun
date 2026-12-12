@@ -299,7 +299,7 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   for (const gone of ["buys and sells", "of liquidity", "27 trades"]) {
     assert.ok(!said.includes(gone), `"${gone}" is left to the coin page for a reader too, got "${said}"`);
   }
-  // Holders arriving fast are pink to the eye; colour is no signal to a reader, so the words are spoken.
+  // Holders arriving fast appear in bold; weight is no signal to a reader, so the words are spoken.
   assert.ok(said.includes("more in the last 5 minutes"), `fast growth is spoken, not colour alone, got "${said}"`);
 
   // The row's own label says "31m old" in words, so the bare figure here is for the eye only and a

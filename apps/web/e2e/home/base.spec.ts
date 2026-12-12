@@ -261,6 +261,21 @@ for (const frame of FRAMES) {
     await moon.locator('[title="24h volume: $724"]').waitFor({ state: frame === "phone" ? "attached" : "visible" });
   });
 
+  test(`${frame}: a slow lane recovery warns without moving the next tap target`, async (t) => {
+    const home = await openHome(t, { frame, laneMode: "stale", autoTicker: false });
+    const row = home.row("MOON");
+    await row.waitFor();
+    const before = await row.boundingBox();
+    const warning = home.page.getByText("Syncing · Prices may be delayed", { exact: true });
+    await warning.waitFor();
+    assert.equal((await row.boundingBox())?.y, before?.y);
+    await stub.laneMode("full");
+    await home.page.getByText("Live prices connected", { exact: true }).waitFor();
+    await warning.waitFor({ state: "hidden" });
+    await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
+    await expectHolders(row, frame, 322);
+  });
+
   test(`${frame}: a cold retained Launches snapshot says its data is stale`, async (t) => {
     const home = await openHome(t, { frame, homeHttpUnavailable: true, laneMode: "stale" });
     await home.row("MOON").waitFor();
@@ -353,7 +368,8 @@ for (const frame of FRAMES) {
         return now !== before && shown !== undefined && Math.abs(shown - state.cap) / state.cap < 0.006 && now.includes(`${change}%`);
       }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and ${change}% (row says "${await rowText(row)}"; before "${before}")`);
       await expectHolders(row, frame, holders, 281);
-      await row.locator('[title="24h volume: $723"]').waitFor();
+      // A tracked-trade fallback carries its coverage in the label.
+      await row.getByTitle(/^24h volume: \$723(?: \(tracked trades\))?$/).waitFor();
     }
     await home.context.setOffline(true);
     await home.page.waitForFunction(() => !navigator.onLine);
@@ -367,7 +383,7 @@ for (const frame of FRAMES) {
     await home.live({ scope: "home:new" });
     await stub.tick({ symbol: "MOON", holders: 39, volume: 724 });
     await expectHolders(moon, frame, 39, -1);
-    await moon.locator('[title="24h volume: $724"]').waitFor();
+    await moon.getByTitle(/^24h volume: \$724(?: \(tracked trades\))?$/).waitFor();
   });
 
   test(`${frame}: an incoming New coin moves existing rows with a short layout animation`, async (t) => {

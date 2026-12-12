@@ -26,7 +26,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen, type LiveStats } from "./app-home-live";
+import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
@@ -46,7 +46,6 @@ import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
  */
 const BOARD_REFRESH_MS = 30_000;
 const EMPTY_BOARD: Board = { new: [], graduating: [], graduated: [] };
-const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
 /** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
@@ -203,6 +202,18 @@ export function useOnPhone(): boolean | null {
   return useSyncExternalStore(phone.subscribe, phone.get, phone.server);
 }
 
+function usePoolFallback(following: boolean, lanesLive: ReturnType<typeof useHomeLive>) {
+  const legacyMetrics = following && lanesLive.legacyMetrics;
+  const poolOwnsMarket = lanesLive.laneless || lanesLive.health === "stale";
+  const [hadMarketFallback, setHadMarketFallback] = useState(false);
+  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
+  // Keep the fallback attached while changing phone lanes on a stale relay.
+  // Dropping it and subscribing to the previous rows again burns two socket
+  // changes per switch, enough to leave the Graduated lane frozen for a minute.
+  const usesPools = following && (poolOwnsMarket || legacyMetrics || (hadMarketFallback && !lanesLive.laneReady));
+  return { legacyMetrics, hadMarketFallback, usesPools };
+}
+
 /**
  * Where the board's live rows come from: the lane feed, or (on a relay without it, or while its
  * publisher is stale) the visible rows' pools. A stale lane publisher can leave the market socket
@@ -213,11 +224,7 @@ function useLaneSource(followed: HomeBoardInput["followed"], hasData: boolean) {
   const lanesLive = useHomeLive(followed);
   const following = followed.length > 0;
   const laneless = lanesLive.laneless;
-  const legacyMetrics = following && lanesLive.legacyMetrics;
-  const poolOwnsMarket = laneless || lanesLive.health === "stale";
-  const [hadMarketFallback, setHadMarketFallback] = useState(false);
-  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
-  const usesPools = following && (poolOwnsMarket || legacyMetrics);
+  const { legacyMetrics, hadMarketFallback, usesPools } = usePoolFallback(following, lanesLive);
   const hasLaneBoard = following && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
   const boardRef = useRef<Board | null>(null);
   const pools = useHomePools((hasData || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
@@ -247,9 +254,11 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const data = read.data;
   const { lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, staleLaneBoard, boardRef, pools, live } = useLaneSource(followed, data !== undefined);
   const stats = useMemo(() => {
-    const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
+    // Membership can fall back to HTTP. Keep the last dated observations for
+    // coins still present, comparing each field against the read independently.
+    const lane = laneStats(lanesLive.views);
     return pools.stats.size ? withLegacyPoolMetrics(lane, pools.stats, !legacyMetrics || hadMarketFallback) : lane;
-  }, [showLaneBoard, lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback]);
+  }, [lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback]);
   const board = useMemo(() => {
     if (!data && !showLaneBoard) return null;
     const columns = data?.columns ?? EMPTY_BOARD;
@@ -258,7 +267,8 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
-  const streamWord = useStreamWord(live.health, () => void read.refetch());
+  const ready = laneless ? pools.health === "live" : lanesLive.laneReady;
+  const streamWord = useStreamWord(followed.length > 0, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [inView, observeRow] = useRowsInView();
@@ -283,7 +293,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard, onPriceTrade);
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
-  const feedLive = live.health === "live";
+  const feedLive = ready;
   const figuresOf = useCallback((coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     ...(laneless && coin.launch_id ? curves.get(coin.launch_id) : undefined),
@@ -308,7 +318,7 @@ export function hasCurrentHomeLane(
   lane: AppHomeColumn,
 ): boolean {
   return (!read.isError && !read.isPending && !read.isPlaceholderData)
-    || ("views" in live && live.health === "live" && live.views[lane] !== undefined);
+    || ("views" in live && live.laneReady && live.health === "live" && live.views[lane] !== undefined);
 }
 
 export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null | undefined, now: number, next: number) {
@@ -466,30 +476,30 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
   return [keys, observe];
 }
 
-/** How long "Live" shows after the stream comes back. */
-const BACK_MS = 2_000;
-const STREAM_WORD = { down: "Reconnecting", stale: "Syncing" } as const;
-
-/**
- * The stream's word on screen: "Reconnecting" while the socket is down, "Syncing" while the relay is
- * up but its numbers stopped, "Live" for a moment once back (which also refetches the read).
- */
-function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting" | "Syncing" | "Live" | null {
-  const [seen, setSeen] = useState(health);
-  const [back, setBack] = useState(false);
-  if (health !== seen) {
-    setSeen(health);
-    setBack(health === "live");
+/** Brief initial joins are silent. Recovery requires published data, not just an open socket. */
+export type StreamWord = "Reconnecting" | "Syncing" | "Live" | null;
+function useStreamWord(enabled: boolean, health: StreamHealth, ready: boolean, refetch: () => void): StreamWord {
+  const phase = !enabled ? "off" : ready ? "ready" : "joining";
+  const [seen, setSeen] = useState(phase);
+  const [notice, setNotice] = useState<StreamWord>(null);
+  if (phase !== seen) {
+    setSeen(phase);
+    setNotice(phase === "ready" && notice === "Syncing" ? "Live" : null);
   }
   const onBack = useEffectEvent(refetch);
   useEffect(() => {
-    if (!back) return;
+    if (phase === "joining" && !notice) {
+      const timer = window.setTimeout(() => setNotice("Syncing"), 1_500);
+      return () => window.clearTimeout(timer);
+    }
+    if (notice !== "Live") return;
     onBack();
-    const timer = window.setTimeout(() => setBack(false), BACK_MS);
+    const timer = window.setTimeout(() => setNotice(null), 2_000);
     return () => window.clearTimeout(timer);
-  }, [back]);
-  if (health !== "live") return STREAM_WORD[health];
-  return back ? "Live" : null;
+  }, [phase, notice]);
+  if (!enabled || !notice) return null;
+  if (ready) return notice === "Live" ? "Live" : null;
+  return notice === "Syncing" ? (health === "down" ? "Reconnecting" : "Syncing") : null;
 }
 
 /** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */
