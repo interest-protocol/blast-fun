@@ -138,7 +138,7 @@ const NEW_AGE_OPTIONS = HOME_NEW_AGES.map((key) => [key, key] as const);
 
 /** New's one control: how long ago the coins launched. */
 export function NewAgePick({ age, onAge }: Readonly<{ age: HomeNewAge; onAge: (age: HomeNewAge) => void }>) {
-  return <Segmented label="Launched" onChange={onAge} options={NEW_AGE_OPTIONS} size="chip" value={age} />;
+  return <Segmented className={styles.newAge} label="Launched" onChange={onAge} options={NEW_AGE_OPTIONS} size="chip" value={age} />;
 }
 
 /**
