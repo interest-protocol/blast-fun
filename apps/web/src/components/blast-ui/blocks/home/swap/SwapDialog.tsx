@@ -302,6 +302,28 @@ const PICKER_SCOPES = [
 
 type PickerScope = (typeof PICKER_SCOPES)[number]["value"];
 
+/**
+ * What the browsing picker shows: the Hot cards, the groups that sit beside them, and the heading
+ * the cards take. The cards draw the same coins the Trending rows would, so only one of the two
+ * shows, and where the cards replace that group they take over what it carried — its heading, and
+ * the error and Retry button a failed refresh puts there.
+ */
+function browseView(picker: SwapPicker, shownScope: PickerScope, browsing: boolean) {
+  const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
+  const hot = browsing && shownScope !== "new" && shownScope !== "graduated" ? picker.hot ?? [] : [];
+  const scoped = shownScope === "all"
+    ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
+    : picker.groups.filter(({ id }) => id === shownScope);
+  const trending = scoped.find(({ id }) => id === "trending");
+  const replacedTrending = hot.length > 0 && trending !== undefined;
+  return {
+    hot,
+    groups: replacedTrending ? scoped.filter(({ id }) => id !== "trending") : scoped,
+    hotTitle: trending?.title ?? "Trending",
+    replacedTrending,
+  };
+}
+
 function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, queryRef }: Readonly<{
   picker: SwapPicker;
   onQuery: (query: string) => void;
@@ -315,16 +337,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   const [scope, setScope] = useState<PickerScope>("all");
   const browsing = !picker.query.trim();
   const shownScope = browsing ? scope : "all";
-  const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
-  // The cards draw the same coins the Trending rows would, so only one of the two shows.
-  const hot = browsing && shownScope !== "new" && shownScope !== "graduated" ? picker.hot ?? [] : [];
-  const scoped = shownScope === "all"
-    ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
-    : picker.groups.filter(({ id }) => id === shownScope);
-  const trendingShown = scoped.some(({ id }) => id === "trending");
-  // The cards stand in for the Trending rows: the group drops out, and what it carried moves with it.
-  const groups = hot.length && trendingShown ? scoped.filter(({ id }) => id !== "trending") : scoped;
-  const hotTitle = scoped.find(({ id }) => id === "trending")?.title ?? "Trending";
+  const { hot, groups, hotTitle, replacedTrending } = browseView(picker, shownScope, browsing);
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
@@ -355,7 +368,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
       }} options={PICKER_SCOPES} value={shownScope} />
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
         {hot.length ? <HotCoins coins={hot} onChoose={(coin) => onChoose(coin.key, picker.side)} title={hotTitle} /> : null}
-        {hot.length && trendingShown && picker.trendingFeedback
+        {replacedTrending && picker.trendingFeedback
           ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows onRetry={onTrendingRetry} />
           : null}
         {groups.map((group) => (
