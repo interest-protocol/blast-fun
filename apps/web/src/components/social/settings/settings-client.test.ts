@@ -130,6 +130,11 @@ test("UI-07: the wallet-link calls send the challenge back with the signature an
   const issued = stub(201, challenge);
   const asked = await requestWalletChallenge({ getAccessToken: token, fetch: issued.fetch }, `0x${"A".repeat(64)}`);
   assert.deepEqual(asked, { status: "ok", body: challenge, httpStatus: 201 });
+  // The challenge is what the wallet signs: a field this build never saw is refused, unlike an ordinary read.
+  assert.deepEqual(
+    await requestWalletChallenge({ getAccessToken: token, fetch: stub(201, { ...challenge, also_sign: "more" }).fetch }, challenge.address),
+    { status: "error", code: "invalid_response", httpStatus: 201 },
+  );
   assert.equal(issued.sent[0]!.url, "/api/social/me/wallets/challenge");
   assert.deepEqual(JSON.parse(String(issued.sent[0]!.init.body)), { address: `0x${"A".repeat(64)}` });
 
