@@ -155,6 +155,25 @@ Such a frame carries the component's own CSS and none of the kit, so every share
 control renders unstyled. Judge layout, wrapping, order and disabled state from it;
 judge how a control looks on dev.
 
+## A locked field reports that it is not locked
+
+The launch card locks a group with `<fieldset disabled>`, which is the right
+control: everything inside becomes inert, unfocusable and excluded from
+submission. But **`input.disabled` and `input.readOnly` both report `false` on a
+control inside it** — those properties reflect the element's own attribute, not
+the disablement it inherits. Measured in Chromium:
+
+```
+<fieldset disabled><input><button>
+input.disabled → false        input.matches(":disabled") → true
+button.disabled → false       button.matches(":disabled") → true
+```
+
+So a check that reads `.disabled` on the page concludes a locked field is open,
+and a banner saying the settings are fixed looks like a lie the page tells.
+**Ask `el.matches(":disabled")`**, which is the question the trader's keyboard
+asks.
+
 ## Loading UI
 
 Use shared skeletons for pending content and `LoadingIndicator` with
