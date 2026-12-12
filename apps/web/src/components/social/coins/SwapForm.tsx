@@ -554,7 +554,7 @@ export function SwapForm(props: Parameters<typeof useSwapFormControls>[0]) {
     if (!usesExactBalance || preset.mode !== "all") return onField(preset);
     onField(exactMaxAmount(inCoin));
   };
-  const { payLabel, flipWord } = sideWords(tradeAction(inCoin, outCoin, props.focus ?? null));
+  const { payLabel, flipWord } = sideWords(sideInFocus(props.focus ?? null) ? tradeAction(inCoin, outCoin, props.focus ?? null) : null);
   const swapAction = <SwapAction describedBy={describedBy} waiting={waiting} sessionPending={props.trading.sessionPending && !balancePending} cta={pending ? { ...cta, enabled: false, busy: false, label: `${verb}…` } : cta} pending={pending} successful={successful} onPress={press} />;
   return (
     <div className={styles.tradeBody} ref={scope}>
@@ -594,6 +594,18 @@ function swapDescription({ id, balancePending, warning, review, quoteError, cost
  * Swap board would otherwise read "Buy". Written here rather than in the component because two
  * more ternaries in it crossed the complexity the react-doctor gate allows.
  */
+/**
+ * Whether this screen is deciding about one coin, and so has a side to name.
+ *
+ * A meme coin in focus means buying or selling it, inline on its page or in the sheet a trader
+ * opened from a row -- the sheet included, because that is exactly where someone is deciding. The
+ * universal Swap board focuses a base asset instead, and SUI for USDC is neither a buy nor a sell:
+ * it gets "Pay" and a bare flip, as it did before any of these words existed.
+ */
+function sideInFocus(focus: string | null): boolean {
+  return focus !== null && focus !== "sui" && focus !== "usdc";
+}
+
 /**
  * The flip's spoken name carries the word printed on it: "Flip to buy AUG" where the eye reads "Buy".
  * Flipping a buy leaves you selling what you were receiving, and flipping a sell leaves you buying
