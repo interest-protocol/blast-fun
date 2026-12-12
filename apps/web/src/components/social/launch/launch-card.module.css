@@ -10,7 +10,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   padding: 1.25rem;
-  border-radius: var(--r-lg, 1rem);
+  border-radius: var(--rd-f, 1rem);
   background-color: var(--card-ground);
   box-shadow: inset 0 0 0 1px var(--hair);
 }
@@ -26,7 +26,7 @@
 .logoCol { display: grid; gap: 0.375rem; justify-items: start; min-inline-size: 0; }
 
 /* The picture control is the create form's; this only rounds it to Home's scale. */
-.logo { border-radius: var(--r-md, 0.75rem); }
+.logo { border-radius: var(--rd-l, 0.75rem); }
 
 .names { display: grid; gap: 0.625rem; min-inline-size: 0; align-content: start; }
 
@@ -136,7 +136,7 @@
 
 .curveBar {
   block-size: 0.4375rem;
-  border-radius: 999px;
+  border-radius: 62.4375rem;
   background: var(--track);
   overflow: hidden;
 }
@@ -149,7 +149,7 @@
   display: grid;
   gap: 0.0625rem;
   padding: 0.75rem 0.875rem;
-  border-radius: var(--r-md, 0.75rem);
+  border-radius: var(--rd-m, 0.5rem);
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--hair);
 }
@@ -175,7 +175,7 @@
   color: var(--muted);
 }
 
-.seg { display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--r-md, 0.75rem); background: var(--raised); }
+.seg { display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--rd-m, 0.5rem); background: var(--raised); }
 
 .segButton {
   box-sizing: border-box;
@@ -252,7 +252,7 @@
   transition: background var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
 }
 
-.coin[aria-pressed="true"] { background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); }
+.coin[aria-pressed="true"] { background: var(--thumb); color: var(--ink); box-shadow: var(--thumb-sh); }
 .coin:active { transform: scale(0.96); }
 .coinTicker { font-size: 0.875rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -261,35 +261,6 @@
 .quantumName { display: inline-flex; align-items: center; gap: 0.4375rem; font-size: 0.9375rem; font-weight: 700; }
 .quantumFee { margin-inline-start: auto; font-size: 0.875rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.switch {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  flex: none;
-  inline-size: 3rem;
-  block-size: 1.75rem;
-  padding: 0.1875rem;
-  border: 0;
-  border-radius: 999px;
-  background: var(--track);
-  box-shadow: inset 0 0 0 1px var(--hair-2);
-  cursor: pointer;
-  transition: background var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std);
-}
-
-.switch[aria-checked="true"] { background: color-mix(in srgb, var(--coin-post-quantum) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coin-post-quantum) 45%, transparent); }
-
-.knob {
-  inline-size: 1.375rem;
-  block-size: 1.375rem;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: transform var(--t2) var(--ease-std), background var(--t2) var(--ease-std);
-}
-
-.switch[aria-checked="true"] .knob { transform: translateX(1.25rem); background: var(--coin-post-quantum); }
-.switch:active .knob { transform: scale(0.92); }
-.switch[aria-checked="true"]:active .knob { transform: translateX(1.25rem) scale(0.92); }
 
 .optional { font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
 
@@ -396,5 +367,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slot[data-empty]:active, .segButton:active, .coin:active, .advRow:active, .switch:active .knob { transform: none; }
+  .slot[data-empty]:active, .segButton:active, .coin:active, .advRow:active { transform: none; }
 }
