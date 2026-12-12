@@ -1,7 +1,10 @@
-import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
+import { firstBuyMemeOut, type LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
+import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
-import type { LaunchState } from "./launch-store";
+import { amountWith } from "../coins/coin-model";
+import { launchAmount, quoteLabel } from "./launch-format";
+import { issuesOf, selectedPostQuantum, type LaunchState } from "./launch-store";
 
 const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "the curve", split: "the token split", pool: "the pool", fees: "the pool fees", details: "the details", buy: "the first buy" };
 
@@ -26,4 +29,48 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   const places = [...new Set(issues.filter((issue) => !named.has(issue.path)).map((issue) => FIX_PLACE[issue.section]))];
   const uploading = state.logoPreview !== null || state.coverPreview !== null;
   return blockedLine(missing, places, "launch") ?? (uploading ? "Wait for the images to finish uploading." : null);
+}
+
+/** What a launch with no ticker yet is called in the money sentence. */
+const symbolOf = (state: LaunchState) => state.draft.symbol || "tokens";
+
+/** Whether Launch does nothing: no draft to launch, or one already launched. */
+export function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
+  // Launching again is how a publishing draft resumes, which is what a creator
+  // who just lowered their first buy presses: `runLaunch` resumes from the
+  // steps already on chain. Only a launch that exists ends the action.
+  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.checkingDraftEdit || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
+}
+
+/** Whole tokens, short and rounded down, so "at least" stays true: `1.2M`, `840`. */
+const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2, roundingMode: "floor" }).format(value);
+
+/** The one-way door, said once, at the end of the money sentence above Launch (no separate card). */
+const LAUNCH_LOCK = "Launching locks the curve and pool.";
+
+/**
+ * Launching's money, in one sentence: the first buy and the creation fee that
+ * leave the wallet, and the least the first buy receives; the fee alone
+ * without a first buy. Then what locks, so the one-way door sits beside
+ * Launch. Null until the launch rules load or while the draft has an issue
+ * (no figure is guessed).
+ */
+export function launchCostSentence(state: LaunchState): string | null {
+  const { draft, rules } = state;
+  if (!rules || issuesOf(state).length > 0) return null;
+  const postQuantum = selectedPostQuantum(state);
+  const feeMist = BigInt(rules.creation_fee) + BigInt(postQuantum?.fee_mist ?? 0);
+  const fee = amountWith(groupedExact({ n: feeMist, scale: 9 }, 9), "SUI");
+  const feeLabel = postQuantum ? "launch fee" : "creation fee";
+  // A wallet fee goes in the money sentence, never only in a fold: the creator
+  // pays launching's network fees (owner ruling 2026-12-05), and with no
+  // creation fee and no first buy this line is the only place they are named
+  // before Launch. The amount is not known until the server builds each step.
+  const gas = postQuantum
+    ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
+    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
+  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
+  const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
+  const buy = amountWith(launchAmount(draft.first_buy), quoteLabel(draft.quote_type));
+  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
