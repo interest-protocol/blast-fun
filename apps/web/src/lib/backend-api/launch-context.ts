@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { LaunchPageContext } from "@blast/core/modules/social/contracts/launch.ts";
+import { pausedCetusRules } from "#web/lib/cetus-paused.ts";
 import { readPrivateBackendPage } from "./private-page-read.ts";
 
 const UNAVAILABLE: LaunchPageContext = { rules: null, publish: { available: false, reasons: ["launch_config"] } };
@@ -13,7 +14,8 @@ export async function readLaunchContextFromBackend(): Promise<LaunchPageContext>
       await response.body?.cancel();
       return UNAVAILABLE;
     }
-    return (await response.json()) as LaunchPageContext;
+    const context = (await response.json()) as LaunchPageContext;
+    return context.rules ? { ...context, rules: pausedCetusRules(context.rules) } : context;
   } catch {
     return UNAVAILABLE;
   }

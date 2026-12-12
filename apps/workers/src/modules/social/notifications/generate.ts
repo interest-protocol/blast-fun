@@ -4,6 +4,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
 import {
+  SLOT_MAX,
   readStepCursor,
   writeStepCursor,
   type SocialWorkerBounds,
@@ -55,16 +56,6 @@ const DAY_MS = 86_400_000;
 const RETENTION_EVERY_MS = 10 * 60_000;
 const RETENTION_BATCH = 10_000;
 /** An activity position past any slot in a checkpoint. */
-/**
- * The slot sentinel, and the widest slot a row can hold: blast-infra writes
- * `u32::MAX` in `tx_slot`, `event_slot` and `part` for a row that is not a
- * real event position (a balance row), so a slot does not fit `int4`. The
- * columns are `bigint`; a cursor that lands on such a row and casts its
- * slots to `::int` raises "integer out of range" on that pass and on every
- * pass after it, which stops the step for good.
- */
-const SLOT_MAX = 4_294_967_295;
-
 type ActivityCursor = Readonly<{ c: number; t: number; e: number; p: number; ts: number }>;
 
 /**

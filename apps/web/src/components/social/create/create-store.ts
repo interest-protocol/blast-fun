@@ -24,6 +24,7 @@ import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-poli
 import { quoteUnavailableReason, venueAvailable } from "./quote-coins";
 import type { CreateStep } from "./create-steps";
 import { writeGuestDraft, type GuestDraftRestore, type GuestDraftSnapshot, type GuestStorage } from "./guest-draft-storage.ts";
+import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, offeredCetusTiers } from "#web/lib/cetus-paused.ts";
 export { restoreGuestDraft } from "./guest-draft-storage.ts";
 
 /**
@@ -60,6 +61,8 @@ export type CreateState = Readonly<{
   /** The saved version this draft edits (0 before its first save). */
   version: number;
   draft: CreateDraft;
+  /** A stored Cetus draft was moved to Bluefin on load while Cetus is paused (`cetus-paused.ts`). */
+  venueMoved: boolean;
   /** Typed since the last save went out. */
   dirty: boolean;
   logoUrl: string | null;
@@ -108,6 +111,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   phase: "loading",
   ownerId: null,
   draftId: null,
+  venueMoved: false,
   version: 0,
   draft: blankDraft(),
   dirty: false,
@@ -220,10 +224,11 @@ export const createStore = Object.freeze({
     const quotes = patch.quotes ?? INITIAL_CREATE_STATE.quotes;
     const quote = quotes.includes(CREATE_QUOTE_TYPE) ? CREATE_QUOTE_TYPE : quotes[0] ?? CREATE_QUOTE_TYPE;
     state = { ...INITIAL_CREATE_STATE, draft: blankDraft(quote), touched: new Set(), ...patch };
-    if (!patch.draft && !venueAvailable(state, state.draft.venue) && venueAvailable(state, "bluefin")) {
-      const tiers = venueTiers("bluefin").filter(([spacing, fee]) => bluefinTierSupported(state.bluefinOptions, spacing, fee));
-      const fee = tiers.reduce((best, [, next]) => Math.abs(next - state.draft.pool_fee) < Math.abs(best - state.draft.pool_fee) ? next : best, tiers[0]![1]);
-      state = { ...state, draft: { ...state.draft, venue: "bluefin", pool_fee: fee } };
+    state = { ...state, cetusTiers: offeredCetusTiers(state.cetusTiers) };
+    // A restored draft keeps its venue, except a Cetus one while Cetus is paused.
+    if (!patch.draft || cetusPaused()) {
+      const draft = withAvailableVenue(state);
+      state = { ...state, draft, venueMoved: patch.draft?.venue === "cetus" && draft.venue !== "cetus" };
     }
     emit();
   },
@@ -253,13 +258,26 @@ export const createStore = Object.freeze({
       allowlist: response.allowlist,
       fees: response.fee_policy,
       quotes: response.quotes,
-      cetusTiers: response.cetus_tiers ?? null,
+      cetusTiers: offeredCetusTiers(response.cetus_tiers),
       bluefinOptions: response.bluefin_options ?? { status: "unavailable" },
       suiPrice: response.sui_price,
     };
+    // A stored Cetus draft opens on Bluefin while Cetus is paused, and is saved back.
+    if (cetusPaused() && !keepEdits) {
+      const draft = withAvailableVenue(state);
+      if (draft !== state.draft) state = { ...state, draft, dirty: true, venueMoved: true };
+    }
     emit();
   },
 });
+
+/** The draft on a venue that can take it: Bluefin, at the nearest fee, when its own venue cannot and Bluefin can. */
+function withAvailableVenue(current: CreateState): CreateDraft {
+  if (venueAvailable(current, current.draft.venue) || !venueAvailable(current, "bluefin")) return current.draft;
+  const tiers = venueTiers("bluefin").filter(([spacing, fee]) => bluefinTierSupported(current.bluefinOptions, spacing, fee));
+  const fee = tiers.reduce((best, [, next]) => Math.abs(next - current.draft.pool_fee) < Math.abs(best - current.draft.pool_fee) ? next : best, tiers[0]![1]);
+  return { ...current.draft, venue: "bluefin", pool_fee: fee };
+}
 
 const getServer = () => INITIAL_CREATE_STATE;
 
@@ -315,6 +333,13 @@ export function selectedRaiseQuoteUsd({ draft, raiseQuotePrice }: CreateState): 
   return raiseQuotePrice?.quoteType === draft.quote_type ? raiseQuotePrice.usd : null;
 }
 
+/** The Cetus issue, worded as the pause while Cetus is paused (`cetus-paused.ts`). */
+function pausedCetusDraftIssue(current: CreateState): CreateIssue | null {
+  const issue = cetusDraftIssue(current.draft, current.cetusTiers);
+  if (!issue || !cetusPaused()) return issue;
+  return { ...issue, message: current.publishLocked ? CETUS_PAUSED_PUBLISHING : CETUS_PAUSED_CHOOSE };
+}
+
 /** What is left to fix before publishing from Blast web. */
 export function issuesOf(current: CreateState): CreateIssue[] {
   // The check time, so a scheduled start already past (or too far ahead) shows here as it does on the server.
@@ -329,7 +354,7 @@ export function issuesOf(current: CreateState): CreateIssue[] {
   }
   const raiseIssue = presaleRaiseIssue(current);
   if (raiseIssue) issues.push(raiseIssue);
-  const cetusIssue = cetusDraftIssue(current.draft, current.cetusTiers);
+  const cetusIssue = pausedCetusDraftIssue(current);
   if (cetusIssue) issues.push(cetusIssue);
   const bluefinIssue = bluefinDraftIssue(current.draft, current.bluefinOptions);
   if (bluefinIssue) issues.push(bluefinIssue);

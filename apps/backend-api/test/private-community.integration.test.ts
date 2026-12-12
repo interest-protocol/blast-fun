@@ -246,10 +246,18 @@ test(
       const list = await call("me/watchlist");
       assert.equal(list.status, 200);
       assert.deepEqual((await list.json()).items, []);
+      // `referral_paid` because V2 shows a notification only when it resolves
+      // to a launch coin, and a payout is the one kind exempt from that: it is
+      // about no coin. A `fill` on a presale, which this used to insert, is a
+      // kind nothing generates any more and which the page cannot render, so
+      // counting it would give a badge no page could ever clear. The visibility
+      // rule itself is not this test's subject — this test is the read/unread
+      // endpoints — and it has no test of its own anywhere, which is tracked
+      // separately.
       const notification = (
         await pool.query(
-          "INSERT INTO social_notifications(account_id,kind,source_key,presale_id,occurred_at_ms) VALUES($1,'fill',$2,$3,$4) RETURNING notification_id",
-          [accountId, `test:community${index}`, presaleId, Date.now()],
+          "INSERT INTO social_notifications(account_id,kind,source_key,occurred_at_ms) VALUES($1,'referral_paid',$2,$3) RETURNING notification_id",
+          [accountId, `test:community${index}`, Date.now()],
         )
       ).rows[0].notification_id;
       assert.equal((await (await call("me/notifications/unread")).json()).unread_count, 1);
