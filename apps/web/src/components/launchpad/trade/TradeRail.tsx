@@ -80,6 +80,8 @@ type StateProps<Input extends TradeInput> = Readonly<{
   /** The route read is out: the entry button shows the wait inside itself, at its own height. */
   reading?: boolean;
   sellHint?: string;
+  /** Over the balance on screen: said in the live region, never by killing the button. */
+  overNotice?: string;
   receipt(digest: string): ReactNode;
   venue?: MigratorVenue;
 }>;
@@ -163,22 +165,51 @@ function amountView<Input extends TradeInput>(
   payBalance?: WalletCoinBalance,
 ) {
   const buying = session.direction === "buy";
-  const decimals = asset
-    ? buying
-      ? asset.quote.decimals
-      : asset.decimals
-    : null;
+  const paying = payingCoin(session, asset, buying, buying ? payBalance : undefined);
+  const { decimals, balance, balancesPending, payUnit, payment } = paying;
   const parsed =
     decimals === null ? null : parseTradeAmount(state.input.amount, decimals);
+  const displayedBalance = balanceDisplay(balance, decimals);
+  /*
+   * More than the wallet holds. `parseTradeAmount` refuses shapes -- malformed, precision,
+   * overflow -- and knows nothing of a balance, so without this a well-formed amount of any size
+   * is valid: the quote recomputes, the field stays clean and the button offers a trade that
+   * cannot settle. `balance` is already the right side of the market here (the quote coin when
+   * buying, the coin itself when selling), so one comparison covers both directions.
+   *
+   * A balance that is unknown or still arriving is NOT over: `balance ?? 0n` would make every
+   * amount over before the read lands. `balancesPending` is belt-and-braces rather than the live
+   * case -- both providers null `balances` while a read is out, so the rail shows a skeleton and
+   * `balance !== null` already covers it. Kept because a provider that later holds the previous
+   * number during a refresh would otherwise start refusing against a stale one.
+   *
+   * Carried separately from `error` rather than as a message, because an error REPLACES the help
+   * line, and the help line is the balance: the ceiling, its exact value under `InspectValue`, and
+   * Max beside it to use it. Prose restating that number costs the trader all three. So being over
+   * reddens that line and leaves the number where it was, and the reason goes in the feedback slot.
+   *
+   * It does NOT disable the button, and that is the whole point. This balance is read once per
+   * wallet (`CurveTradeProvider`); `refresh()` only runs on review, blocked or a completed trade,
+   * all of which are behind the button. Gating on it would mean a wallet topped up after the page
+   * opened -- a deposit, a bridge, a sale in another tab -- is refused with no way back but a
+   * reload. The preflight already reads the balance fresh and refuses in words
+   * (`curve-adapter.ts`, "Your wallet holds X, less than this buy"), so the authoritative answer
+   * is one press away and is never stale. A number in the browser is an estimate and warns; the
+   * committed action checks. Pressing with a stale low balance now succeeds, as it should.
+   */
+  /*
+   * Only while editing. The preflight re-reads the balance and passes before `review`, so from
+   * there on -- connecting, signing, reconciling -- this comparison is measured against a number
+   * the chain has already contradicted. Saying "not enough" beside a wallet popup that is
+   * confirming the trade would be stating something known to be false.
+   */
+  const over =
+    state.phase === "editing" && parsed?.ok === true && balance !== null && !balancesPending
+    && parsed.atomic > balance;
   const error =
     state.input.amount.trim() && parsed && !parsed.ok
       ? AMOUNT_REFUSALS[parsed.reason]
       : null;
-  const payment = buying ? payBalance : undefined;
-  const directBalance = buying ? session.balances?.quote : session.balances?.meme;
-  const balance = payment === undefined ? directBalance ?? null : payment.status === "ready" ? payment.atoms : null;
-  const displayedBalance = balanceDisplay(balance, decimals);
-  const balancesPending = payment === undefined ? session.balancesPending : payment.status === "loading";
   const retryBalance = payment?.status === "unavailable" ? payment.retry : null;
   const editable = [
     "editing",
@@ -188,7 +219,54 @@ function amountView<Input extends TradeInput>(
     "rejected",
     "succeeded",
   ].includes(state.phase);
-  return { buying, error, balance, decimals, ...displayedBalance, balancesPending, retryBalance, editable, valid: parsed?.ok === true };
+  /*
+   * The sentence the design system asks for, in the words its siblings use: the graduated swap says
+   * "Not enough SUI for this amount." and the routed buy "Not enough USDC for this payment."
+   *
+   * Not for a routed payment: `CurvePayment` already draws that notice, and it carries Refresh
+   * quote, so a second line here only says the same thing twice in different words.
+   */
+  const overNotice =
+    over && payUnit !== null && payment === undefined ? `Not enough ${payUnit} for this amount.` : null;
+  return { buying, error, over, overNotice, balance, decimals, ...displayedBalance, balancesPending, retryBalance, editable, valid: parsed?.ok === true };
+}
+
+/**
+ * The coin the trader is actually spending, and what we know of it: a buy pays the quote coin, or
+ * a routed coin when one is chosen; a sell pays the coin itself. One place decides, so the parse,
+ * the balance, the comparison and the message can never drift onto different sides of the market.
+ */
+function payingCoin<Input extends TradeInput>(
+  session: Session<Input>,
+  asset: Asset | null,
+  buying: boolean,
+  payment: WalletCoinBalance | undefined,
+) {
+  const side = asset === null ? null : buying ? asset.quote : asset;
+  /* The displayed ticker, not the raw one: the balance line beside it goes through `coinDisplay`,
+     and a rail that says "Balance: 2 TSUI" must not then say "Not enough TEST_SUI". */
+  const payUnit = side === null
+    ? null
+    : buying && "coinType" in side && typeof side.coinType === "string"
+      ? coinDisplay(side.coinType, side.symbol, side.symbol).symbol
+      : side.symbol;
+  const direct = buying ? session.balances?.quote : session.balances?.meme;
+  if (payment === undefined) {
+    return {
+      decimals: side?.decimals ?? null,
+      balance: direct ?? null,
+      balancesPending: session.balancesPending === true,
+      payUnit,
+      payment,
+    };
+  }
+  return {
+    decimals: side?.decimals ?? null,
+    balance: payment.status === "ready" ? payment.atoms : null,
+    balancesPending: payment.status === "loading",
+    payUnit,
+    payment,
+  };
 }
 
 function balanceDisplay(balance: bigint | null, decimals: number | null) {
@@ -279,6 +357,7 @@ export function TradeRail<Input extends TradeInput>({
     receipt={receipt}
     venue={venue}
     reading={reading}
+    overNotice={amount.overNotice ?? undefined}
     sellHint={compactSell ? sellEntryHint({ amount, ready, reading, paymentReady, hasQuote, unresolved: unresolved !== null }) : undefined}
   />;
   return (
@@ -486,7 +565,7 @@ function TradeAmount<Input extends TradeInput>({
       <FieldGroup variant="amount" className={clsx(swapStyles.amt, compactSell && styles.sellInput)}>
         <div className={swapStyles.amtTop}>
           <label htmlFor={`${id}-amount`}>{amount.buying ? "You pay" : "You sell"}</label>
-          <span id={`${id}-help`} className={amount.error ? styles.error : undefined}><AmountHelp amount={amount} asset={asset} compactSell={compactSell} /></span>
+          <span id={`${id}-help`} className={amount.error ? styles.error : amount.over ? styles.over : undefined}><AmountHelp amount={amount} asset={asset} compactSell={compactSell} /></span>
         </div>
         <div className={swapStyles.amtRow}>
           <AmountFit value={state.input.amount}>
@@ -497,7 +576,7 @@ function TradeAmount<Input extends TradeInput>({
               inputMode="decimal"
               autoComplete="off"
               disabled={!amount.editable || !ready}
-              aria-invalid={Boolean(amount.error)}
+              aria-invalid={Boolean(amount.error) || amount.over}
               aria-describedby={`${id}-help`}
               {...decimalFieldProps((amount) => controller.edit({ ...state.input, amount }))}
             />
@@ -816,15 +895,16 @@ function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
 function CurveTradeFeedback<Input extends TradeInput>({
   state,
   verb,
+  overNotice,
 }: StateProps<Input>) {
   return (
     <div className={styles.feedback} aria-live="polite" aria-atomic="true">
-      {curveFeedbackLine(state, verb)}
+      {curveFeedbackLine(state, verb, overNotice)}
     </div>
   );
 }
 
-function curveFeedbackLine<Input extends TradeInput>(state: StateProps<Input>["state"], verb: string) {
+function curveFeedbackLine<Input extends TradeInput>(state: StateProps<Input>["state"], verb: string, overNotice?: string) {
   switch (state.phase) {
     case "succeeded":
       return <>
@@ -842,7 +922,10 @@ function curveFeedbackLine<Input extends TradeInput>(state: StateProps<Input>["s
       return <p key="cancelled" role="status" className={styles.note}>{state.message}</p>;
     default: {
       const message = entryMessage(state);
-      return message ? <p key="alert" role="alert" className={styles.note}>{message}</p> : null;
+      if (message) return <p key="alert" role="alert" className={styles.note}>{message}</p>;
+      /* Not an alert: the trader may well be about to press anyway, because the number this is
+         measured against can be out of date and the press is what checks it. */
+      return overNotice ? <p key="over" className={styles.note}>{overNotice}</p> : null;
     }
   }
 }
