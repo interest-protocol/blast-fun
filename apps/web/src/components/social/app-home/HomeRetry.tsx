@@ -8,9 +8,9 @@ import retryStyles from "#web/components/blast-ui/blocks/home/HomeRetry.module.c
 
 export function LaunchesStaleNotice({ visible, streamWord }: Readonly<{ visible: boolean; streamWord?: StreamWord }>) {
   const message = visible ? "Showing last available launches"
-    : streamWord === "Live" ? "Live prices connected"
+    : streamWord === "Live" ? "Prices live"
     : streamWord ? `${streamWord} · Prices may be delayed` : "";
-  return <div className={retryStyles.status} role="status" aria-atomic="true">
+  return <div className={retryStyles.status} data-stream-notice={message ? "" : undefined} role="status" aria-atomic="true">
     {message && <span data-recovered={!visible && streamWord === "Live" || undefined}>{message}</span>}
   </div>;
 }

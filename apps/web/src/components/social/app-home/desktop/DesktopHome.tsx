@@ -38,6 +38,7 @@ import { useOpenSignIn, useSocialViewer } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
 import { followingWindow, LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
+import { LaunchesStaleNotice } from "../HomeRetry";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts";
@@ -179,6 +180,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} walletReady={walletReady} />
   );
   usePublishHeaderExtras({
+    lead: launches ? <LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} /> : null,
     buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
     names: tapeNames,
     railKeys: keys.actions,
@@ -259,7 +261,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                   * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                   */}
                 <div className={clsx("k-card list", home.view === "grid" || tab === "launches" ? "bare" : fadeCard.surface)}>
-                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} streamWord={streamWord} stats={stats} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
                   : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>

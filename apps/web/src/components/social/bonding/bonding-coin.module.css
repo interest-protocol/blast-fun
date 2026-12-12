@@ -53,14 +53,21 @@
 .aside { grid-area: aside; }
 
 /* Which way the window leaned: one bar of dollars, with the wallets on each side under it. */
-.pressure { display: grid; gap: .375rem; }
+.pressure { display: grid; gap: .375rem; container-type: inline-size; }
 .pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
 .pressureBuy { fill: var(--up); }
 .pressureSell { fill: var(--down); }
 .pressureRow { display: flex; justify-content: space-between; gap: .75rem; margin: 0; font-size: .75rem; color: var(--muted); }
 .pressureRow b { color: var(--ink); font-weight: 650; }
 .pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
-.pressureWallets { color: var(--muted); }
+.pressureWallets { color: var(--muted); overflow-wrap: anywhere; }
+/* Keep each wallet count under its side when the quote or a narrow phone
+   leaves too little room to read both halves on one line. */
+@container (width < 21rem) {
+  .pressureBuySide, .pressureSellSide { flex-wrap: wrap; row-gap: 0; }
+  .pressureSellSide { justify-content: flex-end; text-align: end; }
+  .pressureWallets { order: 1; flex-basis: 100%; }
+}
 .pressureNote { margin: 0; font-size: .6875rem; color: var(--muted); }
 
 /* The checks: a label and a share per row, and one word for the lot. */

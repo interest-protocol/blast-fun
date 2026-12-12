@@ -241,6 +241,7 @@ type TabProps = Readonly<{
 type ScreenProps = Readonly<{
   home: HomeController;
   children: ReactNode;
+  streamStatus?: ReactNode;
   /** Above the tabs: the latest trade. */
   ticker?: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
@@ -261,7 +262,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
+function PhoneScreen({ home, children, streamStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
@@ -294,6 +295,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
+    {streamStatus}
     {ticker}
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
@@ -458,6 +460,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
+    streamStatus={<LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} />}
     pill={<LanePill arrival={glow.rows.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet}
@@ -474,7 +477,6 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     <span className="vh" ref={announcement} role="status" />
     {personal.controls}
     {personal.notice}
-    <LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} />
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     {!personal.failed && <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>

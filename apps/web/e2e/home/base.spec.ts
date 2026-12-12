@@ -270,10 +270,18 @@ for (const frame of FRAMES) {
     await warning.waitFor();
     assert.equal((await row.boundingBox())?.y, before?.y);
     await stub.laneMode("full");
-    await home.page.getByText("Live prices connected", { exact: true }).waitFor();
+    await home.page.getByText("Prices live", { exact: true }).waitFor();
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
+    await home.page.evaluate(() => window.scrollBy(0, innerHeight));
+    await home.page.waitForFunction(() => window.scrollY > 150);
+    await stub.laneMode("stale");
+    await warning.waitFor();
+    const box = await warning.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height < 90, "the delayed-price warning stays in the header after scrolling");
+    await stub.laneMode("full");
+    await warning.waitFor({ state: "hidden" });
   });
 
   test(`${frame}: a cold retained Launches snapshot says its data is stale`, async (t) => {

@@ -26,7 +26,7 @@ import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.
 import { homeCoinKey } from "../../coin-home/home-model";
 import { followedOrder, followingColumn } from "../app-home-following";
 import { heldLane, statKey, type Trail } from "../app-home-live";
-import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "../HomeRetry.tsx";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
@@ -181,14 +181,13 @@ function useHeldLaunches(lanes: Parameters<typeof useLaneHold>[0], key: string) 
 }
 
 /** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
-export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoard, streamWord, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   personal: LaunchSelection;
   read: Board["read"];
   board: Board["board"];
   live: Board["live"];
   stats: Board["stats"];
   staleLaneBoard: boolean;
-  streamWord?: Board["streamWord"];
   figuresOf: Board["figuresOf"];
   pops: Board["trades"]["pops"];
   view: DesktopView;
@@ -207,8 +206,6 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
-  const staleNotice = <>{personal.notice}<LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} /></>;
-
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
     group: JSON.stringify(["launches", column, choices[column], limit, personal.key]),
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
@@ -246,7 +243,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
     const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
       <div className={`gc-tabs ${styles.laneSwitch}`}>{laneSelector}</div>
-      {staleNotice}
+      {personal.notice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
       {state === "rows" ? <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: {
@@ -265,7 +262,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   return <div aria-label="Launches" className={`${styles.lanePanel} ${styles.laneList}`}
     onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
     <div className={`${styles.laneSwitch} ${styles.compactSwitch}`}>{laneSelector}</div>
-    {staleNotice}
+    {personal.notice}
     <div className={styles.lanes}>
       {APP_HOME_COLUMNS.map((column) => {
         const rows = visible(column);
