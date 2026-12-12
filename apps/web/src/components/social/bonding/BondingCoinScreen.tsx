@@ -698,22 +698,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   return {
     fdvPending,
     fdvTiming: homeFdvTiming(source, discovery),
-    /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
-    liquidityUsd: coin?.pool_liquidity?.usd ?? null,
-    /** Wallets that bought in the window, not buys: ten buys by one wallet is one buyer. */
-    buyers: coin?.activity?.buyers ?? null,
-    /**
-     * The ten largest wallets' share, from the trader stats rather than from `top_holders.share_bps`.
-     * The latter is the share of however many holders the preview happened to return, so it moves with
-     * a request parameter; `top10_bps` is ten wallets by definition, pools and the sale excluded.
-     */
-    topShareBps: coin?.trader_stats?.top10_bps ?? null,
-    /** Who launched it: their share of the supply, and whether they have ever sold it. */
-    dev: coin?.trader_stats?.dev ?? null,
-    /** Dollars bought minus dollars sold in the window; null when a trade in it is unpriced. */
-    netUsd: coin?.trader_stats?.net_usd ?? null,
-    /** What the window's dollars and wallets were split between buying and selling. */
-    pressure: windowPressure(coin?.activity ?? null),
+    ...rowFigures(coin),
     volume: volume ? <VolumeText volume={volume} /> : isLoading ? pending : undefined,
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
@@ -755,6 +740,34 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
   if (!prices.usd) return coin.change_24h_bps;
   const repriced = coinAtPrice(coin, { coin_type: coin.coin_type, usd_price: prices.price(price.price), as_of_ms: asOf });
   return repriced.change_24h_bps ?? coin.change_24h_bps;
+}
+
+/**
+ * The figures only Home's row answers, read straight off it.
+ *
+ * They are lifted out of the hook rather than written inline because every one of them is a plain
+ * read of the row with no state behind it, and leaving them there pushed the hook past the
+ * complexity the react-doctor gate allows.
+ */
+function rowFigures(coin: HomeCoin | null) {
+  return {
+    /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
+    liquidityUsd: coin?.pool_liquidity?.usd ?? null,
+    /** Wallets that bought in the window, not buys: ten buys by one wallet is one buyer. */
+    buyers: coin?.activity?.buyers ?? null,
+    /**
+     * The ten largest wallets' share, from the trader stats rather than from `top_holders.share_bps`.
+     * The latter is the share of however many holders the preview happened to return, so it moves with
+     * a request parameter; `top10_bps` is ten wallets by definition, pools and the sale excluded.
+     */
+    topShareBps: coin?.trader_stats?.top10_bps ?? null,
+    /** Who launched it: their share of the supply, and whether they have ever sold it. */
+    dev: coin?.trader_stats?.dev ?? null,
+    /** Dollars bought minus dollars sold in the window; null when a trade in it is unpriced. */
+    netUsd: coin?.trader_stats?.net_usd ?? null,
+    /** What the window's dollars and wallets were split between buying and selling. */
+    pressure: windowPressure(coin?.activity ?? null),
+  };
 }
 
 /**
