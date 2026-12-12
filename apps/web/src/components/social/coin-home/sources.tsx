@@ -62,7 +62,7 @@ export type ListProps = Readonly<{
   nowMs: number;
   trading: boolean;
   onReset?: () => void;
-  /** New's launch age, which its empty state widens to 7 days. */
+  /** New's launch age, which its empty state widens to 14 days. */
   onAge?: (age: HomeNewAge) => void;
   marketLoading?: boolean;
   /** When the server read the list's seed (`nowMs` of the render): the seed is that old, not as old as hydration. */
@@ -92,8 +92,8 @@ export type ListProps = Readonly<{
 }>;
 
 /** Each source owns its result announcement alongside the data it renders. */
-function ResultsAnnouncement({ props, count, pages, quiet = false }: Readonly<{ props: ListProps; count: number; pages: number; quiet?: boolean }>) {
-  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant" }, count, pages)}</p>;
+function ResultsAnnouncement({ props, count, pages, age = "all", quiet = false }: Readonly<{ props: ListProps; age?: HomeQuery["age"]; count: number; pages: number; quiet?: boolean }>) {
+  return <p aria-live={quiet ? "off" : "polite"} className="sr" role={quiet ? undefined : "status"}>{resultsAnnouncement({ source: props.source, page: props.page, stage: props.stage ?? "all", sort: props.sort ?? "relevant", age }, count, pages)}</p>;
 }
 
 /** The footer under a list: rows per page and the count ("45 coins") on the left, the pager on the right. */
@@ -343,7 +343,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
 
   return (
     <>
-      {data && !swapping ? <ResultsAnnouncement props={props} count={data.total} pages={data.pages} quiet={rank.enabled} /> : null}
+      {data && !swapping ? <ResultsAnnouncement props={props} age={query.age} count={data.total} pages={data.pages} quiet={rank.enabled} /> : null}
       <FreshnessNote asOf={(settled ?? previous)?.as_of} />
       <CoinList
         checkpoint={previous?.as_of?.checkpoint}
@@ -365,7 +365,7 @@ export function DiscoverList({ query, initial, props, freshness }: Readonly<{ qu
 type DiscoverEmptyProps = Readonly<{ query: HomeQuery; onReset?: () => void; onAge?: (age: HomeNewAge) => void; compact?: boolean }>;
 
 export function DiscoverEmpty({ query, onReset, onAge, compact }: DiscoverEmptyProps) {
-  // New's age is its own control, not a filter: its empty state offers the week instead.
+  // New's age is its own control, not a filter: its empty state offers the full range.
   const filtered = query.minParticipants > 0 || (query.stage !== "new" && query.age !== "all") || query.tradable || query.knownDeployer;
   if (!filtered) return <DiscoverCatalogEmpty compact={compact} onAge={onAge} query={query} />;
   return <FilteredDiscoverEmpty compact={compact} onAge={onAge} onReset={onReset} query={query} />;

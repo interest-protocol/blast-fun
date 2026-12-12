@@ -131,8 +131,8 @@ function CoinsContent() {
       sort: isHomeViewSort(next.sort) ? next.sort : controls.sort,
       window: HOME_DEFAULT_WINDOW,
       min_participants: next.minParticipants as 0 | 2 | 5 | 10,
-      // The hour is New's alone (Home's tab); a saved setup keeps the Launched ages it offers.
-      age: next.age === "1h" ? controls.age : next.age,
+      // Keep only launch ages the workspace offers when saving a setup.
+      age: HOME_LAUNCHED_AGES.find((age) => age === next.age) ?? controls.age,
       tradable: next.tradable,
       // Left out while off (`setup.ts`).
       known_deployer: next.knownDeployer || undefined,

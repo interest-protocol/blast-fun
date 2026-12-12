@@ -255,11 +255,12 @@ export function isHomeSort(value: unknown): value is HomeSort {
  * migrated, sales that migrated, and Blast V1 coins. Ecosystem (catalog)
  * coins never graduated here, so they list on Trending only (Jose,
  * 2026-11-28); a sale or a curve still filling is left out.
- * `new`: coins launched in the last `HOME_NEW_AGES` span (7 days), newest
+ * `new`: coins launched in the last `HOME_NEW_SPAN_MS` (14 days), newest
  * first, at most `HOME_NEW_LIMIT`: live bonding curves by their curve's
  * creation, curve coins that migrated by the same time, sales by their
  * migration. A live curve under the dust line is still listed (a fresh curve
- * is small by nature); a sale or a graduated coin under it is not. `age` narrows it to `1h`, `24h` or `7d`; any other age is 7 days.
+ * is small by nature). A sale or a graduated coin under it is not.
+ * `age` can narrow the two-week default to `1h`, `24h` or `7d`.
  */
 export const HOME_STAGES = ["all", "new", "almost", "graduated"] as const;
 export type HomeStage = (typeof HOME_STAGES)[number];
@@ -271,14 +272,14 @@ export function isHomeStage(value: unknown): value is HomeStage {
 }
 
 /** The launch-age filter: coins that started trading within the period, or every coin. */
-export const HOME_AGES = ["1h", "24h", "7d", "30d", "all"] as const;
+export const HOME_AGES = ["1h", "24h", "7d", "14d", "30d", "all"] as const;
 export type HomeAge = (typeof HOME_AGES)[number];
-/** The ages the Launched filter offers on every list but New: an hour is New's alone. */
+/** The ages the Launched filter offers outside New. */
 export const HOME_LAUNCHED_AGES = ["24h", "7d", "30d", "all"] as const satisfies readonly HomeAge[];
 /** New's ages (`stage=new`), its one control; the last is the span its read covers. */
-export const HOME_NEW_AGES = ["1h", "24h", "7d"] as const satisfies readonly HomeAge[];
+export const HOME_NEW_AGES = ["1h", "24h", "7d", "14d"] as const satisfies readonly HomeAge[];
 export type HomeNewAge = (typeof HOME_NEW_AGES)[number];
-export const HOME_NEW_DEFAULT_AGE: HomeNewAge = "24h";
+export const HOME_NEW_DEFAULT_AGE = "14d" satisfies HomeNewAge;
 export const isHomeNewAge = (value: unknown): value is HomeNewAge => (HOME_NEW_AGES as readonly unknown[]).includes(value);
 /**
  * The most coins New holds: the newest launches in its span. Measured on
@@ -286,13 +287,14 @@ export const isHomeNewAge = (value: unknown): value is HomeNewAge => (HOME_NEW_A
  * them on one day), so a day fits with room and a week keeps its newest.
  */
 export const HOME_NEW_LIMIT = 100;
-/** The span New's read covers: its widest age, 7 days. */
-export const HOME_NEW_SPAN_MS = 7 * 86_400_000;
+/** The same launch cutoff applies to Discover and App Home. */
+export const HOME_NEW_SPAN_MS = 14 * 86_400_000;
 export const HOME_AGE_MS: Readonly<Record<HomeAge, number | null>> =
   Object.freeze({
     "1h": 3_600_000,
     "24h": 86_400_000,
     "7d": 7 * 86_400_000,
+    "14d": HOME_NEW_SPAN_MS,
     "30d": 30 * 86_400_000,
     all: null,
   });
@@ -518,7 +520,8 @@ function setFilterParams(params: URLSearchParams, query: Partial<HomeQuery>) {
     params.set("stage", query.stage);
   if (query.minParticipants !== undefined && query.minParticipants > 0)
     params.set("min_participants", String(query.minParticipants));
-  if (query.age !== undefined && query.age !== "all")
+  // Omit the default so older servers can still return their full span during rollout.
+  if (query.age !== undefined && query.age !== "all" && !(query.stage === "new" && query.age === HOME_NEW_DEFAULT_AGE))
     params.set("age", query.age);
   if (query.tradable) params.set("tradable", "1");
   if (query.knownDeployer) params.set("known_deployer", "1");

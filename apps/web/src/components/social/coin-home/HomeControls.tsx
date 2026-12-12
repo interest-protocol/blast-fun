@@ -19,7 +19,7 @@ import { HOME_LAUNCHED_AGES, HOME_NEW_AGES, HOME_NEW_DEFAULT_AGE, HOME_ROWS_CHOI
 import styles from "./CoinHome.module.css";
 import { HOME_SECTIONS_MENU_ID, type SectionChange } from "./HomeSections";
 import { HOME_SECTIONS_DEFAULT, moveHomeSection, HOME_SECTION_TITLES, isHomeSectionShown, setHomeSectionShown, shownHomeSections, type HomeSectionPrefs } from "./home-sections";
-import { AGE_LABELS, HOME_DEFAULT_FEED, HOME_TAB_KEYS, HOME_TABS, NEW_AGE_LABELS, activeFilterCount, MIN_PARTICIPANT_CHOICES, SORT_LABELS, SOURCE_LABELS, controlsApply, stageDefaultAge, stageDefaultSort, tabOf, withTab, type HeaderSort, type HomeTab, type HomeViewState } from "./home-state";
+import { AGE_LABELS, HOME_DEFAULT_FEED, HOME_TAB_KEYS, HOME_TABS, activeFilterCount, MIN_PARTICIPANT_CHOICES, SORT_LABELS, SOURCE_LABELS, controlsApply, stageDefaultAge, stageDefaultSort, tabOf, withTab, type HeaderSort, type HomeTab, type HomeViewState } from "./home-state";
 
 const SOURCE_OPTIONS = HOME_SOURCES.map((key) => [key, SOURCE_LABELS[key]] as const);
 
@@ -134,24 +134,24 @@ export function HomeSettingsMenu({ sections, onSections, showLabel }: Readonly<{
 /** The column orders a phone picks here, since its list has no column header. */
 const HEADER_SORTS = ["market_cap", "trending", "held"] as const satisfies readonly HeaderSort[];
 
-const NEW_AGE_OPTIONS = HOME_NEW_AGES.map((key) => [key, NEW_AGE_LABELS[key]] as const);
+const NEW_AGE_OPTIONS = HOME_NEW_AGES.map((key) => [key, key] as const);
 
 /** New's one control: how long ago the coins launched. */
 export function NewAgePick({ age, onAge }: Readonly<{ age: HomeNewAge; onAge: (age: HomeNewAge) => void }>) {
-  return <Segmented label="Launched" onChange={onAge} options={NEW_AGE_OPTIONS} size="chip" value={age} />;
+  return <Segmented className={styles.newAge} label="Launched" onChange={onAge} options={NEW_AGE_OPTIONS} size="chip" value={age} />;
 }
 
 /**
- * New with nothing launched in its span: launch one, or look back the whole week.
+ * New with nothing launched in its span: launch one, or widen the range to two weeks.
  * Not marked `listEmpty`: while lists are late that marker hides the section, and
- * this empty must keep its age chips and 7d action. The list's `data-list-none`
+ * this empty must keep its age chips and 14d action. The list's `data-list-none`
  * still hides the row tools.
  */
 export function NewLaunchEmpty({ age, onAge, compact }: Readonly<{ age: HomeViewState["age"]; onAge?: (age: HomeNewAge) => void; compact?: boolean }>) {
   return <EmptyState
     action={<>
       <ButtonLink href={LAUNCH_PATH} size="sm" variant="primary">Launch</ButtonLink>
-      {age !== "7d" && onAge ? <Button onClick={() => onAge("7d")} size="sm">7d</Button> : null}
+      {age !== HOME_NEW_DEFAULT_AGE && onAge ? <Button onClick={() => onAge(HOME_NEW_DEFAULT_AGE)} size="sm">{HOME_NEW_DEFAULT_AGE}</Button> : null}
     </>}
     compact={compact}
     role="status"

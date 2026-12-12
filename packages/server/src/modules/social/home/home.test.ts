@@ -263,6 +263,16 @@ test("filters: unknown data never passes a numeric filter", () => {
   assert.equal(passesFilters(HOME_DEFAULT_QUERY, { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: now }), true);
 });
 
+test("New includes second-week launches only in the two-week range", () => {
+  const day = 86_400_000;
+  const nowMs = 100 * day;
+  const candidate = { participants: 0, launchedMs: nowMs - 9 * day, tradable: false, knownDeployer: false, graduated: false, progressBps: 100, nowMs };
+  const query = parseHomeQuery(new URLSearchParams("stage=new&sort=newest&age=14d"));
+  assert.equal(passesFilters(query, candidate), true);
+  assert.equal(passesFilters({ ...query, age: "7d" }, candidate), false);
+  assert.equal(passesFilters(query, { ...candidate, launchedMs: nowMs - 14 * day - 1 }), false);
+});
+
 test("filters: Known deployer only keeps the coins with the badge", () => {
   const query = { ...HOME_DEFAULT_QUERY, knownDeployer: true };
   const candidate = { participants: 0, launchedMs: null, tradable: false, knownDeployer: false, graduated: true, progressBps: null, nowMs: 0 };

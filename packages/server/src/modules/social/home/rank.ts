@@ -33,7 +33,7 @@ import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules
  * those ready to migrate, the ones traded in the last 24 hours first, then
  * nearest their target, at most `HOME_CLOSEST_CURVES`
  * (`homeClosestCurveSources`); on `stage=new`, only the
- * newest `HOME_NEW_LIMIT` coins launched in the last 7 days, live curves
+ * newest `HOME_NEW_LIMIT` coins launched in the last 14 days, live curves
  * included (`homeNewCoinSources`), dust kept. The others less the
  * Blast dust (`HOME_DUST_USD`): a Blast coin whose raise (a presale's, or a
  * curve's graduation target) or market cap is under $1,000. Catalog coins

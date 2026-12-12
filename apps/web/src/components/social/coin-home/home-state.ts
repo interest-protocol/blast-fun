@@ -10,7 +10,6 @@ import {
   isHomeStage,
   HOME_DEFAULT_WINDOW,
   type HomeAge,
-  type HomeNewAge,
   type HomeQuery,
   type HomeSort,
   type HomeSource,
@@ -91,8 +90,10 @@ export function viewStateOf(params: URLSearchParams): HomeViewState {
   const filters = {
     window: HOME_DEFAULT_VIEW.window,
     minParticipants,
-    // New offers its own ages only; any other reads as its default. New is never implied, so its link names it.
-    age: rawStage === "new" ? (isHomeNewAge(age) ? age : HOME_NEW_DEFAULT_AGE) : isHomeAge(age) ? age : HOME_DEFAULT_VIEW.age,
+    // Only New offers 14d. Ignore that age on other tabs, including in saved links.
+    age: rawStage === "new"
+      ? (isHomeNewAge(age) ? age : HOME_NEW_DEFAULT_AGE)
+      : isHomeAge(age) && age !== "14d" ? age : HOME_DEFAULT_VIEW.age,
     tradable: params.get(KEYS.tradable) === "1",
     knownDeployer: params.get(KEYS.knownDeployer) === "1",
   };
@@ -196,7 +197,7 @@ export function stageDefaultSort(stage: HomeStage): HomeSort {
   return HOME_TABS.trending.sort;
 }
 
-/** The launch age a stage opens on: New its last day, every other stage any time. */
+/** The launch age a stage opens on: New shows two weeks, every other stage allows any time. */
 export function stageDefaultAge(stage: HomeStage): HomeAge {
   return stage === "new" ? HOME_NEW_DEFAULT_AGE : HOME_DEFAULT_VIEW.age;
 }
@@ -221,18 +222,21 @@ export function tabOf(state: Pick<HomeViewState, "stage" | "sort">): HomeTab | n
 /** The orders a column header can pick, within any tab: market cap, volume, holders. */
 export type HeaderSort = Extract<HomeSort, "market_cap" | "trending" | "held">;
 
-export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour", "24h": "Last 24h", "7d": "Last 7 days", "30d": "Last 30 days", all: "Any time" };
-/** New's ages, one word each (its control on the tab). */
-export const NEW_AGE_LABELS: Readonly<Record<HomeNewAge, string>> = { "1h": "1h", "24h": "24h", "7d": "7d" };
+export const AGE_LABELS: Readonly<Record<HomeAge, string>> = { "1h": "Last hour", "24h": "Last 24h", "7d": "Last 7 days", "14d": "Last 14 days", "30d": "Last 30 days", all: "Any time" };
 export const SOURCE_LABELS: Readonly<Record<HomeSource, string>> = { discover: "Discover", following: "Following", watchlist: "Watchlist" };
 
 /** The spoken summary after a change: `Discover · Graduating · 12 coins · page 2 of 3 · sorted by Progress · last 24 hours`. */
-export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort">, count: number | null, pages = 1): string {
+export function resultsAnnouncement(state: Pick<HomeViewState, "source" | "stage" | "page" | "sort" | "age">, count: number | null, pages = 1): string {
   const parts = [SOURCE_LABELS[state.source]];
   if (controlsApply(state.source) && state.stage !== "all") parts.push(HOME_TABS[state.stage].label);
   if (count !== null) parts.push(`${count.toLocaleString("en-US")} ${count === 1 ? "coin" : "coins"}`);
   if (pages > 1) parts.push(`page ${state.page.toLocaleString("en-US")} of ${pages.toLocaleString("en-US")}`);
   if (controlsApply(state.source)) parts.push(`sorted by ${SORT_LABELS[state.sort]}`);
-  parts.push("last 24 hours");
+  if (controlsApply(state.source) && state.stage === "new") {
+    const age = isHomeNewAge(state.age) ? state.age : HOME_NEW_DEFAULT_AGE;
+    parts.push(`launched in the ${AGE_LABELS[age].toLowerCase()}`);
+  } else {
+    parts.push("last 24 hours");
+  }
   return parts.join(" · ");
 }
