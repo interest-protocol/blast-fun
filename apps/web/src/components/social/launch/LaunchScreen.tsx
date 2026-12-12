@@ -198,6 +198,20 @@ export function LaunchWayOut({ onStartAnother, state }: Readonly<{ onStartAnothe
   </div>;
 }
 
+/**
+ * What a launch in flight tells its creator: what it waits on, and the way out
+ * when it cannot finish. Both read only the draft's state, so they are one
+ * decision about what to offer rather than two conditions in the page body.
+ */
+export function LaunchProgressNotice({ onStartAnother, state }: Readonly<{ onStartAnother: () => void; state: LaunchState }>) {
+  const note = publishingNote(state);
+  const wayOut = launchCannotProceed(state) && canStartAnotherLaunchDraft(state);
+  return <>
+    {note ? <p role="status"><TickerText symbols={coinTickers(state)} text={note} /></p> : null}
+    {wayOut ? <LaunchWayOut onStartAnother={onStartAnother} state={state} /> : null}
+  </>;
+}
+
 /** The shared page header and body for all four draft steps. */
 export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, children, before, after }: Readonly<{
   state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; children: ReactNode; before?: ReactNode; after?: ReactNode;
@@ -330,7 +344,6 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
   }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
 
-  const note = publishingNote(state);
   // Neither draws anything: one reads the wallet, the other the price the page waits for.
   const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
@@ -340,8 +353,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
         <>
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
-          {note ? <p role="status"><TickerText symbols={coinTickers(state)} text={note} /></p> : null}
-          {launchCannotProceed(state) && canStartAnotherLaunchDraft(state) ? <LaunchWayOut onStartAnother={resetFresh} state={state} /> : null}
+          <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
           <StepBody creatorXAvailable={context.creator_x_available} onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>
           {/* The preview the rail shows, for the widths that have no rail: a

@@ -28,7 +28,7 @@ const { createRoot } = await import("react-dom/client");
 const { toast: sonner } = await import("sonner");
 type ToastEntry = import("sonner").ToastT;
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
-const { LaunchPageFrame, LaunchWayOut } = await import("./LaunchScreen");
+const { LaunchPageFrame, LaunchProgressNotice, LaunchWayOut } = await import("./LaunchScreen");
 const { LaunchSheet } = await import("./LaunchReview");
 const { publishingNote } = await import("./launch-review-model");
 const { adoptLaunchDraft, useFreshLaunchReset } = await import("./use-launch-draft");
@@ -201,6 +201,19 @@ test("a coin already on chain is no reason to withhold the way out", () => {
   // the server would have refused a request it no longer makes.
   assert.notEqual(canStartAnotherLaunchDraft(stuck), canResetToFreshLaunchDraft(stuck),
     "these are two questions, and this launch answers them differently");
+});
+
+test("the notice says what is stuck and offers the way out together; a healthy draft gets neither", () => {
+  const stuck = stuckOnItsPool();
+  const waiting = renderToStaticMarkup(<LaunchProgressNotice onStartAnother={() => undefined} state={stuck} />);
+  assert.match(waiting, /waits on its pool/, "the note names what the launch is waiting for");
+  assert.match(waiting, /Start another coin/, "and the way out is in the same block, under the same condition");
+
+  // A draft nobody has launched yet is not stuck, so it is told nothing and
+  // offered nothing here: the header's own reset is its only way back.
+  const fresh = { ...stuck, publishing: false, publishError: null, stored: null };
+  assert.equal(renderToStaticMarkup(<LaunchProgressNotice onStartAnother={() => undefined} state={fresh} />), "",
+    "a draft that has not started says nothing about pools and offers no second coin");
 });
 
 test("the stuck launch's page names the coin, offers a way out, and threatens nothing", async (t) => {
