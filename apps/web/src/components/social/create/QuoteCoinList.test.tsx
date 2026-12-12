@@ -101,6 +101,10 @@ test("a coin the venues cannot support says why and answers no press", async () 
   });
   const blub = host.querySelector<HTMLButtonElement>('[role="radio"][data-q="BLUB"]')!;
   assert.equal(blub.getAttribute("aria-disabled"), "true");
+  // Focusable, not `disabled`: the row carries the reason, and a disabled
+  // button cannot be tabbed to, so a keyboard creator could never read why
+  // the coin they wanted is not on offer.
+  assert.equal(blub.disabled, false);
   assert.match(blub.textContent ?? "", /No DEX supports this coin\. Raise in another one\./);
   await act(async () => blub.click());
   assert.deepEqual(picked, []);

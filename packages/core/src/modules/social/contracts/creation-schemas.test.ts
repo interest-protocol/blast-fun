@@ -61,42 +61,16 @@ test("create-draft: every listed raise coin is a valid quote_type", () => {
 /**
  * The other direction, and the reason a raise coin must never simply be
  * deleted from `CREATE_QUOTES`: the accepted set is that list, and a draft
- * already saved with a coin outside it does not parse. The browser's draft
- * contract turns that into "unreadable" (`create-client.ts`), so the creator
- * cannot open their own saved work — not merely cannot save it. Retiring a
- * coin means keeping its type accepted here while the picker stops offering
- * it, so the stored drafts still load.
+ * already saved with a coin outside it does not parse. The server fails
+ * first — `parseDraft` throws on `quote_type` and the route answers
+ * `service_unavailable` (`create/route.ts`) — and the browser's own draft
+ * contract would turn the same answer into "unreadable"
+ * (`create-client.ts`). Either way the creator cannot open their own saved
+ * work, not merely cannot save it. Retiring a coin means keeping its type
+ * accepted here while the picker stops offering it.
  */
-/**
- * Every raise coin the app has offered, as a ledger rather than a mirror: an
- * entry is appended when a coin goes live and is never removed, and this list
- * is never regenerated from `CREATE_QUOTES` — a guard derived from the thing
- * it guards checks nothing. Adding a coin needs no edit here; the test below
- * is silent about anything new, so the catalog stays the single source.
- * Deleting one turns it red by name, which is the whole point: that coin's
- * saved drafts would stop opening, as the test above shows.
- *
- * The four at the end go live with this change, which is what puts them here.
- */
-const SHIPPED_QUOTE_TYPES: readonly string[] = [
-  "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI",
-  "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
-  "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI",
-  "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
-  "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP",
-  "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC",
-  "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI",
-  "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
-  "0xfa7ac3951fdca92c5200d468d31a365eb03b2be9936fde615e69f0c1274ad3a0::BLUB::BLUB",
-  "0xc466c28d87b3d5cd34f3d5c088751532d71a38d93a8aae4551dd56272cfb4355::manifest::MANIFEST",
-  "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP",
-];
-
-test("create-draft: a raise coin the app has offered never leaves the accepted set", () => {
-  for (const type of SHIPPED_QUOTE_TYPES) {
-    assert.ok(CREATE_QUOTE_TYPE_LIST.includes(type), `${type} has been offered, so it must stay accepted: a draft saved with it would stop opening. Retire it by keeping its type accepted while the picker drops it.`);
-  }
-});
+// The ledger that keeps a retired coin's drafts opening lives with the order
+// pin it shares an edit with: `create-quotes.test.ts`, `OFFERED_QUOTE_TYPES`.
 
 test("create-draft: a coin outside the raise list cannot be read back, so retiring one must keep its type", () => {
   const retired = "0x1111111111111111111111111111111111111111111111111111111111111111::old::OLD";
