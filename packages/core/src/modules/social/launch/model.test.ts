@@ -5,9 +5,10 @@ import { addProtocolAllocation } from "@interest-protocol/blast-sdk/launchpad";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 
-import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_QUOTES, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {
   blankLaunchDraft,
+  launchMaxAmount,
   LAUNCH_CURVE_SHAPE,
   launchDefaultAmounts,
   launchFigures,
@@ -256,4 +257,35 @@ test("a different pool opening price is allowed without forcing recipients", () 
 test("a first buy that rounds to no token units is a field issue", () => {
   const draft = finished({ curve_bps: 1, decimals: 6, virtual_quote: 1e9, graduation_target: 1e9, recipients: [{ label: "Team", address: `0x${"1".repeat(64)}`, bps: 9748 }], first_buy: .0001 });
   assert.ok(launchIssues(draft, { rules: RULES, logoUrl: LOGO }).length > 0);
+});
+
+/**
+ * A flat billion was SUI's headroom spent on every coin. BLUB holds two
+ * decimals and trades near a billionth of a cent, so a billion of them is a
+ * few dollars: the default $3,000 raise did not fit, and a creator could not
+ * type one that did. The cap comes from the coin now.
+ */
+test("the largest amount comes from the coin's decimals, not from a flat number", () => {
+  const u64 = 2n ** 64n - 1n;
+  for (const quote of CREATE_QUOTES) {
+    const cap = launchMaxAmount(quote.quote_type);
+    assert.ok(cap > 0, quote.symbol);
+    assert.ok(toAtomic(cap, quote.decimals) <= u64, `${quote.symbol} overflows u64 at its own cap`);
+    assert.equal(Number(cap.toFixed(4)), cap, `${quote.symbol} is not exact at the typed precision`);
+  }
+
+  // Nine-decimal coins keep exactly what they had.
+  assert.equal(launchMaxAmount(CREATE_SUI_QUOTE_TYPE), 1_000_000_000);
+  // A two-decimal coin was never near u64, and now says so.
+  const blub = CREATE_QUOTES.find((quote) => quote.symbol === "BLUB")!;
+  assert.equal(launchMaxAmount(blub.quote_type), 10_000_000_000_000);
+
+  // The $3,000 default at BLUB's price fits, which is the bug this fixes.
+  const amounts = launchDefaultAmounts(blub.quote_type, 0.00000000265);
+  assert.ok(amounts, "no default amounts for a coin worth a billionth of a cent");
+  assert.ok(amounts.graduation_target <= launchMaxAmount(blub.quote_type));
+  assert.ok(amounts.graduation_target > 1_000_000_000, "the old flat cap would have refused this");
+
+  // A coin the registry does not know falls back rather than throwing.
+  assert.equal(launchMaxAmount("0x2::nope::NOPE"), 1_000_000_000);
 });

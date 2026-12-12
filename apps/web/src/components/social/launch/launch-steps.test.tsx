@@ -82,8 +82,8 @@ test("Curve offers every admitted coin with its venues, lets the creator choose 
   for (const label of ["Raise in", "SUI", "Starting liquidity", "Raise target", "Starts at", "Graduates at", "On the curve", "Liquidity pool", "Unused", "Token split", "Recipients (optional)", "Blast", "Raise split", "Pool fee", "You", "Holders", "Auto-LP", "Buyback &amp; burn", "Curve trading fees", "65%", "35%"]) {
     assert.ok(words.includes(label), label);
   }
-  // The coin is a dropdown: its button names the chosen coin; the list opens on press.
-  assert.match(html, /<button[^>]*aria-haspopup="menu"[^>]*aria-label="Raise in SUI\. Change"[^>]*data-f="quote_type"/);
+  // The coin opens the shared Raise-in sheet: its button names the chosen coin.
+  assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*aria-label="Raise in SUI\. Change"[^>]*data-f="quote_type"/);
   assert.equal(words.match(/FDV/g)?.length, 3, "The pool opens with less supply after the burn");
   assert.match(words, /Pool opening/);
   const fixed = ready();

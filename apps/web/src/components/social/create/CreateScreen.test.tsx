@@ -1439,7 +1439,7 @@ test("the quote picker commits a checked pending row at zero ms under reduced mo
 
 async function quotePickerHarness() {
   const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
-  const { QuotePicker } = await import("./QuotePicker");
+  const { QuotePicker } = await import("./QuoteSheet");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -1471,7 +1471,7 @@ test("the quote picker offers coins across DEXs and rechecks pending picks", asy
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   const { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
-  const { QuotePicker } = await import("./QuotePicker");
+  const { QuotePicker } = await import("./QuoteSheet");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -1487,9 +1487,11 @@ test("the quote picker offers coins across DEXs and rechecks pending picks", asy
   createStore.reset(options);
   try {
     await act(async () => root.render(<Picker />));
-    assert.equal(row().getAttribute("aria-disabled"), "false");
+    // The shared control marks only an unavailable row, so a row a creator can
+    // pick carries no `aria-disabled` and is not a `disabled` button.
+    assert.equal(row().getAttribute("aria-disabled"), null);
+    assert.equal(row().disabled, false);
     assert.deepEqual(createStore.get().draft, draft);
-    assert.equal(row().getAttribute("aria-disabled"), "false");
     await act(async () => row().click());
     await settle();
     assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);

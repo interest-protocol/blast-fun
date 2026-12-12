@@ -104,7 +104,12 @@ export const LAUNCH_CREATOR_RECIPIENT_MAX = 256;
 export const LAUNCH_MAX_RECIPIENTS = 16;
 export const LAUNCH_DEAD_ADDRESS = `0x${"dead".padStart(64, "0")}`;
 export const LAUNCH_MAX_SELL_BURN_BPS = 5_000;
-/** Largest whole-coin amount a draft holds; every admitted Quote converts within u64. */
+/**
+ * Largest whole-coin amount a draft holds for a nine-decimal coin, and the
+ * fallback for a coin the registry does not know. `launchMaxAmount` is what
+ * callers use: a flat billion is SUI's headroom, and a coin worth a billionth
+ * of a cent could not raise three dollars under it.
+ */
 export const LAUNCH_MAX_AMOUNT = 1_000_000_000;
 /** Decimal places a typed Quote amount keeps. */
 export const LAUNCH_AMOUNT_DECIMALS = 4;
@@ -128,6 +133,27 @@ export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
  */
 export const launchAmountDecimals = (quoteType: string): number => Math.min(presaleTargetDecimals(quoteType), LAUNCH_AMOUNT_DECIMALS);
 
+/**
+ * The largest whole-coin amount a draft may hold in the coin it raises in.
+ * Two real ceilings, and the lower one wins, rounded down to a power of ten
+ * so the limit reads as a number rather than a remainder:
+ *
+ * - On chain the amount becomes atoms, so `amount x 10^decimals` must fit
+ *   u64, with a decade left over for the curve's own products.
+ * - In the browser it is a JS number that has to stay exact at the places the
+ *   field keeps (`launchAmountDecimals`).
+ *
+ * A nine-decimal coin keeps the billion it has always had; BLUB, which holds
+ * two decimals, gets ten trillion, because its ceiling was never u64.
+ */
+export function launchMaxAmount(quoteType: string): number {
+  const decimals = createQuoteOf(quoteType)?.decimals;
+  if (decimals === undefined) return LAUNCH_MAX_AMOUNT;
+  const chain = Number((2n ** 64n - 1n) / (10n ** BigInt(decimals) * 10n));
+  const exact = Number.MAX_SAFE_INTEGER / 10 ** launchAmountDecimals(quoteType);
+  return 10 ** Math.floor(Math.log10(Math.min(chain, exact)));
+}
+
 const significant = (value: number, digits: number): number => Number(value.toPrecision(digits));
 
 /**
@@ -140,7 +166,7 @@ export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<
   const places = launchAmountDecimals(quoteType);
   const target = Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places));
   const virtual = Number(significant((target * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
-  return target > 0 && target <= LAUNCH_MAX_AMOUNT && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
+  return target > 0 && target <= launchMaxAmount(quoteType) && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
 }
 
 /**
@@ -387,8 +413,8 @@ function field<T>(schema: z.ZodType<T>, value: unknown, name: string): T {
 
 const text = (value: unknown, max: number, name: string) => field(z.string().max(max), value, name);
 const bps = (value: unknown, name: string) => field(z.number().int().min(0).max(BPS), value, name);
-const amount = (value: unknown, name: string) => {
-  const parsed = field(z.number().min(0).max(LAUNCH_MAX_AMOUNT), value, name);
+const amount = (value: unknown, name: string, quoteType: string) => {
+  const parsed = field(z.number().min(0).max(launchMaxAmount(quoteType)), value, name);
   if (Number(parsed.toFixed(LAUNCH_AMOUNT_DECIMALS)) !== parsed) throw new LaunchDraftShapeError(name);
   return parsed;
 };
@@ -425,6 +451,8 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
   const creatorXHandle = normalizedCreatorX.ok ? normalizedCreatorX.value ?? creatorXInput : creatorXInput;
   const symbol = text(raw.symbol, LAUNCH_SYMBOL_MAX, "symbol");
   field(z.string().regex(/^[A-Z0-9_]*$/), symbol, "symbol");
+  // The coin decides how large an amount may be, so it is read first.
+  const quoteType = field(z.string().max(512), raw.quote_type, "quote_type");
   return {
     name: text(raw.name, LAUNCH_NAME_MAX, "name"),
     symbol,
@@ -432,9 +460,9 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
     decimals: field(z.number().int().min(0).max(18), raw.decimals, "decimals"),
     burnable: field(z.boolean(), raw.burnable, "burnable"),
     sell_burn_bps: field(z.number().int().min(0).max(LAUNCH_MAX_SELL_BURN_BPS), raw.sell_burn_bps, "sell_burn_bps"),
-    quote_type: field(z.string().max(512), raw.quote_type, "quote_type"),
-    virtual_quote: amount(raw.virtual_quote, "virtual_quote"),
-    graduation_target: amount(raw.graduation_target, "graduation_target"),
+    quote_type: quoteType,
+    virtual_quote: amount(raw.virtual_quote, "virtual_quote", quoteType),
+    graduation_target: amount(raw.graduation_target, "graduation_target", quoteType),
     curve_bps: bps(raw.curve_bps, "curve_bps"),
     pool_bps: bps(raw.pool_bps, "pool_bps"),
     recipients: recipients(raw.recipients, "recipients"),
@@ -447,7 +475,7 @@ export function parseLaunchDraft(value: unknown): LaunchDraft {
     auto_lp_fee_bps: bps(raw.auto_lp_fee_bps, "auto_lp_fee_bps"),
     burn_fee_bps: bps(raw.burn_fee_bps, "burn_fee_bps"),
     fee_recipients: recipients(raw.fee_recipients, "fee_recipients"),
-    first_buy: amount(raw.first_buy, "first_buy"),
+    first_buy: amount(raw.first_buy, "first_buy", quoteType),
     tagline: text(raw.tagline, 160, "tagline"),
     site: text(raw.site, LAUNCH_LINK_MAX, "site"),
     x_handle: bareXHandle(text(raw.x_handle, LAUNCH_LINK_MAX, "x_handle")).slice(0, LAUNCH_HANDLE_MAX),
