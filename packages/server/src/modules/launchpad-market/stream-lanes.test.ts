@@ -186,6 +186,38 @@ test("launches while the read is late keep New at 20 coins and drop the rest", (
   lanes.stop();
 });
 
+test("a newer publisher price gives connected and joining tabs the same daily move", (t) => {
+  const lanes = new HomeLanes(() => {});
+  t.after(() => lanes.stop());
+  const sent: string[] = [];
+  const receive = (bytes: Uint8Array) => { sent.push(new TextDecoder().decode(bytes)); };
+  const last = () => JSON.parse(sent.at(-1)!.split("data: ")[1]!);
+  lanes.join("new", receive);
+  lanes.apply(membership(1, [1]));
+  lanes.flush();
+  lanes.stats({ ...stats(1, 1, "100.00"), market: { market_cap_usd: "100.00", change_24h_bps: "-2377" },
+    windows: { "24h": { volume_usd: "320.87", change_bps: "-2377" }, "1h": { volume_usd: "10.00", change_bps: "50" } } });
+  lanes.flush();
+  assert.equal(last().stat[0].w["24h"][1], -2377);
+  for (const [revision, move] of [[2, -526], [3, 0]] as const) {
+    const next = membership(revision, [1]);
+    const read = next.lanes.new.coins[0]!;
+    next.lanes.new.coins[0] = { ...read, s: { ...read.s, t: revision * 1_000, c: move, w: { "24h": ["64.61", null] } } };
+    lanes.apply(next);
+    lanes.flush();
+    const update = last().stat[0];
+    assert.deepEqual(update.w["24h"], ["64.61", move]);
+    assert.equal(update.c, move);
+    assert.equal(update.w["1h"][1], 50, "a day comparison cannot replace an hourly one");
+    const joined = (bytes: Uint8Array) => receive(bytes);
+    lanes.join("new", joined);
+    const { i, ...numbers } = update;
+    assert.equal(last().add[0].i, i);
+    assert.deepEqual(last().add[0].s, numbers);
+    lanes.leave("new", joined);
+  }
+});
+
 test("a launch before New loads, a launch at the same time and a newer read all reach New", () => {
   const lanes = new HomeLanes(() => {});
   const sent: string[] = [];
