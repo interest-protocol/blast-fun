@@ -114,7 +114,11 @@
    * column's first 64px instead, which the column reserves (`DesktopHome.module.css`, `.column`):
    * the same 64px the header occupied inside the column before it moved up here.
    */
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .deskHeader {
+  /*
+   * On the bar itself, not its wrapper: the wrapper has no box (`display: contents`), so a margin
+   * written for it clears nothing and Home's header starts under the rail.
+   */
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .deskHeader > :global(.bar) {
     margin-inline-start: var(--rail);
   }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .main {

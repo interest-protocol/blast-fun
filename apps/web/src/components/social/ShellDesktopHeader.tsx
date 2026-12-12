@@ -38,6 +38,7 @@ import { usePayBalances } from "./app-home/use-home-rows";
 import { useHomeHeaderWallet } from "./app-home/use-trading-portfolio";
 import { useQuickBuy } from "./app-home/use-quick-buy";
 import { useViewerAvatar } from "./app-home/use-viewer-avatar.ts";
+import { useOnPhone } from "./app-home/use-home-board.ts";
 
 export type ShellDesktopHeaderProps = Readonly<{
   /** Whether this device may trade; the drawer's ⚡ and Sell are off without it. */
@@ -59,7 +60,20 @@ export type ShellDesktopHeaderProps = Readonly<{
   session: Readonly<{ accountState: HeaderAccountState; switchingWallet: boolean; signedIn: boolean }>;
 }>;
 
-export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHref, profileHref, session }: ShellDesktopHeaderProps) {
+/**
+ * The shell's desktop header. A phone never mounts it: hiding it with CSS still ran its reads, which
+ * cost a second portfolio read, a wallet identity read and a second market socket on every phone
+ * page. The width is read as Home reads it (`useOnPhone`) -- null until it is known, so the server's
+ * frame still draws the header and a phone drops it on its first client render. While it is unknown
+ * the money is drawn at rest, reading nothing, so that frame costs nothing either.
+ */
+export function ShellDesktopHeader(props: ShellDesktopHeaderProps) {
+  const onPhone = useOnPhone();
+  if (onPhone === true) return null;
+  return <DesktopHeaderChrome {...props} live={onPhone === false} />;
+}
+
+function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
   const extras = useHeaderExtras();
   const run = useShellActions();
   const router = useRouter();
@@ -96,7 +110,9 @@ export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHre
       buy={extras.buy}
       guestMenu={preferences}
       lead={extras.lead}
-      money={home ? extras.money : <ShellMoney session={session} trading={trading} />}
+      money={home ? extras.money : live
+        ? <ShellMoney session={session} trading={trading} />
+        : <ShellMoneyResting session={session} />}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
       switchingWallet={switchingWallet}
@@ -109,6 +125,21 @@ export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHre
 function ShellWalletSwitcher() {
   const { wallet } = useHomeHeaderWallet();
   return <HomeWalletSwitcher activeWallet={wallet} />;
+}
+
+/**
+ * The money before the width is known: the same pill, drawn at rest. It reads no portfolio, holds no
+ * quick buy and opens no price socket, so the frame a phone paints and then drops costs nothing. The
+ * ⚡ Preset still works, since it only reads the stored preset.
+ */
+function ShellMoneyResting({ session }: Readonly<{ session: ShellDesktopHeaderProps["session"] }>) {
+  const run = useShellActions();
+  const [presetOpen, setPresetOpen] = useState(false);
+  return <ShellHeaderMoney
+    balances={null} desktop={null} loading onCashSwap={() => run("openTrade")}
+    preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
+    signedIn={session.signedIn} walletReady={false}
+  />;
 }
 
 /**

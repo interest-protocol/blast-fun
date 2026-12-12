@@ -20,9 +20,15 @@ import { useSoundEnabled } from "#web/components/blast-feel/feel-sound-pref.ts";
 
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { useSoundSwitch } from "./settings/use-sound-switch";
+import { useOnPhone } from "./app-home/use-home-board.ts";
 
 
+/** The right-edge dock. A phone never mounts it, for the reason `ShellDesktopHeader` records. */
 export function ShellCorner() {
+  return useOnPhone() === true ? null : <CornerDock />;
+}
+
+function CornerDock() {
   const extras = useHeaderExtras();
   const soundOn = useSoundEnabled();
   const setSound = useSoundSwitch();

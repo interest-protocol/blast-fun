@@ -17,7 +17,12 @@
  * and in the shell's header above it, and under `.back` it lost its inline layout in the header --
  * the chevron sat at its natural size above the label instead of beside it.
  */
-.backLink { display: inline-flex; gap: .375rem; align-items: center; }
+/*
+ * Size and colour belong to the link, not the row: in the bar the row's rules do not reach it, and
+ * it drew at the header's own 15px white, louder than the page title under it. Both copies read as
+ * the quiet way back they are.
+ */
+.backLink { display: inline-flex; gap: .375rem; align-items: center; font-size: .8125rem; color: var(--muted); }
 .backLink svg { width: 1rem; height: 1rem; flex: none; }
 /* The 44px target belongs to the row, which is the copy a finger reaches. */
 @media (pointer: coarse) {
