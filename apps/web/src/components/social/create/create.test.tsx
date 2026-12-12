@@ -1071,3 +1071,18 @@ test("Runs for offers 1, 3 and 7 days; a draft saved at 14 days keeps it as a fo
   assert.deepEqual(runsFor(3), ["1 day", "3 days (on)", "7 days"]);
   assert.deepEqual(runsFor(14), ["1 day", "3 days", "7 days", "14 days (on)"]);
 });
+
+test("a fresh draft starts on a fee its venue offers, and on Cetus only when Cetus alone pairs the coin", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
+  try {
+    createStore.reset({ quotes: [CREATE_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]] }, bluefinOptions: { status: "unavailable" } });
+    assert.equal(createStore.get().draft.venue, "cetus", "Bluefin cannot pair it, so the fresh draft takes the venue that can");
+    assert.equal(createStore.get().draft.pool_fee, 10_000);
+    createStore.reset({ quotes: [CREATE_QUOTE_TYPE], bluefinOptions: { status: "ready", min_tick: -10, max_tick: 10 } });
+    assert.equal(createStore.get().draft.venue, "bluefin");
+    assert.equal(createStore.get().draft.pool_fee, 500, "1% is outside this tick range, so the nearest offered fee");
+  } finally {
+    createStore.reset();
+  }
+});

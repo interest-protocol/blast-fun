@@ -274,6 +274,9 @@ export const createStore = Object.freeze({
  * The draft on a venue that can take it: its own venue when that pairs with the
  * coin, otherwise the other venue when that one does, at the nearest fee. A saved draft that stays on its
  * venue keeps its terms; a fresh one also starts on a fee its venue offers.
+ * Saved drafts reach this only while Cetus is paused, where Cetus is never
+ * available; whoever deletes the pause must keep them out, or a saved Bluefin
+ * draft could move to Cetus.
  */
 function withAvailableVenue(current: CreateState, fresh = false): CreateDraft {
   const { draft } = current;
