@@ -67,9 +67,16 @@ function orders(context: SocialRequestContext): <Result>(
 }
 
 function openSettings(): PromotionSettings {
-  const settings = runtimeConfig().promotions;
-  if (settings === null || settings.spots === 0) throw new PromotionsClosed();
-  return settings;
+  const config = runtimeConfig();
+  if (config.promotions === null || config.promotions.spots === 0) throw new PromotionsClosed();
+  // Nothing is sold while this deployment cannot show a paid spot. The reads
+  // are switched on separately, because they have to wait for the migration to
+  // reach the database Home reads -- and a deployment that takes 25 SUI for a
+  // spot it does not display is selling nothing. Days already paid for are
+  // unaffected: settling never asks this, and placement starts the moment the
+  // read is on.
+  if (!config.promotedSpotsRead) throw new PromotionsClosed();
+  return config.promotions;
 }
 
 class PromotionsClosed extends Error {}

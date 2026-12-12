@@ -162,6 +162,13 @@ there fails inside Home's transaction, which takes its whole snapshot down —
 not just the paid spots. So selling and showing are separate switches, and the
 order is: migrate, then turn the read on, then set a treasury and sell.
 
+Nothing is sold while the read is off, even with a treasury set and a price in
+place: a deployment that takes 25 SUI for a spot it cannot display is selling
+nothing. The buying route answers `closed`, exactly as it does while
+promotions are paused. Days already paid for are not affected — settling a
+payment that already happened never asks this, and placement begins the moment
+the read is on.
+
 ## Load
 
 Placement costs one database read per window for the whole fleet, shared the
