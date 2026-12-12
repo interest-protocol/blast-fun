@@ -27,6 +27,7 @@ import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
 import { FlipIcon, KnowCheckIcon } from "./icons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
+import { sideInFocus, flipLabel, sideWords } from "./swap-side-words.ts";
 import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary, type SwapWalletFee, type TxRow } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
 import { useTradeQuoteQuery } from "../trade/trade-quote-query.ts";
@@ -594,35 +595,8 @@ function swapDescription({ id, balancePending, warning, review, quoteError, cost
  * Swap board would otherwise read "Buy". Written here rather than in the component because two
  * more ternaries in it crossed the complexity the react-doctor gate allows.
  */
-/**
- * Whether this screen is deciding about one coin, and so has a side to name.
- *
- * A meme coin in focus means buying or selling it, inline on its page or in the sheet a trader
- * opened from a row -- the sheet included, because that is exactly where someone is deciding. The
- * universal Swap board focuses a base asset instead, and SUI for USDC is neither a buy nor a sell:
- * it gets "Pay" and a bare flip, as it did before any of these words existed.
- */
-export function sideInFocus(focus: string | null): boolean {
-  return focus !== null && focus !== "sui" && focus !== "usdc";
-}
 
-/**
- * The flip's spoken name carries the word printed on it: "Flip to buy AUG" where the eye reads "Buy".
- * Flipping a buy leaves you selling what you were receiving, and flipping a sell leaves you buying
- * what you were paying with, which is why the two cases name opposite sides of the pair.
- */
-export function flipLabel(flipWord: string | null | undefined, inSymbol: string, outSymbol: string): string {
-  if (flipWord === "Sell") return `Flip to sell ${outSymbol}`;
-  if (flipWord === "Buy") return `Flip to buy ${inSymbol}`;
-  return `Flip: sell ${outSymbol} for ${inSymbol} instead`;
-}
 
-export function sideWords(action: ReturnType<typeof tradeAction> | null) {
-  if (action === null) return { payLabel: "Pay", flipWord: null };
-  if (action === "buy") return { payLabel: "You pay", flipWord: "Sell" };
-  if (action === "sell") return { payLabel: "You sell", flipWord: "Buy" };
-  return { payLabel: "You sell", flipWord: null };
-}
 
 function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWord, receiveLabel, id, field, inCoin, outCoin, locked, onField, inputRef, onPick, panels, flip, presets }: Readonly<{
   balancePending: boolean; inBalanceShown: boolean; outReading: boolean; payLabel: string; flipWord?: string | null; receiveLabel: string; id: string; field: TradeAmount; inCoin: WalletCoinView; outCoin: WalletCoinView; locked: boolean;

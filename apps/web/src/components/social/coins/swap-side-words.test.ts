@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { flipLabel, sideInFocus, sideWords } from "./SwapForm.tsx";
+import { flipLabel, sideInFocus, sideWords } from "./swap-side-words.ts";
 
 /**
  * The words that name a trade's sides. Pinned here rather than only through a rendered screen,
