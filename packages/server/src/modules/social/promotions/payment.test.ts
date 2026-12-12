@@ -10,7 +10,7 @@ import { SPONSOR_RESERVATION_STATES, type SponsorReservationState } from "@blast
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { PromotionState } from "@blast/core/modules/social/contracts/promotions.ts";
 
-import { recordedPayment, settleVerdict } from "./orders.ts";
+import { owedAction, recordedPayment, settleVerdict } from "./orders.ts";
 import { promotionPayment, shortOfSui } from "./payment.ts";
 
 const TREASURY = normalizeSuiAddress("0xb1a57");
@@ -142,4 +142,18 @@ test("a wallet too short for the price is the buyer's to fix, not an outage", ()
     assert.equal(shortOfSui(new Error(other)), false, other);
   }
   assert.equal(shortOfSui("Insufficient balance of everything"), false, "a bare string is not an error we recognise");
+});
+
+/**
+ * What the buy path does about a lapsed order of this buyer's for the coin they
+ * are buying again. Every verdict, because the one that charges twice is
+ * whichever one is missing: a payment that may still land must never let a
+ * second order be sold.
+ */
+test("a lapsed order of your own decides whether anything is sold", () => {
+  assert.equal(owedAction("pay_out"), "settle", "the money is here: revive the day, sell nothing");
+  assert.equal(owedAction("ask_chain"), "settle", "the money may be here: ask, and never sell meanwhile");
+  assert.equal(owedAction("done"), "show", "already a day: nothing to buy");
+  assert.equal(owedAction("nothing_owed"), "sell", "no payment will land: a fresh order is right");
+  assert.equal(owedAction("not_mine"), "sell", "somebody else's order cannot settle for this buyer");
 });

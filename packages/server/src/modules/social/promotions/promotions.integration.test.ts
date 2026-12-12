@@ -16,6 +16,7 @@ import {
   pullPromotion,
   readBuyerPromotions,
   readLivePromotions,
+  readOwnLapsedOrder,
   readPromotion,
   readPromotionOffer,
   readPromotionOpening,
@@ -234,6 +235,81 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     assert.equal(body.orders[0]?.owes_attention, true);
     assert.equal(body.orders[0]?.payment_status, "success");
     assert.equal(body.orders.filter((row) => row.owes_attention).length, 1, "and nothing else is flagged");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/**
+ * The three ways a payment could have bought less than a day, each one proved
+ * by Fable's review probe before it was fixed (PR 598, 2026-12-12). Written as
+ * the probe ran them: the real store, the real schema, no mocks.
+ */
+test("promoted coins: a payment buys one day, and only a day that exists", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "promotions-money-test");
+  const run = <Result>(operation: (orders: PromotedOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-promoted")), { label: "promotions-money-test" });
+  const price = { amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 24 };
+  const coin = (byte: string) => `0x${byte.repeat(32)}`;
+  const buyerOf = (byte: string) => `0x${byte.repeat(32)}`;
+  try {
+    const t0 = new Date("2026-12-12T12:00:00.000Z");
+    // Ten minutes on: every hold above has lapsed, and nothing has swept them,
+    // because only a buy request sweeps and nobody has bought since.
+    const later = new Date(t0.getTime() + 10 * 60_000);
+
+    // Two paid days, and two orders whose buyers closed the tab after paying.
+    const first = await run((orders) => holdPromotion(orders, { coinKey: coin("11"), buyer: buyerOf("01"), ...price, now: t0 }));
+    const second = await run((orders) => holdPromotion(orders, { coinKey: coin("12"), buyer: buyerOf("02"), ...price, now: t0 }));
+    for (const [order, digest] of [[first, DIGEST], [second, SECOND_DIGEST]] as const) {
+      assert.equal((await run((orders) => settlePromotion(orders, { id: order.promotion_id, digest, spots: 4, now: t0 }))).status, "paid");
+    }
+    const lapsedOne = await run((orders) => holdPromotion(orders, { coinKey: coin("13"), buyer: buyerOf("03"), ...price, now: t0 }));
+    const lapsedTwo = await run((orders) => holdPromotion(orders, { coinKey: coin("14"), buyer: buyerOf("04"), ...price, now: t0 }));
+    const lapsedThree = await run((orders) => holdPromotion(orders, { coinKey: coin("15"), buyer: buyerOf("05"), ...price, now: t0 }));
+
+    // All three pay late. The first two fill the board; the third is a fifth
+    // day on four spots, which is what settling an unswept lapsed hold used to
+    // write without ever checking the capacity.
+    const third = await run((orders) => settlePromotion(orders, { id: lapsedOne.promotion_id, digest: THIRD_DIGEST, spots: 4, now: later }));
+    const fourth = await run((orders) => settlePromotion(orders, { id: lapsedTwo.promotion_id, digest: FOURTH_DIGEST, spots: 4, now: later }));
+    const fifth = await run((orders) => settlePromotion(orders, { id: lapsedThree.promotion_id, digest: FIFTH_DIGEST, spots: 4, now: later }));
+    assert.equal(third.status, "paid", "a late payment still buys its day while a spot is free");
+    assert.equal(fourth.status, "paid");
+    assert.equal(fifth.status, "no_spot", "the fifth payment is told the board is full, not given a fifth spot");
+    const live = await run((orders) => readLivePromotions(orders, new Date(later.getTime() + 1_000)));
+    assert.equal(live.length, 4, "four spots, four paid days");
+    const offer = await run((orders) => readPromotionOffer(orders, new Date(later.getTime() + 1_000)));
+    assert.equal(offer.taken, 4);
+
+    // A day later every day above has ended, so the board is clear again.
+    const nextDay = new Date(later.getTime() + 26 * 3_600_000);
+    await run((orders) => sweepPromotions(orders, nextDay));
+
+    // Someone pays late for a coin another buyer has bought since. The live
+    // index refuses the write; the buyer is told the board is full, which is
+    // what it is for them, rather than shown an internal error.
+    const mine = await run((orders) => holdPromotion(orders, { coinKey: coin("16"), buyer: buyerOf("06"), ...price, now: nextDay }));
+    await run((orders) => releasePromotionHold(orders, mine.promotion_id, nextDay));
+    const theirs = await run((orders) => claimPromotionSpot(orders, { coinKey: coin("16"), buyer: buyerOf("07"), ...price, spots: 4, now: nextDay }));
+    assert.equal(theirs.status, "held");
+    const late = await run((orders) => settlePromotion(orders, { id: mine.promotion_id, digest: SIXTH_DIGEST, spots: 4, now: nextDay }));
+    assert.equal(late.status, "no_spot", "a coin somebody else now holds is a full board, not a 500");
+
+    // And the read the buy path uses to find a payment of this buyer's that
+    // landed after their hold lapsed, so they are never sold the same day
+    // twice. It finds their own order for that coin, and nobody else's.
+    const own = await run((orders) => readOwnLapsedOrder(orders, { coinKey: coin("16"), buyer: buyerOf("06") }));
+    assert.equal(own?.promotion_id, mine.promotion_id, "their lapsed order for this coin");
+    assert.equal(await run((orders) => readOwnLapsedOrder(orders, { coinKey: coin("16"), buyer: buyerOf("07") })), null,
+      "not the other buyer's order for the same coin");
+    assert.equal(await run((orders) => readOwnLapsedOrder(orders, { coinKey: coin("17"), buyer: buyerOf("06") })), null,
+      "and not their order for a different coin");
   } finally {
     await web.end();
     await database.drop();

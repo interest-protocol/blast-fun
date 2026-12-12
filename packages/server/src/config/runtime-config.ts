@@ -277,10 +277,21 @@ function promotionSettings(environment: Environment): PromotionSettings | null {
   // The raw value, not the normalized one: `normalizeSuiAddress` zero-pads, so
   // a truncated address like `0xdead` would pass as a real one and every
   // payment would go to an address nobody holds.
-  if (!isValidSuiAddress(treasury) || treasury === ZERO_ADDRESS) {
-    // The zero address passes the format check — it is a well-formed 32-byte
-    // address that nobody holds — so it is refused by name. Ours, not the
-    // SDK's: `isValidSuiAddress` documents itself as a shape check.
+  if (!isValidSuiAddress(treasury) || normalizeSuiAddress(treasury) === ZERO_ADDRESS) {
+    // Two different checks, on two different values, and both are needed.
+    //
+    // The shape check uses the raw value because `normalizeSuiAddress`
+    // zero-pads: `0xdead` normalizes into a well-formed address nobody holds,
+    // and every payment would go there.
+    //
+    // The zero check uses the normalized value because the zero address has
+    // more than one spelling. `0x` and 64 zeros is the obvious one; `0X` with
+    // a capital X, and 64 zeros with no prefix at all, both pass the shape
+    // check and both normalize to the same address nobody holds. Comparing the
+    // raw text would catch only the spelling I happened to think of.
+    //
+    // Ours, not the SDK's: `isValidSuiAddress` documents itself as a shape
+    // check, and the zero address is a real shape.
     throw new Error("BLAST_PROMOTION_TREASURY must be a full 32-byte Sui address that is not the zero address.");
   }
   const sui = environment.BLAST_PROMOTION_PRICE_SUI?.trim();

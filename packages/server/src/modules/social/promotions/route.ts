@@ -37,6 +37,8 @@ import {
   extendPromotionHold,
   holdsAvailable,
   readBuyerPromotions,
+  owedAction,
+  readOwnLapsedOrder,
   readPromotion,
   settleVerdict,
   readPromotionOffer,
@@ -105,8 +107,10 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     return readPromotionOpening(promoted, { coinKey, buyer, now });
   }, "social.promotion_opening");
 
-  const early = opening.ownHold === null ? await wouldRefuse(opening, settings, coinKey, now) : null;
-  if (early) return refused(context, early, early === "no_spot" ? opening.freeAtMs : undefined);
+  // Everything that answers without selling: a refusal, or a day this buyer has
+  // already paid for.
+  const answered = await beforeSelling(context, { caller, buyer, coinKey, settings, opening, now });
+  if (answered) return answered;
 
   // The order exists before the payment is built, so the id the gas pool
   // reserves is the order's own and a second ask returns the first answer. The
@@ -139,10 +143,15 @@ async function buy(context: SocialRequestContext): Promise<Response> {
       signal: AbortSignal.any([context.request.signal, AbortSignal.timeout(20_000)]),
       reservationId: order.promotion_id,
     });
-    // The hold now covers the whole window the payment can execute in.
-    await inTransaction((promoted) => extendPromotionHold(
+    // The hold now covers the whole window the payment can execute in. If it is
+    // no longer there to extend, another ask of this buyer's released it while
+    // these bytes were being built, and handing them over would ask them to pay
+    // for a spot their order does not hold. They are told the spots are gone,
+    // which is true of this order, and nothing they signed can be charged.
+    const held = await inTransaction((promoted) => extendPromotionHold(
       promoted, order.promotion_id, new Date(sponsorship.expires_at_ms + PROMOTION_SETTLE_GRACE_MS), new Date(),
     ), "social.promotion_extend");
+    if (!held) return refused(context, "no_spot", null);
     // The order's own terms, never the current price list: a recovered hold
     // hands back the bytes built at the first ask, and those charge the amount
     // stored on the order. Reporting today's price would show a buyer a number
@@ -247,6 +256,79 @@ async function settle(context: SocialRequestContext): Promise<Response> {
   }
   const latest = await inTransaction((promoted) => readPromotion(promoted, id), "social.promotion_reread");
   return context.json(latest ? record(latest) : record(order));
+}
+
+/**
+ * The answer when this request should not sell anything: the refusals a coin or
+ * a full board earns, and the day this buyer has already paid for. Null when
+ * the sale may go ahead.
+ *
+ * A buyer holding this coin already skips both: their hold is the answer, and
+ * `claimPromotionSpot` hands it straight back.
+ */
+async function beforeSelling(
+  context: SocialRequestContext,
+  request: Readonly<{
+    caller: NonNullable<SocialRequestContext["caller"]>;
+    buyer: string;
+    coinKey: string;
+    settings: PromotionSettings;
+    opening: PromotionOpening;
+    now: Date;
+  }>,
+): Promise<Response | null> {
+  const { caller, buyer, coinKey, settings, opening, now } = request;
+  if (opening.ownHold !== null) return null;
+  const early = await wouldRefuse(opening, settings, coinKey, now);
+  if (early) return refused(context, early, early === "no_spot" ? opening.freeAtMs : undefined);
+  return owedDay(context, { caller, buyer, coinKey, spots: settings.spots, now });
+}
+
+/**
+ * The answer for a buyer who already paid for this coin and never got the day,
+ * or null when there is no such order and the sale may go ahead.
+ *
+ * Their hold lapsed, so nothing on screen says the spot is theirs, and tapping
+ * Promote again would open a second order and ask for the price a second time.
+ * What happens instead is what the settle route would do: the payment is
+ * confirmed from the reservation, or from the chain while it is still in
+ * flight, and the day is revived on the order that paid for it.
+ *
+ * A payment still in flight returns the order untouched rather than selling a
+ * new one. The buyer sees the order they have, and settling it is what they do
+ * next -- signing again while the first payment may yet land is the one thing
+ * that must not happen here.
+ */
+async function owedDay(
+  context: SocialRequestContext,
+  request: Readonly<{ caller: NonNullable<SocialRequestContext["caller"]>; buyer: string; coinKey: string; spots: number; now: Date }>,
+): Promise<Response | null> {
+  const { caller, buyer, coinKey, spots, now } = request;
+  const inTransaction = orders(context);
+  const lapsed = await inTransaction(
+    (promoted) => readOwnLapsedOrder(promoted, { coinKey, buyer }),
+    "social.promotion_own_lapsed",
+  );
+  if (lapsed === null) return null;
+  const store = new PostgresSponsorExecutions(databaseFor("write"));
+  const reservation = await store.find(lapsed.promotion_id, sponsorAccountKey(caller));
+  const verdict = settleVerdict(lapsed, buyer, reservation);
+  const action = owedAction(verdict);
+  // No payment will ever land on it: the sale goes ahead as a fresh order.
+  if (action === "sell") return null;
+  if (action === "show") return context.json(record(lapsed));
+  if (reservation === null) return null;
+  const paid = verdict === "pay_out" || await chainHasPayment(context, store, reservation, now);
+  if (!paid) return context.json(record(lapsed));
+  const settled = await inTransaction(
+    (promoted) => settlePromotion(promoted, { id: lapsed.promotion_id, digest: reservation.digest, spots, now }),
+    "social.promotion_settle_owed",
+  );
+  if (settled.status === "paid") return context.json(settled.order);
+  // Paid, and the board filled while they were away. Their money is on the
+  // operator list as owed, and they are told the spots are gone rather than
+  // sold a second day for the same coin.
+  return refused(context, "no_spot", null);
 }
 
 /**

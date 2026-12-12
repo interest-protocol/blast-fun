@@ -65,12 +65,26 @@ if Trending would show it anyway:
 
 A coin that already holds a spot cannot be bought again until its day ends.
 
-One limit worth stating plainly: a paid spot can only lift a coin the list
-already holds. Eligibility checks the coin against the 24-hour window, which is
-the one Home opens on, so a promoted coin always sits in that list. In a
-narrower window a quiet coin can fall under the dust line Home applies to every
-list, and there it keeps no spot — the day still runs, and the spot is there in
-the window the trader arrives on.
+A paid coin is put into the list by id, and this is the part that took a
+blocker to get right. Trending builds its own candidates from live curves that
+somebody traded a non-tiny amount of inside the window, and placement can only
+reorder coins the list already holds. A quiet curve — no trade in the last day,
+which is exactly the kind of coin whose owner buys visibility — is not in that
+set at all, so checking eligibility at the moment of sale was not enough: the
+buyer paid and was lifted nowhere, and nothing looked wrong, because a paid
+order in a normal state is what a working one looks like. The same gap opened
+mid-day whenever a promoted coin's last trade aged out of the window. So the
+paid keys are read by id and merged into the candidates on every Trending read,
+which reaches every kind of coin and does not depend on when it last traded.
+
+Two limits stay, and both are deliberate:
+
+- In a narrower window a quiet coin can fall under the dust line Home applies
+  to every list, and there it keeps no spot. The day still runs, and the spot
+  is there in the window the trader arrives on.
+- A coin that falls under the dust line mid-day loses its placement for as long
+  as it is under it. Paying does not buy an exception to the line, and
+  eligibility refused the sale if it was already under it.
 
 ## How the money works
 
@@ -108,13 +122,21 @@ amount and the price list are written on the order, and asking again for a
 promotion you already hold returns the terms that order charges, never today's,
 because the bytes waiting to be signed are the ones built at the first ask.
 
-There is one case where a payment arrives and no day can be given: the hold
-lapsed, the buyer came back later, and by then all four spots were taken. A
-fifth paid day would be a spot we cannot show, so the order stays as it is and
-the operator list flags it. Either a spot frees and settling works, or the
-buyer is refunded. This is rare by construction — a hold lives as long as its
-payment can execute — but it is money we hold, so it is visible rather than
-silent.
+A hold can lapse while its payment is still on its way, and that is not an
+edge case to wave away. Two minutes is the hold; the gas pool can spend twenty
+seconds executing and more confirming, and the day is only written when
+something asks for it. A buyer who signs and closes the tab has no browser left
+to ask, so their hold lapses on the timer while their SUI is on chain. That is
+why an expired order settles at all, and why the buy path now revives one
+before selling anything: the money arrived, so the day is owed whenever they
+come back for it.
+
+What is left after that is the one case where a payment arrives and no day can
+be given: the hold lapsed, the buyer came back later, and by then all four
+spots were taken. A fifth paid day would be a spot we cannot show, so the order
+stays as it is and the operator list flags it. Either a spot frees and settling
+works, or the buyer is refunded. It is money we hold, so it is visible rather
+than silent.
 
 Three things follow from building the payment on the server. A buyer cannot pay
 for a cheap order and claim an expensive spot, because the order and the
@@ -162,6 +184,16 @@ there fails inside Home's transaction, which takes its whole snapshot down —
 not just the paid spots. So selling and showing are separate switches, and the
 order is: migrate, then turn the read on, then set a treasury and sell.
 
+**The Dev Home publisher is a third switch, and it has none.** It builds its own
+read context and never asks for paid spots, so the document dev traders actually
+land on cannot show one. Setting a treasury on dev today would sell days that
+dev never displays. It cannot simply be turned on either: the publisher reads a
+replica migrated from `main`, and until `main` has `0185` a read of that table
+fails inside its snapshot transaction and takes the whole dev document down. So
+dev sells nothing until `main` carries the migration and the publisher asks for
+the spots. Production is not affected: it reads the replica of the database the
+migration runs on.
+
 Nothing is sold while the read is off, even with a treasury set and a price in
 place: a deployment that takes 25 SUI for a spot it cannot display is selling
 nothing. The buying route answers `closed`, exactly as it does while
@@ -199,6 +231,47 @@ for its payment. An order the gas pool recorded as a success that never became
 a day is money we hold with nothing to show for it, and the list flags it. That
 is the one thing on this page to act on without being asked: settle it if a
 spot is free, or refund it.
+
+One hole in that flag, named here because the list is what we would act on: it
+reads the gas pool's own record, so a payment the pool never finished recording
+— the call timed out and the transaction landed later — is not flagged, and
+after a hundred newer orders it is off the end of the list. The buyer settling
+their own order still works and still revives the day, so this is money found
+by a buyer asking rather than by us noticing. Reconciling the pool's
+reservations against the orders table would close it.
+
+## What a buyer is protected from
+
+Each of these was a way to pay and get less than a day. They are listed because
+a reader deserves to know which ones are closed by code and which by a person.
+
+- **Paying twice for one day.** A hold lapses on a two-minute timer, while a
+  payment lands when the chain lands it. A buyer whose SUI arrived after their
+  hold ran out saw an unsold coin, and tapping Promote again opened a second
+  order at full price. The buy path now looks for their own lapsed order for
+  that coin first and revives the day they paid for. While a payment is still in
+  flight it sells nothing at all: signing again is the one thing that must not
+  happen there.
+- **A fifth day on four spots.** Settling a lapsed hold that nothing had swept
+  skipped the capacity check. Settling now sweeps under the same lock the claim
+  takes, so a lapsed order is held to the same count as a new one.
+- **An internal error instead of an answer.** A late payment for a coin someone
+  else has since bought used to hit the unique index and surface as a 500 on
+  every retry. The coin is now checked before the write, under that lock;
+  catching the violation afterwards cannot work, because the aborted
+  transaction takes the next read down with it.
+- **Bytes for a spot the order no longer holds.** Two asks at once from one
+  buyer could race: the second fails and releases the hold while the first is
+  still building the payment, and the first then handed over bytes anyway.
+  Extending the hold now reports whether the hold was still there, and the
+  buyer is told the spots are gone instead of being asked to sign.
+- **A spot that does not exist.** The payment is built by the server, for a
+  fixed amount to a fixed address, and the gas pool checks it again.
+
+The one case left open on purpose: a payment lands while the buyer is away and
+every spot fills before they return. No day can be written — there is nowhere to
+show it — so the money sits with the order flagged as owed on the operator list,
+to settle when a spot frees or to refund. It is visible rather than impossible.
 
 ## Known follow-ups
 

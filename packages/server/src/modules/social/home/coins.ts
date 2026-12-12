@@ -1415,6 +1415,13 @@ export async function readHomeDiscoverBase(
   const sidesOf = ({ bounds, window, requestMs }: DiscoverSnapshot, sales: SaleScope) =>
     step("sides", () => readSides(db, { span: homeSpan(window, bounds), bounds, kinds, sales, actors: { kind: "everyone" } },
       context.includeRecentBuys ? requestMs - HOME_RECENT_BUY_MS : undefined));
+  // Started before the facts read so the two overlap: the paid spots decide
+  // which coins the facts read has to reach, and a quiet coin that paid is not
+  // in Trending's own source.
+  const promotedRows: Promise<readonly LivePromotion[]> = context.includePromoted
+    ? sharedPromotions(db, context.nowMs, cache, step)
+    : Promise.resolve([]);
+  void promotedRows.catch(() => {});
   const load = async () => {
     const [bounds, asOf] = await step("bounds", () => readBoundsAndAsOf(db, context.nowMs));
     const snapshot = {
@@ -1428,7 +1435,7 @@ export async function readHomeDiscoverBase(
     const sides = sidesOf(snapshot, scope);
     // Activity can fail before facts publish. The caller still awaits its original promise.
     void sides.catch(() => {});
-    return { snapshot, facts: await facts, sides };
+    return { snapshot, facts: await withPromoted(db, await facts, await promotedRows, span, context, step), sides };
   };
   const { snapshot, facts, sides: pendingSides } = cache
     ? await readDiscoverFacts(cache, homeDiscoverBaseKey(window, stage, context), load,
@@ -1453,9 +1460,9 @@ export async function readHomeDiscoverBase(
   const [{ candidates, markets: trackedMarkets }, dexVolumes, promoted] = await Promise.all([
     withTrackedMarket(live, { ...context, nowMs: snapshot.requestMs }, step),
     context.includeDexVolume ? step("base_dex_volumes", () => readDexVolumes(db, onDex(live.map(({ facts }) => facts).filter((row) => !isPresaleNotTrading(row))), span.window, bounds, kinds)) : undefined,
-    // Four rows at most, changing a few times a day: one read serves the fleet
-    // for the same window the facts are shared for.
-    context.includePromoted ? sharedPromotions(db, snapshot.requestMs, cache, step) : [],
+    // Read above, before the facts: four rows at most, changing a few times a
+    // day, one read for the fleet. Failing it costs the paid spots, never Home.
+    promotedRows.catch(() => []),
   ]);
   // Volume (and Relevant, which weighs it) ranks by the same aggregate the cell shows.
   const scored = candidates.map((candidate) => {
@@ -1466,6 +1473,38 @@ export async function readHomeDiscoverBase(
     return { ...candidate, inputs, score: relevanceScore({ ...candidate, inputs }, span.window, span.toMs) };
   });
   return { asOf, bounds, span, kinds, sides, candidates: scored, dexVolumes, trackedMarkets, promoted };
+}
+
+/**
+ * The facts a page needs, with the coins that paid for a spot added when
+ * Trending's own source does not reach them.
+ *
+ * Trending lists live curves that someone traded a non-tiny amount of inside
+ * the window (`homeTrendingCoinSources`), while a paid spot is a row we wrote
+ * ourselves. A quiet curve -- no trade in the last day, which is exactly the
+ * kind of coin that buys visibility -- is absent from that source, and the
+ * placement only reorders coins the list already holds, so without this the
+ * buyer pays 25 SUI and is lifted nowhere. The same gap opens mid-day when a
+ * promoted coin's last trade ages out of the window.
+ *
+ * Read by id, which reaches every branch of the sources, and only for the keys
+ * the first read missed: usually none, at most four.
+ */
+async function withPromoted(
+  db: ReadableDatabase,
+  facts: ReadonlyMap<string, FactsRow>,
+  promoted: readonly LivePromotion[],
+  span: HomeSpan,
+  context: HomeReadContext,
+  step: ReturnType<typeof readSteps>,
+): Promise<ReadonlyMap<string, FactsRow>> {
+  const missing = promoted.map(({ coinKey }) => coinKey).filter((key) => !facts.has(key));
+  if (missing.length === 0) return facts;
+  const added = await step("promoted_facts", () => readCoinFacts(db, idsScope(missing), span, context));
+  if (added.size === 0) return facts;
+  const merged = new Map(facts);
+  for (const [key, row] of added) merged.set(key, row);
+  return merged;
 }
 
 /**
