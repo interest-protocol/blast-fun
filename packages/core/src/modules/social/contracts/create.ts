@@ -475,15 +475,24 @@ export const createDraftRequestSchema = z.strictObject({
  * *accept* stays the derived list (`createDraftSchema.quote_type`), because a
  * creator can only have picked a coin their own build offered them.
  *
- * One case that leaves open, weighed and priced rather than missed: two tabs
- * on different builds. A creator picks a new coin on the new build, and a tab
- * still on the old one loads that draft, whose `quote_type` it has never
- * heard of, so the answer fails. It needs two concurrent builds, it costs a
- * reload, and closing it means a second inlined copy of the whole draft shape
- * in the published schema — 449 lines against the 3 below. If this ever
- * arrives as a real report, start here.
+ * One case that leaves open, weighed rather than missed: two tabs on
+ * different builds. A creator picks a new coin on the new build; a tab still
+ * on the old one loads that draft, whose `quote_type` it has never heard of,
+ * and the read fails. It costs a reload.
+ *
+ * Before paying for it, read the rest of the path. **Relaxing this field does
+ * not fix it**: `create-client.ts` hands the parsed answer to `parseDraft`,
+ * which checks `quote_type` against `CREATE_QUOTES` (`create/model.ts`) and
+ * throws anyway. A fix is both layers, and the schema half alone costs a
+ * second inlined copy of the whole draft shape in the published schema —
+ * 449 lines against the 3 below.
+ *
+ * The same mismatch during a rolling deploy has no cure at all: an old
+ * backend instance refuses the new coin in `storedDraftOf` and answers
+ * `service_unavailable`, which no reload helps. It ends when the old
+ * instances do.
  */
-const storedQuoteTypeSchema = z.string().max(512).meta({"description": "The coin the sale raises, as stored. Any coin tag: a build older than the backend must still read its own drafts."});
+const storedQuoteTypeSchema = z.string().max(512).meta({"description": "A coin tag. Loose on purpose: a build older than the backend must read a list naming coins it has never heard of."});
 
 export const createDraftResponseSchema = z.strictObject({
   draft_id: z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "u")),

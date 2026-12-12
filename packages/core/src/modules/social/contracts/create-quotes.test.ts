@@ -108,7 +108,11 @@ test("every raise coin the app has offered is still offered, in the same place",
   ]);
   // The catalog coins follow in `raiseIn` order, and the number on each row
   // fixes the place the list above pins.
-  assert.deepEqual(CATALOG_QUOTE_COINS.map((coin) => ("raiseIn" in coin ? coin.raiseIn : null)), [1, 2, 3, 4], "the places are a sequence with no gaps");
+  assert.deepEqual(
+    CATALOG_QUOTE_COINS.map((coin) => ("raiseIn" in coin ? coin.raiseIn : null)),
+    CATALOG_QUOTE_COINS.map((_, index) => index + 1),
+    "the places are a sequence with no gaps, in order: computed, so adding a coin costs no edit here",
+  );
   // Every catalog row that carries a place is here, so a flagged coin cannot
   // be left out of the registry by sitting somewhere unexpected in the list.
   assert.equal(CORE_COINS.filter((coin) => "raiseIn" in coin).length, CATALOG_QUOTE_COINS.length);
