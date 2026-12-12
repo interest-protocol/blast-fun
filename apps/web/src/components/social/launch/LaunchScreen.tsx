@@ -30,7 +30,7 @@ import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet } from "./LaunchReview";
-import { amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
+import { amountsPending, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
@@ -207,7 +207,7 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
   // really does, in the same words as the way out beside the note, and drops
   // the danger tone — nothing of the creator's is destroyed.
   const started = state.publishing || state.publishedLaunchId !== null;
-  const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
+  const reset = !state.sheetOpen && canStartAnotherLaunchDraft(state)
     ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant={started ? "secondary" : "danger"}>{started ? "Start another coin" : "Reset draft"}</Button>
     : <ResetDraft save={save} state={state} />;
   return (
@@ -341,7 +341,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
           {note ? <p role="status"><TickerText symbols={coinTickers(state)} text={note} /></p> : null}
-          {launchCannotProceed(state) && canResetToFreshLaunchDraft(state) ? <LaunchWayOut onStartAnother={resetFresh} state={state} /> : null}
+          {launchCannotProceed(state) && canStartAnotherLaunchDraft(state) ? <LaunchWayOut onStartAnother={resetFresh} state={state} /> : null}
           <StepBody creatorXAvailable={context.creator_x_available} onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>
           {/* The preview the rail shows, for the widths that have no rail: a

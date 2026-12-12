@@ -32,7 +32,7 @@ const { LaunchPageFrame, LaunchWayOut } = await import("./LaunchScreen");
 const { LaunchSheet } = await import("./LaunchReview");
 const { publishingNote } = await import("./launch-review-model");
 const { adoptLaunchDraft, useFreshLaunchReset } = await import("./use-launch-draft");
-const { launchCannotProceed, launchStore, launchWaitingOnPool, initialLaunchState, useLaunchState } = await import("./launch-store");
+const { canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, launchCannotProceed, launchStore, launchWaitingOnPool, initialLaunchState, useLaunchState } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
 const RULES: LaunchRules = {
@@ -48,6 +48,14 @@ const DRAFT_ID = "00000000-0000-4000-8000-000000000501";
  * The stuck launch as the page really holds it: a stored draft read back by
  * `adoptLaunchDraft`, not a state object written by hand. Its venue is the
  * paused one, which a launching draft keeps because it already signed for it.
+ *
+ * `coin_published: true` is the live server's shape, and it is the whole
+ * point of this fixture. The deployed backend sets that field whenever the
+ * coin is recorded and the read asks for it, and the page's own
+ * `fetchLaunchDraft` always asks (`generationPath`). A fixture without it
+ * describes a server that answers nobody: the first version of this file
+ * omitted it and every one of these pins passed while the live page offered
+ * the creator nothing.
  */
 function stuckOnItsPool(change: Partial<LaunchState> = {}): LaunchState {
   launchStore.reset({
@@ -58,7 +66,7 @@ function stuckOnItsPool(change: Partial<LaunchState> = {}): LaunchState {
   const row: LaunchDraftResponse = {
     draft_id: DRAFT_ID, version: 3, created_at_ms: 1, updated_at_ms: 1,
     logo_url: "https://blob.example/testport.webp", cover: null, published_launch_id: null, issues: [], rules: RULES,
-    publishing: true,
+    publishing: true, coin_published: true,
     draft: { ...base, venue: "cetus", pool_fee: 10_000, name: "Testport", symbol: "TESTPORT", virtual_quote: 900, graduation_target: 2_500, first_buy: 25 },
   };
   adoptLaunchDraft(row, "read");
@@ -175,6 +183,24 @@ test("the sheet of a launch that has started offers the same way out, never a re
   const plain = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} onReset={() => undefined} state={neverStarted} />);
   assert.match(plain, /Reset draft/);
   assert.match(plain, /Reset starts a new draft\.|Reset clears unsaved edits\./);
+});
+
+test("a coin already on chain is no reason to withhold the way out", () => {
+  const stuck = stuckOnItsPool();
+  assert.equal(stuck.stored?.coin_published, true, "the live server marks the coin recorded, and the page reads it");
+
+  // Opening a blank coin asks the server for nothing, so the coin on chain
+  // cannot stand in its way.
+  assert.equal(canStartAnotherLaunchDraft(stuck), true, "a second coin is still available to this creator");
+
+  // Retiring the old draft is a different question, and the answer is no: the
+  // server refuses that draft with `draft_published` once its coin exists.
+  assert.equal(canResetToFreshLaunchDraft(stuck), false, "so the page never asks");
+
+  // Conflating the two is the bug: the page withheld the local action because
+  // the server would have refused a request it no longer makes.
+  assert.notEqual(canStartAnotherLaunchDraft(stuck), canResetToFreshLaunchDraft(stuck),
+    "these are two questions, and this launch answers them differently");
 });
 
 test("the stuck launch's page names the coin, offers a way out, and threatens nothing", async (t) => {

@@ -29,7 +29,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { coinName, coinTickers } from "./launch-review-model";
-import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canStartAnotherLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -342,11 +342,11 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
       {!celebration ? <LaunchSheetFooter done={done} error={state.publishError} recheck={state.deposit?.quoted === false} launchId={state.publishedLaunchId} note={note}
         onLaunch={state.saveConflict ? close : state.selfAddress ? onLaunch : undefined}
         // Not widened to "cannot proceed": inside an open sheet
-        // `canResetToFreshLaunchDraft` already requires a failure
+        // `canStartAnotherLaunchDraft` already requires a failure
         // (`!sheetOpen || publishError !== null`), so the two conditions pick
         // out the same launches here. The launch stuck on a paused pool is
         // reached with this sheet shut, and the page offers it there.
-        onReset={!done && state.publishError && canResetToFreshLaunchDraft(state) ? onReset : undefined}
+        onReset={!done && state.publishError && canStartAnotherLaunchDraft(state) ? onReset : undefined}
         resetLabel={reset.label} resetNote={reset.note}
         returnToDraft={state.saveConflict} /> : null}
     </Sheet>

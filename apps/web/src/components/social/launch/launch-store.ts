@@ -553,17 +553,39 @@ export function canRequestLaunchEdit(current: LaunchState): boolean {
 }
 
 /**
- * Whether the page offers "Reset draft". Never once the coin is on chain: the
- * server refuses to abandon that draft, because it is the only page that can
- * finish the launch, so the button would only lead to an error.
+ * Whether the page can open a blank coin beside this draft.
+ *
+ * This asks nothing of the server and writes nothing to the draft it leaves:
+ * it mints a new draft id and opens an empty editor, so a coin already on
+ * chain is no reason to refuse. That draft keeps its launch and stays the only
+ * page that can finish it; the creator gets a second coin to fill in.
+ *
+ * Not offered while a launch is actually running (an open sheet with nothing
+ * failed), because then the next press is the wallet's, not a new coin's.
  */
-export function canResetToFreshLaunchDraft(current: LaunchState): boolean {
+export function canStartAnotherLaunchDraft(current: LaunchState): boolean {
   return current.phase === "ready" && current.accountId !== null && current.draftId !== null && !current.checkingDraftEdit
-    && current.stored?.coin_published !== true
-    // A later step in flight means the coin landed, even before a read records it.
-    && current.publishStep !== "register_currency" && current.publishStep !== "create_launch"
     && (!current.sheetOpen || current.publishError !== null)
     && (current.publishing || current.staleDraft || current.saveConflict || current.publishedLaunchId !== null || current.sheetOpen);
+}
+
+/**
+ * Whether the old draft may also be retired on the server once the blank one
+ * is open. Never once the coin is on chain: the server refuses that draft
+ * (`draft_published`, measured as a 409 on a live stuck launch), because it is
+ * the only page that can finish its launch.
+ *
+ * This is permission to ask, not whether to offer a way out. Offering one is
+ * `canStartAnotherLaunchDraft`, which needs no server call — conflating the
+ * two is what left a creator whose coin was on chain with a locked form and no
+ * second coin: the page withheld the local action because the server would
+ * have refused a request it no longer makes.
+ */
+export function canResetToFreshLaunchDraft(current: LaunchState): boolean {
+  return canStartAnotherLaunchDraft(current)
+    && current.stored?.coin_published !== true
+    // A later step in flight means the coin landed, even before a read records it.
+    && current.publishStep !== "register_currency" && current.publishStep !== "create_launch";
 }
 
 function stageLaunchImages(images: LaunchDraftImages): void {

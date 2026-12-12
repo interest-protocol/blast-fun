@@ -19,7 +19,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, setLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, setLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -129,7 +129,7 @@ function clearFreshDraftHistory(accountId: string | null, draftId: string): void
 /** Leave any saved transaction attached to the original draft and open a blank editor immediately. */
 export function resetToFreshLaunchDraft(): LaunchState | null {
   const current = launchStore.get();
-  if (!current.accountId || !canResetToFreshLaunchDraft(current)) return null;
+  if (!current.accountId || !canStartAnotherLaunchDraft(current)) return null;
   const draftId = crypto.randomUUID();
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: current.accountId }, "", `/launch?new_draft=${draftId}#coin`);
   launchStore.reset({
@@ -195,16 +195,17 @@ export function useFreshLaunchReset(api: Api): () => void {
     const blankId = launchStore.get().draftId;
     const reopenLive = () => reopenLiveLaunchDraft(old, blankId);
     // A launch that has started keeps its draft: that draft is the only page
-    // that can finish the launch, and the server refuses to abandon it
-    // (`draft_published`). So there is nothing to ask for here — the blank
-    // editor is already open, and the old draft is meant to stay.
+    // that can finish the launch, and the server refuses to abandon it. So
+    // there is nothing to ask for here — the blank editor is already open, and
+    // the old draft is meant to stay.
     //
-    // Asking anyway is what left a creator stuck: on dev the abandon is
-    // refused as `invalid_request` (that server has no abandon branch at all),
-    // so the press that did work reported "Reset couldn't sync" over a Retry
-    // that can never succeed, and warned the old draft would come back. Say
-    // where the coin went instead, and offer the way back to it.
-    if (old.publishing) {
+    // Measured on a live stuck launch: `PUT {abandon:true}` answers
+    // `409 draft_published` once the coin is on chain, which is the rule
+    // working (`launch.integration.test.ts`, "reset cannot abandon a draft
+    // whose coin is already on chain"). Asking anyway spends a round trip to
+    // be told no, and any answer that is not that exact refusal reports a
+    // failure for a press that worked.
+    if (old.publishing || !canResetToFreshLaunchDraft(old)) {
       toast(`${old.draft.symbol ? `$${old.draft.symbol}` : "Your coin"} stays open`, {
         sub: COIN_STAYS_ADVICE, action: { label: "Finish launch", onClick: reopenLive },
       });
