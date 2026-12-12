@@ -12,6 +12,8 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { RowSkeletons } from "./HoldingsSkeleton.tsx";
+// The row shape lives with the profile rows these mirror; the Claims section wrapper with the portfolio.
+import rowStyles from "../profile/Profile.module.css";
 import styles from "./Portfolio.module.css";
 
 /**
@@ -55,22 +57,24 @@ export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: numb
         : <RowSkeletons kind="vestings" label="Loading your schedules" />
       : schedules.length === 0
         ? <EmptyState compact heading={3} title="Nothing vesting to you" />
-        : <ul className={styles.pfList}>
+        : <div className={rowStyles.pfList}>
           {schedules.map((schedule) => <ScheduleRow key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}
-        </ul>}
+        </div>}
   </section>;
 }
 
 function ScheduleRow({ schedule, nowMs }: Readonly<{ schedule: PublicVesting; nowMs: number }>) {
   const symbol = schedule.coin_symbol ?? "Coin";
-  return <li className={styles.posRow}>
-    <Link href={`/vesting/${schedule.schedule_id}`}>
+  // The same row shape the presale lists use: the mark, one identifier in bold, and
+  // the facts on the sub line. The bold symbol already names the coin, so the amount
+  // does not repeat it.
+  return <div className={rowStyles.posRow} data-list-row={schedule.schedule_id}>
+    <Link className={rowStyles.posTop} href={`/vesting/${schedule.schedule_id}`}>
       <CoinMark coin={{ key: schedule.coin_type, coinType: schedule.coin_type, iconUrl: schedule.coin_icon_url }} size={28} />
-      <span>
+      <span className={rowStyles.t}>
         <b>{symbol}</b>
-        <span>{scheduleState(schedule, BigInt(nowMs))}</span>
+        <span className="num">{displayVestingAmount(schedule.total, schedule.coin_decimals)} · {scheduleState(schedule, BigInt(nowMs))}</span>
       </span>
-      <span className={styles.num}>{displayVestingAmount(schedule.total, schedule.coin_decimals)}</span>
     </Link>
-  </li>;
+  </div>;
 }
