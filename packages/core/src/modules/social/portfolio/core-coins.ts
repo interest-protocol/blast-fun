@@ -67,8 +67,16 @@ export const CORE_COINS = [
 
 const byType = new Map<string, typeof CORE_COINS[number]>(CORE_COINS.map(coin => [coin.coinType, coin]));
 
-/** Case-sensitive module/struct identity; a matching name or ticker never grants core status. */
+/**
+ * Case-sensitive module/struct identity; a matching name or ticker never grants core status.
+ *
+ * Every coin mark on screen asks this, so a Home list asks it once per row per render. The written
+ * form is the normalized one almost always, and matching it costs one map read; normalizing is the
+ * slow path, kept for a type that arrives with padded addresses or spacing.
+ */
 export function coreCoin(coinType: string) {
+  const exact = byType.get(coinType);
+  if (exact) return exact;
   try { return byType.get(normalizeStructTag(coinType)); } catch { return undefined; }
 }
 
