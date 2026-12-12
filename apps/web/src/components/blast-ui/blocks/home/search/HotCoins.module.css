@@ -1,0 +1,134 @@
+/* The Hot strip: cards a trader reads at a glance, above the results. Spacing matches
+   the panel's rows (`.sr-gh` and `.sr-r` pad .5rem), so the strip lines up with them.
+   Lengths are rem, so the card keeps the board's proportions as the phone root scales. */
+
+[data-blast-ui] .strip {
+  display: grid;
+  gap: .25rem;
+  flex: 0 0 auto;
+}
+
+/* The board's group heading, as `.sr-gh` draws it. */
+[data-blast-ui] .heading {
+  margin: 0;
+  padding: .25rem .5rem;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1rem;
+  color: var(--c-muted, #98989f);
+}
+
+/* A thin scrollbar, not a hidden one: the rail holds far more than it shows, and a
+   pointer user who cannot see it cannot tell there is more to reach. */
+[data-blast-ui] .rail {
+  display: flex;
+  gap: .5rem;
+  padding: .25rem .5rem .5rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline mandatory;
+  scroll-padding-inline: .5rem;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--c-fg-rgb, 255, 255, 255), .2) transparent;
+}
+
+[data-blast-ui] .card {
+  display: grid;
+  gap: .5rem;
+  flex: 0 0 auto;
+  inline-size: 10.5rem;
+  padding: .75rem;
+  border: 1px solid rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
+  border-radius: var(--rd-m);
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  scroll-snap-align: start;
+  transition: background-color 0.16s cubic-bezier(0.23, 1, 0.32, 1), transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Hover only where there is a pointer, so the background does not stick after a tap. */
+@media (hover: hover) {
+  [data-blast-ui] .card:hover {
+    background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
+  }
+}
+
+[data-blast-ui] .card:focus-visible {
+  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
+}
+
+[data-blast-ui] .card:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .card {
+    transition: none;
+  }
+
+  [data-blast-ui] .card:active {
+    transform: none;
+    opacity: .7;
+  }
+}
+
+/* The tile sizes itself: a fixed column would drift from it as the phone root scales. */
+[data-blast-ui] .identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: .5rem;
+}
+
+[data-blast-ui] .names {
+  display: grid;
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+[data-blast-ui] .name,
+[data-blast-ui] .ticker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .name {
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+
+[data-blast-ui] .ticker {
+  font-size: .75rem;
+  line-height: 1rem;
+  color: var(--c-muted, #98989f);
+}
+
+/* The line keeps a fixed band, so a coin without one never shortens its card. */
+[data-blast-ui] .plot {
+  display: block;
+  block-size: 2.25rem;
+}
+
+[data-blast-ui] .plot > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* The figures keep their line's height even when the coin has none, so a card that is
+   still waiting for them sits at the same height as the cards beside it. */
+[data-blast-ui] .figures {
+  display: flex;
+  gap: .5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  min-block-size: 1.25rem;
+}
+
+[data-blast-ui] .value {
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}

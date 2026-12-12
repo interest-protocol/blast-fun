@@ -22,6 +22,8 @@ export function swapMarketOf(home: HomeCoin, view: HomeCoinView, column: AppHome
     price: price !== null && price > 0 ? priceText(price) : null,
     change: view.change,
     verified: view.verified,
+    spark: view.spark,
+    sparkTrend: view.sparkTrend,
   };
 }
 

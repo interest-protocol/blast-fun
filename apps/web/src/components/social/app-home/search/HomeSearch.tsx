@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStor
 
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx";
-import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import { SEARCH_TOPICS, SearchPanel, searchOptionId, type HotCoinCard, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
 import { panelRowIds, readPicks, rememberPick, topicKey } from "./search-panel-model.ts";
@@ -30,6 +30,16 @@ function storage(): Storage | null {
   }
 }
 
+/** A hot card as the Recent list keeps it: the same row a Trending result would have left. */
+const hotPick = (coin: HotCoinCard, href: string): SearchPanelRow => ({
+  key: coin.key,
+  href,
+  face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.toneKey },
+  name: coin.name,
+  sub: coin.symbol,
+  label: coin.label,
+});
+
 const noSubscribe = () => () => {};
 const isMac = () => /Mac|iP/.test(navigator.platform || navigator.userAgent);
 
@@ -43,11 +53,12 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>([]);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
-  const { groups, loading, typed, settled } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  const { groups, hot, loading, typed, settled } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
   const enterHeld = useRef(false);
   const helpRequested = useRef(false);
-  const rowIds = panelRowIds(groups);
+  // The Hot cards are the listbox's first options, so they lead the sequence the arrow keys walk.
+  const rowIds = panelRowIds(groups, hot);
   const count = rowIds.length;
   const lit = Math.max(litId === null ? 0 : rowIds.indexOf(litId), 0);
   const setActive = (index: number) => setLitId(rowIds[index] ?? null);
@@ -112,7 +123,7 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
         setLitId(null);
         enterHeld.current = false;
       }}>
-      <SearchPanel active={lit} groups={groups} helpKey={helpKey} listId={listId} loading={loading} onActive={setActive}
+      <SearchPanel active={lit} groups={groups} helpKey={helpKey} hot={hot} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
           helpRequested.current = true;
           setOpen(false);
@@ -120,6 +131,12 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
         onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}
         onOpen={(row) => {
           setPicks((now) => rememberPick(storage(), now, row));
+          setOpen(false);
+        }}
+        onOpenHot={(coin) => {
+          // Search's cards always carry an href; a picker's do not, and nothing is remembered for those.
+          const href = coin.href;
+          if (href) setPicks((now) => rememberPick(storage(), now, hotPick(coin, href)));
           setOpen(false);
         }} />
     </DesktopSearch>

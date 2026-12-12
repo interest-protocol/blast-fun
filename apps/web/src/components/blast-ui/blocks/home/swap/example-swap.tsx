@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 
-import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
+import { KitDefs, PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
 import type { TileTone } from "../../../kit/Tile.tsx";
 import { SwapDialog, type SwapCoin, type SwapDialogView, type SwapPickRow, type SwapPicker } from "./SwapDialog.tsx";
 
@@ -70,6 +70,26 @@ function row(symbol: Symbol, current: Symbol | null): SwapPickRow {
     : { coin: c, top: market[0], sub: market[1], dir: "up", label: `${c.name}, ${symbol}, market cap ${market[0]}`, current: symbol === current };
 }
 
+/** A line that rises or falls, so the Hot cards show both colours. */
+const hotLine = (dir: "up" | "down") =>
+  Array.from({ length: 24 }, (_, n) => 100 + (dir === "up" ? 1.6 : -1.4) * n + Math.sin(n / 2) * 2.2);
+
+/** The picker's Hot cards: the same trending coins its rows would list. */
+const HOT = (["PRISM", "MOON", "MINT", "ZEST", "KELP", "NIGHT", "RAD", "QUILL"] as const).map((symbol, n) => {
+  const coin = SWAP_COINS[symbol];
+  const [value, change] = MARKET[symbol] ?? ["", ""];
+  const dir = change.startsWith("−") ? ("down" as const) : ("up" as const);
+  return {
+    key: coin.key, name: coin.name, symbol, logo: coin.logo, tone: coin.tone, toneKey: coin.key,
+    // The first card is verified and the second is the coin already on this side, so the card
+    // draws both marks a picker row draws.
+    verified: n === 0, current: n === 1 ? true : undefined,
+    spark: hotLine(n % 4 === 3 ? "down" : "up"), sparkTrend: dir,
+    value, change: change ? { text: change, dir } : null,
+    label: `${coin.name}, ${symbol}, market cap ${value}, ${change}${n === 0 ? ", verified" : ""}`,
+  };
+});
+
 function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPicker {
   const chips = (["SUI", "USDC"] as const).map((s) => ({ coin: SWAP_COINS[s], current: s === current }));
   if (query === "st") return { side, query, chips, groups: [{ id: "results", title: "Results", rows: (["AUG", "STONE", "ZEST"] as const).map((s) => row(s, current)) }], empty: false };
@@ -79,6 +99,7 @@ function picker(side: "pay" | "get", current: Symbol | null, query = ""): SwapPi
     query,
     chips,
     empty: false,
+    hot: HOT,
     groups: [
       { id: "recent", title: "Recent", rows: (["STONE", "SNOW"] as const).map((s) => row(s, current)) },
       { id: "yours", title: "Yours", rows: (["AUG", "STONE", "USDC", "VELA", "SNOW", "SUN", "SUI", "DRIFT", "CLOUD"] as const).map((s) => row(s, current)) },
@@ -164,7 +185,11 @@ export function SwapExample({ state }: Readonly<{ state: keyof typeof SWAP_VIEWS
   const [open, setOpen] = useState(true);
   const none = () => undefined;
   return (
-    <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
-      onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
+    <>
+      {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
+      <KitDefs />
+      <SwapDialog onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={setOpen} onPick={none} onPreset={none}
+        onPress={none} onQuery={none} onQueryEnter={none} onSlippage={none} open={open} view={view} />
+    </>
   );
 }

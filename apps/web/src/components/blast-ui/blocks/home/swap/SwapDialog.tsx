@@ -20,6 +20,7 @@ import { LoadingIndicator } from "../../../LoadingIndicator.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
+import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
 import styles from "./SwapDialog.module.css";
 
@@ -69,6 +70,8 @@ export type SwapPicker = Readonly<{
   /** Base coins kept apart from the ranked markets. */
   chips: readonly Readonly<{ coin: SwapCoin; current: boolean }>[];
   groups: readonly SwapPickGroup[];
+  /** What is moving right now, as cards across the top while browsing; they stand in for the Trending rows. */
+  hot?: readonly HotCoinCard[];
   trendingFeedback?: TrendingFeedback;
   /** A search with no match. */
   empty: boolean;
@@ -299,6 +302,28 @@ const PICKER_SCOPES = [
 
 type PickerScope = (typeof PICKER_SCOPES)[number]["value"];
 
+/**
+ * What the browsing picker shows: the Hot cards, the groups that sit beside them, and the heading
+ * the cards take. The cards draw the same coins the Trending rows would, so only one of the two
+ * shows, and where the cards replace that group they take over what it carried — its heading, and
+ * the error and Retry button a failed refresh puts there.
+ */
+function browseView(picker: SwapPicker, shownScope: PickerScope, browsing: boolean) {
+  const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
+  const hot = browsing && shownScope !== "new" && shownScope !== "graduated" ? picker.hot ?? [] : [];
+  const scoped = shownScope === "all"
+    ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
+    : picker.groups.filter(({ id }) => id === shownScope);
+  const trending = scoped.find(({ id }) => id === "trending");
+  const replacedTrending = hot.length > 0 && trending !== undefined;
+  return {
+    hot,
+    groups: replacedTrending ? scoped.filter(({ id }) => id !== "trending") : scoped,
+    hotTitle: trending?.title ?? "Trending",
+    replacedTrending,
+  };
+}
+
 function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, queryRef }: Readonly<{
   picker: SwapPicker;
   onQuery: (query: string) => void;
@@ -312,10 +337,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   const [scope, setScope] = useState<PickerScope>("all");
   const browsing = !picker.query.trim();
   const shownScope = browsing ? scope : "all";
-  const categorized = picker.groups.some(({ id }) => id === "ecosystem" || id === "memes");
-  const groups = shownScope === "all"
-    ? picker.groups.filter(({ id }) => !categorized || (id !== "new" && id !== "graduating" && id !== "graduated"))
-    : picker.groups.filter(({ id }) => id === shownScope);
+  const { hot, groups, hotTitle, replacedTrending } = browseView(picker, shownScope, browsing);
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [picker.query, shownScope]);
@@ -345,6 +367,10 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
         if (!browsing) onQuery("");
       }} options={PICKER_SCOPES} value={shownScope} />
       <div aria-label="Coin list" className={clsx("sw-list", styles.pickList)} ref={listRef} role="region" tabIndex={0}>
+        {hot.length ? <HotCoins coins={hot} onChoose={(coin) => onChoose(coin.key, picker.side)} title={hotTitle} /> : null}
+        {replacedTrending && picker.trendingFeedback
+          ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows onRetry={onTrendingRetry} />
+          : null}
         {groups.map((group) => (
           <section aria-label={group.title} className="sw-g" key={group.id}>
             {browsing ? (
@@ -371,7 +397,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
             ))}
           </section>
         ))}
-        {browsing && groups.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
+        {browsing && groups.length === 0 && hot.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
         {picker.empty ? <p className="sw-none">Try a ticker or a name</p> : null}
       </div>
     </div>

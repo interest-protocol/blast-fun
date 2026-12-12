@@ -12,6 +12,7 @@ import { SOCIAL_TRADE_MAX_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, type Soci
 import { parseTradeAmount } from "#web/components/launchpad/trade/amount.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import { coinQuantity, priceText, PUBLIC_PREFERRED_COINS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ECOSYSTEM_COIN_VIEWS, pickerFigures, pickerMatch, pickerQuery, tradableCoinView } from "../../coins/swap-model.ts";
@@ -24,6 +25,9 @@ export type SwapMarket = Readonly<{
   price: string | null;
   change: Readonly<{ text: string; dir: SwapDir }> | null;
   verified?: boolean;
+  /** The coin's line over the change's window, for the Hot cards. */
+  spark?: readonly number[];
+  sparkTrend?: SwapDir;
 }>;
 
 /** The two sides: what you pay, and what you get (none yet when opened from Swap). */
@@ -179,6 +183,31 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
 }
 
 const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
+
+/**
+ * A trending market as a Hot card: no href, since the picker takes the coin instead of opening it.
+ * It carries what a picker row carries — the verified check and the coin already on this side —
+ * so the two ways of showing the same coin say the same things about it.
+ */
+export function hotPickCard(market: SwapMarket, verified: boolean, current: string | null): HotCoinCard {
+  const coin = marketCoin(market);
+  const value = market.marketCap ?? market.price;
+  return {
+    key: coin.coinType,
+    name: coin.name,
+    symbol: coin.symbol,
+    logo: coin.iconUrl ?? null,
+    toneKey: coin.coinType,
+    verified,
+    current: coin.coinType === current ? true : undefined,
+    spark: market.spark,
+    sparkTrend: market.sparkTrend,
+    value,
+    change: market.change,
+    label: [coin.name, coin.symbol, value ? `${market.marketCap ? "market cap" : "price"} ${value}` : null, market.change?.text].filter(Boolean).join(", ")
+      + (verified ? ", verified" : ""),
+  };
+}
 const PICKER_ECOSYSTEM = ECOSYSTEM_COIN_VIEWS.filter((coin) => {
   const category = coreCoin(coin.coinType)?.category;
   return !isBaseCoin(coin.coinType) && category !== "Legacy" && category !== "Community";
@@ -227,6 +256,7 @@ export function pickerView(input: PickerInput): SwapPicker {
     query: input.query,
     chips,
     groups: groups.filter(({ id, rows }) => rows.length > 0 || (id === "trending" && (trendingFeedback?.fetching || trendingFeedback?.message))),
+    hot: trending.map((market) => hotPickCard(market, market.verified ?? false, input.current)),
     empty: false,
     trendingFeedback,
   };

@@ -13,3 +13,5 @@ export {
   type SearchRowFace,
   type SearchTopic,
 } from "./SearchPanel.tsx";
+export { HotCoins, type HotCoinCard, type HotCoinsProps } from "./HotCoins.tsx";
+

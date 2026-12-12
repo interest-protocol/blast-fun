@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { peopleForViewer, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 
-import type { SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
@@ -17,7 +17,7 @@ import { createSearchClient } from "../../search/search-client.ts";
 import { coinPriceAsk, listedCoins, pricedCoins, searchGroups } from "../../search/search-model.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { coinSearchQuery, homeCoinMatches, homeCoinRow, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
+import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow, livePicks, panelGroups, personRow, postMatches, postRow, searchTerm } from "./search-panel-model.ts";
 
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
@@ -42,15 +42,27 @@ export type HomeSearchInput = Readonly<{
  * feed already in the cache). The last answer stays on screen while the next is read; `settled` is
  * false until the answer for the current term is in.
  */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; loading: boolean; typed: boolean; settled: boolean }> {
+/** What each topic reads: People and All ask the search route, Coins and All ask the coins route with a term. */
+function searchWants(term: string, topic: SearchTopic) {
+  return {
+    people: topic === "all" || topic === "people",
+    coins: term !== "" && (topic === "all" || topic === "coins"),
+    posts: topic === "all" || topic === "posts",
+  } as const;
+}
+
+/**
+ * The answer for the typed text, debounced, with the last one left on screen while the next is
+ * read. `settled` is false until the answer for the current term is in.
+ */
+function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   const queries = useAppQueryClient();
   const client = useMemo(() => createSearchClient(undefined, undefined, queries), [queries]);
-  const viewer = useSocialViewer();
   const term = searchTerm(raw);
   const coinQuery = coinSearchQuery(raw);
-  const wantPeople = topic === "all" || topic === "people";
-  const wantCoins = term !== "" && (topic === "all" || topic === "coins");
-  const wantPosts = topic === "all" || topic === "posts";
+  const wants = searchWants(term, topic);
+  const wantPeople = wants.people;
+  const wantCoins = wants.coins;
   const key = `${term}|${coinQuery}|${wantPeople}|${wantCoins}`;
   const [read, setRead] = useState<Read>({ key: "", answer: null, coins: [] });
 
@@ -74,6 +86,19 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   }, [client, key, term, coinQuery, open, wantPeople, wantCoins]);
 
   const settled = (!wantPeople && !wantCoins) || read.key === key;
+  return { term, coinQuery, wants, read, settled } as const;
+}
+
+/**
+ * The panel's groups and Hot cards for the typed text. Reuses the app's search reads
+ * (`useSearchReads`) and Home's own coins, so nothing here asks for a figure the screen does
+ * not already hold.
+ */
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean }> {
+  const queries = useAppQueryClient();
+  const viewer = useSocialViewer();
+  const { term, coinQuery, wants, read, settled } = useSearchReads(raw, open, topic);
+  const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
 
   // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
   // A pasted coin type matches in its canonical form (zero-padded, `0x2` → `0x…02`), as Home's addresses are.
@@ -96,6 +121,8 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   );
 
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
+  // With nothing typed the strip carries Home's coins; the Trending rows stand down so they are not drawn twice.
+  const hot = useMemo(() => hotCards(term, topic, coins), [term, topic, coins]);
   const groups = panelGroups({
     term,
     topic,
@@ -103,7 +130,8 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     coins: [...homeRows, ...foundRows],
     people: wantPeople ? people : [],
     posts: wantPosts ? postMatches(posts, term).map((post) => postRow(post, nowMs)) : [],
+    hot,
   });
   const waiting = !settled || (wantPosts && feed.isPending && feed.fetchStatus !== "idle");
-  return { groups, loading: waiting && groups.length === 0, typed: term !== "", settled };
+  return { groups, hot, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
 }

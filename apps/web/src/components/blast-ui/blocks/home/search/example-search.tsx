@@ -3,8 +3,11 @@
 /* Example only: the board's search panel opened on Home's field, with the board's own first-frame rows. */
 import { useState } from "react";
 
+import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { DesktopSearch } from "../desktop/DesktopSearch.tsx";
 import styles from "./example-search.module.css";
+import { BOARD_HOT } from "./example-hot.ts";
+import type { HotCoinCard } from "./HotCoins.tsx";
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type SearchPanelGroup, type SearchTopic } from "./SearchPanel.tsx";
 
 const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "neutral", value: string, change: string) => ({
@@ -45,27 +48,33 @@ export const BOARD_TYPED: readonly SearchPanelGroup[] = [
 
 const KEYS = Object.fromEntries(SEARCH_TOPICS.map((topic, n) => [topic, `Alt ${n + 1}`])) as Record<SearchTopic, string>;
 
-export type SearchExampleProps = Readonly<{ query?: string; groups?: readonly SearchPanelGroup[]; loading?: boolean; topic?: SearchTopic }>;
+export type SearchExampleProps = Readonly<{ query?: string; groups?: readonly SearchPanelGroup[]; hot?: readonly HotCoinCard[]; loading?: boolean; topic?: SearchTopic }>;
 
 /** The field and its open panel, every control live (topics, highlight). */
-export function SearchExample({ query = "", groups = BOARD_GROUPS, loading, topic: start = "all" }: SearchExampleProps) {
+export function SearchExample({ query = "", groups = BOARD_GROUPS, hot = BOARD_HOT, loading, topic: start = "all" }: SearchExampleProps) {
   const [open, setOpen] = useState(true);
   const [text, setText] = useState(query);
   const [topic, setTopic] = useState<SearchTopic>(start);
   const [active, setActive] = useState(0);
   const term = text.trim().toLowerCase();
-  const matches = term ? groups.map((group) => ({
+  // As the panel's model does: with nothing typed the Hot cards stand in for the Trending rows.
+  const browsing = term === "" && hot.length > 0;
+  const shown = browsing ? groups.filter((group) => group.id !== "coins") : groups;
+  const matches = term ? shown.map((group) => ({
     ...group,
     rows: group.rows.filter((row) => `${row.name} ${row.sub}`.toLowerCase().includes(term)),
-  })) : groups;
+  })) : shown;
   const changeQuery = (next: string) => {
     setText(next);
     setActive(0);
   };
   return (
     <div className={styles.stage}>
+      {/* The shared sparkline gradients a real screen mounts once (DesktopHome does), so the fixture fills its lines too. */}
+      <KitDefs />
       <DesktopSearch activeId={searchOptionId("sr-list", active)} hotkey="/" listId="sr-list" onOpenChange={setOpen} onQueryChange={changeQuery} open={open} query={text}>
-        <SearchPanel active={active} groups={matches} helpKey="?" listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
+        <SearchPanel active={active} groups={matches} helpKey="?" hot={hot} listId="sr-list" loading={loading} onActive={setActive} onHotkeys={() => {}}
+          onOpenHot={(_, event) => { event.preventDefault(); setOpen(false); }}
           onOpen={(_, event) => { event.preventDefault(); setOpen(false); }} onTopic={setTopic} topic={topic} topicKeys={KEYS} typed={text.trim() !== ""} />
       </DesktopSearch>
     </div>
