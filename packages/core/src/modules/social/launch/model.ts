@@ -357,7 +357,11 @@ function validateLaunchDetails(draft: LaunchDraft, rules: LaunchRules, add: AddL
 }
 
 function validateLaunchBuy(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue, issues: readonly LaunchIssue[]): void {
-  if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin"].includes(issue.section))) {
+  // "fees" belongs in this list for the same reason as the rest: a 90% fee
+  // split makes `firstBuyMemeOut` read a draft the contracts would never
+  // accept, and it answered with "This first buy cannot execute" about a
+  // first buy that is fine. Nothing is wrong with it until the fees are.
+  if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin", "fees"].includes(issue.section))) {
     try {
       if (firstBuyMemeOut(draft, rules) <= 0n) add("buy", "first_buy", "Increase the first buy so it receives at least one token unit");
     } catch {

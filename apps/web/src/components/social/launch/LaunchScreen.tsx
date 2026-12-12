@@ -1,6 +1,6 @@
 "use client";
 
-import { CETUS_MOVED_NOTE } from "#web/lib/cetus-paused.ts";
+import { CETUS_MOVED_NOTE, cetusPaused } from "#web/lib/cetus-paused.ts";
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
@@ -98,9 +98,11 @@ function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState
 function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step" | "draft" | "venueMoved">): string | null {
   if (!state.publishing) return state.venueMoved ? CETUS_MOVED_NOTE : null;
   if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
-  // Not here: the reason line under Launch says this, and on a 390 screen the
-  // two sentences landed in one scroll. The action's own line wins — it is
-  // where a creator is looking when they press it.
+  // Why a paused venue is not named here: the reason line under Launch says
+  // it, and on a 390 screen the two sentences landed in one scroll. But this
+  // note must not contradict that line — inviting a resume the page is about
+  // to refuse is worse than saying less.
+  if (cetusPaused() && state.draft.venue === "cetus") return "Launching has started. These settings are fixed.";
   // One page, one way on: the settings are fixed, the first buy is not, and
   // Launch resumes from the step the chain is already on.
   return "Launching has started. You can lower your first buy and resume.";

@@ -31,6 +31,7 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 
 import { UploadIcon } from "../create/create-icons";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuotePicker";
@@ -224,6 +225,7 @@ function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void
  * coin behind a button that could not be pressed.
  */
 function AdvancedRow({
+  aside,
   children,
   locked,
   name,
@@ -231,6 +233,7 @@ function AdvancedRow({
   onToggle,
   value,
 }: Readonly<{
+  aside?: ReactNode;
   children: ReactNode;
   locked: boolean;
   name: string;
@@ -250,6 +253,11 @@ function AdvancedRow({
         <fieldset className={styles.settings} disabled={locked}>
           <div className={styles.advBody}>{children}</div>
         </fieldset>
+        {/* Outside the lock, because what it holds is read, not edited: a
+            nested enabled fieldset cannot reopen anything inside a disabled
+            one, so a copy button in there would be dead while resuming —
+            and copying an address is reading. */}
+        {aside ? <div className={styles.advBody}>{aside}</div> : null}
       </Collapse>
     </>
   );
@@ -358,6 +366,27 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ fo
         </AdvancedRow>
 
         <AdvancedRow
+          aside={
+            draft.fee_recipients.length > 0 ? (
+              <div className={styles.fields}>
+              {/* Counted by the total and by the publish guard, so shown: four
+                  fields summing to 80% sat over "Adds up to 100%" with the
+                  missing fifth share nowhere on the page. Editing them is the
+                  recipients work; reading them is not optional. */}
+              {draft.fee_recipients.map((recipient, index) => (
+                <Fragment key={`${recipient.address}-${index}`}>
+                  <span className={styles.fieldsLabel}>
+                    {recipient.label || "Also paid"}
+                    {recipient.address ? (
+                      <CopyAddress className={styles.recipientAddress} copyLabel="Copy this address" inline value={recipient.address} />
+                    ) : null}
+                  </span>
+                  <span className={styles.recipientShare}>{pct(recipient.bps)}</span>
+                </Fragment>
+              ))}
+              </div>
+            ) : null
+          }
           locked={locked}
           name="Fees"
           onToggle={() => toggleLaunchAdvancedRow("fees")}
@@ -381,21 +410,6 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ fo
             <CrField error={<CrErr message={shown(form, "burn_fee_bps")} path="burn_fee_bps" />} htmlFor={`${ids}-burn`} label="Burned">
               <Field form={form} id={`${ids}-burn`} label="Buyback and burn share of pool fees" path="burn_fee_bps" suf="%" type="pct" />
             </CrField>
-            {/* Counted by the total and by the publish guard, so shown: four
-                fields summing to 80% sat over "Adds up to 100%" with the
-                missing fifth share nowhere on the page. Editing them is the
-                recipients work; reading them is not optional. */}
-            {draft.fee_recipients.map((recipient, index) => (
-              <Fragment key={`${recipient.address}-${index}`}>
-                <span className={styles.fieldsLabel}>
-                  {recipient.label || "Also paid"}
-                  {recipient.address ? (
-                    <CopyAddress className={styles.recipientAddress} copyLabel="Copy this address" inline value={recipient.address} />
-                  ) : null}
-                </span>
-                <span className={styles.recipientShare}>{pct(recipient.bps)}</span>
-              </Fragment>
-            ))}
             <span className={styles.fieldsLabel}>Adds up to</span>
             <span className={styles.total} data-over={feeTotal !== 10_000 || undefined}>
               {pct(feeTotal)}
@@ -508,9 +522,14 @@ export function LaunchCard({
           {LINKS.map((link) => {
             const message = shown(form, link.path);
             return message ? (
-              <p className={styles.linkError} key={link.kind}>
+              // The name goes *inside* the status element, not in front of
+              // it: a screen reader announces the status, so a name outside
+              // it is read at some other time or not at all — and the name is
+              // the whole point when two links are wrong at once. Same id and
+              // role as `CrErr`, because the pills point at this id.
+              <p className={cx("cr-err") + " " + styles.linkError} data-err={link.path} id={`cr-error-${link.path}`} key={link.kind} role="status">
                 <b className={styles.linkErrorWho}>{`${link.label} `}</b>
-                <CrErr message={message} path={link.path} />
+                <DiagnosticText message={message} />
               </p>
             ) : null;
           })}
@@ -545,7 +564,11 @@ export function LaunchCard({
       <QuantumRow rules={rules} state={state} />
       </fieldset>
 
-      <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state)}>
+      {/* `checkingDraftEdit` too: the store refuses every edit while a draft
+          check is in flight, so an open field would take digits and drop
+          them — the same silent swallow as a published launch, for a few
+          seconds instead of forever. */}
+      <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
         <CrField
           error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
           htmlFor={`${ids}-buy`}

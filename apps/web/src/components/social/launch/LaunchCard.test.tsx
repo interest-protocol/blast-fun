@@ -288,3 +288,21 @@ test("a share the draft already pays is shown, not only counted", () => {
   assert.match(text(html), /20%/, "and its share is on the page beside the four that are editable");
   assert.match(text(html), /Adds up to 100%/);
 });
+
+test("a fee error does not invent a first-buy error", () => {
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000, first_buy: 1 }, reviewed: true });
+  const messages = issuesOf(broken).map((issue) => issue.message);
+  assert.ok(messages.some((message) => /Make the shares add up to 100%/.test(message)), "the fees are wrong");
+  assert.ok(!messages.some((message) => /first buy cannot execute/.test(message)), "and the first buy is not");
+  assert.match(text(card(broken)), /Fix the fees to launch\./);
+});
+
+test("a creator resuming a launch can still copy a recipient's address", () => {
+  const paid = { ...ready().draft, creator_fee_bps: 3_000, holders_fee_bps: 3_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [{ label: "Team", address: "0x" + "a".repeat(64), bps: 2_000 }] };
+  const html = card(ready({ draft: paid, publishing: true, advancedOpen: true, advancedRow: "fees" }));
+  const copy = html.indexOf("Copy this address");
+  assert.notEqual(copy, -1, "the copy control is on the page");
+  // Reading is not editing: the lock is around the fields, not around this.
+  assert.equal(lockedAt(html, "Copy this address"), false);
+  assert.equal(lockedAt(html, 'data-f="creator_fee_bps"'), true, "while the shares beside it stay locked");
+});

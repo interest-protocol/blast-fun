@@ -609,8 +609,26 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   // the only visible sentence talking about the first buy, which was fine.
   const row = issues.map(advancedRowOfIssue).find((key) => key !== null) ?? null;
   launchStore.set({ reviewed: true, ...(row ? { advancedOpen: true, advancedRow: row } : {}) });
-  const first = issues.find((issue) => issue.section !== "buy");
-  goToLaunchStep(first ? stepOfIssue(first) : "review");
+  // Not `goToLaunchStep`: that pushed `#curve` and scrolled the page to the
+  // top, which on a phone left the row it had just opened a thousand pixels
+  // below the fold. The hash was the wizard's way of naming a screen, and
+  // the card is one screen. Bring the field to the creator instead.
+  const first = issues.find((issue) => issue.section !== "buy") ?? issues[0];
+  if (first) revealLaunchField(first.path);
+}
+
+/** Scrolls a field into view on the frame after the state that reveals it. */
+function revealLaunchField(path: string): void {
+  if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
+  requestAnimationFrame(() => {
+    const field = document.querySelector<HTMLElement>(`[data-f="${path}"]`) ?? document.querySelector<HTMLElement>(`[data-err="${path}"]`);
+    field?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
+  });
+}
+
+/** True when the reader asked for less movement; false where there is no window to ask. */
+function reducedMotion(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** Advanced's four rows, in the order the card draws them. */
