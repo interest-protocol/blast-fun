@@ -114,7 +114,10 @@ const tolerantContracts = new WeakMap<object, SocialResponseBody<unknown>>();
  * (`sponsoredTransactionSchema`, `executedSponsoredSchema`) are declared
  * `.loose()`, which this leaves alone. `curvePaymentBuildSchema`,
  * `curveSponsoredBuildSchema` and the publish plans are plain objects, which
- * have always dropped an unknown key; this changes nothing for them.
+ * have always dropped an unknown key; this changes nothing for them. The
+ * sign-in challenge (`socialWalletSignInChallengeSchema`) is exact only because
+ * its reader parses it directly: route it through here wrapped in
+ * `exactSocialResponse`, never bare.
  */
 function tolerantContract<Body>(contract: SocialResponseBody<Body>): SocialResponseBody<Body> {
   if (!isClosedObject(contract)) return contract;
