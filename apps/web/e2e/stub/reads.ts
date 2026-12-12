@@ -88,9 +88,29 @@ function holdings(board: Board) {
   });
 }
 
+/**
+ * Net, Top 10 and Dev, as `trader_stats=1` answers them.
+ *
+ * One figure per lane rather than one for the board, because the panels that read these exist to
+ * tell the three apart: a coin on its curve is held by few and its launcher still holds a lot, a
+ * graduated one has spread out. A board where every coin reads the same cannot show that a check
+ * ever fails, so the lane picks the numbers and the graduating lane is the one whose dev has sold.
+ */
+function traderStats(coin: BoardCoin, s: { change: number; vol: number }) {
+  const top10 = { new: 6_500, graduating: 3_800, graduated: 1_500 }[coin.lane];
+  const net = usd(s.vol);
+  return {
+    top10_bps: top10,
+    // A sale's coin has no launcher, so it has no dev to report; a launch coin does.
+    dev: coin.presale ? null : { bps: coin.lane === "graduated" ? 120 : 850, sold: coin.lane === "graduating" },
+    net_usd: s.change >= 0 ? net : `-${net}`,
+    net_as_of_ms: Date.now() - 5_000,
+  };
+}
+
 /** A Board row as `/api/social/home` answers it: the app Home's own row, minus its app-only fields, plus the asked-for details. */
 const APP_ONLY = ["market_cap_usd", "volume_usd", "last_trade_ms", "progress_bps", "known_deployer", "hot", "links"] as const;
-function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL) {
+export function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL) {
   const row: Record<string, unknown> = { ...board.row(coin.n, window, url.searchParams.get("live_metrics") === "1") };
   const s = board.stats.get(coin.n)!;
   for (const key of APP_ONLY) delete row[key];
@@ -103,6 +123,7 @@ function homeCoin(board: Board, coin: BoardCoin, window: string, url: URL) {
     const dex = coin.lane === "graduated" ? usd(s.vol) : "0";
     row.dex_volume = { usd: dex, usd_complete: true, venues: { cetus: { usd: dex, usd_complete: true }, bluefin: { usd: "0", usd_complete: true } } };
   }
+  if (on("trader_stats")) row.trader_stats = traderStats(coin, s);
   return row;
 }
 

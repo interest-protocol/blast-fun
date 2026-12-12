@@ -66,9 +66,24 @@ export async function readSaleCoins(ids: readonly string[]) {
   return (await fetchHomeCoins(ids, HOME_DEFAULT_WINDOW, AbortSignal.timeout(SALE_LOOKUP_MS), 1)).coins;
 }
 
-export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Window, signal?: AbortSignal, holderLimit?: number, marketDetails = false): Promise<HomeCoinsByIds> {
+/**
+ * How much of a Trending row the by-ids read should answer with.
+ *
+ * `"market"` is the rolling market figures: the mobile market, DEX volume, the rolling change and the
+ * curve. `"row"` is everything a Trending row shows -- swap counts with their sides, the day's hour,
+ * the live metrics (the pool's liquidity) and the trader stats (Net, Top 10 and Dev) -- and strictly
+ * contains `"market"`, which is why this is one level rather than two flags that could disagree.
+ *
+ * Each level is its own entry in the query cache and its own key in the server's, so a screen that
+ * asks for less is never served a trimmed row, and a screen that asks for more does not make every
+ * other screen pay for it.
+ */
+export type HomeRowDetail = "market" | "row";
+
+export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Window, signal?: AbortSignal, holderLimit?: number, detail?: HomeRowDetail): Promise<HomeCoinsByIds> {
   const path = socialHomeCoinsPath(presaleIds, window, holderLimit);
-  return readHomeJson<HomeCoinsByIds>(marketDetails ? withHomeMarketDetails(path) : path, "Your watchlist's coins", homeCoinsByIdsReadSchema, signal);
+  const asked = detail === "row" ? withHomeRowDetails(path) : detail === "market" ? withHomeMarketDetails(path) : path;
+  return readHomeJson<HomeCoinsByIds>(asked, "Your watchlist's coins", homeCoinsByIdsReadSchema, signal);
 }
 
 export function fetchHomeTraders(window: HomeV1Window, signal?: AbortSignal, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
@@ -118,11 +133,11 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
 }
 
 /** The Watchlist's items by their saved ids (at most 50 per read; the page chunks). */
-export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Window, holderLimit?: number, marketDetails = false) {
+export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Window, holderLimit?: number, detail?: HomeRowDetail) {
   const key = queryKeys.home.coins(window, presaleIds, holderLimit);
   return queryOptions({
-    queryKey: marketDetails ? [...key, "rolling_market_details"] : key,
-    queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, marketDetails),
+    queryKey: detail ? [...key, detail === "row" ? "row_details" : "rolling_market_details"] : key,
+    queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
     staleTime: PUBLIC_STALE_MS,
     ...marketReadPolicy,
     structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),

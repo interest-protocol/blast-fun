@@ -58,7 +58,7 @@ test("a graduated coin keeps its page volume through stats frames without volume
     data: { ...coin, stats: { ...coin.stats, day: { ...coin.stats.day, volumeUsd: "1000" } } },
   } };
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
-  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey, {
+  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
     coins: [], missing: [coin.coinType], clock_ms: Date.now(), window: "24h",
     as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
   });
@@ -85,8 +85,8 @@ test("a graduated coin keeps its page volume through stats frames without volume
   await act(async () => root.render(<AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}><QueryProvider client={client}><LiveScreen enabled>
     <BondingCoinScreen page={page} details={null} slots={slots} expected={{ network: "mainnet", deployment: "fixture" }} />
   </LiveScreen></QueryProvider></AppRouterContext>));
-  const volume = () => [...container.querySelectorAll("dt")].find((label) => label.textContent === "Volume 24h")?.parentElement?.textContent;
-  assert.equal(volume(), "Volume 24h$1K");
+  const volume = () => [...container.querySelectorAll("dt")].find((label) => label.textContent === "24h volume")?.parentElement?.textContent;
+  assert.equal(volume(), "24h volume$1K");
   const checkpoint = fixture.venue.provenance.checkpoint! + 1;
   await act(async () => {
     for (const listener of listeners) {
@@ -96,7 +96,7 @@ test("a graduated coin keeps its page volume through stats frames without volume
     }
   });
   await waitFor(() => container.querySelector('[aria-label="Market overview"]')?.textContent?.includes("1,204") ?? false, "the partial stats frame is applied", 5_000);
-  assert.equal(volume(), "Volume 24h$1K");
+  assert.equal(volume(), "24h volume$1K");
 });
 
 test("both coin price consumers show the best known close at once, and after the viewer's trade only one that includes it", async (t) => {
@@ -212,8 +212,11 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   const price = () => container.querySelector('[aria-label="Price chart"]')?.firstElementChild?.querySelector("strong")?.textContent;
   const figures = () => {
     const card = container.querySelector('[aria-label="Launch progress"]')!;
+    // FDV by name, not the first `dd`: the facts row is the board's now, so which fact comes first is
+    // a layout decision, and this test is about a figure not going backwards when a late read lands.
+    const fdv = [...card.querySelectorAll("dt")].find((label) => label.textContent === "FDV");
     return [card.querySelector("b")?.textContent, card.querySelector("strong")?.textContent,
-      card.querySelector("progress")?.value, price(), card.querySelector("dd")?.textContent];
+      card.querySelector("progress")?.value, price(), fdv?.nextElementSibling?.textContent];
   };
   await render({
     ...page,
@@ -458,7 +461,7 @@ test("a quiet bonding coin shows Home's 24h move at the live price until the str
   const coinType = read.data.launch.coinType;
   const homePriceAt = Date.now();
   const homeAt = read.provenance.checkpoint! + 1;
-  client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, true).queryKey, {
+  client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
     coins: [{
       ...fixtureMarket(), presale_id: null, coin_type: coinType, price_as_of_ms: homePriceAt, change_24h_bps: 800,
       // The day opened at $0.002 a coin (a pool price of 1 at $2 a SUI); the open holds for five minutes.
@@ -566,7 +569,7 @@ test("a bonding page shows the day move once in its header and keeps space only 
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   // The rate read never answers unless the test sets it.
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
-  const homeRead = (coins: readonly ReturnType<typeof fixtureMarket>[]) => client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, true).queryKey, {
+  const homeRead = (coins: readonly ReturnType<typeof fixtureMarket>[]) => client.setQueryData(coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey, {
     coins, missing: [], clock_ms: Date.now(), window: "24h",
     as_of: { checkpoint: read.provenance.checkpoint! + 1, timestamp_ms: Date.now(), lag_ms: 0 }, pool_volumes: {},
   });

@@ -36,8 +36,10 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   const doc = render(page);
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   // While the dollar rate is read, a coin with a supply leads with its market cap as a dash; the price waits under it.
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*FDV.*\$53\.9K.*Holders.*Volume 24h.*Supply.*Chart fixture/);
-  assert.match(overview.textContent!, /FDV.*Holders.*Volume 24h.*Supply1B/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Holders.*FDV.*\$53\.9K.*Chart fixture/);
+  // The board's row, in the board's order, with FDV last: Supply left it for the Tokenomics card.
+  assert.match(overview.textContent!, /Liquidity.*24h volume.*Buyers.*Holders.*Top.*FDV/);
+  assert.doesNotMatch(overview.textContent!, /Supply1B/);
   assert.ok(page.coin.state === "available");
   const tag = doc.querySelector("[data-coin-chart-header] [data-coin-type-tag]");
   assert.equal(tag?.querySelector("code")?.textContent, "0x3f1e…8b2c::FROGGY");
@@ -213,7 +215,7 @@ test("coin fee splits show only funded shares, with exact percentages", () => {
 test("venue facts remain visible when curve history cannot be read", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*Volume 24h.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*Chart fixture/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch history"]'), null);
 });
@@ -221,7 +223,7 @@ test("venue facts remain visible when curve history cannot be read", () => {
 test("venue economics retain their own units when both coin and curve reads fail", () => {
   const page = coinScreenFixture();
   const doc = render({ ...page, curve: { state: "unavailable", reason: "down" }, coin: { state: "unavailable", reason: "down" } });
-  assert.match(doc.body.textContent!, /Market cap—.*Price —.*FDV.*\$53\.9K.*Volume 24h.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price —.*24h volume.*FDV.*\$53\.9K.*Chart fixture/);
 });
 
 test("venue outage retains graduation and recovery without curve-price fallback or active trade controls", () => {
@@ -230,7 +232,7 @@ test("venue outage retains graduation and recovery without curve-price fallback 
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.match(doc.body.textContent!, /Market data is catching upReload/);
   assert.doesNotMatch(doc.body.textContent!, /Complete migration|closed at migration|Couldn’t load pool market data/);
-  assert.doesNotMatch(overview.textContent!, /FDV|Volume 24h|pool price/);
+  assert.doesNotMatch(overview.textContent!, /FDV|24h volume|pool price/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
@@ -282,7 +284,7 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   client.clear();
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
   assert.doesNotMatch(overview.textContent!, /FDV/);
-  assert.match(doc.body.textContent!, /Current pool price.*SUI.*Volume 24h.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Current pool price.*SUI.*24h volume.*Chart fixture/);
   assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
@@ -300,7 +302,7 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
   const curve = page.curve.data;
   const doc = render({ ...page, curve: { ...page.curve, data: { ...curve, launch: { ...curve.launch, quoteType: CREATE_TEST_SUI_QUOTE_TYPE } } } });
   const overview = doc.querySelector('[aria-label="Market overview"]')!;
-  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*Volume 24h.*Chart fixture/);
+  assert.match(doc.body.textContent!, /Market cap—.*Price.*TSUI.*24h volume.*Chart fixture/);
   assert.match(overview.textContent!, /FDV\$53\.9K/);
 });
 
@@ -322,16 +324,16 @@ test("a graduated page's 24h volume is Home's figure for the coin, and an unpric
   const client = createTestQueryClient();
   const coin: HomeCoin = { ...fixtureMarket(), presale_id: null, coin_type: coinType, dex_volume: { usd: "52340.5", usd_complete: false, venues: { cetus: { usd: null, usd_complete: false }, bluefin: { usd: "52340.5", usd_complete: true } } } };
   const seed = (each: HomeCoin) => client.setQueryData(
-    coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
+    coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [each], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
   );
   const overview = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
     .querySelector('[aria-label="Market overview"]')!.textContent!;
   seed(coin);
   assert.equal(marketVolume(coin).text, "$52.3K");
-  assert.ok(overview().includes(`Volume 24h${marketVolume(coin).text}`), overview());
+  assert.ok(overview().includes(`24h volume${marketVolume(coin).text}`), overview());
   seed({ ...coin, dex_volume: { ...coin.dex_volume!, usd: null } });
-  assert.doesNotMatch(overview(), /Volume 24h/);
+  assert.doesNotMatch(overview(), /24h volume/);
 });
 
 // This fails if a live curve's page has no 24h volume on first load while Home shows one, or shows an unknown sum as 0.
@@ -345,16 +347,16 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
   const trade = { quote_type: "0x2::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, atoms: "1000000000", usd: "428", usd_complete: true };
   const coin: HomeCoin = { ...market, presale_id: null, coin_type: coinType, activity: { ...market.activity, bought: [trade] } };
   const seed = (each: HomeCoin) => client.setQueryData(
-    coinsByIdsQuery([coinType], "24h", undefined, true).queryKey,
+    coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [each], missing: [], clock_ms: 1000, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 1000, lag_ms: 0 }, pool_volumes: {} },
   );
   const progress = () => new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).window.document
     .querySelector('[aria-label="Launch progress"]')!;
-  const volume = () => [...progress().querySelectorAll("dt")].find((label) => label.textContent === "Volume 24h")?.parentElement;
+  const volume = () => [...progress().querySelectorAll("dt")].find((label) => label.textContent === "24h volume")?.parentElement;
   assert.equal(volume()?.dataset.timingState, "pending");
   seed(coin);
   assert.equal(marketVolume(coin).text, "$428");
-  assert.equal(volume()?.textContent, "Volume 24h$428");
+  assert.equal(volume()?.textContent, "24h volume$428");
   assert.equal(volume()?.dataset.timingState, "settled");
   assert.equal(volume()?.dataset.timingAsOf, "1000");
   seed({ ...coin, activity: { ...coin.activity, bought: [{ ...trade, usd: null }] } });
@@ -421,13 +423,16 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
     venue: { ...page.venue, data: { ...pool, stats: { ...pool.stats, day: { ...pool.stats.day, volumeUsd: "9" } } } },
   };
   const client = createTestQueryClient();
-  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, true).queryKey,
+  client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey,
     { coins: [], missing: [coin.coinType], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} });
   try {
     const doc = new JSDOM(renderToStaticMarkup(withQueryClient(client, coinScreen(differentTotals, false, false)))).window.document;
     const overview = doc.querySelector('[aria-label="Market overview"]')!;
-    assert.match(overview.textContent!, /Volume 24h\$1K/);
-    assert.match(overview.textContent!, /DEXBluefin/);
+    assert.match(overview.textContent!, /24h volume\$1K/);
+    // The venue left the facts row with the board's five; a page with no chart still names it, in the
+    // identity block that every lifecycle draws, so the trader is never shown a pool without its venue.
+    assert.match(doc.body.textContent!, /Bluefin/);
+    assert.doesNotMatch(overview.textContent!, /DEX/);
     assert.equal(doc.querySelector("[data-coin-chart-header]"), null);
   } finally { client.clear(); }
 });

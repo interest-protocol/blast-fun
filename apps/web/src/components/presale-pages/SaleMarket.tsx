@@ -429,7 +429,7 @@ export function SaleMarket({
   const query = useQuery(
     {
       // Market details carry the day's volume by Home's rule, the same read Home's watchlist makes.
-      ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, true),
+      ...coinsByIdsQuery([sale.presale_id], "24h", HOME_MAX_HOLDERS, "market"),
       refetchInterval,
     },
     client,
