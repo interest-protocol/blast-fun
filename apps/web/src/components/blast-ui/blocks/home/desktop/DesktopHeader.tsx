@@ -75,6 +75,11 @@ export type DesktopHeaderProps = Readonly<{
     onMenuOpenChange?: (open: boolean) => void;
   }> | null;
   /**
+   * The bar's left track, which Home leaves empty: a page with somewhere to go back to draws its
+   * back link here (the coin page). The buy pill stays centred on the bar whatever sits here.
+   */
+  lead?: ReactNode;
+  /**
    * Money, at the right before the address: the balance pill and the ⚡ Preset (signed out, the
    * Preset alone, beside Sign in).
    */
@@ -94,6 +99,7 @@ export type DesktopHeaderProps = Readonly<{
 export function DesktopHeader({
   buy,
   account,
+  lead,
   money,
   walletSwitcher,
   accountState = account ? "signed-in" : "guest",
@@ -108,6 +114,7 @@ export function DesktopHeader({
   return (
     <header className={`bar ${styles.bar}`}>
       <div className={`gut wrap-s ${styles.in}`}>
+        <div className={styles.lead}>{lead}</div>
         {/*
           * The live buy pill, centred on the bar. The zero-width first item keeps the line, so a pill too
           * wide for the room left wraps to the hidden second line instead of squeezing the money.

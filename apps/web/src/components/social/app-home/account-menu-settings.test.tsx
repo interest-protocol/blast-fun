@@ -43,7 +43,7 @@ async function press(element: HTMLElement): Promise<void> {
   });
 }
 
-test("opening desktop Home's signed-in account menu warms the saved Settings before navigation", async (t) => {
+test("opening the shell's signed-in account menu on Home warms the saved Settings before navigation", async (t) => {
   const settingsReads: { authorization: string | null; method: string | undefined }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     if (url !== "/api/social/me/settings") return Response.json({}, { status: 404 });
@@ -73,8 +73,13 @@ test("opening desktop Home's signed-in account menu warms the saved Settings bef
       </SocialAccountContext>
     </PathnameContext></RouterContext></AppRouterContext>,
   )));
-  const trigger = container.querySelector<HTMLButtonElement>('[data-desktop-home] button[aria-label="Account"]');
-  assert.ok(trigger, "desktop Home owns its visible account trigger");
+  /*
+   * The header is the shell's, drawn once for every page, so the trigger is outside Home's subtree.
+   * Home drawing one of its own would mean two headers on the page, which is what this looks for.
+   */
+  const trigger = container.querySelector<HTMLButtonElement>('[data-shell-desk-header] button[aria-label="Account"]');
+  assert.ok(trigger, "the shell's header owns the visible account trigger");
+  assert.equal(container.querySelector('[data-desktop-home] button[aria-label="Account"]'), null, "Home draws no header of its own");
   assert.deepEqual(settingsReads, [], "a reloaded account does not read settings in the background");
   await press(trigger);
   assert.equal(trigger.getAttribute("aria-expanded"), "true");

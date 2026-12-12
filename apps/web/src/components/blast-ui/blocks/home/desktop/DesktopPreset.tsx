@@ -23,7 +23,8 @@ export type DesktopPresetProps = Readonly<{
   pay: PayCoin;
   onPay: (coin: PayCoin) => void;
   /** The pay switch's key ("U"). */
-  payKey: string;
+  /** The letter Home's board teaches for the pay switch; absent on every other page. */
+  payKey?: string;
   /** Your balance of each pay coin as shown ("140.1"); null signed out (the switch names the coins alone). */
   balances: Readonly<Record<PayCoin, string>> | null;
   /** What one ⚡ press spends in the pay coin ("2"); null before one is set ("Set"). */
@@ -50,10 +51,10 @@ const INVALID_AMOUNT = diagnosticMessage(publicErrorCopy(INVALID_AMOUNT_CODE), {
  * The pay key works inside the open popover too, where its chip shows: Home's own keys stay quiet while
  * a popover is open. Digits and separators still type into the amount field.
  */
-function usePayKey(shown: boolean, popId: string, key: string, toggle: () => void): void {
+function usePayKey(shown: boolean, popId: string, key: string | undefined, toggle: () => void): void {
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.repeat || event.isComposing || event.defaultPrevented) return;
-    if (event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== key.toUpperCase()) return;
+    if (!key || event.ctrlKey || event.metaKey || event.altKey || event.key.toUpperCase() !== key.toUpperCase()) return;
     // An amount character typed into a field is typing, whatever key the Preset is bound to.
     if (/^[0-9.,]$/.test(event.key) && event.target instanceof HTMLElement && event.target.closest("input, textarea, [contenteditable]")) return;
     if (!(event.target instanceof Node) || !document.getElementById(popId)?.contains(event.target)) return;
@@ -127,7 +128,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
           <KitPopoverTitle>Preset</KitPopoverTitle>
           <div className={styles.group}>
             <span className={styles.label} id={payId}>Buy with, sell to</span>
-            <Seg aria-keyshortcuts={keyShortcuts(payKey)} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}
+            <Seg aria-keyshortcuts={payKey ? keyShortcuts(payKey) : undefined} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}
               items={PAY_COINS.map((coin) => {
                 const balance = balances?.[coin];
                 return {

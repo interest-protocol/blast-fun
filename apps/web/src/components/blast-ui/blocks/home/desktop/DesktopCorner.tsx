@@ -23,8 +23,8 @@ export type DesktopCornerSound = Readonly<{
 
 export type DesktopCornerProps = Readonly<{
   sound: DesktopCornerSound;
-  /** The `sound` hotkey. */
-  soundKey: string;
+  /** The `sound` hotkey, where the page teaches letters; the button simply loses its shortcut without one. */
+  soundKey?: string;
   links: Readonly<{ docs: string; x: string; telegram: string }>;
   /** The services dot: the screen passes `<ServiceStatus corner />`, which reads its own health query; a block never fetches. */
   status?: ReactNode;
@@ -58,7 +58,7 @@ export function DesktopCorner({ sound, soundKey, links, status }: DesktopCornerP
  * things depending on how you reached it. Now both do the same thing, and the panel comes back the
  * day it has a second thing in it.
  */
-function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; hotkey: string }>) {
+function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; hotkey?: string }>) {
   const [own, setOwn] = useState(false);
   const labelId = useId();
   const shown = sound.open ?? own;
@@ -66,7 +66,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; ho
   const label = `Sound, ${sound.on ? "on" : "off"}`;
   if (sound.volume === undefined) {
     return (
-      <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label}
+      <IconButton aria-keyshortcuts={hotkey ? keyShortcuts(hotkey) : undefined} aria-label={label}
         onClick={() => sound.onChange(!sound.on, undefined)} size="xs" title="Sound" tone="muted">
         {face}
       </IconButton>
@@ -75,7 +75,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; ho
   return (
     <KitPopover onOpenChange={(open) => { setOwn(open); sound.onOpenChange?.(open); }} open={shown}>
       <KitPopoverTrigger render={
-        <IconButton aria-keyshortcuts={keyShortcuts(hotkey)} aria-label={label} size="xs" title="Sound" tone="muted">
+        <IconButton aria-keyshortcuts={hotkey ? keyShortcuts(hotkey) : undefined} aria-label={label} size="xs" title="Sound" tone="muted">
           {face}
         </IconButton>
       } />

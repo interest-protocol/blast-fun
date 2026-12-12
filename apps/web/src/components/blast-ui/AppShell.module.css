@@ -55,15 +55,13 @@
 
 /* React streams the board through a hidden container. Keep the shell until its Launch is revealed. */
 .homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
-.homeHeaderDesktop, .homeHeaderPhone { display: none; }
+.homeHeaderPhone { display: none; }
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
 .shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
 @media not all and (max-width: 760px) {
-  /* The skeleton header sits outside DesktopHome's .page, so it repeats Home's measure
-     (DesktopHome.module.css): without it the header jumps from the capped width to full bleed
-     when the board arrives. */
-  .homeHeaderDesktop { display: block; margin-inline-start: var(--rail); --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
+  /* The desktop skeleton is gone: the shell draws the real header from the first paint, on every
+     page. What is left of the fallback is the phone's, which still waits for the board. */
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
 }
 
@@ -80,11 +78,60 @@
   .homeFallbackTabs > nav { pointer-events: auto; }
 }
 
-/* Home on a desktop draws the board's own rail, header and dock (DesktopHome): the shell's step aside. */
+/*
+ * The one desktop header (`social/ShellDesktopHeader.tsx`), in the slot the thin top bar used to
+ * hold: from the rail to the right edge, over the page. The thin bar is the phone's alone now.
+ */
+/*
+ * The wrapper draws nothing: `display: contents` puts the header itself in the grid. A wrapper with
+ * a box of its own would be the sticky header's containing block, and at 64px tall that is no room
+ * to travel -- the bar scrolled away on every page, Home included, which is how this was found.
+ *
+ * It spans both rows for the same reason, sitting at the top of them (`align-self: start`), so the
+ * area it may stick within is the whole page rather than the header row. It keeps its own 64px
+ * height, and row 2 begins below it, so nothing moves on screen; the page scrolls under it.
+ */
+.deskHeader { display: contents; }
+.deskHeader > :global(.bar) { grid-column: 2 / -1; grid-row: 1 / -1; align-self: start; z-index: 40; }
+/* The dock fixes itself to the window's bottom-right (DesktopCorner.module.css); this wrapper only
+   keeps it out of the grid's flow and out of the phone's way. */
+.deskDock { display: contents; }
+@media not all and (max-width: 760px) {
+  .shell > .topbar { display: none; }
+}
+@media (max-width: 760px) {
+  .deskHeader, .deskDock { display: none; }
+}
+
+/* Home on a desktop draws the board's own rail and dock (DesktopHome); the header is the shell's. */
 @media not all and (max-width: 760px) {
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) { display: block; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.rail, .topbar, .aside) { display: none; }
   .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding: 0; }
+  /*
+   * The board lays its own rail and column side by side and fills the height, so the header cannot
+   * take a row above it without pushing the rail off the top. It clears the rail and overlays the
+   * column's first 64px instead, which the column reserves (`DesktopHome.module.css`, `.column`):
+   * the same 64px the header occupied inside the column before it moved up here.
+   */
+  /*
+   * On the bar itself, not its wrapper: the wrapper has no box (`display: contents`), so a margin
+   * written for it clears nothing and Home's header starts under the rail.
+   */
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .deskHeader > :global(.bar) {
+    margin-inline-start: var(--rail);
+  }
+  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .main {
+    margin-top: calc(-1 * var(--shell-header-height));
+  }
+}
+/*
+ * Home's measure, which the header reads so the bar and the body keep one edge
+ * (DesktopHome.module.css says why these three numbers). It is set from the path, not from the
+ * painted board, so the header does not jump from the capped measure to full bleed as Home streams.
+ */
+@media not all and (max-width: 760px) {
+  .shell[data-home] > .deskHeader { --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
 }
 
 @supports not selector(:has(*)) {

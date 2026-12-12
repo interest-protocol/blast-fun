@@ -48,6 +48,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
+import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
@@ -418,8 +419,8 @@ function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ o
   const from = coinBackOrigin(origin);
   const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
 
-  return <div className={styles.back}>
-    <Link href={href} replace onNavigate={(event) => {
+  const link = (
+    <Link className={styles.backLink} href={href} replace onNavigate={(event) => {
       if (!from || window.history.length < 2) {
         return;
       }
@@ -437,9 +438,27 @@ function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ o
     }}>
       <PreviousIcon strokeWidth="2" />{from ? originLabel(from) : BACK_PLACES[place].label}
     </Link>
-    <CoinPageWallet />
-    {tradeJump ? <ButtonLink className={styles.tradeJump} href="#coin-trade" size="sm">Trade</ButtonLink> : null}
-  </div>;
+  );
+  return <>
+    {/*
+      * From 761px up this row is hidden and the link is drawn in the shell's header, in the empty
+      * left track beside the trade pill (`header-extras.tsx`). It used to have a row of its own
+      * above the chart, which cost 46px of plot for one line of text, and the wallet beside it
+      * repeated the pill the shell's header now carries on every page.
+      */}
+    <HeaderLead>{link}</HeaderLead>
+    <div className={styles.back}>
+      {link}
+      <CoinPageWallet />
+      {tradeJump ? <ButtonLink className={styles.tradeJump} href="#coin-trade" size="sm">Trade</ButtonLink> : null}
+    </div>
+  </>;
+}
+
+/** Lends the shell's header this page's back link, and takes it back when the page goes. */
+function HeaderLead({ children }: Readonly<{ children: ReactNode }>) {
+  usePublishHeaderExtras({ buy: null, lead: children });
+  return null;
 }
 
 function coinBackOrigin(origin: string | null | undefined): URL | null {
