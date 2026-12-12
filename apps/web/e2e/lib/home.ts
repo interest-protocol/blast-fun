@@ -254,8 +254,9 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     refuse(route.request().url());
     return route.abort("blockedbyclient").catch(ignoreClosed);
   });
-  // Serve curated coin-logo fixtures without contacting the public metadata CDN.
-  await context.route((url) => url.hostname === "statics.noodles.fi" && url.pathname.startsWith("/logo/"), (route) =>
+  // Serve the coin-page fixture's icon and curated logos entirely on loopback.
+  await context.route((url) => url.href === "https://example.com/froggy.png"
+    || (url.hostname === "statics.noodles.fi" && url.pathname.startsWith("/logo/")), (route) =>
     route.request().resourceType() === "image" ? route.fulfill({
       contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#6278cf"/></svg>',
