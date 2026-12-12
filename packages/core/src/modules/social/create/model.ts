@@ -114,7 +114,7 @@ export function blankDraft(quoteType = CREATE_QUOTE_TYPE): CreateDraft {
     pool_bps: 3_000,
     token_recipients: [recipient("Team", 1_900, [3, 12]), recipient("Treasury", 500)],
     raise_recipients: [recipient("Team", 2_300, [0, 6])],
-    venue: "cetus",
+    venue: "bluefin",
     pool_fee: 10_000,
     lp_days: 7,
     launch_when_filled: false,

@@ -193,7 +193,9 @@ export const createStore = Object.freeze({
     let draft = change(state.draft);
     if (draft.quote_type !== state.draft.quote_type) {
       if (quoteUnavailableReason(state, draft.quote_type)) return;
-      draft = { ...draft, venue: venueAvailable(state, "cetus", draft.quote_type) ? "cetus" : "bluefin" };
+      // The creator's venue stays when it pairs with the new coin, as on /launch; otherwise the other one.
+      const other = draft.venue === "cetus" ? "bluefin" : "cetus";
+      draft = { ...draft, venue: venueAvailable(state, draft.venue, draft.quote_type) ? draft.venue : other };
     }
     if (draft.venue !== state.draft.venue || draft.quote_type !== state.draft.quote_type) {
       const bluefinTiers = venueTiers("bluefin").filter(([spacing, fee]) => bluefinTierSupported(state.bluefinOptions, spacing, fee));
@@ -224,7 +226,7 @@ export const createStore = Object.freeze({
     state = { ...state, cetusTiers: offeredCetusTiers(state.cetusTiers) };
     // A restored draft keeps its venue, except a Cetus one while Cetus is paused.
     if (!patch.draft || cetusPaused()) {
-      const draft = withAvailableVenue(state);
+      const draft = withAvailableVenue(state, !patch.draft);
       state = { ...state, draft, venueMoved: patch.draft?.venue === "cetus" && draft.venue !== "cetus" };
     }
     emit();
@@ -268,12 +270,22 @@ export const createStore = Object.freeze({
   },
 });
 
-/** The draft on a venue that can take it: Bluefin, at the nearest fee, when its own venue cannot and Bluefin can. */
-function withAvailableVenue(current: CreateState): CreateDraft {
-  if (venueAvailable(current, current.draft.venue) || !venueAvailable(current, "bluefin")) return current.draft;
-  const tiers = venueTiers("bluefin").filter(([spacing, fee]) => bluefinTierSupported(current.bluefinOptions, spacing, fee));
-  const fee = tiers.reduce((best, [, next]) => Math.abs(next - current.draft.pool_fee) < Math.abs(best - current.draft.pool_fee) ? next : best, tiers[0]![1]);
-  return { ...current.draft, venue: "bluefin", pool_fee: fee };
+/**
+ * The draft on a venue that can take it: its own venue when that pairs with the
+ * coin, otherwise the other venue when that one does, at the nearest fee. A saved draft that stays on its
+ * venue keeps its terms; a fresh one also starts on a fee its venue offers.
+ */
+function withAvailableVenue(current: CreateState, fresh = false): CreateDraft {
+  const { draft } = current;
+  const other = draft.venue === "cetus" ? "bluefin" : "cetus";
+  const venue = venueAvailable(current, draft.venue) || !venueAvailable(current, other) ? draft.venue : other;
+  const tiers = venue === "cetus"
+    ? cetusTiersForQuote(draft.quote_type, current.cetusTiers)
+    : venueTiers("bluefin").filter(([spacing, fee]) => bluefinTierSupported(current.bluefinOptions, spacing, fee));
+  const kept = (!fresh && venue === draft.venue) || tiers.length === 0 || tiers.some(([, fee]) => fee === draft.pool_fee);
+  if (kept) return venue === draft.venue ? draft : { ...draft, venue };
+  const fee = tiers.reduce((best, [, next]) => Math.abs(next - draft.pool_fee) < Math.abs(best - draft.pool_fee) ? next : best, tiers[0]![1]);
+  return { ...draft, venue, pool_fee: fee };
 }
 
 const getServer = () => INITIAL_CREATE_STATE;
