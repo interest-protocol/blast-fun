@@ -18,6 +18,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
+import { coinPageRoutes } from "./coin-page.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
@@ -205,7 +206,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes()];
+const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes()];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;
