@@ -14,6 +14,9 @@ import { coinScreenFixture } from "../../test/fixtures/social/bonding/coin-scree
 import { coinTypeOf, launchIdOf, type BoardCoin } from "./board.ts";
 import { json, type Route, type RouteRequest } from "./route.ts";
 
+/** The window `socialHomeCoinsPath` leaves out of the query, as the contract's default. */
+const DEFAULT_WINDOW = "24h";
+
 /** The fixture coin's own ticker and name, which every board coin's are written over. */
 const FIXTURE_SYMBOL = "FROGGY";
 const FIXTURE_NAME = "Froggy";
@@ -40,14 +43,38 @@ function rewrite(value: unknown, from: readonly (readonly [string, string])[]): 
     .map(([key, each]) => [key, rewrite(each, from)]));
 }
 
-/** The board coin a `/coin/<coinType>` read is for, by the type Home linked to. */
-function coinOf(request: RouteRequest): BoardCoin | null {
-  for (const coin of request.live.board.coins.values()) if (coin.coinType === request.params.key) return coin;
+/** The board coin a read names: by its Move type, or by a finished sale's id. */
+function coinByKey(request: RouteRequest, key: string): BoardCoin | null {
+  for (const coin of request.live.board.coins.values()) {
+    if (coin.coinType === key || coin.presale?.presaleId === key) return coin;
+  }
   return null;
 }
 
+/** The board coin a `/coin/<coinType>` read is for, by the type Home linked to. */
+const coinOf = (request: RouteRequest) => coinByKey(request, request.params.key ?? "");
+
+/**
+ * The live figures the coin page reads for one coin -- market cap, 24h volume, holders, and the
+ * window's buyers and sellers. It is the same row Home's lanes are built from, so a coin's page and
+ * its row on Home cannot disagree, which is the whole point of reading it here.
+ */
+function homeCoins(request: RouteRequest): Response {
+  const keys = request.url.searchParams.getAll("presale");
+  const window = request.url.searchParams.get("window") ?? DEFAULT_WINDOW;
+  const found = keys.map((key) => [key, coinByKey(request, key)] as const);
+  const clock = Date.now();
+  return json({
+    window,
+    clock_ms: clock,
+    as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 },
+    coins: found.flatMap(([, coin]) => (coin ? [request.live.board.row(coin.n, window, true, true)] : [])),
+    missing: found.flatMap(([key, coin]) => (coin ? [] : [key])),
+  });
+}
+
 export function coinPageRoutes(): Route[] {
-  return [{
+  return [{ method: "GET", path: "/api/social/home/coins", handle: homeCoins }, {
     method: "GET", path: "/api/launchpad/coin-page/:key", handle(request) {
       const coin = coinOf(request);
       if (!coin) return json({ error: { code: "not_found", message: "No such coin." } }, 404);
