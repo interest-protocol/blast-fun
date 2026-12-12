@@ -410,6 +410,40 @@ export function awaitsDefaultAmounts(draft: LaunchDraft, touched: ReadonlySet<st
 }
 
 /**
+ * The two fields a pool is chosen on. A launch that has started may change
+ * neither (`launchFieldsLocked`), so an issue on one of them is never the
+ * creator's to fix: it is the launch waiting on its venue.
+ */
+const POOL_PATHS: readonly string[] = ["venue", "pool_fee"];
+
+/**
+ * Whether a launch that has started is waiting on its pool: it is launching,
+ * no launch exists yet, and its venue or pool fee still carries an issue.
+ *
+ * Keyed on those paths and never on a venue's name, so this reads the same
+ * way for any venue that stops offering the pool the draft signed for. Cetus
+ * being paused is today's cause, not the condition.
+ */
+export function launchWaitingOnPool(state: LaunchState): boolean {
+  return state.publishing && state.publishedLaunchId === null
+    && issuesOf(state).some((issue) => POOL_PATHS.includes(issue.path));
+}
+
+/**
+ * Whether a launch cannot go on right now, so the page owes its creator a way
+ * out instead of a locked form: a step failed, or it is waiting on a pool it
+ * is not allowed to change.
+ *
+ * Not every unfinished launch is stuck. One that only needs another press is
+ * not — Launch resumes it from the step the chain is already on — and one that
+ * exists is finished, never stuck.
+ */
+export function launchCannotProceed(state: LaunchState): boolean {
+  if (state.publishedLaunchId !== null) return false;
+  return state.publishError !== null || launchWaitingOnPool(state);
+}
+
+/**
  * The default amounts for this draft's coin are on their way: both are still
  * empty, the coin is admitted (a delisted coin gets no price read) and the
  * read has not settled (a failed read ends the wait).

@@ -194,6 +194,22 @@ export function useFreshLaunchReset(api: Api): () => void {
     const draftId = old.draftId;
     const blankId = launchStore.get().draftId;
     const reopenLive = () => reopenLiveLaunchDraft(old, blankId);
+    // A launch that has started keeps its draft: that draft is the only page
+    // that can finish the launch, and the server refuses to abandon it
+    // (`draft_published`). So there is nothing to ask for here — the blank
+    // editor is already open, and the old draft is meant to stay.
+    //
+    // Asking anyway is what left a creator stuck: on dev the abandon is
+    // refused as `invalid_request` (that server has no abandon branch at all),
+    // so the press that did work reported "Reset couldn't sync" over a Retry
+    // that can never succeed, and warned the old draft would come back. Say
+    // where the coin went instead, and offer the way back to it.
+    if (old.publishing) {
+      toast(`${old.draft.symbol ? `$${old.draft.symbol}` : "Your coin"} stays open`, {
+        sub: COIN_STAYS_ADVICE, action: { label: "Finish launch", onClick: reopenLive },
+      });
+      return;
+    }
     const retire = () => {
       const reportFailure = (sub: string) => {
         if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Retry", onClick: retire } });

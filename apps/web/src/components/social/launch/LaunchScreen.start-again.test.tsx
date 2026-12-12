@@ -92,7 +92,14 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
   const unmount = async () => { await act(async () => root.unmount()); container.remove(); };
   let live = true;
   t.after(async () => { if (live) await unmount(); sonner.dismiss(); });
-  const action = () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Reset draft") ?? null;
+  // Two labels, one control. A draft that never launched is reset by it, and
+  // says so; a launch that has started is not — its draft stays, because it is
+  // the only page that can finish that launch — so there the control reads
+  // "Start another coin" (`LaunchScreen.stuck-launch.test.tsx` pins the
+  // wording). This finds the control either way, so these cases keep asking
+  // whether a way out is offered, not which words it uses.
+  const RESET_LABELS = ["Reset draft", "Start another coin"];
+  const action = () => [...container.querySelectorAll("button")].find((button) => RESET_LABELS.includes(button.textContent ?? "")) ?? null;
   /** The toast the page handed the shell, and its undo as the trader presses it. */
   const offer = async () => {
     // sonner's list also carries dismissals; a live toast is the one with markup.
