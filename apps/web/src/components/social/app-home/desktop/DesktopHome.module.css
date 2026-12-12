@@ -7,7 +7,12 @@
  * skeleton, which renders outside this element.
  */
 .page { display: flex; min-height: 100vh; min-width: 0; --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
-.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
+/*
+ * The header is the shell's now and overlays this column's first 64px (AppShell.module.css), so the
+ * column reserves exactly the room the header used to take inside it. Every sticky offset below
+ * still counts from the same 64px.
+ */
+.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; padding-top: var(--shell-header-height, 4rem); }
 .kit { display: contents; }
 /* Why 2560. Jose asked for the width the trading sites he compares us with use, and left the
  * number to a recommendation, which he then told us to apply (2026-12-11); the figure is the

@@ -31,12 +31,12 @@ import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
 import { shellPortfolioSummary } from "../../use-shell-portfolio";
 import type { AccessTokenSource } from "../../viewer-state-client";
 import type { Board } from "../app-home-live";
-import type { LiveFigures, QuickPay } from "../app-home-model";
+import type { LiveFigures, QuickBuy, QuickPay } from "../app-home-model";
 import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { NOT_SOLD, quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
-import type { HomeController } from "../use-home-controller";
+import type { QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
@@ -78,17 +78,27 @@ function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): Readonl
 type Runner = typeof SellRunner;
 
 export type PortfolioInput = Readonly<{
-  home: HomeController;
-  /** The shared one-tap buy (`useQuickBuy(home).tap`): a holding's ⚡ is that buy. */
+  /**
+   * The ⚡ preset the drawer spends and the quick buys in flight. Not Home's whole controller: the
+   * drawer rides the shell's header on every page, and these two are all of Home's state it ever read.
+   */
+  quick: QuickBuy;
+  quickBuys: QuickBuys;
+  /** The shared one-tap buy (`useQuickBuy(…).tap`): a holding's ⚡ is that buy. */
   tap: QuickBuyTap;
-  /** The screen's live board (`useHomeBoard`): its rows' streamed prices move the coins they list. */
-  board: Readonly<{ board: Board | null; figuresOf: (coin: AppHomeCoin) => LiveFigures }> | null;
+  /**
+   * The screen's live board (`useHomeBoard`): its rows' streamed prices move the coins they list,
+   * and `nowMs` is the clock a row's sale plan is read against. The clock rides with the board
+   * because it is read nowhere else: a surface without one -- the shell's header drawer off Home --
+   * passes null and so never has to invent a time, which on a server render would not match the
+   * browser's.
+   */
+  board: Readonly<{ board: Board | null; figuresOf: (coin: AppHomeCoin) => LiveFigures; nowMs: number }> | null;
   /** The wallet's pay coin balances in atoms (`usePayBalances`). */
   balances: Readonly<Record<QuickPay, string>> | null;
   trading: boolean;
   /** Prefetch the active wallet holdings for the desktop board’s Sell buttons. */
   rowTrades?: boolean;
-  nowMs: number;
   /** The screen's own sheet state (its P key); the hook keeps one when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -145,9 +155,9 @@ function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: stri
 }
 
 /** How a held coin trades now: the board row when it lists the coin, else its current pool. */
-async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], nowMs: number, coin: PortfolioCoin, fresh: boolean): Promise<SellPlan> {
-  const row = boardCoin(board?.board, coin.coin_type, coinKey);
-  if (row) return boardPlan(row, nowMs);
+async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: PortfolioInput["board"], coin: PortfolioCoin, fresh: boolean): Promise<SellPlan> {
+  const row = board ? boardCoin(board.board, coin.coin_type, coinKey) : null;
+  if (row && board) return boardPlan(row, board.nowMs);
   if (coin.presale_id) return { route: "sheet" };
   if (indexedPoolCoin(coin.coin_type)) return { route: "swap" };
   // `fresh` skips the cache: after a failed sale the coin may have left its curve moments ago.
@@ -163,7 +173,7 @@ async function readPlan(client: ReturnType<typeof useAppQueryClient>, board: Por
  * paths, and its ⚡ the shared one-tap buy. No polling: a sale refreshes the shell's read once.
  */
 export function usePortfolio(input: PortfolioInput): Portfolio {
-  const { home, tap, board, balances, trading, nowMs } = input;
+  const { quick, quickBuys, tap, board, balances, trading } = input;
   const viewer = useSocialViewer();
   const showReceipt = useTradeReceiptToast();
   const kit = useTradeKit();
@@ -225,7 +235,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     });
   };
 
-  const planOf = (coin: PortfolioCoin, fresh = false) => readPlan(client, board, nowMs, coin, fresh);
+  const planOf = (coin: PortfolioCoin, fresh = false) => readPlan(client, board, coin, fresh);
 
   const resolve = async (coin: PortfolioCoin): Promise<SellPlan> => {
     const known = plans.get(coin.coin_type);
@@ -244,8 +254,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   /** The plan a sale uses now: the live board row when it lists the coin (it may have graduated since), else the cached read. */
   const planNow = (coin: PortfolioCoin): SellPlan | undefined => {
-    const row = boardCoin(board?.board, coin.coin_type, coinKey);
-    if (row) return boardPlan(row, nowMs);
+    const row = board ? boardCoin(board.board, coin.coin_type, coinKey) : null;
+    if (row && board) return boardPlan(row, board.nowMs);
     return plans.get(coin.coin_type) ?? (!coin.presale_id && indexedPoolCoin(coin.coin_type) ? { route: "swap" } : undefined);
   };
 
@@ -347,9 +357,9 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null },
       ...(plan.route === "curve" ? { launchId: plan.launchId } : {}),
       atoms,
-      payout: home.quick.pay,
+      payout: quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
-      slippageBps: home.quick.slippageBps,
+      slippageBps: quick.slippageBps,
       from,
     };
     if (plan.route === "swap") {
@@ -367,18 +377,18 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const go = (buy: RowBuy | null) => buy ? tap(buy, { key, href, symbol: coin.symbol, walletAddress: address }, "portfolio") : kitToast({ text: "Quick Buy unavailable. Use Swap." });
     if (!trading) return;
     const known = planNow(coin);
-    if (known) return go(heldBuy(coin, known, home.quick, balances));
+    if (known) return go(heldBuy(coin, known, quick, balances));
     const isCurrentViewer = captureViewer();
     void resolve(coin).then((plan) => {
       if (!isCurrentViewer()) return;
-      const buy = heldBuy(coin, plan, home.quick, balances);
+      const buy = heldBuy(coin, plan, quick, balances);
       go(buy);
     });
   };
 
-  const sellOut: PayCoin = home.quick.pay === "sui" ? "SUI" : "USDC";
-  const sellSlippagePct = homeSlippage(home.quick.slippageBps) / 100;
-  const payoutType = coinKey(SOCIAL_TRADE_BASE_COINS[home.quick.pay]);
+  const sellOut: PayCoin = quick.pay === "sui" ? "SUI" : "USDC";
+  const sellSlippagePct = homeSlippage(quick.slippageBps) / 100;
+  const payoutType = coinKey(SOCIAL_TRADE_BASE_COINS[quick.pay]);
 
   const quickSell = (coinType: string): QuickSellControl => {
     const coin = held(coinType);
@@ -409,12 +419,12 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const base = portfolioCoinOf(coin, hidden);
     const mark = ticks.marks[`gain:${coin.coin_type}`];
     const plan = planNow(coin);
-    const bolt = boltOf(coin, heldBuy(coin, plan ?? { route: "swap" }, home.quick, balances));
+    const bolt = boltOf(coin, heldBuy(coin, plan ?? { route: "swap" }, quick, balances));
     // With trading off or no amount set, QuickBuy's styled tip says the button's label.
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
-      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: home.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
+      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: quickBuys.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
       sellOut,
       sellDisabled: !trading || owner === null,
