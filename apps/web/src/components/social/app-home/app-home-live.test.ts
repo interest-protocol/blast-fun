@@ -132,7 +132,7 @@ test("price updates cannot revive an older lane total after a newer full-day cur
   const row = {
     ...coin(1, { venue: "blast_curve", last_trade_ms: NOW - 1_000 }),
     activity: { ...coin(1).activity, window: "24h" as const, scope: "pool" as const, to_ms: NOW,
-      bought: [{ usd: "64.61", usd_complete: true, atoms: "1" }], sold: [], committed: [] },
+      bought: [{ quote_type: CREATE_SUI_QUOTE_TYPE, quote_symbol: "SUI", quote_decimals: 9, usd: "64.61", usd_complete: true, atoms: "1" }], sold: [], committed: [] },
   };
   const joined = laneStat(stat({ t: NOW - 100, w: { "24h": ["320", 125] }, dv: ["320", true, 100, NOW - 100] }))!;
   const price = mergeStat(joined, frame(1, { checkpoint: 101, timestamp_ms: NOW + 100, windows: undefined }));
