@@ -49,8 +49,10 @@ test("a referral payout is not about a coin, and keeps its own line and link", (
   assert.deepEqual([paid.title, paid.sub], ["We contributed your share", ""]);
   assert.equal(paid.href, "/invites");
   assert.equal(paid.coin, null);
-  // It borrows the graduated badge, which is the one the board draws for it.
-  assert.equal(paid.kind, "graduated");
+  // `funded` draws a check in the info tone, which is what a payout is. The
+  // graduated badge is the up arrow a risen coin gets, and no coin rose here;
+  // there is no notifications board to defer to, so this is decided on merit.
+  assert.equal(paid.kind, "funded");
 });
 
 test("a coin the reader called, past a threshold, reads the price now only while it is fresh", () => {
