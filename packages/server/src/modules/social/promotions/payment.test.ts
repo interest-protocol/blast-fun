@@ -11,7 +11,7 @@ import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/exec
 import type { PromotionState } from "@blast/core/modules/social/contracts/promotions.ts";
 
 import { recordedPayment, settleVerdict } from "./orders.ts";
-import { promotionPayment } from "./payment.ts";
+import { promotionPayment, shortOfSui } from "./payment.ts";
 
 const TREASURY = normalizeSuiAddress("0xb1a57");
 const COIN_KEY = `0x${"ab".repeat(32)}`;
@@ -125,4 +125,21 @@ test("what a settle request should do, for every order and payment it can meet",
   for (const state of ["reserving", "reservation_failed", "reserved", "expired", "failed_execution"] as const)
     assert.equal(settleVerdict(order("held"), BUYER, reservation(state)), "nothing_owed", state);
   assert.equal(settleVerdict(order("held"), BUYER, reservation("executed", { status: "failure", gasUsed: 1n })), "nothing_owed");
+});
+
+test("a wallet too short for the price is the buyer's to fix, not an outage", () => {
+  // The SDK's own wording, from CoinWithBalance.mjs. It names the owner and
+  // the balance, which is the second reason it becomes a refusal here rather
+  // than travelling any further.
+  const short = new Error(
+    `Insufficient balance of 0x2::sui::SUI for owner 0x${"ab".repeat(32)}. Required: 25000000000, Available: 10`,
+  );
+  assert.equal(shortOfSui(short), true);
+  assert.equal(shortOfSui(new Error("Insufficient address balance for existing withdrawals. Required: 1, Available: 0")), true);
+  // Everything else is ours to answer for, and must not be dressed up as the
+  // buyer's problem.
+  for (const other of ["Gas pool unavailable", "fetch failed", "Sender must be set to resolve CoinWithBalance", ""]) {
+    assert.equal(shortOfSui(new Error(other)), false, other);
+  }
+  assert.equal(shortOfSui("Insufficient balance of everything"), false, "a bare string is not an error we recognise");
 });

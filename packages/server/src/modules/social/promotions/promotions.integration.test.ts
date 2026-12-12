@@ -5,6 +5,7 @@ import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
+import { createAdminPromotionsRoute } from "@blast/server/modules/social/promotions/admin-route.ts";
 import { PROMOTION_DEFAULT_PRICE_MIST, PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
 
 import {
@@ -35,6 +36,7 @@ const THIRD_DIGEST = "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu";
 const FOURTH_DIGEST = "9wTvGk6yq2fRnVJdKsXbhPmLcZaQe4EjUu3gmPJnd5q8";
 const FIFTH_DIGEST = "5kQmXbhPmLcZaQe4EjUu3gmPJnd5q8cBeVnPCrjvbnTZ";
 const SIXTH_DIGEST = "7bVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu3gmPJnd5q8c";
+const SEVENTH_DIGEST = "2CrjvbnTZWFmHg9ZkkPxnhzd6EjUu3gmPJnd5q8cBeVn";
 
 /**
  * The promoted-coin orders over a disposable database, as `blast_web`: the
@@ -204,6 +206,34 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     }));
     const hourly = await run((orders) => settlePromotion(orders, { id: short.promotion_id, digest: SIXTH_DIGEST, spots: 8, now: later }));
     assert.equal(hourly.status === "paid" && hourly.order.ends_at_ms, later.getTime() + 3_600_000);
+
+    // The operator's own list, over the real query. An order whose payment the
+    // gas pool recorded as a success but which never became a day is money we
+    // hold with nothing to show for it, so it comes first and never ages out
+    // behind newer orders. This also runs the query at all: the route turns
+    // any error into "unavailable", so a broken one would look like an outage
+    // rather than a bug.
+    const owed = await run((orders) => holdPromotion(orders, { coinKey: `0x${"d9".repeat(32)}`, buyer: OTHER, ...price, now: later }));
+    await run((orders) => releasePromotionHold(orders, owed.promotion_id, later));
+    await web.query(
+      // An executed reservation carries the bytes it executed, their digest and
+      // the gas it used: the schema refuses one missing any of them.
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline, state,
+          tx_bytes, digest, effects_status, gas_used)
+       VALUES ($1::uuid, 'did:privy:promotions-test', $2, NULL, 'promote', 1000, now(), now(), 'executed',
+               '\\x00'::bytea, $3, 'success', 1000)`,
+      [owed.promotion_id, OTHER, SEVENTH_DIGEST],
+    );
+    const response = await createAdminPromotionsRoute(() => web)(new Request("https://blast.test/api/admin/promotions"));
+    assert.equal(response.status, 200, "the operator list answers over the real schema");
+    const body = await response.json() as Readonly<{
+      orders: ReadonlyArray<Readonly<{ promotion_id: string; owes_attention: boolean; payment_status: string | null }>>;
+    }>;
+    assert.equal(body.orders[0]?.promotion_id, owed.promotion_id, "money owed with nothing shown for it comes first");
+    assert.equal(body.orders[0]?.owes_attention, true);
+    assert.equal(body.orders[0]?.payment_status, "success");
+    assert.equal(body.orders.filter((row) => row.owes_attention).length, 1, "and nothing else is flagged");
   } finally {
     await web.end();
     await database.drop();

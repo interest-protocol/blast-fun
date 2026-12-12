@@ -39,14 +39,36 @@ async function list(pool: Pool): Promise<Response> {
   const { rows } = await reader.read<{
     id: string; coin_key: string; buyer_address: string; amount_mist: string;
     state: string; digest: string | null; started_at: Date | null; ends_at: Date | null; pulled_reason: string | null;
-    payment_state: string | null; payment_status: string | null;
+    payment_state: string | null; payment_status: string | null; owed: boolean;
   }>(
+    // An order whose payment succeeded but never became a day is money we owe
+    // somebody, and it does not age out of this list: a hundred newer orders
+    // would otherwise bury the one row an operator has to act on. Those come
+    // first, whatever their age, and the recent hundred follow. The rule lives
+    // here once, as `owed`, and the answer below reports what it says rather
+    // than working it out a second time.
+    //
+    // Written as one SELECT, not a CTE: a read through `autocommitReader`
+    // accepts SELECT and SHOW only, and a query starting with WITH is refused
+    // -- which the route would have turned into "promotions are unavailable".
     `SELECT o.id, o.coin_key, o.buyer_address, o.amount_mist, o.state, o.digest,
             o.started_at, o.ends_at, o.pulled_reason,
-            r.state AS payment_state, r.effects_status AS payment_status
+            r.state AS payment_state, r.effects_status AS payment_status,
+            ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled')) IS TRUE) AS owed
        FROM mission_control_promoted_coin o
        LEFT JOIN presale_sponsor_reservations r ON r.id = o.id AND r.intent = 'promote'
-      ORDER BY o.created_at DESC LIMIT 100`,
+      WHERE ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled')) IS TRUE)
+         OR o.created_at >= (
+              SELECT min(created_at) FROM (
+                SELECT created_at FROM mission_control_promoted_coin ORDER BY created_at DESC LIMIT 100
+              ) recent
+            )
+      -- IS TRUE, so an order with no payment row reads false rather than
+      -- unknown: a NULL would sort ahead of the owed rows in this DESC order
+      -- and bury exactly what this ordering exists to surface.
+      ORDER BY ((r.effects_status = 'success' AND o.state NOT IN ('paid', 'ended', 'pulled')) IS TRUE) DESC,
+               o.created_at DESC
+      LIMIT 200`,
   );
   return publicJson({
     live: await readLivePromotions(reader, now),
@@ -63,7 +85,7 @@ async function list(pool: Pool): Promise<Response> {
       payment_state: row.payment_state,
       payment_status: row.payment_status,
       /** The money arrived and the order is not a day: settle it or refund it. */
-      owes_attention: row.payment_status === "success" && !["paid", "ended", "pulled"].includes(row.state),
+      owes_attention: row.owed,
     })),
   }, { headers: HEADERS });
 }

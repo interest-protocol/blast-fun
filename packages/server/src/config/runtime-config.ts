@@ -158,6 +158,18 @@ export type RuntimeConfig = Readonly<{
 }>;
 
 /** The process's runtime config, parsed from `process.env` on first use. */
+/**
+ * Whether this service may read Trending's paid spots. Read straight from the
+ * environment rather than through `runtimeConfig()`, because Home asks it on
+ * every page and `runtimeConfig()` demands the operator tokens: Home must not
+ * answer 503 because an admin credential is missing from a deployment that
+ * only serves reads. `RuntimeConfig.promotedSpotsRead` is this same function,
+ * so the two can never disagree.
+ */
+export function promotedSpotsRead(environment: Environment = process.env): boolean {
+  return environment.BLAST_PROMOTED_SPOTS_READ === "1";
+}
+
 export function runtimeConfig(): RuntimeConfig {
   return processSingleton("runtimeConfig", () => parseRuntimeConfig(process.env));
 }
@@ -228,7 +240,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       processSlots: concurrencyFromEnvironment(environment, "BLAST_PRESALE_FOLLOW_PROCESS_LIMIT", DEFAULT_PRESALE_FOLLOW_LIMITS.processSlots, 16),
     },
     promotions: promotionSettings(environment),
-    promotedSpotsRead: environment.BLAST_PROMOTED_SPOTS_READ === "1",
+    promotedSpotsRead: promotedSpotsRead(environment),
     quotaNamespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
   };
 }
@@ -257,14 +269,19 @@ export type PromotionSettings = Readonly<{
   priceVersion: string;
 }>;
 
+const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
+
 function promotionSettings(environment: Environment): PromotionSettings | null {
   const treasury = environment.BLAST_PROMOTION_TREASURY?.trim();
   if (!treasury || environment.BLAST_PROMOTIONS_PAUSED === "1") return null;
   // The raw value, not the normalized one: `normalizeSuiAddress` zero-pads, so
   // a truncated address like `0xdead` would pass as a real one and every
   // payment would go to an address nobody holds.
-  if (!isValidSuiAddress(treasury)) {
-    throw new Error("BLAST_PROMOTION_TREASURY must be a full 32-byte Sui address.");
+  if (!isValidSuiAddress(treasury) || treasury === ZERO_ADDRESS) {
+    // The zero address passes the format check — it is a well-formed 32-byte
+    // address that nobody holds — so it is refused by name. Ours, not the
+    // SDK's: `isValidSuiAddress` documents itself as a shape check.
+    throw new Error("BLAST_PROMOTION_TREASURY must be a full 32-byte Sui address that is not the zero address.");
   }
   const sui = environment.BLAST_PROMOTION_PRICE_SUI?.trim();
   const priceMist = sui === undefined || sui === ""

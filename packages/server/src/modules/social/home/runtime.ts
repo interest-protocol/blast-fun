@@ -1,7 +1,7 @@
 import { optionalSource } from "../optional-source.ts";
 import { processSingleton } from "@blast/core/lib/process-singleton.ts";
 import { createSemaphore } from "@blast/server/lib/concurrency.ts";
-import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
+import { promotedSpotsRead, runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { createPresaleTermsReader, type PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import { blastInfraFetch } from "@blast/core/modules/read-routing/blast-infra.ts";
 import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
@@ -60,7 +60,7 @@ export function readPublicHomeRank(signal: AbortSignal, window: HomeRankWindow =
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
     // `socialFeedPool()` is the read replica, not the primary our migrations
     // run on, so the table is only there once the deployment says so.
-    includePromoted: runtimeConfig().promotedSpotsRead,
+    includePromoted: promotedSpotsRead(),
   }, 1, window), { isolationLevel: "REPEATABLE READ", label: `social.home.rank_${window}`, signal });
 }
 

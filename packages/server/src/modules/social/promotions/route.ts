@@ -31,7 +31,7 @@ import { KeyedSponsorRefusal } from "@blast/server/modules/sponsor/reservations.
 import { presaleSponsorTransactionLookup, sponsorService } from "@blast/server/modules/sponsor/runtime.ts";
 
 import { promotionEligibility } from "./eligibility.ts";
-import { promotionPaymentKind } from "./payment.ts";
+import { promotionPaymentKind, shortOfSui } from "./payment.ts";
 import {
   claimPromotionSpot,
   extendPromotionHold,
@@ -161,8 +161,12 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     // its own window, so a transient failure here cannot strand their payment.
     if (ourHold) await inTransaction((promoted) => releasePromotionHold(promoted, order.promotion_id, new Date()), "social.promotion_release");
     // Too little SUI is the ordinary way this fails, and it is the buyer's to
-    // fix: tell them so instead of answering as if Blast were broken.
-    if (error instanceof PresaleRouteError && error.code === "dry_run_failed") return refused(context, "cannot_pay");
+    // fix: tell them so instead of answering as if Blast were broken. It
+    // arrives two ways -- the wallet is short while the bytes are built, or the
+    // dry run refuses them -- and both are the same answer to the buyer.
+    if (shortOfSui(error) || (error instanceof PresaleRouteError && error.code === "dry_run_failed")) {
+      return refused(context, "cannot_pay");
+    }
     throw refusePayment(error);
   }
 }
