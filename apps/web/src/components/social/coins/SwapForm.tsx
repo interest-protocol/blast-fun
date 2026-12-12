@@ -602,7 +602,7 @@ function swapDescription({ id, balancePending, warning, review, quoteError, cost
  * universal Swap board focuses a base asset instead, and SUI for USDC is neither a buy nor a sell:
  * it gets "Pay" and a bare flip, as it did before any of these words existed.
  */
-function sideInFocus(focus: string | null): boolean {
+export function sideInFocus(focus: string | null): boolean {
   return focus !== null && focus !== "sui" && focus !== "usdc";
 }
 
@@ -611,13 +611,13 @@ function sideInFocus(focus: string | null): boolean {
  * Flipping a buy leaves you selling what you were receiving, and flipping a sell leaves you buying
  * what you were paying with, which is why the two cases name opposite sides of the pair.
  */
-function flipLabel(flipWord: string | null | undefined, inSymbol: string, outSymbol: string): string {
+export function flipLabel(flipWord: string | null | undefined, inSymbol: string, outSymbol: string): string {
   if (flipWord === "Sell") return `Flip to sell ${outSymbol}`;
   if (flipWord === "Buy") return `Flip to buy ${inSymbol}`;
   return `Flip: sell ${outSymbol} for ${inSymbol} instead`;
 }
 
-function sideWords(action: ReturnType<typeof tradeAction> | null) {
+export function sideWords(action: ReturnType<typeof tradeAction> | null) {
   if (action === null) return { payLabel: "Pay", flipWord: null };
   if (action === "buy") return { payLabel: "You pay", flipWord: "Sell" };
   if (action === "sell") return { payLabel: "You sell", flipWord: "Buy" };
