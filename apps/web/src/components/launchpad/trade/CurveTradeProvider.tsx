@@ -199,24 +199,23 @@ export function CurveTradeProvider({
      * balance would be stapled to another's key, which also publishes it as their held balance.
      */
     const key = currentKey.current;
-    void (async () => {
-      try {
-        const [quote, coin] = await Promise.all([
-          chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),
-          chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.memeType }),
-        ]);
-        /* Written under the key already in use, so the number updates in place instead of going
-           unknown and taking the balance line, the presets and the warning with it. */
-        setBalanceRead((previous) => previous?.identity !== key ? previous
-          : { identity: key, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
-      } catch {
-        /* Keep the number we have. A read that failed has not disproved it, and a wifi hiccup on
-           return must not empty a rail that was working. The press still checks for real. */
-      } finally {
-        rereading.current = false;
-        settledAt.current = Date.now();
-      }
-    })();
+    /* A promise chain, not an async function: the React Compiler does not support an async IIFE
+       inside a hook, and the gate refuses it. */
+    void Promise.all([
+      chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),
+      chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.memeType }),
+    ]).then(([quote, coin]) => {
+      /* Written under the key already in use, so the number updates in place instead of going
+         unknown and taking the balance line, the presets and the warning with it. */
+      setBalanceRead((previous) => previous?.identity !== key ? previous
+        : { identity: key, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
+    }).catch(() => {
+      /* Keep the number we have. A read that failed has not disproved it, and a wifi hiccup on
+         return must not empty a rail that was working. The press still checks for real. */
+    }).finally(() => {
+      rereading.current = false;
+      settledAt.current = Date.now();
+    });
   }, [chain, signers]);
   useEffect(() => {
     if (!wallet?.identity) return undefined;
