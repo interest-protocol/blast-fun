@@ -350,3 +350,128 @@ test("pressing Launch brings the first bad field on screen, not the top of the p
   assert.equal(launchStore.get().advancedRow, "fees", "with its row open");
   await act(async () => root.unmount());
 });
+
+test("two identical recipient rows render without a React key warning", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(() => {
+    container.remove();
+  });
+
+  // Two rows agreeing on wallet, label and share: a validation error, and a
+  // state a creator passes through while typing the second one.
+  const twin = { address: "0x" + "c".repeat(64), bps: 1_000, label: "Team" };
+  const draft = { ...ready().draft, creator_fee_bps: 4_000, holders_fee_bps: 2_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [twin, { ...twin }] };
+  const state = ready({ draft, advancedOpen: true, advancedRow: "fees" });
+
+  const complaints: string[] = [];
+  const realError = console.error;
+  console.error = (...args: readonly unknown[]) => {
+    complaints.push(args.map((arg) => String(arg)).join(" "));
+  };
+  t.after(() => {
+    console.error = realError;
+  });
+
+  await act(async () => root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => root.unmount());
+
+  assert.deepEqual(complaints.filter((line) => /key/i.test(line)), []);
+});
+
+test("Undo pushes no history and scrolls nowhere, while the wizard's own navigation still does both", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { goToLaunchStep, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField } = await import("./launch-store");
+
+  const pushes: string[] = [];
+  const scrolls: number[] = [];
+  dom.window.history.pushState = ((_state: unknown, _title: string, url?: string) => {
+    pushes.push(String(url));
+  }) as typeof dom.window.history.pushState;
+  dom.window.scrollTo = ((options?: { top?: number }) => {
+    scrolls.push(options?.top ?? 0);
+  }) as typeof dom.window.scrollTo;
+  t.after(() => launchStore.reset(ready()));
+
+  launchStore.reset({ ...ready(), accountId: "acct", draftId: "draft", dirty: true });
+  typeLaunchField("name", (draft) => ({ ...draft, name: "Changed" }));
+  const before = startLaunchAgain();
+  assert.notEqual(before, null, "there was something to put back");
+  assert.deepEqual(pushes, [], "start again pushes no wizard hash");
+  assert.deepEqual(scrolls, [], "and throws nobody to the top");
+
+  assert.equal(restoreLaunchDraft(before!), true);
+  assert.deepEqual(pushes, [], "nor does Undo: it is pressed by someone who wants to be where they were");
+  assert.deepEqual(scrolls, []);
+  assert.equal(dom.window.location.hash, "", "and the card's one screen needs no hash");
+
+  // The control: the wizard's own navigation still does all of it, so this
+  // test fails if the two ever get wired back together.
+  goToLaunchStep("curve");
+  assert.deepEqual(pushes, ["#curve"]);
+  assert.deepEqual(scrolls, [0]);
+});
+
+test("the press waits for the folded row to finish opening before it scrolls", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(() => {
+    container.remove();
+  });
+
+  const asked: string[] = [];
+  Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: HTMLElement) {
+      asked.push(this.getAttribute("data-f") ?? this.getAttribute("data-err") ?? this.tagName);
+    },
+  });
+
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
+
+  // jsdom runs no transitions, so stand in for the panel mid-open: shorter
+  // than what it holds, which is what `opening()` reads.
+  for (const panel of container.querySelectorAll<HTMLElement>("[data-advanced-panel]")) {
+    Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 400 });
+  }
+
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  await act(async () => {
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+  });
+  assert.deepEqual(asked, [], "nothing is scrolled while the panel is still at height 0");
+
+  // Both panels between the error and the card: Advanced, and the Fees row.
+  const panels: HTMLElement[] = [];
+  for (let box = container.querySelector<HTMLElement>('[data-err="fee_total"]')!.closest<HTMLElement>("[data-advanced-panel]"); box; box = box.parentElement?.closest<HTMLElement>("[data-advanced-panel]") ?? null) {
+    panels.push(box);
+  }
+  assert.ok(panels.length >= 1, "the error sits inside at least one panel");
+  await act(async () => {
+    for (const box of panels) {
+      const grown = new dom.window.Event("transitionend") as TransitionEvent & { propertyName: string };
+      Object.defineProperty(grown, "propertyName", { value: "height" });
+      box.dispatchEvent(grown);
+    }
+  });
+  assert.deepEqual(asked, ["fee_total"], "and the error lands once the row has its height");
+
+  await act(async () => root.unmount());
+});

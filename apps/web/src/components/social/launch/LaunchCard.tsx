@@ -24,6 +24,7 @@ import {
   launchVenueTiers,
   pct,
   type LaunchIssue,
+  type LaunchRecipient,
   type LaunchRules,
   type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
@@ -216,6 +217,28 @@ function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void
   );
 }
 
+/**
+ * Keys a recipient by what it says, plus how many rows before it said the same
+ * thing. Content alone is not enough: two rows can agree on wallet, label and
+ * share — a validation error, and a state the creator passes through while
+ * typing the second one — and React warns on a repeated key even where the
+ * rows render identically. I argued that reuse between identical rows changes
+ * nothing, which is true and beside the point; the warning is its own defect,
+ * and `LaunchCard.test.tsx` now fails on it rather than on the argument.
+ *
+ * The position of a row that differs from its siblings never enters its key,
+ * so reordering the list keeps every row's identity.
+ */
+function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: string; recipient: LaunchRecipient }[] {
+  const said = new Map<string, number>();
+  return rows.map((recipient) => {
+    const says = `${recipient.address}|${recipient.label}|${recipient.bps}`;
+    const before = said.get(says) ?? 0;
+    said.set(says, before + 1);
+    return { key: before === 0 ? says : `${says}#${before}`, recipient };
+  });
+}
+
 /** One Advanced row: what it is, what it is set to, and its controls in place. */
 /**
  * A row of Advanced: its header always works, its fields do not. A creator
@@ -249,7 +272,7 @@ function AdvancedRow({
         <span className={styles.advValue}>{value}</span>
         <ControlChevron />
       </Button>
-      <Collapse id={id} open={open}>
+      <Collapse data-advanced-panel="" id={id} open={open}>
         <fieldset className={styles.settings} disabled={locked}>
           <div className={styles.advBody}>{children}</div>
         </fieldset>
@@ -287,7 +310,7 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ fo
       >
         Advanced
       </DisclosureButton>
-      <Collapse open={advOpen}>
+      <Collapse data-advanced-panel="" open={advOpen}>
         <AdvancedRow locked={locked} name="About" onToggle={() => toggleLaunchAdvancedRow("about")} open={row === "about"} value={draft.description || "Add a description"}>
           <TextArea
             aria-label="What this coin is"
@@ -373,13 +396,8 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ fo
                   fields summing to 80% sat over "Adds up to 100%" with the
                   missing fifth share nowhere on the page. Editing them is the
                   recipients work; reading them is not optional. */}
-              {/* Keyed by what the row says, not where it sits: a recipient has
-                  no id, two rows carrying the same wallet is a validation error
-                  (`model.ts`: "Each fee recipient needs its own wallet"), and
-                  two rows that agree on all three values render the same thing,
-                  so reuse between them changes nothing. */}
-              {draft.fee_recipients.map((recipient) => (
-                <Fragment key={`${recipient.address}|${recipient.label}|${recipient.bps}`}>
+              {keyedRecipients(draft.fee_recipients).map(({ key, recipient }) => (
+                <Fragment key={key}>
                   <span className={styles.fieldsLabel}>
                     {recipient.label || "Also paid"}
                     {recipient.address ? (

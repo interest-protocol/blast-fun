@@ -543,7 +543,7 @@ function stageLaunchImages(images: LaunchDraftImages): void {
  * Back then does nothing a creator can see. Start again and its undo are
  * card actions, so they take this instead.
  */
-function setLaunchStep(step: LaunchStep): void {
+export function setLaunchStep(step: LaunchStep): void {
   blurAllocationAddress();
   if (state.step !== step) launchStore.set({ step });
 }
@@ -629,16 +629,76 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   if (first) revealLaunchField(first.path);
 }
 
-/** Scrolls a field into view on the frame after the state that reveals it. */
+/**
+ * Brings a field on screen once it is really there.
+ *
+ * One frame after the press is too early when the row it lives in was folded:
+ * the panel is still at height 0, so the page is as short as it was and the
+ * scroll is clamped to it. Measured at 390x844, the fee error landed 540px
+ * below the fold. So when the field sits inside a panel that is still
+ * growing, wait for that growth to finish; the fallback timer covers the
+ * cases where no height transition runs at all — reduced motion, which
+ * animates only opacity, and any browser or test DOM without transitions.
+ */
 function revealLaunchField(path: string): void {
   if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
   requestAnimationFrame(() => {
     const field = document.querySelector<HTMLElement>(`[data-f="${path}"]`) ?? document.querySelector<HTMLElement>(`[data-err="${path}"]`);
-    // `scrollIntoView` is missing in jsdom and in old Safari for options, so
-    // ask before calling: a throw inside a frame callback is unhandled.
-    if (typeof field?.scrollIntoView !== "function") return;
-    field.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
+    if (!field) return;
+    // Every panel between the field and the card, because Advanced and the row
+    // inside it can both be growing: the row's own panel is often already at
+    // full height inside an outer panel that is still at 0, and waiting only
+    // on the inner one lands the scroll on a page that has not grown yet.
+    const growing = new Set<HTMLElement>();
+    for (let box = field.closest<HTMLElement>("[data-advanced-panel]"); box; box = box.parentElement?.closest<HTMLElement>("[data-advanced-panel]") ?? null) {
+      if (opening(box)) growing.add(box);
+    }
+    if (growing.size === 0) {
+      landOn(field);
+      return;
+    }
+    let landed = false;
+    const land = (): void => {
+      if (landed) return;
+      landed = true;
+      for (const box of growing) box.removeEventListener("transitionend", onEnd);
+      landOn(field);
+    };
+    const onEnd = (event: TransitionEvent): void => {
+      if (event.propertyName !== "height") return;
+      const box = event.currentTarget;
+      if (box instanceof HTMLElement) growing.delete(box);
+      if (growing.size === 0) land();
+    };
+    for (const box of growing) box.addEventListener("transitionend", onEnd);
+    setTimeout(land, PANEL_OPEN_FALLBACK_MS);
   });
+}
+
+/** Half a second: longer than the panel's own `--t2`, short enough to feel like the press. */
+const PANEL_OPEN_FALLBACK_MS = 500;
+
+/** True while the panel is shorter than what it holds, which is what opening looks like. */
+function opening(panel: HTMLElement): boolean {
+  if (typeof panel.getBoundingClientRect !== "function") return false;
+  return panel.getBoundingClientRect().height + 1 < panel.scrollHeight;
+}
+
+/**
+ * Centres the field, then gives it the keyboard — the control inside it, if it
+ * has one. A message line keeps focus where it was: moving focus to a sentence
+ * takes the creator's place away without giving them anything to type into.
+ */
+function landOn(field: HTMLElement): void {
+  // `scrollIntoView` is missing in jsdom and in old Safari for options, so
+  // ask before calling: a throw inside a frame callback is unhandled.
+  if (typeof field.scrollIntoView === "function") {
+    field.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
+  }
+  const control = field.matches("input, select, textarea") ? field : field.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
+  // `preventScroll`, or Safari and iOS scroll the field to their own idea of
+  // the right place and undo the centring above.
+  control?.focus({ preventScroll: true });
 }
 
 /** True when the reader asked for less movement; false where there is no window to ask. */

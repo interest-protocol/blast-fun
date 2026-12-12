@@ -143,6 +143,14 @@ side by side. Three traps, each of which has already cost a session an hour:
   picture does not contain. Open every capture and look for the specific thing it is
   meant to prove.
 
+**Give the frame the kit's real tokens, never a hand-written `:root`.** A stand-in
+theme block in the fixture is how `--ink-3` came to be used in
+`launch-card.module.css`: the fixture defined it, so the colour looked right in
+every picture, and the app has no such token — the scale is `--ink`, `--ink-2`,
+`--muted`, `--faint`. Copy the `:root` and dark blocks out of
+`src/components/blast-ui/blast-ui.css` instead, and a token the app lacks shows up
+as the unstyled text it really is.
+
 Such a frame carries the component's own CSS and none of the kit, so every shared
 control renders unstyled. Judge layout, wrapping, order and disabled state from it;
 judge how a control looks on dev.

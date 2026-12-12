@@ -19,7 +19,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, setLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -133,7 +133,11 @@ export function resetToFreshLaunchDraft(): LaunchState | null {
     ...initialLaunchState(current.context), phase: "ready", draftId, accountId: current.accountId,
     selfAddress: current.selfAddress, networkFees: current.networkFees,
   });
-  goToLaunchStep("coin");
+  // Card action, so no wizard navigation: `goToLaunchStep` would scroll the
+  // page to the top as well. The `replaceState` above stays — that URL marks
+  // which account owns the blank draft, and the fresh-draft history cleanup
+  // reads it.
+  setLaunchStep("coin");
   return current;
 }
 
@@ -176,7 +180,9 @@ export function useFreshLaunchReset(api: Api): () => void {
     const reopenLive = () => {
       if (blankId) clearFreshDraftHistory(old.accountId, blankId);
       launchStore.reset({ ...old, sheetOpen: false });
-      goToLaunchStep("review");
+      // Also a card action: the server refusing the reset used to push
+      // `#review` into the creator's history and throw them to the top.
+      setLaunchStep("review");
     };
     const retire = () => {
       const reportFailure = (sub: string) => {
