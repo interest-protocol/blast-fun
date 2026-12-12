@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
+import { pausedCetusRules } from "#web/lib/cetus-paused.ts";
 import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -18,7 +19,7 @@ import { usePublishConfirmationToast, type PublishConfirmation } from "../use-pu
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
-import { admittedLaunchDraft, awaitsDefaultAmounts, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
+import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, goToLaunchStep, initialLaunchState, issuesOf, launchStore, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
 
 const SAVE_DELAY_MS = 800;
 export const DRAFT_REQUEST_TIMEOUT_MS = 15_000;
@@ -50,6 +51,14 @@ function matchesImages(body: LaunchDraftResponse, images: LaunchDraftImages | nu
   return images === null || (body.logo_url === images.logoUrl && body.cover?.url === images.cover?.url);
 }
 
+/** The answer's rules as the page may offer them, and its draft on a venue those rules offer. */
+function adoptedLaunchDraft(body: LaunchDraftResponse, frozen: boolean) {
+  const rules = pausedCetusRules(body.rules);
+  return { rules, draft: frozen ? body.draft : pausedCetusLaunchDraft(admittedLaunchDraft(body.draft, rules), rules) };
+}
+
+const movedFromCetus = (stored: LaunchDraftResponse["draft"], shown: LaunchDraftResponse["draft"]): boolean => stored.venue === "cetus" && shown.venue !== "cetus";
+
 /** Applies a stored draft the server answered, keeping typing that has not gone out yet. */
 export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "save" | "conflict", newerLocalEdits?: boolean): boolean {
   const current = launchStore.get();
@@ -58,7 +67,7 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
   if (!canAdoptDraft(body, current, sameDraft, source, frozen)) return false;
   clearFreshDraftHistory(current.accountId, body.draft_id);
   const keepTyping = source === "save";
-  const draft = frozen ? body.draft : admittedLaunchDraft(body.draft, body.rules);
+  const { rules, draft } = adoptedLaunchDraft(body, frozen);
   const replaced = !(keepTyping && (newerLocalEdits ?? current.dirty));
   const keepImages = keepTyping && !matchesImages(body, current.pendingImages);
   launchStore.set({
@@ -70,7 +79,8 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     selectPostQuantum: sameDraft && current.selectPostQuantum,
     pendingReset: keepTyping ? current.pendingReset : null,
     draftEpoch: current.draftEpoch + (keepTyping ? 0 : 1),
-    rules: body.rules,
+    rules,
+    venueMoved: movedFromCetus(body.draft, draft) || (keepTyping && sameDraft && current.venueMoved),
     publishing: body.publishing,
     ...(keepImages ? {} : { logoUrl: body.logo_url, cover: body.cover, pendingImages: null }),
     publishedLaunchId: body.published_launch_id,
