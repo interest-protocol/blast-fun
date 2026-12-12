@@ -120,6 +120,9 @@ function clearFreshDraftHistory(accountId: string | null, draftId: string): void
   if (typeof window === "undefined" || !accountId || freshDraftInHistory(accountId) !== draftId) return;
   const url = new URL(window.location.href);
   url.searchParams.delete("new_draft");
+  // The blank editor's own URL carried `#coin`; the draft going back in is not
+  // on coin, and `useLaunchStepLocation` would read that hash on the next Back.
+  url.hash = "";
   window.history.replaceState({ ...window.history.state, blastLaunchDraftOwner: undefined }, "", url);
 }
 
@@ -167,6 +170,20 @@ async function loadNewest(api: Api, signal: AbortSignal, owner: string): Promise
   } else launchStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(draft.code, NOT_LOADED), draft) });
 }
 
+/**
+ * Puts the live launch back in the editor, on Review, where Launch resumes it.
+ *
+ * Exported because the only way in was a toast inside a refused reset, so
+ * nothing pinned it: putting the wizard's `goToLaunchStep` back here left 80
+ * start-again tests and 25 card tests green, while the creator was thrown to
+ * the top of the page with `#review` pushed into their history.
+ */
+export function reopenLiveLaunchDraft(before: LaunchState, blankId: string | null): void {
+  if (blankId) clearFreshDraftHistory(before.accountId, blankId);
+  launchStore.reset({ ...before, sheetOpen: false });
+  setLaunchStep("review");
+}
+
 export function useFreshLaunchReset(api: Api): () => void {
   const toast = useToast();
   const captureScope = useCaptureViewerScope();
@@ -176,14 +193,7 @@ export function useFreshLaunchReset(api: Api): () => void {
     if (!old?.draftId || old.publishedLaunchId) return;
     const draftId = old.draftId;
     const blankId = launchStore.get().draftId;
-    // Puts the live launch back in the editor, on Review, where Launch resumes it.
-    const reopenLive = () => {
-      if (blankId) clearFreshDraftHistory(old.accountId, blankId);
-      launchStore.reset({ ...old, sheetOpen: false });
-      // Also a card action: the server refusing the reset used to push
-      // `#review` into the creator's history and throw them to the top.
-      setLaunchStep("review");
-    };
+    const reopenLive = () => reopenLiveLaunchDraft(old, blankId);
     const retire = () => {
       const reportFailure = (sub: string) => {
         if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Retry", onClick: retire } });

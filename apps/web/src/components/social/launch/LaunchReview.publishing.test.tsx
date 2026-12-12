@@ -70,3 +70,17 @@ test("a launch publishing on a paused Cetus shows no Pool warning on Review: the
   assert.deepEqual(poolNote(html), [settled[0], settled[1]!.replace("Bluefin", "Cetus")], "the Pool row reads like any settled pool: no attention, nothing to fix");
   assert.doesNotMatch(html, /Cetus is taking a break/, "the page note says it once; the Pool row asks for nothing");
 });
+
+test("a publishing draft's note names the one thing that can still change", async () => {
+  const { publishingNote } = await import("./launch-review-model");
+  const note = publishingNote(publishing({ draft: { ...publishing().draft, venue: "cetus" } })) ?? "";
+
+  // Measured on dev: with the old line on screen, the first-buy field sat
+  // outside every locked fieldset and took the caret. That field is open on
+  // purpose — the store refuses every edit on a publishing draft except
+  // `first_buy` — so the line was the thing that was wrong, not the lock.
+  assert.doesNotMatch(note, /These settings are fixed/, "not a claim the screen does not keep");
+  assert.match(note, /Only your first buy can still change/);
+  // And still no invitation to resume a launch this venue will refuse.
+  assert.doesNotMatch(note, /and resume/);
+});
