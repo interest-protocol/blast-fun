@@ -30,6 +30,19 @@ export function quickBuyReducer(state: QuickBuyState, { type, key }: QuickBuyEve
   return { busy, bought: new Map(state.bought).set(key, (state.bought.get(key) ?? 0) + 1) };
 }
 
+/**
+ * The quick buys in flight, and the dispatch that moves one on. This is all `useQuickBuy` and the
+ * portfolio drawer ever wanted of Home's controller, so both now take it on its own: the shell owns
+ * one for the header's drawer, which is on every page, and Home's controller supplies the same shape.
+ */
+export type QuickBuys = Readonly<{ buys: QuickBuyState; buy: (event: QuickBuyEvent) => void }>;
+
+/** A quick-buy state of one's own, for a surface that is not Home (the shell's header drawer). */
+export function useQuickBuys(): QuickBuys {
+  const [buys, buy] = useReducer(quickBuyReducer, NO_QUICK_BUYS);
+  return { buys, buy };
+}
+
 export type QuickBuyPress = "signIn" | "wait" | "short" | "join" | "walletPending" | "reconnect" | "signInAgain" | "buy";
 
 /**

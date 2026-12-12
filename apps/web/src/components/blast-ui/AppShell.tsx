@@ -11,7 +11,6 @@ import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib
 import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
-import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { PhoneProfileMenu } from "./blocks/home/phone/PhoneProfileMenu";
 import { PhoneTabBar } from "./blocks/home/phone/PhoneTabBar";
@@ -112,6 +111,18 @@ export type AppShellProps = Readonly<{
   home?: boolean;
   /** Home uses the board header even while its server data is streaming. */
   homeHeader?: boolean;
+  /**
+   * The desktop header (`social/ShellDesktopHeader.tsx`), on every page from 761px up. The thin
+   * `.topbar` below is the phone's alone now; it drew every desktop page before the board's header
+   * became the shell's.
+   */
+  desktopHeader?: ReactNode;
+  /**
+   * The right-edge dock (`social/ShellCorner.tsx`): Sound, X, Telegram, Docs and the services dot,
+   * from 761px up. Home was the only page that drew it, so the right gutter every other page keeps
+   * for it stood empty.
+   */
+  desktopDock?: ReactNode;
   /** The current rail and tab item; by default from the path. */
   currentItem?: ShellNavKey | null;
   /**
@@ -176,6 +187,18 @@ function PageAside({ hidden, ...props }: Parameters<typeof ShellAside>[0] & Read
   return <ShellAside {...props} />;
 }
 
+/**
+ * The desktop chrome around every page: the one header and the right-edge dock. A component of its
+ * own so the frame below stays one readable pass of the grid, rather than growing a branch for
+ * each piece of chrome the shell draws.
+ */
+function ShellChrome({ header, dock }: Readonly<{ header?: ReactNode; dock?: ReactNode }>) {
+  return <>
+    {header ? <div className={styles.deskHeader} data-shell-desk-header="">{header}</div> : null}
+    {dock ? <div className={styles.deskDock}>{dock}</div> : null}
+  </>;
+}
+
 /** The fallback header and the shell rail hand a focused control to the board's matching one. */
 function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   const focused = document.activeElement;
@@ -221,9 +244,6 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
   }, []);
   return (
     <div className={styles.homeHeaderFallback} ref={fallback}>
-      <div className={styles.homeHeaderDesktop}>
-        <DesktopHeader account={null} accountState="loading" buy={null} />
-      </div>
       <div className={styles.homeHeaderPhone}>
         <PhoneHeader accountState="loading" homeHref={HOME_PATH} wallet={null} />
         <div className={styles.homeFallbackTabs}>
@@ -435,6 +455,8 @@ function ShellFrame({
   asideActions,
   home: homeOverride,
   homeHeader = false,
+  desktopHeader,
+  desktopDock,
   currentItem,
   overlays,
   children,
@@ -550,6 +572,7 @@ function ShellFrame({
         </nav>
 
         {homeHeader && <StreamingHomeHeader onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />}
+        <ShellChrome dock={desktopDock} header={desktopHeader} />
         <header className={styles.topbar} data-shell-topbar="" ref={topbar}>
           <Link aria-label="Blast home" className={styles.brand} href={HOME_PATH}>
             <BrandMark />

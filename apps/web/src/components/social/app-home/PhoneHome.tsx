@@ -105,7 +105,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const balances = usePayBalances();
   // The wallet pill and the wallet sheet's money: one live summary. Launches lends its live board, so a
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
-  const [board, setBoard] = useState<PortfolioInput["board"]>(null);
+  const [board, setBoard] = useState<LaneBoard | null>(null);
   const swap = useSwap({ guestPreview: true });
   const client = useAppQueryClient();
   const { refresh: traded } = useShellPortfolioContext();
@@ -122,7 +122,9 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const liveBoard = board?.board != null || nowMs - launchRead.dataUpdatedAt < TICKER_MOVERS_FRESH_MS;
   const onSwap = () => swap.open();
   const portfolio = usePortfolio({
-    home, tap, board, balances, trading, nowMs,
+    quick: home.quick, quickBuys: home, tap, balances, trading,
+    // The clock rides with the board, which is read nowhere else (`use-portfolio.tsx`).
+    board: board ? { ...board, nowMs } : null,
     rowTrades: launchHoldings(trading, home),
   });
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
@@ -373,12 +375,15 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 }
 
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
+/** The lane board as the Launches tab hands it up: no clock, which only a sale plan reads and the screen adds. */
+type LaneBoard = Omit<NonNullable<PortfolioInput["board"]>, "nowMs">;
+
 function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
   /** Lends the live board to the portfolio while this tab is open. */
-  onBoard: (board: PortfolioInput["board"]) => void;
+  onBoard: (board: LaneBoard | null) => void;
 }>) {
   const lane = home.lane;
   const { choices } = home;

@@ -1,11 +1,12 @@
 "use client";
 
-import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, NOTIFICATIONS_PATH, isHomePath, profilePath } from "#web/components/blast-ui/nav.ts";
 import { TrendingCoinStrip } from "./happening/TrendingCoinStrip";
 import { usePathname } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
 
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
+import { HeaderExtrasProvider } from "#web/components/blast-ui/header-extras.tsx";
 import { PRESET_DEFAULT_PREFS, type PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { HeaderProfilePreview } from "#web/components/blast-ui/header-profile-preview.ts";
@@ -16,6 +17,9 @@ import { PORTFOLIO_LOADING } from "#web/components/blast-ui/portfolio.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
+import { ShellCorner } from "./ShellCorner.tsx";
+import { shellHeaderSession } from "./use-header-account-state.ts";
+import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
 import { AccountSwitchItems } from "./AccountSwitchItems";
@@ -67,7 +71,7 @@ const renderAccountAvatar: RenderAvatar = (props) => <AccountAvatar {...props} /
  * `rail` fills the right column on every page but the coin Home, whose ledger takes the width; it
  * column and `banner` sits above the page; both may be empty.
  */
-type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; children: ReactNode }>;
+type SocialShellProps = Readonly<{ banner?: ReactNode; curveTrade?: CurveTradeSetup | null; initialPreset?: PresetPrefs; initialSession?: HeaderSession | null; initialProfile?: HeaderProfileSeed | null; rail?: ReactNode; presaleDeployed?: boolean; trading?: boolean; children: ReactNode }>;
 
 export function SocialShell({ curveTrade = null, initialPreset = PRESET_DEFAULT_PREFS, ...props }: SocialShellProps) {
   // Above `SocialShellContent`, so every hook it runs -- the header's included -- is inside the provider.
@@ -113,6 +117,7 @@ function SocialShellContent({
   initialProfile = null,
   rail,
   presaleDeployed = false,
+  trading = false,
   children,
 }: SocialShellProps) {
   const pathname = usePathname();
@@ -157,7 +162,19 @@ function SocialShellContent({
     <FeedOverlaysProvider value={overlays}>
     <HeldBalanceProvider>
     <HeaderProfilePreview value={previewAvatar}>
+    <HeaderExtrasProvider>
     <AppShell
+      desktopHeader={
+        <ShellDesktopHeader
+          home={isHomePath(pathname)}
+          session={shellHeaderSession(headerSession, headerActions)}
+          onAccountMenuOpen={warmSettings}
+          signInHref={signInHref(pathname)}
+          profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
+          trading={trading}
+        />
+      }
+      desktopDock={<ShellCorner />}
       homeHeader={isHomePath(pathname)}
       headerActions={headerActions}
       accountMenuItems={(closeMenu) => <AccountSwitchItems closeMenu={closeMenu} />}
@@ -192,6 +209,7 @@ function SocialShellContent({
     >
       <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
+    </HeaderExtrasProvider>
     </HeaderProfilePreview>
     </HeldBalanceProvider>
     </FeedOverlaysProvider>

@@ -20,7 +20,7 @@ import type { RowBuy } from "./phone-home-model";
 import { NOT_SENT } from "./quick-buy-model";
 import { quickBuySwap } from "./quick-swap";
 import type { QuickBuyJob, QuickBuyOutcome, QuickBuyRunner } from "./QuickBuyRunner";
-import { quickBuyPress, type HomeController } from "./use-home-controller";
+import { quickBuyPress, type QuickBuys } from "./use-home-controller";
 import { useHomeWalletIdentity } from "./use-trading-portfolio";
 import { useTradeReceiptToast } from "./use-trade-receipt-toast";
 
@@ -59,7 +59,7 @@ function shortPillError(buy: RowBuy) {
  * shared trade path buys, and the outcome is one kit toast.
  * `runner` must be rendered once, inside the shell (it reads the trade setup and wallet).
  */
-export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
+export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; runner: ReactNode; waitText: string | null }> {
   const run = useShellActions();
   const kit = useTradeKit();
   const viewer = useSocialViewer();
@@ -84,7 +84,7 @@ export function useQuickBuy(home: HomeController): Readonly<{ tap: QuickBuyTap; 
   const waiting = useRef<QuickBuyJob[]>([]);
   const next = useRef(0);
   const active = useRef(new Set<string>());
-  const { buy: dispatch, buys } = home;
+  const { buy: dispatch, buys } = quickBuys;
 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
     active.current.delete(lockKey(job.buy));
