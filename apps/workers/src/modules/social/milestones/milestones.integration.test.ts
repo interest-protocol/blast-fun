@@ -18,7 +18,8 @@ import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/con
 import { forYouEntries } from "@blast/server/modules/social/feed/for-you.ts";
 import { createSocialAlerts } from "#workers/modules/social/worker/alerts.ts";
 import { createSocialWorker, type SocialWorker } from "../worker/runtime.ts";
-import { milestoneSteps, SLOT_MAX } from "#workers/modules/social/milestones/generate.ts";
+import { milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
+import { SLOT_MAX } from "#workers/modules/social/worker/steps.ts";
 import { hex } from "../../../../../../packages/core/test/kit.ts";
 
 /**

@@ -18,8 +18,8 @@ import { createPool } from "@blast/core/modules/database/pool.ts";
 import { CHAIN_FIXTURE, resetSharedDatabase, urlAs } from "../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { SOCIAL_CONFIG_DEFAULTS } from "@blast/core/modules/social/contracts/config.ts";
-import { MILESTONE_STATEMENTS, milestoneSteps, SLOT_MAX } from "#workers/modules/social/milestones/generate.ts";
-import type { SocialWorkerBounds, SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
+import { MILESTONE_STATEMENTS, milestoneSteps } from "#workers/modules/social/milestones/generate.ts";
+import { SLOT_MAX, type SocialWorkerBounds, type SocialWorkerStep } from "#workers/modules/social/worker/steps.ts";
 
 const URL_ = process.env.SOCIAL_SCALE_DATABASE_URL ?? "";
 if (!/^postgres(ql)?:\/\/[^@]+@(127\.0\.0\.1|localhost):\d+\/\w+$/.test(URL_)) {

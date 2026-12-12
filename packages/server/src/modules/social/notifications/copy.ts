@@ -115,7 +115,6 @@ export function renderNotification(row: NotificationRow, nowMs: number): SocialN
   const { title, sub } = lines(row, nowMs);
   return {
     id: row.id,
-    // The existing graduated badge also represents a completed referral payout.
     // A payout keeps `funded`, which draws a check in the info tone. Sending
     // `graduated` instead gave "We contributed your share" the up arrow a
     // risen coin gets, and no coin graduated.
