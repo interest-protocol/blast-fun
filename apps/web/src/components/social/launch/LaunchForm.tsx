@@ -2,7 +2,7 @@
 
 import { LOGO_GUIDE, walletLabel } from "#web/components/social/create/create-field-model.ts";
 
-import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 
 import { useRowKeys } from "#web/components/ui-libraries/use-row-keys.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -11,12 +11,12 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { FileField, SelectField, TextArea } from "#web/components/blast-ui/TextField.tsx";
-import { CheckIcon, CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { BlastMenu, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
+import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { fieldNumber, NO_VALUE, ppmPct } from "@blast/core/web/format.ts";
 import { venueName } from "@blast/core/lib/format.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
-import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_MAX_RECIPIENTS,
@@ -41,10 +41,12 @@ import { LockIcon, UploadIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "../create/fields";
 import type { FieldType } from "../create/create-field-model";
-import { QuoteMark } from "../create/QuotePicker";
+import { QuoteCoinList } from "../create/QuotePicker";
+import { QuoteMark } from "../create/QuoteMark";
+import { quotePickCloseMs } from "../create/quote-coins";
 import { splitShades } from "../create/create-colors.ts";
 import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuote, typeLaunchField, type LaunchState } from "./launch-store";
-import { compact, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
+import { compact, launchAmount, launchQuoteRows, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
 type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
@@ -259,43 +261,72 @@ function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form;
 }
 
 /**
- * The curve's raise coin: one dropdown (the presale's `cr-quote` button) whose
- * menu lists every coin the deployed launchpad admits, each with its mark,
- * ticker and name, the chosen one checked. A row of seven segments would not
- * fit, and a tab row offers at most three choices.
+ * The curve's raise coin: the `cr-quote` button opens the shared "Raise in"
+ * sheet (`QuoteCoinList`), the same list and rows Create's presale picker
+ * draws. It was a dropdown of every admitted coin, which the launchpad
+ * outgrew: ten coins from 2026-12-11 and more each month, so the sheet
+ * searches and groups them instead of growing a taller menu. The pick moves
+ * the check at once and the sheet closes a beat later, so the choice is seen
+ * to land; the amounts are then refilled at the new coin's price.
  */
 function QuoteChoice({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
   const chosen = quoteLabel(draft.quote_type);
+  const titleId = useId();
+  const [open, setOpen] = useState(false);
+  // The coin a pick has just checked, until the sheet closes a beat later.
+  const [landing, setLanding] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focus = useRef<HTMLElement | null>(null);
+  useEffect(() => () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+  }, []);
+  const quotes = launchQuoteRows(form.rules.quotes);
+  const close = () => {
+    // The next open picks its own target; a closed sheet's element is gone.
+    focus.current = null;
+    setOpen(false);
+  };
+  const pick = (quoteType: string) => {
+    if (landing !== null) return;
+    if (quoteType === draft.quote_type) {
+      close();
+      return;
+    }
+    setLanding(quoteType);
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      setLanding(null);
+      switchLaunchQuote(quoteType, form.rules);
+      close();
+    }, quotePickCloseMs(prefersReducedMotion()));
+  };
   return (
     <CrField error={<CrErr message={shown(form, "quote_type")} path="quote_type" />} label="Raise in">
-      <BlastMenu
-        className={lcx("lc-quote-menu")}
-        label="Raise in"
-        placement={() => ({ side: "bottom", align: "start", sideOffset: 6, avoid: "flip", originX: "1.5rem" })}
-        trigger={
-          <BlastMenuTrigger
-            aria-label={`Raise in ${chosen}. Change`}
-            className={cx("cr-quote")}
-            data-f="quote_type"
-            disabled={form.rules.quotes.length < 2}
-            render={<DisclosureButton><QuoteMark size={24} symbol={chosen} />{chosen}</DisclosureButton>}
-          />
-        }
+      <DisclosureButton
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={`Raise in ${chosen}. Change`}
+        className={cx("cr-quote")}
+        data-f="quote_type"
+        disabled={quotes.length < 2}
+        onClick={() => setOpen(true)}
+        type="button"
       >
-        <BlastMenuRadioGroup onValueChange={(quote_type: string) => switchLaunchQuote(quote_type, form.rules)} value={draft.quote_type}>
-          {form.rules.quotes.map((quote) => (
-            <BlastMenuRadioItem closeOnClick className={lcx("lc-quote-option")} key={quote} label={quoteLabel(quote)} value={quote}>
-              <QuoteMark size={28} symbol={quoteLabel(quote)} />
-              <span className={lcx("lc-quote-name")}>
-                <b>{quoteLabel(quote)}</b>
-                <span>{createQuoteOf(quote)?.name ?? ""}</span>
-              </span>
-              {quote === draft.quote_type ? <CheckIcon strong /> : null}
-            </BlastMenuRadioItem>
-          ))}
-        </BlastMenuRadioGroup>
-      </BlastMenu>
+        <QuoteMark size={24} symbol={chosen} />{chosen}
+      </DisclosureButton>
+      <Sheet className={cx("cr-qsheet")} initialFocus={() => focus.current} labelledBy={titleId} onRequestClose={close} open={open}>
+        <SheetClose onClick={close} />
+        <SheetHeading id={titleId} title="Raise in" />
+        <QuoteCoinList
+          busy={landing !== null}
+          checked={landing ?? draft.quote_type}
+          focusRef={focus}
+          label="Raise in"
+          onPick={(quote) => pick(quote.quote_type)}
+          quotes={quotes}
+        />
+      </Sheet>
     </CrField>
   );
 }

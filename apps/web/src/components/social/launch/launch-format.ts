@@ -1,5 +1,5 @@
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
-import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { CREATE_QUOTES, createQuoteOf, type CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { launchAmountDecimals } from "@blast/core/modules/social/launch/model.ts";
 import { fieldNumber, NO_VALUE } from "@blast/core/web/format.ts";
 
@@ -16,6 +16,16 @@ function compactPlaces(value: number): number {
 /** A typed amount in its quote, at the places the field keeps: `4,800`, `0.0187`; `—` while empty. */
 export function launchAmount(value: number, quoteType: string): string {
   return value > 0 ? fieldNumber(value, launchAmountDecimals(quoteType)) : NO_VALUE;
+}
+
+/**
+ * The coins this launchpad admits, as the "Raise in" sheet's rows: the create
+ * registry's own order, so a coin the deployed `LaunchConfig` has not admitted
+ * never shows and an unknown tag is left out rather than drawn without a name.
+ */
+export function launchQuoteRows(quotes: readonly string[]): readonly CreateQuote[] {
+  const admitted = new Set(quotes);
+  return CREATE_QUOTES.filter((quote) => admitted.has(quote.quote_type));
 }
 
 /** The quote coin's symbol as amounts read (`SUI`, `USDC`). */

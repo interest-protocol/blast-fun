@@ -1494,7 +1494,7 @@ test("the quote picker commits a checked pending row at zero ms under reduced mo
 
 async function quotePickerHarness() {
   const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
-  const { QuotePicker } = await import("./QuotePicker");
+  const { QuotePicker } = await import("./QuoteSheet");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");
@@ -1526,7 +1526,7 @@ test("the quote picker offers coins across DEXs and rechecks pending picks", asy
   liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
   t.after(() => liftCetusPauseForTest(false));
   const { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
-  const { QuotePicker } = await import("./QuotePicker");
+  const { QuotePicker } = await import("./QuoteSheet");
   const { useCreateState } = await import("./create-store");
   const container = dom.document.createElement("div");
   container.setAttribute("data-blast-ui", "");

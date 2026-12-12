@@ -82,7 +82,11 @@ export type HomeLaneStat = Readonly<z.infer<typeof homeLaneStatSchema>>;
 
 const objectId = z.string().regex(SUI_OBJECT_ID_PATTERN);
 const quote = z.union([
-  z.number().int().min(0).max(CREATE_QUOTES.length - 1),
+  // Any index this build could grow to hold, not only the ones it holds now:
+  // a reader on an older build meets indexes from a newer publisher during a
+  // rolling deploy, and the whole frame used to fail the schema over one coin.
+  // An index this build cannot name is resolved by the read that follows.
+  z.number().int().min(0).max(255),
   z.strictObject({ t: z.string().max(320).regex(/^[\w:<>,]+$/), s: z.string().min(1).max(32), d: z.number().int().min(0).max(18) }),
 ]);
 

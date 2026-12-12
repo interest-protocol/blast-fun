@@ -138,3 +138,23 @@ test("a snapshot must keep its part count, and a delta waits while one is pendin
   assert.equal(applyHomeLaneFrame(pending, parse(delta!)), null);
   assert.ok(applyHomeLaneFrame(whole, parse(delta!)), "with nothing pending the delta applies");
 });
+
+/**
+ * A frame carries a coin's quote as an index into this build's `CREATE_QUOTES`.
+ * During a rolling deploy, and on a web build that is a release behind, a
+ * publisher that knows eleven quotes sends index 10 to a reader that knows
+ * seven — and a bound of "this build's length" failed the whole frame over one
+ * coin, so the reader dropped every lane that held it and then reconnected.
+ * Any index a build could grow to hold parses; the read that follows names it.
+ */
+test("a quote index from a newer build parses instead of failing the frame", () => {
+  const future = { ...coin(0), q: 250 };
+  const frames = encodeHomeLaneFrames("new", 1, { whole: true, add: [future, coin(1)], order: { "5m": [0, 1], "1h": [0, 1], "6h": [0, 1], "24h": [0, 1] } });
+  const frame = parse(frames[0]!);
+  assert.equal(frame.add?.length, 2, "both coins survive an index this build cannot name");
+  assert.equal(frame.add?.[0]?.q, 250);
+  // The quote may also arrive whole, which is how a coin outside the registry travels.
+  const spelled = { ...coin(2), q: { t: "0x2::sui::SUI", s: "SUI", d: 9 } } satisfies HomeLaneCoin;
+  const whole = parse(encodeHomeLaneFrames("new", 1, { whole: true, add: [spelled], order: { "5m": [2], "1h": [2], "6h": [2], "24h": [2] } })[0]!);
+  assert.deepEqual(whole.add?.[0]?.q, { t: "0x2::sui::SUI", s: "SUI", d: 9 });
+});

@@ -23,7 +23,7 @@ import { goToStep, useStepLocation } from "./create-navigation";
 import { CREATE_STEPS, STEP_LABEL, stepDone, stepHash, issueStep, type CreateStep } from "./create-steps";
 import { cx } from "./cx";
 import type { AllowlistActions } from "./AllowlistCard";
-import { QuotePicker } from "./QuotePicker";
+import { QuotePicker } from "./QuoteSheet";
 
 /**
  * The step bar (every Create board): Token · Raise · Details ·
