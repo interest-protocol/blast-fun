@@ -132,6 +132,20 @@
  */
 @media not all and (max-width: 760px) {
   .shell[data-home] > .deskHeader { --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
+  /*
+   * The coin page runs full bleed on its own 1rem gutters, while the kit's measure caps the bar at
+   * 73.75rem with 2.5rem gutters (`DesktopHeader.module.css`, `.in`). So the controls stopped short
+   * of the content beneath them -- 117px at 1440, 218px at 1920, growing with the window because
+   * the cap does not. That measure is meant to come from the page, as Home already supplies its own.
+   *
+   * Only this page: a capped page (Notifications, and every other route) wants the kit's measure,
+   * which is the same 73.75rem its own content is capped at.
+   */
+  .shell:has(:global([data-coin-page])) > .deskHeader {
+    --home-measure: none;
+    --home-gutter-left: var(--shell-page-inline, var(--page-gutter));
+    --home-gutter-right: var(--shell-page-inline, var(--gap));
+  }
 }
 
 @supports not selector(:has(*)) {
@@ -1019,10 +1033,13 @@
     --lead: 0rem;
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
   }
-  .shell:has(:global([data-coin-page])) .main { padding-inline: 1rem; }
+  /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
+  .shell:has(:global([data-coin-page])) { --shell-page-inline: 1rem; }
+  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
 }
 @media (max-width: 760px) {
-  .shell:has(:global([data-coin-page])) .main { padding-inline: .5rem; }
+  .shell:has(:global([data-coin-page])) { --shell-page-inline: .5rem; }
+  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
 }
 
 .headerActions {
