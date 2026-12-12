@@ -82,7 +82,17 @@
  * The one desktop header (`social/ShellDesktopHeader.tsx`), in the slot the thin top bar used to
  * hold: from the rail to the right edge, over the page. The thin bar is the phone's alone now.
  */
-.deskHeader { grid-column: 2 / -1; grid-row: 1; }
+/*
+ * The wrapper draws nothing: `display: contents` puts the header itself in the grid. A wrapper with
+ * a box of its own would be the sticky header's containing block, and at 64px tall that is no room
+ * to travel -- the bar scrolled away on every page, Home included, which is how this was found.
+ *
+ * It spans both rows for the same reason, sitting at the top of them (`align-self: start`), so the
+ * area it may stick within is the whole page rather than the header row. It keeps its own 64px
+ * height, and row 2 begins below it, so nothing moves on screen; the page scrolls under it.
+ */
+.deskHeader { display: contents; }
+.deskHeader > :global(.bar) { grid-column: 2 / -1; grid-row: 1 / -1; align-self: start; z-index: 40; }
 /* The dock fixes itself to the window's bottom-right (DesktopCorner.module.css); this wrapper only
    keeps it out of the grid's flow and out of the phone's way. */
 .deskDock { display: contents; }

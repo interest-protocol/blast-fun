@@ -420,7 +420,7 @@ function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ o
   const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
 
   const link = (
-    <Link href={href} replace onNavigate={(event) => {
+    <Link className={styles.backLink} href={href} replace onNavigate={(event) => {
       if (!from || window.history.length < 2) {
         return;
       }
