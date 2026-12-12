@@ -10,7 +10,7 @@ import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/B
 import { FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { bluefinTierSupported } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusTiersForQuote } from "@blast/core/modules/social/create/cetus-options.ts";
-import { CETUS_PAUSED } from "#web/lib/cetus-paused.ts";
+import { cetusPaused } from "#web/lib/cetus-paused.ts";
 
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
@@ -423,7 +423,7 @@ function poolVenueHelp(state: CreateState): string {
   if (cetus && bluefin) return "";
   if (cetus) return "Cetus supports this coin. Bluefin availability could not be verified. Reload to try again.";
   if (!bluefin) return "DEX availability could not be verified for this coin. Reload to try again.";
-  if (CETUS_PAUSED) return "";
+  if (cetusPaused()) return "";
   return state.cetusTiers === null
     ? "Bluefin supports this coin. Cetus availability could not be verified. Reload to try again."
     : `Bluefin supports this coin. Cetus does not support ${quoteSymbol(state.draft)} for new presales.`;

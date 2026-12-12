@@ -1,5 +1,6 @@
 "use client";
 
+import { CETUS_MOVED_NOTE, cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
@@ -121,9 +122,10 @@ function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState
  * creator can still do about it. A launch that finished is the last word:
  * nothing here can be launched again, so it never invites another try.
  */
-function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step">): string | null {
-  if (!state.publishing) return null;
+function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step" | "draft" | "venueMoved">): string | null {
+  if (!state.publishing) return state.venueMoved ? CETUS_MOVED_NOTE : null;
   if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
+  if (cetusPaused() && state.draft.venue === "cetus") return CETUS_PAUSED_PUBLISHING;
   return state.step === "review"
     ? "Launching has started. You can lower your first buy and resume."
     : "These settings are saved. Resume from Review.";

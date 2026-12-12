@@ -11,9 +11,29 @@ import type { CreateCetusTiers } from "@blast/core/modules/social/create/cetus-o
  * Delete this once the adapter is upgraded against Cetus v16 and a Cetus
  * launch simulates cleanly on mainnet.
  */
-export const CETUS_PAUSED = true;
+let paused = true;
+
+/** Whether Cetus is paused: true until the adapter upgrade lands. */
+export const cetusPaused = (): boolean => paused;
+
+/** Lifts the pause for a test of Cetus's own behaviour, which comes back when the pause ends. Tests only. */
+export function liftCetusPauseForTest(lifted: boolean): void {
+  paused = !lifted;
+}
+
+/** Shown on a draft whose stored Cetus venue moved to Bluefin, so the creator knows where their coin will trade. */
+export const CETUS_MOVED_NOTE = "Your pool moved to Bluefin while Cetus takes a short break.";
+/** A Cetus venue the creator can still change. */
+export const CETUS_PAUSED_CHOOSE = "Cetus is on a short break. Pick Bluefin to launch now.";
+/** A Cetus launch already publishing: its venue is fixed, so it waits instead of offering a change it cannot take. */
+export const CETUS_PAUSED_PUBLISHING = "Cetus is on a short break. This launch finishes here once it’s back.";
 
 /** The Cetus tiers the page may offer: none while Cetus is paused. */
 export function offeredCetusTiers(tiers: CreateCetusTiers | null | undefined): CreateCetusTiers | null {
-  return CETUS_PAUSED ? {} : tiers ?? null;
+  return cetusPaused() ? {} : tiers ?? null;
+}
+
+/** Launch rules as the page may offer them: no Cetus tier while Cetus is paused. */
+export function pausedCetusRules<Rules extends Readonly<{ cetus_tiers: CreateCetusTiers | null }>>(rules: Rules): Rules {
+  return { ...rules, cetus_tiers: offeredCetusTiers(rules.cetus_tiers) };
 }

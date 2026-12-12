@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
+import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -216,7 +217,9 @@ test("steps map to the checked sections, and hashes (old section links included)
   assert.equal(readStepHash(""), null);
 });
 
-test("Cetus is first and selected by default; a Bluefin selection is kept", () => {
+test("Cetus is first and selected by default; a Bluefin selection is kept", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const selections = (html: string) => {
     const group = html.match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
     return [...group.matchAll(/<button aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)]
@@ -876,7 +879,9 @@ test("USDsui is the third quote with its own mark and explicit unchanged-amount 
 });
 
 
-test("Cetus selection and pool fees follow the selected quote's live reservation tiers", () => {
+test("Cetus selection and pool fees follow the selected quote's live reservation tiers", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   let state = ready({ draft: { ...filledSample(), quote_type: CREATE_USDSUI_QUOTE_TYPE }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], step: "raise" });
   const group = view(state).match(/<div aria-label="Pool venue"[^>]*>(.*?)<\/div>/)?.[1] ?? "";
   assert.match(group, /<button[^>]*disabled=""[^>]*>.*?Cetus/);
@@ -897,7 +902,9 @@ test("Cetus selection and pool fees follow the selected quote's live reservation
 });
 
 
-test("coin changes choose a compatible DEX and fee, preferring Cetus; unavailable changes preserve terms", () => {
+test("coin changes choose a compatible DEX and fee, preferring Cetus; unavailable changes preserve terms", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const initial = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE], bluefinOptions: { status: "ready", min_tick: -10, max_tick: 10 } });
   createStore.edit((draft) => ({ ...draft, quote_type: CREATE_USDSUI_QUOTE_TYPE }));
   assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
@@ -975,7 +982,9 @@ test("WAL has its own picker mark, coin amounts, and unchanged-amount notice", (
 });
 
 
-test("fresh drafts fall back to Bluefin while saved DEX choices survive configuration loads", () => {
+test("fresh drafts fall back to Bluefin while saved DEX choices survive configuration loads", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const config = { phase: "ready" as const, quotes: [CREATE_USDSUI_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000] as const] }, bluefinOptions: { status: "ready" as const, min_tick: -10, max_tick: 10 } };
   createStore.reset(config);
   assert.equal(createStore.get().draft.quote_type, CREATE_USDSUI_QUOTE_TYPE);
@@ -987,7 +996,9 @@ test("fresh drafts fall back to Bluefin while saved DEX choices survive configur
   assert.deepEqual(createStore.get().draft, saved);
 });
 
-test("all listed quotes use their verified Cetus tier without a test-coin override", () => {
+test("all listed quotes use their verified Cetus tier without a test-coin override", (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 10_000 }, quotes: [CREATE_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE], cetusTiers: { [CREATE_QUOTE_TYPE]: [[200, 10_000]], [CREATE_TEST_SUI_QUOTE_TYPE]: [[200, 10_000]] } });
   createStore.edit((draft) => ({ ...draft, quote_type: CREATE_TEST_SUI_QUOTE_TYPE }));
   assert.equal(createStore.get().draft.venue, "cetus");
