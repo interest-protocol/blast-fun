@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
-import { schedulesPaying } from "./ReceivedSchedules.tsx";
+import { schedulesPaying } from "./received-schedules.ts";
 
 const MINE = `0x${"1".repeat(64)}`;
 const THEIRS = `0x${"2".repeat(64)}`;

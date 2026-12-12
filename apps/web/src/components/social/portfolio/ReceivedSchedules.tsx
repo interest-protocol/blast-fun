@@ -12,6 +12,7 @@ import { callSocialApi } from "#web/components/social/social-api.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { RowSkeletons } from "./HoldingsSkeleton.tsx";
+import { schedulesPaying } from "./received-schedules.ts";
 // The row shape lives with the profile rows these mirror; the Claims section wrapper with the portfolio.
 import rowStyles from "../profile/Profile.module.css";
 import styles from "./Portfolio.module.css";
@@ -60,18 +61,6 @@ export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: numb
   </section>;
 }
 
-/**
- * The rows that pay this wallet. The read answers "beneficiary OR creator", so it also
- * returns schedules this wallet created to pay someone else: that money goes out, not
- * in, and this section says "paying you". The response echoes the single wallet it
- * queried, so filtering on it loses nothing. With no wallet named there is no way to
- * tell the direction, and a wrong direction is worse than an empty list.
- */
-export function schedulesPaying(
-  body: Readonly<{ wallet: string | null; schedules: readonly PublicVesting[] }>,
-): readonly PublicVesting[] {
-  return body.wallet === null ? [] : body.schedules.filter((schedule) => schedule.beneficiary === body.wallet);
-}
 
 function ScheduleRow({ schedule, nowMs }: Readonly<{ schedule: PublicVesting; nowMs: number }>) {
   const symbol = schedule.coin_symbol ?? "Coin";
