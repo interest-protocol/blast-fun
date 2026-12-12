@@ -16,6 +16,7 @@ import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LOGO_GUIDE } from "../create/create-field-model";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
+import { LaunchCard } from "./LaunchCard";
 import { launchBlockedReason } from "./launch-review-model";
 import { admittedLaunchDraft, compatibleLaunchPool, initialLaunchState, issuesOf, LAUNCH_STEPS, minimumQuoteTarget, stepOfIssue, type LaunchState, type LaunchStep } from "./launch-store";
 
@@ -48,6 +49,10 @@ test("Coin asks for logo, name, ticker and description, and keeps supply kind, d
   for (const label of ["Name", "Ticker", "Description", "Total supply", "1,000,000,000", "Burn only", "Advanced", "9 decimals", "sell burn 0%", "Continue to curve"]) assert.match(html, new RegExp(label), label);
 });
 
+/** Launch as the page draws it: the card owns the action and the money sentence. */
+const launchCard = (state: LaunchState) =>
+  renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: state.rules ?? RULES }} onLogo={() => undefined} />);
+
 test("bonding-curve creation flags slurs before signing and keeps saved launches resumable", () => {
   const start = ready();
   const state = ready({
@@ -59,8 +64,7 @@ test("bonding-curve creation flags slurs before signing and keeps saved launches
   const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
   assert.match(coin, /<textarea[^>]*aria-describedby="cr-error-description"[^>]*aria-invalid="true"/);
   assert.match(coin, /id="cr-error-description" role="status">Remove the slur from the description\./);
-  const review = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...state, step: "review" }} />);
-  assert.match(review, /data-launch=""[^>]*disabled=""/);
+  assert.match(text(launchCard(state)), /Fix the coin and the details to launch/, "the card says what to fix, and Launch answers rather than going dead");
   assert.deepEqual(issuesOf({ ...state, publishing: true }), []);
 });
 
@@ -139,9 +143,10 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
 
   const unavailable = { ...minimum, raiseMinimum: null };
   assert.match(text(renderToStaticMarkup(<CurveStep form={{ ...form(unavailable), rules }} />)), /Wait for prices or choose another coin/);
+  // A price for another coin is no price for this one: the card says so instead
+  // of sending the creator to a curve that is already right.
   const oldPrice = { ...minimum, raiseMinimum: { quoteType: USDC, amount: 1 } };
-  const review = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...oldPrice, step: "review" }} />);
-  assert.match(review, /data-launch=""[^>]*disabled=""/);
+  assert.match(text(launchCard(oldPrice)), /A price is needed to check the raise minimum/);
 });
 
 test("launch conversion can use the indexed USDC price without changing display prices", () => {
@@ -241,18 +246,18 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   assert.doesNotMatch(signed, /Paid by Blast/);
   // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
   assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Recipient Wallet 0x1111…1111 Other shares Holders \d+(?:\.\d+)?%/);
-  const aside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review" }} />);
+  const aside = launchCard(done);
   // A wallet fee goes in the money sentence, which is never folded: with no
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
-  const paid = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "wallet" }} />);
+  const paid = launchCard({ ...done, networkFees: "wallet" });
   assert.match(text(paid), /Keep 2 SUI available for launch gas\./);
-  const blast = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", networkFees: "blast" }} />);
+  const blast = launchCard({ ...done, networkFees: "blast" });
   assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
   assert.doesNotMatch(text(aside), /Three signatures/);
-  // The rail card holds the money sentence and Launch only: the first buy is Review's row, and no estimate repeats the sentence.
-  assert.doesNotMatch(aside, /First buy|≈|<input/);
-  const buyAside = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", draft: { ...done.draft, first_buy: 100 } }} />);
+  // No estimate repeats the money sentence.
+  assert.doesNotMatch(aside, /≈/);
+  const buyAside = launchCard({ ...done, draft: { ...done.draft, first_buy: 100 } });
   // Each amount stays with its unit or ticker: a no-break space joins them, so they never wrap apart.
   assert.match(buyAside, /You pay 100\u00a0SUI and get at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
   assert.doesNotMatch(buyAside, /≈/);
@@ -262,23 +267,25 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // The signatures name the coin by its ticker, as presale Publish does (`Publish $MRDN`).
   const signs = [...html.slice(html.indexOf("cr-signs")).matchAll(/<span class="[^"]*\bt\b[^"]*"><b>(.*?)<\/b>/g)].map((match) => match[1]!.replace(/<[^>]+>/g, ""));
   assert.deepEqual(signs, [`Create \$${done.draft.symbol}`, `Register \$${done.draft.symbol}`, "Start trading"]);
-  assert.match(aside, /<button[^>]*>Launch<\/button>/);
-  const unfinished = renderToStaticMarkup(<LaunchAside placement="rail" state={{ ...done, step: "review", logoUrl: null }} />);
-  assert.match(unfinished, /<button[^>]*disabled=""[^>]*>Launch</);
+  // The card names the coin on its own action, as presale Publish does.
+  assert.match(aside, /<button[^>]*>Launch \$PIP<\/button>/);
+  assert.doesNotMatch(launchCard({ ...done, logoUrl: null }), /data-launch=""[^>]*disabled=""/, "a missing logo is the creator's to fix, so Launch stays pressable and answers");
+  assert.match(text(launchCard({ ...done, logoUrl: null })), /Add a logo to launch/);
 });
 
-test("Launch shows one primary action and one reason line per width: the rail card wide, the action row below the breakpoint", () => {
+test("Launch is one action with one reason line, and the right column never draws a second", () => {
   const primary = (html: string) => html.match(/data-ui-variant="primary"/g)?.length ?? 0;
   const blocked = { ...ready(), step: "review" as const, logoUrl: null };
-  const rail = renderToStaticMarkup(<LaunchAside placement="rail" state={blocked} />);
-  const page = renderToStaticMarkup(<LaunchAside placement="page" state={blocked} />);
-  // On the page Review has no card (the first buy is a fold row), so the placement is the action row alone (hidden at >= 1220px).
-  const [, row = ""] = page.match(/^(<div class="[^"]*cr-aside-action[^"]*">[\s\S]*<\/div>)$/) ?? [];
-  assert.ok(row, "the page placement on Review is the action row alone");
-  assert.doesNotMatch(page, /cr-aside-inline/);
-  for (const [html, count] of [[rail, 1], [row, 1]] as const) {
-    assert.equal(primary(html), count);
-    assert.equal(html.match(/class="[^"]*cr-note[^"]*" id="[^"]+-reason"/g)?.length ?? 0, count);
+  const card = launchCard(blocked);
+  assert.equal(card.match(/data-launch=""/g)?.length, 1);
+  assert.equal(primary(card), 1);
+  assert.equal(text(card).match(/to launch\./g)?.length, 1);
+  // `#review` in the URL used to add the wizard's action beside the card's,
+  // each with its own cost line: both columns now show the preview only.
+  for (const placement of ["rail", "page"] as const) {
+    const column = renderToStaticMarkup(<LaunchAside placement={placement} state={blocked} />);
+    assert.doesNotMatch(column, /data-launch/);
+    assert.equal(primary(column), 0);
   }
   const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
   const review = renderToStaticMarkup(<ReviewStep state={{ ...ready(), step: "review", draft: { ...ready().draft, symbol } }} />);
@@ -365,7 +372,7 @@ test("no screen names a burn address: unused and unsold supply is said in words"
   }
 });
 
-test("a step is checked only once it is finished, and a disabled Launch says only what is missing", () => {
+test("a step is checked only once it is finished, and Launch says only what is missing", () => {
   const done = ready();
   const state = { ...done, logoUrl: null, step: "review" as const, draft: { ...done.draft, name: "" } };
   const issues = issuesOf(state);
@@ -374,9 +381,7 @@ test("a step is checked only once it is finished, and a disabled Launch says onl
   assert.equal(launchBlockedReason(state, issues), "Add a name and a logo to launch.");
   const badSite = { ...done, step: "review" as const, draft: { ...done.draft, site: "not a website" } };
   assert.equal(launchBlockedReason(badSite, issuesOf(badSite)), "Fix the details to launch.");
-  const html = renderToStaticMarkup(<LaunchAside placement="rail" state={state} />);
-  assert.match(html, /aria-describedby="[^"]+-reason"[^>]*disabled=""/);
-  assert.match(html, /<p class="[^"]*cr-note[^"]*" id="[^"]+-reason">Add a name and a logo to launch\.<\/p>/);
+  assert.match(text(launchCard(state)), /Add a name and a logo to launch\./);
 });
 
 
