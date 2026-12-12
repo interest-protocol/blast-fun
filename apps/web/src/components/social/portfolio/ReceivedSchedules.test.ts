@@ -11,7 +11,7 @@ const THEIRS = `0x${"2".repeat(64)}`;
 const schedule = (id: string, beneficiary: string, creator: string | null): PublicVesting => ({
   schedule_id: id, coin_type: "0x2::sui::SUI", beneficiary, creator,
   total: "1000", released: "0", refunded: "0", refund_recipient: null, cancel_cap_id: null,
-  terms: { start_ms: "0", cliff_ms: "0", duration_ms: "1000", interval_ms: "0" },
+  terms: { kind: "linear", start_ms: "0", cliff_ms: "0", period_ms: "1", periods: "1000" },
   status: "active", created_timestamp_ms: "0", created_digest: null,
   coin_name: "Sui", coin_symbol: "SUI", coin_decimals: 9, coin_icon_url: null, indexed: true,
 });
