@@ -107,7 +107,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
       // document element's: at a 1280 window body is 1270 while documentElement stays 1280.
       layoutWidth: document.body.clientWidth,
       // The header's padded box and the body's: one measure, so the same edges.
-      headerEdges: (() => { const r = document.querySelector("[data-desktop-home] header.bar")!.firstElementChild!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
+      headerEdges: (() => { const r = document.querySelector("header.bar > .gut")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
       bodyEdges: (() => { const r = element.closest("main")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
       leftOfBoard: Math.round(board.x - rail.right),
       dockClear: dock.left >= board.right,
@@ -170,7 +170,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     const stage = element.querySelector<HTMLElement>(".lane-hd[data-stage='graduating']")!.getBoundingClientRect();
     const selector = element.firstElementChild!.getBoundingClientRect();
     return window.scrollY > 100 && Math.abs(selector.top - toolbar.bottom) <= 1
-      && Math.abs(stage.top - selector.bottom) <= 1 && stage.height === 44;
+      && Math.abs(stage.top - selector.bottom) <= 1 && stage.height === 48;
   }), "the compact switch and stage heading pin beneath the toolbar");
 
   await switcher.getByRole("radio", { name: "Graduated" }).click();

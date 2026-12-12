@@ -59,7 +59,9 @@ function checkedRead(window: string, holderBaseline = false, filters?: AppHomeFi
 }
 checkedRead("1h");
 
-let upstream: { onmessage: ((event: { data: string }) => void) | null; [key: string]: unknown } | undefined;
+// Lane stats and activity use separate connections. Keep each handshake and topic list on its socket.
+type Upstream = { onmessage: ((event: { data: string }) => void) | null };
+const upstreams = new Map<Upstream, Set<string>>();
 let checkpoint = 1_000;
 let lanesRevision = 1;
 let rankRevision = 0;
@@ -68,7 +70,13 @@ let lanesListener: ((snapshot: unknown) => void) | null = null;
 let lanesStaleness: ((stale: boolean) => void) | null = null;
 let laneMode: StubLaneMode = "full";
 const provenance = (k: number) => ({ network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
-const receive = (frame: unknown) => upstream?.onmessage?.({ data: JSON.stringify(frame) });
+function receive<T extends { type: string; pool_key?: string }>(frame: T) {
+  const topic = frame.type === "activity" ? "activity" : `pool:${frame.pool_key}`;
+  const data = JSON.stringify(frame);
+  for (const [socket, topics] of upstreams) {
+    if (topics.has(topic)) socket.onmessage?.({ data });
+  }
+}
 const lanesSnapshot = () => {
   const home = checkedRead(APP_HOME_LAUNCHES_WINDOW, true);
   return { kind: "home_lanes", revision: lanesRevision, clock_ms: home.clock_ms, lanes: homeLanesOf({ [APP_HOME_LAUNCHES_WINDOW]: home }, home.clock_ms) };
@@ -97,15 +105,26 @@ async function displayPrices(coins: readonly string[]) {
 }
 
 const relay = new MarketStreamRelay(() => {
-  upstream = {
-    onmessage: null, onclose: null, onerror: null, close() {},
+  const topics = new Set<string>();
+  const reply = (frame: unknown) => {
+    if (upstreams.has(upstream)) upstream.onmessage?.({ data: JSON.stringify(frame) });
+  };
+  const upstream = {
+    onmessage: null as Upstream["onmessage"], onclose: null, onerror: null,
+    close() { upstreams.delete(upstream); },
     send(text: string) {
       const m = JSON.parse(text);
-      if (m.op === "ping") queueMicrotask(() => receive({ type: "pong" }));
-      if (m.op === "subscribe") for (const topic of m.topics ?? []) if (String(topic).startsWith("pool:")) queueMicrotask(() => receive({ type: "snapshot", topic, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: provenance(checkpoint) }));
+      if (m.op === "ping") queueMicrotask(() => reply({ type: "pong" }));
+      for (const topic of m.topics ?? []) {
+        if (m.op === "unsubscribe") topics.delete(topic);
+        if (m.op !== "subscribe") continue;
+        topics.add(topic);
+        if (topic.startsWith("pool:")) queueMicrotask(() => reply({ type: "snapshot", topic, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: provenance(checkpoint) }));
+      }
     },
   };
-  setTimeout(() => { receive({ type: "hello", protocol: 1, provenance: provenance(checkpoint) }); receive({ type: "pong" }); }, 50);
+  upstreams.set(upstream, topics);
+  setTimeout(() => reply({ type: "hello", protocol: 1, provenance: provenance(checkpoint) }), 50);
   return upstream;
 }, { network: "mainnet", deployment: FINGERPRINT }, displayPrices, undefined, feed as never);
 

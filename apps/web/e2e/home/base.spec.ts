@@ -82,7 +82,7 @@ async function watchPops(page: Page) {
     new MutationObserver((records) => {
       for (const node of records.flatMap((record) => [...record.addedNodes])) {
         if (!(node instanceof Element)) continue;
-        for (const pop of [node, ...node.querySelectorAll(".hm-pop")].filter((element) => element.matches(".hm-pop"))) {
+        for (const pop of [node, ...node.querySelectorAll("[data-side][data-tier]")].filter((element) => element.matches("[data-side][data-tier]"))) {
           log.__pops.push({ row: pop.closest("[data-e2e-row]")?.getAttribute("data-e2e-row") ?? null, animation: getComputedStyle(pop).animationName });
         }
       }
@@ -180,6 +180,30 @@ for (const frame of FRAMES) {
     const split = august.locator('[title="21 buys and 7 sells in the last 24 hours"]');
     await split.waitFor();
     assert.match(await split.innerText(), /21 buys · 7 sells/);
+  });
+
+  test(`${frame}: Positions and Following toggle independently and clear back to all launches`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const group = home.page.getByRole("group", { name: "Filter launches" });
+    const positions = group.getByRole("button", { name: "Positions" });
+    const following = group.getByRole("button", { name: "Following" });
+    await home.row("PICO").waitFor();
+    if (frame === "phone") {
+      const first = await positions.boundingBox();
+      const last = await following.boundingBox();
+      assert.ok(first && last);
+      assert.ok(Math.abs(first.x + last.x + last.width - home.page.viewportSize()!.width) <= 2, "center the pair");
+      assert.ok(first.height <= 36 && last.x - first.x - first.width >= 7, "two compact, separate controls");
+    }
+    // MOON is held and bought by a followed trader. PICO is neither.
+    for (const [button, held, followed] of [[positions, true, false], [following, true, true], [positions, false, true], [following, false, false]] as const) {
+      await button.click();
+      await group.getByRole("button", { name: "Positions", pressed: held }).waitFor();
+      await group.getByRole("button", { name: "Following", pressed: followed }).waitFor();
+      await home.row("PICO").waitFor({ state: held || followed ? "hidden" : "visible" });
+      await home.row("MOON").waitFor();
+    }
+    await home.expectNoDialog();
   });
 
   test(`${frame}: Launches loads and updates over the socket when Home HTTP returns 503`, async (t) => {
@@ -668,7 +692,7 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
     const [moonPop] = await popOn(home.page, "MOON");
     assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
-    assert.notEqual(moonPop?.animation, "hm-pop-rm");
+    assert.match(moonPop?.animation ?? "", /trade-in/, "the amount animates into the detail line");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
@@ -681,7 +705,7 @@ for (const frame of FRAMES) {
     await home.setReducedMotion(true);
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });
     const [haloPop] = await popOn(home.page, "HALO");
-    assert.equal(haloPop?.animation, "hm-pop-rm", "reduced motion: the pop fades in place");
+    assert.equal(haloPop?.animation, "none", "reduced motion shows the amount without movement");
     const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
@@ -727,7 +751,7 @@ for (const frame of FRAMES) {
     const [, fill] = await Promise.all([
       home.wallet.approve(),
       expectTradeReceipt(home.page, /Bought AUG/, request),
-      home.row("AUG").locator(".hm-pop").waitFor({ timeout: 15_000 }),
+      home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
     ]);
     const buySlot = home.page.locator(".k-toast-dock[data-y-position=top]");
     assert.equal(await buySlot.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);
