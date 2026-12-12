@@ -165,15 +165,18 @@ const homeDexSwapsSchema = z.strictObject({
 /**
  * A coin's trader stats as of the read (`trader_stats=1`): the last-known values of the live
  * `coin_stats.health` frame's shares, and the window's net flow, so a row shows them before the coin's
- * next frame. Shares are floored basis points of the coin's *held* supply -- every tracked wallet's
- * balance summed -- from the balances as the read finds them (the dev-sold flag is capped at the
- * market checkpoint), so they can run a checkpoint ahead.
+ * next frame. Shares are floored basis points of the coin's live supply, from the balances as the
+ * read finds them (the dev-sold flag is capped at the market checkpoint), so they can run a
+ * checkpoint ahead.
  *
- * Held, not live: the indexer counts only balances an address owns, so the bonding curve, the venue
- * pools, the sale and the vaults are out of the numerator and the denominator both, being shared
- * objects rather than wallets. A curve coin's share therefore says "of the coins in wallets", and is
- * comparable with a graduated coin's. This line used to say "live supply", which had a reviewer
- * looking for the curve's own holding inside a figure it was never part of.
+ * Live supply is the denominator, and the curve sits in it. The indexer counts only balances an
+ * address owns, so the bonding curve, the venue pools, the sale and the vaults are never *holders* --
+ * they are shared objects, not wallets -- but their coins are still part of the supply being divided
+ * by (`top10_share_bps = top ten wallets / live_supply`, `holders/mod.rs`). On a coin still filling
+ * its curve, most of the supply is the curve's, so `top10_bps` is the ten largest wallets' share of
+ * everything rather than of what wallets hold, and it reads low where the wallets that do hold are
+ * concentrated. The live `coin_stats` frame answers `reserves[curve].bps` for exactly this, which
+ * this read does not carry: a share here is not comparable across the curve boundary without it.
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
