@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -24,18 +24,21 @@ import {
   launchVenueTiers,
   pct,
   type LaunchIssue,
+  type LaunchRecipient,
   type LaunchRules,
   type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { UploadIcon } from "../create/create-icons";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
-import { launchFieldsLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
+import { launchFieldsLocked, launchFirstBuyLocked, setLaunchAdvancedOpen, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -127,6 +130,10 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
         {link.mark}
         <span className={styles.slotPrefix}>{link.prefix}</span>
         <TextField
+          // The sentence lives under the row of pills, not in this one, so the
+          // tie has to be stated: without it a screen reader reads the field
+          // and never reaches what is wrong with it.
+          aria-describedby={error ? `cr-error-${link.path}` : undefined}
           aria-invalid={error !== "" || undefined}
           aria-label={`${link.label} link`}
           autoFocus
@@ -161,13 +168,12 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
   return (
     <span className={styles.slot} data-invalid={error !== "" || undefined} data-set="" title={error || undefined}>
       {link.mark}
-      <Button aria-describedby={error ? `${link.path}-err` : undefined} className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
+      <Button aria-describedby={error ? `cr-error-${link.path}` : undefined} className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
         {link.kind === "x" ? `@${value}` : value}
       </Button>
       <IconButton aria-label={`Remove the ${link.label} link`} className={styles.slotClear} onClick={() => edit({ [link.path]: "" })} size="xs">
         <CloseIcon />
       </IconButton>
-      {error ? <CrErr message={error} path={link.path} /> : null}
     </span>
   );
 }
@@ -211,15 +217,48 @@ function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void
   );
 }
 
+/**
+ * Keys a recipient by what it says, plus how many rows before it said the same
+ * thing. Content alone is not enough: two rows can agree on wallet, label and
+ * share — a validation error, and a state the creator passes through while
+ * typing the second one — and React warns on a repeated key even where the
+ * rows render identically. I argued that reuse between identical rows changes
+ * nothing, which is true and beside the point; the warning is its own defect,
+ * and `LaunchCard.test.tsx` now fails on it rather than on the argument.
+ *
+ * The position of a row that differs from its siblings never enters its key,
+ * so reordering the list keeps every row's identity.
+ */
+function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: string; recipient: LaunchRecipient }[] {
+  const said = new Map<string, number>();
+  return rows.map((recipient) => {
+    const says = `${recipient.address}|${recipient.label}|${recipient.bps}`;
+    const before = said.get(says) ?? 0;
+    said.set(says, before + 1);
+    return { key: before === 0 ? says : `${says}#${before}`, recipient };
+  });
+}
+
 /** One Advanced row: what it is, what it is set to, and its controls in place. */
+/**
+ * A row of Advanced: its header always works, its fields do not. A creator
+ * resuming a launch has every setting locked, and they still need to read the
+ * curve, the pool and the fees they are about to commit to — so the lock goes
+ * around the body. Locking the header instead hid the whole description of the
+ * coin behind a button that could not be pressed.
+ */
 function AdvancedRow({
+  aside,
   children,
+  locked,
   name,
   open,
   onToggle,
   value,
 }: Readonly<{
+  aside?: ReactNode;
   children: ReactNode;
+  locked: boolean;
   name: string;
   open: boolean;
   onToggle: () => void;
@@ -233,22 +272,27 @@ function AdvancedRow({
         <span className={styles.advValue}>{value}</span>
         <ControlChevron />
       </Button>
-      <Collapse id={id} open={open}>
-        <div className={styles.advBody}>{children}</div>
+      <Collapse data-advanced-panel="" id={id} open={open}>
+        <fieldset className={styles.settings} disabled={locked}>
+          <div className={styles.advBody}>{children}</div>
+        </fieldset>
+        {/* Outside the lock, because what it holds is read, not edited: a
+            nested enabled fieldset cannot reopen anything inside a disabled
+            one, so a copy button in there would be dead while resuming —
+            and copying an address is reading. */}
+        {aside ? <div className={styles.advBody}>{aside}</div> : null}
       </Collapse>
     </>
   );
 }
 
-type RowKey = "about" | "curve" | "pool" | "fees";
 
 /**
  * Everything the contracts let a creator change, folded away: a trader who
  * wants the defaults never opens it, and one row is open at a time.
  */
-function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form; creatorXAvailable: boolean; ids: string }>) {
-  const [advOpen, setAdvOpen] = useState(false);
-  const [row, setRow] = useState<RowKey | null>(null);
+function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ form: Form; creatorXAvailable: boolean; ids: string; locked: boolean }>) {
+  const { advancedOpen: advOpen, advancedRow: row } = form.state;
   const { draft } = form.state;
   const rules = form.rules;
   const unit = quoteLabel(draft.quote_type);
@@ -256,22 +300,18 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const creatorRecipient = creatorRecipientLabel(draft);
   const feeTotal = launchFeeTotalBps(draft);
-  const toggle = (key: RowKey) => setRow(row === key ? null : key);
 
   return (
     <div className={styles.advanced}>
       <DisclosureButton
         aria-expanded={advOpen}
         className={styles.advToggle}
-        onClick={() => {
-          setAdvOpen(!advOpen);
-          setRow(null);
-        }}
+        onClick={() => setLaunchAdvancedOpen(!advOpen)}
       >
         Advanced
       </DisclosureButton>
-      <Collapse open={advOpen}>
-        <AdvancedRow name="About" onToggle={() => toggle("about")} open={row === "about"} value={draft.description || "Add a description"}>
+      <Collapse data-advanced-panel="" open={advOpen}>
+        <AdvancedRow locked={locked} name="About" onToggle={() => toggleLaunchAdvancedRow("about")} open={row === "about"} value={draft.description || "Add a description"}>
           <TextArea
             aria-label="What this coin is"
             data-f="description"
@@ -285,8 +325,9 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
         </AdvancedRow>
 
         <AdvancedRow
+          locked={locked}
           name="Graduation"
-          onToggle={() => toggle("curve")}
+          onToggle={() => toggleLaunchAdvancedRow("curve")}
           open={row === "curve"}
           value={`${compact(draft.graduation_target)} ${unit} · curve ${pct(split.curve_bps)}`}
         >
@@ -306,7 +347,7 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
           </div>
         </AdvancedRow>
 
-        <AdvancedRow name="Pool" onToggle={() => toggle("pool")} open={row === "pool"} value={`${venueLabel(draft.venue)} · ${ppmPct(draft.pool_fee)}`}>
+        <AdvancedRow locked={locked} name="Pool" onToggle={() => toggleLaunchAdvancedRow("pool")} open={row === "pool"} value={`${venueLabel(draft.venue)} · ${ppmPct(draft.pool_fee)}`}>
           <div className={styles.fields}>
             <CrField error={<CrErr message={shown(form, "venue")} path="venue" />} label="Venue">
               <CrSeg
@@ -348,8 +389,30 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
         </AdvancedRow>
 
         <AdvancedRow
+          aside={
+            draft.fee_recipients.length > 0 ? (
+              <div className={styles.fields}>
+              {/* Counted by the total and by the publish guard, so shown: four
+                  fields summing to 80% sat over "Adds up to 100%" with the
+                  missing fifth share nowhere on the page. Editing them is the
+                  recipients work; reading them is not optional. */}
+              {keyedRecipients(draft.fee_recipients).map(({ key, recipient }) => (
+                <Fragment key={key}>
+                  <span className={styles.fieldsLabel}>
+                    {recipient.label || "Also paid"}
+                    {recipient.address ? (
+                      <CopyAddress className={styles.recipientAddress} copyLabel="Copy this address" inline value={recipient.address} />
+                    ) : null}
+                  </span>
+                  <span className={styles.recipientShare}>{pct(recipient.bps)}</span>
+                </Fragment>
+              ))}
+              </div>
+            ) : null
+          }
+          locked={locked}
           name="Fees"
-          onToggle={() => toggle("fees")}
+          onToggle={() => toggleLaunchAdvancedRow("fees")}
           open={row === "fees"}
           value={`${creatorRecipient ?? "You"} ${pct(draft.creator_fee_bps)} · holders ${pct(draft.holders_fee_bps)}`}
         >
@@ -469,6 +532,32 @@ export function LaunchCard({
           <LinkSlot form={form} key={link.kind} link={link} />
         ))}
       </div>
+      {/* Under the row, not inside a pill: three pills share one line, and a
+          sentence in the third of them at 390px squeezed the handle to "@l"
+          and wrapped over five lines.
+
+          Each line opens with its link's name. Two links can be wrong at
+          once, and then the creator has two red pills and two sentences with
+          nothing but their order tying one to the other — order a screen
+          reader does not read out and a glance does not follow. */}
+      {LINKS.some((link) => shown(form, link.path)) ? (
+        <div className={styles.linkErrors}>
+          {LINKS.map((link) => {
+            const message = shown(form, link.path);
+            return message ? (
+              // The name goes *inside* the status element, not in front of
+              // it: a screen reader announces the status, so a name outside
+              // it is read at some other time or not at all — and the name is
+              // the whole point when two links are wrong at once. Same id and
+              // role as `CrErr`, because the pills point at this id.
+              <p className={cx("cr-err") + " " + styles.linkError} data-err={link.path} id={`cr-error-${link.path}`} key={link.kind} role="status">
+                <b className={styles.linkErrorWho}>{`${link.label} `}</b>
+                <DiagnosticText message={message} />
+              </p>
+            ) : null;
+          })}
+        </div>
+      ) : null}
 
       <div className={styles.curve}>
         <div className={styles.curveEnds}>
@@ -498,19 +587,23 @@ export function LaunchCard({
       <QuantumRow rules={rules} state={state} />
       </fieldset>
 
-      <CrField
-        error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
-        htmlFor={`${ids}-buy`}
-        label="Buy first (optional)"
-      >
-        <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
-      </CrField>
+      {/* `checkingDraftEdit` too: the store refuses every edit while a draft
+          check is in flight, so an open field would take digits and drop
+          them — the same silent swallow as a published launch, for a few
+          seconds instead of forever. */}
+      <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
+        <CrField
+          error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
+          htmlFor={`${ids}-buy`}
+          label="Buy first (optional)"
+        >
+          <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
+        </CrField>
+      </fieldset>
 
       <LaunchAction form={form} />
 
-      <fieldset className={styles.settings} disabled={locked}>
-      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} />
-      </fieldset>
+      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} locked={locked} />
     </div>
   );
 }

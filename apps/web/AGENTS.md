@@ -126,6 +126,35 @@ get. It must not read viewer data, cookies, request headers or the query; its
 backend reads sign `SHARED_RENDER_ADDRESS`. See
 [page cache](../../docs/security/page-cache.md).
 
+## Pictures of a screen at phone width
+
+A component rendered to static markup with its own `.module.css` can be photographed at
+390 without a dev server: put it in a 390-wide `<iframe>`, which gets its own viewport,
+so the phone rules apply inside it while the window stays wide and several cases fit
+side by side. Three traps, each of which has already cost a session an hour:
+
+- **Serve the folder over http.** Two `file://` documents both have origin "null" and
+  are cross-origin to each other, so nothing outside a frame can read it or measure it.
+- **Grow each frame from a load handler inside the page**, not from a tool call: the
+  browser tools reload the page between commands, so heights set by one call are gone
+  by the next.
+- **The full-page flag is `--full`.** A wrong long form is ignored and leaves a viewport
+  crop, and a shell fallback after it exits 0, so the file is named for a case the
+  picture does not contain. Open every capture and look for the specific thing it is
+  meant to prove.
+
+**Give the frame the kit's real tokens, never a hand-written `:root`.** A stand-in
+theme block in the fixture is how `--ink-3` came to be used in
+`launch-card.module.css`: the fixture defined it, so the colour looked right in
+every picture, and the app has no such token — the scale is `--ink`, `--ink-2`,
+`--muted`, `--faint`. Copy the `:root` and dark blocks out of
+`src/components/blast-ui/blast-ui.css` instead, and a token the app lacks shows up
+as the unstyled text it really is.
+
+Such a frame carries the component's own CSS and none of the kit, so every shared
+control renders unstyled. Judge layout, wrapping, order and disabled state from it;
+judge how a control looks on dev.
+
 ## Loading UI
 
 Use shared skeletons for pending content and `LoadingIndicator` with
@@ -144,3 +173,29 @@ returned history remains available by pan/zoom. Explicit Live mode retains its
 wall-clock axis. Never fabricate trades or discard real flat-price candles. Do not
 claim lifetime coverage from a capped history page. Benchmark the actual move on
 mobile and desktop; preserve explicit choices and inspected views.
+
+## A green check can answer a different question
+
+`scripts/react-doctor-gate.mjs --base <ref>` judges complexity against
+`scripts/react-doctor-complexity-legacy.json`. It is **not** the React
+diagnostics step. CI runs both, and reading the ledger's "matches" as the React
+check passing let an array-index key reach the gate on 2026-12-12. The
+diagnostics command, from the repo root and pinned as CI pins it:
+
+```
+npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base origin/dev --blocking warning
+```
+
+`apps/web`'s `doctor:react:diff` script diffs against `origin/main`, which on a
+dev branch reports a pile of files the branch never touched. Pass the branch's
+real base.
+
+Two more things that step does that are easy to misread:
+
+- `--scope lines` judges changed lines, so **moving code re-arms every latent
+  finding inside it**. A clean gate on an earlier commit says nothing about a
+  later one that only moved a block.
+- The gate runs its steps so that one red step cannot hide another. Read the
+  whole `--log-failed` output: that run failed twice, on the React diagnostics
+  *and* on `custom-properties.test.ts`, and either failure alone looks like the
+  whole story.

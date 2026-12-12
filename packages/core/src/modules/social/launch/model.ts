@@ -356,7 +356,10 @@ function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
     else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
   }
   const feeTotal = launchFeeTotalBps(draft);
-  if (feeTotal !== BPS) add("fees", "fee_total", `Pool fee shares add up to ${pct(feeTotal)}; make them 100%`);
+  // Not the total again: every screen that shows this error shows the total
+  // beside it, large, and saying 140% three times in one panel explains what
+  // the number already said.
+  if (feeTotal !== BPS) add("fees", "fee_total", "Make the shares add up to 100%");
   if (draft.fee_recipients.length > LAUNCH_MAX_RECIPIENTS) add("fees", "fee_recipients", `At most ${LAUNCH_MAX_RECIPIENTS} fee recipients`);
   const seen = new Set<string>();
   draft.fee_recipients.forEach((row, index) => {
@@ -374,13 +377,17 @@ function validateLaunchDetails(draft: LaunchDraft, rules: LaunchRules, add: AddL
   for (const [key, message] of [["site", "Website isn't a web address"], ["docs_url", "Docs isn't a web address"], ["audit_url", "Audit report isn't a web address"]] as const) {
     if (!normalizeSaleLink(draft[key]).ok) add("details", key, message);
   }
-  if (!normalizeXHandle(draft.x_handle).ok) add("details", "x_handle", "Use the X handle without the @");
+  if (!normalizeXHandle(draft.x_handle).ok) add("details", "x_handle", "Use the handle without the @");
   if (!normalizeTelegram(draft.telegram).ok) add("details", "telegram", "Add the group name after t.me/");
 
 }
 
 function validateLaunchBuy(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue, issues: readonly LaunchIssue[]): void {
-  if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin"].includes(issue.section))) {
+  // "fees" belongs in this list for the same reason as the rest: a 90% fee
+  // split makes `firstBuyMemeOut` read a draft the contracts would never
+  // accept, and it answered with "This first buy cannot execute" about a
+  // first buy that is fine. Nothing is wrong with it until the fees are.
+  if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin", "fees"].includes(issue.section))) {
     try {
       if (firstBuyMemeOut(draft, rules) <= 0n) add("buy", "first_buy", "Increase the first buy so it receives at least one token unit");
     } catch {

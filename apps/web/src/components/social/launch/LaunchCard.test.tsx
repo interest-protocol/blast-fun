@@ -6,7 +6,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchCard } from "./LaunchCard";
-import { initialLaunchState, issuesOf, type LaunchState } from "./launch-store";
+import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
 const WAL = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
@@ -173,7 +173,7 @@ test("an unfinished draft leaves Launch pressable, and only a launch in flight c
   const base = ready();
   const unfinished = card({ ...base, draft: { ...base.draft, x_handle: "elon/evil" } });
   assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/);
-  assert.match(text(unfinished), /Fix the details to launch/);
+  assert.match(text(unfinished), /Fix the links to launch/);
 
   // No wallet is not something the creator can fix on this page: that closes it.
   assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /disabled/);
@@ -229,4 +229,249 @@ test("the money sentence sits right above Launch, and one press starts the launc
   await show({ ...base, selfAddress: null });
   assert.ok(container.querySelector<HTMLButtonElement>("[data-launch]")!.disabled);
   assert.equal(container.querySelector(".note")?.textContent, "Verify your selected wallet to launch.");
+});
+
+test("a resuming creator can open Advanced and read what they are about to finish", () => {
+  const html = card(ready({ publishing: true, advancedOpen: true, advancedRow: "curve" }));
+  // The header is outside the lock, so it can be pressed; the fields inside it are not.
+  assert.equal(lockedAt(html, "Graduation"), false, "an Advanced header stays pressable while publishing");
+  assert.equal(lockedAt(html, 'data-f="graduation_target"'), true, "its fields stay locked");
+  assert.equal(lockedAt(html, "Advanced"), false, "the Advanced toggle itself is never locked");
+  // And the figures are readable: the point of opening it.
+  assert.match(text(html), /Graduates at/);
+});
+
+test("the first buy closes once the launch exists, because the server would refuse it", () => {
+  const live = card(ready({ publishing: true, publishedLaunchId: "0xlaunch" }));
+  assert.equal(lockedAt(live, 'data-f="first_buy"'), true, "a live coin's first buy cannot be saved, so it is not offered");
+  const resuming = card(ready({ publishing: true }));
+  assert.equal(lockedAt(resuming, 'data-f="first_buy"'), false, "while the launch does not exist yet it is the one field that moves");
+});
+
+test("a bad link shows its error under the row, not inside a pill", () => {
+  const message = "Use the handle without the @";
+  const html = card(ready({ draft: { ...ready().draft, x_handle: "elon/evil" }, touched: new Set(["x_handle"]), reviewed: true }));
+  // Once in words. It is also the pill's `title`, which is the hover, not a line.
+  assert.equal(text(html).split(message).length - 1, 1, "said once on screen");
+  assert.match(html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors")), new RegExp(`title="${message}"`), "and the pill keeps it on hover");
+  // Said under the row of pills, not inside the third of them: at 390px a
+  // sentence in a pill squeezed the handle to "@l" over five lines.
+  // Each line opens with the link it is about, because two can be wrong at once.
+  assert.match(text(html), new RegExp(`X\\s+${message}`), "the line opens with the link it is about");
+  const row = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));
+  // The class, not the substring: the pill now *points* at the error's id
+  // (`aria-describedby="cr-error-…"`), which is the tie the sentence needs.
+  assert.doesNotMatch(row, /class="[^"]*\bcr-err\b/, "no sentence inside the pills: three of them share one line");
+  assert.match(row, /aria-describedby="cr-error-x_handle"/, "and the pill names the error that explains it");
+  assert.match(html, /id="cr-error-x_handle"/, "which exists, so the tie is real");
+  assert.match(html.slice(html.indexOf("linkErrors")), new RegExp(message), "it is in the row's own error line");
+  // The pill still carries the mark, so the creator can see which one is wrong.
+  const pill = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));
+  assert.match(pill, /data-invalid/, "the pill still carries the mark, so the creator sees which link is wrong");
+});
+
+test("pressing Launch on a folded fee error opens the row holding it", () => {
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  assert.equal(broken.advancedOpen, false, "Advanced starts shut");
+  reviewLaunch(issuesOf(broken));
+  const { advancedOpen, advancedRow } = launchStore.get();
+  assert.equal(advancedOpen, true);
+  assert.equal(advancedRow, "fees", "the row with the first error, not the first row");
+});
+
+test("a share the draft already pays is shown, not only counted", () => {
+  const html = card(ready({
+    draft: { ...ready().draft, creator_fee_bps: 3_000, holders_fee_bps: 3_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [{ label: "Team", address: "0xabc", bps: 2_000 }] },
+    advancedOpen: true, advancedRow: "fees",
+  }));
+  assert.match(text(html), /Team/, "the recipient is named");
+  assert.match(text(html), /20%/, "and its share is on the page beside the four that are editable");
+  assert.match(text(html), /Adds up to 100%/);
+});
+
+test("a fee error does not invent a first-buy error", () => {
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000, first_buy: 1 }, reviewed: true });
+  const messages = issuesOf(broken).map((issue) => issue.message);
+  assert.ok(messages.some((message) => /Make the shares add up to 100%/.test(message)), "the fees are wrong");
+  assert.ok(!messages.some((message) => /first buy cannot execute/.test(message)), "and the first buy is not");
+  assert.match(text(card(broken)), /Fix the fees to launch\./);
+});
+
+test("a creator resuming a launch can still copy a recipient's address", () => {
+  const paid = { ...ready().draft, creator_fee_bps: 3_000, holders_fee_bps: 3_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [{ label: "Team", address: "0x" + "a".repeat(64), bps: 2_000 }] };
+  const html = card(ready({ draft: paid, publishing: true, advancedOpen: true, advancedRow: "fees" }));
+  const copy = html.indexOf("Copy this address");
+  assert.notEqual(copy, -1, "the copy control is on the page");
+  // Reading is not editing: the lock is around the fields, not around this.
+  assert.equal(lockedAt(html, "Copy this address"), false);
+  assert.equal(lockedAt(html, 'data-f="creator_fee_bps"'), true, "while the shares beside it stay locked");
+});
+
+test("pressing Launch brings the first bad field on screen, not the top of the page", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(() => {
+    container.remove();
+  });
+
+  // jsdom has no scroller; record who was asked.
+  const asked: string[] = [];
+  Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: HTMLElement) {
+      asked.push(this.getAttribute("data-f") ?? this.getAttribute("data-err") ?? this.tagName);
+    },
+  });
+  let scrolledPage = false;
+  dom.window.scrollTo = () => {
+    scrolledPage = true;
+  };
+
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  // The reveal waits a frame for the row it just opened to render.
+  await act(async () => {
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+  });
+
+  // A 90% split is one issue, on the total, and its line sits under the four
+  // shares — so centring it puts the shares and the reason on screen together.
+  assert.deepEqual(asked, ["fee_total"], "the error the creator has to fix, not the page top");
+  assert.equal(scrolledPage, false, "and the page is not thrown back to the top");
+  assert.equal(launchStore.get().advancedRow, "fees", "with its row open");
+  await act(async () => root.unmount());
+});
+
+test("two identical recipient rows render without a React key warning", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(() => {
+    container.remove();
+  });
+
+  // Two rows agreeing on wallet, label and share: a validation error, and a
+  // state a creator passes through while typing the second one.
+  const twin = { address: "0x" + "c".repeat(64), bps: 1_000, label: "Team" };
+  const draft = { ...ready().draft, creator_fee_bps: 4_000, holders_fee_bps: 2_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [twin, { ...twin }] };
+  const state = ready({ draft, advancedOpen: true, advancedRow: "fees" });
+
+  const complaints: string[] = [];
+  const realError = console.error;
+  console.error = (...args: readonly unknown[]) => {
+    complaints.push(args.map((arg) => String(arg)).join(" "));
+  };
+  t.after(() => {
+    console.error = realError;
+  });
+
+  await act(async () => root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />));
+  await act(async () => root.unmount());
+
+  assert.deepEqual(complaints.filter((line) => /key/i.test(line)), []);
+});
+
+test("Undo pushes no history and scrolls nowhere, while the wizard's own navigation still does both", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { goToLaunchStep, launchStore, restoreLaunchDraft, startLaunchAgain, typeLaunchField } = await import("./launch-store");
+
+  const pushes: string[] = [];
+  const scrolls: number[] = [];
+  dom.window.history.pushState = ((_state: unknown, _title: string, url?: string) => {
+    pushes.push(String(url));
+  }) as typeof dom.window.history.pushState;
+  dom.window.scrollTo = ((options?: { top?: number }) => {
+    scrolls.push(options?.top ?? 0);
+  }) as typeof dom.window.scrollTo;
+  t.after(() => launchStore.reset(ready()));
+
+  launchStore.reset({ ...ready(), accountId: "acct", draftId: "draft", dirty: true });
+  typeLaunchField("name", (draft) => ({ ...draft, name: "Changed" }));
+  const before = startLaunchAgain();
+  assert.notEqual(before, null, "there was something to put back");
+  assert.deepEqual(pushes, [], "start again pushes no wizard hash");
+  assert.deepEqual(scrolls, [], "and throws nobody to the top");
+
+  assert.equal(restoreLaunchDraft(before!), true);
+  assert.deepEqual(pushes, [], "nor does Undo: it is pressed by someone who wants to be where they were");
+  assert.deepEqual(scrolls, []);
+  assert.equal(dom.window.location.hash, "", "and the card's one screen needs no hash");
+
+  // The control: the wizard's own navigation still does all of it, so this
+  // test fails if the two ever get wired back together.
+  goToLaunchStep("curve");
+  assert.deepEqual(pushes, ["#curve"]);
+  assert.deepEqual(scrolls, [0]);
+});
+
+test("the press waits for the folded row to finish opening before it scrolls", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(() => {
+    container.remove();
+  });
+
+  const asked: string[] = [];
+  Object.defineProperty(dom.window.HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: HTMLElement) {
+      asked.push(this.getAttribute("data-f") ?? this.getAttribute("data-err") ?? this.tagName);
+    },
+  });
+
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
+
+  // jsdom runs no transitions, so stand in for the panel mid-open: shorter
+  // than what it holds, which is what `opening()` reads.
+  for (const panel of container.querySelectorAll<HTMLElement>("[data-advanced-panel]")) {
+    Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 400 });
+  }
+
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  await act(async () => {
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+    await new Promise<void>((resolve) => dom.window.requestAnimationFrame(() => resolve()));
+  });
+  assert.deepEqual(asked, [], "nothing is scrolled while the panel is still at height 0");
+
+  // Both panels between the error and the card: Advanced, and the Fees row.
+  const panels: HTMLElement[] = [];
+  for (let box = container.querySelector<HTMLElement>('[data-err="fee_total"]')!.closest<HTMLElement>("[data-advanced-panel]"); box; box = box.parentElement?.closest<HTMLElement>("[data-advanced-panel]") ?? null) {
+    panels.push(box);
+  }
+  assert.ok(panels.length >= 1, "the error sits inside at least one panel");
+  await act(async () => {
+    for (const box of panels) {
+      const grown = new dom.window.Event("transitionend") as TransitionEvent & { propertyName: string };
+      Object.defineProperty(grown, "propertyName", { value: "height" });
+      box.dispatchEvent(grown);
+    }
+  });
+  assert.deepEqual(asked, ["fee_total"], "and the error lands once the row has its height");
+
+  await act(async () => root.unmount());
 });

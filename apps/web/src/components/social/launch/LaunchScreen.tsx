@@ -1,6 +1,6 @@
 "use client";
 
-import { CETUS_MOVED_NOTE, cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
+import { CETUS_MOVED_NOTE, cetusPaused } from "#web/lib/cetus-paused.ts";
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
@@ -28,7 +28,7 @@ import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchSheet } from "./LaunchReview";
+import { LaunchAside, LaunchSheet } from "./LaunchReview";
 import { amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
@@ -98,7 +98,11 @@ function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState
 function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step" | "draft" | "venueMoved">): string | null {
   if (!state.publishing) return state.venueMoved ? CETUS_MOVED_NOTE : null;
   if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
-  if (cetusPaused() && state.draft.venue === "cetus") return CETUS_PAUSED_PUBLISHING;
+  // Why a paused venue is not named here: the reason line under Launch says
+  // it, and on a 390 screen the two sentences landed in one scroll. But this
+  // note must not contradict that line — inviting a resume the page is about
+  // to refuse is worse than saying less.
+  if (cetusPaused() && state.draft.venue === "cetus") return "Launching has started. These settings are fixed.";
   // One page, one way on: the settings are fixed, the first buy is not, and
   // Launch resumes from the step the chain is already on.
   return "Launching has started. You can lower your first buy and resume.";
@@ -322,6 +326,10 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
           {note ? <p role="status">{note}</p> : null}
           <StepBody creatorXAvailable={context.creator_x_available} onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>
+          {/* The preview the rail shows, for the widths that have no rail: a
+              phone creator could not see the card their coin will appear as.
+              Hidden from 1220px up, where the rail draws it instead. */}
+          <LaunchAside placement="page" state={state} />
         </>
       )}
     </LaunchPageFrame>

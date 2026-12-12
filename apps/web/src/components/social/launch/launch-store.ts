@@ -104,6 +104,9 @@ export type LaunchState = Readonly<{
   publishCancelled: boolean;
   deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
+  /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
+  advancedOpen: boolean;
+  advancedRow: LaunchAdvancedRow | null;
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
@@ -175,6 +178,8 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     publishCancelled: false,
     deposit: null,
     publishedLaunchId: null,
+    advancedOpen: false,
+    advancedRow: null,
   };
 }
 
@@ -340,6 +345,16 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
  */
 export function launchFieldsLocked(state: Pick<LaunchState, "publishing">): boolean {
   return state.publishing;
+}
+
+/**
+ * The first buy is the one amount a publishing draft can still change — until
+ * its launch exists. From then on `edit` refuses every change and the server
+ * refuses the save (`FIRST_BUY_SQL` wants no `published_launch_id`), so an
+ * open field would take a number and drop it without a word.
+ */
+export function launchFirstBuyLocked(state: Pick<LaunchState, "publishedLaunchId">): boolean {
+  return state.publishedLaunchId !== null;
 }
 
 /** What is left to fix before publishing from the form. */
@@ -522,6 +537,18 @@ function stageLaunchImages(images: LaunchDraftImages): void {
 }
 
 /**
+ * Moves the card's step without the wizard's navigation. `goToLaunchStep`
+ * also pushes `#<step>` and throws the page to the top, which the one-page
+ * card has no use for: the hash names a screen that no longer exists, and
+ * Back then does nothing a creator can see. Start again and its undo are
+ * card actions, so they take this instead.
+ */
+export function setLaunchStep(step: LaunchStep): void {
+  blurAllocationAddress();
+  if (state.step !== step) launchStore.set({ step });
+}
+
+/**
  * Restores defaults, detaches images, and opens the first step. Undo uses
  * the same draft and puts back the fields and images in a single save.
  *
@@ -554,7 +581,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
     amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
-  goToLaunchStep("coin");
+  setLaunchStep("coin");
   return before;
 }
 
@@ -583,15 +610,122 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
     amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });
-  goToLaunchStep(before.step);
+  setLaunchStep(before.step);
   return true;
 }
 
 /** Review: with issues, every error shows and the first one's step opens; without, Review opens. */
 export function reviewLaunch(issues: readonly LaunchIssue[]): void {
-  launchStore.set({ reviewed: true });
-  const first = issues.find((issue) => issue.section !== "buy");
-  goToLaunchStep(first ? stepOfIssue(first) : "review");
+  // Every error shows, and the folded row holding the first one opens with
+  // it: a fee split of 90% used to leave its error inside a shut panel, with
+  // the only visible sentence talking about the first buy, which was fine.
+  const row = issues.map(advancedRowOfIssue).find((key) => key !== null) ?? null;
+  launchStore.set({ reviewed: true, ...(row ? { advancedOpen: true, advancedRow: row } : {}) });
+  // Not `goToLaunchStep`: that pushed `#curve` and scrolled the page to the
+  // top, which on a phone left the row it had just opened a thousand pixels
+  // below the fold. The hash was the wizard's way of naming a screen, and
+  // the card is one screen. Bring the field to the creator instead.
+  const first = issues.find((issue) => issue.section !== "buy") ?? issues[0];
+  if (first) revealLaunchField(first.path);
+}
+
+/**
+ * Brings a field on screen once it is really there.
+ *
+ * One frame after the press is too early when the row it lives in was folded:
+ * the panel is still at height 0, so the page is as short as it was and the
+ * scroll is clamped to it. Measured at 390x844, the fee error landed 540px
+ * below the fold. So when the field sits inside a panel that is still
+ * growing, wait for that growth to finish; the fallback timer covers the
+ * cases where no height transition runs at all — reduced motion, which
+ * animates only opacity, and any browser or test DOM without transitions.
+ */
+function revealLaunchField(path: string): void {
+  if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
+  requestAnimationFrame(() => {
+    const field = document.querySelector<HTMLElement>(`[data-f="${path}"]`) ?? document.querySelector<HTMLElement>(`[data-err="${path}"]`);
+    if (!field) return;
+    // Every panel between the field and the card, because Advanced and the row
+    // inside it can both be growing: the row's own panel is often already at
+    // full height inside an outer panel that is still at 0, and waiting only
+    // on the inner one lands the scroll on a page that has not grown yet.
+    const growing = new Set<HTMLElement>();
+    for (let box = field.closest<HTMLElement>("[data-advanced-panel]"); box; box = box.parentElement?.closest<HTMLElement>("[data-advanced-panel]") ?? null) {
+      if (opening(box)) growing.add(box);
+    }
+    if (growing.size === 0) {
+      landOn(field);
+      return;
+    }
+    let landed = false;
+    const land = (): void => {
+      if (landed) return;
+      landed = true;
+      for (const box of growing) box.removeEventListener("transitionend", onEnd);
+      landOn(field);
+    };
+    const onEnd = (event: TransitionEvent): void => {
+      if (event.propertyName !== "height") return;
+      const box = event.currentTarget;
+      if (box instanceof HTMLElement) growing.delete(box);
+      if (growing.size === 0) land();
+    };
+    for (const box of growing) box.addEventListener("transitionend", onEnd);
+    setTimeout(land, PANEL_OPEN_FALLBACK_MS);
+  });
+}
+
+/** Half a second: longer than the panel's own `--t2`, short enough to feel like the press. */
+const PANEL_OPEN_FALLBACK_MS = 500;
+
+/** True while the panel is shorter than what it holds, which is what opening looks like. */
+function opening(panel: HTMLElement): boolean {
+  if (typeof panel.getBoundingClientRect !== "function") return false;
+  return panel.getBoundingClientRect().height + 1 < panel.scrollHeight;
+}
+
+/**
+ * Centres the field, then gives it the keyboard — the control inside it, if it
+ * has one. A message line keeps focus where it was: moving focus to a sentence
+ * takes the creator's place away without giving them anything to type into.
+ */
+function landOn(field: HTMLElement): void {
+  // `scrollIntoView` is missing in jsdom and in old Safari for options, so
+  // ask before calling: a throw inside a frame callback is unhandled.
+  if (typeof field.scrollIntoView === "function") {
+    field.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
+  }
+  const control = field.matches("input, select, textarea") ? field : field.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
+  // `preventScroll`, or Safari and iOS scroll the field to their own idea of
+  // the right place and undo the centring above.
+  control?.focus({ preventScroll: true });
+}
+
+/** True when the reader asked for less movement; false where there is no window to ask. */
+function reducedMotion(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Advanced's four rows, in the order the card draws them. */
+export type LaunchAdvancedRow = "about" | "curve" | "pool" | "fees";
+
+/** Which row holds a field, so an error can open the row it is in. */
+export function advancedRowOfIssue(issue: LaunchIssue): LaunchAdvancedRow | null {
+  if (issue.path === "description") return "about";
+  if (issue.section === "curve" || issue.section === "split") return "curve";
+  if (issue.section === "pool") return "pool";
+  if (issue.section === "fees") return "fees";
+  return null;
+}
+
+/** Opens or shuts Advanced; shutting it leaves no row open behind it. */
+export function setLaunchAdvancedOpen(open: boolean): void {
+  launchStore.set({ advancedOpen: open, advancedRow: null });
+}
+
+/** A row header: the open one shuts, another opens, one at a time. */
+export function toggleLaunchAdvancedRow(key: LaunchAdvancedRow): void {
+  launchStore.set({ advancedRow: state.advancedRow === key ? null : key });
 }
 
 /** Follows the URL's step on load, back and forward. */
