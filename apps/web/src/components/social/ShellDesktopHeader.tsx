@@ -31,7 +31,7 @@ import { HomeWalletSwitcher } from "./AccountSwitchItems";
 import { shellAccountMenu } from "./shell-account-menu.tsx";
 import { ShellHeaderMoney } from "./shell-header-money.tsx";
 import { useSocialViewer } from "./SignInGate";
-import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
+import type { HeaderAccountState } from "./use-header-account-state";
 import { usePortfolio } from "./app-home/portfolio";
 import { useQuickBuys } from "./app-home/use-home-controller";
 import { usePayBalances } from "./app-home/use-home-rows";
@@ -50,18 +50,23 @@ export type ShellDesktopHeaderProps = Readonly<{
   signInHref: string;
   /** The viewer's own profile page; null before their callsign is known. */
   profileHref: string | null;
+  /**
+   * The session as the shell holds it, seeded from the server (`useSocialHeader`). The header reads
+   * it rather than the live client session, so a signed-in reader's wallet and avatar are in the
+   * first server-rendered frame instead of a skeleton that resolves a moment later -- which is what
+   * the thin bar this header replaced did, and what `SocialShell.session.test.tsx` holds us to.
+   */
+  session: Readonly<{ accountState: HeaderAccountState; switchingWallet: boolean; signedIn: boolean }>;
 }>;
 
-export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHref, profileHref }: ShellDesktopHeaderProps) {
+export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHref, profileHref, session }: ShellDesktopHeaderProps) {
   const extras = useHeaderExtras();
   const run = useShellActions();
   const router = useRouter();
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
   const dark = useIsDark();
-  const { pending: walletPending } = useHomeHeaderWallet();
-  const accountState = useHeaderAccountState(walletPending);
-  const switchingWallet = useAccountSwitchPending();
+  const { accountState, switchingWallet, signedIn } = session;
   const [menuOpen, setMenuOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
@@ -79,7 +84,7 @@ export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHre
 
   return <>
     <DesktopHeader
-      account={viewer.signedIn ? {
+      account={signedIn ? {
         avatar: avatar.src, avatarCard: avatar.card, menu: account, menuOpen,
         onMenuOpenChange: (open) => {
           setMenuOpen(open);
@@ -91,7 +96,7 @@ export function ShellDesktopHeader({ trading, home, onAccountMenuOpen, signInHre
       buy={extras.buy}
       guestMenu={preferences}
       lead={extras.lead}
-      money={home ? extras.money : <ShellMoney trading={trading} />}
+      money={home ? extras.money : <ShellMoney session={session} trading={trading} />}
       names={extras.names}
       onSignIn={() => { if (!run("openSignIn")) router.push(signInHref); }}
       switchingWallet={switchingWallet}
@@ -111,15 +116,12 @@ function ShellWalletSwitcher() {
  * own reads. It is a component of its own so that its hooks -- a portfolio read and a quick buy --
  * never mount on Home, where Home's own are already running.
  */
-function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
-  const viewer = useSocialViewer();
+function ShellMoney({ trading, session }: Readonly<{ trading: boolean; session: ShellDesktopHeaderProps["session"] }>) {
   const run = useShellActions();
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
-  const { pending: walletPending } = useHomeHeaderWallet();
-  const accountState = useHeaderAccountState(walletPending);
-  const switchingWallet = useAccountSwitchPending();
+  const { accountState, switchingWallet, signedIn } = session;
   const walletReady = accountState === "signed-in" && !switchingWallet;
   const [presetOpen, setPresetOpen] = useState(false);
   const { tap, runner } = useQuickBuy(quickBuys);
@@ -134,7 +136,7 @@ function ShellMoney({ trading }: Readonly<{ trading: boolean }>) {
       loading={portfolio.state.status === "loading"}
       onCashSwap={() => run("openTrade")}
       preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
-      signedIn={viewer.signedIn && !viewer.sessionPending}
+      signedIn={signedIn}
       walletReady={walletReady}
     />
     {portfolio.runner}

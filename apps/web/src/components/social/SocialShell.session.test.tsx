@@ -24,10 +24,25 @@ test("the real social shell server-renders a verified account while its client s
         </SocialAccountContext>
       </PathnameContext></AppRouterContext>,
     ));
-    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
-    assert.match(header, /Account menu/);
-    assert.match(header, /Portfolio value, Loading…/);
-    assert.doesNotMatch(header, /Sign in|accountPlaceholder|Unavailable|\$0\.00/);
+    /*
+     * Two bars are rendered and CSS picks one by width: the desktop header the shell draws on every
+     * page, then the phone's. Both must read the seeded session, since a skeleton in the first frame
+     * for someone we already know is signed in is the fault this test was written for -- and it
+     * would now show on a desktop, where the second bar is the hidden one.
+     */
+    const bars = [...html.matchAll(/<header[\s\S]*?<\/header>/g)].map((each) => each[0]);
+    assert.equal(bars.length, 2, "the desktop header and the phone bar");
+    const [desktop, phone] = bars;
+
+    // Desktop: the account menu, and the ⚡ Preset a signed-in reader spends, never Sign in.
+    assert.match(desktop, /aria-label="Account"/);
+    assert.match(desktop, /data-header-account="signed-in"/);
+
+    // Phone: the balance pill, still pending its figure.
+    assert.match(phone, /Account menu/);
+    assert.match(phone, /Portfolio value, Loading…/);
+
+    for (const bar of bars) assert.doesNotMatch(bar, /Sign in|accountPlaceholder|Unavailable|\$0\.00/);
   } finally {
     client.clear();
   }

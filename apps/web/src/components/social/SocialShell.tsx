@@ -18,6 +18,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
+import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -166,6 +167,7 @@ function SocialShellContent({
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}
+          session={shellHeaderSession(headerSession, headerActions)}
           onAccountMenuOpen={warmSettings}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
