@@ -1,4 +1,5 @@
 "use client";
+import { CETUS_MOVED_NOTE } from "#web/lib/cetus-paused.ts";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { quoteDisplaySymbol } from "./quote-coins";
 
@@ -319,6 +320,7 @@ export function CreateScreen({ fees, publish, quotes, suiPrice, cetusTiers = nul
     <>
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
       <CreateWalletNotices identity={identity} available={publishingAvailable} step={state.step} differentWallet={differentWallet} />
+      {state.venueMoved ? <p role="status">{CETUS_MOVED_NOTE}</p> : null}
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
       {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}
