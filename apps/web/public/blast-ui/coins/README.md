@@ -18,8 +18,10 @@ covers a drawing, never the trademark it depicts.
   gradients and paths are unchanged.
 - `usdsui.png` — the USDsui mark from https://token-metadata.bridge.xyz/images/usd_sui.png
   (read 2026-12-12), lifted off its flat `#DDF2FF` square: the art is two flat colours, so each
-  pixel's coverage recovers exactly and the edges keep the brand blue with no pale fringe.
-  192 px, quantised.
+  pixel's coverage recovers exactly and the edges keep the brand blue with no pale fringe. The
+  glyph is then set in white on a filled `#298DFF` disc, because lifted off its square it was the
+  only outline mark in a list of solid ones and read as though it had not finished loading. It is
+  thickened enough to hold its strokes at 28 px, the size a list row draws it. 192 px, quantised.
 - `v1-*.jpg` — the four Blast V1 coins' own artwork, as uploaded by their creators.
 
 A coin whose issuer publishes a usable picture does not belong here: it costs us an edit whenever
