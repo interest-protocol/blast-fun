@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { after, beforeEach } from "node:test";
+import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
@@ -1370,7 +1371,9 @@ test("CSV validation, review and acceptance preserve the old list until a succes
   }
 });
 
-test("venue controls refuse unsupported choices and expose only live pool tiers", async () => {
+test("venue controls refuse unsupported choices and expose only live pool tiers", async (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
   const { useCreateState, issuesOf } = await import("./create-store");
   const container = dom.document.createElement("div");
@@ -1519,7 +1522,9 @@ async function quotePickerHarness() {
   };
 }
 
-test("the quote picker offers coins across DEXs and rechecks pending picks", async () => {
+test("the quote picker offers coins across DEXs and rechecks pending picks", async (t) => {
+  liftCetusPauseForTest(true); // Cetus's own behaviour, back when the pause ends.
+  t.after(() => liftCetusPauseForTest(false));
   const { CREATE_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } = await import("@blast/core/modules/social/contracts/create.ts");
   const { QuotePicker } = await import("./QuotePicker");
   const { useCreateState } = await import("./create-store");
