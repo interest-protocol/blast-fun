@@ -10,7 +10,7 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { CheckIcon } from "./create-icons";
 import { CoinMark } from "./fields";
-import { QuoteMark } from "./QuotePicker";
+import { QuoteMark } from "./QuoteMark";
 import { cx } from "./cx";
 
 /**

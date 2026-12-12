@@ -32,7 +32,7 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 import { UploadIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
-import { QuoteMark } from "../create/QuotePicker";
+import { QuoteMark } from "../create/QuoteMark";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";

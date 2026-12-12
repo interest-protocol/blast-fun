@@ -17,7 +17,7 @@ import { CoinMark, MobilePreview } from "./fields";
 import { checklistOf } from "./create-preview-model";
 import { goToStep, review } from "./create-navigation";
 import { PublishAction, PublishCard, usePublishControl } from "./CreateReview";
-import { QuoteMark } from "./QuotePicker";
+import { QuoteMark } from "./QuoteMark";
 import { ReadinessHeading } from "./ReadinessHeading";
 
 

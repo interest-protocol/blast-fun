@@ -5,7 +5,7 @@ import { renderToString } from "react-dom/server";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import { readFileSync as readSource } from "node:fs";
 
-import { QuoteMark } from "./QuotePicker";
+import { QuoteMark } from "./QuoteMark";
 
 // Read in design px (rem written back, `css-design-px.ts`). The runner applies no CSP, so the size must not depend on a style attribute the site would drop: it is a data attribute,
 // and the module stylesheet gives `--qmark` its value for each.
@@ -13,7 +13,7 @@ const css = readFileSync(new URL("./create.module.css", import.meta.url), "utf8"
 
 test("a quote mark's size is a data attribute with one rule per size, not a style attribute", () => {
   // The sizes the component accepts, read from its type: a new one with no CSS rule would fall back to 24 without a sound.
-  const accepted = readSource(new URL("./QuotePicker.tsx", import.meta.url), "utf8").match(/size\?: ([\d |]+)\}/)![1]!.split("|").map((size) => Number(size.trim()));
+  const accepted = readSource(new URL("./QuoteMark.tsx", import.meta.url), "utf8").match(/size\?: ([\d |]+)\}/)![1]!.split("|").map((size) => Number(size.trim()));
   const SIZES = [18, 24, 28, 34] as const;
   assert.deepEqual(accepted, [...SIZES]);
   for (const size of SIZES) {

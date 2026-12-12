@@ -2,7 +2,7 @@ import { useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_USDSUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CreateForm } from "#web/components/social/create/CreateForm.tsx";
-import { QuotePicker } from "#web/components/social/create/QuotePicker.tsx";
+import { QuotePicker } from "#web/components/social/create/QuoteSheet.tsx";
 import { AllowlistReview } from "#web/components/social/create/AllowlistReview.tsx";
 import { useAllowlistUpload } from "#web/components/social/create/use-allowlist-upload.ts";
 import { createStore, issuesOf, useCreateState } from "#web/components/social/create/create-store.ts";
