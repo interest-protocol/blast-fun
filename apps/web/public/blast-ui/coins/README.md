@@ -1,0 +1,27 @@
+Curated coins draw the mark we host here, on every surface, so one coin wears one picture across
+Home, the portfolio, a coin page and a share card (`coinLogoUrl` in
+`src/components/blast-ui/coin-images.ts`). Every other coin keeps the icon its own chain metadata
+carries. A mark lands here when the published picture is unusable: these logos are served flattened
+onto an opaque square, and the round coin mark turns that square into a disc.
+
+The marks belong to their owners and are separate from the app's Apache 2.0 license. A CC0 licence
+covers a drawing, never the trademark it depicts.
+
+- `sui.svg`, `usdc.svg` — the Sui and USDC marks, redrawn for the app.
+- `eth.svg`, `sol.svg` — the Ethereum and Solana marks, paths from the CC0 `cryptocurrency-icons`
+  set (https://github.com/spothq/cryptocurrency-icons), scaled to a 48 box; Solana recoloured to its
+  own `#9945FF` → `#14F195` gradient, and its `viewBox` cropped so the bars carry the same weight in
+  the round slot as the discs beside them. They replace Sui-bridge and Noodles files that arrive on
+  an opaque pale-blue or black square.
+- `turbos.svg` — Turbos' own icon (https://app.turbos.finance/icon/Turbos-30.svg, read 2026-12-12),
+  with their `#161E29` background disc removed and the droplet scaled to fill the mark. Their
+  gradients and paths are unchanged.
+- `usdsui.png` — the USDsui mark from https://token-metadata.bridge.xyz/images/usd_sui.png
+  (read 2026-12-12), lifted off its flat `#DDF2FF` square: the art is two flat colours, so each
+  pixel's coverage recovers exactly and the edges keep the brand blue with no pale fringe.
+  192 px, quantised.
+- `v1-*.jpg` — the four Blast V1 coins' own artwork, as uploaded by their creators.
+
+A coin whose issuer publishes a usable picture does not belong here: it costs us an edit whenever
+they rebrand. A new mark needs a line above, and nothing else: `coinShareLogo` reads any
+`/blast-ui/coins/` path from disk, and the app resolves it like any other.

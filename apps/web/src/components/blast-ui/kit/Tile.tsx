@@ -38,9 +38,7 @@ export type TileProps = Readonly<{
   symbol: string;
   /** The coin's own logo, when it has one. */
   src?: string | null;
-  /** The canonical logo for a known coin, tried after `src`. */
-  canonical?: string;
-  /** Picks the tint; defaults to the symbol. Pass the coin type so two coins with one ticker can differ. */
+  /** Picks the tint; defaults to the symbol. Pass the coin type so two coins with one ticker can differ, and so a curated coin draws our own mark. */
   toneKey?: string;
   /** A fixed tint, overriding `toneKey`. */
   tone?: TileTone;
@@ -57,10 +55,10 @@ export type TileProps = Readonly<{
   decorative?: boolean;
 }>;
 
-function tileArtwork({ toneKey, src, canonical }: Pick<TileProps, "toneKey" | "src" | "canonical">, failed: (url: string) => boolean) {
+function tileArtwork({ toneKey, src }: Pick<TileProps, "toneKey" | "src">, failed: (url: string) => boolean) {
   const brand = coinBrand(toneKey);
-  if (!brand) return { url: coinLogoUrl(src, canonical, failed), brandShape: undefined };
-  const url = coinLogoUrl(brand.src, undefined, failed);
+  if (!brand) return { url: coinLogoUrl(src, toneKey, failed), brandShape: undefined };
+  const url = coinLogoUrl(brand.src, null, failed);
   return { url, brandShape: url ? brand.shape : undefined };
 }
 
@@ -95,9 +93,9 @@ function settleTileImage(image: HTMLImageElement | null, url: string, fail: (url
  * site's image policy (`coinLogoUrl`), stays transparent until it decodes and falls back to the
  * letter after a failure.
  */
-export function Tile({ symbol, src, canonical, toneKey, tone, face, unframed, size = "default", cut, className, decorative }: TileProps) {
+export function Tile({ symbol, src, toneKey, tone, face, unframed, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
-  const { url, brandShape } = tileArtwork({ toneKey, src, canonical }, images.failed);
+  const { url, brandShape } = tileArtwork({ toneKey, src }, images.failed);
   const art = face ? tileFace(toneKey ?? symbol) : null;
   const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
   return (

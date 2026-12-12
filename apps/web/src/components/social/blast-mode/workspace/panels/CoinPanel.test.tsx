@@ -15,6 +15,42 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { walletCoinViews } from "#web/components/social/coins/coin-model.ts";
 import { setInputValue, waitFor } from "../../../../../../test/fixtures/social/test-dom.ts";
+
+/** What each refusing scenario says to the trader; the rest refuse without a line of their own. */
+const REFUSAL_LABEL: Readonly<Record<string, string>> = {
+  balance: "Not enough USDC",
+  "server-balance": "Not enough USDC",
+  "sell-balance": "Not enough KSTL",
+  "server-gas": "Add SUI to trade",
+};
+
+/**
+ * Waits for the panel's answer rather than for a fixed delay.
+ *
+ * A busy machine takes longer to answer, so a test that sleeps 350 ms and then asserts the estimate
+ * arrived is measuring the box it runs on. Each scenario waits for its own answer: the refusing
+ * ones for the line they show the trader, `expired` for the estimate that lets the press happen at
+ * all. The rest are refusals with no line of their own, and what they assert is that the button
+ * never came alive — there the wait is the test, and a slow machine only makes it stricter.
+ */
+async function refusalSettled(document: Document, scenario: string): Promise<void> {
+  const label = REFUSAL_LABEL[scenario];
+  if (label) {
+    await waitFor(
+      () => document.querySelector("[data-trade-feedback]")?.textContent?.includes(label) ?? false,
+      `${scenario} refuses with its own reason`,
+    );
+    return;
+  }
+  if (scenario === "expired") {
+    await waitFor(
+      () => document.querySelector<HTMLButtonElement>("[data-coin-submit]")?.disabled === false,
+      "an expired estimate is still pressable: the press is what finds it stale",
+    );
+    return;
+  }
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+}
 import { ACCESS_TOKEN, walletReads } from "../../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { TradeSendInput } from "#web/components/social/trade/trade-kit.ts";
 import {
@@ -151,8 +187,7 @@ test("one explicit valid coin action starts the shell send immediately once and 
     document.querySelector<HTMLButtonElement>("[data-coin-submit]")!;
   try {
     await act(async () => root.render(<Subject authenticated />));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
-    assert.equal(submit().disabled, false);
+    await waitFor(() => !submit().disabled, "the estimate arrives and turns the button on");
     const facts = document.querySelector('[aria-label="Trade facts"]')!;
     assert.ok(facts, "financial facts accompany the populated draft");
     const details = document.querySelector<HTMLButtonElement>('button[aria-label="Trade details"]');
@@ -895,8 +930,7 @@ test("fee payment requires explicit consent and hidden panels stop reads and sub
     });
     assert.doesNotMatch(document.body.textContent!, /0.001234567/);
     assert.equal(document.querySelector('input[type="checkbox"]'), null);
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
-    assert.match(facts.textContent!, /Network feePaid by Blast.*0.0021 SUI/);
+    await waitFor(() => /Network feePaid by Blast.*0.0021 SUI/.test(facts.textContent!), "the sponsored fee reaches the facts");
     await act(async () => submit().click());
     assert.equal(
       sends[2]!.acceptFee,
@@ -1051,7 +1085,7 @@ test("wallet, balance, route, freshness and canonical quote refusals cannot exec
           </TradeTestQueries>,
         ),
       );
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+      await refusalSettled(document, scenario);
       const submit =
         document.querySelector<HTMLButtonElement>("[data-coin-submit]")!;
       if (scenario === "unpayable") {
@@ -1063,15 +1097,6 @@ test("wallet, balance, route, freshness and canonical quote refusals cannot exec
           true,
         );
       }
-      const labels: Readonly<Record<string, string>> = {
-        balance: "Not enough USDC",
-        "server-balance": "Not enough USDC",
-        "sell-balance": "Not enough KSTL",
-        "server-gas": "Add SUI to trade",
-      };
-      const expectedLabel = labels[scenario];
-      if (expectedLabel)
-        assert.ok(document.querySelector("[data-trade-feedback]")!.textContent!.includes(expectedLabel));
       // An estimate has no expiry: the press seals it, finds the sealed quote expired, and sends nothing.
       assert.equal(submit.disabled, scenario !== "expired", scenario);
       await act(async () => submit.click());
@@ -1832,7 +1857,7 @@ test("the composer prices typing and its presets from the browser's route; only 
   const submit = () => document.querySelector<HTMLButtonElement>("[data-coin-submit]")!;
   try {
     await act(async () => root.render(<Subject />));
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 350)));
+    await waitFor(() => routed.length === 4, "every preset is read ahead once");
     assert.deepEqual([...routed].sort((a, b) => (a < b ? -1 : 1)), [50_000_000n, 100_000_000n, 500_000_000n, 860_000_000n], "the $50, $100, $500 and Max presets are each read ahead once; the typed $100 is one of them");
     assert.equal(served, 0, "no server call while typing or for the presets");
     assert.equal(submit().disabled, false, "the estimate turns the button on");

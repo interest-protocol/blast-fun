@@ -1,0 +1,12 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Ethereum</title>
+  <circle cx="24" cy="24" r="24" fill="#627EEA"/>
+  <g fill="#fff">
+    <path fill-opacity=".602" d="M24.747 6v13.305l11.246 5.025z"/>
+    <path d="M24.747 6 13.5 24.33l11.247-5.025z"/>
+    <path fill-opacity=".602" d="M24.747 32.952v9.04L36 26.424z"/>
+    <path d="M24.747 41.993v-9.042L13.5 26.424z"/>
+    <path fill-opacity=".2" d="m24.747 30.859 11.246-6.53-11.246-5.022z"/>
+    <path fill-opacity=".602" d="M13.5 24.33l11.247 6.53v-11.55z"/>
+  </g>
+</svg>

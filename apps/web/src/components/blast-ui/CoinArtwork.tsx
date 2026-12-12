@@ -3,7 +3,6 @@
 import { coinArtworkIdentity } from "./coin-artwork-identity";
 import { coinBrand } from "./coin-brand";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { IdentityGradient } from "./IdentityGradient";
 import { coinLogoUrl, useCoinImages } from "./coin-images";
 
@@ -21,8 +20,7 @@ export function CoinArtwork({ coinType, fallbackId, network = "mainnet", src, si
     </svg>;
   }
   const identity = coinArtworkIdentity(coinType, fallbackId, network);
-  const canonical = network === "mainnet" ? coreCoin(coinType ?? fallbackId) : undefined;
-  const url = coinLogoUrl(src, canonical?.logoUrl, images.failed);
+  const url = coinLogoUrl(src, coinType ?? fallbackId, images.failed, network);
   if (url) return (
     // Public metadata can use any HTTPS host; image dimensions are reserved by the mark.
     // The image stays transparent until it has decoded (`data-coin-img` in blast-ui.css): a failure the

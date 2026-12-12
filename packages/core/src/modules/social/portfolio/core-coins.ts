@@ -17,9 +17,9 @@ export const BLAST_V1_COINS = [
  * Holder exclusions mirror blast-infra's ECOSYSTEM registry in `src/candles/legacy.rs`.
  * The indexer keeps that policy private, so the existing catalog exposes it for Home's missing-share copy. */
 export const CORE_COINS = [
-  { symbol: "SUI", name: "Sui", decimals: 9, category: "Sui ecosystem", coinType: SUI_COIN_TYPE, logoUrl: "https://statics.noodles.fi/logo/9617893563456752127" },
-  { symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", coinType: USDC_COIN_TYPE, logoUrl: "https://statics.noodles.fi/logo/12910532333836854800.png" },
-  { symbol: "USDsui", name: "USDsui", decimals: 6, category: "Stablecoin", coinType: "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", logoUrl: "https://statics.noodles.fi/logo/3239126153783930158.png" },
+  { symbol: "SUI", name: "Sui", decimals: 9, category: "Sui ecosystem", coinType: SUI_COIN_TYPE, logoUrl: "/blast-ui/coins/sui.svg" },
+  { symbol: "USDC", name: "USD Coin", decimals: 6, category: "Stablecoin", coinType: USDC_COIN_TYPE, logoUrl: "/blast-ui/coins/usdc.svg" },
+  { symbol: "USDsui", name: "USDsui", decimals: 6, category: "Stablecoin", coinType: "0x44f838219cf67b058f3b37907b655f226153c18e33dfcd0da559a844fea9b1c1::usdsui::USDSUI", logoUrl: "/blast-ui/coins/usdsui.png" },
   { symbol: "hashiBTC", name: "Hashi BTC", decimals: 8, category: "Bitcoin", coinType: "0xd30fb3f8914efdbeb7b8e85fae1d65dc584b44a1281f66737b92bb9f03a59d06::btc::BTC", logoUrl: "https://statics.noodles.fi/logo/7821410237963526456", holderCoverage: "untracked" },
   { symbol: "WAL", name: "Walrus", decimals: 9, category: "Sui ecosystem", coinType: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", logoUrl: "https://statics.noodles.fi/logo/9842075661773840743.png", poolKey: "cetus:0x72f5c6eef73d77de271886219a2543e7c29a33de19a6c69c5cf1899f729c3f17", additionalTapePool: "bluefin:0xe60bc7ade245b9f35b49686dfab0a18e5ca9176d49bef1b90f60d67d06315ff0", holderCoverage: "untracked" },
   { symbol: "DEEP", name: "DeepBook", decimals: 6, category: "Sui ecosystem", coinType: "0xdeeb7a4662eec9f2f3def03fb937a663dddaa2e215b8078a284d026b7946c270::deep::DEEP", logoUrl: "https://statics.noodles.fi/logo/5953110395701421413.svg", poolKey: "cetus:0xe01243f37f712ef87e556afb9b1d03d0fae13f96d324ec912daffc339dfdcbd2", additionalTapePool: "cetus:0xd978d331772a5b90d5a4781e1232d18afd12019d0c35db79e3674beeda8f9126", holderCoverage: "untracked" },
@@ -31,7 +31,7 @@ export const CORE_COINS = [
   { symbol: "MMT", name: "Momentum", decimals: 9, category: "Sui ecosystem", coinType: "0x35169bc93e1fddfcf3a82a9eae726d349689ed59e4b065369af8789fe59f8608::mmt::MMT", logoUrl: "https://statics.noodles.fi/logo/8992504305779932469.png" },
   { symbol: "HAEDAL", name: "Haedal", decimals: 9, category: "Sui ecosystem", coinType: "0x3a304c7feba2d819ea57c3542d68439ca2c386ba02159c740f7b406e592c62ea::haedal::HAEDAL", logoUrl: "https://statics.noodles.fi/logo/12890268452687820622" },
   { symbol: "IKA", name: "IKA Token", decimals: 9, category: "Sui ecosystem", coinType: "0x7262fb2f7a3a14c888c438a3cd9b912469a58cf60f367352c46584262e8299aa::ika::IKA", logoUrl: "https://statics.noodles.fi/logo/6956824444457421755.svg" },
-  { symbol: "TURBOS", name: "Turbos", decimals: 9, category: "Sui ecosystem", coinType: "0x5d1f47ea69bb0de31c313d7acf89b890dbb8991ea8e03c6c355171f84bb1ba4a::turbos::TURBOS", logoUrl: "https://statics.noodles.fi/logo/10228209484758139380.jpg" },
+  { symbol: "TURBOS", name: "Turbos", decimals: 9, category: "Sui ecosystem", coinType: "0x5d1f47ea69bb0de31c313d7acf89b890dbb8991ea8e03c6c355171f84bb1ba4a::turbos::TURBOS", logoUrl: "/blast-ui/coins/turbos.svg" },
   { symbol: "MAGMA", name: "Magma Token", decimals: 9, category: "Sui ecosystem", coinType: "0x9f854b3ad20f8161ec0886f15f4a1752bf75d22261556f14cc8d3a1c5d50e529::magma::MAGMA", logoUrl: "https://statics.noodles.fi/logo/11710130500610744212.svg" },
   { symbol: "US", name: "Talus Token", decimals: 9, category: "Sui ecosystem", coinType: "0xee962a61432231c2ede6946515beb02290cb516ad087bb06a731e922b2a5f57a::us::US", logoUrl: "https://statics.noodles.fi/logo/518008260956216517.svg" },
   { symbol: "TRUTH", name: "Swarm Network", decimals: 8, category: "Sui ecosystem", coinType: "0x0a48f85a3905cfa49a652bdb074d9e9fabad27892d54afaa5c9e0adeb7ac3cdf::swarm_network_token::SWARM_NETWORK_TOKEN", logoUrl: "https://statics.noodles.fi/logo/4420837639124659417" },
@@ -52,8 +52,8 @@ export const CORE_COINS = [
   { symbol: "xBTC", name: "OKX Wrapped BTC", decimals: 8, category: "Bitcoin", coinType: "0x876a4b7bce8aeaef60464c11f4026903e9afacab79b9b142686158aa86560b50::xbtc::XBTC", logoUrl: "https://statics.noodles.fi/logo/6316962245976570555.png" },
   { symbol: "LBTC", name: "Lombard Staked BTC", decimals: 8, category: "Bitcoin", coinType: "0x3e8e9423d80e1774a7ca128fccd8bf5f1f7753be658c5e645929037f7c819040::lbtc::LBTC", logoUrl: "https://statics.noodles.fi/logo/4836990333763181976.png" },
   { symbol: "tBTC", name: "tBTC v2", decimals: 8, category: "Bitcoin", coinType: "0x77045f1b9f811a7a8fb9ebd085b5b0c55c5cb0d1520ff55f7037f89b5da9f5f1::TBTC::TBTC", logoUrl: "https://statics.noodles.fi/logo/6867657403665242147.png" },
-  { symbol: "suiETH", name: "ETH by Sui Bridge", decimals: 8, category: "Ethereum", coinType: "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH", logoUrl: "https://statics.noodles.fi/logo/10536657733227645780.png" },
-  { symbol: "SOL", name: "Wrapped SOL", decimals: 8, category: "Solana", coinType: "0xb7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN", logoUrl: "https://statics.noodles.fi/logo/4273538466776000573.jpeg" },
+  { symbol: "suiETH", name: "ETH by Sui Bridge", decimals: 8, category: "Ethereum", coinType: "0xd0e89b2af5e4910726fbcd8b8dd37bb79b29e5f83f7491bca830e94f7f226d29::eth::ETH", logoUrl: "/blast-ui/coins/eth.svg" },
+  { symbol: "SOL", name: "Wrapped SOL", decimals: 8, category: "Solana", coinType: "0xb7844e289a8410e50fb3ca48d69eb9cf29e27d223ef90353fe1bd8e27ff8f3f8::coin::COIN", logoUrl: "/blast-ui/coins/sol.svg" },
   { symbol: "XAUM", name: "Matrixdock Gold", decimals: 9, category: "Real assets", coinType: "0x9d297676e7a4b771ab023291377b2adfaa4938fb9080b8d12430e4b108b836a9::xaum::XAUM", logoUrl: "https://statics.noodles.fi/logo/16420821680781671352.png" },
   { symbol: "XAGM", name: "Matrixdock Silver", decimals: 9, category: "Real assets", coinType: "0x64bddec0f898ccaa022b8a6e0a5f75d80f53177b87a9795dd15aefe9ac12ee6c::xagm::XAGM", logoUrl: "https://statics.noodles.fi/logo/17108638301008921494.png" },
   { symbol: "USDY", name: "Ondo US Dollar Yield", decimals: 6, category: "Real assets", coinType: "0x960b531667636f39e85867775f52f6b1f220a058c4de786905bdf761e06a56bb::usdy::USDY", logoUrl: "https://statics.noodles.fi/logo/11307898973982214367.svg" },
@@ -85,8 +85,16 @@ export const CATALOG_QUOTE_COINS = CORE_COINS.filter((coin) => raisePlace(coin) 
 
 const byType = new Map<string, typeof CORE_COINS[number]>(CORE_COINS.map(coin => [coin.coinType, coin]));
 
-/** Case-sensitive module/struct identity; a matching name or ticker never grants core status. */
+/**
+ * Case-sensitive module/struct identity; a matching name or ticker never grants core status.
+ *
+ * Every coin mark on screen asks this, so a Home list asks it once per row per render. The written
+ * form is the normalized one almost always, and matching it costs one map read; normalizing is the
+ * slow path, kept for a type that arrives with padded addresses or spacing.
+ */
 export function coreCoin(coinType: string) {
+  const exact = byType.get(coinType);
+  if (exact) return exact;
   try { return byType.get(normalizeStructTag(coinType)); } catch { return undefined; }
 }
 

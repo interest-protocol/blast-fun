@@ -459,7 +459,7 @@ function CoinButton({ coin, label, off, onClick, verified }: Readonly<{ coin: Sw
  */
 function BalanceMark({ coin }: Readonly<{ coin: SwapCoin }>) {
   const images = useCoinImages();
-  const url = coinLogoUrl(coin.logo, undefined, images.failed);
+  const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   if (!url) return null;
   // Public metadata can use any HTTPS host; the place's rule sizes it.
   // eslint-disable-next-line @next/next/no-img-element
@@ -469,7 +469,7 @@ function BalanceMark({ coin }: Readonly<{ coin: SwapCoin }>) {
 /** The coin's logo (`sw-ci`, through the site's image policy), else its letter tile. */
 function CoinFace({ coin, lazy }: Readonly<{ coin: SwapCoin; lazy?: boolean }>) {
   const images = useCoinImages();
-  const url = coinLogoUrl(coin.logo, undefined, images.failed);
+  const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   if (url) {
     // Public metadata can use any HTTPS host; the place's rule sizes it.
     // eslint-disable-next-line @next/next/no-img-element
