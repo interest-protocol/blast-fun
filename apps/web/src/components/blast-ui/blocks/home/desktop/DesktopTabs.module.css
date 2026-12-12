@@ -54,3 +54,30 @@
   box-shadow: 0 0 0 0.0625rem rgba(var(--c-fg-rgb, 255, 255, 255), 0.14),
     0 0.75rem 1.5rem -0.5rem rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
 }
+
+/* The filters share the existing toolbar height. Remove the empty filter slot and let search shrink first. */
+[data-blast-ui] .toolbar:has([aria-label="Filter launches"]) { flex-wrap:nowrap; }
+.toolbar:has([aria-label="Filter launches"]) .slot { display:none; }
+.toolbar:has([aria-label="Filter launches"]) .tabs { min-width: 20rem; flex-shrink: 1; }
+[data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) { flex-shrink:1; min-width:9rem; }
+@media (max-width:1000px) {
+  .toolbar:has([aria-label="Filter launches"]) .tabs { min-width:16rem; }
+  [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) { min-width:2.5rem; }
+}
+
+@media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
+  .toolbar :is(:global(.hm-tabs), :global(.hm-view), :global(.hm-srch.md)) {
+    background-image: linear-gradient(to bottom,rgba(var(--c-fg-rgb,255,255,255), .045),transparent);
+    box-shadow:inset 0 1px rgba(var(--c-fg-rgb,255,255,255),.095), inset 0 0 0 1px rgba(var(--c-fg-rgb,255,255,255),.05);
+  }
+  [data-blast-ui] .toolbar:global(.hm-lhd)::before {
+    background:rgba(var(--c-bg-rgb,10,10,13),.68);
+  }
+}
+@media (min-width:761px) and (max-width:905px) {
+  [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) .tabs { min-width:17.75rem; }
+  [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
+  [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) .actions { padding-left:0; }
+  [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) :global(.hm-view) button span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+}

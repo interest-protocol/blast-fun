@@ -45,6 +45,7 @@ import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
+import { useLaunchFilters } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
@@ -143,6 +144,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     quick: home.quick, quickBuys: home, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
     rowTrades: trading && tab !== "posts",
   });
+  const personal = useLaunchFilters(launches, portfolio.positions, signIn);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
@@ -234,7 +236,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               filters={tabsRowFilters()}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
-              search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
+              search={<>{launches && personal.controls}<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} /></>}
               order={{
                 onMove: (moved, to) => saveTabOrder(moveTab(tabs, moved, to)),
                 onReset: () => saveTabOrder(DEFAULT_DESKTOP_PREFS.tabs),
@@ -256,7 +258,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                   * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                   */}
                 <div className={clsx("k-card list", (home.view === "grid" || tab === "launches") && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
                   : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>

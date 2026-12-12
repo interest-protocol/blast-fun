@@ -25,6 +25,7 @@ function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readon
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: emptyBoard, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
   return <LaunchesPanel
+    personal={{ controls: <></>, key: "", notice: null, waiting: false, active: false, filter: (lanes) => lanes }}
     balances={null}
     board={pending ? null : emptyBoard}
     figuresOf={() => { throw new Error("The fixture has no coins"); }}

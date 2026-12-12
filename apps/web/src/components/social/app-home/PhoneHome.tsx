@@ -38,6 +38,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
+import { useLaunchFilters, type Positions } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
@@ -156,7 +157,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
-    {home.tab === "launches" ? <LaunchesTab {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
+    {home.tab === "launches" ? <LaunchesTab positions={portfolio.positions} {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
           <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
@@ -378,7 +379,8 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 /** The lane board as the Launches tab hands it up: no clock, which only a sale plan reads and the screen adds. */
 type LaneBoard = Omit<NonNullable<PortfolioInput["board"]>, "nowMs">;
 
-function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+function LaunchesTab({ positions, home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+  positions: Positions;
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
@@ -387,14 +389,15 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
 }>) {
   const lane = home.lane;
   const { choices } = home;
+  const personal = useLaunchFilters(true, positions, useOpenSignIn());
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
   const { read, board, live, stats, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
-  const { lanes } = filtered;
+  const lanes = personal.filter(filtered.lanes);
 
-  const { held, hold, releaseSoon } = useLaneHold(lanes, filtered.holdKey);
+  const { held, hold, releaseSoon } = useLaneHold(lanes, filtered.holdKey + personal.key);
   const heldView = useMemo(() => {
     const current = held && lanes[held.column];
     return held && current ? heldLane(held.rows, current) : null;
@@ -415,10 +418,10 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     return {
       key: column,
       label: LANE_WORD[column],
-      emptyGridTitle: phoneLaunchesGridEmpty(column, rows, filtered.status(column)),
+      emptyGridTitle: phoneLaunchesGridEmpty(column, rows, { ...filtered.status(column), active: filtered.status(column).active || personal.active }),
       rows: rows?.length ? <RankMotion
         className={home.view === "grid" ? styles.gridRank : undefined}
-        group={JSON.stringify(["launches", column, home.view, choices[column]])}
+        group={JSON.stringify(["launches", column, home.view, choices[column], personal.key])}
         order={JSON.stringify(rows.map(homeCoinKey))}
         paused={held?.column === column}
       >
@@ -440,7 +443,7 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
   };
   const rows = shown[lane];
   const status = filtered.status(lane);
-  const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, status);
+  const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, { ...status, active: status.active || personal.active });
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   // `health` is about what to tell the trader, so it stays "live" while the lane is connecting,
@@ -467,12 +470,14 @@ function LaunchesTab({ home, nowMs, trading, tap, balances, portfolio, quickSell
     ticker={ticker}
   >
     <span className="vh" ref={announcement} role="status" />
+    {personal.controls}
+    {personal.notice}
     <LaunchesStaleNotice visible={staleLaneBoard} />
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
       <PhoneListCard
-        empty={empty} heading="Launches" loading={loading}
+        flush empty={personal.waiting ? null : empty} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />

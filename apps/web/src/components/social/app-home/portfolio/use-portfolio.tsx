@@ -18,6 +18,8 @@ import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { statKey } from "../app-home-live";
+import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -105,6 +107,7 @@ export type PortfolioInput = Readonly<{
 }>;
 
 export type Portfolio = Readonly<{
+  positions: Positions;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
@@ -192,7 +195,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
   const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
-  const { state, coins, holdingsReady } = usePortfolioFigures({
+  const { state, coins, holdingsReady, positions } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token: viewer.getAccessToken,
   });
   const ticks = useTicks(state, coins);
@@ -452,6 +455,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   return {
     state,
+    positions,
     desktop,
     phone,
     quickSell,
@@ -482,13 +486,13 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   }, [portfolio, shellState]);
   // The phone's wallet sheet lists the same holdings as desktop Portfolio.
   const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned, dataUpdatedAt, holdingsReady } = useHoldings({ token, open, walletOpen, rowTrades, address, summary: portfolio, summaryUpdatedAt });
+  const { holdings, owned, dataUpdatedAt, holdingsReady, positions } = useHoldings({ token, open, walletOpen, rowTrades, address, summary: portfolio, summaryUpdatedAt });
   const streamed = usePortfolioPrices(owned);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
     [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
-  return { state, coins, holdingsReady };
+  return { state, coins, holdingsReady, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */
@@ -577,7 +581,12 @@ function useHoldings(input: Readonly<{
   }, client);
   const holdings = address && summary ? data ?? (isError ? summary : null) : null;
   const holdingsReady = !isError && currentWalletSync(data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
-  return { holdings, owned: holdings ?? summary, dataUpdatedAt, holdingsReady };
+  const positions = useMemo<Positions>(() => {
+    if (isError || summary?.wallet_sync?.status === "stale" || holdings?.wallet_sync?.status === "stale" || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
+    if (!holdings || !holdingsReady) return "pending";
+    return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > 0n).map(coin => statKey(coin.coin_type)));
+  }, [holdings, holdingsReady, isError, summary, wanted]);
+  return { holdings, owned: holdings ?? summary, dataUpdatedAt, holdingsReady, positions };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */

@@ -50,7 +50,7 @@ const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
 /** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
-const TRADE_POP_MS = 1_000;
+const TRADE_POP_MS = 1_120;
 
 /** The latest real trade on a coin this Home lists. */
 export type HomeTickerTrade = Readonly<{
@@ -311,6 +311,10 @@ export function hasCurrentHomeLane(
     || ("views" in live && live.health === "live" && live.views[lane] !== undefined);
 }
 
+export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null | undefined, now: number, next: number) {
+  return side === "buy" && Number(usd) >= 1_000 && now >= next;
+}
+
 /**
  * Pops and the ticker from Blast coins' trade hints (the tab's activity socket,
  * already open for Home's solid cues) and graduated coins' price-stream trades (pass `onTrade` to
@@ -320,6 +324,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
   const localHistory = useHomeTradeHistory();
   const { latestTrade, setTrade, seen, groups } = history ?? localHistory;
   const [state, setState] = useState(NO_POPS);
+  const nextAccent = useRef(0);
   const nextExpiry = Math.min(...Array.from(state.pops.values(), (pop) => pop.expiresAt ?? Infinity));
   useEffect(() => {
     if (!Number.isFinite(nextExpiry)) return;
@@ -376,7 +381,10 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     if (!pop) return;
     const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
     const value = exactDecimal(usd);
-    const expiresAt = Date.now() + TRADE_POP_MS;
+    const now = Date.now();
+    const huge = largeBuyAccent(side, usd, now, nextAccent.current);
+    if (huge) nextAccent.current = now + 10_000;
+    const expiresAt = now + (solidLarge(usd) ? 1_320 : TRADE_POP_MS);
     setState((previous) => {
       const seq = previous.seq + 1;
       const pops = new Map(previous.pops);
@@ -385,7 +393,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
         if (first !== undefined) pops.delete(first);
       }
       pops.set(key, usd && value && value.n > 0n
-        ? { id: seq, side, usd, expiresAt, huge: solidLarge(usd) }
+        ? { id: seq, side, usd, expiresAt, huge }
         : { id: seq, side, usd: null, expiresAt, quote: quoteText });
       return { pops, seq };
     });

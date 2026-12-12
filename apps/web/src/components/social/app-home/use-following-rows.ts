@@ -16,6 +16,7 @@ import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
 import { followedFiguresQuery, followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
+import { statKey } from "./app-home-live";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { boughtByFollows, followingHasMore, followingNeedsMore, followingRows, followingSettled, followingState, withMarketFigures } from "./app-home-following";
@@ -33,11 +34,11 @@ export function useSignedOut(): boolean {
 }
 
 /** The viewer's Following pages over `window`, read on to the cap as each one lands. */
-function useFollowingPages(window: HomeV1Window) {
+function useFollowingPages(window: HomeV1Window, active = true) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const token = viewer.getAccessToken;
-  const enabled = viewer.signedIn && token !== undefined && viewer.callsign !== null;
+  const enabled = active && viewer.signedIn && token !== undefined && viewer.callsign !== null;
   const read = useInfiniteQuery({
     ...followingCoinPagesQuery(token ?? (async () => null), viewer.callsign ?? "", window, FOLLOWING_READ_LIMIT),
     enabled,
@@ -49,6 +50,17 @@ function useFollowingPages(window: HomeV1Window) {
   const { fetchNextPage } = read;
   useEffect(() => { if (fetchMore) void fetchNextPage(); }, [fetchMore, fetchNextPage]);
   return { viewer, enabled, read, data };
+}
+
+/** Launches needs membership only. Use its own market facts and ordering. */
+export function useLaunchFollows(active: boolean) {
+  const { viewer, enabled, read, data } = useFollowingPages("24h", active);
+  const keys = useMemo(() => {
+    if (!active || !enabled || !data || !followingSettled(data.pages, false)) return null;
+    const coins = followingRows(data.pages.flatMap(page => withoutTestCoins(page).coins));
+    return new Set(coins.filter(boughtByFollows).map(row => statKey(row.coin_type)));
+  }, [active, data, enabled]);
+  return { keys, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
 }
 
 type MarketRead = Readonly<{ data?: Readonly<{ coins: readonly HomeCoin[] }>; isError: boolean }>;

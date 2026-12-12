@@ -6,13 +6,14 @@ import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
 import { figureSlot, rankFigures, type FigureSlot } from "./figure-rank.ts";
 import { useFigureTurn } from "./figure-turn.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
+  pop?: TradePop | null;
   /** Leads the line, before every figure: the ticker on a line row. */
   lead?: ReactNode;
   /**
@@ -247,7 +248,15 @@ function metaParts({ agePart, figures, lead, press, rotating, trail }: Readonly<
   ].filter((part): part is Drawn => part !== null);
 }
 
-export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+function TradeCue({ pop }: { pop: TradePop }) {
+  const cue = popView(pop);
+  const label = pop.side === "buy" ? "Buy" : "Sell";
+  return <span className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
+    {pop.usd !== null || pop.quote ? label + " " + cue.text : label}
+  </span>;
+}
+
+export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -264,9 +273,10 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
   const turn = useFigureTurn(!plan.rotating || !feedLive);
   const figures = slotFigures(plan, figureSlot(plan.candidates, plan.slots, turn));
   const parts = metaParts({ agePart, figures, lead, press, rotating: plan.rotating, trail });
-  if (!parts.length) return null;
+  if (!parts.length && !pop) return null;
   return (
     <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
+      {oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null}
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>
