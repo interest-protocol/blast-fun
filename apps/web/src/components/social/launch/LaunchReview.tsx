@@ -12,8 +12,6 @@ import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
 import { AddressQrCode } from "../coins/AddressQrCode";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
-import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
@@ -23,18 +21,17 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 
 import { CheckIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
-import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, CrErr, CrField, FoldList, FoldSection, MobilePreview, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
 import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishAction, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
-import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 
 
 function Row({ k, children }: Readonly<{ k: string; children: ReactNode }>) {
@@ -81,64 +78,16 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
 }
 
 
-/**
- * Review's rail card: the money sentence and Launch. On phones the same
- * action is pinned below the folds. The first buy and the signatures are
- * Review's folded rows; the money sentence says what you pay, get and lock.
- */
-function PublishCard({ children }: Readonly<{ children: ReactNode }>) {
-  return <section aria-label="Launching" className={cx("card cr-publish")}>{children}</section>;
-}
-
-/** The cost and terms sit beside the action that opens the signing sheet. */
-function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: readonly LaunchIssue[] }>) {
-  const ids = useId();
-  const blocked = launchPublishBlocked(state, issues.length === 0);
-  const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked ? null : launchCostSentence(state);
-  const postQuantum = selectedPostQuantum(state);
-  const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
-  return (
-    <>
-      {offer ? <label className={lcx("lc-quantum-option")}>
-        <Checkbox checked={Boolean(postQuantum)} disabled={state.sheetOpen || state.publishing}
-          onChange={(event) => launchStore.set({ selectPostQuantum: event.currentTarget.checked })} />
-        <CoinPostQuantumMark decorative />
-        <span>Post-quantum publishing</span>
-      </label> : null}
-      {cost ? <p className={cx("cr-cost num")} id={`${ids}-cost`}><TickerText symbols={[state.draft.symbol]} text={cost} /></p> : null}
-      <Button
-        aria-describedby={reason ? `${ids}-reason` : cost ? `${ids}-cost` : undefined}
-        className={cx("cr-publish-btn")}
-        data-launch=""
-        disabled={blocked}
-        onClick={() => launchPublishAction.get()?.()}
-        size="lg"
-        variant="primary"
-      >
-        {state.publishing ? "Resume launch" : "Launch"}
-      </Button>
-      {reason ? <p className={cx("cr-note")} id={`${ids}-reason`}>{reason}</p> : null}
-    </>
-  );
-}
-
 /** The right column for the open step. */
 export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState; placement: "rail" | "page" }>) {
   // A draft that could not load has no column (KA-1, as presale): its error card stands in for the step.
   if (state.phase === "error") return null;
-  const review = state.step === "review";
-  // Launch closes the publishing card in the rail; on the page it follows the folds as the shared sticky action, like every step's.
-  const action = review ? <LaunchAction issues={issuesOf(state)} state={state} /> : null;
+  // One Launch on the screen, and it is the card's (`LaunchCard`): the page's
+  // one-page form owns the action and its cost line, so no column draws a
+  // second one — `#review` in the URL used to produce two of each.
   const column = (content: ReactNode) => <div aria-busy={state.phase === "loading" || undefined} className={cx("cr-aside")} data-aside-card="" data-step={state.step}>{content}</div>;
-  if (placement === "rail") return column(review ? <PublishCard>{action}</PublishCard> : <LaunchPreview state={state} />);
-  // On the page Review has no card: the first buy is one of its folded rows, so only the action follows them.
-  return (
-    <>
-      {review ? null : <aside aria-label="Launch preview" className={cx("cr-aside-inline")}>{column(<MobilePreview key={state.step}><LaunchPreview state={state} /></MobilePreview>)}</aside>}
-      {action ? <div className={cx("cr-actions cr-sticky-action cr-aside-action")}>{action}</div> : null}
-    </>
-  );
+  if (placement === "rail") return column(<LaunchPreview state={state} />);
+  return <aside aria-label="Launch preview" className={cx("cr-aside-inline")}>{column(<MobilePreview key={state.step}><LaunchPreview state={state} /></MobilePreview>)}</aside>;
 }
 
 /** The page's right column (a separate route slot): reads the page's draft. */

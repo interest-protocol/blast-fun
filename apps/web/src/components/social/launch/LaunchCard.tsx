@@ -16,6 +16,7 @@ import { ppmPct } from "@blast/core/web/format.ts";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
+  launchFeeTotalBps,
   LAUNCH_LINK_MAX,
   LAUNCH_VENUES,
   launchFigures,
@@ -34,7 +35,7 @@ import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuotePicker";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
-import { launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
+import { launchFieldsLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -158,14 +159,15 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
     );
   }
   return (
-    <span className={styles.slot} data-set="">
+    <span className={styles.slot} data-invalid={error !== "" || undefined} data-set="" title={error || undefined}>
       {link.mark}
-      <Button className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
+      <Button aria-describedby={error ? `${link.path}-err` : undefined} className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
         {link.kind === "x" ? `@${value}` : value}
       </Button>
       <IconButton aria-label={`Remove the ${link.label} link`} className={styles.slotClear} onClick={() => edit({ [link.path]: "" })} size="xs">
         <CloseIcon />
       </IconButton>
+      {error ? <CrErr message={error} path={link.path} /> : null}
     </span>
   );
 }
@@ -253,7 +255,7 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
   const split = launchSplit(draft, rules);
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const creatorRecipient = creatorRecipientLabel(draft);
-  const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps;
+  const feeTotal = launchFeeTotalBps(draft);
   const toggle = (key: RowKey) => setRow(row === key ? null : key);
 
   return (
@@ -369,7 +371,7 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
               <Field form={form} id={`${ids}-burn`} label="Buyback and burn share of pool fees" path="burn_fee_bps" suf="%" type="pct" />
             </CrField>
             <span className={styles.fieldsLabel}>Adds up to</span>
-            <span className={styles.total} data-over={feeTotal > 10_000 || undefined}>
+            <span className={styles.total} data-over={feeTotal !== 10_000 || undefined}>
               {pct(feeTotal)}
             </span>
           </div>
@@ -453,10 +455,13 @@ export function LaunchCard({
   const { state, rules } = form;
   const { draft } = state;
   const unit = quoteLabel(draft.quote_type);
+  // What a started launch has already sent is fixed; the first buy and Launch are not.
+  const locked = launchFieldsLocked(state);
   const figures = launchFigures(draft, rules);
 
   return (
     <div className={styles.card}>
+      <fieldset className={styles.settings} disabled={locked}>
       <IdentityRow form={form} ids={ids} onLogo={onLogo} />
 
       <div className={styles.links}>
@@ -491,19 +496,21 @@ export function LaunchCard({
       <PairRow form={form} />
 
       <QuantumRow rules={rules} state={state} />
+      </fieldset>
 
       <CrField
         error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
         htmlFor={`${ids}-buy`}
-        help="Optional. You buy before anyone else, at the opening price."
-        label="Buy first"
+        label="Buy first (optional)"
       >
         <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
       </CrField>
 
       <LaunchAction form={form} />
 
+      <fieldset className={styles.settings} disabled={locked}>
       <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} />
+      </fieldset>
     </div>
   );
 }
@@ -584,20 +591,30 @@ function QuantumRow({ rules, state }: Readonly<{ rules: LaunchRules; state: Laun
   );
 }
 
-/** Launch, and under it the one line that says why it is off, or what it costs. */
+/**
+ * Launch, and under it the one line that says why it is off, or what it costs.
+ *
+ * A draft that is not finished does not disable the button: pressing it is how
+ * a creator asks what is left, and it answers by showing every field's error
+ * at once (`reviewLaunch`) instead of leaving them silent until each field has
+ * been visited. Only what the creator cannot fix here — a launch in flight, an
+ * unverified wallet, a picture still uploading, a draft that already launched —
+ * closes it.
+ */
 function LaunchAction({ form }: Readonly<{ form: Form }>) {
   const { state, issues } = form;
   const { draft } = state;
-  const blocked = launchPublishBlocked(state, issues.length === 0);
-  const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked ? null : launchCostSentence(state);
+  const ready = issues.length === 0;
+  const blocked = launchPublishBlocked(state, true);
+  const reason = launchBlockedReason(state, issues);
+  const cost = blocked || !ready ? null : launchCostSentence(state);
   return (
     <>
       <Button
         className={styles.launch}
         data-launch=""
         disabled={blocked}
-        onClick={() => (issues.length === 0 ? launchPublishAction.get()?.() : reviewLaunch(issues))}
+        onClick={() => (ready ? launchPublishAction.get()?.() : reviewLaunch(issues))}
         size="lg"
         variant="primary"
       >

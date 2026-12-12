@@ -4,7 +4,7 @@ import { cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
 import { amountWith } from "../coins/coin-model";
 import { launchAmount, quoteLabel } from "./launch-format";
-import { issuesOf, selectedPostQuantum, type LaunchState } from "./launch-store";
+import { issuesOf, QUOTE_PRICE_MISSING, selectedPostQuantum, type LaunchState } from "./launch-store";
 
 const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "the curve", split: "the token split", pool: "the pool", fees: "the pool fees", details: "the details", buy: "the first buy" };
 
@@ -28,6 +28,11 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   const named = new Set(["logo", ...(draft.name.trim() ? [] : ["name"]), ...(draft.symbol.trim() ? [] : ["symbol"])]);
   const places = [...new Set(issues.filter((issue) => !named.has(issue.path)).map((issue) => FIX_PLACE[issue.section]))];
   const uploading = state.logoPreview !== null || state.coverPreview !== null;
+  // A coin the page has no price for can never launch, whatever the creator
+  // types: "Fix the curve" sends them to fields that are already right. Its own
+  // issue says what is wrong and what to do, so it is the line.
+  const waiting = issues.find((issue) => issue.message === QUOTE_PRICE_MISSING);
+  if (waiting) return `${waiting.message}.`;
   return blockedLine(missing, places, "launch") ?? (uploading ? "Wait for the images to finish uploading." : null);
 }
 

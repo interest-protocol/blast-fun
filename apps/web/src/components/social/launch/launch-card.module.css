@@ -66,6 +66,10 @@
 
 .slot[data-set] { border: 1.5px solid var(--pink-line); background: var(--pink-soft); color: var(--pink-text); }
 .slot[data-editing] { border: 1.5px solid var(--pink); background: var(--field); color: var(--ink); }
+/* A link the launch will refuse reads as refused wherever it sits: the slot is
+   closed most of the time, so the colour has to live on the closed state too. */
+.slot[data-invalid] { border-color: var(--down); background: var(--down-soft); color: var(--down); }
+.slot[data-invalid] .slotValue[data-ui-button] { color: var(--down); }
 
 @media (hover: hover) and (pointer: fine) {
   .slot[data-empty][data-ui-button]:hover { border-color: var(--pink-line); color: var(--ink); background: none; }
@@ -269,6 +273,20 @@
 .cost, .note { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
 
 /* advanced: closed by default, one row open at a time */
+/*
+ * The lock around what a started launch has already sent. A fieldset's own
+ * `min-inline-size` is `min-content`, so without this it refuses to shrink and
+ * a long description pushes the whole page sideways (measured: 3,666px at a
+ * 390px viewport). It lays nothing out: the card's grid still does that.
+ */
+.settings {
+  display: contents;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .advanced { margin-block-start: 0.875rem; padding-block-start: 0.375rem; border-block-start: 1px solid var(--hair); }
 
 .advToggle { min-block-size: var(--control-height, 2.75rem); color: var(--muted); font-size: 0.9375rem; font-weight: 700; }
@@ -358,7 +376,10 @@
   /* The picture control takes its size from --control-height, so the column
      and the control shrink together and the fields keep their room. */
   .identity { grid-template-columns: 5rem minmax(0, 1fr); gap: 0.75rem; }
-  .logo { --control-height: 5rem; }
+  /* The shared control sets its own 7rem, so the override has to reach it and
+     its mark: at 390px the picture sat 16px outside its column, over the
+     "Name" and "Ticker" labels. */
+  .logo[data-f="logo"], .logo[data-f="logo"] :global(.mk) { --control-height: 5rem; inline-size: 5rem; block-size: 5rem; }
   .links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields { grid-template-columns: minmax(0, 1fr); }
   .seg { inline-size: 100%; }
@@ -367,5 +388,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slot[data-empty]:active, .segButton:active, .coin:active, .advRow:active { transform: none; }
+  /* A reader who asked for less motion still gets an answer on the way down:
+     the control dips instead of scaling (OA-31), never nothing at all. */
+  .slot[data-empty]:active, .segButton:active, .coin:active, .advRow:active { transform: none; opacity: .7; }
 }

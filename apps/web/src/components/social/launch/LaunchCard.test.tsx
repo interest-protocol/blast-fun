@@ -47,6 +47,22 @@ function ready(change: Partial<LaunchState> = {}): LaunchState {
 const card = (state: LaunchState) =>
   renderToStaticMarkup(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+/** The element's own opening tag, where its `disabled` would be. */
+const tagAt = (html: string, mark: string) => html.slice(html.indexOf(mark), html.indexOf(">", html.indexOf(mark)) + 1);
+
+/**
+ * Whether anything before `mark` leaves it inside a disabled fieldset: a
+ * nested enabled fieldset cannot reopen a field inside a disabled one, so this
+ * walks the open ones rather than looking at the nearest tag.
+ */
+function lockedAt(html: string, mark: string): boolean {
+  const open: boolean[] = [];
+  for (const tag of html.slice(0, html.indexOf(mark)).match(/<\/?fieldset[^>]*>/g) ?? []) {
+    if (tag.startsWith("</")) open.pop();
+    else open.push(/\sdisabled/.test(tag));
+  }
+  return open.some(Boolean);
+}
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
@@ -99,4 +115,118 @@ test("a fee split over the whole fee is marked, not silently accepted", () => {
 test("Launch is held while the draft is loading, and says why", () => {
   const html = card(ready({ phase: "loading", draft: { ...ready().draft, name: "" } }));
   assert.match(html, /disabled=""/);
+});
+
+/**
+ * A creator who pressed Launch, approved the first transaction and then lost
+ * the flow has their coin package on chain already. Resuming is the only way
+ * forward, so Launch and the first buy they may need to lower stay live while
+ * everything the launch has already sent is fixed. The page used to wrap the
+ * whole card in one disabled fieldset, which closed Launch too.
+ */
+test("a launch that stopped halfway can still be resumed, and its first buy lowered", () => {
+  const html = card(ready({ publishing: true }));
+  assert.equal(lockedAt(html, "data-launch"), false, "Launch sits outside the lock");
+  assert.doesNotMatch(tagAt(html, "data-launch"), /disabled/);
+  assert.match(text(html), /Resume launch/);
+  assert.equal(lockedAt(html, 'data-f="first_buy"'), false, "the first buy sits outside the lock");
+
+  // What the launch has already sent is still fixed.
+  assert.equal(lockedAt(html, 'data-f="name"'), true);
+  assert.equal(lockedAt(html, 'data-f="graduation_target"'), true);
+});
+
+/**
+ * The total the creator reads has to count what the publish guard counts
+ * (`launchFeeTotalBps`). A saved draft can carry named fee recipients this
+ * page does not draw yet, and their shares are part of the same 100%: the card
+ * used to add up the four shares alone and say "80%" while the chain took all
+ * of it.
+ */
+test("the fee total counts a saved draft's fee recipients, so it never disagrees with the guard", () => {
+  const base = ready();
+  const withRecipient = {
+    ...base,
+    draft: {
+      ...base.draft,
+      creator_fee_bps: 3_000,
+      holders_fee_bps: 5_000,
+      fee_recipients: [{ label: "Designer", address: "0x" + "7".repeat(64), bps: 2_000 }],
+    },
+  };
+  assert.match(text(card(withRecipient)), /Adds up to 100%/);
+  assert.doesNotMatch(card(withRecipient), /data-over="true"/);
+
+  // The same four shares without the recipient are 80%, and that is marked.
+  const short = { ...base, draft: { ...withRecipient.draft, fee_recipients: [] } };
+  assert.match(text(card(short)), /Adds up to 80%/);
+  assert.match(card(short), /data-over="true"/, "under 100 is wrong too, not only over");
+});
+
+/**
+ * Launch answers a creator who asks what is left: an unfinished draft keeps it
+ * pressable, and pressing shows every field's error at once. It used to be
+ * disabled, which made the one call that reveals them unreachable, so a draft
+ * with a bad link showed no error anywhere.
+ */
+test("an unfinished draft leaves Launch pressable, and only a launch in flight closes it", () => {
+  const base = ready();
+  const unfinished = card({ ...base, draft: { ...base.draft, x_handle: "elon/evil" } });
+  assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/);
+  assert.match(text(unfinished), /Fix the details to launch/);
+
+  // No wallet is not something the creator can fix on this page: that closes it.
+  assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /disabled/);
+});
+
+/** A coin the page has no price for says so, instead of sending the creator to a curve that is already right. */
+test("a raise coin with no price says why it cannot launch", () => {
+  const base = ready();
+  const priceless = card({ ...base, draft: { ...base.draft, quote_type: WAL }, raiseMinimum: null });
+  assert.match(text(priceless), /A price is needed to check the raise minimum/);
+});
+
+/**
+ * The money sentence and one press. These moved here with Launch itself: the
+ * page's only action is the card's, so what a press does is the card's to
+ * pin. Mounted, because a press is the behaviour under test.
+ */
+test("the money sentence sits right above Launch, and one press starts the launch", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { launchPublishAction } = await import("./launch-store");
+
+  const container = dom.document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  let launches = 0;
+  launchPublishAction.set(() => {
+    launches += 1;
+  });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    launchPublishAction.set(null);
+  });
+  const show = (state: LaunchState) =>
+    act(async () => root.render(<LaunchCard form={{ state, issues: issuesOf(state), rules: RULES }} onLogo={() => undefined} />));
+
+  const base = ready();
+  await show({ ...base, draft: { ...base.draft, first_buy: 1 } });
+  const cost = container.querySelector(".cost")!;
+  assert.match(cost.textContent!, /^You pay 1 SUI plus a 1 SUI fee and get at least .+ PIP\. Launching locks the curve and pool\.$/);
+  assert.equal(cost.previousElementSibling, container.querySelector("[data-launch]"), "the sentence is directly under Launch");
+  // The ticker takes the shared class, so a long one wraps instead of overflowing.
+  assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["PIP"]);
+
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
+  assert.equal(launches, 1, "one press, one launch: no confirm step in between");
+
+  // A wallet the page cannot verify is not the creator's to fix here.
+  await show({ ...base, selfAddress: null });
+  assert.ok(container.querySelector<HTMLButtonElement>("[data-launch]")!.disabled);
+  assert.equal(container.querySelector(".note")?.textContent, "Verify your selected wallet to launch.");
 });

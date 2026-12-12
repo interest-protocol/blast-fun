@@ -28,8 +28,8 @@ import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchAside, LaunchSheet } from "./LaunchReview";
-import { amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
+import { LaunchSheet } from "./LaunchReview";
+import { amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
@@ -99,9 +99,9 @@ function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunch
   if (!state.publishing) return state.venueMoved ? CETUS_MOVED_NOTE : null;
   if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
   if (cetusPaused() && state.draft.venue === "cetus") return CETUS_PAUSED_PUBLISHING;
-  return state.step === "review"
-    ? "Launching has started. You can lower your first buy and resume."
-    : "These settings are saved. Resume from Review.";
+  // One page, one way on: the settings are fixed, the first buy is not, and
+  // Launch resumes from the step the chain is already on.
+  return "Launching has started. You can lower your first buy and resume.";
 }
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
@@ -317,12 +317,11 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
-          {state.phase === "ready" && state.step === "review" && <PublishingWalletStatus identity={identity} />}
-          <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
+          {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
+          <div className={lcx("lc-fields")}>
           {note ? <p role="status">{note}</p> : null}
           <StepBody creatorXAvailable={context.creator_x_available} onLogo={(file) => void images.upload("logo", file)} state={state} />
-          </fieldset>
-          <LaunchAside placement="page" state={state} />
+          </div>
         </>
       )}
     </LaunchPageFrame>

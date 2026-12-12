@@ -278,6 +278,14 @@ export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | nul
   return Number.isFinite(amount) ? amount : null;
 }
 
+/**
+ * Why a coin with no price of its own cannot launch: the raise minimum is a
+ * dollar figure, so without a price there is nothing to check it against. The
+ * line Launch shows names it (`launchBlockedReason`), because "fix the curve"
+ * would send a creator to fields that are already right.
+ */
+export const QUOTE_PRICE_MISSING = "A price is needed to check the raise minimum. Wait for prices or choose another coin";
+
 /** The amounts priced in the raise coin: a coin switch empties them and forgets they were touched. */
 const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
 /** The amounts that get a default (first buy has none). */
@@ -323,14 +331,15 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
 }
 
 /**
- * Whether the step's fields are closed to editing. Launching freezes the
- * draft while its coin may be on chain, except on Review, which holds the one
- * field a publishing draft keeps: the creator's own first buy, which a creator
- * who cannot fund the amount they picked lowers there to finish launching.
- * Review's own fieldset closes that field once the launch exists.
+ * Whether the draft's settings are closed to editing: a launch that has started
+ * may already have the coin on chain, so what it sent is fixed. The two things
+ * it does not close are the creator's own first buy — which a creator who
+ * cannot fund the amount they picked lowers to finish launching — and Launch
+ * itself, which resumes. The page keeps those outside this lock; locking the
+ * whole page is what left a half-finished launch with no way forward.
  */
-export function launchFieldsLocked(state: Pick<LaunchState, "publishing" | "step">): boolean {
-  return state.publishing && state.step !== "review";
+export function launchFieldsLocked(state: Pick<LaunchState, "publishing">): boolean {
+  return state.publishing;
 }
 
 /** What is left to fix before publishing from the form. */
@@ -365,7 +374,7 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
   const minimum = inSui ? MIN_RAISE_SUI : (raiseMinimum?.quoteType === draft.quote_type ? raiseMinimum.amount : null);
   if (draft.graduation_target > 0) {
     if (minimum === null) {
-      issues.push({ section: "curve", path: "graduation_target", message: "A price is needed to check the raise minimum. Wait for prices or choose another coin" });
+      issues.push({ section: "curve", path: "graduation_target", message: QUOTE_PRICE_MISSING });
     } else if (draft.graduation_target < minimum) {
       issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
     }
