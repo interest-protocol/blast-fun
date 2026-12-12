@@ -6,7 +6,7 @@ import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/crea
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchCard } from "./LaunchCard";
-import { initialLaunchState, issuesOf, type LaunchState } from "./launch-store";
+import { initialLaunchState, issuesOf, launchStore, reviewLaunch, type LaunchState } from "./launch-store";
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
 const WAL = "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL";
@@ -173,7 +173,7 @@ test("an unfinished draft leaves Launch pressable, and only a launch in flight c
   const base = ready();
   const unfinished = card({ ...base, draft: { ...base.draft, x_handle: "elon/evil" } });
   assert.doesNotMatch(tagAt(unfinished, "data-launch"), /disabled/);
-  assert.match(text(unfinished), /Fix the details to launch/);
+  assert.match(text(unfinished), /Fix the links to launch/);
 
   // No wallet is not something the creator can fix on this page: that closes it.
   assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /disabled/);
@@ -229,4 +229,56 @@ test("the money sentence sits right above Launch, and one press starts the launc
   await show({ ...base, selfAddress: null });
   assert.ok(container.querySelector<HTMLButtonElement>("[data-launch]")!.disabled);
   assert.equal(container.querySelector(".note")?.textContent, "Verify your selected wallet to launch.");
+});
+
+test("a resuming creator can open Advanced and read what they are about to finish", () => {
+  const html = card(ready({ publishing: true, advancedOpen: true, advancedRow: "curve" }));
+  // The header is outside the lock, so it can be pressed; the fields inside it are not.
+  assert.equal(lockedAt(html, "Graduation"), false, "an Advanced header stays pressable while publishing");
+  assert.equal(lockedAt(html, 'data-f="graduation_target"'), true, "its fields stay locked");
+  assert.equal(lockedAt(html, "Advanced"), false, "the Advanced toggle itself is never locked");
+  // And the figures are readable: the point of opening it.
+  assert.match(text(html), /Graduates at/);
+});
+
+test("the first buy closes once the launch exists, because the server would refuse it", () => {
+  const live = card(ready({ publishing: true, publishedLaunchId: "0xlaunch" }));
+  assert.equal(lockedAt(live, 'data-f="first_buy"'), true, "a live coin's first buy cannot be saved, so it is not offered");
+  const resuming = card(ready({ publishing: true }));
+  assert.equal(lockedAt(resuming, 'data-f="first_buy"'), false, "while the launch does not exist yet it is the one field that moves");
+});
+
+test("a bad link shows its error under the row, not inside a pill", () => {
+  const message = "Use the X handle without the @";
+  const html = card(ready({ draft: { ...ready().draft, x_handle: "elon/evil" }, touched: new Set(["x_handle"]), reviewed: true }));
+  // Once in words. It is also the pill's `title`, which is the hover, not a line.
+  assert.equal(text(html).split(message).length - 1, 1, "said once on screen");
+  assert.match(html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors")), new RegExp(`title="${message}"`), "and the pill keeps it on hover");
+  // Said under the row of pills, not inside the third of them: at 390px a
+  // sentence in a pill squeezed the handle to "@l" over five lines.
+  const row = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));
+  assert.doesNotMatch(row, /cr-err/, "no sentence inside the pills: three of them share one line");
+  assert.match(html.slice(html.indexOf("linkErrors")), new RegExp(message), "it is in the row's own error line");
+  // The pill still carries the mark, so the creator can see which one is wrong.
+  const pill = html.slice(html.indexOf('class="links"'), html.indexOf("linkErrors"));
+  assert.match(pill, /data-invalid/, "the pill still carries the mark, so the creator sees which link is wrong");
+});
+
+test("pressing Launch on a folded fee error opens the row holding it", () => {
+  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  assert.equal(broken.advancedOpen, false, "Advanced starts shut");
+  reviewLaunch(issuesOf(broken));
+  const { advancedOpen, advancedRow } = launchStore.get();
+  assert.equal(advancedOpen, true);
+  assert.equal(advancedRow, "fees", "the row with the first error, not the first row");
+});
+
+test("a share the draft already pays is shown, not only counted", () => {
+  const html = card(ready({
+    draft: { ...ready().draft, creator_fee_bps: 3_000, holders_fee_bps: 3_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [{ label: "Team", address: "0xabc", bps: 2_000 }] },
+    advancedOpen: true, advancedRow: "fees",
+  }));
+  assert.match(text(html), /Team/, "the recipient is named");
+  assert.match(text(html), /20%/, "and its share is on the page beside the four that are editable");
+  assert.match(text(html), /Adds up to 100%/);
 });

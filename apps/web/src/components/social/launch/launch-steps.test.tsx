@@ -64,7 +64,7 @@ test("bonding-curve creation flags slurs before signing and keeps saved launches
   const coin = renderToStaticMarkup(<CoinStep form={form(state)} onLogo={() => undefined} />);
   assert.match(coin, /<textarea[^>]*aria-describedby="cr-error-description"[^>]*aria-invalid="true"/);
   assert.match(coin, /id="cr-error-description" role="status">Remove the slur from the description\./);
-  assert.match(text(launchCard(state)), /Fix the coin and the details to launch/, "the card says what to fix, and Launch answers rather than going dead");
+  assert.match(text(launchCard(state)), /Fix the coin, the description and the links to launch/, "the card says what to fix, and Launch answers rather than going dead");
   assert.deepEqual(issuesOf({ ...state, publishing: true }), []);
 });
 
@@ -118,7 +118,7 @@ test("new SUI curve forms require a 500 SUI target and a 70% pool share", () => 
   const curve = text(renderToStaticMarkup(<CurveStep form={{ ...form(below), rules: lowRules }} />));
   assert.match(curve, /Set a raise target of at least 500 SUI/);
   assert.match(curve, /At least 70% of the SUI raise must go to the pool/);
-  assert.equal(launchBlockedReason(below, issuesOf(below)), "Fix the curve to launch.");
+  assert.equal(launchBlockedReason(below, issuesOf(below)), "Fix graduation to launch.");
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
 });
 
@@ -380,7 +380,7 @@ test("a step is checked only once it is finished, and Launch says only what is m
   assert.deepEqual(LAUNCH_STEPS.filter((step) => stepDone(LAUNCH_STEPS, step, state.step, open)), ["curve", "details"]);
   assert.equal(launchBlockedReason(state, issues), "Add a name and a logo to launch.");
   const badSite = { ...done, step: "review" as const, draft: { ...done.draft, site: "not a website" } };
-  assert.equal(launchBlockedReason(badSite, issuesOf(badSite)), "Fix the details to launch.");
+  assert.equal(launchBlockedReason(badSite, issuesOf(badSite)), "Fix the links to launch.");
   assert.match(text(launchCard(state)), /Add a name and a logo to launch\./);
 });
 

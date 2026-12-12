@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -30,12 +30,13 @@ import {
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { UploadIcon } from "../create/create-icons";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuotePicker";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
-import { launchFieldsLocked, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
+import { launchFieldsLocked, launchFirstBuyLocked, setLaunchAdvancedOpen, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
@@ -167,7 +168,6 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
       <IconButton aria-label={`Remove the ${link.label} link`} className={styles.slotClear} onClick={() => edit({ [link.path]: "" })} size="xs">
         <CloseIcon />
       </IconButton>
-      {error ? <CrErr message={error} path={link.path} /> : null}
     </span>
   );
 }
@@ -212,14 +212,23 @@ function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void
 }
 
 /** One Advanced row: what it is, what it is set to, and its controls in place. */
+/**
+ * A row of Advanced: its header always works, its fields do not. A creator
+ * resuming a launch has every setting locked, and they still need to read the
+ * curve, the pool and the fees they are about to commit to — so the lock goes
+ * around the body. Locking the header instead hid the whole description of the
+ * coin behind a button that could not be pressed.
+ */
 function AdvancedRow({
   children,
+  locked,
   name,
   open,
   onToggle,
   value,
 }: Readonly<{
   children: ReactNode;
+  locked: boolean;
   name: string;
   open: boolean;
   onToggle: () => void;
@@ -234,21 +243,21 @@ function AdvancedRow({
         <ControlChevron />
       </Button>
       <Collapse id={id} open={open}>
-        <div className={styles.advBody}>{children}</div>
+        <fieldset className={styles.settings} disabled={locked}>
+          <div className={styles.advBody}>{children}</div>
+        </fieldset>
       </Collapse>
     </>
   );
 }
 
-type RowKey = "about" | "curve" | "pool" | "fees";
 
 /**
  * Everything the contracts let a creator change, folded away: a trader who
  * wants the defaults never opens it, and one row is open at a time.
  */
-function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form; creatorXAvailable: boolean; ids: string }>) {
-  const [advOpen, setAdvOpen] = useState(false);
-  const [row, setRow] = useState<RowKey | null>(null);
+function AdvancedSection({ form, creatorXAvailable, ids, locked }: Readonly<{ form: Form; creatorXAvailable: boolean; ids: string; locked: boolean }>) {
+  const { advancedOpen: advOpen, advancedRow: row } = form.state;
   const { draft } = form.state;
   const rules = form.rules;
   const unit = quoteLabel(draft.quote_type);
@@ -256,22 +265,18 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const creatorRecipient = creatorRecipientLabel(draft);
   const feeTotal = launchFeeTotalBps(draft);
-  const toggle = (key: RowKey) => setRow(row === key ? null : key);
 
   return (
     <div className={styles.advanced}>
       <DisclosureButton
         aria-expanded={advOpen}
         className={styles.advToggle}
-        onClick={() => {
-          setAdvOpen(!advOpen);
-          setRow(null);
-        }}
+        onClick={() => setLaunchAdvancedOpen(!advOpen)}
       >
         Advanced
       </DisclosureButton>
       <Collapse open={advOpen}>
-        <AdvancedRow name="About" onToggle={() => toggle("about")} open={row === "about"} value={draft.description || "Add a description"}>
+        <AdvancedRow locked={locked} name="About" onToggle={() => toggleLaunchAdvancedRow("about")} open={row === "about"} value={draft.description || "Add a description"}>
           <TextArea
             aria-label="What this coin is"
             data-f="description"
@@ -285,8 +290,9 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
         </AdvancedRow>
 
         <AdvancedRow
+          locked={locked}
           name="Graduation"
-          onToggle={() => toggle("curve")}
+          onToggle={() => toggleLaunchAdvancedRow("curve")}
           open={row === "curve"}
           value={`${compact(draft.graduation_target)} ${unit} · curve ${pct(split.curve_bps)}`}
         >
@@ -306,7 +312,7 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
           </div>
         </AdvancedRow>
 
-        <AdvancedRow name="Pool" onToggle={() => toggle("pool")} open={row === "pool"} value={`${venueLabel(draft.venue)} · ${ppmPct(draft.pool_fee)}`}>
+        <AdvancedRow locked={locked} name="Pool" onToggle={() => toggleLaunchAdvancedRow("pool")} open={row === "pool"} value={`${venueLabel(draft.venue)} · ${ppmPct(draft.pool_fee)}`}>
           <div className={styles.fields}>
             <CrField error={<CrErr message={shown(form, "venue")} path="venue" />} label="Venue">
               <CrSeg
@@ -348,8 +354,9 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
         </AdvancedRow>
 
         <AdvancedRow
+          locked={locked}
           name="Fees"
-          onToggle={() => toggle("fees")}
+          onToggle={() => toggleLaunchAdvancedRow("fees")}
           open={row === "fees"}
           value={`${creatorRecipient ?? "You"} ${pct(draft.creator_fee_bps)} · holders ${pct(draft.holders_fee_bps)}`}
         >
@@ -370,6 +377,21 @@ function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form
             <CrField error={<CrErr message={shown(form, "burn_fee_bps")} path="burn_fee_bps" />} htmlFor={`${ids}-burn`} label="Burned">
               <Field form={form} id={`${ids}-burn`} label="Buyback and burn share of pool fees" path="burn_fee_bps" suf="%" type="pct" />
             </CrField>
+            {/* Counted by the total and by the publish guard, so shown: four
+                fields summing to 80% sat over "Adds up to 100%" with the
+                missing fifth share nowhere on the page. Editing them is the
+                recipients work; reading them is not optional. */}
+            {draft.fee_recipients.map((recipient, index) => (
+              <Fragment key={`${recipient.address}-${index}`}>
+                <span className={styles.fieldsLabel}>
+                  {recipient.label || "Also paid"}
+                  {recipient.address ? (
+                    <CopyAddress className={styles.recipientAddress} copyLabel="Copy this address" inline value={recipient.address} />
+                  ) : null}
+                </span>
+                <span className={styles.recipientShare}>{pct(recipient.bps)}</span>
+              </Fragment>
+            ))}
             <span className={styles.fieldsLabel}>Adds up to</span>
             <span className={styles.total} data-over={feeTotal !== 10_000 || undefined}>
               {pct(feeTotal)}
@@ -469,6 +491,17 @@ export function LaunchCard({
           <LinkSlot form={form} key={link.kind} link={link} />
         ))}
       </div>
+      {/* Under the row, not inside a pill: three pills share one line, and a
+          sentence in the third of them at 390px squeezed the handle to "@l"
+          and wrapped over five lines. Each message names its own link. */}
+      {LINKS.some((link) => shown(form, link.path)) ? (
+        <div className={styles.linkErrors}>
+          {LINKS.map((link) => {
+            const message = shown(form, link.path);
+            return message ? <CrErr key={link.kind} message={message} path={link.path} /> : null;
+          })}
+        </div>
+      ) : null}
 
       <div className={styles.curve}>
         <div className={styles.curveEnds}>
@@ -498,19 +531,19 @@ export function LaunchCard({
       <QuantumRow rules={rules} state={state} />
       </fieldset>
 
-      <CrField
-        error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
-        htmlFor={`${ids}-buy`}
-        label="Buy first (optional)"
-      >
-        <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
-      </CrField>
+      <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state)}>
+        <CrField
+          error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
+          htmlFor={`${ids}-buy`}
+          label="Buy first (optional)"
+        >
+          <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
+        </CrField>
+      </fieldset>
 
       <LaunchAction form={form} />
 
-      <fieldset className={styles.settings} disabled={locked}>
-      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} />
-      </fieldset>
+      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} locked={locked} />
     </div>
   );
 }

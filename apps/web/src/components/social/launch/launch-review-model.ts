@@ -6,7 +6,16 @@ import { amountWith } from "../coins/coin-model";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { issuesOf, QUOTE_PRICE_MISSING, selectedPostQuantum, type LaunchState } from "./launch-store";
 
-const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "the curve", split: "the token split", pool: "the pool", fees: "the pool fees", details: "the details", buy: "the first buy" };
+/**
+ * What to name in "Fix … to launch." — the places a creator can see on the
+ * one page, not the wizard's old steps: "the curve" and "the details" named
+ * screens that no longer exist. The `details` section covers the links at the
+ * top of the card and the description inside About, so the field decides
+ * which of the two the sentence names rather than one word covering both.
+ */
+const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "graduation", split: "graduation", pool: "the pool", fees: "the fees", details: "the links", buy: "the first buy" };
+
+const fixPlace = (issue: LaunchIssue): string => (issue.path === "description" ? "the description" : FIX_PLACE[issue.section]);
 
 /**
  * Why Launch is disabled, in one line that names only what is missing:
@@ -26,7 +35,7 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
     state.logoUrl || state.logoPreview ? null : "a logo",
   ].filter((item): item is string => item !== null);
   const named = new Set(["logo", ...(draft.name.trim() ? [] : ["name"]), ...(draft.symbol.trim() ? [] : ["symbol"])]);
-  const places = [...new Set(issues.filter((issue) => !named.has(issue.path)).map((issue) => FIX_PLACE[issue.section]))];
+  const places = [...new Set(issues.filter((issue) => !named.has(issue.path)).map(fixPlace))];
   const uploading = state.logoPreview !== null || state.coverPreview !== null;
   // A coin the page has no price for can never launch, whatever the creator
   // types: "Fix the curve" sends them to fields that are already right. Its own

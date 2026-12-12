@@ -27,6 +27,7 @@ import {
   launchFigures,
   launchRecipientLimit,
   launchSplit,
+  launchFeeTotalBps,
   launchVenueTiers,
   pct,
   poolQuoteBps,
@@ -374,7 +375,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
   useFeedbackReveal(draft.quote_type, figureList);
   const unit = quoteLabel(draft.quote_type);
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
-  const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
+  const feeTotal = launchFeeTotalBps(draft);
   const [raisePool, raiseBlast] = splitShades([poolQuoteBps(rules), rules.protocol_quote_bps]) as readonly string[];
   const [you, holders, autoLp, burn, feeRecipients] = splitShades([draft.creator_fee_bps, draft.holders_fee_bps, draft.auto_lp_fee_bps, draft.burn_fee_bps, sumBps(draft.fee_recipients)]) as readonly string[];
   const venueHelp = (venue: LaunchVenue) => launchVenueTiers(rules, venue, draft.quote_type).length > 0;
