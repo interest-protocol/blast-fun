@@ -15,6 +15,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
+import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { missingFigureWords, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
@@ -86,6 +87,15 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   );
 }
 
+/** Keep the exact side counts and price available without squeezing the
+ * figures or moving a touch target. A new fill takes precedence briefly. */
+function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined) {
+  if (pop) return tradeDescription(pop);
+  const price = coin.priceUsd ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
+  const recent = coin.activity?.recentVolume;
+  return [price, recent?.zero ? null : recent?.label, coin.activity?.tradeSides?.label].filter(Boolean).join(", ") || undefined;
+}
+
 type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;
 
 /**
@@ -107,7 +117,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -141,7 +151,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">

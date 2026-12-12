@@ -50,9 +50,9 @@
 }
 .status > [data-recovered] { color: var(--muted); }
 @media (max-width: 760px) {
-  .status { position: sticky; top: 60px; z-index: 21; height: 0; }
+  .status { position: sticky; top: 4rem; z-index: 21; height: 0; }
   .status > span {
-    position: absolute; inset-block-end: -.4375rem; inset-inline: 0;
+    position: absolute; inset-block-end: -.25rem; inset-inline: 0;
     margin-inline: auto; width: fit-content; max-width: 100%; text-align: center;
     padding-inline: .5rem; border-radius: var(--rd-s); background: var(--bg);
   }

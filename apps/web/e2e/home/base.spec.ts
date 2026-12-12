@@ -41,7 +41,7 @@ test("desktop: Launches offers Retry when only one lane comes through", async (t
   await home.row("MOON").waitFor();
 });
 
-test("phone: Trending keeps the chart below both market explanations on a narrow screen", async (t) => {
+test("phone: Trending explains missing figures and leaves the chart clear on a narrow screen", async (t) => {
   const { page } = await openHome(t, { frame: "phone" });
   await page.setViewportSize({ width: 320, height: 640 });
   await page.route((url) => url.pathname === "/api/social/home", async (route) => {
@@ -57,18 +57,24 @@ test("phone: Trending keeps the chart below both market explanations on a narrow
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const tab = page.getByRole("tabpanel", { name: "Trending", exact: true });
   const row = tab.locator("[data-list-row]").filter({ has: page.getByRole("link", { name: /August/ }) });
-  const notes = row.locator(".lr-end [data-figure-explanation]");
-  const [cap, change, chart, price, buy] = await Promise.all([
-    notes.nth(0).boundingBox(),
-    notes.nth(1).boundingBox(),
+  const link = row.getByRole("link", { name: /August/ });
+  await row.locator("svg.k-spark").waitFor();
+  const summary = await link.ariaSnapshot();
+  assert.match(summary, /No market cap read for August/);
+  assert.match(summary, /unavailable|No trades|no reading yet|no full-window move/);
+  assert.equal(await row.locator(".lr-mc").count(), 0, "a missing cap is never shown as zero");
+  await checkPhoneChart(row);
+});
+
+async function checkPhoneChart(row: Locator) {
+  const [main, chart, buy] = await Promise.all([
+    row.locator(".k-row-main").boundingBox(),
     row.locator("svg.k-spark").boundingBox(),
-    row.locator('.k-row-sub > .num[aria-hidden="true"]').boundingBox(),
     row.getByRole("button", { name: /buy/i }).boundingBox(),
   ]);
-  assert.ok(cap && change && chart && price && buy);
-  assert.ok(price.x + price.width <= cap.x && cap.x + cap.width <= change.x && change.x + change.width <= buy.x);
-  assert.ok(chart.y >= change.y + change.height && chart.x + chart.width <= buy.x);
-});
+  assert.ok(main && chart && buy);
+  assert.ok(main.x + main.width <= chart.x && chart.x + chart.width <= buy.x, "chart between the coin details and Quick Buy");
+}
 
 /** The phone rotates its figures. Fast growth is part of the holder label there, a separate chip on desktop. */
 async function expectHolders(row: Locator, frame: Frame, count: number, change?: number, paused = false) {
@@ -275,9 +281,13 @@ for (const frame of FRAMES) {
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
     await home.page.evaluate(() => window.scrollBy(0, innerHeight));
+    const next = home.page.locator("[data-list-row]").filter({ visible: true }).nth(10);
     await home.page.waitForFunction(() => window.scrollY > 150);
+    const healthy = await next.boundingBox();
+    assert.ok(healthy);
     await stub.laneMode("stale");
     await warning.waitFor();
+    assert.equal((await next.boundingBox())?.y, healthy.y, "the interruption does not move the next action");
     const box = await warning.boundingBox();
     assert.ok(box && box.y >= 0 && box.y + box.height < 90, "the delayed-price warning stays in the header after scrolling");
     await stub.laneMode("full");
@@ -506,17 +516,25 @@ for (const frame of FRAMES) {
     await stub.rank(["AUG", "MOON"]);
     await eventually(async () => (await first())?.includes("August") ?? false, async () => `the first socket rank puts August first, found ${await first()}`);
     const liquidity = tab.locator('[title="Cetus pool liquidity: $90K"]');
+    if (frame === "desktop") {
+      // The compact table deliberately drops liquidity and sparklines below 1300px of table width.
+      await liquidity.waitFor({ state: "attached" });
+      assert.equal(await liquidity.isVisible(), false);
+      await home.page.setViewportSize({ width: 1728, height: 900 });
+    }
     await liquidity.waitFor();
     assert.equal(await liquidity.count(), 1, "only the coin with indexed reserves shows liquidity");
     await home.live({ scope: `pool:${poolOf(COINS.AUG!)}` });
     await stub.tick({ symbol: "AUG", tapeTrades: { buys: 18, sells: 6 } });
-    const split = tab.locator('[title$="18 buys and 6 sells in the last 24 hours"]');
+    const split = frame === "phone"
+      ? tab.locator('a[aria-description$="18 buys and 6 sells in the last 24 hours"]')
+      : tab.locator('[title$="18 buys and 6 sells in the last 24 hours"]:visible');
     await split.waitFor();
     if (frame === "desktop") {
       await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
       await stub.tick({ symbol: "MOON", tapeTrades: { buys: 12, sells: 3 } });
       await tab.locator('[data-tr="MOON"] [data-buys="80"]').waitFor();
-    } else assert.match(await split.innerText(), /18 buys · 6 sells/);
+    }
     await stub.tick({ symbol: "AUG", capPct: 0, marketOnly: true });
     await split.waitFor();
     const augustChart = list.first().locator("svg.k-spark path.ln");
@@ -527,14 +545,8 @@ for (const frame of FRAMES) {
     if (frame === "phone") {
       assert.equal(await list.nth(1).locator("svg.k-spark").count(), 0, "a coin without price history leaves the chart empty");
       await home.page.setViewportSize({ width: 320, height: 640 });
-      const august = list.first();
-      const [chart, price, buy] = await Promise.all([
-        august.locator("svg.k-spark").boundingBox(),
-        august.locator('.k-row-sub > .num[aria-hidden="true"]').boundingBox(),
-        august.getByRole("button", { name: /buy/i }).boundingBox(),
-      ]);
-      assert.ok(chart && price && buy, "the chart, price and quick buy fit on a narrow phone");
-      assert.ok(price.x + price.width <= chart.x && chart.x + chart.width <= buy.x, "the chart sits between the price and the quick buy");
+      await checkPhoneChart(list.first());
+      assert.match(await coinName("August").getAttribute("aria-description") ?? "", /Price \$/);
     }
     const original = await coinName("Paper Moon").elementHandle();
     assert.ok(original);
@@ -542,12 +554,15 @@ for (const frame of FRAMES) {
     const moving = waitForRowSlide(home.page, original);
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "14.25", usd_complete: false } });
     await moving;
-    const rankSplit = tab.locator('[title$="21 buys and 7 sells in the last 24 hours"]');
+    const rankSplit = frame === "phone"
+      ? tab.locator('a[aria-description$="21 buys and 7 sells in the last 24 hours"]')
+      : tab.locator('[title$="21 buys and 7 sells in the last 24 hours"]:visible');
     await rankSplit.waitFor();
-    const shortVolume = list.nth(1).locator('[title^="$14.25 priced subtotal of the volume"]:visible');
+    const shortVolume = list.nth(1).locator(frame === "phone"
+      ? 'a[aria-description*="$14.25 priced subtotal of the volume"]'
+      : '[title^="$14.25 priced subtotal of the volume"]:visible');
     await shortVolume.waitFor();
     if (frame === "desktop") await tab.locator('[data-tr="MOON"] [data-buys="75"]').waitFor();
-    else assert.match(await rankSplit.innerText(), /21 buys · 7 sells/);
     await eventually(async () => (await first())?.includes("Paper Moon") ?? false, "the second socket rank puts Paper Moon first");
     assert.equal(await coinName("Paper Moon").evaluate((element, previous) => element === previous, original), true);
     await stub.rank(["MOON", "AUG"], { MOON: { buys: 21, sells: 7 } }, { AUG: { usd: "0", usd_complete: true } });

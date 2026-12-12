@@ -476,19 +476,31 @@ function mergeLaneCoinStats(previous: HomeLaneStat | undefined, next: HomeLaneSt
   return older ? mergeHomeLaneStat(next, previous) : mergeHomeLaneStat(previous, next);
 }
 
-/** Merge observations for coins that appear in more than one lane. */
-export function laneStats(views: LaneViews): LiveStats {
-  const merged = new Map<string, HomeLaneStat>();
-  for (const lane of APP_HOME_COLUMNS) for (const coin of views[lane]?.coins.values() ?? []) {
+function mergeLaneView(merged: Map<string, HomeLaneStat>, view: HomeLaneView, markets?: ReadonlyMap<string, string | null>) {
+  for (const coin of view.coins.values()) {
     const stat = coin.s;
     if (stat.k === 0 && !hasLaneObservations(stat)) continue;
     const key = statKey(coin.coin);
+    if (markets && (!coin.pool || markets.get(key) !== coin.pool)) continue;
     merged.set(key, mergeLaneCoinStats(merged.get(key), stat));
+  }
+}
+
+/** Merge observations for coins that appear in more than one lane. */
+export function laneStats(views: LaneViews, retainedFor?: Board): LiveStats {
+  // While HTTP owns the rows, keep observations only for the same market.
+  // A stale lane cannot move a curve to Graduated without a matching DEX row.
+  const markets = retainedFor && new Map(APP_HOME_COLUMNS.flatMap((column) =>
+    retainedFor[column].map((row) => [statKey(row.coin_type), rowPool(row)] as const)));
+  const merged = new Map<string, HomeLaneStat>();
+  for (const lane of APP_HOME_COLUMNS) {
+    const view = views[lane];
+    if (view) mergeLaneView(merged, view, markets);
   }
   const stats = new Map<string, LiveStat>();
   for (const [key, stat] of merged) {
     const live = laneStat(stat);
-    if (live) stats.set(key, live);
+    if (live) stats.set(key, retainedFor ? { ...live, lifecycle: null } : live);
   }
   return stats;
 }
@@ -786,6 +798,18 @@ export function streamHealth(states: Iterable<MarketStreamState>): StreamHealth 
   }
   if (any && down) return "down";
   return stale ? "stale" : "live";
+}
+
+/** The socket can be healthy before prices are fenced. A refused pool cannot
+ * hold back the rest, but a feed with no live pool has not recovered. */
+export function poolFeedReady(requested: readonly string[], states: ReadonlyMap<string, MarketStreamState>): boolean {
+  let live = false;
+  for (const key of requested) {
+    const state = states.get(key);
+    if (state === "live") live = true;
+    else if (state !== "unavailable") return false;
+  }
+  return live;
 }
 
 /** A lane coin's stage, for arrivals. */

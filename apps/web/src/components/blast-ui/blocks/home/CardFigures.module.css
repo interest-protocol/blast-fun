@@ -112,7 +112,7 @@
 }
 
 /* Market cap is a size, not a gain: ink, never green. It is the card's headline, so it never gives way. */
-[data-blast-ui] .headline .marketCap { flex: none; color: var(--c-ink, #F5F5F7); font-weight: 700; }
+[data-blast-ui] .headline .marketCap { flex: none; color: var(--market-value); font-weight: 600; }
 [data-blast-ui] .headline .marketCap.emphasis { font-weight: var(--market-emphasis); }
 
 /* When a narrow card cannot hold the cap, the change and its window, the window ("24h") wraps onto a

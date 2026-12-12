@@ -48,7 +48,7 @@ import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
-import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
+import { useHomeBoard, useHomeTradeHistory, type StreamWord } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -105,6 +105,12 @@ function useWalletSheet() {
   }, [walletReady]);
 
   return { walletReady, sheetOpen, setSheetOpen };
+}
+
+/** Keep the status mounted for assistive technology. Only a visible notice
+ * needs to take space from the desktop trade ticker. */
+function launchesHeader(visible: boolean, streamWord: StreamWord) {
+  return { priorityLead: visible || !!streamWord, lead: <LaunchesStaleNotice visible={visible} streamWord={streamWord} /> };
 }
 
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
@@ -180,7 +186,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} walletReady={walletReady} />
   );
   usePublishHeaderExtras({
-    lead: launches ? <LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} /> : null,
+    ...(launches ? launchesHeader(staleLaneBoard, streamWord) : {}),
     buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
     names: tapeNames,
     railKeys: keys.actions,

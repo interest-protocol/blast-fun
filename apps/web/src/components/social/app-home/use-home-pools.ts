@@ -9,7 +9,7 @@ import { useLiveDiscovery } from "#web/components/launchpad/discovery/discovery-
 import { tabMarketStream, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
 import {
-  advanceLifecycle, extendTrail, launchRowOf, mergeStat, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey, streamHealth,
+  advanceLifecycle, extendTrail, launchRowOf, mergeStat, poolFeedReady, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey, streamHealth,
   type Arrival, type Board, type LiveStat, type StreamHealth, type Trail,
 } from "./app-home-live";
 
@@ -26,6 +26,8 @@ export type HomePools = Readonly<{
   /** The latest batch of arrivals, and its number (each batch glows and sounds once). */
   arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>;
   health: StreamHealth;
+  poolReady: boolean;
+  tracking: boolean;
   /** The pools of the rows in view. A change applies after `POOL_SET_DELAY_MS` plus jitter; the first at once. */
   setPools: (pools: readonly string[]) => void;
 }>;
@@ -110,7 +112,8 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
   const launchState = useLaunches(pages.new, homeWindow, enabled && discoverLaunches);
 
   const [poolList, setPools] = usePoolSet();
-  const [health, setHealth] = useState<StreamHealth>("live");
+  const [status, setStatus] = useState<{ list: string; health: StreamHealth; ready: boolean } | null>(null);
+  const currentStatus = enabled && status?.list === poolList ? status : null;
   const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
   const statsRef = useRef(new Map<string, LiveStat>());
   const trailsRef = useRef(new Map<string, Trail>());
@@ -119,7 +122,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     setWasEnabled(enabled);
     if (!enabled) {
       setFlush({ ...EMPTY_FLUSH, stats: flush.stats });
-      setHealth("live");
+      setStatus(null);
     }
   }
   useEffect(() => {
@@ -130,6 +133,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     let pending: Arrival[] = [];
     let trailed = false;
     let timer: number | null = null;
+    const requested = poolList.split(",");
     const pools = new Map<string, MarketStreamState>();
     const schedule = () => {
       timer ??= window.setTimeout(() => {
@@ -176,7 +180,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
       schedule();
     };
     const subscription = hub.subscribe({
-      pools: poolList.split(","),
+      pools: requested,
       expected: null,
       // Set only so curve lifecycle frames reach this listener; Home draws no candles.
       migration: () => null,
@@ -185,7 +189,7 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
         state: () => {},
         pool: (poolKey, state) => {
           pools.set(poolKey, state);
-          setHealth(streamHealth(pools.values()));
+          setStatus({ list: poolList, health: streamHealth(pools.values()), ready: poolFeedReady(requested, pools) });
         },
         stats: (frame) => {
           const key = statKey(frame.coin);
@@ -219,5 +223,6 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
       setFlush((current) => ({ ...current, arrivals: { items, seq: current.arrivals.seq + 1 } }));
     }
   }
-  return { curves, launches: launchState.launches, stats: flush.stats, trails: flush.trails, arrivals: flush.arrivals, health, setPools };
+  return { curves, launches: launchState.launches, stats: flush.stats, trails: flush.trails, arrivals: flush.arrivals,
+    health: currentStatus?.health ?? "live", poolReady: currentStatus?.ready ?? false, tracking: enabled && !!poolList, setPools };
 }

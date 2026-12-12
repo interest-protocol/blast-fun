@@ -46,7 +46,9 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
   const laneKey = APP_HOME_COLUMNS.filter((lane) => lanes.includes(lane)).join(",");
   const [publishedState, setPublishedState] = useState<{ key: string; state: MarketStreamState } | null>(null);
   const laneState = publishedState?.key === laneKey ? publishedState.state : null;
-  const laneless = laneState === "unavailable";
+  // Lane readiness belongs to the selected set. Discovery support belongs to
+  // the relay and survives a resubscription until the relay tells us otherwise.
+  const [laneless, setLaneless] = useState(false);
   const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
   const [wasLaneless, setWasLaneless] = useState(laneless);
   if (wasLaneless !== laneless) {
@@ -94,6 +96,8 @@ export function useHomeLive(lanes: readonly AppHomeColumn[]): HomeLive {
       expected: null,
       listener: {
         state: (state) => {
+          if (state === "unavailable") setLaneless(true);
+          if (state === "live" || state === "stale") setLaneless(false);
           connected = state === "live";
           if (!connected) {
             // A reconnect must not replay arrivals accumulated before the gap.

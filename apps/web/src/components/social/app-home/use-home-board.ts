@@ -256,9 +256,9 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const stats = useMemo(() => {
     // Membership can fall back to HTTP. Keep the last dated observations for
     // coins still present, comparing each field against the read independently.
-    const lane = laneStats(lanesLive.views);
+    const lane = laneStats(lanesLive.views, showLaneBoard ? undefined : data?.columns);
     return pools.stats.size ? withLegacyPoolMetrics(lane, pools.stats, !legacyMetrics || hadMarketFallback) : lane;
-  }, [lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback]);
+  }, [lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback, showLaneBoard, data?.columns]);
   const board = useMemo(() => {
     if (!data && !showLaneBoard) return null;
     const columns = data?.columns ?? EMPTY_BOARD;
@@ -267,8 +267,8 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
-  const ready = laneless ? pools.health === "live" : lanesLive.laneReady;
-  const streamWord = useStreamWord(followed.length > 0, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
+  const ready = laneless ? pools.poolReady : lanesLive.laneReady;
+  const streamWord = useStreamWord(followed.length > 0 && (!laneless || pools.tracking), live.health, ready, () => void read.refetch({ cancelRefetch: false }));
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [inView, observeRow] = useRowsInView();

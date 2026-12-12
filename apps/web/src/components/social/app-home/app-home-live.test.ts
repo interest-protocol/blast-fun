@@ -9,7 +9,7 @@ import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView
 
 import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  poolFeedReady, rowPool, statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
 
@@ -466,6 +466,18 @@ test("stream health follows the socket and the stream's freshness, not one pool"
   assert.equal(streamHealth([]), "live");
 });
 
+test("fallback recovery waits for the current pool set, even on a healthy socket", () => {
+  const keys = ["first", "next"];
+  assert.equal(poolFeedReady([], new Map()), false);
+  assert.equal(poolFeedReady(keys, new Map([["first", "live"], ["previous", "live"]])), false);
+  for (const state of ["connecting", "recovering", "paused", "stale", "over_budget", "reconnecting"] as const) {
+    assert.equal(poolFeedReady(keys, new Map([["first", "live"], ["next", state]])), false);
+  }
+  assert.equal(poolFeedReady(keys, new Map([["first", "unavailable"], ["next", "unavailable"]])), false);
+  assert.equal(poolFeedReady(keys, new Map([["first", "unavailable"], ["next", "live"]])), true);
+  assert.equal(poolFeedReady(keys, new Map([["first", "live"], ["next", "live"]])), true);
+});
+
 test("lane arrivals: new launches and fresh graduations", () => {
   const before = view([laneCoin(1, 0, { born: 100 })]);
   const launch = laneCoin(2, 1, { born: 200 });
@@ -497,6 +509,21 @@ test("live board: buys and sells re-rank Bonding while New stays in launch order
   assert.deepEqual(sold.new.map((row) => row.symbol), ["C9", "C1", "C2"]);
   assert.deepEqual(sold.graduating.map((row) => row.symbol), ["C3", "C2"]);
   assert.deepEqual(columns(0).graduating.map((row) => row.symbol), ["C3"]);
+});
+
+test("retained lane prices follow the same pool without promoting an HTTP curve to a DEX", () => {
+  const read = { new: [coin(1), coin(2)], graduating: [], graduated: [] };
+  const migrated = stat({ l: "migrated", h: 44, m: "17000.00", p: 10_000 });
+  const retained = laneStats({ graduated: view([
+    laneCoin(1, 0, { s: migrated, pool: `cetus:${ID(7)}` }),
+    laneCoin(2, 1, { s: migrated }),
+  ]) }, read);
+  assert.equal(retained.has(statKey(coin(1).coin_type)), false);
+  assert.equal(retained.get(statKey(coin(2).coin_type))?.holders, 44);
+  assert.equal(retained.get(statKey(coin(2).coin_type))?.marketCapUsd, "17000.00");
+  const board = liveBoard(read, [], retained);
+  assert.deepEqual(board.graduated, []);
+  assert.deepEqual(board.new.map(rowPool), read.new.map(rowPool));
 });
 
 test("live board: migration-ready stays in Bonding and migration removes both copies", () => {
