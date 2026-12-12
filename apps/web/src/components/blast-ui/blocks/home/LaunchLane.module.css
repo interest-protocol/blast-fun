@@ -1,5 +1,9 @@
-/* One surface for the heading, rows and coin badges in a Launches lane. */
+/* Keep the first 3rem the same colour as the sticky heading. Even a long
+   list returns to the page ground within the first screen. Only the paint fades. */
 [data-blast-ui] .surface:global(.k-card) {
-  --card-ground: var(--card);
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--card) 3rem, transparent 96%);
+  background-size: 100% min(100%, 36rem);
+  background-repeat: no-repeat;
   box-shadow: none;
 }
