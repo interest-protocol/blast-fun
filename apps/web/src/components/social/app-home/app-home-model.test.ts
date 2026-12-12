@@ -22,7 +22,7 @@ import {
   ringOf,
   type AppHomePrefs,
 } from "./app-home-model.ts";
-import type { LiveStat } from "./app-home-live.ts";
+import { laneStat, type LiveStat } from "./app-home-live.ts";
 import { windowMove } from "./desktop/trending-rows.ts";
 import { rankVolume } from "../coin-home/home-model.ts";
 
@@ -249,6 +249,19 @@ const stat = (over: Partial<LiveStat> = {}): LiveStat => ({
   checkpoint: 10, atMs: NOW, lifecycle: "live", marketCapUsd: "50000.00", changeBps: 900, holders: null, holdersAtMs: over.holders == null ? null : over.atMs ?? NOW, progressBps: 3_000, windows: {}, ...over,
 });
 
+test("on a socket-only graduated row a price without supply cannot undo a pool update", () => {
+  const row = coin("a", { venue: "cetus", lifecycle: "migrated", price_usd: null, live_inputs: undefined,
+    market_cap_usd: "148000.00", change_24h_bps: 380, progress_bps: 10_000 });
+  const pool = stat({ atMs: NOW, lifecycle: "migrated", marketCapUsd: "177600.00", changeBps: 2_380, holders: 323 });
+  const price = { coin_type: row.coin_type, usd_price: "0.000178", as_of_ms: NOW + 1_000 };
+  const withoutPrice = liveFigures(row, { window: "24h", stat: pool });
+  assert.equal(withoutPrice.marketCapUsd, "177600.00");
+  for (const as_of_ms of [NOW - 1_000, NOW, NOW + 1_000]) {
+    const live = liveFigures(row, { window: "24h", price: { ...price, as_of_ms }, stat: pool });
+    assert.deepEqual([live.priceUsd, live.marketCapUsd, live.changeBps, live.holders], [price.usd_price, "177600.00", 2_380, 323]);
+  }
+});
+
 test("live figures: a newer coin_stats frame drives cap, change and holders; a frame without holders keeps them", () => {
   const row = coin("a");
   const live = liveFigures(row, { stat: stat({ holders: 41 }), window: "24h" });
@@ -454,6 +467,32 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
   assert.equal(liveFigures(curve, { window: "24h", stat: flow }).volume.text, "$723", "a price-only checkpoint cannot fence a curve volume");
   const socialOnly = { ...curve, activity: { ...curve.activity, to_ms: NOW + 1 } };
   assert.equal(liveFigures(socialOnly, { window: "24h", stat: flow }).volume.text, "$723", "a newer social summary has no indexed volume of its own");
+});
+
+test("joining a lane cannot put a previous day back on a filling curve", () => {
+  const snapshot = coin("a", { venue: "blast_curve", lifecycle: "migrated", curve: { lifecycle: "live" }, price_as_of_ms: NOW - 8_000, change_24h_bps: -526,
+    activity: { ...coin("a").activity, window: "24h", bought: [{ usd: "64.61", usd_complete: true, atoms: "1" }] } });
+  const held = { k: 50, t: NOW - 8_000, l: "live" as const, c: -526, h: 4, m: "20000", p: 500,
+    w: { "24h": ["64.61", -2377] as [string, number] } };
+  const joined = laneStat({ ...held, dv: ["320.87", true, 50, NOW - 67_614_157] })!;
+  const figures = liveFigures(snapshot, { window: "24h", stat: joined, nowMs: NOW });
+  assert.equal(figures.volume.text, "$65");
+  assert.equal(figures.changeBps, -526);
+  const moved = { ...joined, lifecycle: "migrated" as const };
+  assert.equal(liveFigures(snapshot, { window: "24h", stat: moved }).volume.usd, "320.87", "the stream can see migration first");
+  const updated = laneStat({ ...held, c: 0, t: NOW + 100, dv: ["67.89", true, 51, NOW + 100] })!;
+  const after = liveFigures(snapshot, { window: "24h", stat: updated, nowMs: NOW + 100 });
+  assert.deepEqual([after.changeBps, after.volume.usd], [0, "67.89"]);
+  const migrated = coin("a", { venue: "cetus", lifecycle: "migrated", activity: snapshot.activity });
+  assert.equal(liveFigures(migrated, { window: "24h", stat: joined }).volume.usd, "320.87", "a curve subtotal cannot replace a DEX observation");
+});
+
+test("a stale positive curve sample cannot make a quiet day look active", () => {
+  const row = coin("b", { venue: "blast_curve", lifecycle: "live", last_trade_ms: NOW - 100_000_000,
+    activity: { ...coin("b").activity, window: "24h", events: 0 } });
+  const flow = stat({ dayVolume: { usd: "676.49", complete: true, checkpoint: 33, atMs: NOW - 103_125_258 } });
+  const figures = liveFigures(row, { window: "24h", stat: flow, nowMs: NOW });
+  assert.deepEqual([figures.volume.usd, figures.liveTradeWindow, figures.changeBps], [null, null, null]);
 });
 
 test("HTTP can advance the presale clock without wiping the socket's confirmed DEX count", () => {

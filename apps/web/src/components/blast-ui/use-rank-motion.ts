@@ -51,7 +51,7 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
     return {
       row,
       frames: old ? moveFrames(row, old, position, twoDimensional) : [{ opacity: 0 }, { opacity: 1 }],
-      easing: old ? EASE_IN_OUT : EASE_OUT,
+      easing: old && !twoDimensional ? EASE_IN_OUT : EASE_OUT,
     };
   });
   cancelAnimations(animations);
@@ -100,7 +100,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     }
     if (!reordered(before.rows, positions)) return;
     animateMoves(animations.current, rows, positions, before.rows, {
-      duration: before.view === view ? 180 : 240, paused, twoDimensional: order !== undefined,
+      duration: order !== undefined ? 235 : before.view === view ? 180 : 240, paused, twoDimensional: order !== undefined,
     });
   });
 

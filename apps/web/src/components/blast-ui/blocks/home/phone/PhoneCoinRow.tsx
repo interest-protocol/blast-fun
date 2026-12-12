@@ -15,7 +15,7 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
-import { missingFigureWords, popView, type TradePop } from "../desktop/coin.ts";
+import { missingFigureWords, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
@@ -35,7 +35,7 @@ export type PhoneCoinRowProps = Readonly<{
   onQuickBuy: (coin: PhoneCoin) => void;
   /** This row's buy is on its way: the bolt spins and further taps are ignored. */
   busy?: boolean;
-  /** The latest trade on this coin; a new `id` pops its bubble once beside the market cap. */
+  /** The latest trade on this coin; a new `id` briefly replaces the secondary figures. */
   pop?: TradePop | null;
   /** Counts the user's own finished buys of this coin; each new count wobbles the row once. */
   bought?: number;
@@ -107,7 +107,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -121,11 +121,10 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
             row showed its ticker and its age and nothing else. `RichLabel` still speaks the age, and
             the coin page has it. The links stay: they are last and `flex: none`, so when they do not
             fit only they wrap, and on the widest held rows there is room for them. */}
-        <CoinMeta activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
+        <CoinMeta pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
-        <Pop pop={pop} />
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
         {change}
         {chart}
@@ -142,7 +141,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
@@ -151,10 +150,9 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
-        <CoinMeta activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
+        <CoinMeta pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
-        <Pop pop={pop} />
         {marketCap ? (
           <span className="lr-mc">
             <span className="vh">Market cap </span>
@@ -196,13 +194,6 @@ function useFigures(coin: PhoneCoin) {
     marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
     change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
-}
-
-/** The trade bubble. Keyed by the trade, so each new trade replays it and an unrelated render never does. */
-function Pop({ pop }: Readonly<{ pop?: TradePop | null }>) {
-  if (!pop) return null;
-  const { tier, text } = popView(pop);
-  return <i aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={tier} key={pop.id}>{text}</i>;
 }
 
 function hasLinks(links: PhoneCoin["links"]): boolean {

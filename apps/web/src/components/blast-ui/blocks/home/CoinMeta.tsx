@@ -6,13 +6,14 @@ import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
 import { fastHolderGrowth, holdersLabel, holdersText, type RecentHolderChange } from "./holder-count-text.ts";
-import { countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
+import { popView, type TradePop, countNoun, shownCount, type Standouts } from "./desktop/coin.ts";
 import { useFeedLive } from "./feed-live.tsx";
 import { figureSlot, rankFigures, type FigureSlot } from "./figure-rank.ts";
 import { useFigureTurn } from "./figure-turn.ts";
 import styles from "./CoinMeta.module.css";
 
 export type CoinMetaProps = Readonly<{
+  pop?: TradePop | null;
   /** Leads the line, before every figure: the ticker on a line row. */
   lead?: ReactNode;
   /**
@@ -247,7 +248,38 @@ function metaParts({ agePart, figures, lead, press, rotating, trail }: Readonly<
   ].filter((part): part is Drawn => part !== null);
 }
 
-export function CoinMeta({ lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
+function tradeCueForLine(oneLine: boolean, press: boolean, pop: CoinMetaProps["pop"]) {
+  return oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null;
+}
+
+// A held phone row may leave less than 90px beside Sell. Give up the
+// redundant side word first, then fit the whole signed amount and its unit.
+function fitTradeCue(node: HTMLSpanElement) {
+  const line = node.parentElement;
+  if (!line) return;
+  const fit = () => {
+    const room = line.clientWidth - 1;
+    if (room <= 0) return;
+    node.removeAttribute("data-tight");
+    node.toggleAttribute("data-tight", node.offsetWidth > room);
+    node.style.setProperty("--cue-fit", String(Math.min(1, room / Math.max(1, node.offsetWidth))));
+  };
+  fit();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(fit);
+  observer.observe(line);
+  return () => observer.disconnect();
+}
+
+function TradeCue({ pop }: { pop: TradePop }) {
+  const cue = popView(pop);
+  const side = pop.side === "buy" ? "Buy" : "Sell";
+  return <span ref={fitTradeCue} className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
+    {cue.text !== side && <span>{side} </span>}{cue.text}
+  </span>;
+}
+
+export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activity, standout = {}, oneLine = false, onFirstBuy, compact = false, tight = false }: CoinMetaProps) {
   const feedLive = useFeedLive();
   // The phone's rich row names itself from this line and from `RichLabel`, which says "2m old" in
   // words, so a bare "2m" here made a reader hear the age twice. The eye still needs it.
@@ -257,16 +289,19 @@ export function CoinMeta({ lead, trail, age, holders, holderChange, activity, st
   // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
   // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
-  const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
+  const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
+  const press = compact && firstBuy;
   const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, tight, traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
   const figures = slotFigures(plan, figureSlot(plan.candidates, plan.slots, turn));
   const parts = metaParts({ agePart, figures, lead, press, rotating: plan.rotating, trail });
-  if (!parts.length) return null;
+  const cue = tradeCueForLine(oneLine, press, pop);
+  if (!parts.length && !cue) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
+      {cue}
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>

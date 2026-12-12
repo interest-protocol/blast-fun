@@ -287,3 +287,9 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   });
   return [...cash, ...(coins ?? []).map((coin) => walletHolding(coin, hidden))];
 }
+
+/** Positions can request membership. Only a visible wallet or trading rows need its live prices. */
+export function holdingsDemand(open: boolean, walletOpen: boolean, rowTrades: boolean, filterPositions: boolean) {
+  const prices = open || walletOpen || rowTrades;
+  return { prices, read: prices || filterPositions, refresh: rowTrades || filterPositions };
+}

@@ -8,7 +8,6 @@
  * already read; nothing here polls.
  */
 import clsx from "clsx";
-import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -30,12 +29,11 @@ import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/block
 import { keysInOrder, type HomeAction, type HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH } from "#web/components/blast-ui/nav.ts";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useSoundSwitch } from "../../settings/use-sound-switch";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
-import { useSignInGate, useSocialViewer } from "../../SignInGate";
+import { useOpenSignIn, useSocialViewer } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
 import { followingWindow, LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
@@ -45,6 +43,7 @@ import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
+import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
@@ -92,16 +91,24 @@ function keysQuiet(target: EventTarget | null): boolean {
   return /^(input|textarea|select)$/i.test(target.tagName) || target.isContentEditable;
 }
 
-export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
-  const nowMs = useNow(serverNowMs, 30_000);
-  const router = useRouter();
-  const run = useShellActions();
-  const viewer = useSocialViewer();
+function useWalletSheet() {
   const { pending: walletPending } = useHomeHeaderWallet();
   const accountState = useHeaderAccountState(walletPending);
   const switchingWallet = useAccountSwitchPending();
   const walletReady = accountState === "signed-in" && !switchingWallet;
-  const gate = useSignInGate();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  if (!walletReady && sheetOpen) setSheetOpen(false);
+  useEffect(() => {
+    if (walletReady) return () => closeWallet("drawer");
+  }, [walletReady]);
+
+  return { walletReady, sheetOpen, setSheetOpen };
+}
+
+export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
+  const nowMs = useNow(serverNowMs, 30_000);
+  const viewer = useSocialViewer();
+  const { walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
   const { keys, tabs } = useDesktopPrefs();
   const balances = usePayBalances();
   const swap = useSwap();
@@ -120,15 +127,9 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   const [filtersOpen, setFiltersOpen] = useSlotOpen(`${tab}:${home.view}:${home.lane}`);
   const [orderOpen, setOrderOpen] = useState(false);
   const [headerOpen, setHeaderOpen] = useState<HeaderPopover | undefined>(undefined);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [feedback, setFeedback] = useState(false);
 
-  if (!walletReady && sheetOpen) setSheetOpen(false);
-  useEffect(() => {
-    if (walletReady) return () => closeWallet("drawer");
-  }, [walletReady]);
-
-  const signIn = () => { if (!run("openSignIn")) router.push(gate.signInHref); };
+  const signIn = useOpenSignIn();
   const signedOut = useSignedOut();
   // Signed out, the chip is off whatever was saved; pressing it signs in.
   const following = home.following && !signedOut;
@@ -139,10 +140,13 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     restartTrending();
   };
   const onFollowing = () => signedOut ? signIn() : setFollowing(!home.following);
+  const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
-    rowTrades: trading && tab !== "posts",
+    rowTrades: (trading && tab !== "posts"),
+    filterPositions: switches.onlyHeld,
   });
+  const personal = useLaunchFilters(switches, portfolio.positions, signIn);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
@@ -234,6 +238,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
               filters={tabsRowFilters()}
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
+              launchFilters={launches && personal.controls}
               search={<HomeSearch coins={searchCoins} helpKey={keys.actions.help} hotkey={keys.actions.search} nowMs={nowMs} onHotkeys={openHotkeys} />}
               order={{
                 onMove: (moved, to) => saveTabOrder(moveTab(tabs, moved, to)),
@@ -256,7 +261,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
                   * that collapses to a single lane under the threshold reads as its own list instead of the one above continuing.
                   */}
                 <div className={clsx("k-card list", (home.view === "grid" || tab === "launches") && "bare")}>
-                {tab === "launches" ? <LaunchesPanel {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
+                {tab === "launches" ? <LaunchesPanel personal={personal} {...ctx} {...growing("launches")} board={board} figuresOf={figuresOf} live={live} observe={observe} pops={trades.pops} read={read} staleLaneBoard={staleLaneBoard} stats={stats} view={home.view} />
                   : <TrendingPanel {...ctx} {...listing("trending")} board={board} following={following} live={streaming} onAll={() => setFollowing(false)}
                     onFollowing={onFollowing} onWindow={pickTimeframe} signedOut={signedOut} tradeHistory={tradeHistory} view={home.view} window={timeframe} />}
                 </div>

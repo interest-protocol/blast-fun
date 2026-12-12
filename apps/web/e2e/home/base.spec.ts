@@ -70,6 +70,19 @@ test("phone: Trending keeps the chart below both market explanations on a narrow
   assert.ok(chart.y >= change.y + change.height && chart.x + chart.width <= buy.x);
 });
 
+/** The phone rotates its figures. Fast growth is part of the holder label there, a separate chip on desktop. */
+async function expectHolders(row: Locator, frame: Frame, count: number, change?: number, paused = false) {
+  const state = frame === "phone" && paused ? "attached" : "visible";
+  const growth = frame === "phone" && change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
+  const label = `${count} holders${growth}`;
+  if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state });
+  else await row.getByTitle(label, { exact: true }).waitFor({ state });
+  if (frame === "desktop" && change !== undefined) {
+    const delta = `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} ${Math.abs(change) === 1 ? "holder" : "holders"}`;
+    await row.getByTitle(`${delta} over 5 minutes`, { exact: true }).waitFor();
+  }
+}
+
 type SeenPop = Readonly<{ row: string | null; animation: string }>;
 type PopLog = { __pops: SeenPop[] };
 
@@ -82,7 +95,7 @@ async function watchPops(page: Page) {
     new MutationObserver((records) => {
       for (const node of records.flatMap((record) => [...record.addedNodes])) {
         if (!(node instanceof Element)) continue;
-        for (const pop of [node, ...node.querySelectorAll(".hm-pop")].filter((element) => element.matches(".hm-pop"))) {
+        for (const pop of [node, ...node.querySelectorAll("[data-side][data-tier]")].filter((element) => element.matches("[data-side][data-tier]"))) {
           log.__pops.push({ row: pop.closest("[data-e2e-row]")?.getAttribute("data-e2e-row") ?? null, animation: getComputedStyle(pop).animationName });
         }
       }
@@ -182,6 +195,30 @@ for (const frame of FRAMES) {
     assert.match(await split.innerText(), /21 buys · 7 sells/);
   });
 
+  test(`${frame}: Positions and Following toggle independently and clear back to all launches`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const group = home.page.getByRole("group", { name: "Filter launches" });
+    const positions = group.getByRole("button", { name: "Positions" });
+    const following = group.getByRole("button", { name: "Following" });
+    await home.row("PICO").waitFor();
+    if (frame === "phone") {
+      const first = await positions.boundingBox();
+      const last = await following.boundingBox();
+      assert.ok(first && last);
+      assert.ok(Math.abs(first.x + last.x + last.width - home.page.viewportSize()!.width) <= 2, "center the pair");
+      assert.ok(first.height <= 36 && last.x - first.x - first.width >= 7, "two compact, separate controls");
+    }
+    // MOON is held and bought by a followed trader. PICO is neither.
+    for (const [button, held, followed] of [[positions, true, false], [following, true, true], [positions, false, true], [following, false, false]] as const) {
+      await button.click();
+      await group.getByRole("button", { name: "Positions", pressed: held }).waitFor();
+      await group.getByRole("button", { name: "Following", pressed: followed }).waitFor();
+      await home.row("PICO").waitFor({ state: held || followed ? "hidden" : "visible" });
+      await home.row("MOON").waitFor();
+    }
+    await home.expectNoDialog();
+  });
+
   test(`${frame}: Launches loads and updates over the socket when Home HTTP returns 503`, async (t) => {
     const home = await openHome(t, { frame, homeHttpUnavailable: true });
     const snapshot = await home.context.request.get("/api/app/home?window=24h&live_metrics=1");
@@ -191,15 +228,14 @@ for (const frame of FRAMES) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await stub.tick({ symbol: "MOON", holders: 321, volume: 723 });
-    await moon.locator('[data-holder-count="321"]').waitFor();
-    await moon.locator('[data-holder-change="281"]').waitFor();
+    await expectHolders(moon, frame, 321, 281);
     await moon.locator('[title="24h volume: $723"]').waitFor();
     const cap = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
     await eventually(async () => {
       const shown = marketCap(await rowText(moon));
       return shown !== undefined && Math.abs(shown - cap.cap) / cap.cap < 0.006;
     }, "the price-only update changes market cap");
-    await moon.locator('[data-holder-change="281"]').waitFor();
+    await expectHolders(moon, frame, 321, 281);
     await moon.locator('[title="24h volume: $723"]').waitFor();
 
     await home.context.setOffline(true);
@@ -210,7 +246,7 @@ for (const frame of FRAMES) {
     await reconnected;
     await home.live({ scope: "home:new" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
-    await moon.locator('[data-holder-count="322"]').waitFor();
+    await expectHolders(moon, frame, 322);
     await moon.locator('[title="24h volume: $724"]').waitFor();
 
     await stub.laneMode("no-lanes");
@@ -221,8 +257,8 @@ for (const frame of FRAMES) {
     await fallback;
     await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
     await home.page.getByText("Showing last available launches", { exact: true }).waitFor();
-    await moon.locator('[data-holder-count="322"]').waitFor();
-    await moon.locator('[title="24h volume: $724"]').waitFor();
+    await expectHolders(moon, frame, 322, undefined, true);
+    await moon.locator('[title="24h volume: $724"]').waitFor({ state: frame === "phone" ? "attached" : "visible" });
   });
 
   test(`${frame}: a cold retained Launches snapshot says its data is stale`, async (t) => {
@@ -245,27 +281,29 @@ for (const frame of FRAMES) {
       await row.waitFor();
       await home.live({ scope: `pool:${poolOf(COINS[symbol]!)}` });
       const updated = await stub.tick({ symbol, holders, volume, capPct: 20 });
-      await row.locator(`[data-holder-count="${holders}"]`).waitFor();
-      if (symbol === "MOON") await row.locator('[data-holder-change="281"]').waitFor();
-      await row.locator(`[title="24h volume: $${volume}"]`).waitFor();
+      // A stale publisher freezes the phone's rotating slot. Both figures must update in place.
+      await expectHolders(row, frame, holders, symbol === "MOON" ? 281 : undefined, true);
+      const daily = row.locator(`[title="24h volume: $${volume}"]`);
+      await daily.waitFor({ state: frame === "phone" ? "attached" : "visible" });
+      if (frame === "phone") assert.ok(await daily.isVisible() || await row.locator(`[title^="${holders} holders"]`).isVisible());
       await eventually(async () => {
         const shown = marketCap(await rowText(row));
         return shown !== undefined && Math.abs(shown - updated.cap) / updated.cap < 0.006;
-      }, `${symbol} market cap from the pool`);
+      }, async () => `${symbol} market cap near $${updated.cap} from the pool (row says "${await rowText(row)}")`);
     }
     if (frame === "desktop") {
       const tide = home.row("TIDE");
       await tide.scrollIntoViewIfNeeded();
       await home.live({ scope: `pool:${poolOf(COINS.TIDE!)}` });
       await stub.tick({ symbol: "TIDE", holders: 324, volume: 726 });
-      await tide.locator('[data-holder-count="324"]').waitFor();
+      await expectHolders(tide, frame, 324);
     }
     await stale.waitFor();
     await stub.tick({ symbol: "AUG", holders: 333, volume: 735 });
     await stub.laneMode("full");
     await stale.waitFor({ state: "hidden" });
     const august = home.row("AUG");
-    await august.locator('[data-holder-count="333"]').waitFor();
+    await expectHolders(august, frame, 333);
     await august.locator('[title="24h volume: $735"]').waitFor();
   });
 
@@ -314,8 +352,7 @@ for (const frame of FRAMES) {
         const shown = marketCap(now);
         return now !== before && shown !== undefined && Math.abs(shown - state.cap) / state.cap < 0.006 && now.includes(`${change}%`);
       }, async () => `${kind} ${symbol}: market cap near $${Math.round(state.cap)} and ${change}% (row says "${await rowText(row)}"; before "${before}")`);
-      await row.locator(`[data-holder-count="${holders}"]`).waitFor();
-      await row.locator('[data-holder-change="281"][title="281 more holders over 5 minutes"]').waitFor();
+      await expectHolders(row, frame, holders, 281);
       await row.locator('[title="24h volume: $723"]').waitFor();
     }
     await home.context.setOffline(true);
@@ -329,8 +366,7 @@ for (const frame of FRAMES) {
     await moon.waitFor();
     await home.live({ scope: "home:new" });
     await stub.tick({ symbol: "MOON", holders: 39, volume: 724 });
-    await moon.locator('[data-holder-count="39"]').waitFor();
-    await moon.locator('[data-holder-change="-1"][title="1 fewer holder over 5 minutes"]').waitFor();
+    await expectHolders(moon, frame, 39, -1);
     await moon.locator('[title="24h volume: $724"]').waitFor();
   });
 
@@ -372,52 +408,63 @@ for (const frame of FRAMES) {
     const list = tab.locator("[data-list-row]");
     await stub.rank([]);
     await home.page.getByText("Nothing trending yet", { exact: true }).waitFor();
-    await stub.rank(["AUG", "MOON"], { AUG: { buys: 18, sells: 6 } });
+    // Every revision changes a visible figure on each layout. The phone pins volume on a graduated
+    // row while the desktop table has a separate Trades column.
+    const rank = (symbols: string[], trades: number) => stub.rank(symbols, {
+      AUG: { buys: trades - 6, sells: 6, dexVolumeUsd: `${trades * 10}.00` },
+    });
+    const hasFigure = async (row: Locator, trades: number) => {
+      const prefix = frame === "phone" ? `24h volume: $${trades * 10}` : `${trades} trades in the last`;
+      return await row.locator(`[title^="${prefix}"]`).count() > 0;
+    };
+    await rank(["AUG", "MOON"], 24);
     const august = tab.getByRole("link", { name: /August/ }).first();
     await august.waitFor();
     const notice = home.page.getByText("Live rankings. Market details unavailable.");
     await notice.waitFor();
-    assert.ok(await list.first().locator('[title^="24 trades in the last"]').count() > 0);
+    assert.ok(await hasFigure(list.first(), 24));
     assert.match(await list.first().innerText(), /\$[\d.]/, "rank volume is visible");
     assert.equal(await list.getByRole("button", { name: /buy/i }).count(), 0, "the rank alone gives no trade route");
     const original = await august.elementHandle();
     assert.ok(original);
     const moving = waitForRowSlide(home.page, original);
-    await stub.rank(["MOON", "AUG"], { AUG: { buys: 19, sells: 6 } });
+    await rank(["MOON", "AUG"], 25);
     await moving;
     await eventually(async () => /August/.test(await list.nth(1).innerText()), "the next rank moves August down");
-    assert.ok(await list.nth(1).locator('[title^="25 trades in the last"]').count() > 0);
+    assert.ok(await hasFigure(list.nth(1), 25));
     await home.context.setOffline(true);
     await home.page.waitForFunction(() => !navigator.onLine);
     const stale = home.page.getByText("Showing last available rankings", { exact: true });
     await stale.waitFor();
-    assert.ok(await list.nth(1).locator('[title^="25 trades in the last"]').count() > 0, "disconnect holds the last confirmed figures");
+    assert.ok(await hasFigure(list.nth(1), 25), "disconnect holds the last confirmed figures");
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true);
     await notice.waitFor({ state: "hidden" });
-    await stub.rank(["MOON", "AUG"], { AUG: { buys: 20, sells: 6 } });
+    await rank(["MOON", "AUG"], 26);
     const reconnected = home.page.waitForEvent("websocket", (socket) => new URL(socket.url()).host === new URL(STUB_URL).host);
     await home.context.setOffline(false);
     await reconnected;
     await stale.waitFor({ state: "hidden" });
     await notice.waitFor();
-    await eventually(async () => await list.nth(1).locator('[title^="26 trades in the last"]').count() > 0, "the new socket confirms its current snapshot");
+    await eventually(() => hasFigure(list.nth(1), 26), "the new socket confirms its current snapshot");
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true);
     recover = true;
     const retry = home.page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" });
     await retry.click();
     await notice.waitFor({ state: "detached" });
-    assert.ok(await list.nth(1).locator('[title^="26 trades in the last"]').count() > 0, "a successful but older HTTP page keeps the live August row");
+    assert.ok(await hasFigure(list.nth(1), 26), "a successful but older HTTP page keeps the live August row");
     const moon = list.first().getByRole("button", { name: /buy/i });
     assert.equal(await moon.count(), 1, "the coin present in the recovered HTTP page has its trade route");
     await home.page.unroute(matchesTrending);
+    // The full desktop table reveals its liquidity column above 1300px of table width.
+    if (frame === "desktop") await home.page.setViewportSize({ width: 1920, height: 900 });
     await tab.locator('[title="Cetus pool liquidity: $90K"]').waitFor();
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "the same row receives the full market details");
-    await stub.rank(["MOON", "AUG"], { AUG: { buys: 21, sells: 6 } });
+    await rank(["MOON", "AUG"], 27);
     const hydrated = list.nth(1);
-    await eventually(async () => await hydrated.locator('[title^="27 trades in the last"]').count() > 0, "the hydrated row uses the newer ranked count");
+    await eventually(() => hasFigure(hydrated, 27), "the hydrated row uses the newer ranked figure");
     await home.context.setOffline(true);
     await stale.waitFor();
-    assert.ok(await hydrated.locator('[title^="27 trades in the last"]').count() > 0, "disconnect holds the hydrated row's newer count");
+    assert.ok(await hasFigure(hydrated, 27), "disconnect holds the hydrated row's newer figure");
     assert.equal(await august.evaluate((element, previous) => element === previous, original), true, "a hydrated row keeps its last ranked figures too");
   });
 
@@ -668,7 +715,7 @@ for (const frame of FRAMES) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5, fees: { quote: "3000000", meme: "0" } });
     const [moonPop] = await popOn(home.page, "MOON");
     assert.deepEqual((await seenPops(home.page)).map((pop) => pop.row), ["MOON"], "one trade, one pop, on its own row");
-    assert.notEqual(moonPop?.animation, "hm-pop-rm");
+    assert.match(moonPop?.animation ?? "", /trade-in/, "the amount animates into the detail line");
     const ticker = home.page.getByRole("link", { name: /bought 5 SUI of Paper Moon/ });
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
@@ -681,7 +728,7 @@ for (const frame of FRAMES) {
     await home.setReducedMotion(true);
     await stub.emitTrade({ symbol: "HALO", side: "buy", sui: 9 });
     const [haloPop] = await popOn(home.page, "HALO");
-    assert.equal(haloPop?.animation, "hm-pop-rm", "reduced motion: the pop fades in place");
+    assert.equal(haloPop?.animation, "none", "reduced motion shows the amount without movement");
     const lastBuy = home.page.getByRole("link", { name: /bought 9 SUI of Halo/ });
     await lastBuy.waitFor();
     const moving = await home.page.locator(".tk-in").evaluateAll((els) => els.map((e) => getComputedStyle(e)).filter((style) => style.display !== "none" && style.animationName !== "none").map((style) => style.animationName));
@@ -727,7 +774,7 @@ for (const frame of FRAMES) {
     const [, fill] = await Promise.all([
       home.wallet.approve(),
       expectTradeReceipt(home.page, /Bought AUG/, request),
-      home.row("AUG").locator(".hm-pop").waitFor({ timeout: 15_000 }),
+      home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
     ]);
     const buySlot = home.page.locator(".k-toast-dock[data-y-position=top]");
     assert.equal(await buySlot.locator(".k-toast", { hasText: /Bought AUG/ }).filter({ visible: true }).count(), 1);

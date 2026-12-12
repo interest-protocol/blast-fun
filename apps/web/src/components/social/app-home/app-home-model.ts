@@ -444,8 +444,7 @@ function holderFigures(row: AppHomeCoin, live: LiveInputs): Pick<LiveFigures, "h
   };
 }
 
-/** Newest wins: a live figure replaces the read's only when it was observed after the read's own. */
-export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigures {
+function marketFigures(row: AppHomeCoin, live: LiveInputs) {
   let figures: Figures = {
     priceUsd: row.price_usd,
     marketCapUsd: row.market_cap_usd,
@@ -453,9 +452,21 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
     progressBps: row.progress_bps,
     asOfMs: row.price_as_of_ms,
   };
-  figures = withMetric(row, withPrice(row, figures, live.price), live.metric);
+  // Socket-only rows lack supply and baselines. Their quote updates price independently
+  // and must not date the old lane cap and move ahead of a newer pool observation.
+  const quoted = withPrice(row, figures, live.price);
+  const priceOnly = !row.live_inputs && quoted !== figures;
+  figures = withMetric(row, priceOnly ? figures : quoted, live.metric);
   if (live.progressBps != null && row.progress_bps !== 10_000) figures = { ...figures, progressBps: live.progressBps };
   figures = withStat(row, figures, live.stat);
+  const change = windowChange(row, figures, live);
+  if (priceOnly) figures = { ...figures, priceUsd: quoted.priceUsd, asOfMs: Math.max(quoted.asOfMs ?? 0, figures.asOfMs ?? 0) };
+  return { ...figures, ...change };
+}
+
+/** Newest wins: a live figure replaces the read's only when it was observed after the read's own. */
+export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigures {
+  const figures = marketFigures(row, live);
   const recentRead = newerVolume(recentVolumeOf(row.volume_5m), recentVolumeOf(live.rank?.metrics.volume_5m));
   const recentVolume = newerVolume(recentRead, live.stat?.recentVolume);
   // A coin quiet for a day shows no move in any window, whatever a stream says: that would be its quote's drift.
@@ -468,9 +479,8 @@ export function liveFigures(row: AppHomeCoin, live: LiveInputs = {}): LiveFigure
   const tradedSince = (volume.dexTrades ?? 0) > 0 || (volume.tapeTrades?.buys ?? 0) + (volume.tapeTrades?.sells ?? 0) > 0
     || (swaps?.count === 0 && Number(recentVolume?.usd ?? 0) > 0 && recentVolume!.atMs > swaps.to_ms);
   const quiet = !tradedSince && quietForDay(row, Math.max(row.activity.to_ms, live.nowMs ?? 0));
-  const change = windowChange(row, figures, live);
   const health = traderHealthOf(live.stat, live.window ?? HOME_DEFAULT_WINDOW, live.nowMs, live.feedLive === false, row);
-  return { ...figures, ...(quiet ? { ...change, changeBps: null } : change), ...holderFigures(row, live), ...volume, recentVolume, health };
+  return { ...figures, changeBps: quiet ? null : figures.changeBps, ...holderFigures(row, live), ...volume, recentVolume, health };
 }
 
 function rankHasNewerDexRead(rank: LiveInputs["rank"], read: AppHomeCoin["dex_swaps"]): rank is NonNullable<LiveInputs["rank"]> {
@@ -585,8 +595,13 @@ function windowFlow(stat: LiveStat | undefined, window: HomeTrendingWindow, obse
 function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeTrendingWindow, dexRead: AppHomeCoin["dex_swaps"]) {
   const volume = live.stat?.dayVolume;
   if (window !== "24h" || !volume) return undefined;
-  // The social activity clock cannot replace an indexed volume sample.
-  if (!dexRead && row.dex_volume === undefined) return volume;
+  // Before migration the whole market is the curve. A newer full-day pool read
+  // covers it, unlike a followed account, another timeframe or a single DEX pool.
+  if (!dexRead && row.dex_volume === undefined) {
+    const curveDay = row.venue === "blast_curve" && (row.curve?.lifecycle ?? row.lifecycle) !== "migrated"
+      && live.stat?.lifecycle !== "migrated" && row.activity.scope === "pool" && row.activity.window === window;
+    return curveDay && row.activity.to_ms > volume.atMs ? undefined : volume;
+  }
   const checkpoint = dexRead?.market_checkpoint ?? (row.dex_volume !== undefined ? row.live_inputs?.price_checkpoint : undefined);
   const observedAt = dexRead?.to_ms ?? row.activity.to_ms;
   return volume.checkpoint >= (checkpoint ?? 0) && volume.atMs >= observedAt ? volume : undefined;

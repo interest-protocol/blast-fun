@@ -39,6 +39,7 @@ import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
 import { useRowFigures } from "../use-home-rows";
 import { useFollowingRows } from "../use-following-rows";
 import { FollowingEmpty, FollowingFailed } from "../FollowingEmpty";
+import type { LaunchSelection } from "../LaunchFilters";
 import { useFilteredLaunches } from "../use-filtered-launches";
 import styles from "./DesktopHome.module.css";
 
@@ -114,6 +115,15 @@ function launchesEmpty(column: AppHomeColumn, status: Readonly<{ failed: boolean
   return status.failed && !status.current ? "Filters did not load" : "No match";
 }
 
+function laneDisplay(column: AppHomeColumn, status: ReturnType<ReturnType<typeof useFilteredLaunches>["status"]>, board: Board["board"], personal: LaunchSelection, count: number) {
+  const active = status.active || personal.active;
+  return {
+    empty: launchesEmpty(column, { ...status, active }, board),
+    loading: personal.waiting || (!count && !status.current && !status.failed),
+    showEmptyDance: status.current && column === "graduating" && !active && board?.[column].length === 0,
+  };
+}
+
 function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows" | "empty" | "failed" | "loading" {
   if (hasCards) return "rows";
   if (current) return "empty";
@@ -158,8 +168,21 @@ function revealBelowPinnedBar(panel: HTMLElement, target: EventTarget) {
 
 const LANE_ITEMS = APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }));
 
+/** A filter change releases a paused lane before the next row can be bought. */
+function useHeldLaunches(lanes: Parameters<typeof useLaneHold>[0], key: string) {
+  const { held, hold, release } = useLaneHold(lanes, key);
+  const heldView = useMemo(() => {
+    const current = held && lanes[held.column];
+    return held && current ? heldLane(held.rows, current) : null;
+  }, [lanes, held]);
+  const shown = held && heldView ? { ...lanes, [held.column]: heldView.rows } : lanes;
+  const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
+  return { held, hold, release, shown, isInactive };
+}
+
 /** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
-export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
+  personal: LaunchSelection;
   read: Board["read"];
   board: Board["board"];
   live: Board["live"];
@@ -176,23 +199,17 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
-  const { lanes } = filtered;
+  const lanes = personal.filter(filtered.lanes);
   const limit = shownRows("launches", presses);
-  const { held, hold, release } = useLaneHold(lanes, filtered.holdKey);
-  const heldView = useMemo(() => {
-    const current = held && lanes[held.column];
-    return held && current ? heldLane(held.rows, current) : null;
-  }, [lanes, held]);
-  const shown = held && heldView ? { ...lanes, [held.column]: heldView.rows } : lanes;
-  const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
+  const { held, hold, release, shown, isInactive } = useHeldLaunches(lanes, filtered.holdKey + personal.key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
-  const staleNotice = <LaunchesStaleNotice className={styles.note} visible={staleLaneBoard} />;
+  const staleNotice = <>{personal.notice}<LaunchesStaleNotice className={styles.note} visible={staleLaneBoard} /></>;
 
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
-    group: JSON.stringify(["launches", column, choices[column], limit]),
+    group: JSON.stringify(["launches", column, choices[column], limit, personal.key]),
     order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
@@ -212,6 +229,8 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
     });
   };
 
+  if (personal.failed) return <div role="tabpanel" aria-label="Launches">{personal.notice}</div>;
+
   const laneSelector = <Seg aria-label="Lane" fit onValueChange={(next) => {
     pickPinnedLane(lanePanel.current, () => home.pickLane(next));
     release();
@@ -222,7 +241,8 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
     const rows = visible(lane);
     const cards = rowsOf(lane, "grid", rows);
     const status = filtered.status(lane);
-    const state = gridState(cards.length > 0, status.current, status.failed);
+    const display = laneDisplay(lane, status, board, personal, cards.length);
+    const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
       <div className={`gc-tabs ${styles.laneSwitch}`}>{laneSelector}</div>
       {staleNotice}
@@ -232,7 +252,7 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
         onPointerMove: (event) => { if (mouse(event)) hold(lane, IDLE_RELEASE_MS); },
         onPointerLeave: (event) => { if (mouse(event)) release(); },
       } }}>{cards}</DesktopCoinGrid> : null}
-      {state === "empty" ? <HomeGridEmpty title={launchesEmpty(lane, status, board)} /> : null}
+      {state === "empty" ? <HomeGridEmpty title={display.empty} /> : null}
       <ListEnd key={lane} label="Loading more coins" more={hasMore(lane)} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
       {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">{launchesEmpty(lane, status, board)}</p> : null}
@@ -255,16 +275,14 @@ export function LaunchesPanel({ read, board, live, stats, staleLaneBoard, figure
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
               arrival={glow.rows.has(column) ? glow.seq : undefined}
-              empty={launchesEmpty(column, status, board)}
+              {...laneDisplay(column, status, board, personal, rows.length)}
               filter={laneFilterOf(column, home.choice(column))}
               failed={status.failed}
               filtersOpen={filtersOpen === column}
               hidden={UNBACKED_FIELDS[column]}
               lane={column}
-              loading={!rows.length && !status.current && !status.failed}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
                 hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
-              showEmptyDance={status.current && column === "graduating" && !status.active && board?.[column].length === 0}
               onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
               onFiltersOpenChange={(open) => {
                 // Keep the filter trigger visible if the board switches to one lane while it is open.

@@ -8,6 +8,7 @@ import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/bl
 import {
   atomsDecimal,
   heldBuy,
+  holdingsDemand,
   liveCoin,
   liveSummary,
   nextTicks,
@@ -170,4 +171,12 @@ test("the holdings list explains presale funds included in the headline, preserv
   const unknown = { ...COIN, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
   const priced = liveCoin(unknown, 1.1);
   assert.deepEqual([priced.value_usd, priced.pnl_usd, priced.pnl_multiple], ["1100.00", null, null]);
+});
+
+test("Positions reads membership without activating portfolio price subscriptions", () => {
+  assert.deepEqual(holdingsDemand(false, false, false, true), { prices: false, read: true, refresh: true });
+  assert.deepEqual(holdingsDemand(false, false, false, false), { prices: false, read: false, refresh: false });
+  assert.equal(holdingsDemand(false, false, true, true).prices, true);
+  assert.equal(holdingsDemand(true, false, false, false).prices, true);
+  assert.equal(holdingsDemand(false, true, false, false).prices, true);
 });

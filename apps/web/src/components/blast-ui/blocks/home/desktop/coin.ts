@@ -1,3 +1,4 @@
+import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
@@ -120,12 +121,25 @@ export function quickBuyTip(setting: Pick<QuickBuySetting, "amount" | "coin" | "
   return shift ? { say, hint: QUICK_BUY_SHIFT_HINT } : { say };
 }
 
+function greenBuy(usd: string | number): boolean {
+  const value = typeof usd === "number" ? exactNumber(usd) : exactDecimal(usd);
+  return value !== null && atLeastPow10(value, 2);
+}
+
 /** The bubble's tier and text: sells stay small, buys of $100 or more fill green, $1K and up shorten to K. */
 export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge"; text: string }> {
-  const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : Number(pop.usd) >= 100 ? "big" : "small";
+  const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : greenBuy(pop.usd) ? "big" : "small";
   const amount = pop.usd === null ? pop.quote : readableUsd(String(pop.usd));
   const text = amount ? `${pop.side === "sell" ? "−" : "+"}${amount}` : pop.side === "buy" ? "Buy" : "Sell";
   return { tier, text };
+}
+
+/** A description on the row link, never a live region that interrupts the reader on every fill. */
+export function tradeDescription(pop: TradePop | null | undefined): string | undefined {
+  if (!pop) return undefined;
+  const { text } = popView(pop);
+  if (pop.usd === null && !pop.quote) return text;
+  return (pop.side === "buy" ? "Buy " : "Sell ") + text;
 }
 
 /**

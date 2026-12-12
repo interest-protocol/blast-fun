@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -18,6 +18,8 @@ import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { statKey } from "../app-home-live";
+import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -50,6 +52,7 @@ import {
   liveSummary,
   nextTicks,
   NO_TICKS,
+  holdingsDemand,
   portfolioPriceCoins,
   sellAtoms,
   spend,
@@ -99,12 +102,14 @@ export type PortfolioInput = Readonly<{
   trading: boolean;
   /** Prefetch the active wallet holdings for the desktop board’s Sell buttons. */
   rowTrades?: boolean;
+  filterPositions?: boolean;
   /** The screen's own sheet state (its P key); the hook keeps one when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }>;
 
 export type Portfolio = Readonly<{
+  positions: Positions;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
@@ -192,8 +197,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
   const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
-  const { state, coins, holdingsReady } = usePortfolioFigures({
-    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token: viewer.getAccessToken,
+  const { state, coins, holdingsReady, positions } = usePortfolioFigures({
+    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
   const ticks = useTicks(state, coins);
 
@@ -452,6 +457,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
 
   return {
     state,
+    positions,
     desktop,
     phone,
     quickSell,
@@ -466,13 +472,14 @@ function hasPricedSubtotal(state: PortfolioSummaryState, hidden: boolean): boole
   return !hidden && state.status === "ready" && state.summary.total_usd === null && state.summary.unpriced_assets === true;
 }
 
-function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, board, token }: Readonly<{
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
   summaryUpdatedAt: number;
   address: string | undefined;
   open: boolean;
   rowTrades: boolean;
+  filterPositions: boolean;
   board: PortfolioInput["board"];
   token: AccessTokenSource | undefined;
 }>) {
@@ -482,13 +489,14 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   }, [portfolio, shellState]);
   // The phone's wallet sheet lists the same holdings as desktop Portfolio.
   const walletOpen = useWalletView() === "wallet";
-  const { holdings, owned, dataUpdatedAt, holdingsReady } = useHoldings({ token, open, walletOpen, rowTrades, address, summary: portfolio, summaryUpdatedAt });
+  const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
+  const { holdings, owned, dataUpdatedAt, holdingsReady, positions } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const streamed = usePortfolioPrices(owned);
   const prices = useMemo(() => boardPrices(streamed, owned, board), [streamed, owned, board]);
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
     [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
-  return { state, coins, holdingsReady };
+  return { state, coins, holdingsReady, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */
@@ -546,23 +554,21 @@ const noToken = async () => null;
  */
 function useHoldings(input: Readonly<{
   token: AccessTokenSource | undefined;
-  open: boolean;
-  walletOpen: boolean;
-  rowTrades: boolean;
+  demand: ReturnType<typeof holdingsDemand>;
   address: string | undefined;
   summary: SocialPortfolio | null;
   summaryUpdatedAt: number | undefined;
 }>) {
-  const { token, open, walletOpen, rowTrades, address, summary, summaryUpdatedAt } = input;
+  const { token, demand, address, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
-  const wanted = Boolean(address) && (open || walletOpen || rowTrades) && token !== undefined && summary !== null;
+  const wanted = Boolean(address) && demand.read && token !== undefined && summary !== null;
   const currentWalletSync = (full: SocialPortfolio | undefined) => {
     const expected = summary?.wallet_sync;
     const received = full?.wallet_sync;
     if (expected?.status !== "ready" || received?.status !== "ready") return false;
     return !expected.checkpoint || !received.checkpoint || BigInt(received.checkpoint) >= BigInt(expected.checkpoint);
   };
-  const catchingUp = (data: SocialPortfolio | undefined) => wanted && rowTrades && data !== undefined && !currentWalletSync(data);
+  const catchingUp = (data: SocialPortfolio | undefined) => wanted && demand.refresh && data !== undefined && !currentWalletSync(data);
   const { data, dataUpdatedAt, isError } = useQuery({
     ...portfolioQuery(token ?? noToken, undefined, false, address),
     // A summary refresh also enables the full read if the open sheet still has an older copy.
@@ -577,7 +583,12 @@ function useHoldings(input: Readonly<{
   }, client);
   const holdings = address && summary ? data ?? (isError ? summary : null) : null;
   const holdingsReady = !isError && currentWalletSync(data) && dataUpdatedAt >= (summaryUpdatedAt ?? 0);
-  return { holdings, owned: holdings ?? summary, dataUpdatedAt, holdingsReady };
+  const positions = useMemo<Positions>(() => {
+    if (isError || summary?.wallet_sync?.status === "stale" || holdings?.wallet_sync?.status === "stale" || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
+    if (!holdings || !holdingsReady) return "pending";
+    return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
+  }, [holdings, holdingsReady, isError, summary, wanted]);
+  return { holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, positions };
 }
 
 /** The stream's prices, with each board row's streamed price for the held coins it lists (curve coins too). */
@@ -597,17 +608,29 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
 
 /** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
 function usePortfolioPrices(portfolio: SocialPortfolio | null): LivePrices {
-  const [prices, setPrices] = useState<LivePrices>(() => new Map());
   const wanted = portfolioPriceCoins(portfolio, coinKey).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
-  useEffect(() => {
-    if (!subscriptionKey) return;
+  const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);
+  return useSyncExternalStore(quotes.subscribe, quotes.read, quotes.read);
+}
+
+// Each interval of live demand owns its quotes. Closing and reopening the
+// same wallet starts at snapshot prices until the first new frame arrives.
+function portfolioQuotes(subscriptionKey: string) {
+  let prices: LivePrices = new Map();
+  function subscribe(notify: () => void) {
+    if (!subscriptionKey) return () => {};
     const priceCoins = subscriptionKey.split("|");
-    const receive = (frame: DisplayPriceFrame) => setPrices((previous) => withFrame(previous, priceCoins, frame));
+    const receive = (frame: DisplayPriceFrame) => {
+      const next = withFrame(prices, priceCoins, frame);
+      if (next === prices) return;
+      prices = next;
+      notify();
+    };
     const subscription = tabMarketStream()?.subscribe({ pools: [], priceCoins, expected: null, listener: { state: () => {}, prices: receive } });
     return () => subscription?.stop();
-  }, [subscriptionKey]);
-  return prices;
+  }
+  return { subscribe, read: () => prices };
 }
 
 function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: DisplayPriceFrame): LivePrices {

@@ -18,13 +18,14 @@ const mascot = /src="\/blast-ui\/launches\/blast-girl-dance\.png"/;
 const emptyBoard = { new: [], graduating: [], graduated: [] };
 const noop = () => {};
 
-function DesktopGrid({ pending = false, prefs = APP_HOME_DEFAULT_PREFS }: Readonly<{ pending?: boolean; prefs?: AppHomePrefs }>) {
+function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT_PREFS }: Readonly<{ pending?: boolean; failed?: boolean; prefs?: AppHomePrefs }>) {
   const home = useHomeController(prefs, noop);
   const read = useQuery({
     queryKey: ["fixture"], queryFn: () => new Promise<AppHome>(() => {}),
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: emptyBoard, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
   return <LaunchesPanel
+    personal={{ controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
     board={pending ? null : emptyBoard}
     figuresOf={() => { throw new Error("The fixture has no coins"); }}
@@ -57,6 +58,13 @@ test("an empty desktop Launches grid shows Blast Girl and its lane message", () 
   assert.match(html, mascot);
   assert.match(html, /New launches land here live/);
   assert.doesNotMatch(renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid pending /></PresetPrefsProvider>), mascot);
+});
+
+test("a failed personal filter never claims the lane is empty", () => {
+  const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid failed /></PresetPrefsProvider>);
+  assert.match(html, /Positions unavailable/);
+  assert.doesNotMatch(html, mascot);
+  assert.doesNotMatch(html, /No match/);
 });
 
 test("a remembered lane is the server's first frame: the desktop grid and the phone pager", () => {

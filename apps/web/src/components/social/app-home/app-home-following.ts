@@ -120,8 +120,13 @@ export function followingState(read: Readonly<{ rows: number; failed: boolean; s
 }
 
 /** A Following row a followed account bought in the window; a coin they only sold is left out. */
-export function boughtByFollows(row: AppHomeCoin): boolean {
+export function boughtByFollows(row: Pick<HomeCoin, "activity">): boolean {
   return row.activity.buyers > 0;
+}
+
+/** Launches has its own eligibility rules, including graduated presales. Match by type before filtering its lanes. */
+export function followedBuyKeys(coins: readonly HomeCoin[]): ReadonlySet<string> {
+  return new Set(coins.filter(boughtByFollows).map(coin => statKey(coin.coin_type)));
 }
 
 /**
@@ -163,6 +168,11 @@ type FollowingPageNumber = Readonly<{ page: number; pages: number }>;
 export function followingSettled(read: readonly FollowingPageNumber[] | undefined, failed: boolean): boolean {
   if (read === undefined) return false;
   return failed || !followingHasMore(read);
+}
+
+export function followingTruncated(read: readonly FollowingPageNumber[]): boolean {
+  const last = read.at(-1);
+  return read.length >= FOLLOWING_PAGE_CAP && last !== undefined && last.page < last.pages;
 }
 
 export function followingHasMore(read: readonly FollowingPageNumber[]): boolean {

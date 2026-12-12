@@ -5,6 +5,9 @@
   flex: none;
 }
 
+/* Center the absolute progress ring on the artwork, inside the tile's asymmetric margins. */
+[data-blast-ui] .tile > :global(.lr2-ic) { position: relative; }
+
 [data-blast-ui] .verified {
   position: absolute;
   right: 0;

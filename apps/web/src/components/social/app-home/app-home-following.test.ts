@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { HomeCoin, HomeTrader } from "@blast/core/modules/social/contracts/home.ts";
 
-import { boughtByFollows, discoverRows, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
+import { boughtByFollows, discoverRows, followedBuyKeys, FOLLOWING_PAGE_CAP, followedOrder, followingColumn, followingNeedsMore, followingSettled, followingTruncated, followingState, followingPools, followingRows, winningTraders, withMarketFigures } from "./app-home-following.ts";
 import { statKey } from "./app-home-live.ts";
 
 const LAUNCH = `0x${"a".repeat(64)}`;
@@ -18,6 +18,13 @@ function coin(key: string, over: Partial<Record<keyof HomeCoin, unknown>> = {}):
     ...over,
   } as unknown as HomeCoin;
 }
+
+test("a full Following read signals only pages left out by its cap", () => {
+  const read = Array.from({ length: FOLLOWING_PAGE_CAP }, (_, i) => ({ page: i + 1, pages: FOLLOWING_PAGE_CAP + 1 }));
+  assert.equal(followingTruncated(read.slice(0, -1)), false);
+  assert.equal(followingTruncated(read), true);
+  assert.equal(followingTruncated(read.map(item => ({ ...item, pages: FOLLOWING_PAGE_CAP }))), false);
+});
 
 test("following rows: bonding and graduated coins only, each once, as board rows", () => {
   const curve = coin("1");
@@ -38,6 +45,14 @@ test("following rows: bonding and graduated coins only, each once, as board rows
   assert.equal(done!.progress_bps, 10_000);
   assert.equal(done!.volume_usd, "1234.50");
   assert.equal(followingRows([coin("6", { mobile_market: undefined })])[0]!.market_cap_usd, null);
+});
+
+test("Launches matches followed buys including migrated sales and excludes sell-only rows", () => {
+  const graduated = coin("a", { presale_id: PRESALE, launch_id: null, lifecycle: "migrated", curve: null,
+    sale: { start_ms: 1 }, activity: { buyers: 1 } });
+  const held = coin("b", { activity: { buyers: 2 } });
+  const sold = coin("c", { activity: { buyers: 0, sellers: 2 } });
+  assert.deepEqual(followedBuyKeys([graduated, held, sold, graduated]), new Set([statKey(graduated.coin_type), statKey(held.coin_type)]));
 });
 
 test("followed coins: one a followed account bought shows; one they only sold does not", () => {
