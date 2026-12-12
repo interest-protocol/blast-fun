@@ -481,7 +481,7 @@ function WatchlistContent({ props }: Readonly<{ props: ListProps }>) {
   const retryWatchlist = useWatchlistRetry();
   const ids = [...snapshot.ids].slice(0, HOME_COINS_MAX_IDS);
   const query = useQuery({
-    ...coinsByIdsQuery(ids, props.window, undefined, true),
+    ...coinsByIdsQuery(ids, props.window, undefined, "market"),
     enabled: viewer.signedIn && ids.length > 0,
     refetchInterval: (query) => pollInterval(PERSONAL_MARKET_POLL_MS, query),
   }, client);

@@ -12,6 +12,7 @@ import { encodeCoinWire } from "@blast/core/modules/launchpad-coin/wire.ts";
 import { coinScreenFixture } from "../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
 import { launchIdOf, type BoardCoin } from "./board.ts";
 import { coinRewrites, FIXTURE_DEPLOYMENT, rewrite } from "./coin-fixtures.ts";
+import { homeCoin } from "./reads.ts";
 import { json, type Route, type RouteRequest } from "./route.ts";
 
 /** The window `socialHomeCoinsPath` leaves out of the query, as the contract's default. */
@@ -45,7 +46,13 @@ function homeCoins(request: RouteRequest): Response {
     window,
     clock_ms: clock,
     as_of: { checkpoint: 100, timestamp_ms: clock - 1_000, lag_ms: 1_000 },
-    coins: found.flatMap(([, coin]) => (coin ? [request.live.board.row(coin.n, window, true, true)] : [])),
+    // Through the same builder Home's own route uses, not `board.row` raw. The raw row carries seven
+    // fields the app's Home keeps to itself -- market_cap_usd, volume_usd, last_trade_ms,
+    // progress_bps, known_deployer, hot, links -- and the published row is a strict object, so a
+    // reply holding them is rejected whole. The coin page read one and got `isError` on every poll:
+    // no liquidity, no buyers, no volume, a skeleton where each number belongs. Home was fine the
+    // whole time, which is what kept it hidden.
+    coins: found.flatMap(([, coin]) => (coin ? [homeCoin(request.live.board, coin, window, request.url)] : [])),
     missing: found.flatMap(([key, coin]) => (coin ? [] : [key])),
   });
 }

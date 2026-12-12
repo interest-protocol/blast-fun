@@ -196,8 +196,11 @@ export function Fact({ label, children, timing }: Readonly<{ label: string; chil
   return <div data-market-fact={label} {...numberTiming(timing)}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
+/** One cell of the row: what it is called, what it reads, and when its number last moved. */
+export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming }>;
+
 export function MarketOverview({
-  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
@@ -205,12 +208,18 @@ export function MarketOverview({
   supply?: ReactNode;
   venue?: string | null; tradeId?: string | null;
   timing?: NumberTiming;
+  /**
+   * The row this screen wants, in its own order, in place of the facts below. The coin page reads
+   * Liquidity, 24h volume, Buyers, Holders and Top; a sale reads its own. Same row, same cells, so
+   * the two screens cannot drift apart in how a figure is drawn -- only in which figures they show.
+   */
+  facts?: readonly MarketFact[];
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
   const holdersValue = holders == null ? holdersFigure : holders.toLocaleString("en-US");
   const volumeValue = volumeFigure ?? (volume == null ? null : readableUsd(volume));
-  const facts: ReadonlyArray<{ label: string; value: ReactNode; timing?: NumberTiming }> = [
+  const facts: readonly MarketFact[] = given ?? [
     { label: "FDV", value: fdvValue, timing: fdvTiming },
     { label: "Holders", value: holdersValue },
     { label: "Volume 24h", value: volumeValue },
