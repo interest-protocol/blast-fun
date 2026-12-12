@@ -15,16 +15,11 @@ import { classifiedActivityBody, venueTradesBody } from "../../../../packages/co
 import { candleFixtureBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 import { curvePoolBody, venuePoolBody, wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { launchIdOf, type BoardCoin } from "./board.ts";
-import { coinRewrites, rewrite } from "./coin-page.ts";
+import { coinRewrites, rewrite, venuePoolOf } from "./coin-fixtures.ts";
 import { json, type Route, type RouteRequest } from "./route.ts";
 
 /** The intervals the chart's chips offer; anything else falls back to a minute. */
 const INTERVALS = new Set(["1m", "5m", "15m", "1h", "4h", "1d", "1w"]);
-
-/** This coin's venue pool, the one its committed migration opened. Its own, as its launch id is. */
-export function venuePoolOf(n: number): string {
-  return `0x${(n + 40_000).toString(16).padStart(64, "0")}`;
-}
 
 /** The board coin a launch id or pool id names, or null when the stub does not carry it. */
 function coinByLaunch(request: RouteRequest, id: string): BoardCoin | null {

@@ -143,8 +143,8 @@
    */
   .shell:has(:global([data-coin-page])) > .deskHeader {
     --home-measure: none;
-    --home-gutter-left: var(--shell-page-inline, var(--page-gutter));
-    --home-gutter-right: var(--shell-page-inline, var(--gap));
+    --home-gutter-left: var(--shell-page-inline);
+    --home-gutter-right: var(--shell-page-inline);
   }
 }
 
