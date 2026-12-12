@@ -124,7 +124,8 @@ const relay = new MarketStreamRelay(() => {
     },
   };
   upstreams.set(upstream, topics);
-  setTimeout(() => reply({ type: "hello", protocol: 1, provenance: provenance(checkpoint) }), 50);
+  // Subscribe before the first controlled tick, including just after an offline/online transition.
+  queueMicrotask(() => reply({ type: "hello", protocol: 1, provenance: provenance(checkpoint) }));
   return upstream;
 }, { network: "mainnet", deployment: FINGERPRINT }, displayPrices, undefined, feed as never);
 
@@ -239,7 +240,7 @@ type ControlBody = {
   laneMode?: StubLaneMode;
   homeHttpUnavailable?: boolean;
   empty?: boolean;
-  splits?: Readonly<Record<string, { buys: number; sells: number }>>;
+  splits?: Readonly<Record<string, { buys: number; sells: number; dexVolumeUsd?: string }>>;
   volumes?: Readonly<Record<string, NonNullable<Parameters<StubLive["tick"]>[0]["recentVolume"]>>>;
 } & Record<string, unknown>;
 
@@ -249,7 +250,8 @@ function stubRank({ symbols, splits, volumes }: ControlBody): Response {
   }
   const asOfMs = Date.now();
   const rows = symbols.map((symbol, index) => {
-    const sides = splits?.[symbol];
+    const split = splits?.[symbol];
+    const sides = split && { buys: split.buys, sells: split.sells };
     const volume = volumes?.[symbol];
     const trades = sides ? sides.buys + sides.sells : null;
     const coin = board.bySymbol(symbol);
@@ -257,7 +259,8 @@ function stubRank({ symbols, splits, volumes }: ControlBody): Response {
     return {
       key: row.presale_id ?? row.coin_type, coin_type: row.coin_type, symbol: row.symbol, name: row.name,
       icon_url: row.icon_url, lifecycle: row.lifecycle, venue: row.venue, score: symbols.length - index,
-      volume_source: "activity", volume_usd: row.volume_usd, volume_complete: true, volume_below_cent: false,
+      volume_source: split?.dexVolumeUsd === undefined ? "activity" : "dex_volume",
+      volume_usd: split?.dexVolumeUsd ?? row.volume_usd, volume_complete: true, volume_below_cent: false,
       activity_events: row.activity.events, participants: row.activity.participants,
       trade_scope: sides ? "cetus_bluefin" : null, trades, traders: trades === 0 ? 0 : null,
       ...(sides && { trade_sides: sides }),

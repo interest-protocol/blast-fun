@@ -27,7 +27,7 @@ export const stub = {
   emitTrade: (input: Parameters<StubLive["trade"]>[0]) => call<{ activity_id: string }>("trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
-  rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number }>>,
+  rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number; dexVolumeUsd?: string }>>,
     volumes?: Readonly<Record<string, NonNullable<CoinStatsFrame["volume_5m"]>>>) =>
     call<{ ok: true }>("rank", { symbols, splits, volumes }),
   /** A new coin at the top of a lane; the live lanes frame follows. */
