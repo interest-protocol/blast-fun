@@ -24,6 +24,8 @@ type OrderRow = Readonly<{
   coin_key: string;
   buyer_address: string;
   amount_mist: string;
+  price_version: string;
+  hours: number;
   state: PromotionState;
   digest: string | null;
   started_at: Date | null;
@@ -31,13 +33,15 @@ type OrderRow = Readonly<{
   pulled_reason: string | null;
 }>;
 
-const COLUMNS = "id, coin_key, buyer_address, amount_mist, state, digest, started_at, ends_at, pulled_reason";
+const COLUMNS = "id, coin_key, buyer_address, amount_mist, price_version, hours, state, digest, started_at, ends_at, pulled_reason";
 
 export function promotionRecordOf(row: OrderRow): PromotionRecord {
   return {
     promotion_id: row.id,
     coin_key: row.coin_key,
     state: row.state,
+    price_version: row.price_version,
+    hours: row.hours,
     price_mist: row.amount_mist,
     digest: row.digest,
     started_at_ms: row.started_at === null ? null : row.started_at.getTime(),
@@ -219,7 +223,7 @@ export function settleVerdict(
 const PROMOTION_CLAIM_LOCK = 4_681_221_903_765_344_297n;
 
 export type PromotionClaim =
-  | Readonly<{ status: "held"; order: PromotionRecord }>
+  | Readonly<{ status: "held"; order: PromotionRecord; created: boolean }>
   | Readonly<{ status: "refused"; reason: "already_promoted" | "no_spot"; freeAtMs: number | null }>;
 
 /**
@@ -234,17 +238,20 @@ export type PromotionClaim =
  */
 export async function claimPromotionSpot(
   orders: PromotedOrders,
-  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; spots: number; now: Date }>,
+  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; hours: number; spots: number; now: Date }>,
 ): Promise<PromotionClaim> {
   await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [PROMOTION_CLAIM_LOCK.toString()]);
   await sweepPromotions(orders, request.now);
   const opening = await readPromotionOpening(orders, request);
-  if (opening.ownHold) return { status: "held", order: opening.ownHold };
+  // `created` is read from inside the lock, never from a look taken before it:
+  // two asks from one buyer can both see no hold, and only one of them makes
+  // it. The other must not treat that shared hold as its own to give up.
+  if (opening.ownHold) return { status: "held", order: opening.ownHold, created: false };
   if (opening.coinTaken) return { status: "refused", reason: "already_promoted", freeAtMs: opening.freeAtMs };
   if (opening.taken >= request.spots || !holdsAvailable(opening)) {
     return { status: "refused", reason: "no_spot", freeAtMs: opening.freeAtMs };
   }
-  return { status: "held", order: await holdPromotion(orders, request) };
+  return { status: "held", order: await holdPromotion(orders, request), created: true };
 }
 
 /**
@@ -253,15 +260,15 @@ export async function claimPromotionSpot(
  */
 export async function holdPromotion(
   orders: PromotedOrders,
-  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; now: Date }>,
+  request: Readonly<{ coinKey: string; buyer: string; amountMist: bigint; priceVersion: string; hours: number; now: Date }>,
 ): Promise<PromotionRecord> {
   const { rows } = await orders.write<OrderRow>(
     "mission_control_promoted_coin",
     `INSERT INTO mission_control_promoted_coin
-       (coin_key, buyer_address, amount_mist, price_version, state, holds_until, created_at, updated_at)
-     VALUES ($1, $2, $3::bigint, $4, 'held', $5::timestamptz + ($6 || ' milliseconds')::interval, $5::timestamptz, $5::timestamptz)
+       (coin_key, buyer_address, amount_mist, price_version, hours, state, holds_until, created_at, updated_at)
+     VALUES ($1, $2, $3::bigint, $4, $7::smallint, 'held', $5::timestamptz + ($6 || ' milliseconds')::interval, $5::timestamptz, $5::timestamptz)
      RETURNING ${COLUMNS}`,
-    [request.coinKey, request.buyer, request.amountMist.toString(), request.priceVersion, request.now, String(PROMOTION_HOLD_MS)],
+    [request.coinKey, request.buyer, request.amountMist.toString(), request.priceVersion, request.now, String(PROMOTION_HOLD_MS), String(request.hours)],
   );
   const row = rows[0];
   if (!row) throw new Error("Promotion hold wrote no row");
@@ -311,22 +318,52 @@ export async function releasePromotionHold(orders: PromotedOrders, id: string, n
  */
 export async function settlePromotion(
   orders: PromotedOrders,
-  request: Readonly<{ id: string; digest: string; hours: number; now: Date }>,
-): Promise<PromotionRecord | null> {
-  const { rows } = await orders.write<OrderRow>(
+  request: Readonly<{ id: string; digest: string; spots: number; now: Date }>,
+): Promise<SettleOutcome> {
+  await orders.read("SELECT pg_advisory_xact_lock($1::bigint)", [PROMOTION_CLAIM_LOCK.toString()]);
+  const { rows } = await orders.write<OrderRow & { holds_until: Date | null }>(
     "mission_control_promoted_coin",
     `UPDATE mission_control_promoted_coin
         SET state = 'paid', digest = $2, holds_until = NULL,
             started_at = $3::timestamptz,
-            ends_at = $3::timestamptz + ($4 || ' hours')::interval,
+            ends_at = $3::timestamptz + (hours || ' hours')::interval,
             updated_at = $3::timestamptz
       WHERE id = $1::uuid AND state IN ('held', 'expired')
-      RETURNING ${COLUMNS}`,
-    [request.id, request.digest, request.now, String(request.hours)],
+        AND (
+          state = 'held'
+          -- A lapsed order is revived only into a spot that is free, because a
+          -- fifth paid day would be a spot we have nowhere to show. Occupied
+          -- means exactly what it means when a spot is claimed
+          -- in readPromotionOpening: a paid day until it ends, and a hold
+          -- somebody may still be paying for. Counting only paid days would
+          -- let this order take a spot another buyer is in the middle of
+          -- paying for, and then both would land.
+          OR (SELECT count(*) FROM mission_control_promoted_coin live
+               WHERE live.id <> $1::uuid
+                 AND ((live.state = 'paid' AND live.ends_at > $3::timestamptz)
+                   OR (live.state = 'held' AND live.holds_until > $3::timestamptz))) < $4
+        )
+      RETURNING ${COLUMNS}, holds_until`,
+    [request.id, request.digest, request.now, request.spots],
   );
   const row = rows[0];
-  return row ? promotionRecordOf(row) : null;
+  if (row) return { status: "paid", order: promotionRecordOf(row) };
+  // Nothing was written. Either the day already exists, or a lapsed order came
+  // back to a full board: that one is money we hold with nothing to show for
+  // it, and the operator list marks it so it can be settled later or refunded.
+  const current = await readPromotion(orders, request.id);
+  return current?.state === "expired" ? { status: "no_spot" } : { status: "unchanged" };
 }
+
+/**
+ * What settling did. `no_spot` is the one that owes somebody something: the
+ * money arrived, the hold had lapsed, and every spot was taken by the time the
+ * buyer came back.
+ */
+export type SettleOutcome =
+  | Readonly<{ status: "paid"; order: PromotionRecord }>
+  | Readonly<{ status: "no_spot" }>
+  | Readonly<{ status: "unchanged" }>;
 
 /** One order, for its buyer's own read and for settling. */
 export async function readPromotion(orders: PromotedOrders, id: string): Promise<(PromotionRecord & Readonly<{ buyer: string }>) | null> {

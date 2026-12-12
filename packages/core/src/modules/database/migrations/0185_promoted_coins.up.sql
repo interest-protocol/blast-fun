@@ -21,6 +21,10 @@ CREATE TABLE mission_control_promoted_coin (
   buyer_address TEXT NOT NULL CHECK (buyer_address ~ '^0x[0-9a-f]{64}$'),
   amount_mist BIGINT NOT NULL CHECK (amount_mist > 0),
   price_version TEXT NOT NULL CHECK (length(price_version) BETWEEN 1 AND 32),
+  -- How long the day lasts, written when the order is made. The setting can
+  -- change between the offer and the payment, and a buyer gets the day they
+  -- were sold, not the one configured when they happened to settle.
+  hours SMALLINT NOT NULL CHECK (hours BETWEEN 1 AND 168),
   state TEXT NOT NULL DEFAULT 'held'
     CHECK (state IN ('held', 'paid', 'ended', 'pulled', 'expired')),
   digest TEXT UNIQUE CHECK (digest ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),

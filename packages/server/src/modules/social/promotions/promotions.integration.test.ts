@@ -33,6 +33,8 @@ const DIGEST = "8vkZ1qPSCGPbTHwYXyZkEgNRsDQ1kwQFDXUoxsBbULb3";
 const SECOND_DIGEST = "FsMBsvGs7J1dcVsTnWnwh3iPHaDPF8QnXKvz6E9pADKL";
 const THIRD_DIGEST = "3gmPJnd5q8cBeVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu";
 const FOURTH_DIGEST = "9wTvGk6yq2fRnVJdKsXbhPmLcZaQe4EjUu3gmPJnd5q8";
+const FIFTH_DIGEST = "5kQmXbhPmLcZaQe4EjUu3gmPJnd5q8cBeVnPCrjvbnTZ";
+const SIXTH_DIGEST = "7bVnPCrjvbnTZWFmHg9ZkkPxnhzd6EjUu3gmPJnd5q8c";
 
 /**
  * The promoted-coin orders over a disposable database, as `blast_web`: the
@@ -48,7 +50,7 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
   }, "promotions-test");
   const run = <Result>(operation: (orders: PromotedOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-promoted")), { label: "promotions-test" });
-  const price = { amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11" };
+  const price = { amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 24 };
   try {
     const bought = new Date("2026-12-11T12:00:00.000Z");
     const held = await run((orders) => holdPromotion(orders, { coinKey: CURVE, buyer: BUYER, ...price, now: bought }));
@@ -72,13 +74,16 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     assert.equal(forOther.ownHold, null);
 
     // The payment lands: the day starts and runs 24 hours.
-    const paid = await run((orders) => settlePromotion(orders, { id: held.promotion_id, digest: DIGEST, hours: 24, now: bought }));
-    assert.equal(paid?.state, "paid");
+    const settled = await run((orders) => settlePromotion(orders, { id: held.promotion_id, digest: DIGEST, spots: 4, now: bought }));
+    assert.equal(settled.status, "paid");
+    const paid = settled.status === "paid" ? settled.order : null;
     assert.equal(paid?.digest, DIGEST);
     assert.equal(paid?.started_at_ms, bought.getTime());
+    // 24 hours because that is what the order was sold, not what a setting says now.
+    assert.equal(paid?.hours, 24);
     assert.equal(paid?.ends_at_ms, bought.getTime() + 24 * 3_600_000);
-    // Settling again changes nothing: only a hold becomes a paid day.
-    assert.equal(await run((orders) => settlePromotion(orders, { id: held.promotion_id, digest: DIGEST, hours: 24, now: bought })), null);
+    // Settling again changes nothing: only a hold or a lapsed hold becomes a day.
+    assert.equal((await run((orders) => settlePromotion(orders, { id: held.promotion_id, digest: DIGEST, spots: 4, now: bought }))).status, "unchanged");
 
     const live = await run((orders) => readLivePromotions(orders, new Date(bought.getTime() + 3_600_000)));
     assert.deepEqual(live, [{ coinKey: CURVE, startedAtMs: bought.getTime(), endsAtMs: bought.getTime() + 24 * 3_600_000 }]);
@@ -88,12 +93,12 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     // One payment can never buy a second spot.
     const second = await run((orders) => holdPromotion(orders, { coinKey: COIN_TYPE, buyer: BUYER, ...price, now: bought }));
     await assert.rejects(
-      run((orders) => settlePromotion(orders, { id: second.promotion_id, digest: DIGEST, hours: 24, now: bought })),
+      run((orders) => settlePromotion(orders, { id: second.promotion_id, digest: DIGEST, spots: 4, now: bought })),
       /mission_control_promoted_coin_digest_key/,
     );
     // A coin type is a key like any other.
-    const graduated = await run((orders) => settlePromotion(orders, { id: second.promotion_id, digest: SECOND_DIGEST, hours: 24, now: bought }));
-    assert.equal(graduated?.coin_key, COIN_TYPE);
+    const graduated = await run((orders) => settlePromotion(orders, { id: second.promotion_id, digest: SECOND_DIGEST, spots: 4, now: bought }));
+    assert.equal(graduated.status === "paid" && graduated.order.coin_key, COIN_TYPE);
 
     // An operator takes one down, with the reason the buyer is shown.
     const pulled = await run((orders) => pullPromotion(orders, { id: second.promotion_id, reason: "paid for a coin that broke the content policy", now: bought }));
@@ -126,8 +131,7 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     await run((orders) => sweepPromotions(orders, new Date(bought.getTime() + PROMOTION_HOLD_MS + 1_000)));
     assert.equal((await run((orders) => readPromotion(orders, stretched.promotion_id)))?.state, "held",
       "a payment that can still execute is never swept away");
-    const settled = await run((orders) => settlePromotion(orders, { id: stretched.promotion_id, digest: THIRD_DIGEST, hours: 24, now: bought }));
-    assert.equal(settled?.state, "paid");
+    assert.equal((await run((orders) => settlePromotion(orders, { id: stretched.promotion_id, digest: THIRD_DIGEST, spots: 4, now: bought }))).status, "paid");
 
     // A payment that arrives after its hold lapsed still buys the day it paid
     // for: the money is on chain, so the only question left is when the buyer
@@ -136,9 +140,9 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
     await run((orders) => sweepPromotions(orders, new Date(bought.getTime() + PROMOTION_HOLD_MS + 1_000)));
     assert.equal((await run((orders) => readPromotion(orders, late.promotion_id)))?.state, "expired");
     const revived = await run((orders) => settlePromotion(orders, {
-      id: late.promotion_id, digest: FOURTH_DIGEST, hours: 24, now: new Date(bought.getTime() + 600_000),
+      id: late.promotion_id, digest: FOURTH_DIGEST, spots: 4, now: new Date(bought.getTime() + 600_000),
     }));
-    assert.equal(revived?.state, "paid", "a payment is never lost to a lapsed hold");
+    assert.equal(revived.status, "paid", "a payment is never lost to a lapsed hold");
     assert.equal((await run((orders) => readBuyerPromotions(orders, BUYER))).some((row) => row.promotion_id === late.promotion_id), true,
       "and the buyer can see it");
 
@@ -171,6 +175,35 @@ test("promoted coins: one spot per coin, one spot per payment, and the clock end
       ["no_spot", "no_spot"],
     );
     assert.equal((await run((orders) => readPromotionOffer(orders, later))).taken, 4);
+    // Every one of those claims made its own hold, and a repeat ask for the
+    // same coin makes none: the route gives up a hold only when this request
+    // is the one that opened it.
+    assert.equal(claims.filter((claim) => claim.status === "held" && claim.created).length, 4);
+    const again = await run((orders) => claimPromotionSpot(orders, {
+      coinKey: `0x${"10".repeat(32)}`, buyer: `0x${"20".repeat(32)}`, ...price, spots: 4, now: later,
+    }));
+    assert.equal(again.status === "held" && again.created, false, "the buyer's own hold is not a new one");
+
+    // Four spots are taken now — by holds those six buyers opened, which is
+    // exactly what stops a fifth claim. A payment for a lapsed order cannot
+    // squeeze past them either: a hold is a spot somebody may still be paying
+    // for, so reviving into it would let two payments land on one spot. It is
+    // refused visibly instead, to be settled when a spot frees, or refunded.
+    const crowded = await run((orders) => holdPromotion(orders, { coinKey: `0x${"a7".repeat(32)}`, buyer: OTHER, ...price, now: later }));
+    await run((orders) => releasePromotionHold(orders, crowded.promotion_id, later));
+    const refused = await run((orders) => settlePromotion(orders, {
+      id: crowded.promotion_id, digest: FIFTH_DIGEST, spots: 4, now: later,
+    }));
+    assert.equal(refused.status, "no_spot", "four spots means four paid days, however late a payment lands");
+    assert.equal((await run((orders) => readPromotion(orders, crowded.promotion_id)))?.state, "expired");
+
+    // A day lasts as long as the order says, not as long as a setting says
+    // today: this one was sold an hour and gets an hour.
+    const short = await run((orders) => holdPromotion(orders, {
+      coinKey: `0x${"b8".repeat(32)}`, buyer: OTHER, amountMist: PROMOTION_DEFAULT_PRICE_MIST, priceVersion: "2026-12-11", hours: 1, now: later,
+    }));
+    const hourly = await run((orders) => settlePromotion(orders, { id: short.promotion_id, digest: SIXTH_DIGEST, spots: 8, now: later }));
+    assert.equal(hourly.status === "paid" && hourly.order.ends_at_ms, later.getTime() + 3_600_000);
   } finally {
     await web.end();
     await database.drop();

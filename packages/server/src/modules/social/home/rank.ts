@@ -20,7 +20,7 @@ import {
   type HomeSort,
   type HomeTrendingWindow,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { promotedOrder, promotionsToLift, PROMOTION_SPOTS } from "@blast/core/modules/social/contracts/promotions.ts";
+import { promotedOrder, promotionsToLift, PROMOTED_TOP, PROMOTION_SPOTS } from "@blast/core/modules/social/contracts/promotions.ts";
 import { decodeCursor, encodeCursor, invalidCursor } from "@blast/server/modules/social/home/codec.ts";
 
 /**
@@ -520,20 +520,28 @@ export function pageOf<Candidate extends Rankable>(
   const ordered = [...candidates].sort(order);
   const promoted = liftable(ordered, limit, lift);
   const first = cursor === null && pageNumber === 1;
-  // A coin the first page lifted is left out of the later pages, so no coin
+  // Every promoted coin the arranged first page puts somewhere other than its
+  // earned place: the ones lifted from below, and the keepers already inside
+  // the spots. A keeper is pinned to the spot it earned, which pushes an
+  // organic row past the end of the page, so the later pages owe that row a
+  // place exactly as they owe one to the rows a lift passed. Counting only the
+  // lifted coins would skip it.
+  const moved = promoted.length === 0 ? [] : [...promoted, ...keepers(ordered, lift!)];
+  // A coin the first page moved is left out of the later pages, so no coin
   // shows twice, and the rows it passed are not skipped: the later pages start
   // that many rows earlier.
-  const base = promoted.length === 0 || first ? ordered : ordered.filter((candidate) => !promoted.includes(lift!.keyOf(candidate)));
+  const base = moved.length === 0 || first ? ordered : ordered.filter((candidate) => !moved.includes(lift!.keyOf(candidate)));
   const after = cursor === null ? base : base.filter((candidate) => order(candidate, rankableOfCursor(cursor)) > 0);
-  const start = cursor === null ? Math.max(0, (pageNumber - 1) * limit - (first ? 0 : promoted.length)) : 0;
+  const start = cursor === null ? Math.max(0, (pageNumber - 1) * limit - (first ? 0 : moved.length)) : 0;
   // `promotedOrder` needs every promoted coin, not only the ones being lifted:
   // a promoted coin that earned a place inside the spots is a keeper it must
   // leave alone, and it can only recognise one if it is in the list.
   const arranged = promoted.length > 0 && first ? promotedOrder(after, lift!.promoted, lift!.keyOf) : after;
   const page = arranged.slice(start, start + limit);
   // The cursor is the last row the page shows in the sort's own order: never a
-  // promoted coin lifted from further down, which would skip everything between.
-  const last = [...page].reverse().find((candidate) => !promoted.includes(lift ? lift.keyOf(candidate) : ""));
+  // coin the arrangement moved, whose place in that order the page has not
+  // reached, which would skip everything between.
+  const last = [...page].reverse().find((candidate) => !moved.includes(lift ? lift.keyOf(candidate) : ""));
   return {
     page,
     nextCursor: after.length > start + limit && last ? cursorOf(sort, last) : null,
@@ -556,6 +564,10 @@ export type PromotedLift<Candidate> = Readonly<{ promoted: readonly string[]; ke
  * the sort is not the one Home opens on, or when the page is too short to hold
  * the paid spots and the rows they displace.
  */
+function keepers<Candidate>(ordered: readonly Candidate[], lift: PromotedLift<Candidate>): readonly string[] {
+  return ordered.slice(0, PROMOTED_TOP).map(lift.keyOf).filter((key) => lift.promoted.includes(key));
+}
+
 function liftable<Candidate>(ordered: readonly Candidate[], limit: number, lift: PromotedLift<Candidate> | undefined): readonly string[] {
   if (!lift || lift.promoted.length === 0 || limit <= PROMOTION_SPOTS.length) return [];
   return promotionsToLift(ordered, lift.promoted, lift.keyOf);

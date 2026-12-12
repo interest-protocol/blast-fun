@@ -141,6 +141,18 @@ export type RuntimeConfig = Readonly<{
   presaleFollow: PresaleFollowLimits;
   /** Null while `BLAST_PROMOTION_TREASURY` is unset or promotions are paused: nothing can be bought. */
   promotions: PromotionSettings | null;
+  /**
+   * Whether this service may read Trending's paid spots
+   * (`mission_control_promoted_coin`, migration 0185). Off unless
+   * `BLAST_PROMOTED_SPOTS_READ=1`, because code reaches a deployment before
+   * its migration does, and the databases a service reads are not all the one
+   * our migrations run on: Home's reads go to the read replica, and the Dev
+   * Home publisher reads a replica migrated from `main`. A read of a table
+   * that is not there fails inside Home's transaction and takes its whole
+   * snapshot down, so this stays off until the migration is on the database
+   * this service reads.
+   */
+  promotedSpotsRead: boolean;
   /** The partner quota namespace, hashed from the raw `BLAST_REDIS_NAMESPACE` and deployment identity. */
   quotaNamespace: string;
 }>;
@@ -216,6 +228,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       processSlots: concurrencyFromEnvironment(environment, "BLAST_PRESALE_FOLLOW_PROCESS_LIMIT", DEFAULT_PRESALE_FOLLOW_LIMITS.processSlots, 16),
     },
     promotions: promotionSettings(environment),
+    promotedSpotsRead: environment.BLAST_PROMOTED_SPOTS_READ === "1",
     quotaNamespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
   };
 }

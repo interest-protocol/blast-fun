@@ -58,8 +58,9 @@ export function readPublicHomeRank(signal: AbortSignal, window: HomeRankWindow =
   return withTransaction(socialFeedPool(), (tx) => readDiscoverRankSource(tx.forModule("social"), {
     nowMs: Date.now(), hiddenKinds: [], terms: readHomeTerms,
     trackedPoolMarket: readTrackedPoolMarket, trackedPoolLaunches: readTrackedPoolLaunches,
-    // Our own database, so the paid spots are there to read (migration 0185).
-    includePromoted: true,
+    // `socialFeedPool()` is the read replica, not the primary our migrations
+    // run on, so the table is only there once the deployment says so.
+    includePromoted: runtimeConfig().promotedSpotsRead,
   }, 1, window), { isolationLevel: "REPEATABLE READ", label: `social.home.rank_${window}`, signal });
 }
 

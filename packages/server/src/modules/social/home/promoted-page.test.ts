@@ -131,3 +131,27 @@ test("the paid spots apply to the lists Home actually opens on, and to nothing e
   assert.equal(promotedLift(HOME_DEFAULT_QUERY as HomeQuery, []), undefined);
   assert.equal(promotedLift(HOME_DEFAULT_QUERY as HomeQuery, undefined), undefined);
 });
+
+test("a keeper pinned at the last paid spot costs no row on the pages after it", () => {
+  // `coin-05` paid and already sits inside the spots, so it keeps the place it
+  // earned; `coin-15` paid from further down and is lifted to a free one. Both
+  // sit on the first page, and `coin-04` is pushed off the end of it. The page
+  // after owes `coin-04` its place: counting only the lifted coin would start
+  // one row too late and lose it.
+  const promoted = lift("coin-05", "coin-15");
+  const first = pageOf(coins, "relevant", null, 5, 1, promoted);
+  assert.deepEqual(keys(first.page), ["coin-01", "coin-15", "coin-02", "coin-03", "coin-05"]);
+
+  assert.ok(first.nextCursor, "a page with more behind it carries a cursor");
+  const cursor = decodeHomeCursor(first.nextCursor, "relevant");
+  const next = pageOf(coins, "relevant", cursor, 5, 1, promoted);
+  assert.deepEqual(keys(next.page), ["coin-04", "coin-06", "coin-07", "coin-08", "coin-09"],
+    "the row the keeper displaced is the first one on the next page, not a gap");
+
+  // A numbered page two shows the same rows as following the cursor, and no
+  // coin twice: whichever way a trader pages, the list is the same list.
+  const numbered = pageOf(coins, "relevant", null, 5, 2, promoted);
+  assert.deepEqual(keys(numbered.page), keys(next.page));
+  const seen = [...keys(first.page), ...keys(next.page)];
+  assert.equal(new Set(seen).size, seen.length, "no coin is shown twice");
+});

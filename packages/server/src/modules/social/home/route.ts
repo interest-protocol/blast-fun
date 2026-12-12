@@ -5,6 +5,7 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
+import { runtimeConfig } from "@blast/server/config/runtime-config.ts";
 import { z } from "zod";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -205,9 +206,10 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const ctxRead = {
         ...context(ctx), ...market, ...details.options,
         trackedPoolMarket, includeRecentBuys: recentBuys === "1" || includeRecentBuyUsd, includeRecentBuyUsd, includePresales,
-        // This route reads the database our own migrations run on, so the paid
-        // spots are there to read (migration 0185).
-        includePromoted: true,
+        // Only where the deployment says the table is on the database this
+        // service reads: Home reads the replica, not the primary our own
+        // migrations run on (`BLAST_PROMOTED_SPOTS_READ`).
+        includePromoted: runtimeConfig().promotedSpotsRead,
       };
       const { shared, caches } = dependencies;
       const load: ReadLoad<HomeCoinsPage> = (readAt) => {

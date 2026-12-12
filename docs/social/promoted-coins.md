@@ -90,12 +90,31 @@ confirms it.
    registered. If the gas pool already settled it — which is the ordinary case,
    because its execute route settles what it submits — the row itself says
    whether the payment succeeded; otherwise the server asks the chain. Only a
-   success turns the hold into a paid day, which starts then and ends 24 hours
-   later. A transaction that did not execute moved no SUI, so it owes no day.
+   success turns the hold into a paid day, which starts then and runs for the
+   hours the order was sold. A transaction that did not execute moved no SUI,
+   so it owes no day.
 
    Settling can be asked for again safely. A payment that succeeded but whose
    day could not be written is answered from the reservation row the next time,
-   so a buyer is never left holding an order they paid for.
+   so a buyer is never left holding an order they paid for. Settling has its own
+   rate allowance, roomier than buying's, because it is the one call a buyer who
+   has already paid must get through.
+
+The day a buyer gets is the day they were sold. How long it lasts is written on
+the order when the order is made, not read from the setting when the payment
+happens to settle. Drop `BLAST_PROMOTION_HOURS` from 24 to 1 and the people who
+already bought still get their 24 hours. The price works the same way: the
+amount and the price list are written on the order, and asking again for a
+promotion you already hold returns the terms that order charges, never today's,
+because the bytes waiting to be signed are the ones built at the first ask.
+
+There is one case where a payment arrives and no day can be given: the hold
+lapsed, the buyer came back later, and by then all four spots were taken. A
+fifth paid day would be a spot we cannot show, so the order stays as it is and
+the operator list flags it. Either a spot frees and settling works, or the
+buyer is refunded. This is rare by construction — a hold lives as long as its
+payment can execute — but it is money we hold, so it is visible rather than
+silent.
 
 Three things follow from building the payment on the server. A buyer cannot pay
 for a cheap order and claim an expensive spot, because the order and the
@@ -132,6 +151,17 @@ Because the payment is the buyer's own coins going to one address and nothing
 else, it is shaped exactly like a withdrawal, and the gas pool checks it with
 the withdrawal policy — a second check on bytes the server itself built.
 
+## Rolling it out
+
+The reads have a switch of their own, `BLAST_PROMOTED_SPOTS_READ=1`, and it is
+off until the migration is on the database that service reads. Code reaches a
+deployment before a migration does, and Home does not read the database our
+migrations run on: Home's reads go to the read replica, and the Dev Home
+publisher reads a replica migrated from `main`. A read of a table that is not
+there fails inside Home's transaction, which takes its whole snapshot down —
+not just the paid spots. So selling and showing are separate switches, and the
+order is: migrate, then turn the read on, then set a treasury and sell.
+
 ## Load
 
 Placement costs one database read per window for the whole fleet, shared the
@@ -156,6 +186,12 @@ completely is the switch plus up to four pulls.
 
 What is owed back after a pull is sent by hand. No route moves money out of the
 treasury.
+
+The `GET` list also carries, for every recent order, what the gas pool recorded
+for its payment. An order the gas pool recorded as a success that never became
+a day is money we hold with nothing to show for it, and the list flags it. That
+is the one thing on this page to act on without being asked: settle it if a
+spot is free, or refund it.
 
 ## Known follow-ups
 

@@ -1,7 +1,12 @@
-ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_intent_check;
-ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_intent_check
-  CHECK (intent IN ('commit','claim','settle','cancel','reward_claim','withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out'));
-ALTER TABLE presale_sponsor_reservations DROP CONSTRAINT presale_sponsor_reservations_presale_by_intent;
-ALTER TABLE presale_sponsor_reservations ADD CONSTRAINT presale_sponsor_reservations_presale_by_intent
-  CHECK ((presale_id IS NULL) = (intent IN ('withdraw','trade','bridge_withdraw','create','vesting','creator_caps','launch_claim','bridge_out')));
+-- Rolling this back drops the promoted-coin orders, and nothing else.
+--
+-- The `promote` intent stays in the reservation constraints on purpose. Those
+-- rows are the record of real SUI that real buyers paid, and the constraint is
+-- validated against the rows already in the table: narrowing it back while one
+-- paid reservation exists would fail the rollback at that statement, after the
+-- orders table is gone. Deleting payment records to make a constraint pass is
+-- not an option. An intent nothing serves is harmless -- the sponsor route
+-- refuses what `SPONSOR_INTENTS` does not list, so no new row can use it --
+-- while a rollback that cannot finish, or that destroys the evidence of a
+-- payment, is not.
 DROP TABLE mission_control_promoted_coin;

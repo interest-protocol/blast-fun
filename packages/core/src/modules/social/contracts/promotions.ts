@@ -57,7 +57,12 @@ export const PROMOTION_PRICE_VERSION = "2026-12-11";
 export const PROMOTION_SPOTS = [2, 3, 4, 5] as const;
 
 /** The rows a promoted coin can reach: spot 1 and the paid spots. */
-const TOP = PROMOTION_SPOTS.length + 1;
+/**
+ * How far down the paid spots reach: spot 1, which is never for sale, plus the
+ * four that are. A promoted coin already inside this many rows is a keeper.
+ */
+export const PROMOTED_TOP = PROMOTION_SPOTS.length + 1;
+const TOP = PROMOTED_TOP;
 
 /** How long a buyer has to sign the payment before the hold goes. */
 export const PROMOTION_HOLD_MS = 120_000;
@@ -131,7 +136,13 @@ export const promotionRecord = z.strictObject({
   promotion_id: socialUuidSchema,
   coin_key: promotionCoinKeySchema,
   state: z.enum(PROMOTION_STATES),
+  /** What this order charges, and the price list it was sold from. Both are
+   * written when the order is made, so changing the price never rewrites what
+   * somebody already bought. */
   price_mist: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  price_version: z.string().min(1).max(32),
+  /** How long the day lasts, as it was sold. */
+  hours: z.number().int().positive(),
   digest: socialDigestSchema.nullable(),
   started_at_ms: z.number().int().positive().nullable(),
   ends_at_ms: z.number().int().positive().nullable(),

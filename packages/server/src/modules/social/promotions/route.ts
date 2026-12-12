@@ -11,6 +11,7 @@ import {
   promotionOrderRequest,
   PROMOTIONS_PATH,
   PROMOTION_SETTLE_PATH,
+  PROMOTION_SPOTS,
   type PromotionOffer,
   type PromotionRecord,
   type PromotionRefusal,
@@ -104,15 +105,16 @@ async function buy(context: SocialRequestContext): Promise<Response> {
   // reserves is the order's own and a second ask returns the first answer. The
   // spot is claimed under the table's lock, so the cap holds under a race.
   const claim = await inTransaction((promoted) => claimPromotionSpot(promoted, {
-    coinKey, buyer, amountMist: settings.priceMist, priceVersion: settings.priceVersion, spots: settings.spots, now,
+    coinKey, buyer, amountMist: settings.priceMist, priceVersion: settings.priceVersion,
+    hours: settings.hours, spots: settings.spots, now,
   }), "social.promotion_claim");
   if (claim.status === "refused") return refused(context, claim.reason, claim.freeAtMs);
   const order = claim.order;
-  // Whether this request is the one that opened the hold. A repeat ask reuses
-  // the buyer's own hold, and that hold may already have bytes the buyer can
-  // sign: giving it up because this attempt failed would strand a payment they
-  // can still make.
-  const ourHold = opening.ownHold === null;
+  // Whether this request opened the hold, as the lock itself reports it — not
+  // as a look taken before the lock would guess. Two asks from one buyer can
+  // both see no hold, and only one makes it; the other must not give up a hold
+  // whose bytes the first ask has already handed over.
+  const ourHold = claim.created;
 
   try {
     const sponsor = sponsorService();
@@ -134,12 +136,16 @@ async function buy(context: SocialRequestContext): Promise<Response> {
     await inTransaction((promoted) => extendPromotionHold(
       promoted, order.promotion_id, new Date(sponsorship.expires_at_ms + PROMOTION_SETTLE_GRACE_MS), new Date(),
     ), "social.promotion_extend");
+    // The order's own terms, never the current price list: a recovered hold
+    // hands back the bytes built at the first ask, and those charge the amount
+    // stored on the order. Reporting today's price would show a buyer a number
+    // their own signature does not match.
     return context.json({
       status: "ready",
       promotion_id: order.promotion_id,
-      price_mist: settings.priceMist.toString(),
-      price_version: settings.priceVersion,
-      hours: settings.hours,
+      price_mist: order.price_mist,
+      price_version: order.price_version,
+      hours: order.hours,
       sponsorship,
     });
   } catch (error) {
@@ -219,11 +225,14 @@ async function settle(context: SocialRequestContext): Promise<Response> {
   const owed = reservation !== null &&
     (verdict === "pay_out" || (verdict === "ask_chain" && await chainHasPayment(context, store, reservation, now)));
   if (owed) {
-    const settings = runtimeConfig().promotions;
-    const paid = await inTransaction((promoted) => settlePromotion(promoted, {
-      id, digest: reservation.digest, hours: settings?.hours ?? PROMOTION_FALLBACK_HOURS, now,
+    // The day's length comes from the order, so only the number of spots is
+    // read from configuration here. A deployment with promotions switched off
+    // still owes the days it sold, so the product's own count stands in.
+    const spots = runtimeConfig().promotions?.spots ?? PROMOTION_SPOTS.length;
+    const settled = await inTransaction((promoted) => settlePromotion(promoted, {
+      id, digest: reservation.digest, spots, now,
     }), "social.promotion_settle");
-    if (paid) return context.json(paid);
+    if (settled.status === "paid") return context.json(settled.order);
   }
   const latest = await inTransaction((promoted) => readPromotion(promoted, id), "social.promotion_reread");
   return context.json(latest ? record(latest) : record(order));
@@ -256,8 +265,6 @@ async function chainHasPayment(
  * A day already paid for runs even if promotions were switched off while the
  * buyer was signing: the money arrived, so the day is owed.
  */
-const PROMOTION_FALLBACK_HOURS = 24;
-
 /**
  * How long past its payment's own window a hold waits to be settled. Short on
  * purpose: a payment that lands in the last second is still safe, because an
@@ -272,6 +279,8 @@ const record = (order: PromotionRecord & Readonly<{ buyer?: string }>): Promotio
   coin_key: order.coin_key,
   state: order.state,
   price_mist: order.price_mist,
+  price_version: order.price_version,
+  hours: order.hours,
   digest: order.digest,
   started_at_ms: order.started_at_ms,
   ends_at_ms: order.ends_at_ms,
