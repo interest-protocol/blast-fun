@@ -72,7 +72,7 @@ test("a launch publishing on a paused Cetus shows no Pool warning on Review: the
 });
 
 test("a publishing draft's note names the one thing that can still change", async () => {
-  const { publishingNote } = await import("./LaunchScreen");
+  const { publishingNote } = await import("./launch-review-model");
   const note = publishingNote(publishing({ draft: { ...publishing().draft, venue: "cetus" } })) ?? "";
 
   // Measured on dev: with the old line on screen, the first-buy field sat

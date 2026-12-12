@@ -1,6 +1,5 @@
 "use client";
 
-import { CETUS_MOVED_NOTE, cetusPaused } from "#web/lib/cetus-paused.ts";
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
@@ -9,6 +8,7 @@ import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
+import { publishingNote } from "./launch-review-model";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -95,26 +95,6 @@ function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState
  * creator can still do about it. A launch that finished is the last word:
  * nothing here can be launched again, so it never invites another try.
  */
-/** Exported for its test: the screen around it needs a wallet and a context to render. */
-export function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step" | "draft" | "venueMoved">): string | null {
-  if (!state.publishing) return state.venueMoved ? CETUS_MOVED_NOTE : null;
-  if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
-  // Why a paused venue is not named here: the reason line under Launch says
-  // it, and on a 390 screen the two sentences landed in one scroll. But this
-  // note must not contradict that line — inviting a resume the page is about
-  // to refuse is worse than saying less.
-  // "These settings are fixed" was not true of the whole screen: a publishing
-  // draft refuses every edit except the first buy (`launch-store.ts`, owner
-  // ruling 2026-12-05), and that field is deliberately open — it is how a
-  // creator who cannot fund the buy they picked still finishes. Measured on
-  // dev: the field is outside every locked fieldset and takes the caret, under
-  // a line claiming the settings were frozen. Name what can change, and still
-  // do not invite a resume this venue is about to refuse.
-  if (cetusPaused() && state.draft.venue === "cetus") return "Launching has started. Only your first buy can still change.";
-  // One page, one way on: the settings are fixed, the first buy is not, and
-  // Launch resumes from the step the chain is already on.
-  return "Launching has started. You can lower your first buy and resume.";
-}
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
 const START_AGAIN_TOAST = "launch-start-again";
