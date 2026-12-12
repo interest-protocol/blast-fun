@@ -249,6 +249,19 @@ const stat = (over: Partial<LiveStat> = {}): LiveStat => ({
   checkpoint: 10, atMs: NOW, lifecycle: "live", marketCapUsd: "50000.00", changeBps: 900, holders: null, holdersAtMs: over.holders == null ? null : over.atMs ?? NOW, progressBps: 3_000, windows: {}, ...over,
 });
 
+test("on a socket-only graduated row a price without supply cannot undo a pool update", () => {
+  const row = coin("a", { venue: "cetus", lifecycle: "migrated", price_usd: null, live_inputs: undefined,
+    market_cap_usd: "148000.00", change_24h_bps: 380, progress_bps: 10_000 });
+  const pool = stat({ atMs: NOW, lifecycle: "migrated", marketCapUsd: "177600.00", changeBps: 2_380, holders: 323 });
+  const price = { coin_type: row.coin_type, usd_price: "0.000178", as_of_ms: NOW + 1_000 };
+  const withoutPrice = liveFigures(row, { window: "24h", stat: pool });
+  assert.equal(withoutPrice.marketCapUsd, "177600.00");
+  for (const as_of_ms of [NOW - 1_000, NOW, NOW + 1_000]) {
+    const live = liveFigures(row, { window: "24h", price: { ...price, as_of_ms }, stat: pool });
+    assert.deepEqual([live.priceUsd, live.marketCapUsd, live.changeBps, live.holders], [price.usd_price, "177600.00", 2_380, 323]);
+  }
+});
+
 test("live figures: a newer coin_stats frame drives cap, change and holders; a frame without holders keeps them", () => {
   const row = coin("a");
   const live = liveFigures(row, { stat: stat({ holders: 41 }), window: "24h" });
