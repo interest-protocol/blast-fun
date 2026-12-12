@@ -56,8 +56,8 @@ export function quoteListSearchable(count: number): boolean {
   return count >= QUOTE_SEARCH_FROM;
 }
 
-/** The order the groups read in; a category not named here follows, alphabetically. */
-const QUOTE_GROUP_ORDER: readonly string[] = ["Stablecoins", "Sui ecosystem", "Bitcoin", "Memes"];
+/** SUI leads, because most launches raise in it; a category not named here follows, alphabetically. */
+const QUOTE_GROUP_ORDER: readonly string[] = ["Sui ecosystem", "Stablecoins", "Bitcoin", "Memes"];
 
 /**
  * A quote's group: the curated catalog's category, in the picker's words.
@@ -85,6 +85,20 @@ export function quoteSearchMatch(quote: CreateQuote, query: string): boolean {
 /** The swap picker's wording for a search that found nothing (`noMatchText`). */
 export function quoteNoMatch(query: string): string {
   return `No coins match “${query.trim()}”.`;
+}
+
+/**
+ * A row's second line. In the short list it is the row's own note, exactly as
+ * the gate drew it. In a grouped list — seven coins and up — nine of ten rows
+ * would repeat the ticker beside them ("LOFI" over "Target and prices in
+ * LOFI"), and the search matches on a name the row never showed: typing
+ * "walrus" found a row that only read WAL. So a grouped row carries the name
+ * where it says something the ticker does not, and nothing where it does not.
+ */
+export function quoteSubtitle(quote: CreateQuote, grouped: boolean): string | null {
+  if (!grouped) return quote.note;
+  const plain = (text: string) => text.toLowerCase().replaceAll(" ", "");
+  return plain(quote.name) === plain(quoteDisplaySymbol(quote.symbol)) ? null : quote.name;
 }
 
 export type QuoteGroup = Readonly<{ label: string; quotes: readonly CreateQuote[] }>;
@@ -124,12 +138,14 @@ export function pickerQuotes(offered: readonly string[], draft: Pick<CreateDraft
 export function quoteUnavailableReason(state: Pick<CreateState, "quotes" | "draft" | "cetusTiers" | "bluefinOptions">, quoteType: string): string | null {
   if (!state.quotes.includes(quoteType)) return "Not available for new presales";
   if (venueAvailable(state, "cetus", quoteType) || venueAvailable(state, "bluefin", quoteType)) return null;
-  // Two different answers: the check has not run yet, so waiting helps; or it
-  // ran and no venue carries this coin, where waiting helps with nothing and
-  // the next move is another coin.
-  return state.cetusTiers === null
-    ? "Pool availability could not be checked. Try again shortly."
-    : "No pool venue carries this coin. Raise in another one.";
+  // Three answers, and only one of them is "no". A read that has not come
+  // back yet, on either venue, is worth waiting for — Bluefin takes any pair,
+  // so an unread Bluefin is never a refusal, and that is exactly the state the
+  // meme quotes meet. Only when both venues have answered and neither carries
+  // the coin does waiting help with nothing, and the next move is another coin.
+  return state.cetusTiers === null || state.bluefinOptions.status === "unavailable"
+    ? "Checking DEX support. Try again shortly."
+    : "No DEX supports this coin. Raise in another one.";
 }
 
 /** Only SUI/USDC switches have an indexed conversion rate. */

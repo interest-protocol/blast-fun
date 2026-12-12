@@ -64,7 +64,13 @@ test("the protocol quotes keep their places, so a home lane's quote index still 
     CREATE_HASHI_BTC_QUOTE_TYPE,
     CREATE_TEST_SUI_QUOTE_TYPE,
   ]);
-  // The catalog coins follow, in catalog order. A reorder there would renumber
-  // them, so the order is pinned by ticker rather than left to the catalog.
+  // The catalog coins follow, in `raiseIn` order. Home sends a coin's quote as
+  // its index here, so a renumbering would mislabel every lane frame in
+  // flight: the number on the catalog row fixes the place, and this pins it.
   assert.deepEqual(CREATE_QUOTES.slice(7).map((quote) => quote.symbol), ["LOFI", "BLUB", "MANIFEST", "ONE"]);
+  assert.deepEqual(CATALOG_QUOTE_COINS.map((coin) => coin.raiseIn), [1, 2, 3, 4], "the places are a sequence with no gaps");
+  assert.deepEqual(CATALOG_QUOTE_COINS.map((coin) => coin.symbol), ["LOFI", "BLUB", "MANIFEST", "ONE"]);
+  // Every catalog row that carries a place is here, so a flagged coin cannot
+  // be left out of the registry by sitting somewhere unexpected in the list.
+  assert.equal(CORE_COINS.filter((coin) => "raiseIn" in coin).length, CATALOG_QUOTE_COINS.length);
 });

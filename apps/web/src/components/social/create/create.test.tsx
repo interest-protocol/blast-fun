@@ -18,7 +18,7 @@ import { createStore, issuesOf, type CreateState } from "./create-store";
 import { CreateAside } from "./CreatePreview";
 import { checklistOf } from "./create-preview-model";
 import { pickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowHelp, quoteRowStep, quoteSwitchMessage } from "./quote-coins";
-import { QuotePicker } from "./QuotePicker";
+import { QuotePicker } from "./QuoteSheet";
 
 import { createBlockedReason, publishCostSentence, publishOffLine, reviewGroups, reviewLinks } from "./create-review-model";
 

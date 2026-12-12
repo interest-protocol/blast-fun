@@ -282,7 +282,11 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
     if (timer.current !== null) clearTimeout(timer.current);
   }, []);
   const quotes = launchQuoteRows(form.rules.quotes);
-  const close = () => setOpen(false);
+  const close = () => {
+    // The next open picks its own target; a closed sheet's element is gone.
+    focus.current = null;
+    setOpen(false);
+  };
   const pick = (quoteType: string) => {
     if (landing !== null) return;
     if (quoteType === draft.quote_type) {

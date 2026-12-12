@@ -4,7 +4,7 @@ import test from "node:test";
 import { CREATE_QUOTES, CREATE_TEST_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 
 import { installTestDom, setInputValue } from "../../../../test/fixtures/social/test-dom.ts";
-import { quoteGroups, quoteListSearchable, quoteNoMatch, quoteSearchMatch } from "./quote-coins";
+import { quoteGroups, quoteListSearchable, quoteNoMatch, quoteSearchMatch, quoteSubtitle } from "./quote-coins";
 
 const dom = installTestDom();
 const { act } = await import("react");
@@ -20,9 +20,10 @@ test("the list grows a search field and the catalog's groups once a seventh coin
   assert.equal(quoteListSearchable(SHORT.length), false);
   assert.equal(quoteListSearchable(REAL.length), true);
   assert.deepEqual(quoteGroups(SHORT, "").map((group) => group.label), [""]);
+  // SUI leads: most launches raise in it, so it is not read third.
   assert.deepEqual(quoteGroups(REAL, "").map((group) => group.label), [
-    "Stablecoins",
     "Sui ecosystem",
+    "Stablecoins",
     "Bitcoin",
     "Memes",
   ]);
@@ -30,7 +31,7 @@ test("the list grows a search field and the catalog's groups once a seventh coin
   // catalog's "Legacy" and "Community" read as one group.
   assert.deepEqual(
     quoteGroups(REAL, "").map((group) => group.quotes.map((quote) => quote.symbol)),
-    [["USDC", "USDsui"], ["SUI", "WAL", "DEEP"], ["hashiBTC"], ["LOFI", "BLUB", "MANIFEST", "ONE"]],
+    [["SUI", "WAL", "DEEP"], ["USDC", "USDsui"], ["hashiBTC"], ["LOFI", "BLUB", "MANIFEST", "ONE"]],
   );
 });
 
@@ -57,7 +58,7 @@ test("typing narrows the rows, and a search that matches nothing says so", async
     );
   });
   const rows = () => [...host.querySelectorAll('[role="radio"]')].map((row) => row.getAttribute("data-q"));
-  assert.deepEqual(rows(), ["USDC", "USDsui", "SUI", "WAL", "DEEP", "hashiBTC", "LOFI", "BLUB", "MANIFEST", "ONE"]);
+  assert.deepEqual(rows(), ["SUI", "WAL", "DEEP", "USDC", "USDsui", "hashiBTC", "LOFI", "BLUB", "MANIFEST", "ONE"]);
   assert.equal(host.querySelector('[role="radio"][data-q="SUI"]')?.getAttribute("aria-checked"), "true");
 
   const search = host.querySelector<HTMLInputElement>('input[aria-label="Search coins"]')!;
@@ -94,15 +95,66 @@ test("a coin the venues cannot support says why and answers no press", async () 
         label="Raise in"
         onPick={(quote) => picked.push(quote.symbol)}
         quotes={REAL}
-        reasonFor={(quoteType) => (quoteType === quoteOf("BLUB").quote_type ? "No pool venue carries this coin. Raise in another one." : null)}
+        reasonFor={(quoteType) => (quoteType === quoteOf("BLUB").quote_type ? "No DEX supports this coin. Raise in another one." : null)}
       />,
     );
   });
   const blub = host.querySelector<HTMLButtonElement>('[role="radio"][data-q="BLUB"]')!;
   assert.equal(blub.getAttribute("aria-disabled"), "true");
-  assert.match(blub.textContent ?? "", /No pool venue carries this coin\. Raise in another one\./);
+  assert.match(blub.textContent ?? "", /No DEX supports this coin\. Raise in another one\./);
   await act(async () => blub.click());
   assert.deepEqual(picked, []);
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+/**
+ * Nine of ten rows used to read the ticker twice ("LOFI" over "Target and
+ * prices in LOFI"), while the search matched a name no row showed: "walrus"
+ * found a row that only said WAL. A grouped row carries the name instead,
+ * where the name says something the ticker does not.
+ */
+test("a grouped row names the coin where the ticker does not", () => {
+  const sub = (symbol: string) => quoteSubtitle(quoteOf(symbol), true);
+  assert.equal(sub("WAL"), "Walrus", "the name a search for walrus matches");
+  assert.equal(sub("ONE"), "JustOneSui");
+  assert.equal(sub("USDC"), "USD Coin");
+  assert.equal(sub("LOFI"), null, "the name is the ticker, so the line is gone");
+  assert.equal(sub("BLUB"), null);
+  // The short list is untouched: six coins keep the note the gate shipped.
+  assert.equal(quoteSubtitle(quoteOf("SUI"), false), quoteOf("SUI").note);
+});
+
+test("the search field hands the list its first row, and a single match commits on Enter", async () => {
+  const host = dom.window.document.createElement("div");
+  dom.window.document.body.append(host);
+  const root = createRoot(host);
+  const picked: string[] = [];
+  await act(async () => {
+    root.render(
+      <QuoteCoinList checked={quoteOf("SUI").quote_type} label="Raise in" onPick={(quote) => picked.push(quote.symbol)} quotes={REAL} />,
+    );
+  });
+  const search = host.querySelector<HTMLInputElement>('input[aria-label="Search coins"]')!;
+  const press = async (key: string) => act(async () => {
+    search.dispatchEvent(new dom.window.KeyboardEvent("keydown", { bubbles: true, key }));
+  });
+  const type = async (value: string) => act(async () => {
+    setInputValue(search, value);
+    search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  });
+
+  await press("ArrowDown");
+  assert.equal(dom.window.document.activeElement?.getAttribute("data-q"), "SUI", "down leaves the field for the list");
+
+  await type("manifest");
+  await press("Enter");
+  assert.deepEqual(picked, ["MANIFEST"], "one match left, so Enter is the pick");
+
+  // Two matches and Enter would be a guess, so it picks nothing.
+  await type("us");
+  await press("Enter");
+  assert.deepEqual(picked, ["MANIFEST"]);
   await act(async () => root.unmount());
   host.remove();
 });
