@@ -946,6 +946,35 @@ test("wallet fee recipients are pinned in the coin package without changing the 
     }
   }));
 
+test("reset cannot abandon a draft whose coin is already on chain", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    let status: "pending" | "failed" | "confirmed" = "confirmed";
+    const routes = make({ publicationStatus: async () => status });
+    const id = uuid(0x142);
+    const draft = await finishedDraft(routes, png, id);
+    await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: draft.version, step: "publish_coin", creator: KAI.wallet,
+    } }), testClient()));
+    const abandon = () => routes.draft.PUT(request(KAI.did, path(id), {
+      method: "PUT", json: { abandon: true, creation_stamp: draft.creation_stamp },
+    }), testClient());
+    const getDraft = () => routes.draft.GET(request(KAI.did, path(id)), testClient());
+    const abandoned = async () => (await admin.query("SELECT abandoned_at FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0].abandoned_at;
+
+    // The node confirmed the coin before the client recorded it: the page that finishes the launch stays.
+    await refusal(await abandon(), 409, "draft_published");
+    assert.equal(await abandoned(), null);
+    assert.equal((await ok<LaunchDraftResponse>(await getDraft())).coin_published, undefined, "nothing recorded yet, so the read makes no chain call");
+
+    // Once the coin is recorded, the read says so and the database refuses even if the node is slow to answer.
+    await admin.query("UPDATE social_launch_drafts SET coin_type = $2 WHERE draft_id = $1", [id, COIN]);
+    status = "pending";
+    assert.equal((await ok<LaunchDraftResponse>(await getDraft())).coin_published, true);
+    await refusal(await abandon(), 409, "draft_published");
+    await refusal(await routes.draft.PUT(request(KAI.did, path(id), { method: "PUT", json: { abandon: true } }), testClient()), 409, "draft_published");
+    assert.equal(await abandoned(), null);
+  }));
+
 test("a failed first wallet step can return a reloaded bonding draft to editing", { skip }, () =>
   withDatabase(async ({ routes: make, png }) => {
     let status: "pending" | "failed" | "confirmed" = "pending";

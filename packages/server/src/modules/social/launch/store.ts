@@ -148,13 +148,13 @@ export async function abandonLaunchDraft(social: ModuleTransaction<"social">, ac
       SELECT $1, $2, 1, '{}'::jsonb, clock_timestamp()
       WHERE NOT EXISTS (SELECT 1 FROM social_presale_drafts WHERE draft_id = $1::uuid)
       ON CONFLICT (draft_id) DO UPDATE SET abandoned_at = EXCLUDED.abandoned_at
-      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.abandoned_at IS NULL
+      WHERE ${TABLE}.account_id = EXCLUDED.account_id AND ${TABLE}.published_launch_id IS NULL AND ${TABLE}.coin_type IS NULL AND ${TABLE}.abandoned_at IS NULL
         AND NOT COALESCE(${TABLE}.publication ? 'postQuantum', false)`,
     [draftId, accountId]);
     return;
   }
   await social.write(TABLE, `UPDATE ${TABLE} SET abandoned_at = clock_timestamp()
-    WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND abandoned_at IS NULL
+    WHERE draft_id = $1 AND account_id = $2 AND published_launch_id IS NULL AND coin_type IS NULL AND abandoned_at IS NULL
       AND NOT COALESCE(publication ? 'postQuantum', false)
       AND ${creationStamp} = $3::numeric`, [draftId, accountId, stamp]);
 }

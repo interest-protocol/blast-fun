@@ -466,8 +466,14 @@ export function canRequestLaunchEdit(current: LaunchState): boolean {
     && (!current.sheetOpen || (current.publishError !== null && current.publishStep === "publish_coin"));
 }
 
+/**
+ * Whether the page offers "Reset draft". Never once the coin is on chain: the
+ * server refuses to abandon that draft, because it is the only page that can
+ * finish the launch, so the button would only lead to an error.
+ */
 export function canResetToFreshLaunchDraft(current: LaunchState): boolean {
   return current.phase === "ready" && current.accountId !== null && current.draftId !== null && !current.checkingDraftEdit
+    && current.stored?.coin_published !== true
     && (!current.sheetOpen || current.publishError !== null)
     && (current.publishing || current.staleDraft || current.saveConflict || current.publishedLaunchId !== null || current.sheetOpen);
 }
