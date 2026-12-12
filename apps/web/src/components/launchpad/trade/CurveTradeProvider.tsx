@@ -157,6 +157,10 @@ export function CurveTradeProvider({
     setRefreshes(generation);
     return generation;
   }, []);
+  const curveRef = useRef(curve);
+  useEffect(() => {
+    if (curve.status === "ok") curveRef.current = curve;
+  }, [curve]);
 
   /*
    * Coming back to the tab re-reads the wallet balances.
@@ -175,15 +179,26 @@ export function CurveTradeProvider({
   const rereading = useRef(false);
   const settledAt = useRef(0);
   const pending = useRef(balancesPending);
+  const currentKey = useRef(balanceKey);
   useEffect(() => {
     pending.current = balancesPending;
+    currentKey.current = balanceKey;
     if (!balancesPending) settledAt.current = Date.now();
-  }, [balancesPending]);
+  }, [balanceKey, balancesPending]);
   const rereadBalances = useCallback(() => {
     const read = curveRef.current;
     const signer = signers.current();
     if (read.status !== "ok" || !signer) return;
     rereading.current = true;
+    /*
+     * The key this re-read belongs to. Nothing cancels a read already on its way, and
+     * `balancesPending` only covers a new key until that key's own read lands -- so a slow re-read
+     * can land after a newer read and must not be written. Two ways that happens, both now routine
+     * because a wallet popup closing fires `focus`: a trade completes and refreshes while this read
+     * is out, and the stale number would undo the spend; or the wallet switches and one wallet's
+     * balance would be stapled to another's key, which also publishes it as their held balance.
+     */
+    const key = currentKey.current;
     void (async () => {
       try {
         const [quote, coin] = await Promise.all([
@@ -192,8 +207,8 @@ export function CurveTradeProvider({
         ]);
         /* Written under the key already in use, so the number updates in place instead of going
            unknown and taking the balance line, the presets and the warning with it. */
-        setBalanceRead((previous) => previous === null ? previous
-          : { identity: previous.identity, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
+        setBalanceRead((previous) => previous?.identity !== key ? previous
+          : { identity: key, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
       } catch {
         /* Keep the number we have. A read that failed has not disproved it, and a wifi hiccup on
            return must not empty a rail that was working. The press still checks for real. */
@@ -224,10 +239,6 @@ export function CurveTradeProvider({
       document.removeEventListener("visibilitychange", reread);
     };
   }, [rereadBalances, wallet?.identity]);
-  const curveRef = useRef(curve);
-  useEffect(() => {
-    if (curve.status === "ok") curveRef.current = curve;
-  }, [curve]);
 
   // The curve (and, once a wallet is connected, its balances) read fresh from the node.
   useEffect(() => {
