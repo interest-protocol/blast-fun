@@ -475,13 +475,13 @@ function LaunchesTab({ positions, home, nowMs, trading, tap, balances, portfolio
     <LaunchesStaleNotice visible={staleLaneBoard} />
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
-    <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
+    {!personal.failed && <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
       <PhoneListCard
         flush empty={personal.waiting ? null : empty} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
-    </div>
+    </div>}
     <HomeRetry className={styles.retry} failed={!status.active && canRetryLaunches(read.isError, status.current || (rows?.length ?? 0) > 0, staleLaneBoard)}
       fetching={status.fetching} name="Launches" onRetry={status.retry} />
   </PhoneScreen></FeedLive>;

@@ -16,10 +16,9 @@ import { withoutTestCoins } from "#web/lib/test-launches.ts";
 
 import { followedFiguresQuery, followingCoinPagesQuery } from "../coin-home/home-client";
 import { homeCoinKey } from "../coin-home/home-model";
-import { statKey } from "./app-home-live";
 import { useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { boughtByFollows, followingHasMore, followingNeedsMore, followingRows, followingSettled, followingState, withMarketFigures } from "./app-home-following";
+import { boughtByFollows, followedBuyKeys, followingHasMore, followingNeedsMore, followingRows, followingSettled, followingState, withMarketFigures } from "./app-home-following";
 
 /** The Following read's page size. */
 const FOLLOWING_READ_LIMIT = 50;
@@ -56,10 +55,9 @@ function useFollowingPages(window: HomeV1Window, active = true) {
 export function useLaunchFollows(active: boolean) {
   const { viewer, enabled, read, data } = useFollowingPages("24h", active);
   const keys = useMemo(() => {
-    if (!active || !enabled || !data || !followingSettled(data.pages, false)) return null;
-    const coins = followingRows(data.pages.flatMap(page => withoutTestCoins(page).coins));
-    return new Set(coins.filter(boughtByFollows).map(row => statKey(row.coin_type)));
-  }, [active, data, enabled]);
+    if (!active || !enabled || read.isError || !data || !followingSettled(data.pages, false)) return null;
+    return followedBuyKeys(data.pages.flatMap(page => withoutTestCoins(page).coins));
+  }, [active, data, enabled, read.isError]);
   return { keys, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
 }
 

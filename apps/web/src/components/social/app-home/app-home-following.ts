@@ -120,8 +120,13 @@ export function followingState(read: Readonly<{ rows: number; failed: boolean; s
 }
 
 /** A Following row a followed account bought in the window; a coin they only sold is left out. */
-export function boughtByFollows(row: AppHomeCoin): boolean {
+export function boughtByFollows(row: Pick<HomeCoin, "activity">): boolean {
   return row.activity.buyers > 0;
+}
+
+/** Launches has its own eligibility rules, including graduated presales. Match by type before filtering its lanes. */
+export function followedBuyKeys(coins: readonly HomeCoin[]): ReadonlySet<string> {
+  return new Set(coins.filter(boughtByFollows).map(coin => statKey(coin.coin_type)));
 }
 
 /**

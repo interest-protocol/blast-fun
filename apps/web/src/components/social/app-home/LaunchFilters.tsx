@@ -30,6 +30,13 @@ function filterNotice(error: string | null, waiting: boolean, clear: () => void)
   return waiting ? <LoadingIndicator className={styles.notice} label="Filtering launches" /> : null;
 }
 
+function filterStatus(positions: Positions | undefined, followed: boolean, follows: ReturnType<typeof useLaunchFollows>) {
+  const error = positions === "unavailable" ? "Positions unavailable"
+    : followed && follows.failed ? "Following unavailable" : null;
+  const waiting = !error && ((positions === "pending") || (followed && !follows.keys));
+  return { error, waiting };
+}
+
 export function useLaunchFilters(enabled: boolean, positions: Positions, signIn: () => void) {
   const [held, setHeld] = useState(false);
   const [followed, setFollowed] = useState(false);
@@ -37,9 +44,9 @@ export function useLaunchFilters(enabled: boolean, positions: Positions, signIn:
   const onlyHeld = enabled && held && !signedOut;
   const onlyFollowed = enabled && followed && !signedOut;
   const follows = useLaunchFollows(onlyFollowed);
-  const error = onlyHeld && positions === "unavailable" ? "Positions unavailable"
-    : onlyFollowed && follows.failed ? "Following unavailable" : null;
-  const waiting = !error && ((onlyHeld && positions === "pending") || (onlyFollowed && !follows.keys));
+  const heldKeys = onlyHeld ? positions : undefined;
+  const followedKeys = onlyFollowed ? follows.keys : undefined;
+  const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
   const controls = <div role="group" aria-label="Filter launches" className={styles.filters}>
     <Chip className={styles.chip} aria-label="Positions" pressed={onlyHeld} title="Coins you hold in this wallet"
       onClick={signedOut ? signIn : () => setHeld(!held)}><PieIcon /><span>Positions</span></Chip>
@@ -48,9 +55,7 @@ export function useLaunchFilters(enabled: boolean, positions: Positions, signIn:
   </div>;
   const key = [onlyHeld, onlyFollowed, follows.viewer, waiting, error].join("|");
   const notice = filterNotice(error, waiting, () => { setHeld(false); setFollowed(false); });
-  const heldKeys = onlyHeld ? positions : undefined;
-  const followedKeys = onlyFollowed ? follows.keys : undefined;
-  return { controls, key, notice, waiting, active: onlyHeld || onlyFollowed,
+  return { controls, key, notice, waiting, failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }
 

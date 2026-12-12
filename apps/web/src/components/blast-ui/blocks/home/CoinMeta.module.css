@@ -29,7 +29,7 @@
 
 [data-blast-ui] .part + .part::before {
   content: "·";
-  margin-right: 00.3125rem;
+  margin-right: 0.3125rem;
   color: var(--c-muted, #98989F);
 }
 
@@ -176,9 +176,9 @@
 }
 [data-blast-ui] .cue[data-side=sell] { color: var(--c-down, #ff788e); }
 [data-blast-ui] .cue[data-tier=big], [data-blast-ui] .cue[data-tier=huge] {
-  background: var(--c-up, #52dfa4); color: #07130c; border-radius: 0.3125rem; padding-inline: .375rem;
+  background: var(--c-up, #52dfa4); color: var(--c-bg, #0a0a0d); border-radius: 0.3125rem; padding-inline: .375rem;
 }
-[data-blast-ui] .cue[data-tier=huge] { background: var(--c-pink-text, #ff80b8); color:#190814; }
+[data-blast-ui] .cue[data-tier=huge] { background: var(--c-pink-text, #ff80b8); }
 [data-blast-ui] .cue ~ .part { opacity: 0; pointer-events: none; }
 [data-blast-ui] .meta:focus-within .cue { display: none; }
 [data-blast-ui] .meta:focus-within .part { opacity: 1; pointer-events: auto; }

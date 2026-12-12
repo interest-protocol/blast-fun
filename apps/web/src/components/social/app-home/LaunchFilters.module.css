@@ -26,6 +26,7 @@
   .filters .chip span { display:none; }
 }
 @media (min-width:761px) and (pointer:coarse) {
+  .filters { gap: .5rem; }
   [data-blast-ui] .filters .chip { min-width:44px; }
   [data-blast-ui] .filters .chip::after { inset: -0.125rem 0; }
 }

@@ -214,6 +214,8 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
     });
   };
 
+  if (personal.failed) return <div role="tabpanel" aria-label="Launches">{personal.notice}</div>;
+
   const laneSelector = <Seg aria-label="Lane" fit onValueChange={(next) => {
     pickPinnedLane(lanePanel.current, () => home.pickLane(next));
     release();
