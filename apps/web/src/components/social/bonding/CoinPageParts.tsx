@@ -349,6 +349,12 @@ type CheckState = "ok" | "watch" | "risk";
  */
 const CHECK_KEYS = ["top10", "dev", "liq"] as const;
 
+/** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "nothing";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mixed", risk: "Risky" };
 
 function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
@@ -369,9 +375,10 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  * that have a figure: with nothing measured there is no word at all, because "Clean" over a coin
  * nobody has looked at is a lie told confidently.
  *
- * The word is true of the checks drawn under it and claims nothing wider, which is why it is spoken
- * with their number: the eye gets the word over the list it covers, and a reader who cannot see
- * that list is told how much ground it covers rather than being left to assume all of it.
+ * The word is true of the checks drawn under it and claims nothing wider, so it is spoken with
+ * their names: "Clean on top 10 and dev". A count would have a trader asking which two, which is
+ * the shape of the block leaking out through a number; the names say the same thing without the
+ * question, and stay right when a third band arrives.
  */
 export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
   const rows = CHECK_KEYS.flatMap((key) => {
@@ -379,12 +386,13 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
     return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
   });
   if (rows.length === 0) return null;
-  const states = rows.flatMap(([, , state]) => (state ? [state] : []));
+  const judged = rows.filter(([, , state]) => state !== undefined);
+  const states = judged.map(([, , state]) => state);
   const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
   return <section className={`${styles.card} ${styles.checks}`} aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span aria-label={`${VERDICT[worst]} on ${states.length} ${states.length === 1 ? "check" : "checks"}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {worst ? <span aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>

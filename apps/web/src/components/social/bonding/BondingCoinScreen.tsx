@@ -1067,7 +1067,8 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} checks={<CoinChecks view={view} />} symbol={view.identity.symbol} />
+        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
+          checks={<CoinChecks view={view} />} />
         <div className={styles.details}>
           {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
             <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>
