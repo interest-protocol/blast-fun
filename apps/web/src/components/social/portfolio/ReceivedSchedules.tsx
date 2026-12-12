@@ -48,19 +48,29 @@ export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: numb
   }, client);
 
   if (!hasSchedule) return null;
-  const schedules = read.data?.schedules;
+  const schedules = read.data === undefined ? undefined : schedulesPaying(read.data);
   return <section aria-labelledby="pf-received" className={styles.claimsPart}>
     <h3 className={styles.claimsH} id="pf-received">Schedules paying you</h3>
-    {schedules === undefined
-      ? read.isError
-        ? <EmptyState compact heading={3} role="alert" title="Your schedules could not load" />
-        : <RowSkeletons kind="vestings" label="Loading your schedules" />
-      : schedules.length === 0
-        ? <EmptyState compact heading={3} title="Nothing vesting to you" />
-        : <div className={rowStyles.pfList}>
-          {schedules.map((schedule) => <ScheduleRow key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}
-        </div>}
+    {read.isError ? <EmptyState compact heading={3} role="alert" title="Your schedules could not load" /> : null}
+    {read.isError || schedules !== undefined ? null : <RowSkeletons kind="vestings" label="Loading your schedules" />}
+    {schedules?.length === 0 ? <EmptyState compact heading={3} title="Nothing vesting to you" /> : null}
+    {schedules?.length ? <div className={rowStyles.pfList}>
+      {schedules.map((schedule) => <ScheduleRow key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}
+    </div> : null}
   </section>;
+}
+
+/**
+ * The rows that pay this wallet. The read answers "beneficiary OR creator", so it also
+ * returns schedules this wallet created to pay someone else: that money goes out, not
+ * in, and this section says "paying you". The response echoes the single wallet it
+ * queried, so filtering on it loses nothing. With no wallet named there is no way to
+ * tell the direction, and a wrong direction is worse than an empty list.
+ */
+export function schedulesPaying(
+  body: Readonly<{ wallet: string | null; schedules: readonly PublicVesting[] }>,
+): readonly PublicVesting[] {
+  return body.wallet === null ? [] : body.schedules.filter((schedule) => schedule.beneficiary === body.wallet);
 }
 
 function ScheduleRow({ schedule, nowMs }: Readonly<{ schedule: PublicVesting; nowMs: number }>) {
