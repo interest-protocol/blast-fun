@@ -141,7 +141,10 @@ export async function assemblePortfolio(
     prices_as_of_ms: asOf.length ? Math.min(...asOf) : null,
     unavailable: PORTFOLIO_PARTS.filter((part) => parts[part] === null),
   };
-  return input.view === "summary" ? step("today", () => summarizePortfolio(db, portfolio, now(), input.includeRollingMove === true, positions)) : portfolio;
+  // `valuedAt`, not a third clock reading: the summary re-values these same positions to compare
+  // them against yesterday, and a price row crossing the 120s staleness line between the two
+  // readings would have the response report a commitment the comparison values at zero.
+  return input.view === "summary" ? step("today", () => summarizePortfolio(db, portfolio, valuedAt, input.includeRollingMove === true, positions)) : portfolio;
 }
 
 /** Verified account wallets only; the primary supplies all portfolio data. */

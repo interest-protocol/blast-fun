@@ -7,6 +7,16 @@ import { valueCommitments, type ValuedPosition } from "@blast/server/modules/soc
 import { valuePortfolio } from "#workers/modules/social/portfolio/snapshot-value.ts";
 
 /**
+ * The two parts these tests are about. `valueCommitments` also returns the unrounded sums and
+ * each category's completeness now, for callers comparing two valuations of the same positions;
+ * naming the fields here keeps each assertion's strength without pinning the whole return shape.
+ */
+function valued(...args: Parameters<typeof valueCommitments>) {
+  const { commitments, pricesAsOfMs } = valueCommitments(...args);
+  return { commitments, pricesAsOfMs };
+}
+
+/**
  * R3-40: the gold card's Committed and Claimable over every quote — a SUI
  * commitment valued at SUI's `chain_read_v1.prices` row, exactly — and the
  * same figures the daily snapshot (OA-25 Q16, `snapshot-value.ts`) takes for
@@ -36,7 +46,7 @@ test("R3-40: a SUI-quoted commitment counts at SUI's price (it used to be droppe
   assert.deepEqual(commitments, { committed_usd: "1277.76", claimable_usd: "386.75" });
   assert.equal(pricesAsOfMs, SUI.as_of_ms);
   // USDC alone needs no price and names none.
-  assert.deepEqual(valueCommitments(POSITIONS.filter((one) => one.quote_symbol === "USDC"), {}, NOW), {
+  assert.deepEqual(valued(POSITIONS.filter((one) => one.quote_symbol === "USDC"), {}, NOW), {
     commitments: { committed_usd: "850.00", claimable_usd: "250.00" },
     pricesAsOfMs: null,
   });
@@ -91,12 +101,12 @@ test("suiUSDT counts at par by coin type and other quote coins use a fresh index
     quote_decimals: 9,
     quote_price: { usd_price: "0.50", as_of_ms: NOW - 1_000 },
   };
-  assert.deepEqual(valueCommitments([suiUsdt, lookalike, wal], {}, NOW), {
+  assert.deepEqual(valued([suiUsdt, lookalike, wal], {}, NOW), {
     commitments: { committed_usd: null, known_committed_usd: "8.00", claimable_usd: "0.00" },
     pricesAsOfMs: NOW - 1_000,
   });
   const stale = { ...wal, quote_price: { usd_price: "0.50", as_of_ms: NOW - 121_000 } };
-  assert.deepEqual(valueCommitments([suiUsdt, stale], {}, NOW), {
+  assert.deepEqual(valued([suiUsdt, stale], {}, NOW), {
     commitments: { committed_usd: null, known_committed_usd: "7.00", claimable_usd: "0.00" },
     pricesAsOfMs: null,
   });
@@ -125,7 +135,7 @@ test("commitment totals preserve exact cents beyond floating-point precision", (
 
 test("unpriced quote commitments and claim allocations remain unknown", () => {
   const testQuote = { commitment: "10000000000", quote_symbol: "TSUI", quote_decimals: 9 };
-  assert.deepEqual(valueCommitments([
+  assert.deepEqual(valued([
     { ...testQuote, status: "open" },
     { ...testQuote, status: "claimable", claimable: { tokens: "2000000000", quote_refund: "500000000", sale_decimals: 9, price: null } },
   ], {}, NOW), { commitments: { committed_usd: null, claimable_usd: null, known_committed_usd: "0.00", known_claimable_usd: "0.00" }, pricesAsOfMs: null });
@@ -138,7 +148,7 @@ test("claimable value uses remaining tokens and refunds, never the original comm
     ...position("claimable", "100000000", "USDC"),
     claimable: { tokens: "2500000000", quote_refund: "5000000", sale_decimals: 9, price: { usd_price: "2", as_of_ms: NOW - 1_000 } },
   };
-  assert.deepEqual(valueCommitments([remaining], {}, NOW), {
+  assert.deepEqual(valued([remaining], {}, NOW), {
     commitments: { committed_usd: "0.00", claimable_usd: "10.00" }, pricesAsOfMs: NOW - 1_000,
   });
   // A completed claim contributes nothing, even when an old allocation is present.
@@ -167,7 +177,7 @@ test("mixed commitments and claim components retain priced subtotals in either i
     position("claimable", "10000000", "USDC"),
   ];
   for (const positions of [mixed, [...mixed].reverse()]) {
-    assert.deepEqual(valueCommitments(positions, {}, NOW), {
+    assert.deepEqual(valued(positions, {}, NOW), {
       commitments: { committed_usd: null, claimable_usd: null, known_committed_usd: "100.00", known_claimable_usd: "18.75" },
       pricesAsOfMs: NOW - 1_000,
     });

@@ -154,11 +154,19 @@ test("a commitment in a quote we cannot price does not take its neighbours out o
     coins: [],
   };
   const other = row({ commitment: "5000000000", quote_symbol: "WAL", quote_type: CREATE_WAL_QUOTE_TYPE, quote_price: { usd_price: "2", as_of_ms: 1000 } });
+  // The one the title is about: a WAL commitment with no price anywhere --- not on the row, and not
+  // in this read. The row above carries its own price, so it is valued and compared like any other;
+  // only this one reaches the path where a position cannot be valued at all. Without it the test
+  // named for an unpriceable quote had none in it.
+  const unpriceable = row({ commitment: "7000000000", quote_symbol: "WAL", quote_type: CREATE_WAL_QUOTE_TYPE, quote_price: null });
   // 420 against 220: the SUI commitment 400 against 200, the WAL commitment held at its own $10 on
-  // both sides, and $10 of USDC.
-  const result = await summarizePortfolio(db, mixed, 1000, true, [row(), other]);
+  // both sides, $10 of USDC, and the unpriceable commitment in neither total.
+  const result = await summarizePortfolio(db, mixed, 1000, true, [row(), other, unpriceable]);
   assert.equal(result.coin_summary?.move_24h?.usd, 200, "the SUI commitment still moves");
   assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 200 / 220 * 100) < 1e-9);
+  // And it is excluded from both sides rather than nulling the move or landing on one side only.
+  assert.deepEqual(await summarizePortfolio(db, mixed, 1000, true, [row(), other]).then((r) => r.coin_summary?.move_24h),
+    result.coin_summary?.move_24h, "a commitment nobody can value changes neither side");
 });
 
 test("a commitment in a quote with no history is held at its real worth, not at zero", async () => {
@@ -346,4 +354,29 @@ test("owner schedule links survive full and summary validation without USD valua
     assert.equal(isSocialPortfolio(response), true);
     assert.equal(response.vesting?.href, "/portfolio/vestings");
   }
+});
+
+test("a category we could only partly value still sets what the move is measured against", async () => {
+  const db = { read: async () => ({ rows: [
+    { ord: 1, price_usd: "4", at_24h: "0 2" },
+    { ord: 2, price_usd: "2", at_24h: "0 1" },
+  ] }) } as unknown as ReadableDatabase;
+  // $50,000 of priced commitments beside one we cannot price at all, so the category's own total is
+  // unknown and only `known_committed_usd` says what it is worth. With no positions behind it there
+  // is nothing to compare per position, so the whole category is held flat --- but at the known
+  // figure, not at zero.
+  const coin = { ...portfolio.coins![0]!, balance: "10000", decimals: 3, value_usd: "20.00", value_usd_exact: "20" };
+  const wallet = {
+    ...portfolio,
+    balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } },
+    commitments: { committed_usd: null, known_committed_usd: "50000.00", claimable_usd: "0.00" },
+    coins: [coin],
+  };
+  const result = await summarizePortfolio(db, wallet, 1000, true, null);
+  assert.equal(result.coin_summary?.move_24h?.usd, 10, "the coin's $10 is the whole move either way");
+  // The denominator is the point: $10 against $50,010, not $10 against $10. Dropping the known
+  // figure leaves the commitments out of the base and reports a 100% day on a wallet that moved
+  // 0.02%, which is the shape a trader would act on.
+  assert.ok(Math.abs(result.coin_summary!.move_24h!.pct - 10 / 50010 * 100) < 1e-9,
+    `pct was ${result.coin_summary?.move_24h?.pct}`);
 });
