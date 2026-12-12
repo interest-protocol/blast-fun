@@ -49,10 +49,10 @@ import { goToLaunchStep, launchStore, reviewLaunch, shownIssue, switchLaunchQuot
 import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
 
-type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
+export type Form = Readonly<{ state: LaunchState; issues: readonly LaunchIssue[]; rules: LaunchRules }>;
 
-const shown = (form: Form, path: string) => shownIssue(form.state, form.issues, path);
-const edit = (change: Partial<LaunchDraft>) => launchStore.edit((draft) => ({ ...draft, ...change }));
+export const shown = (form: Form, path: string) => shownIssue(form.state, form.issues, path);
+export const edit = (change: Partial<LaunchDraft>) => launchStore.edit((draft) => ({ ...draft, ...change }));
 /** The description count appears from 90% of the limit; `maxLength` stops typing past it. */
 const DESCRIPTION_COUNT_FROM = Math.floor(LAUNCH_DESCRIPTION_MAX * 0.9);
 
@@ -72,7 +72,7 @@ function valueAt(draft: LaunchDraft, path: string): string | number {
   return draft[head as ListKey][Number(index)]![key as keyof LaunchRecipient];
 }
 
-function Field(props: Readonly<{ form: Form; path: string; type: FieldType; label: string; id?: string; placeholder?: string; maxLength?: number; pre?: ReactNode; suf?: ReactNode; className?: string; normalize?: (value: string) => string; describedBy?: string; size?: "md" | "lg" }>) {
+export function Field(props: Readonly<{ form: Form; path: string; type: FieldType; label: string; id?: string; placeholder?: string; maxLength?: number; pre?: ReactNode; suf?: ReactNode; className?: string; normalize?: (value: string) => string; describedBy?: string; size?: "md" | "lg" }>) {
   const { form, path, normalize } = props;
   const error = shown(form, path);
   return (
@@ -338,7 +338,7 @@ function TokenSplit({ form }: Readonly<{ form: Form }>) {
   );
 }
 
-function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: Form; xAvailable: boolean }>) {
+export function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: Form; xAvailable: boolean }>) {
   const id = useId();
   const { draft } = form.state;
   const recipient = launchCreatorFeeRecipient(draft);

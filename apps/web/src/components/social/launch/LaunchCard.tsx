@@ -1,0 +1,606 @@
+"use client";
+
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
+
+import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
+import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
+import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
+import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
+import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
+import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
+import { CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { ppmPct } from "@blast/core/web/format.ts";
+import {
+  LAUNCH_DESCRIPTION_MAX,
+  LAUNCH_HANDLE_MAX,
+  LAUNCH_LINK_MAX,
+  LAUNCH_VENUES,
+  launchFigures,
+  launchSplit,
+  launchVenueTiers,
+  pct,
+  type LaunchIssue,
+  type LaunchVenue,
+} from "@blast/core/modules/social/launch/model.ts";
+import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
+
+import { UploadIcon } from "../create/create-icons";
+import { cx } from "../create/cx";
+import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
+import { QuoteMark } from "../create/QuotePicker";
+import { CreatorRecipientField, Field, edit, shown, type Form } from "./LaunchForm";
+import { launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch } from "./launch-store";
+import { launchBlockedReason } from "./launch-review-model";
+import { launchCostSentence, launchPublishBlocked } from "./LaunchReview";
+import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
+import { lcx } from "./lcx";
+import styles from "./launch-card.module.css";
+
+/**
+ * `/launch` as one page (Jose, 2026-12-12): the three things a coin needs are
+ * in reach — picture, name, ticker — the links sit beside them because every
+ * coin has them, and everything the contracts let a creator change folds into
+ * Advanced. Nothing here is new behaviour: the fields, their checks and the
+ * publish flow are the ones the stepped form used.
+ */
+
+type LinkKind = "x" | "telegram" | "site";
+
+const LINKS: readonly Readonly<{
+  kind: LinkKind;
+  path: "x_handle" | "telegram" | "site";
+  label: string;
+  prefix: string;
+  mark: ReactNode;
+}>[] = [
+  {
+    kind: "x",
+    path: "x_handle",
+    label: "X",
+    prefix: "x.com/",
+    mark: <XMark />,
+  },
+  {
+    kind: "telegram",
+    path: "telegram",
+    label: "Telegram",
+    prefix: "t.me/",
+    mark: <TelegramMark />,
+  },
+  {
+    kind: "site",
+    path: "site",
+    label: "Site",
+    prefix: "https://",
+    mark: <SiteMark />,
+  },
+];
+
+function XMark() {
+  return (
+    <svg aria-hidden="true" className={styles.lmark} fill="currentColor" viewBox="0 0 24 24">
+      <path d="M18.9 2H22l-7 8 8.2 12h-6.4l-5-7.3L5.9 22H2.8l7.5-8.6L2.4 2h6.6l4.5 6.6zm-1.1 18h1.7L7.3 3.8H5.4z" />
+    </svg>
+  );
+}
+function TelegramMark() {
+  return (
+    <svg aria-hidden="true" className={styles.lmark} fill="currentColor" viewBox="0 0 24 24">
+      <path d="M21.9 4.3 18.6 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L6.1 13.6 1.2 12c-1.1-.3-1.1-1 .2-1.5l19.1-7.4c.9-.3 1.7.2 1.4 1.2z" />
+    </svg>
+  );
+}
+function SiteMark() {
+  return (
+    <svg aria-hidden="true" className={styles.lmark} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18" />
+    </svg>
+  );
+}
+
+/** The value a creator typed, without the part of the link they cannot change. */
+const LINK_NORMALIZE: Readonly<Record<LinkKind, (value: string) => string>> = {
+  x: (value) => bareXHandle(value),
+  telegram: (value) => bareTelegram(value),
+  site: (value) => value.replace(/^https?:\/\//i, ""),
+};
+
+/**
+ * One link slot. Empty it is a dashed button; pressed it becomes its own
+ * input, showing the fixed prefix so a link that reads as X cannot go
+ * somewhere else. Each slot keeps its width in every state, so pressing one
+ * never moves the next.
+ */
+function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[number] }>) {
+  const [open, setOpen] = useState(false);
+  const value = String(form.state.draft[link.path] ?? "");
+  const error = shown(form, link.path);
+  if (open) {
+    return (
+      <span className={styles.slot} data-editing="">
+        {link.mark}
+        <span className={styles.slotPrefix}>{link.prefix}</span>
+        <TextField
+          aria-invalid={error !== "" || undefined}
+          aria-label={`${link.label} link`}
+          autoFocus
+          className={styles.slotInput}
+          data-f={link.path}
+          maxLength={link.kind === "site" ? LAUNCH_LINK_MAX : LAUNCH_HANDLE_MAX}
+          onBlur={() => {
+            launchStore.touch(link.path);
+            setOpen(false);
+          }}
+          onChange={(event) =>
+            edit({
+              [link.path]: LINK_NORMALIZE[link.kind](event.currentTarget.value),
+            })
+          }
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
+          }}
+          value={value}
+        />
+      </span>
+    );
+  }
+  if (value === "") {
+    return (
+      <Button className={styles.slot} data-empty="" onClick={() => setOpen(true)} variant="ghost">
+        {link.mark}
+        <span className={styles.slotLabel}>{link.label}</span>
+      </Button>
+    );
+  }
+  return (
+    <span className={styles.slot} data-set="">
+      {link.mark}
+      <Button className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
+        {link.kind === "x" ? `@${value}` : value}
+      </Button>
+      <IconButton aria-label={`Remove the ${link.label} link`} className={styles.slotClear} onClick={() => edit({ [link.path]: "" })} size="xs">
+        <CloseIcon />
+      </IconButton>
+    </span>
+  );
+}
+
+/** Every coin the deployment admits, with its symbol, searchable: we support more than fit in a row. */
+function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void }>) {
+  const [query, setQuery] = useState("");
+  const quotes = form.rules.quotes;
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle === "" ? quotes : quotes.filter((quote) => quoteLabel(quote).toLowerCase().includes(needle));
+  }, [quotes, query]);
+  return (
+    <div className={styles.picker}>
+      <FieldGroup className={styles.search} size="md">
+        <SearchIcon aria-hidden="true" />
+        <TextField aria-label="Search coins" onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search coins" value={query} />
+      </FieldGroup>
+      {matches.length === 0 ? (
+        <p className={styles.pickerNone}>No coin matches “{query.trim()}”.</p>
+      ) : (
+        <div className={styles.pickerList}>
+          {matches.map((quote) => (
+            <Button
+              aria-pressed={quote === form.state.draft.quote_type}
+              className={styles.coin}
+              key={quote}
+              onClick={() => {
+                switchLaunchQuote(quote, form.rules);
+                onPick();
+              }}
+              variant="picker"
+            >
+              <QuoteMark size={24} symbol={quoteLabel(quote)} />
+              <span className={styles.coinTicker}>{quoteLabel(quote)}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One Advanced row: what it is, what it is set to, and its controls in place. */
+function AdvancedRow({
+  children,
+  name,
+  open,
+  onToggle,
+  value,
+}: Readonly<{
+  children: ReactNode;
+  name: string;
+  open: boolean;
+  onToggle: () => void;
+  value: ReactNode;
+}>) {
+  const id = useId();
+  return (
+    <>
+      <Button aria-controls={id} aria-expanded={open} className={styles.advRow} onClick={onToggle} variant="ghost">
+        <span className={styles.advName}>{name}</span>
+        <span className={styles.advValue}>{value}</span>
+        <ControlChevron />
+      </Button>
+      <Collapse id={id} open={open}>
+        <div className={styles.advBody}>{children}</div>
+      </Collapse>
+    </>
+  );
+}
+
+type RowKey = "about" | "curve" | "pool" | "fees";
+
+/**
+ * Everything the contracts let a creator change, folded away: a trader who
+ * wants the defaults never opens it, and one row is open at a time.
+ */
+function AdvancedSection({ form, creatorXAvailable, ids }: Readonly<{ form: Form; creatorXAvailable: boolean; ids: string }>) {
+  const [advOpen, setAdvOpen] = useState(false);
+  const [row, setRow] = useState<RowKey | null>(null);
+  const { draft } = form.state;
+  const rules = form.rules;
+  const unit = quoteLabel(draft.quote_type);
+  const split = launchSplit(draft, rules);
+  const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
+  const creatorRecipient = creatorRecipientLabel(draft);
+  const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps;
+  const toggle = (key: RowKey) => setRow(row === key ? null : key);
+
+  return (
+    <div className={styles.advanced}>
+      <DisclosureButton
+        aria-expanded={advOpen}
+        className={styles.advToggle}
+        onClick={() => {
+          setAdvOpen(!advOpen);
+          setRow(null);
+        }}
+      >
+        Advanced
+      </DisclosureButton>
+      <Collapse open={advOpen}>
+        <AdvancedRow name="About" onToggle={() => toggle("about")} open={row === "about"} value={draft.description || "Add a description"}>
+          <TextArea
+            aria-label="What this coin is"
+            data-f="description"
+            maxLength={LAUNCH_DESCRIPTION_MAX}
+            onBlur={() => launchStore.touch("description")}
+            onChange={(event) => edit({ description: event.currentTarget.value })}
+            rows={3}
+            value={draft.description}
+          />
+          <CrErr message={shown(form, "description")} path="description" />
+        </AdvancedRow>
+
+        <AdvancedRow
+          name="Graduation"
+          onToggle={() => toggle("curve")}
+          open={row === "curve"}
+          value={`${compact(draft.graduation_target)} ${unit} · curve ${pct(split.curve_bps)}`}
+        >
+          <div className={styles.fields}>
+            <CrField error={<CrErr message={shown(form, "virtual_quote")} path="virtual_quote" />} htmlFor={`${ids}-v`} label="Starts at">
+              <Field form={form} id={`${ids}-v`} label="Starting liquidity" path="virtual_quote" suf={unit} type="money" />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "graduation_target")} path="graduation_target" />} htmlFor={`${ids}-t`} label="Graduates at">
+              <Field form={form} id={`${ids}-t`} label="Raise target" path="graduation_target" suf={unit} type="money" />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "curve_bps")} path="curve_bps" />} htmlFor={`${ids}-curve`} label="Coins to sell">
+              <Field form={form} id={`${ids}-curve`} label="Share of supply on the curve" path="curve_bps" suf="%" type="pct" />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "pool_bps")} path="pool_bps" />} htmlFor={`${ids}-pool`} label="Coins in the pool">
+              <Field form={form} id={`${ids}-pool`} label="Share of supply in the pool" path="pool_bps" suf="%" type="pct" />
+            </CrField>
+          </div>
+        </AdvancedRow>
+
+        <AdvancedRow name="Pool" onToggle={() => toggle("pool")} open={row === "pool"} value={`${venueLabel(draft.venue)} · ${ppmPct(draft.pool_fee)}`}>
+          <div className={styles.fields}>
+            <CrField error={<CrErr message={shown(form, "venue")} path="venue" />} label="Venue">
+              <CrSeg
+                disabled={(venue: LaunchVenue) => launchVenueTiers(rules, venue, draft.quote_type).length === 0}
+                label="Pool venue"
+                onChange={(venue: LaunchVenue) => {
+                  const fees = launchVenueTiers(rules, venue, draft.quote_type);
+                  edit({
+                    venue,
+                    pool_fee: fees.some(([, fee]) => fee === draft.pool_fee) ? draft.pool_fee : (fees.at(-1)?.[1] ?? draft.pool_fee),
+                  });
+                }}
+                options={LAUNCH_VENUES.map((venue) => [venue, <DexIdentity key={venue} venue={venue} />] as const)}
+                value={draft.venue}
+              />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "pool_fee")} path="pool_fee" />} htmlFor={`${ids}-fee`} label="Pool fee">
+              <SelectField
+                data-f="pool_fee"
+                disabled={tiers.length === 0}
+                id={`${ids}-fee`}
+                onChange={(event) => edit({ pool_fee: Number(event.currentTarget.value) })}
+                size="lg"
+                value={draft.pool_fee}
+              >
+                {!tiers.some(([, fee]) => fee === draft.pool_fee) ? (
+                  <option disabled value={draft.pool_fee}>
+                    {ppmPct(draft.pool_fee)} (unavailable)
+                  </option>
+                ) : null}
+                {tiers.map(([, fee]) => (
+                  <option key={fee} value={fee}>
+                    {ppmPct(fee)}
+                  </option>
+                ))}
+              </SelectField>
+            </CrField>
+          </div>
+        </AdvancedRow>
+
+        <AdvancedRow
+          name="Fees"
+          onToggle={() => toggle("fees")}
+          open={row === "fees"}
+          value={`${creatorRecipient ?? "You"} ${pct(draft.creator_fee_bps)} · holders ${pct(draft.holders_fee_bps)}`}
+        >
+          <div className={styles.fields}>
+            <CrField
+              error={<CrErr message={shown(form, "creator_fee_bps")} path="creator_fee_bps" />}
+              htmlFor={`${ids}-you`}
+              label={creatorRecipient ? `${creatorRecipient} keeps` : "You keep"}
+            >
+              <Field form={form} id={`${ids}-you`} label="Your share of pool fees" path="creator_fee_bps" suf="%" type="pct" />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "holders_fee_bps")} path="holders_fee_bps" />} htmlFor={`${ids}-hold`} label="Holders">
+              <Field form={form} id={`${ids}-hold`} label="Holders’ share of pool fees" path="holders_fee_bps" suf="%" type="pct" />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "auto_lp_fee_bps")} path="auto_lp_fee_bps" />} htmlFor={`${ids}-lp`} label="Back into the pool">
+              <Field form={form} id={`${ids}-lp`} label="Auto-LP share of pool fees" path="auto_lp_fee_bps" suf="%" type="pct" />
+            </CrField>
+            <CrField error={<CrErr message={shown(form, "burn_fee_bps")} path="burn_fee_bps" />} htmlFor={`${ids}-burn`} label="Burned">
+              <Field form={form} id={`${ids}-burn`} label="Buyback and burn share of pool fees" path="burn_fee_bps" suf="%" type="pct" />
+            </CrField>
+            <span className={styles.fieldsLabel}>Adds up to</span>
+            <span className={styles.total} data-over={feeTotal > 10_000 || undefined}>
+              {pct(feeTotal)}
+            </span>
+          </div>
+          <CrErr message={shown(form, "fee_total")} path="fee_total" />
+          <CreatorRecipientField form={form} xAvailable={creatorXAvailable} />
+        </AdvancedRow>
+      </Collapse>
+    </div>
+  );
+}
+
+/**
+ * The coin a creator raises in: the two we expect in the row, every other one
+ * the deployment admits behind More, searchable — we support more than fit.
+ */
+function PairRow({ form }: Readonly<{ form: Form }>) {
+  const { draft } = form.state;
+  const rules = form.rules;
+  const shortlist = rules.quotes.slice(0, 2);
+  const [picking, setPicking] = useState(false);
+  const picked = shortlist.includes(draft.quote_type) ? null : draft.quote_type;
+  return (
+    <>
+      <div className={styles.pair}>
+        <span className={styles.pairLabel}>Pair</span>
+        <div className={styles.seg}>
+          {shortlist.map((quote) => (
+            <Button
+              aria-pressed={quote === draft.quote_type}
+              className={styles.segButton}
+              key={quote}
+              onClick={() => switchLaunchQuote(quote, rules)}
+              variant="segment"
+            >
+              <QuoteMark size={24} symbol={quoteLabel(quote)} />
+              {quoteLabel(quote)}
+            </Button>
+          ))}
+          <Button
+            aria-expanded={picking}
+            aria-pressed={picked !== null}
+            className={styles.segButton}
+            data-more=""
+            disabled={rules.quotes.length <= shortlist.length}
+            onClick={() => setPicking(!picking)}
+            variant="segment"
+          >
+            {picked ? (
+              <>
+                <QuoteMark size={24} symbol={quoteLabel(picked)} />
+                {quoteLabel(picked)}
+              </>
+            ) : (
+              "More"
+            )}
+          </Button>
+        </div>
+      </div>
+      <Collapse open={picking}>
+        <QuotePicker form={form} onPick={() => setPicking(false)} />
+      </Collapse>
+    </>
+  );
+}
+
+/**
+ * The launch page's one card. The engine underneath — the draft store, its
+ * checks, the saved draft and the publishing sheet — is the stepped form's,
+ * so this changes what a creator sees and not what launching does.
+ */
+export function LaunchCard({
+  form,
+  creatorXAvailable = false,
+  onLogo,
+}: Readonly<{
+  form: Form;
+  creatorXAvailable?: boolean;
+  onLogo: (file: File) => void;
+}>) {
+  const ids = useId();
+  const { state, rules, issues } = form;
+  const { draft } = state;
+  const file = useRef<HTMLInputElement>(null);
+  const logo = state.logoPreview ?? state.logoUrl;
+  const unit = quoteLabel(draft.quote_type);
+  const figures = launchFigures(draft, rules);
+  const blocked = launchPublishBlocked(state, issues.length === 0);
+  const reason = blocked ? launchBlockedReason(state, issues) : null;
+  const cost = blocked ? null : launchCostSentence(state);
+  const quantum = selectedPostQuantum(state);
+  const quantumOffer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
+
+  return (
+    <div className={styles.card}>
+      <div className={styles.identity}>
+        <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
+          <IconButton
+            aria-label={logo ? "Replace the coin picture" : "Add the coin picture"}
+            className={`${cx("cr-logo")} ${lcx("lc-logo")} ${styles.logo}`}
+            data-f="logo"
+            disabled={state.saveConflict}
+            onClick={() => file.current?.click()}
+            variant="ghost"
+          >
+            <CoinMark draft={{ name: draft.name }} logo={logo} size="s112" />
+            <span aria-hidden="true" className={cx("cr-logo-badge")}>
+              <UploadIcon />
+            </span>
+          </IconButton>
+          <FileField
+            accept="image/png,image/jpeg,image/webp"
+            disabled={state.saveConflict}
+            hidden
+            onChange={(event) => {
+              const picked = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (picked) onLogo(picked);
+            }}
+            ref={file}
+          />
+          <CrErr message={shown(form, "logo")} path="logo" />
+        </div>
+        <div className={styles.names}>
+          <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
+            <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Name" type="text" />
+          </CrField>
+          <CrField error={<CrErr message={shown(form, "symbol")} path="symbol" />} htmlFor={`${ids}-sym`} label="Ticker">
+            <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={32} path="symbol" placeholder="TICKER" pre="$" type="sym" />
+          </CrField>
+        </div>
+      </div>
+
+      <div className={styles.links}>
+        {LINKS.map((link) => (
+          <LinkSlot form={form} key={link.kind} link={link} />
+        ))}
+      </div>
+
+      <div className={styles.curve}>
+        <div className={styles.curveEnds}>
+          <span>
+            Starts at <b>{figures ? `${compact(figures.opening)} ${unit}` : "—"}</b>
+          </span>
+          <span>
+            Graduates at <b>{figures ? `${compact(figures.terminal)} ${unit}` : "—"}</b>
+          </span>
+        </div>
+        <ProgressBar className={styles.curveBar} pct={firstBuyShare(draft.first_buy, draft.graduation_target)} small />
+      </div>
+
+      <ul className={styles.facts}>
+        <li>
+          <b>{pct(draft.creator_fee_bps)}</b>
+          <span>of pool fees are yours</span>
+        </li>
+        <li>
+          <b>1B</b>
+          <span>coins made</span>
+        </li>
+      </ul>
+
+      <PairRow form={form} />
+
+      {quantumOffer ? (
+        <div className={styles.quantum}>
+          <span className={styles.quantumName}>
+            <CoinPostQuantumMark decorative />
+            Post-quantum
+          </span>
+          <span className={styles.quantumFee}>{launchFeeLabel(rules.creation_fee, quantum ? quantumOffer.fee_mist : "0")}</span>
+          <Switch
+            aria-label="Post-quantum publishing"
+            checked={Boolean(quantum)}
+            disabled={state.sheetOpen || state.publishing}
+            onCheckedChange={(on) => launchStore.set({ selectPostQuantum: on })}
+          />
+        </div>
+      ) : null}
+
+      <CrField
+        error={<CrErr message={shown(form, "first_buy")} path="first_buy" />}
+        htmlFor={`${ids}-buy`}
+        help="Optional. You buy before anyone else, at the opening price."
+        label="Buy first"
+      >
+        <Field form={form} id={`${ids}-buy`} label="Your first buy" path="first_buy" suf={unit} type="money" />
+      </CrField>
+
+      <Button
+        className={styles.launch}
+        data-launch=""
+        disabled={blocked}
+        onClick={() => (issues.length === 0 ? launchPublishAction.get()?.() : reviewLaunch(issues))}
+        size="lg"
+        variant="primary"
+      >
+        {state.publishing ? "Resume launch" : draft.symbol ? `Launch $${draft.symbol}` : "Launch"}
+      </Button>
+      {reason ? (
+        <p className={styles.note}>{reason}</p>
+      ) : cost ? (
+        <p className={styles.cost}>
+          <TickerText symbols={[draft.symbol]} text={cost} />
+        </p>
+      ) : null}
+
+      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} />
+    </div>
+  );
+}
+
+/** The first buy against the raise it is part of, for the bar above it. */
+function firstBuyShare(firstBuy: number, target: number): number {
+  if (!(target > 0) || !(firstBuy > 0)) return 0;
+  return Math.min(100, Math.round((firstBuy / target) * 1000) / 10);
+}
+
+/**
+ * What launching costs with the toggle as it stands: the deployment's creation
+ * fee, plus the post-quantum worker's fee while that is on. Shown on the row
+ * itself so the price of the choice is visible before it is made.
+ */
+function launchFeeLabel(creationFee: string, quantumFee: string): string {
+  const mist = BigInt(creationFee) + BigInt(quantumFee);
+  if (mist === 0n) return "Free to launch";
+  const sui = Number(mist) / 1e9;
+  const amount = sui >= 1 ? String(Number(sui.toFixed(2))) : String(Number(sui.toFixed(4)));
+  return `${amount} SUI to launch`;
+}
+
+function venueLabel(venue: LaunchVenue): string {
+  return venue.charAt(0).toUpperCase() + venue.slice(1);
+}
+
+export type { LaunchIssue };

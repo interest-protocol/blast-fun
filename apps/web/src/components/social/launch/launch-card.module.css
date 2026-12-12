@@ -1,0 +1,400 @@
+/*
+ * The launch page as one card, in Home's material: the matte ground, the
+ * shared corner scale, 44px controls and the kit's easing. Spacing groups the
+ * card instead of spreading it evenly: identity, links and the curve strip sit
+ * close, and each new section starts further down.
+ */
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border-radius: var(--r-lg, 1rem);
+  background-color: var(--card-ground);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+/* identity: the picture lines up with both fields beside it */
+.identity {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.logoCol { display: grid; gap: 0.375rem; justify-items: start; min-inline-size: 0; }
+
+/* The picture control is the create form's; this only rounds it to Home's scale. */
+.logo { border-radius: var(--r-md, 0.75rem); }
+
+.names { display: grid; gap: 0.625rem; min-inline-size: 0; align-content: start; }
+
+/* links: three slots that keep their width in every state */
+.links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.slot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--control-height, 2.75rem);
+  padding-inline: 0.75rem;
+  border-radius: var(--r-button);
+  font-size: 0.875rem;
+  font-weight: 700;
+  overflow: hidden;
+  transition: background var(--t1) var(--ease-std), border-color var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
+}
+
+/* An empty slot is an invitation, not a control: dashed, quiet, the same size
+   it will be once a link is in it. The shared button's own frame is replaced
+   here, so the dash survives its background and border. */
+.slot[data-empty][data-ui-button] {
+  border: 1.5px dashed var(--hair-2);
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.slot[data-set] { border: 1.5px solid var(--pink-line); background: var(--pink-soft); color: var(--pink-text); }
+.slot[data-editing] { border: 1.5px solid var(--pink); background: var(--field); color: var(--ink); }
+
+@media (hover: hover) and (pointer: fine) {
+  .slot[data-empty][data-ui-button]:hover { border-color: var(--pink-line); color: var(--ink); background: none; }
+}
+
+.slot[data-empty]:active { transform: scale(0.97); }
+
+.lmark { inline-size: 0.9375rem; block-size: 0.9375rem; flex: none; }
+
+.slotLabel, .slotValue {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A link reads from its start: the shared button centres its label. */
+.slotValue[data-ui-button] { justify-content: flex-start; padding-inline: 0; min-block-size: 0; }
+.slot[data-empty][data-ui-button] { justify-content: flex-start; }
+
+.slotValue {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.slotPrefix { color: var(--muted); font-weight: 600; flex: none; }
+
+.slotInput {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+.slotClear {
+  margin-inline-start: auto;
+  padding: 0 0.125rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* the curve strip: where this coin starts and where it graduates */
+.curve { display: grid; gap: 0.5rem; margin-block-start: 0.625rem; }
+
+.curveEnds {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.curveEnds b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.curveBar {
+  block-size: 0.4375rem;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.curveBar i { display: block; block-size: 100%; background: var(--pink); transition: inline-size var(--t4) var(--ease-std); }
+
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+
+.facts li {
+  display: grid;
+  gap: 0.0625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--r-md, 0.75rem);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.facts b { font-size: 1.0625rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.facts span { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+
+/* the coin a creator raises in */
+.pair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-block-start: 0.625rem;
+}
+
+.pairLabel {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.seg { display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--r-md, 0.75rem); background: var(--raised); }
+
+.segButton {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4375rem;
+  min-block-size: var(--control-height, 2.75rem);
+  padding-inline: 0.875rem;
+  border: 0;
+  border-radius: var(--r-button);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
+}
+
+.segButton[aria-pressed="true"] {
+  background: var(--chip);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+}
+
+.segButton[data-more] { min-inline-size: 6.75rem; color: var(--muted); }
+.segButton:active { transform: scale(0.97); }
+.segButton:disabled { opacity: 0.5; cursor: default; }
+
+.picker { display: grid; gap: 0.625rem; padding-block: 0.75rem 0.25rem; }
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: var(--control-height, 2.75rem);
+  padding-inline: 0.75rem;
+  border-radius: var(--r-button);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--muted);
+}
+
+.search svg { inline-size: 1.125rem; block-size: 1.125rem; flex: none; }
+
+.search input { flex: 1; min-inline-size: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; outline: none; }
+
+.pickerList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  max-block-size: 13.5rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.pickerNone { margin: 0; color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+
+.coin {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: var(--control-height, 2.75rem);
+  padding-inline: 0.5rem;
+  border: 0;
+  border-radius: var(--r-button);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
+}
+
+.coin[aria-pressed="true"] { background: var(--pink-soft); box-shadow: inset 0 0 0 1px var(--pink-line); }
+.coin:active { transform: scale(0.96); }
+.coinTicker { font-size: 0.875rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* post-quantum: the choice and what it costs, together */
+.quantum { display: flex; align-items: center; gap: 0.625rem; margin-block-start: 0.375rem; }
+.quantumName { display: inline-flex; align-items: center; gap: 0.4375rem; font-size: 0.9375rem; font-weight: 700; }
+.quantumFee { margin-inline-start: auto; font-size: 0.875rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.switch {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex: none;
+  inline-size: 3rem;
+  block-size: 1.75rem;
+  padding: 0.1875rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--track);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  cursor: pointer;
+  transition: background var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std);
+}
+
+.switch[aria-checked="true"] { background: color-mix(in srgb, var(--coin-post-quantum) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coin-post-quantum) 45%, transparent); }
+
+.knob {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform var(--t2) var(--ease-std), background var(--t2) var(--ease-std);
+}
+
+.switch[aria-checked="true"] .knob { transform: translateX(1.25rem); background: var(--coin-post-quantum); }
+.switch:active .knob { transform: scale(0.92); }
+.switch[aria-checked="true"]:active .knob { transform: translateX(1.25rem) scale(0.92); }
+
+.optional { font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; }
+
+.launch { margin-block-start: 0.375rem; inline-size: 100%; }
+
+.cost, .note { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+
+/* advanced: closed by default, one row open at a time */
+.advanced { margin-block-start: 0.875rem; padding-block-start: 0.375rem; border-block-start: 1px solid var(--hair); }
+
+.advToggle { min-block-size: var(--control-height, 2.75rem); color: var(--muted); font-size: 0.9375rem; font-weight: 700; }
+
+.advRow {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  padding: 0.625rem;
+  border: 0;
+  border-radius: var(--r-button);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
+}
+
+.advRow::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0.625rem;
+  block-size: 1px;
+  background: var(--hair);
+}
+
+.advRow[aria-expanded="true"] { background: var(--raised); border-end-start-radius: 0; border-end-end-radius: 0; }
+.advRow[aria-expanded="true"]::before { opacity: 0; }
+.advRow[aria-expanded="true"] .advChevron { transform: rotate(90deg); }
+.advRow[aria-expanded="true"] .advValue { opacity: 0; }
+.advRow:active { transform: scale(0.995); }
+
+@media (hover: hover) and (pointer: fine) {
+  .advRow:hover { background: var(--raised); }
+}
+
+.advName { min-inline-size: 6.5rem; font-size: 0.9375rem; font-weight: 700; }
+
+.advValue {
+  flex: 1;
+  transition: opacity var(--t1) var(--ease-std);
+  min-inline-size: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.advChevron {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--muted);
+  transition: transform var(--t2) var(--ease-std);
+}
+
+.advBody {
+  display: grid;
+  gap: 0.875rem;
+  padding: 0.5rem 0.875rem 1rem;
+  border-end-start-radius: var(--r-button);
+  border-end-end-radius: var(--r-button);
+  background: var(--raised);
+  margin-block-end: 0.25rem;
+}
+
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.875rem; align-items: start; }
+
+.fieldsLabel { align-self: center; font-size: 0.9375rem; font-weight: 700; color: var(--muted); }
+
+.total { align-self: center; font-size: 0.9375rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.total[data-over] { color: var(--warn); }
+
+@media (max-width: 30rem) {
+  .card { padding: 1rem; gap: 0.625rem; }
+  /* The picture control takes its size from --control-height, so the column
+     and the control shrink together and the fields keep their room. */
+  .identity { grid-template-columns: 5rem minmax(0, 1fr); gap: 0.75rem; }
+  .logo { --control-height: 5rem; }
+  .links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .seg { inline-size: 100%; }
+  .segButton { flex: 1; }
+  .advBody { padding-inline: 0.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot[data-empty]:active, .segButton:active, .coin:active, .advRow:active, .switch:active .knob { transform: none; }
+}

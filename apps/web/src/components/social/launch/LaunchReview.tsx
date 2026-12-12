@@ -82,7 +82,7 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
   );
 }
 
-function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
+export function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
   // Launching again is how a publishing draft resumes, which is what a creator
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
@@ -319,7 +319,7 @@ const LAUNCH_LOCK = "Launching locks the curve and pool.";
  * Launch. Null until the launch rules load or while the draft has an issue
  * (no figure is guessed).
  */
-function launchCostSentence(state: LaunchState): string | null {
+export function launchCostSentence(state: LaunchState): string | null {
   const { draft, rules } = state;
   if (!rules || issuesOf(state).length > 0) return null;
   const postQuantum = selectedPostQuantum(state);
