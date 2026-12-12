@@ -1,0 +1,5 @@
+/* One surface for the heading, rows and coin badges in a Launches lane. */
+[data-blast-ui] .surface:global(.k-card) {
+  --card-ground: var(--card);
+  box-shadow: none;
+}

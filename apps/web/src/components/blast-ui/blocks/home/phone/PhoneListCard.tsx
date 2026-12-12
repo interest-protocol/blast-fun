@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { HomeGridEmpty } from "../BlastGirlDance.tsx";
+import lane from "../LaunchLane.module.css";
 import styles from "./PhoneListCard.module.css";
 
 /** One list in the card: a tab's list, or one of Launches' lanes. */
@@ -64,6 +65,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   const placed = useRef(false);
   const swapped = useSwapped(page);
   const swipeable = pages.length > 1;
+  const listClass = swipeable ? `k-card m list ${lane.surface}` : "k-card m list";
   // The page the server painted: shown by a CSS shift (`.pager[data-start]`, Launches' three lanes)
   // until the first layout effect scrolls to it, so a lane other than the first is already the
   // first frame (a scroll position is not in HTML).
@@ -111,7 +113,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   return (
     <>
       <h2 className="vh">{heading}</h2>
-      <div className={`${view === "grid" ? "lg-list" : "k-card m list"} ${flush ? styles.flush : styles.list}`}>
+      <div className={`${view === "grid" ? "lg-list" : listClass} ${flush ? styles.flush : styles.list}`}>
       {empty ? <p className={`k-row-sub ${styles.empty}`}>{empty}</p> : null}
       {swipeable ? (
         <div className={`ln-pg nosb ${styles.pager}`} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
