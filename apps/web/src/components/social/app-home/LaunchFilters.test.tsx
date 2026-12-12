@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import { filterLaunches } from "./LaunchFilters.tsx";
+import { filterLaunches, launchFilterUrl } from "./LaunchFilters.tsx";
 import { statKey } from "./app-home-live.ts";
 import { largeBuyAccent } from "./use-home-board.ts";
 
@@ -30,4 +30,11 @@ test("the strongest accent needs a thousand-dollar buy and a fresh cooldown", ()
   assert.equal(largeBuyAccent("buy", "1000", 10, 10), true);
   assert.equal(largeBuyAccent("buy", "2000", 9, 10), false);
   assert.equal(largeBuyAccent("sell", "2000", 11, 10), false);
+});
+
+test("filter links carry only switches and clearing restores the other query and fragment", () => {
+  const home = "https://dev.blast.fun/?theme=dark#new";
+  const both = launchFilterUrl(home, true, true);
+  assert.equal(both.search, "?theme=dark&positions=1&followBuys=1");
+  assert.equal(launchFilterUrl(both.href, false, false).href, home);
 });

@@ -248,6 +248,10 @@ function metaParts({ agePart, figures, lead, press, rotating, trail }: Readonly<
   ].filter((part): part is Drawn => part !== null);
 }
 
+function tradeCueForLine(oneLine: boolean, press: boolean, pop: CoinMetaProps["pop"]) {
+  return oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null;
+}
+
 function TradeCue({ pop }: { pop: TradePop }) {
   const cue = popView(pop);
   const label = pop.side === "buy" ? "Buy" : "Sell";
@@ -266,17 +270,19 @@ export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activit
   // over the market cap: the age shrank to no width at all and left its dot behind. The press is the
   // one thing on that line worth a tap, so it takes the room and ends the line. The links and the
   // holder count both wait on the coin page, which is where a coin nobody has bought is read anyway.
-  const press = Boolean(compact && activity?.firstBuy && onFirstBuy);
+  const firstBuy = Boolean(activity?.firstBuy && onFirstBuy);
+  const press = compact && firstBuy;
   const plan = planFigures({ activity, age, compact, holderChange, holders, holderCount: holderPart(holders, holderChange, standout.holders, compact), standout, tight, traded });
   // A row with nothing to rotate never joins the clock, so it neither re-renders on a tick nor
   // keeps the timer alive for a lane that is standing still.
   const turn = useFigureTurn(!plan.rotating || !feedLive);
   const figures = slotFigures(plan, figureSlot(plan.candidates, plan.slots, turn));
   const parts = metaParts({ agePart, figures, lead, press, rotating: plan.rotating, trail });
-  if (!parts.length && !pop) return null;
+  const cue = tradeCueForLine(oneLine, press, pop);
+  if (!parts.length && !cue) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && activity?.firstBuy && onFirstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
-      {oneLine && !press && pop ? <TradeCue key={pop.id} pop={pop} /> : null}
+    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
+      {cue}
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}
     </span>

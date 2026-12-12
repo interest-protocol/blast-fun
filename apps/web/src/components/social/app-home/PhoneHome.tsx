@@ -38,7 +38,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { homeCoinKey } from "../coin-home/home-model";
 import { useUnreadNotifications } from "../notifications/use-unread-notifications";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
-import { useLaunchFilters, type Positions } from "./LaunchFilters";
+import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./LaunchFilters";
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
@@ -122,12 +122,14 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // market for as long as they are fresh. Past that the slot goes quiet rather than age in silence.
   const liveBoard = board?.board != null || nowMs - launchRead.dataUpdatedAt < TICKER_MOVERS_FRESH_MS;
   const onSwap = () => swap.open();
+  const switches = useLaunchSwitches(home.tab === "launches");
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home, tap, balances, trading,
     // The clock rides with the board, which is read nowhere else (`use-portfolio.tsx`).
     board: board ? { ...board, nowMs } : null,
-    rowTrades: launchHoldings(trading, home),
+    rowTrades: launchHoldings(trading, home) || switches.onlyHeld,
   });
+  const personal = useLaunchFilters(switches, portfolio.positions, useOpenSignIn());
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
   // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
   const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
@@ -157,7 +159,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const shared = { home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
-    {home.tab === "launches" ? <LaunchesTab positions={portfolio.positions} {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
+    {home.tab === "launches" ? <LaunchesTab personal={personal} {...shared} initial={initial} initialAt={initialAt} live={live} onBoard={setBoard} />
       : home.tab === "trending" ? <TrendingTab {...shared} live={live} />
         : <PhoneScreen filter={null} home={home} onFilter={() => undefined} onSwap={onSwap} portfolio={portfolio.state} ticker={ticker} unreadPosts={unreadPosts}>
           <HomePosts balances={balances} frame="phone" home={home} nowMs={nowMs} onBuy={tap} tradeHistory={postsHistory} trading={trading} />
@@ -379,8 +381,8 @@ function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["
 /** The lane board as the Launches tab hands it up: no clock, which only a sale plan reads and the screen adds. */
 type LaneBoard = Omit<NonNullable<PortfolioInput["board"]>, "nowMs">;
 
-function LaunchesTab({ positions, home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
-  positions: Positions;
+function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio, quickSell, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
+  personal: LaunchSelection;
   initial: AppHomeRead | null;
   initialAt: number;
   live: boolean;
@@ -389,7 +391,6 @@ function LaunchesTab({ positions, home, nowMs, trading, tap, balances, portfolio
 }>) {
   const lane = home.lane;
   const { choices } = home;
-  const personal = useLaunchFilters(true, positions, useOpenSignIn());
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
   const { read, board, live, stats, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);

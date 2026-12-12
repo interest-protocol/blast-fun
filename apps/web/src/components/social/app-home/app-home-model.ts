@@ -588,8 +588,8 @@ function currentDayVolume(row: AppHomeCoin, live: LiveInputs, window: HomeTrendi
   // Before migration the whole market is the curve. A newer full-day pool read
   // covers it, unlike a followed account, another timeframe or a single DEX pool.
   if (!dexRead && row.dex_volume === undefined) {
-    const curveDay = row.venue === "blast_curve" && row.lifecycle !== "migrated"
-      && row.activity.scope === "pool" && row.activity.window === window;
+    const curveDay = row.venue === "blast_curve" && (row.curve?.lifecycle ?? row.lifecycle) !== "migrated"
+      && live.stat?.lifecycle !== "migrated" && row.activity.scope === "pool" && row.activity.window === window;
     return curveDay && row.activity.to_ms > volume.atMs ? undefined : volume;
   }
   const checkpoint = dexRead?.market_checkpoint ?? (row.dex_volume !== undefined ? row.live_inputs?.price_checkpoint : undefined);

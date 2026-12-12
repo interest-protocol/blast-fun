@@ -115,6 +115,15 @@ function launchesEmpty(column: AppHomeColumn, status: Readonly<{ failed: boolean
   return status.failed && !status.current ? "Filters did not load" : "No match";
 }
 
+function laneDisplay(column: AppHomeColumn, status: ReturnType<ReturnType<typeof useFilteredLaunches>["status"]>, board: Board["board"], personal: LaunchSelection, count: number) {
+  const active = status.active || personal.active;
+  return {
+    empty: launchesEmpty(column, { ...status, active }, board),
+    loading: personal.waiting || (!count && !status.current && !status.failed),
+    showEmptyDance: status.current && column === "graduating" && !active && board?.[column].length === 0,
+  };
+}
+
 function gridState(hasCards: boolean, current: boolean, failed: boolean): "rows" | "empty" | "failed" | "loading" {
   if (hasCards) return "rows";
   if (current) return "empty";
@@ -259,16 +268,14 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
             onPointerMove={(event) => { if (mouse(event)) hold(column, IDLE_RELEASE_MS); }}>
             <DesktopLane
               arrival={glow.rows.has(column) ? glow.seq : undefined}
-              empty={launchesEmpty(column, { ...status, active: status.active || personal.active }, board)}
+              {...laneDisplay(column, status, board, personal, rows.length)}
               filter={laneFilterOf(column, home.choice(column))}
               failed={status.failed}
               filtersOpen={filtersOpen === column}
               hidden={UNBACKED_FIELDS[column]}
               lane={column}
-              loading={!!personal.waiting || (!rows.length && !status.current && !status.failed)}
               notice={<LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
                 hasRows={rows.length > 0} lane={LANE_WORD[column]} onRetry={status.retry} stale={status.stale} />}
-              showEmptyDance={!personal.active && status.current && column === "graduating" && !status.active && board?.[column].length === 0}
               onFilterChange={(next, changed) => home.setChoice(column, nextLaneChoice(column, home.choice(column), next, changed))}
               onFiltersOpenChange={(open) => {
                 // Keep the filter trigger visible if the board switches to one lane while it is open.

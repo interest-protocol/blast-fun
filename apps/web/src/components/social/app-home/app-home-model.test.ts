@@ -457,7 +457,7 @@ test("the 24h stream uses the volume sample's own checkpoint and preserves cover
 });
 
 test("joining a lane cannot put a previous day back on a filling curve", () => {
-  const snapshot = coin("a", { venue: "blast_curve", lifecycle: "live", price_as_of_ms: NOW - 8_000, change_24h_bps: -526,
+  const snapshot = coin("a", { venue: "blast_curve", lifecycle: "migrated", curve: { lifecycle: "live" }, price_as_of_ms: NOW - 8_000, change_24h_bps: -526,
     activity: { ...coin("a").activity, window: "24h", bought: [{ usd: "64.61", usd_complete: true, atoms: "1" }] } });
   const held = { k: 50, t: NOW - 8_000, l: "live" as const, c: -526, h: 4, m: "20000", p: 500,
     w: { "24h": ["64.61", -2377] as [string, number] } };
@@ -465,6 +465,8 @@ test("joining a lane cannot put a previous day back on a filling curve", () => {
   const figures = liveFigures(snapshot, { window: "24h", stat: joined, nowMs: NOW });
   assert.equal(figures.volume.text, "$65");
   assert.equal(figures.changeBps, -526);
+  const moved = { ...joined, lifecycle: "migrated" as const };
+  assert.equal(liveFigures(snapshot, { window: "24h", stat: moved }).volume.usd, "320.87", "the stream can see migration first");
   const updated = laneStat({ ...held, c: 0, t: NOW + 100, dv: ["67.89", true, 51, NOW + 100] })!;
   const after = liveFigures(snapshot, { window: "24h", stat: updated, nowMs: NOW + 100 });
   assert.deepEqual([after.changeBps, after.volume.usd], [0, "67.89"]);

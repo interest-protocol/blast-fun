@@ -65,6 +65,14 @@ test("Home reads only the tab it reopens on, each on a budget, and paints withou
     assert.equal(screen(first).trading, true);
     assert.deepEqual(state.metrics.splice(0), [["social.home", { outcome: "unavailable", read: "app-home" }]], "a read that answers nothing is counted");
 
+    for (const search of [{ positions: "1" }, { followBuys: "1" }, { positions: ["1", "0"], followBuys: "1" }]) {
+      const filtered = await Home({ searchParams: Promise.resolve(search) });
+      assert.equal(screen(filtered).initial, null);
+      assert.deepEqual(state.requests.splice(0), [], "personal filters never paint public rows first");
+    }
+    await Home({ searchParams: Promise.resolve({ positions: "0" }) });
+    assert.deepEqual(state.requests.splice(0), [newest], "inactive filters still seed the board");
+
     state.mode = "legacy";
     await Home();
     assert.deepEqual(state.requests.splice(0), [newest, "/api/app/home?window=24h&dex_swaps=1&live_metrics=1", "/api/app/home?window=24h&dex_swaps=1", "/api/app/home?window=24h"]);

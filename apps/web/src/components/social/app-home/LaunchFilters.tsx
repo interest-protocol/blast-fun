@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { replaceHomeUrl } from "./use-home-prefs";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { FollowingIcon, PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -26,7 +29,12 @@ export function filterLaunches(lanes: Lanes, held?: Positions, followed?: Readon
 }
 
 function filterNotice(error: string | null, waiting: boolean, clear: () => void) {
-  if (error) return <EmptyState compact role="alert" title={error} action={<Button size="sm" onClick={clear}>Clear filters</Button>} />;
+  if (error) {
+    const code = error === "Positions unavailable" ? "positions_unavailable" : "following_unavailable";
+    return <EmptyState compact role="alert" title={error} action={<Button size="sm" onClick={clear}>Clear filters</Button>}>
+      <DiagnosticCode generic={error} message={diagnosticMessage(error, { code })} />
+    </EmptyState>;
+  }
   return waiting ? <LoadingIndicator className={styles.notice} label="Filtering launches" /> : null;
 }
 
@@ -37,24 +45,53 @@ function filterStatus(positions: Positions | undefined, followed: boolean, follo
   return { error, waiting };
 }
 
-export function useLaunchFilters(enabled: boolean, positions: Positions, signIn: () => void) {
-  const [held, setHeld] = useState(false);
-  const [followed, setFollowed] = useState(false);
+const changed = "blast:launch-filters";
+function subscribe(notify: () => void) {
+  window.addEventListener("popstate", notify);
+  window.addEventListener(changed, notify);
+  return () => {
+    window.removeEventListener("popstate", notify);
+    window.removeEventListener(changed, notify);
+  };
+}
+
+export function launchFilterUrl(href: string, held: boolean, followed: boolean): URL {
+  const url = new URL(href);
+  for (const [key, active] of [["positions", held], ["followBuys", followed]] as const) {
+    if (active) url.searchParams.set(key, "1");
+    else url.searchParams.delete(key);
+  }
+  return url;
+}
+
+function selectFilters(held: boolean, followed: boolean) {
+  replaceHomeUrl(launchFilterUrl(window.location.href, held, followed));
+  window.dispatchEvent(new Event(changed));
+}
+
+/** Only share the switches. Each viewer reads their own wallet and followed traders. */
+export function useLaunchSwitches(enabled: boolean) {
+  const search = useSyncExternalStore(subscribe, () => window.location.search, () => "");
+  const params = new URLSearchParams(search);
   const signedOut = useSignedOut();
-  const onlyHeld = enabled && held && !signedOut;
-  const onlyFollowed = enabled && followed && !signedOut;
+  return { signedOut, onlyHeld: enabled && !signedOut && params.get("positions") === "1",
+    onlyFollowed: enabled && !signedOut && params.get("followBuys") === "1" };
+}
+
+export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, positions: Positions, signIn: () => void) {
+  const { signedOut, onlyHeld, onlyFollowed } = switches;
   const follows = useLaunchFollows(onlyFollowed);
   const heldKeys = onlyHeld ? positions : undefined;
   const followedKeys = onlyFollowed ? follows.keys : undefined;
   const { error, waiting } = filterStatus(heldKeys, onlyFollowed, follows);
   const controls = <div role="group" aria-label="Filter launches" className={styles.filters}>
     <Chip className={styles.chip} aria-label="Positions" pressed={onlyHeld} title="Coins you hold in this wallet"
-      onClick={signedOut ? signIn : () => setHeld(!held)}><PieIcon /><span>Positions</span></Chip>
+      onClick={signedOut ? signIn : () => selectFilters(!onlyHeld, onlyFollowed)}><PieIcon /><span>Positions</span></Chip>
     <Chip className={styles.chip} aria-label="Following" pressed={onlyFollowed} title="Coins bought by traders you follow in the last 24 hours"
-      onClick={signedOut ? signIn : () => setFollowed(!followed)}><FollowingIcon /><span>Following</span></Chip>
+      onClick={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)}><FollowingIcon /><span>Following</span></Chip>
   </div>;
   const key = [onlyHeld, onlyFollowed, follows.viewer, waiting, error].join("|");
-  const notice = filterNotice(error, waiting, () => { setHeld(false); setFollowed(false); });
+  const notice = filterNotice(error, waiting, () => selectFilters(false, false));
   return { controls, key, notice, waiting, failed: Boolean(error), active: onlyHeld || onlyFollowed,
     filter: (lanes: Lanes) => filterLaunches(lanes, heldKeys, followedKeys) };
 }

@@ -37,11 +37,13 @@ export default async function SocialHomePage({ searchParams }: Readonly<{ search
   // overwrites the saved choice (the next press saves the screen as it then is, and drops the link).
   const params = await searchParams;
   const prefs = isFollowingLink((key) => params?.[key]) ? withFollowingLink(saved) : saved;
+  // A personal Launches link must not show public rows before the viewer's filters hydrate.
+  const personal = [params?.positions, params?.followBuys].some(value => (Array.isArray(value) ? value[0] : value) === "1");
   // Only the opening tab is seeded. The browser reads the other tabs on demand.
   const trendingRead = trendingSeedQuery(prefs.trendingWindow, prefs.sort);
   const [{ trading }, initial, trending, posts] = await Promise.all([
     requestLaunchFlags(),
-    prefs.tab === "launches" ? seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)) : null,
+    prefs.tab === "launches" && !personal ? seedRead("app-home", (signal) => readAppHomeFromBackend(LAUNCHES_WINDOW, signal)) : null,
     prefs.tab === "trending" ? seedRead("trending", (signal) => readTrendingFromBackend(trendingRead, signal)) : null,
     prefs.tab === "posts" ? seedRead("posts", readHomePostsFromBackend) : null,
   ]);

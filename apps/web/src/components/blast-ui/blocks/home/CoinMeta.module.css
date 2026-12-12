@@ -168,15 +168,15 @@
 }
 
 /* Keep the same line box and the same accessible facts throughout a print. */
-[data-blast-ui] .meta:has(.cue) { position: relative; }
+[data-blast-ui] .meta { position: relative; }
 [data-blast-ui] .cue {
   position: absolute; inset-inline-start: 0; top: 0; max-width: 100%; pointer-events: none;
-  line-height: 1.125rem; font-weight: 680; font-size: .8125rem; font-variant-numeric: tabular-nums;
+  line-height: 1rem; font-weight: 680; font-size: .8125rem; font-variant-numeric: tabular-nums;
   color: var(--c-up, #52dfa4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 [data-blast-ui] .cue[data-side=sell] { color: var(--c-down, #ff788e); }
 [data-blast-ui] .cue[data-tier=big], [data-blast-ui] .cue[data-tier=huge] {
-  background: var(--c-up, #52dfa4); color: var(--c-bg, #0a0a0d); border-radius: 0.3125rem; padding-inline: .375rem;
+  background: var(--c-up, #52dfa4); color: var(--c-bg, #0a0a0d); border-radius: 0.375rem; padding-inline: .5rem;
 }
 [data-blast-ui] .cue[data-tier=huge] { background: var(--c-pink-text, #ff80b8); }
 [data-blast-ui] .cue ~ .part { opacity: 0; pointer-events: none; }

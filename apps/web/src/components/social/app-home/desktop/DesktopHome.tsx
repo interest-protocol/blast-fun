@@ -45,7 +45,7 @@ import { HomePosts } from "../posts";
 import { HomeSearch, openHomeSearch } from "../search";
 import { SwapHost, useSwap } from "../swap";
 import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
-import { useLaunchFilters } from "../LaunchFilters";
+import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
 import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
@@ -140,11 +140,12 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     restartTrending();
   };
   const onFollowing = () => signedOut ? signIn() : setFollowing(!home.following);
+  const switches = useLaunchSwitches(launches);
   const portfolio = usePortfolio({
     quick: home.quick, quickBuys: home, tap, board: { board, figuresOf, nowMs }, balances, trading, open: sheetOpen, onOpenChange: setSheetOpen,
-    rowTrades: trading && tab !== "posts",
+    rowTrades: (trading && tab !== "posts") || switches.onlyHeld,
   });
-  const personal = useLaunchFilters(launches, portfolio.positions, signIn);
+  const personal = useLaunchFilters(switches, portfolio.positions, signIn);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();

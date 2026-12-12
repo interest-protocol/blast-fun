@@ -584,7 +584,7 @@ function useHoldings(input: Readonly<{
   const positions = useMemo<Positions>(() => {
     if (isError || summary?.wallet_sync?.status === "stale" || holdings?.wallet_sync?.status === "stale" || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
     if (!holdings || !holdingsReady) return "pending";
-    return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > 0n).map(coin => statKey(coin.coin_type)));
+    return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
   }, [holdings, holdingsReady, isError, summary, wanted]);
   return { holdings, owned: holdings ?? summary, dataUpdatedAt, holdingsReady, positions };
 }

@@ -60,7 +60,7 @@
 .toolbar:has([aria-label="Filter launches"]) .slot { display:none; }
 .toolbar:has([aria-label="Filter launches"]) .tabs { min-width: 20rem; flex-shrink: 1; }
 [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) { flex-shrink:1; min-width:9rem; }
-@media (max-width:1000px) {
+@media (max-width:1219px) {
   .toolbar:has([aria-label="Filter launches"]) .tabs { min-width:16rem; }
   [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) { min-width:2.5rem; }
 }
@@ -74,7 +74,7 @@
     background:rgba(var(--c-bg-rgb,10,10,13),.68);
   }
 }
-@media (min-width:761px) and (max-width:905px) {
+@media (min-width:761px) and (max-width:900px) {
   [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) .tabs { min-width:17.75rem; }
   [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
   [data-blast-ui] .toolbar:has([aria-label="Filter launches"]) > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
