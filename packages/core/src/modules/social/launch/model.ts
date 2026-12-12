@@ -314,12 +314,22 @@ export function launchCreatorFeeRecipient(draft: CreatorFeeInput):
   return { kind: "invalid" };
 }
 
+/**
+ * Every share of the pool fees a launch can set, as one number: the four the
+ * form draws and the named recipients a draft may also carry. The guard below
+ * and whatever screen shows the creator their total must count the same
+ * things, or the screen says 80% while the chain takes 100%.
+ */
+export function launchFeeTotalBps(draft: Pick<LaunchDraft, "creator_fee_bps" | "holders_fee_bps" | "auto_lp_fee_bps" | "burn_fee_bps" | "fee_recipients">): number {
+  return draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
+}
+
 function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
   if (launchCreatorFeeRecipient(draft).kind === "invalid") {
     if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
     else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
   }
-  const feeTotal = draft.creator_fee_bps + draft.holders_fee_bps + draft.auto_lp_fee_bps + draft.burn_fee_bps + sumBps(draft.fee_recipients);
+  const feeTotal = launchFeeTotalBps(draft);
   if (feeTotal !== BPS) add("fees", "fee_total", `Pool fee shares add up to ${pct(feeTotal)}; make them 100%`);
   if (draft.fee_recipients.length > LAUNCH_MAX_RECIPIENTS) add("fees", "fee_recipients", `At most ${LAUNCH_MAX_RECIPIENTS} fee recipients`);
   const seen = new Set<string>();

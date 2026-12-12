@@ -27,13 +27,12 @@ function publishing(change: Partial<LaunchState> = {}): LaunchState {
 }
 
 /**
- * The page wraps every step's body in one fieldset, and a nested enabled
- * fieldset cannot reopen a field inside a disabled one. So the first buy is
- * only reachable if that outer fieldset is open on Review, which is what a
- * stranded creator needs to lower an amount they cannot fund.
+ * A nested enabled fieldset cannot reopen a field inside a disabled one, so
+ * what a publishing draft keeps editable has to sit outside the lock, never
+ * inside it. The page does that by locking its settings only; this renders the
+ * old review body the same way, as its own check of that rule.
  */
-const page = (state: LaunchState) =>
-  renderToStaticMarkup(<fieldset disabled={launchFieldsLocked(state)}><ReviewStep state={state} /></fieldset>);
+const page = (state: LaunchState) => renderToStaticMarkup(<div><ReviewStep state={state} /></div>);
 
 /** The fieldset the first-buy input sits in, as the page renders it. */
 function buyFieldset(html: string): string {
@@ -43,18 +42,17 @@ function buyFieldset(html: string): string {
   return html.slice(opens, input);
 }
 
-test("a publishing draft's first buy is reachable on Review, and nothing else is open", () => {
-  // Reachable while launching: this is what a creator short of the amount they
-  // picked lowers, and an outer disabled fieldset would close it for good.
-  const open = page(publishing());
-  assert.equal(launchFieldsLocked(publishing()), false);
-  assert.doesNotMatch(open, /<fieldset disabled/);
-  assert.doesNotMatch(buyFieldset(open), /disabled/);
-
-  // Every other step stays frozen while launching.
-  for (const step of ["coin", "details", "curve"] as const) {
+test("a publishing draft's settings are locked wherever the creator is, and the first buy is not", () => {
+  // The settings are fixed as soon as launching starts: the coin may already be
+  // on chain. The step the creator happens to be on cannot change that, which
+  // is what left a half-finished launch with its Launch button disabled.
+  for (const step of ["coin", "details", "curve", "review"] as const) {
     assert.equal(launchFieldsLocked(publishing({ step })), true, step);
   }
+
+  // The first buy stays reachable: this is what a creator short of the amount
+  // they picked lowers, and an outer disabled fieldset would close it for good.
+  assert.doesNotMatch(buyFieldset(page(publishing())), /disabled/);
 
   // Once the launch exists there is nothing left to change.
   assert.match(buyFieldset(page(publishing({ publishedLaunchId: "0x1" }))), /disabled/);

@@ -12,32 +12,27 @@ import { CreateLaunchScene } from "../create/CreateLaunchScene";
 import { LaunchFlight } from "../create/LaunchFlight";
 import { AddressQrCode } from "../coins/AddressQrCode";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
-import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
-import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { Sheet, SheetClose, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
-import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { NO_VALUE, ppmPct, shortAddress } from "@blast/core/web/format.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
-import { firstBuyMemeOut, launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBps, type LaunchIssue, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
 import { CheckIcon } from "../create/create-icons";
 import { cx } from "../create/cx";
-import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
+import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, CrErr, CrField, FoldList, FoldSection, MobilePreview, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
 import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
-import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchPublishAction, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canResetToFreshLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx } from "./lcx";
-import { launchBlockedReason } from "./launch-review-model";
 
-const symbolOf = (state: LaunchState) => state.draft.symbol || "tokens";
 
 function Row({ k, children }: Readonly<{ k: string; children: ReactNode }>) {
   return <div><dt>{k}</dt><dd className="num" data-empty={children === "" ? "" : undefined}>{children}</dd></div>;
@@ -82,71 +77,17 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
   );
 }
 
-function launchPublishBlocked(state: LaunchState, ready: boolean): boolean {
-  // Launching again is how a publishing draft resumes, which is what a creator
-  // who just lowered their first buy presses: `runLaunch` resumes from the
-  // steps already on chain. Only a launch that exists ends the action.
-  return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.checkingDraftEdit || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
-}
-
-/**
- * Review's rail card: the money sentence and Launch. On phones the same
- * action is pinned below the folds. The first buy and the signatures are
- * Review's folded rows; the money sentence says what you pay, get and lock.
- */
-function PublishCard({ children }: Readonly<{ children: ReactNode }>) {
-  return <section aria-label="Launching" className={cx("card cr-publish")}>{children}</section>;
-}
-
-/** The cost and terms sit beside the action that opens the signing sheet. */
-function LaunchAction({ state, issues }: Readonly<{ state: LaunchState; issues: readonly LaunchIssue[] }>) {
-  const ids = useId();
-  const blocked = launchPublishBlocked(state, issues.length === 0);
-  const reason = blocked ? launchBlockedReason(state, issues) : null;
-  const cost = blocked ? null : launchCostSentence(state);
-  const postQuantum = selectedPostQuantum(state);
-  const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
-  return (
-    <>
-      {offer ? <label className={lcx("lc-quantum-option")}>
-        <Checkbox checked={Boolean(postQuantum)} disabled={state.sheetOpen || state.publishing}
-          onChange={(event) => launchStore.set({ selectPostQuantum: event.currentTarget.checked })} />
-        <CoinPostQuantumMark decorative />
-        <span>Post-quantum publishing</span>
-      </label> : null}
-      {cost ? <p className={cx("cr-cost num")} id={`${ids}-cost`}><TickerText symbols={[state.draft.symbol]} text={cost} /></p> : null}
-      <Button
-        aria-describedby={reason ? `${ids}-reason` : cost ? `${ids}-cost` : undefined}
-        className={cx("cr-publish-btn")}
-        data-launch=""
-        disabled={blocked}
-        onClick={() => launchPublishAction.get()?.()}
-        size="lg"
-        variant="primary"
-      >
-        {state.publishing ? "Resume launch" : "Launch"}
-      </Button>
-      {reason ? <p className={cx("cr-note")} id={`${ids}-reason`}>{reason}</p> : null}
-    </>
-  );
-}
 
 /** The right column for the open step. */
 export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState; placement: "rail" | "page" }>) {
   // A draft that could not load has no column (KA-1, as presale): its error card stands in for the step.
   if (state.phase === "error") return null;
-  const review = state.step === "review";
-  // Launch closes the publishing card in the rail; on the page it follows the folds as the shared sticky action, like every step's.
-  const action = review ? <LaunchAction issues={issuesOf(state)} state={state} /> : null;
+  // One Launch on the screen, and it is the card's (`LaunchCard`): the page's
+  // one-page form owns the action and its cost line, so no column draws a
+  // second one — `#review` in the URL used to produce two of each.
   const column = (content: ReactNode) => <div aria-busy={state.phase === "loading" || undefined} className={cx("cr-aside")} data-aside-card="" data-step={state.step}>{content}</div>;
-  if (placement === "rail") return column(review ? <PublishCard>{action}</PublishCard> : <LaunchPreview state={state} />);
-  // On the page Review has no card: the first buy is one of its folded rows, so only the action follows them.
-  return (
-    <>
-      {review ? null : <aside aria-label="Launch preview" className={cx("cr-aside-inline")}>{column(<MobilePreview key={state.step}><LaunchPreview state={state} /></MobilePreview>)}</aside>}
-      {action ? <div className={cx("cr-actions cr-sticky-action cr-aside-action")}>{action}</div> : null}
-    </>
-  );
+  if (placement === "rail") return column(<LaunchPreview state={state} />);
+  return <aside aria-label="Launch preview" className={cx("cr-aside-inline")}>{column(<MobilePreview key={state.step}><LaunchPreview state={state} /></MobilePreview>)}</aside>;
 }
 
 /** The page's right column (a separate route slot): reads the page's draft. */
@@ -305,39 +246,6 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
 
 /** The Curve rows that wait for the default amounts: empty there is not missing. */
 const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise target"]);
-
-/** Whole tokens, short and rounded down, so "at least" stays true: `1.2M`, `840`. */
-const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2, roundingMode: "floor" }).format(value);
-
-/** The one-way door, said once, at the end of the money sentence above Launch (no separate card). */
-const LAUNCH_LOCK = "Launching locks the curve and pool.";
-
-/**
- * Launching's money, in one sentence: the first buy and the creation fee that
- * leave the wallet, and the least the first buy receives; the fee alone
- * without a first buy. Then what locks, so the one-way door sits beside
- * Launch. Null until the launch rules load or while the draft has an issue
- * (no figure is guessed).
- */
-function launchCostSentence(state: LaunchState): string | null {
-  const { draft, rules } = state;
-  if (!rules || issuesOf(state).length > 0) return null;
-  const postQuantum = selectedPostQuantum(state);
-  const feeMist = BigInt(rules.creation_fee) + BigInt(postQuantum?.fee_mist ?? 0);
-  const fee = amountWith(groupedExact({ n: feeMist, scale: 9 }, 9), "SUI");
-  const feeLabel = postQuantum ? "launch fee" : "creation fee";
-  // A wallet fee goes in the money sentence, never only in a fold: the creator
-  // pays launching's network fees (owner ruling 2026-12-05), and with no
-  // creation fee and no first buy this line is the only place they are named
-  // before Launch. The amount is not known until the server builds each step.
-  const gas = postQuantum
-    ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
-    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
-  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
-  const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  const buy = amountWith(launchAmount(draft.first_buy), quoteLabel(draft.quote_type));
-  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
-}
 
 /**
  * The sheet's one line under the steps: the wallet opening, then its prompts

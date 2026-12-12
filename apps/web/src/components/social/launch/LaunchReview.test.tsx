@@ -13,8 +13,8 @@ Object.defineProperty(dom.window, "AnimationEvent", { value: dom.window.Event })
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { LaunchAside, LaunchSheet } = await import("./LaunchReview");
-const { initialLaunchState, launchPublishAction, launchStore } = await import("./launch-store");
+const { LaunchSheet } = await import("./LaunchReview");
+const { initialLaunchState, launchStore } = await import("./launch-store");
 type LaunchState = import("./launch-store").LaunchState;
 
 const RULES: LaunchRules = {
@@ -37,47 +37,8 @@ function review(change: Partial<LaunchState> = {}): LaunchState {
   return { ...base, selfAddress: "0x" + "a".repeat(64), phase: "ready", step: "review", draftId: "00000000-0000-4000-8000-000000000101", version: 2, logoUrl: "https://blob.example/pip.webp", draft: { ...base.draft, virtual_quote: 1_694, graduation_target: 4_800, name: "Pip", symbol: "PIP" }, amountsFor: null, ...change };
 }
 
-/** Review's Launch on the page, with a count of launches the page ran. */
-async function mountLaunch(t: import("node:test").TestContext) {
-  const container = dom.document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  dom.document.body.append(container);
-  const root = createRoot(container);
-  const sent = { launches: 0 };
-  const launch = () => {
-    sent.launches += 1;
-  };
-  launchPublishAction.set(launch);
-  const render = (state: LaunchState) => act(async () => root.render(<LaunchAside placement="page" state={state} />));
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    launchPublishAction.set(null);
-  });
-  const button = () => container.querySelector<HTMLButtonElement>("[data-launch]")!;
-  return { container, sent, render, button };
-}
-
-test("Launch: the money sentence sits right above Launch; one press starts the launch immediately", async (t) => {
-  const screen = await mountLaunch(t);
-  const state = review();
-  await screen.render(state);
-  const cost = screen.container.querySelector(".cr-cost");
-  assert.equal(cost?.textContent, "You pay a 1\u00a0SUI creation fee. Launching locks the curve and pool.");
-  assert.equal(cost?.nextElementSibling, screen.button(), "the sentence is directly above Launch");
-  await act(async () => screen.button().click());
-  assert.equal(screen.sent.launches, 1);
-});
-
-test("Launch: the ticker in the money sentence takes the shared class, so a long one wraps inside the rail", async (t) => {
-  const screen = await mountLaunch(t);
-  const base = review();
-  await screen.render(review({ draft: { ...base.draft, first_buy: 1 } }));
-  const cost = screen.container.querySelector(".cr-cost")!;
-  assert.match(cost.textContent!, /and get at least .+\u00a0PIP\. Launching locks the curve and pool\.$/);
-  assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["PIP"]);
-});
-
+// Launch, its money sentence and the reason under it belong to the card, and
+// are checked in `LaunchCard.test.tsx` (mounted there, with no hand clock).
 test("the launch sheet shows progress and wallet prompts only: no second Launch and no money sentence", () => {
   const state = review({ sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]! });
   const running = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
@@ -94,12 +55,7 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   assert.doesNotMatch(cancelled, /role="alert"/);
 });
 
-test("Launch and Resume explain a missing publishing wallet until it is verified", async (t) => {
-  const page = await mountLaunch(t);
-  await page.render(review({ selfAddress: null }));
-  const launch = page.container.querySelector<HTMLButtonElement>("[data-launch]")!;
-  assert.ok(launch.disabled);
-  assert.equal(page.container.querySelector(".cr-note")?.textContent, "Verify your selected wallet to launch.");
+test("Resume explains a missing publishing wallet until it is verified", () => {
   const paused = review({ selfAddress: null, sheetOpen: true, publishError: "Request expired.", publishStep: "publish_coin" });
   const sheet = (state: LaunchState) => renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
   assert.match(sheet(paused), /Verify your selected wallet to resume launching/);
