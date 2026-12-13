@@ -1,9 +1,3 @@
-/* Before the first measure the underline has no width, as on the board. */
-[data-blast-ui] .tabs {
-  --x: 0;
-  --w: 0;
-}
-
 /* The tabs float above the list. Keep the outer gutters and the edge
    against the phone header at the page colour as the rows scroll under. */
 .heading { composes: heading from "../../../FadeCard.module.css"; }
@@ -26,15 +20,8 @@
   }
 }
 
-[data-blast-ui] .tabs.tabs > button[aria-selected=true] { color: var(--pink-text); }
-[data-blast-ui] .tabs.tabs > :global(.mn-ul) { background: var(--pink-text); }
 [data-blast-ui] .bar:global(.mn-row) { gap: 0; }
-[data-blast-ui] .bar.bar > :global(.k-ib.sm) { width: 44px; height: 44px; }
-@media (max-width: 400px) {
-  [data-blast-ui] .bar .tabs.tabs { gap: .5rem; margin-right: 0; }
-  [data-blast-ui] .bar .tabs.tabs > button { font-size: .8125rem; }
-}
+[data-blast-ui] .bar.bar > :is(:global(.k-ib.sm), :global(.mn-sp)) { flex: 0 0 44px; width: 44px; height: 44px; }
 @media (max-width: 22rem) {
   [data-blast-ui] .bar:global(.mn-row) { margin-inline: -.5rem; }
-  [data-blast-ui] .bar .tabs.tabs { gap: .25rem; }
 }
