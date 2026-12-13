@@ -120,11 +120,12 @@ const LINK_NORMALIZE: Readonly<Record<LinkKind, (value: string) => string>> = {
 /** Keep a full-size trigger in place, even on a phone with three saved links. */
 function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[number] }>) {
   const [open, setOpen] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
   const value = String(form.state.draft[link.path] ?? "");
   const error = shown(form, link.path);
   const label = `${link.label} link`;
   const locked = launchFieldsLocked(form.state);
+  const errorId = error ? `cr-error-${link.path}` : undefined;
+  const hasValue = value !== "";
   const changeOpen = (next: boolean) => {
     if (!next) launchStore.touch(link.path);
     setOpen(next);
@@ -132,54 +133,68 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
   return (
     <Popover.Root open={open && !locked} onOpenChange={changeOpen}>
       <Popover.Trigger
-        aria-describedby={error ? `cr-error-${link.path}` : undefined}
-        aria-label={value ? `${label}, ${value}` : link.label}
+        aria-describedby={errorId}
+        aria-label={hasValue ? `${label}, ${value}` : link.label}
         className={styles.slot}
         data-f={link.path}
         data-invalid={error !== "" || undefined}
-        data-set={value !== "" || undefined}
+        data-set={hasValue || undefined}
         disabled={locked}
         render={<Button variant="ghost" />}
-        title={error || value || undefined}
+        title={error || value}
       >
         {link.mark}
         <span className={styles.slotLabel} data-kind={link.kind}>{value || link.label}</span>
         {value && !error ? <CheckIcon aria-hidden="true" /> : null}
       </Popover.Trigger>
-      <PopoverSurface
-        positioner={{ className: styles.linkLayer, collisionPadding: 12, sideOffset: 8 }}
-        popup={{ "aria-label": label, className: styles.linkEditor, initialFocus: () => input.current }}
-      >
-        <FieldGroup className={styles.linkField} size="lg">
-          <span aria-hidden="true">{link.prefix}</span>
-          <TextField
-            aria-describedby={error ? `cr-error-${link.path}` : undefined}
-            aria-invalid={error !== "" || undefined}
-            aria-label={label}
-            autoCapitalize="none"
-            autoComplete="off"
-            disabled={locked}
-            maxLength={link.kind === "site" ? LAUNCH_LINK_MAX : LAUNCH_HANDLE_MAX}
-            onChange={(event) => edit({ [link.path]: LINK_NORMALIZE[link.kind](event.currentTarget.value) })}
-            onKeyDown={(event) => {
-              if (!event.nativeEvent.isComposing && event.key === "Enter") changeOpen(false);
-            }}
-            ref={input}
-            spellCheck={false}
-            value={value}
-          />
-        </FieldGroup>
-        <div className={styles.linkActions}>
-          {value ? (
-            <Button aria-label={`Remove the ${link.label} link`} disabled={locked} onClick={() => {
-              edit({ [link.path]: "" });
-              changeOpen(false);
-            }} variant="ghost">Remove</Button>
-          ) : null}
-          <Popover.Close render={<Button variant="secondary" />}>Done</Popover.Close>
-        </div>
-      </PopoverSurface>
+      <LinkEditor errorId={errorId} link={link} locked={locked} onClose={() => changeOpen(false)} value={value} />
     </Popover.Root>
+  );
+}
+
+function LinkEditor({ errorId, link, locked, onClose, value }: Readonly<{
+  errorId?: string;
+  link: (typeof LINKS)[number];
+  locked: boolean;
+  onClose: () => void;
+  value: string;
+}>) {
+  const input = useRef<HTMLInputElement>(null);
+  const label = `${link.label} link`;
+  return (
+    <PopoverSurface
+      positioner={{ className: styles.linkLayer, collisionPadding: 12, sideOffset: 8 }}
+      popup={{ "aria-label": label, className: styles.linkEditor, initialFocus: () => input.current }}
+    >
+      <FieldGroup className={styles.linkField} size="lg">
+        <span aria-hidden="true">{link.prefix}</span>
+        <TextField
+          aria-describedby={errorId}
+          aria-invalid={errorId ? true : undefined}
+          aria-label={label}
+          autoCapitalize="none"
+          autoComplete="off"
+          disabled={locked}
+          maxLength={link.kind === "site" ? LAUNCH_LINK_MAX : LAUNCH_HANDLE_MAX}
+          onChange={(event) => edit({ [link.path]: LINK_NORMALIZE[link.kind](event.currentTarget.value) })}
+          onKeyDown={(event) => {
+            if (!event.nativeEvent.isComposing && event.key === "Enter") onClose();
+          }}
+          ref={input}
+          spellCheck={false}
+          value={value}
+        />
+      </FieldGroup>
+      <div className={styles.linkActions}>
+        {value ? (
+          <Button aria-label={`Remove the ${link.label} link`} disabled={locked} onClick={() => {
+            edit({ [link.path]: "" });
+            onClose();
+          }} variant="ghost">Remove</Button>
+        ) : null}
+        <Popover.Close render={<Button variant="secondary" />}>Done</Popover.Close>
+      </div>
+    </PopoverSurface>
   );
 }
 

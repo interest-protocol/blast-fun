@@ -23,11 +23,11 @@
 }
 .logo[data-f="logo"] { --control-radius: var(--rd-f); }
 .logo[data-empty] > :first-child {
-  background: linear-gradient(145deg, var(--pink-soft), var(--raised));
-  color: var(--pink-accent);
-  border: 1px dashed var(--pink-line);
+  background: linear-gradient(145deg, var(--chip), var(--raised));
+  color: var(--ink-2);
+  border: 1px dashed var(--hair-2);
 }
-.logo[data-f] .upload { background: var(--action-fill); color: var(--on-action); }
+.logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .slotLabel[data-kind="x"] { position: absolute; clip-path: inset(50%); }
 .names, .links {
   display: grid;
@@ -37,7 +37,6 @@
 }
 .links { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
 .names [data-ui-field], .settings > div > [data-ui-field], .links {
-  --focus-color: var(--pink-accent);
   --control-field: color-mix(in srgb, var(--ink) 5%, var(--card));
   --control-field-edge: inset 0 0 0 1px var(--hair-2), inset 0 1px 0 var(--card-lit);
 }
@@ -75,7 +74,7 @@
 }
 .lmark { inline-size: 1rem; block-size: 1rem; flex: none; }
 .slotLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.links .slot[data-set], .links .slot[aria-expanded="true"] { background: var(--pink-soft); color: var(--pink-text); }
+.links .slot[data-set], .links .slot[aria-expanded="true"] { background: var(--chip); color: var(--ink); }
 .links .slot[data-invalid] { background: var(--down-soft); color: var(--down); }
 .linkLayer { z-index: 70; }
 .linkEditor {
@@ -88,7 +87,7 @@
   transition: opacity var(--t1), transform var(--t2) var(--ease-std);
 }
 .linkEditor:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: scale(0.97); }
-.linkField { --focus-color: var(--pink-accent); font-size: 0.9375rem; }
+.linkField { font-size: 0.9375rem; }
 .linkField input[data-ui-input] { font-size: 1rem; }
 .linkActions { display: flex; justify-content: flex-end; gap: 0.75rem; }
 .linkActions [data-ui-button] { min-block-size: 2.75rem; }
@@ -100,15 +99,15 @@
     background-color: var(--control-hover);
     box-shadow: inset 0 0 0 1px var(--hair-2);
   }
-  .logo:enabled:hover { box-shadow: 0 0 0 2px var(--pink-line); }
+  .logo:enabled:hover { box-shadow: 0 0 0 0.125rem var(--hair-2); }
 }
 
 /* The pair sets the units for the curve. Keep all four facts together. */
 .summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   align-items: start;
-  gap: 1.5rem;
+  gap: 5rem;
   background: color-mix(in srgb, var(--ink) 3%, var(--card));
   border-radius: var(--rd-l);
   padding: 1rem;
@@ -180,7 +179,7 @@
 .segButton:active { transform: scale(0.97); }
 .segButton:disabled { opacity: 0.5; cursor: default; }
 
-.picker { display: grid; gap: 1rem; --focus-color: var(--pink-accent); min-block-size: 0; grid-template-rows: auto minmax(0, 1fr); }
+.picker { display: grid; gap: 1rem; min-block-size: 0; grid-template-rows: auto minmax(0, 1fr); }
 .pickerList { block-size: min(45dvh, 9.5rem); align-content: start; }
 .picker[data-large] .pickerList { block-size: min(45dvh, 19.25rem); }
 .search {
@@ -229,7 +228,7 @@
 }
 
 .pickerList .coin { min-block-size: 2.75rem; justify-content: start; white-space: normal; }
-.pickerList .coin[aria-pressed="true"] { background: var(--pink-soft); color: var(--pink-text); }
+.pickerList .coin[aria-pressed="true"] { background: var(--chip); color: var(--ink); }
 .coin > svg:last-child { margin-inline-start: auto; inline-size: 1rem; flex: none; }
 .coin:active { transform: scale(0.96); }
 .coinTicker { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
