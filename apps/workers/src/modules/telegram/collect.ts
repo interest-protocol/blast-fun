@@ -4,7 +4,7 @@ import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-m
 import { priority, progress, project, type Post, type Row, type State, type Trade } from "./events.ts";
 
 export type Tx = ModuleTransaction<"telegram">;
-export type Feed = "dry-run" | "live";
+export type Feed = "dry-run" | "live" | "general";
 export type Identity = { fingerprint: string; launchpad: string; logoHost?: string };
 
 // Limit by whole checkpoints so a page never splits a launch, a migration or

@@ -13,10 +13,12 @@ import { finish, prepare, prune, type Config } from "./queue.ts";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export function telegramSecrets(env: Environment): string[] {
-  return [env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID].filter((s): s is string => !!s);
+  return [env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_DATABASE_URL, env.TELEGRAM_CHAT_ID, env.TELEGRAM_GENERAL_CHAT_ID].filter((s): s is string => !!s);
 }
 
-export function settings(env: Environment): { config: Config; url: string; destination?: Destination } | undefined {
+type Route = { config: Config; destination?: Destination };
+
+export function settings(env: Environment): { routes: Route[]; url: string } | undefined {
   const feed = env.TELEGRAM_MODE ?? "off";
   if (feed === "off") return;
   const selection = expectedDeployment(env);
@@ -35,10 +37,22 @@ export function settings(env: Environment): { config: Config; url: string; desti
     destination = { chat, token, thread };
   }
   const fingerprint = selection.deployment;
-  const binding = createHash("sha256").update(JSON.stringify([
-    fingerprint, destination?.chat, destination?.thread, destination?.token.split(":")[0],
-  ])).digest("hex");
-  return { config: { feed, fingerprint, binding, logoHost: env.TELEGRAM_LOGO_HOST, launchpad: stack.packages.launchpad.originalPackageId }, url, destination };
+  const launchpad = stack.packages.launchpad.originalPackageId;
+  function route(name: Config["feed"], target?: Destination): Route {
+    const binding = createHash("sha256").update(JSON.stringify([
+      fingerprint, target?.chat, target?.thread, target?.token.split(":")[0],
+    ])).digest("hex");
+    return { config: { feed: name, fingerprint, binding, logoHost: env.TELEGRAM_LOGO_HOST, launchpad }, destination: target };
+  }
+  const routes = [route(feed, destination)];
+  const general = env.TELEGRAM_GENERAL_CHAT_ID;
+  if (destination && general !== undefined) {
+    if (!/^-100[0-9]+$/.test(general) || !Number.isSafeInteger(Number(general)) ||
+        general === destination.chat) throw new Error("telegram.invalid_general_destination");
+    // Omit the private thread ID so Telegram selects the forum's General topic.
+    routes.push(route("general", { chat: general, token: destination.token }));
+  }
+  return { routes, url };
 }
 
 async function decorate(post: Post, env: Environment, log: (event: string) => void) {
@@ -61,17 +75,29 @@ async function decorate(post: Post, env: Environment, log: (event: string) => vo
   log("telegram.artwork_unavailable");
 }
 
+async function deliver(posts: Post[], now: number, destination: Destination | undefined,
+  env: Environment, log: (event: string) => void) {
+  const body = message(posts, now);
+  if (!destination) return { body, result: { status: "preview" as const } };
+  const single = posts.length === 1 && now - posts[0].ms < 120_000;
+  const media = single && body.text.replace(/<[^>]*>/g, "").length <= 1024
+    ? await decorate(posts[0], env, log) : undefined;
+  return { body, result: await send(destination, body, fetch, media) };
+}
+
 export async function runTelegram(env: Environment, signal: AbortSignal): Promise<void> {
   const log = redactingLog(telegramSecrets(env), undefined, env);
   const options = settings(env);
   if (!options) return log("telegram.disabled");
-  const { config, url, destination } = options;
+  const { routes, url } = options;
   const pool = createRuntimePool(url, { ...watcherPoolSettingsFromEnvironment(env), max: 1 }, "blast-telegram");
-  let nextPrune = 0;
-  let nextHeartbeat = 0;
-  try {
-    await pollUntilAborted(signal, async () => {
+  const passes = routes.map(({ config, destination }) => {
+    let nextPrune = 0;
+    let nextHeartbeat = 0;
+    let due = 0;
+    return async () => {
       const now = Date.now();
+      if (now < due) return due;
       try {
         const { queued, claim, caughtUp, paused, lag } = await prepare(pool, config, now);
         if (queued || now >= nextHeartbeat) {
@@ -79,25 +105,33 @@ export async function runTelegram(env: Environment, signal: AbortSignal): Promis
           nextHeartbeat = now + 60_000;
         }
         if (claim) {
-          const body = message(claim.posts, now);
-          const single = claim.posts.length === 1 && now - claim.posts[0].ms < 120_000;
-          const media = destination && single && body.text.replace(/<[^>]*>/g, "").length <= 1024
-            ? await decorate(claim.posts[0], env, log) : undefined;
-          const result = destination ? await send(destination, body, fetch, media) : { status: "preview" as const };
+          const { body, result } = await deliver(claim.posts, now, destination, env, log);
           const status = await finish(pool, config.feed, claim, result, Date.now());
-          log("telegram.delivery", { status, count: claim.posts.length, age_ms: now - claim.posts[0].ms,
+          log("telegram.delivery", { mode: config.feed, status, count: claim.posts.length, age_ms: now - claim.posts[0].ms,
             ...(destination ? {} : { preview: body.text }) });
         }
         if (now >= nextPrune) {
           const removed = await prune(pool, config.feed, now);
           nextPrune = now + (removed.rowCount === 5000 ? 2000 : 60_000);
         }
-        return caughtUp ? 2000 : 100;
+        due = Date.now() + (caughtUp ? 2000 : 100);
       } catch {
         // Keep driver messages, HTTP paths and chat identifiers out of logs.
-        log("telegram.pass_failed");
-        return 10_000;
+        log("telegram.pass_failed", { mode: config.feed });
+        due = Date.now() + 10_000;
       }
+      return due;
+    };
+  });
+  // Serialize rendering on the small worker. Each feed has its own cursor and retry timer.
+  try {
+    await pollUntilAborted(signal, async () => {
+      let next = Infinity;
+      for (const pass of passes) {
+        if (signal.aborted) break;
+        next = Math.min(next, await pass());
+      }
+      return signal.aborted ? 0 : Math.max(0, next - Date.now());
     });
   } finally {
     await pool.end();

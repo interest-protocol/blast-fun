@@ -106,9 +106,20 @@ test("disabled by default, dry run cannot send, live requires a mainnet binding 
     TELEGRAM_BOT_TOKEN: destination.token, TELEGRAM_CHAT_ID: destination.chat,
   };
   assert.equal(settings(env), undefined);
-  assert.equal(settings({ ...env, TELEGRAM_MODE: "dry-run" })?.destination, undefined);
+  assert.equal(settings({ ...env, TELEGRAM_MODE: "dry-run" })?.routes[0].destination, undefined);
   const live = { ...env, TELEGRAM_MODE: "live" };
-  assert.equal(settings(live)?.destination?.chat, destination.chat);
+  assert.equal(settings(live)?.routes[0].destination?.chat, destination.chat);
+  const both = { ...live, TELEGRAM_THREAD_ID: "9", TELEGRAM_GENERAL_CHAT_ID: "-1009876" };
+  const routes = settings(both)!.routes;
+  assert.deepEqual(routes.map((r) => r.config.feed), ["live", "general"]);
+  assert.deepEqual(routes[0].destination, destination);
+  assert.deepEqual(routes[1].destination, { chat: "-1009876", token: destination.token });
+  assert.equal(routes[0].config.binding, settings({ ...live, TELEGRAM_THREAD_ID: "9" })!.routes[0].config.binding);
+  assert.notEqual(routes[0].config.binding, routes[1].config.binding);
+  assert.deepEqual(settings({ ...both, TELEGRAM_MODE: "dry-run" })?.routes.map(r => r.destination), [undefined]);
+  for (const chat of [destination.chat, "", "123", "@group", "-123", "-100999999999999999999"]) {
+    assert.throws(() => settings({ ...both, TELEGRAM_GENERAL_CHAT_ID: chat }));
+  }
   assert.throws(() => settings({ ...live, TELEGRAM_CHAT_ID: "123" }));
   assert.throws(() => settings({ ...live, BLAST_NETWORK: "testnet" }));
   assert.throws(() => settings({ ...live, TELEGRAM_BOT_TOKEN: undefined }));
@@ -329,6 +340,16 @@ test("animation is a single silent upload with caption and buttons and no duplic
   }, media);
   assert.equal(result.status, "sent");
   assert.deepEqual(calls, ["sendAnimation", "sendMessage"]);
+  const general = { token: destination.token, chat: "-1009876" };
+  for (const attachment of [media, undefined]) {
+    const sent = await send(general, body, async (_url, init) => {
+      const payload = init?.body instanceof FormData ? Object.fromEntries(init.body.entries()) : JSON.parse(String(init?.body));
+      assert.equal(payload.chat_id, general.chat);
+      assert.equal("message_thread_id" in payload, false);
+      return Response.json({ ok: true, result: { chat: { id: -1009876 }, message_id: 15 } });
+    }, attachment);
+    assert.equal(sent.status, "sent");
+  }
   let count = 0;
   assert.equal((await send(destination, body, async () => {
     count++;

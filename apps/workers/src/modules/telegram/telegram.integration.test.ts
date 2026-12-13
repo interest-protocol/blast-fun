@@ -101,6 +101,8 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     await assert.rejects(finish(reader, config.feed, graduation, { status: "preview" }, now + 62_000), /expired_claim/);
     const live: Config = { ...config, feed: "live" };
     assert.equal((await prepare(reader, live, now)).queued, 0);
+    const general: Config = { ...config, feed: "general", binding: "public" };
+    assert.equal((await prepare(reader, general, now)).queued, 0);
     // A trade after migration has no launch event at its own position.
     await admin.query(`INSERT INTO blast_infra_fixture.activity
       (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
@@ -111,6 +113,7 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     const sale = await prepare(reader, live, now + 7000);
     assert.equal(sale.queued, 0);
     assert.equal(sale.claim, undefined);
+    assert.equal((await prepare(reader, general, now + 7000)).queued, 0);
     // A sell queued by an older deployment cannot ride along with a new buy.
     const old = { ...resumed.posts[0], source: "old-sale", trade: { side: "sell" } };
     await admin.query(`INSERT INTO telegram_posts(feed,source,launch,event_ms,priority,post)
@@ -123,11 +126,17 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     await advance(8);
     const venue = (await prepare(reader, live, now + 8000)).claim!;
     assert.equal(venue.posts.length, 1);
+    const publicBuy = (await prepare(reader, general, now + 8000)).claim!;
+    assert.deepEqual(publicBuy.posts, venue.posts);
+    await finish(reader, "general", publicBuy, { status: "sent", id: 11 }, now + 8000);
     const skipped = await admin.query("SELECT status,attempts FROM telegram_posts WHERE source='old-sale'");
     assert.deepEqual(skipped.rows, [{ status: "superseded", attempts: 0 }]);
     assert.match(message(venue.posts, now + 8000).text, /Buy!.*Spent  <b>5 SUI.*24h  4 buys.*Cetus/s);
     await finish(reader, "live", venue, { status: "paused" }, now + 8000);
     assert.equal((await prepare(reader, live, now + 20000)).paused, true);
+    const next = await prepare(reader, general, now + 20000);
+    assert.equal(next.paused, false);
+    assert.equal(next.claim, undefined);
     assert.equal((await admin.query("SELECT sum(failures)::int AS n FROM telegram_posts")).rows[0].n, 0);
     assert.equal((await prune(reader, "dry-run", now + 8 * 86400_000)).rowCount, 4);
     assert.equal((await admin.query("SELECT count(*)::int AS n FROM telegram_posts WHERE status='uncertain'")).rows[0].n, 1);

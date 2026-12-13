@@ -1,6 +1,6 @@
 # Blast Live on Telegram
 
-Run one `/app/apps/workers/start.sh telegram` process for one mainnet group.
+Run one `/app/apps/workers/start.sh telegram` process for one or two mainnet groups.
 It reads the committed market projection, checkpoints the queue in PostgreSQL
 and sends formatted messages with Blast coin buttons via
 [sendAnimation](https://core.telegram.org/bots/api#sendanimation),
@@ -51,6 +51,14 @@ current pass can finish before the database pool closes.
    group separately before enabling it. The live feed pins the deployment,
    bot ID, group and topic on first start. A mismatched binding fails closed.
    Token rotation for the same bot preserves the binding.
+6. For a second group, apply `0187_telegram_general`, verify the bot can post
+   there and set `TELEGRAM_GENERAL_CHAT_ID` to its distinct numeric supergroup
+   ID in live mode. This sends to General without a thread ID. The worker
+   collects new mainnet activity from first startup for this group, with
+   independent receipts, pauses and retry limits. It never forwards private
+   messages. Removing the variable disables this destination. Re-enabling
+   resumes from its saved cursor. Roll back the worker first if needed.
+   The down migration refuses to discard existing General feed history.
 
 ## Animation and logo settings
 
@@ -127,7 +135,7 @@ The collector uses one database connection. No browser or public API traffic is 
 ## Pause and recover
 
 Stop the service to stop all work. To pause delivery while collecting, set
-`paused=true` on the live feed. One already claimed send can still finish.
+`paused=true` on the selected feed (`live` for the primary group or `general` for the second). One already claimed send can still finish.
 
 ```sql
 UPDATE telegram_feeds SET paused=true WHERE feed='live';
