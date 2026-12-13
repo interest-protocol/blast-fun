@@ -1,6 +1,5 @@
 .mixer { display: grid; min-width: 0; flex: none; }
 .row, .track { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 3rem; }
-.row + .row { border-top: 1px solid var(--hair); }
 .track { background: var(--chip); border-radius: var(--rd-l); margin-bottom: .5rem; padding: .75rem; gap: .75rem; }
 .song { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .song span, .hint { color: var(--ink-2); font-size: .8125rem; }
