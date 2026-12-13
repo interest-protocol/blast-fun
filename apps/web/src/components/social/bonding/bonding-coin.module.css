@@ -505,7 +505,10 @@
  * Column widths are the board's (`.hd-g`): rank, holder, share, value, average buy, profit, thesis.
  * The thesis takes whatever is left, which is the 382px the board measured at the desktop measure.
  */
-.holdersTape { display: grid; }
+/* `thead` and `tbody` take `display: contents` so the rows, not the sections, are the grid's items.
+   The table keeps its own `display: grid` for the column tracks the board draws. */
+.holdersTape { display: grid; border-collapse: collapse; }
+.tapeGroup { display: contents; }
 .holderGrid {
   display: grid;
   grid-template-columns: 1.375rem 10.5rem 5.5rem 4.875rem 5.25rem 4.875rem minmax(0, 1fr);
@@ -518,7 +521,10 @@
  * than widening the column and pushing the thesis out of the card.
  */
 .cRank, .cWho, .cShare, .cValue, .cEntry, .cProfit, .cThesis { min-inline-size: 0; }
+/* `th` centres and `td` pads in the user-agent sheet; the board does neither. */
 .tapeHead { block-size: 2.5rem; padding-inline: .625rem; font-size: .8125rem; color: var(--muted); }
+.tapeHead th { padding: 0; font-weight: inherit; text-align: start; }
+.tapeRow td { padding: 0; }
 /*
  * 56px a row, the board's height, and the same on every tab so the card holds still while the
  * trader switches. A row is its own 44px touch target with room to spare (floor 2).
@@ -532,7 +538,9 @@
 /* A figure column never runs over the thesis beside it, whatever figure the read sends. */
 .tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tapeRow .second { color: var(--ink-2); }
-.toEnd { text-align: end; }
+/* Two classes deep so it outranks `.tapeHead th`, which has to name the element to undo the
+   user-agent sheet's centring. */
+.holderGrid .toEnd { text-align: end; }
 .tapeRow [data-dir="up"] { color: var(--up); }
 .tapeRow [data-dir="down"] { color: var(--down); }
 .holderName { min-inline-size: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -541,7 +549,7 @@
 /* The share as a bar and a figure: the bar is read without counting digits (LEAN-8). */
 .share { display: flex; align-items: center; gap: .625rem; }
 /* The board's bar: 6px, fully rounded, the track behind it and a muted fill (`.k-prog`, Coin.dc.html). */
-.shareTrack { flex: 1 1 0; display: block; block-size: .375rem; border-radius: 999px; overflow: hidden; background: var(--track); }
+.shareTrack { flex: 1 1 0; display: block; block-size: .375rem; border-radius: 62.4375rem; overflow: hidden; background: var(--track); }
 .shareFill { fill: var(--muted); }
 .share > .num { flex: 0 0 2.75rem; text-align: end; font-size: .8125rem; color: var(--ink-2); }
 

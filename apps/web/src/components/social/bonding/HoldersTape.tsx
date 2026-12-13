@@ -28,34 +28,48 @@ export function HoldersTape({ holders, nowMs, emptyNote }: Readonly<{
 }>) {
   const rows = holderRows(holders, nowMs);
   if (rows.length === 0) return <p className={styles.tapeEmpty}>{emptyNote}</p>;
-  return <div className={styles.holdersTape}>
-    <div className={`${styles.holderGrid} ${styles.tapeHead}`} role="row">
-      <span className={styles.cRank} role="columnheader">#</span>
-      <span className={styles.cWho} role="columnheader">Holder</span>
-      <span className={styles.cShare} role="columnheader">Share</span>
-      <span className={`${styles.cValue} ${styles.toEnd}`} role="columnheader">Value</span>
-      <span className={`${styles.cEntry} ${styles.toEnd}`} role="columnheader">Average buy</span>
-      <span className={`${styles.cProfit} ${styles.toEnd}`} role="columnheader">Profit</span>
-      <span className={styles.cThesis} role="columnheader">Thesis</span>
-    </div>
-    {rows.map((row) => <HolderRowView key={row.key} row={row} />)}
-  </div>;
+  /*
+   * Real table elements, and no ARIA roles on top of them. Overriding a table's `display` (grid,
+   * here, to hold the board's columns) used to drop table semantics out of the accessibility tree
+   * in Blink and WebKit, which is why the rest of the app draws its tables from divs and roles.
+   * It no longer does: with `display: grid` on the table and `display: contents` on the sections,
+   * Chromium's tree reads table → rowgroup → row → columnheader here, with the roles and without
+   * them alike. Checked in headless Chromium against this component's own markup.
+   */
+  return <table className={styles.holdersTape}>
+    <caption className="sr">Holders of this coin, largest first</caption>
+    <thead className={styles.tapeGroup}>
+      <tr className={`${styles.holderGrid} ${styles.tapeHead}`}>
+        {/* "#" is a glyph, not a word: the column is called Rank where it is read aloud. */}
+        <th className={styles.cRank} scope="col"><span aria-hidden="true">#</span><span className="sr">Rank</span></th>
+        <th className={styles.cWho} scope="col">Holder</th>
+        <th className={styles.cShare} scope="col">Share</th>
+        <th className={`${styles.cValue} ${styles.toEnd}`} scope="col">Value</th>
+        <th className={`${styles.cEntry} ${styles.toEnd}`} scope="col">Average buy</th>
+        <th className={`${styles.cProfit} ${styles.toEnd}`} scope="col">Profit</th>
+        <th className={styles.cThesis} scope="col">Thesis</th>
+      </tr>
+    </thead>
+    <tbody className={styles.tapeGroup}>
+      {rows.map((row) => <HolderRowView key={row.key} row={row} />)}
+    </tbody>
+  </table>;
 }
 
 function HolderRowView({ row }: Readonly<{ row: HolderRow }>) {
-  return <div className={`${styles.holderGrid} ${styles.tapeRow}`} role="row">
-    <span className={`${styles.cRank} ${styles.rank}`}>{row.rank}</span>
-    <span className={`${styles.cWho} ${styles.who}`}><HolderName row={row} /></span>
+  return <tr className={`${styles.holderGrid} ${styles.tapeRow}`}>
+    <td className={`${styles.cRank} ${styles.rank}`}>{row.rank}</td>
+    <td className={`${styles.cWho} ${styles.who}`}><HolderName row={row} /></td>
     <HolderShare row={row} />
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
-    <span className={`${styles.cValue} ${styles.num} ${styles.toEnd}`}>{row.value ?? dash}</span>
-    <span className={`${styles.cEntry} ${styles.num} ${styles.toEnd} ${styles.second}`}>{row.averageEntry ?? dash}</span>
-    <span className={`${styles.cProfit} ${styles.num} ${styles.toEnd}`} data-dir={row.profit?.direction}>
+    <td className={`${styles.cValue} ${styles.num} ${styles.toEnd}`}>{row.value ?? dash}</td>
+    <td className={`${styles.cEntry} ${styles.num} ${styles.toEnd} ${styles.second}`}>{row.averageEntry ?? dash}</td>
+    <td className={`${styles.cProfit} ${styles.num} ${styles.toEnd}`} data-dir={row.profit?.direction}>
       {row.profit ? row.profit.text : dash}
-    </span>
-    <span className={styles.cThesis}><HolderThesis row={row} /></span>
-  </div>;
+    </td>
+    <td className={styles.cThesis}><HolderThesis row={row} /></td>
+  </tr>;
 }
 
 const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
@@ -78,9 +92,9 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
 /** The share of supply as a bar and a figure: the bar is read without counting digits (LEAN-8). */
 function HolderShare({ row }: Readonly<{ row: HolderRow }>) {
   if (row.share === null || row.shareFraction === null) {
-    return <span className={`${styles.cShare} ${styles.share}`}>{dash}</span>;
+    return <td className={`${styles.cShare} ${styles.share}`}>{dash}</td>;
   }
-  return <span className={`${styles.cShare} ${styles.share}`}>
+  return <td className={`${styles.cShare} ${styles.share}`}>
     {/*
       * A rect on a 100-unit viewBox rather than the kit's `.k-prog`, which takes its length from an
       * inline `--p`. Production sends `style-src-attr 'unsafe-hashes'` with one allowed hash
@@ -92,7 +106,7 @@ function HolderShare({ row }: Readonly<{ row: HolderRow }>) {
       <rect className={styles.shareFill} x="0" y="0" width={Math.max(1, Math.round(row.shareFraction * 100))} height="1" />
     </svg>
     <span className={styles.num}>{row.share}</span>
-  </span>;
+  </td>;
 }
 
 /**
