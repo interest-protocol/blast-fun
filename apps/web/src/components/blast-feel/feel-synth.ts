@@ -144,8 +144,12 @@ export class FeelSynth {
     this.#audition = output;
     let at = context.currentTime;
     for (const signal of signals) {
-      for (const voice of packVoices(pack, signal)) this.#note(context, output, voice, at);
-      at += 0.36;
+      let spacing = 360;
+      for (const voice of packVoices(pack, signal)) {
+        this.#note(context, output, voice, at);
+        spacing = Math.max(spacing, (voice.atMs ?? 0) + voice.durationMs);
+      }
+      at += spacing / 1000;
     }
   }
 

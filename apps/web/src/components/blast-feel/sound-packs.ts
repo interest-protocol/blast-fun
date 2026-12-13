@@ -1,6 +1,6 @@
 import { voicesFor, type FeelSignal, type FeelSignalKind, type FeelVoice } from "./feel-cues.ts";
 
-export const PACKS = ["Classic", "Velvet", "Arcade", "Turbo"] as const;
+export const PACKS = ["Classic", "Velvet", "Arcade", "Turbo", "Anime", "8-Bit"] as const;
 export type Pack = typeof PACKS[number];
 
 const GROUP = {
@@ -24,7 +24,8 @@ export function accepts(mix: Mix, signal: FeelSignal, touch: boolean) {
 }
 
 /** Keep the short phone confirmation separate from the public market tick permission. */
-export function performanceSignal(signal: FeelSignal, touch: boolean): FeelSignal {
+export function performanceSignal(signal: FeelSignal, touch: boolean, pack: Pack): FeelSignal {
+  if (pack === "Anime" || pack === "8-Bit") return signal;
   if (touch && signal.kind === "buy") return { kind: "curve-buy" };
   if (touch && signal.kind === "sell") return { kind: "curve-sell" };
   return signal;
@@ -68,9 +69,47 @@ const taps = {
   Turbo: [tone(760, 0.14, 62, 0, 0.28, "triangle"), tone(212, 0.11, 77, 0, 0.41)],
 };
 
+/** Short transpositions of public-domain melodies. Sources and CC0 references in docs/social/audio.md. */
+function melody(notes: readonly number[], beat: number, bell = false) {
+  return notes.flatMap((hz, index) => {
+    const end = index === notes.length - 1;
+    const at = index * beat;
+    const length = end ? 355 : beat * 1.8;
+    if (bell) return [tone(hz, 0.145, length, at), tone(hz * 2.01, 0.042, length * 0.65, at)];
+    return [tone(hz, 0.122, length, at, 1, "triangle"), tone(hz / 2, 0.043, length, at, 1, "square")];
+  });
+}
+
+const anime = {
+  // Ode to Joy, the two halves of the opening line.
+  buy: melody([659, 659, 698, 784, 784], 106, true),
+  sell: melody([784, 698, 659, 587, 523], 98, true),
+  // Kenney click_001's low knock and high attack, then a short slide whistle.
+  tap: [tone(450, 0.15, 47, 0, 0.61), tone(2694, 0.031, 19)],
+  navigate: [tone(659, 0.098, 136, 0, 1.78), tone(1175, 0.052, 103, 44)],
+  // Westminster school chime.
+  notification: melody([659, 523, 587, 392], 155, true),
+  claim: melody([659, 659, 698, 784, 784, 698, 659, 587], 105, true),
+};
+
+const eightBit = {
+  // Coin pickup, descending score counter and the first run from Grieg's Mountain King.
+  buy: melody([988, 1319], 68),
+  sell: melody([784, 659, 523, 392], 55),
+  // Partial frequencies from Kenney tick_002 and the pitch sweep of maximize_008.
+  tap: [tone(800, 0.096, 36, 0, 1, "square"), tone(5600, 0.025, 18)],
+  navigate: [tone(266, 0.076, 176, 0, 1.52, "square")],
+  notification: melody([494, 554, 587, 659, 740, 587, 740], 82),
+  claim: melody([523, 659, 784, 1047, 1319, 1568], 64),
+};
+
 export function packVoices(pack: Pack, signal: FeelSignal): readonly FeelVoice[] {
   const phrase = voicesFor(signal);
   if (pack === "Classic") return phrase;
+  if (pack === "Anime" || pack === "8-Bit") {
+    const cues: Partial<Record<FeelSignalKind, FeelVoice[]>> = pack === "Anime" ? anime : eightBit;
+    return cues[signal.kind] ?? phrase.flatMap(pack === "Anime" ? velvet : arcade);
+  }
   if (signal.kind === "tap") return taps[pack];
   if (pack === "Arcade" && signal.kind === "buy") {
     return [tone(523, 0.18, 96, 0, 1, "triangle"), tone(659, 0.16, 110, 50, 1, "triangle"), tone(988, 0.15, 145, 96, 1, "triangle")];

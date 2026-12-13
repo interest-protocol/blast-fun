@@ -154,7 +154,10 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
     scope.stop();
     audio.dispose();
   };
-  return { log, events, audio, clock, otherTab, close };
+  const syncMix = () => {
+    for (const listener of storageListeners) listener({ key: "blast.soundMix" });
+  };
+  return { log, events, audio, clock, otherTab, close, syncMix };
 }
 
 test.after(() => {
@@ -349,4 +352,32 @@ test("malformed preferences fall back and every pack has a distinct buy, sell, c
       }
     }
   }
+});
+
+test("pack edits preserve a newer mute and live playback follows other tabs", () => {
+  const rig = page({ "blast.sound": "true" });
+  rig.events.emit("pointerdown", { button: 0, target: null });
+  soundMix.get();
+  window.localStorage.setItem("blast.soundMix", '{"channels":{"sell":false}}');
+  saveMix({ pack: "Anime" });
+  assert.deepEqual(soundMix.get(), { pack: "Anime", channels: { sell: false } });
+  window.localStorage.setItem("blast.soundMix", '{"pack":"8-Bit","channels":{"buy":false}}');
+  rig.syncMix();
+  assert.equal(soundMix.get().pack, "8-Bit");
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 0);
+  rig.audio.play({ kind: "sell" });
+  assert.equal(rig.log.notes, 8);
+  rig.close();
+});
+
+test("selected nostalgia sets keep their melodies on touch while market trades stay short", () => {
+  const rig = page({ "blast.sound": "true" }, false, true);
+  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
+  saveMix({ pack: "Anime" });
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 10);
+  rig.audio.play({ kind: "curve-sell" });
+  assert.equal(rig.log.notes, 12);
+  rig.close();
 });

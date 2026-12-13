@@ -15,7 +15,7 @@
  */
 
 import { keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
-import { soundMix } from "./sound-mix.ts";
+import { soundMix, watchMix } from "./sound-mix.ts";
 import { accepts, performanceSignal, type Pack } from "./sound-packs.ts";
 import { FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
@@ -123,6 +123,7 @@ export type FeelAudio = Readonly<{
  */
 export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   const synth = new FeelSynth(host.audioContext);
+  const unwatch = watchMix();
   const unfollow = followSoundEnabled((enabled) => synth.setEnabled(enabled));
   const gate = new FeelGate(host.now, host.visible);
   const play = (signal: FeelSignal, options?: FeelPlayOptions) => {
@@ -131,7 +132,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     const touch = touchAudioDevice();
     const mix = soundMix.get();
     if (!accepts(mix, signal, touch)) return;
-    const cue = performanceSignal(signal, touch);
+    const cue = performanceSignal(signal, touch, mix.pack);
     if (gate.admit(cue, cue === signal ? options : { ...options, personal: true })) synth.play(cue, mix.pack);
   };
   mountFeelCues({
@@ -148,7 +149,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
     audition: (pack, signals) => {
       if (!host.visible()) return synth.stopPreview();
       const touch = touchAudioDevice();
-      synth.audition(pack, signals.map(signal => performanceSignal(signal, touch)));
+      synth.audition(pack, signals.map(signal => performanceSignal(signal, touch, pack)));
     },
     preview: () => {
       gate.gesture();
@@ -157,6 +158,7 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
       play({ kind: touchAudioDevice() ? "buy" : "tap" }, { personal: true });
     },
     dispose: () => {
+      unwatch();
       unfollow();
       synth.dispose();
     },

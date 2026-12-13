@@ -14,19 +14,36 @@ export function parseMix(raw: string | null): Mix {
   }
 }
 
-export const soundMix = deviceStore<Mix>(() => {
+function readMix(): Mix {
   try {
     return parseMix(window.localStorage.getItem(KEY));
   } catch {
     return DEFAULT_MIX;
   }
-});
+}
 
-export function saveMix(mix: Mix) {
+export const soundMix = deviceStore<Mix>(readMix);
+
+export function watchMix() {
+  const update = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === null) soundMix.set(readMix());
+  };
+  window.addEventListener("storage", update);
+  return () => window.removeEventListener("storage", update);
+}
+
+function mergeMix(current: Mix, change: Partial<Mix>): Mix {
+  return { pack: change.pack ?? current.pack, channels: { ...current.channels, ...change.channels } };
+}
+
+export function saveMix(change: Partial<Mix>) {
+  let mix: Mix;
   try {
+    mix = mergeMix(parseMix(window.localStorage.getItem(KEY)), change);
     window.localStorage.setItem(KEY, JSON.stringify(mix));
   } catch {
     // Keep the choice in this page when private browsing denies storage.
+    mix = mergeMix(soundMix.get(), change);
   }
   soundMix.set(mix);
 }
