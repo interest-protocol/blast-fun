@@ -1070,7 +1070,7 @@
 .detailPanel[data-kind="supply"] .facts dd { text-align: start; max-inline-size: 100%; font-size: .9375rem; }
 
 .coinActions { display: inline-flex; gap: .5rem; align-items: center; margin-inline-start: auto; }
-.coinActions > button { border-radius: 2rem; background: var(--chip); color: var(--ink); }
+.coinActions > button { border-radius: 62.4375rem; background: var(--chip); color: var(--ink); }
 .headerMetadata .coinActions > [data-ui-button] { --control-height: 2.25rem; --control-radius: 50%; }
 .page[data-bonding-coin] .headerMetadata .projectLink { min-inline-size: 1.75rem; }
 .page[data-bonding-coin] .details .card:has(> .detailPanel) { padding: 1.5rem; }
@@ -1150,7 +1150,7 @@
   .positionCard summary strong { color: var(--ink); font-size: 1.375rem; letter-spacing: -.025em; }
   .positionCard summary .priceChange { font-weight: 600; }
   .positionCard summary::-webkit-details-marker { display: none; }
-  .positionCard summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .positionCard summary:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }
   .positionCard dl { padding: .75rem; background: var(--card); border-radius: var(--r-sm); }
   .positionSlot:has([data-coin-position]) + .pressure { margin-block-start: .875rem; }
   .page[data-bonding-coin] .market .checks { background: transparent; padding: 1.25rem 0 .75rem; }
