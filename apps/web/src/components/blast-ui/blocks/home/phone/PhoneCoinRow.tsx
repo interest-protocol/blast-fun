@@ -61,7 +61,8 @@ function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
 /** A balance refresh may remove Sell. Keep its footprint without keeping the menu or its trade. */
 function useRowSell(coin: PhoneCoin, control?: QuickSellControl) {
   const sell = holderSell(control);
-  const reserved = usePausedSnapshot(sell ? true : null, coin.key);
+  const reserved = usePausedSnapshot(Boolean(sell), coin.key);
+  if (reserved === false) return null;
   if (sell) return <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span>;
   if (!reserved) return null;
   return <span className={styles.sell} inert key="reserved">

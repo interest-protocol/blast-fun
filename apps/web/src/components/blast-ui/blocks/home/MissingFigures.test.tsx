@@ -812,4 +812,11 @@ test("a paused phone row keeps Sell space through a holdings refresh without kee
   await toggle();
   assert.equal(sell(), null);
   assert.equal(container.querySelector("[data-sell]"), null);
+  // Pause during the refresh, before any Sell slot exists.
+  await toggle();
+  await render(true);
+  assert.equal(sell(), null);
+  assert.equal(container.querySelector("[data-sell]"), null);
+  await toggle();
+  assert.ok(sell());
 });
