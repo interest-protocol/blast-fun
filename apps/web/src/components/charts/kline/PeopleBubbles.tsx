@@ -250,10 +250,15 @@ const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, a
   </Popover.Root>;
 });
 
-/** The card a bubble opens: who the trader is, their wallet, what they traded and their wallet labels. */
-function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity> }>) {
+/** Never label a combined amount with an individual trade's return. */
+function SingleSaleReturn({ person }: Readonly<{ person: Person }>) {
   const returns = useWalletSellReturns();
   const only = person.trades.length === 1 ? person.trades[0] : null;
+  return only?.side === "sell" ? <SellReturn value={returns[only.id]} /> : null;
+}
+
+/** The card a bubble opens: who the trader is, their wallet, what they traded and their wallet labels. */
+function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity> }>) {
   return <>
     <Popover.Title className={who.anonymous && !person.own ? "sr-only" : styles.cardName}>
       {who.anonymous ? <span className={person.own ? "sr-only" : undefined}>{who.name}</span> : <Link href={profilePagePath(who.callsign)}>{who.name}</Link>}
@@ -262,7 +267,7 @@ function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<
     {person.address !== null && <TraderWallet address={person.address} />}
     <dl className={styles.cardFigures}>
       {person.buys > 0 && <div><dt>{person.buys === 1 ? "Bought" : `${person.buys} buys`}</dt><dd data-side="buy">{tradeUsd(person.bought)}</dd></div>}
-      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{tradeUsd(person.sold)}{only?.side === "sell" && <SellReturn value={returns[only.id]} />}</dd></div>}
+      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{tradeUsd(person.sold)}<SingleSaleReturn person={person} /></dd></div>}
     </dl>
     {person.trades.length > 1 && <TradeList trades={person.trades} />}
     {person.labels.length > 0 && <p className={styles.cardLabels}>
@@ -340,7 +345,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
               {person.address !== null && <TraderWallet address={person.address} />}
             </div>
             <div className={styles.groupTrade}>
-              <strong data-side={person.side}>{tradeUsd(spent)}</strong>
+              <strong data-side={person.side}>{tradeUsd(spent)}<SingleSaleReturn person={person} /></strong>
               <span>{person.side === "buy" ? "Bought" : "Sold"}{count > 1 ? ` · ${tradeCount(count)}` : ""}</span>
             </div>
           </li>;
