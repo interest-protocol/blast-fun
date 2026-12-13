@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { cardIdentityKey } from "@blast/core/modules/social/contracts/card-identity.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -15,6 +14,8 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ProfileView } = await import("../ProfileView");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
+const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
+const { PresetPrefsProvider } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
 
 const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: true };
 const router = { bfcacheId: "hydration-test", push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} };
@@ -33,11 +34,13 @@ test("session restoration goes from the shared skeleton directly to owner contro
   function tree(pending: boolean) {
     return (
       <AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
+        <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
         <SocialAccountContext value={{ status: "loading", account: null, refresh() {} }}>
           <SocialViewerProvider signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
-            <ProfileView initialCalls={null} nowMs={0} profile={profile} />
+            <ProfileView nowMs={0} profile={profile} />
           </SocialViewerProvider>
         </SocialAccountContext>
+        </PresetPrefsProvider>
       </QueryProvider></PathnameContext></AppRouterContext>
     );
   }
@@ -45,21 +48,21 @@ test("session restoration goes from the shared skeleton directly to owner contro
     await act(async () => root.render(tree(pending)));
   }
   assert.deepEqual(hydrationErrors, []);
-  assert.ok(container.querySelector('article[aria-busy="true"][inert]'));
+  assert.ok(container.querySelector('[aria-busy="true"][aria-label="Loading profile"]'));
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
-  assert.equal(container.querySelector(".gold"), null);
-  assert.equal(container.querySelector(".crewCard"), null);
+
+  // The counts are a read of their own, so the skeleton holds their width until they land.
+  assert.match(container.textContent ?? "", /000 followers/);
   await render(false);
-  assert.equal(container.querySelector("article[inert]"), null);
-  assert.equal(container.querySelector(".profActs button")?.getAttribute("aria-label"), "Edit profile", "Invites and Settings live in the account menu");
-  assert.equal(container.querySelector('.seg button[aria-pressed="true"]')!.textContent, "Created");
+  assert.equal(container.querySelector('[aria-busy="true"]'), null);
+  const actions = [...container.querySelectorAll("button")].map((button) => button.textContent);
+  assert.ok(actions.includes("Edit"), `the owner's own actions: ${actions.join(", ")}`);
+  assert.ok(actions.includes("Share"));
+  assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')!.textContent, "Positions");
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
   await act(async () => {
-    client.setQueryData(cardIdentityKey("kai"), { crew: 123, edition: "cosmic", published_card_id: null });
     client.setQueryData(queryKeys.me.connections.counts("kai", "kai"), { followers: 128, following: 42 });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-  assert.match(container.querySelector(".crewCard")!.textContent!, /Cosmic cardSeason Zero · Crew #0123View card/);
-  assert.match(container.querySelector(".counts")!.textContent!, /128 followers·42 following/);
-  assert.equal(container.querySelector(".gold"), null);
+  assert.match(container.textContent ?? "", /128 followers·42 following/);
 });

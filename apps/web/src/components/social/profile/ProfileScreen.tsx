@@ -1,24 +1,38 @@
 "use client";
 
+/*
+ * The profile, and the only place: who you are, your record, and your positions and posts, with
+ * quiet doors into Settings, Invites and Claims (the 2026-12-11 "Profile is the only place" board).
+ * The pill in the header is your wallet and answers "what have I got"; this page is your record and
+ * answers "how have I done", and holds the positions and the public portfolio that used to be a
+ * screen of their own (`?view=portfolio`, which now redirects here).
+ *
+ * Presentational: every figure comes from `ProfileView` (or a fixture).
+ */
 import { personName } from "@blast/core/web/format.ts";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-
 import clsx from "clsx";
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import type { ProfilePresale, SocialProfileCalls, SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
+import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
+import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
+import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/profile-icons.tsx";
+import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { CLAIMS_PATH, INVITES_PATH, SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
 import { LockIcon } from "./ProfileIcons";
-import { IdentityCard } from "./IdentityCard";
-import { GoldCard } from "./PortfolioCards";
+import { ProfileConnectionStats } from "./ProfileConnectionStats";
+import { ProfileFollow } from "./ProfileFollow";
+import { ProfileRecordCard } from "./ProfileRecordCard";
+import { ProfileSectionsCard } from "./ProfileTabs";
 import styles from "./Profile.module.css";
-import { ProfileTabs } from "./ProfileTabs";
-import { PnlBreakdown, PnlTile } from "./PnlBreakdown";
-import type { PortfolioTrendView } from "./portfolio-trend";
-import type { GoldFigures } from "./profile-model";
 import type { Loadable } from "./use-profile-data";
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
@@ -26,85 +40,120 @@ export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 export type ProfileScreenData = Readonly<{
   /** The viewer owns this profile (browser only). */
   own: boolean;
-  calls: Loadable<SocialProfileCalls>;
-  /** Reads the calls again after a failure. */
-  retryCalls?: () => void;
-  created?: Loadable<readonly ProfilePresale[]>;
-  retryCreated?: () => void;
-  mutuals: Loadable<SocialProfileMutuals>;
-  /** Another account's public portfolio (the gold card's figures); `none` on one's own profile. */
-  gold: Loadable<GoldFigures>;
-  /** The gold card's 30-day line; null until the account has a month of daily snapshots (OA-25 Q16). */
-  trend?: PortfolioTrendView | null;
+  /** Another account's opt-in public portfolio; `none` on one's own profile, which reads its own. */
+  publicPortfolio?: Loadable<SocialPortfolio>;
   pnl?: Loadable<SocialPnl>;
   retryPnl?: () => void;
+  /** What is owed and not yet claimed, in dollars; null when nothing is owed or it cannot be read. */
+  claimable?: string | null;
   hidden?: boolean;
+  /** Whether this device may trade: Sell is off without it. */
+  trading?: boolean;
 }>;
 
-/**
- * The profile page's layout (§6): the header (own: "Profile"; others: the
- * back bar, "‹ Home"), the identity card, then a private account's note, or
- * another account's public gold card (OA-10) and the sections. One's own
- * profile is who you are and your calls: its gold card and holdings are on
- * Portfolio (R3-74, R3-76). Presentational: the data comes from
- * `ProfileView` (or a fixture).
- */
 export function ProfileScreen({
   profile,
   data,
   nowMs,
   onEdit,
+  onShare,
   sheet,
   loading = false,
-}: Readonly<{ profile: ProfileScreenProfile; data: ProfileScreenData; nowMs: number; onEdit: () => void; sheet?: ReactNode; loading?: boolean }>) {
-  const { own, hidden = false, pnl = { status: "none" }, trend = null } = data;
-  const [pnlOpen, setPnlOpen] = useState(false);
-  const pnlId = useId();
-  const pnlAllowed = own || (!profile.private && profile.portfolio_public);
-  const ownerCallsign = own ? profile.callsign : undefined;
-  const showPnl = pnlOpen && pnlAllowed;
-  const record = data.calls.status === "ready" ? data.calls.value.track_record : null;
-  // oa41 `viewProfile`: `showPf = !own && a.openPortfolio`.
-  const showPortfolio = !own && profile.portfolio_public;
+}: Readonly<{
+  profile: ProfileScreenProfile;
+  data: ProfileScreenData;
+  nowMs: number;
+  onEdit: () => void;
+  onShare: () => void;
+  sheet?: ReactNode;
+  loading?: boolean;
+}>) {
+  const { own, hidden = false, pnl = { status: "none" }, trading = false } = data;
   const name = personName(profile);
-  const pageLabel = loading
-    ? { "aria-busy": true, "aria-label": "Loading profile", "data-route-loading": "profile", inert: true }
-    : { "aria-labelledby": "profile-name" };
+  const recordAllowed = own || (!profile.private && profile.portfolio_public);
+  const closed = profile.private && !own;
+  const squatting = isUnverifiedAnsem(profile);
   return (
-    <>
-      {loading ? <span className="sr" role="status">Loading profile</span> : null}
-      <article {...pageLabel} className={styles.page}>
-        <ProfileHeader />
-        <IdentityCard loading={loading} mutuals={data.mutuals} onEdit={onEdit} own={own} profile={profile} record={record} recordLoading={["none", "loading"].includes(data.calls.status)}
-          pnl={<PnlTile allowed={pnlAllowed} controls={pnlId} expanded={pnlOpen} hidden={hidden} onToggle={() => setPnlOpen(!pnlOpen)} pnl={pnl} />} />
-        {profile.private && !own ? (
-          <div className={clsx("card", styles.privateNote)}>
-            <span className={styles.ico}>
-              <LockIcon />
-            </span>
-            <b>This account is private</b>
-            <span>Their actions don&apos;t appear on Blast.</span>
-          </div>
-        ) : (
-          <>
-            <Collapse id={pnlId} keepMounted={false} open={showPnl}>
-              <div className={styles.sec}><PnlBreakdown hidden={hidden} ownerCallsign={ownerCallsign} pnl={pnl} retry={data.retryPnl} /></div>
-            </Collapse>
-            {showPortfolio ? (
-              <div className={styles.sec}>
-                <GoldCard gold={data.gold} name={name} trend={trend} />
-              </div>
-            ) : null}
-            <ProfileTabs loading={loading} callsign={profile.callsign} calls={data.calls} created={data.created} nowMs={nowMs} onRetryCalls={data.retryCalls} onRetryCreated={data.retryCreated} own={own} />
+    <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
+      <ProfileIdentity
+        actions={own
+          ? <>
+            <KitButton icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
+            <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
           </>
-        )}
-        {sheet}
-      </article>
-    </>
+          : <>
+            <ProfileFollow callsign={profile.callsign} />
+            <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
+          </>}
+        avatar={<AvatarBall decorative name={name || profile.callsign} size="xl" src={profile.avatar_url} toneKey={profile.callsign} />}
+        bio={profile.bio}
+        doors={own
+          ? <>
+            <KitButtonLink href={SETTINGS_PATH} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
+            <KitButtonLink href={INVITES_PATH} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
+            <KitButtonLink href={CLAIMS_PATH} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
+          </>
+          : null}
+        handle={profile.callsign}
+        mark={profile.verified && !squatting ? <AccountCheck /> : null}
+        name={loading ? name || "…" : name}
+        stats={<ProfileConnectionStats own={own} profile={profile} />}
+        tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
+        x={profile.x_handle
+          ? <a aria-label={`@${profile.x_handle} on X (opens in a new tab)`} href={`https://x.com/${encodeURIComponent(profile.x_handle)}`} rel="noopener noreferrer" target="_blank"><XLogo /></a>
+          : null}
+      />
+      {closed ? (
+        <PrivateNote />
+      ) : (
+        <>
+          {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+          <ProfileSectionsCard
+            callsign={profile.callsign}
+            holdings={own
+              ? { kind: "own", trading }
+              : profile.portfolio_public ? { kind: "public", name, portfolio: data.publicPortfolio ?? { status: "none" } } : null}
+            loading={loading}
+            nowMs={nowMs}
+            own={own}
+          />
+        </>
+      )}
+      {sheet}
+    </ProfileBoard>
   );
 }
 
-function ProfileHeader() {
-  // KA-2: the rail already leads home; the title stands alone (2026-11-14).
-  return <PageHeader title="Profile" />;
+/**
+ * A name worth squatting (OA-8): `ansem` carries no check until the account's X link is
+ * @blknoiz06 itself, so a linked lookalike cannot borrow the mark. The handle then says so.
+ */
+function isUnverifiedAnsem(profile: Readonly<{ callsign: string; verified: boolean; x_handle: string | null }>): boolean {
+  return profile.callsign === "ansem" && (!profile.verified || profile.x_handle?.toLowerCase() !== "blknoiz06");
 }
+
+/**
+ * The account check: this account has a linked X (OA-8), which is not a coin's "Team verified by
+ * Blast", so it carries its own words on hover (Jose, 2026-12-09: a tooltip on every mark).
+ */
+function AccountCheck() {
+  return (
+    <HoverTip say="X account linked">
+      <svg aria-label="Verified" className={clsx("k-vb", hoverTipStyles.trigger)} role="img" viewBox="0 0 24 24">
+        <path d={VERIFIED_CHECK_PATH} fillRule="evenodd" />
+      </svg>
+    </HoverTip>
+  );
+}
+
+/** A private account: its actions never carry its name, so the page says so instead of showing nothing. */
+function PrivateNote() {
+  return (
+    <section className={clsx("k-card", styles.privateNote)}>
+      <span className={styles.ico}><LockIcon /></span>
+      <b>This account is private</b>
+      <span>Their actions don&apos;t appear on Blast.</span>
+    </section>
+  );
+}
+

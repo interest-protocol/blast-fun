@@ -10,7 +10,7 @@ const { QueryClient } = await import("@tanstack/react-query");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { ViewerStateStore } = await import("../viewer-state-store");
-const { ProfileFollow } = await import("./IdentityCard");
+const { ProfileFollow } = await import("./ProfileFollow");
 
 test("a follow never locks the button; a rejected one shows an error and can be retried", async (t) => {
   const rejected = Promise.withResolvers<never>();

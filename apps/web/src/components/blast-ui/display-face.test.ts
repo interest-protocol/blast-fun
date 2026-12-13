@@ -42,25 +42,25 @@ const ROLES = [
   // is the one display numeral drawn at heading size rather than as a figure in a row.
   ["components/blast-ui/EmptyState.module.css", ".page .title", PAGE_TITLE],
   ["components/blast-ui/NotFoundPanel.module.css", ".code", { weight: "800", spacing: "-.03em", tabular: false }],
-  ["components/social/profile/Profile.module.css", ".tiles b", CARD_FIGURE], // Profile board: the track-record tiles, 26/650
+  // Profile V2 board (2026-12-11): the trader's name, 24/700 with no tracking of its own, and the
+  // record headline, 40/700 at -.5px -- the one hero figure on the page, so it keeps tabular figures.
+  ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".name", { weight: "700", spacing: null, tabular: false }],
+  ["components/blast-ui/blocks/profile/ProfileBoard.module.css", ".big", { weight: "700", spacing: "-.5px", tabular: true }],
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
   ["components/social/create/create.module.css", `${SCOPE}.cr-hero-id .t b`, { ...CARD_FIGURE, tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
-  ["components/social/profile/Profile.module.css", ".prof h2", PAGE_TITLE], // Profile board: the name, 32/650 at the page title's -.04em
   ["components/social/competitions/CompetitionScreen.module.css", ".heroName", { weight: "650", spacing: "-.035em", tabular: false }], // Competitions board: the competition name, 30/650
   ["components/social/settings/WalletCard.module.css", ".total", CARD_FIGURE], // Settings board: the wallet total, 30/650
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
   ["components/social/coins/coins.module.css", ".head h2", TITLE], // .sh-head h2
   ["components/social/commit/commit.module.css", ".receipt h2", { weight: "700", spacing: "-.5px", tabular: false }],
-  ["components/social/profile/Profile.module.css", ".goldVal", FIGURE], // .gold-val
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
   ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
   ["components/presale-pages/presales.module.css", `${SCOPE}.since .mult`, MULTIPLIER], // .since .mult
   ["components/social/portfolio/Portfolio.module.css", ".val", HERO_FIGURE], // Portfolio board: the total, 58/650
   ["components/social/portfolio/Portfolio.module.css", ".welcome h2", { weight: null, spacing: "-.03em", tabular: false }],
-  ["components/social/profile/Profile.module.css", ".inviteVolume > strong", HERO_FIGURE], // Invites board: the volume, 56/650
   ["components/presale-pages/FeaturedPresales.module.css", ".identity b", TITLE],
   ["components/presale-pages/FeaturedPresales.module.css", ".funding b", { ...FIGURE, tabular: false }],
   ["components/presale-pages/FeaturedPresales.module.css", ".homeMetric b", { ...FIGURE, tabular: false }],

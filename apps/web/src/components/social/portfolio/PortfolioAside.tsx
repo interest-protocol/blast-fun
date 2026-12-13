@@ -1,6 +1,6 @@
 "use client";
 
-import { OwnInRightNowCard } from "../profile/ProfileAside";
+import { OwnInRightNowCard } from "./OwnInRightNowCard";
 import { useAmountsHidden, useMePresales } from "../profile/use-profile-data";
 import { RewardsSideCard, useRowContext } from "../rewards/RewardsParts";
 import { useRewards } from "../rewards/use-rewards";

@@ -7,7 +7,7 @@ import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PublicError } from "#web/lib/errors.ts";
 import { connectionsPagePath } from "@blast/core/web/contracts/connections.ts";
-import type { IdentityProfile } from "./IdentityCard";
+import type { IdentityProfile } from "./ProfileFollow";
 import { useConnectionCounts, usePrefetchConnections } from "./use-connections";
 import styles from "./Connections.module.css";
 
