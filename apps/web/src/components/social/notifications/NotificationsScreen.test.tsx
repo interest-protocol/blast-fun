@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotification } from "@blast/core/modules/social/contracts/notifications.ts";
 import type { AccessTokenSource } from "../social-fetch.ts";
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act, StrictMode } = await import("react");
@@ -342,11 +342,10 @@ test("a revisit keeps a known empty notifications page through refresh and refre
   await act(async () => {
     page.requests[0]!.answer(Response.json({ error: { code: "unavailable" } }, { status: 503 }));
   });
-  for (let attempt = 0; attempt < 50 && !page.container.textContent?.includes("Notifications couldn’t refresh"); attempt++) {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-  }
+  const error = await waitFor(() => [...page.container.querySelectorAll("[data-sonner-toast]")].find((row) =>
+    row.textContent?.includes("Review it and retry.")), "the failed refresh offers recovery");
   assert.match(page.container.textContent!, /Nothing yet/);
-  assert.match(page.container.textContent!, /Code: unavailable/);
+  assert.doesNotMatch(error.textContent!, /Code:|unavailable/);
 });
 
 test("a late seen answer after unmount cannot write the shared unread cache", async (t) => {

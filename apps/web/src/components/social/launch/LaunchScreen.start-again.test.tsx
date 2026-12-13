@@ -852,7 +852,7 @@ test("Cover removal reconciles an unconfirmed text save before advancing the ser
 });
 
 for (const [status, code] of [[422, "draft_limit"], [409, "draft_conflict"]] as const) {
-  test(`A refused save prevents cover removal and keeps the diagnostic visible (${code})`, async (t) => {
+  test(`A refused save prevents cover removal and explains how to recover (${code})`, async (t) => {
     const page = await mountPage(t, typed({ dirty: true }), { api: () => ({
       getAccessToken: () => Promise.resolve("token"),
       fetch: async (_url, init) => {
@@ -868,7 +868,10 @@ for (const [status, code] of [[422, "draft_limit"], [409, "draft_conflict"]] as 
     t.after(() => act(async () => root.unmount()));
     await act(async () => root.render(<>{toast}</>));
     assert.match(host.textContent ?? "", /The cover couldn’t be removed/);
-    assert.ok(host.textContent?.includes(`Code: ${code}. Reference: cover-save-42.`));
+    assert.match(host.textContent ?? "", code === "draft_conflict"
+      ? /Copy your unsaved edits before reloading it\./
+      : /It will retry when you edit again\./);
+    assert.doesNotMatch(host.textContent ?? "", /Code:|Reference:|cover-save-42|draft_limit|draft_conflict/);
   });
 }
 
@@ -1622,10 +1625,9 @@ test("The undo belongs to the account it was offered on", async (t) => {
   await offer!.press();
   assert.equal(launchStore.get().draft.name, "", "the other account's coin keeps its own empty form");
   assert.equal(refusal()?.duration, Infinity, "the failed Undo stays visible until dismissed");
-  await waitFor(() => {
-    assert.match(dom.document.querySelector(".err-code")?.textContent ?? "", /draft_undo_unavailable/);
-    return true;
-  }, "the failure's diagnostic code is rendered", 2_000);
+  const error = await waitFor(() => [...dom.document.querySelectorAll("[data-sonner-toast]")].find((row) =>
+    row.textContent?.includes("That coin isn’t open for Undo any more.")), "the failed Undo explains why", 2_000);
+  assert.doesNotMatch(error.textContent!, /Code:|draft_undo_unavailable/);
 
   await act(async () => typeLaunchField("name", (draft) => ({ ...draft, name: "Bob" })));
   assert.ok(refusal(), "editing alone doesn't dismiss the failure");
