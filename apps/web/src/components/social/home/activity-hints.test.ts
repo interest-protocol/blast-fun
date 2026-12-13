@@ -797,3 +797,55 @@ test("before the sale reader acknowledges recovery a commitment cannot trigger a
   assert.equal(raw.length, 1);
   assert.equal(raw[0]?.commitment?.quoteAtoms, "2500000");
 });
+
+const routedBuy = {
+  ...BUY, activity_id: "355502714:16:4:0", venue: "cetus", actor: SALE, timestamp_ms: 1797163451188,
+  quote_atoms: "257623232", usd: "0.14999144535094144",
+};
+const residual = {
+  ...routedBuy, activity_id: "355502714:16:4294967295:1", kind: "trade_sell", venue: undefined, usd: undefined,
+};
+
+test("a routed buy stays green when the balance classifier echoes its full quote as a sell", () => {
+  const w = world();
+  const home = surface(w, "home");
+  const cues: FreshnessHint[] = [];
+  w.hints.subscribeHints((hint) => cues.push(hint));
+  w.live();
+  w.advance(HINT_GAP_MS);
+  w.socket().receive(routedBuy);
+  assert.equal(cues[0]?.trade?.kind, "trade_buy", "buy arrives immediately");
+  w.advance(65);
+  w.socket().receive(residual);
+  w.advance(HINT_GAP_MS);
+  assert.deepEqual(cues.map((cue) => cue.trade?.kind), ["trade_buy"]);
+  assert.equal(home.looks.at(-1)?.hint?.trade?.cursor, residual.activity_id, "the reader still refreshes");
+});
+
+test("distinct sells and residuals without a matching DEX fill keep their cues", () => {
+  for (const [buy, sell] of [
+    [{}, { activity_id: "355502714:16:5:0", venue: "cetus" }],
+    [{}, { activity_id: "355502714:16:4294967295:0" }],
+    [{}, { activity_id: "355502714:17:4294967295:1" }],
+    [{}, { activity_id: "355502715:16:4294967295:1" }],
+    [{}, { actor: `0x${"99".repeat(32)}` }],
+    [{}, { coin_type: BUY.quote_type }],
+    [{}, { quote_type: BUY.coin_type }],
+    [{}, { quote_atoms: "257623231" }],
+    [{}, { timestamp_ms: routedBuy.timestamp_ms + 1 }],
+    [{}, { usd: "0.15" }],
+    [{}, { venue: "bluefin" }],
+    [{ venue: undefined }, {}],
+    [{ actor: undefined }, { actor: undefined }],
+    [{ activity_id: "355502714:16:4294967295:0" }, {}],
+  ]) {
+    const w = world();
+    surface(w, "home");
+    const cues: FreshnessHint[] = [];
+    w.hints.subscribeHints((hint) => cues.push(hint));
+    w.live();
+    w.socket().receive({ ...routedBuy, ...buy });
+    w.socket().receive({ ...residual, ...sell });
+    assert.deepEqual(cues.map((cue) => cue.trade?.kind), ["trade_buy", "trade_sell"], JSON.stringify({ buy, sell }));
+  }
+});
