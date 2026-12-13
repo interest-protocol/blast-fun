@@ -92,6 +92,7 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
+import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
 import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
@@ -1179,7 +1180,7 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
   const liquidity = market.liquidityUsd === null ? undefined
     : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
-  return <ChecksPanel stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })} />;
+  return <ChecksPanel buyerCheck={<BuyerCheck coinType={coin.coin_type} />} stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })} />;
 }
 
 
@@ -1348,7 +1349,8 @@ function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
  * had to choose a default tab as well as place everything else, and a card that is already three
  * named panels and three rules about them is the obvious thing to lift out.
  */
-function TradingActivity({ page, slots, slot, anchored }: Readonly<{
+function TradingActivity({ page, coinType, slots, slot, anchored }: Readonly<{
+  coinType: string | null;
   page: CoinPage;
   slots: TerminalSlots;
   slot: (name: keyof TerminalSlots) => ReactNode;
@@ -1356,6 +1358,7 @@ function TradingActivity({ page, slots, slot, anchored }: Readonly<{
 }>) {
   return <CoinTradingActivity key={page.launchId}
     holders={slot("holders")}
+    top={coinType ? <CoinTopTraders coinType={coinType} /> : null}
     trades={slots.activity}
     /*
      * Theses is the tape's third tab, not a disclosure at the foot of the page: down there nobody
@@ -1394,7 +1397,7 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
             <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <TradingActivity page={page} slots={slots} slot={slot} anchored={activityAnchored} />}
+              activity={marketOffline ? null : <TradingActivity page={page} coinType={view.identity.coinType} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}

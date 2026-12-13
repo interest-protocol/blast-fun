@@ -497,7 +497,7 @@ function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | 
  * the shape of the block leaking out through a number; the names say the same thing without the
  * question, and stay right when a third band arrives.
  */
-export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
+export function ChecksPanel({ stats, buyerCheck }: Readonly<{ stats: CoinStats; buyerCheck?: ReactNode }>) {
   const rows = CHECK_KEYS.flatMap((key) => {
     const stat = stats[key];
     return stat ? [[key, stat, bandOf(key, stat)] as const] : [];
@@ -519,6 +519,7 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
             phone, where there is no hover at all. */}
         <dd title={stat.none ? stat.say : undefined}>{stat.sold ? "Sold" : stat.none ? <span aria-hidden="true">&mdash;</span> : stat.text}<span className={styles.said}>{stat.say}</span></dd>
       </div>)}
+      {buyerCheck}
     </dl>
   </section>;
 }
@@ -530,18 +531,15 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
   </section>;
 }
 
-type ActivityTab = "holders" | "trades" | "posts";
+type ActivityTab = "holders" | "trades" | "posts" | "top";
 /*
  * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
  * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
  * anonymous trades answers it last.
  *
- * Top traders is the board's fourth tab and is not here: no read answers a coin's traders. The one
- * global traders read is a leaderboard of accounts, and deriving the tab from the holders read would
- * drop everyone who has already sold out -- a believable wrong board, which is worse on a trading
- * screen than no board. It arrives when the per-coin read does.
+ * The optional ranking comes from the full coin ledger, including complete exits.
  */
-const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "Theses"]] as const;
+const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["top", "Top traders"], ["posts", "Theses"]] as const;
 
 /**
  * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
@@ -564,23 +562,23 @@ const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "
  * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
  * that move lands with the presale screen and its own tests rather than silently here.
  */
-export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false, reserve = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; reserve?: boolean;
+export function CoinTradingActivity({ trades, holders, posts, top, defaultTab, lazy = false, reserve = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; top?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; reserve?: boolean;
 }>) {
   const phone = usePhoneLayout();
   const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
-  const panels = { holders, trades, posts };
-  const tabs = posts == null ? ACTIVITY_TABS.slice(0, 2) : ACTIVITY_TABS;
+  const panels = { holders, trades, posts, top };
+  const tabs = ACTIVITY_TABS.filter(([key]) => (key !== "posts" && key !== "top") || panels[key] != null);
   return <section className={styles.card} aria-label="Trading activity">
-    <Segmented label="Trading activity" options={tabs} value={tab} onChange={setTab} stretch={phone} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />
+    <Segmented label="Trading activity" size={phone && top ? "touch" : "md"} options={tabs.map(([key, label]) => [key, phone && key === "top" ? <>Top<span className="sr"> traders</span></> : label] as const)} value={tab} onChange={setTab} stretch={phone} wrap={top != null} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />
     {/*
       * Every panel reserves the same height, so switching tabs moves nothing under the card and the
       * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule
       * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
       */}
     {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || key === "posts")) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+      {(tab === key || !(lazy || key === "posts" || key === "top")) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }

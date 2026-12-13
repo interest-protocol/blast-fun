@@ -388,14 +388,12 @@ test("active curve puts activity before tokenomics and opens on Holders beside T
   assert.ok(words.indexOf("Top holders fixture") < words.indexOf("Tokenomics"));
   const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  // Three destinations, Holders first. Theses moved in here from a disclosure at the foot of the
-  // page, where nobody scrolled to it; Top traders is the fourth and has no per-coin read yet.
-  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Holders", "Trades", "Theses"]);
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Holders", "Trades", "Top traders", "Theses"]);
   assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Holders");
   // One panel on show, the rest still in the document at the same reserved height, so switching
   // tabs moves nothing under the card.
   const panels = [...card.querySelectorAll('[role="tabpanel"]')];
-  assert.equal(panels.length, 3);
+  assert.equal(panels.length, 4);
   assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
 });
 
@@ -482,10 +480,11 @@ function panels(doc: Document) {
  */
 test("Theses is not mounted until it is asked for, and the other two are", () => {
   const drawn = panels(render(coinScreenFixture()));
-  assert.equal(drawn.length, 3, "three tabs: Holders, Trades, Theses");
+  assert.equal(drawn.length, 4);
+  assert.equal(drawn[2]!.text, "", "Top traders does not request the ledger before selection");
   assert.match(drawn[0]!.text!, /Top holders fixture/, "Holders leads and is mounted");
   assert.match(drawn[1]!.text!, /Recent trades fixture/, "Trades is mounted behind hidden: it publishes the last trade");
-  assert.equal(drawn[2]!.text, "", "Theses is an empty panel until selected");
+  assert.equal(drawn[3]!.text, "", "Theses is an empty panel until selected");
 });
 
 /*

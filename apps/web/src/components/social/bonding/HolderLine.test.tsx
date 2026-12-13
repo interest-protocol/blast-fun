@@ -7,8 +7,8 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 // The viewer and the PnL read stand in for the app's: the test sets who is signed in and counts the reads.
 const viewer = "export const useSocialViewer = () => globalThis.viewer;";
 const queries = `export { walletIdentityQuery, walletIdentityScope } from ${JSON.stringify(new URL("../queries.ts", import.meta.url).href)};
-export function profilePnlQuery() {
-  return { queryKey: ["blast", "me", "portfolio", "pnl"], queryFn: async () => { globalThis.reads += 1; return globalThis.pnl; } };
+export function walletPnlQuery(token, address) {
+  return { queryKey: ["blast", "me", "portfolio", "pnl", address], queryFn: async () => { globalThis.reads += 1; return { wallet: address, ...globalThis.pnl }; } };
 }`;
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "#web/components/social/SignInGate.tsx" && /\/(bonding\/HolderLine|trade\/held-balance)\.tsx$/.test(context.parentURL ?? "")) {
@@ -66,7 +66,7 @@ async function mount(signedIn: boolean, atoms: bigint | null, callsign: string |
 test("a signed-in holder reads its PnL once per open, and once more after their own trade", async () => {
   const { client, container, render } = await mount(true, 10n);
   assert.equal(world.reads, 1);
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
   await render(10n);
   assert.equal(world.reads, 1);
   await act(async () => invalidateAfter(client, { kind: "trade" }));
@@ -85,7 +85,7 @@ test("a callsign that arrives after the rail read is the same account", async ()
   const { container, render } = await mount(true, 10n, null);
   world.viewer = { signedIn: true, callsign: "me", getAccessToken: async () => "token" };
   await render(10n);
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
   assert.equal(world.reads, 1);
 });
 
@@ -100,23 +100,29 @@ test("another account starts with no balance, so nothing is read for it until it
 
 test("another wallet starts with no balance, so the line goes until that wallet's own read", async () => {
   const { container, render } = await mount(true, 10n);
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
   // The trader switches wallets: the rail's read for the new one is out, and the last wallet's balance does not stand for it.
   await render(null, "0xb");
   assert.equal(container.textContent, "");
-  // The same address in its long spelling is the same wallet.
-  await render(10n, `0x${"0".repeat(63)}b`);
-  assert.match(container.textContent ?? "", /^Account position Entry at current supply \$100/);
-  await render(null, "0xb");
-  assert.match(container.textContent ?? "", /^Account position Entry at current supply \$100/);
+  const ready = world.pnl;
+  try {
+    world.pnl = { wallet_sync: { status: "ready" }, assets: [{ coin_type: COIN, tracked_balance: "10", basis_usd: "2" }] };
+    await render(10n, `0x${"0".repeat(63)}b`);
+    await waitFor(() => /^Your position Entry at current supply \$200/.test(container.textContent ?? ""), "the other wallet has its own cost");
+    await render(null, "0xb");
+    assert.match(container.textContent ?? "", /^Your position Entry at current supply \$200/);
+    assert.equal(world.reads, 2);
+  } finally {
+    world.pnl = ready;
+  }
 });
 
 test("another wallet forgets the last one's balance even while the rail's coin read has failed", async () => {
   const { container, render } = await mount(true, 10n);
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the PnL read shows the line", 5_000);
   // The rail's refresh fails, so it names no coin: the same wallet keeps its last read.
   await render(null, WALLET, null);
-  assert.match(container.textContent ?? "", /^Account position Entry at current supply \$100/);
+  assert.match(container.textContent ?? "", /^Your position Entry at current supply \$100/);
   // A switch to another wallet still clears it.
   await render(null, "0xb", null);
   assert.equal(container.textContent, "");
@@ -151,7 +157,7 @@ test("a wallet still syncing or delayed is read again until it is ready, and a r
   const { client, container } = await mount(true, 10n);
   assert.equal(world.reads, 1);
   assert.equal(container.textContent, "");
-  const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "pnl"] })!;
+  const query = client.getQueryCache().find({ queryKey: ["blast", "me", "portfolio", "pnl", `0x${"0".repeat(63)}a`] })!;
   const interval = () => {
     const every = query.observers[0]!.options.refetchInterval;
     return typeof every === "function" ? every(query) : every;
@@ -160,7 +166,7 @@ test("a wallet still syncing or delayed is read again until it is ready, and a r
   assert.ok(typeof syncing === "number" && syncing >= 3_000 && syncing <= 18_000, `syncing polls within 15 s, got ${syncing}`);
   world.pnl = ready;
   await act(async () => query.fetch());
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the ready answer shows the line", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the ready answer shows the line", 5_000);
   assert.equal(interval(), false, "a ready wallet is not polled");
   // A delayed wallet is read again every 60 s, as the portfolio screen does, and its ready answer brings the line back.
   world.pnl = { ...(ready as object), wallet_sync: { status: "stale" } };
@@ -170,7 +176,7 @@ test("a wallet still syncing or delayed is read again until it is ready, and a r
   assert.ok(typeof delayed === "number" && delayed >= 60_000 && delayed <= 72_000, `delayed polls every 60 s, got ${delayed}`);
   world.pnl = ready;
   await act(async () => query.fetch());
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the ready answer brings the line back", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the ready answer brings the line back", 5_000);
   assert.equal(interval(), false);
 });
 
@@ -220,7 +226,7 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   assert.equal(world.reads, 0);
 
   await open(COIN);
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the phone holder's line appears with no trade rail", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the phone holder's line appears with no trade rail", 5_000);
   assert.equal(world.reads, 1);
   await open(secondCoin, true);
   await open(secondCoin);
@@ -228,5 +234,24 @@ test("a phone coin page shows private PnL to current holders with the trade shee
   assert.equal(container.textContent, "");
   atoms = "10";
   await act(async () => invalidateAfter(client, { kind: "balances" }));
-  await waitFor(() => /^Account position Entry at current supply \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed", 5_000);
+  await waitFor(() => /^Your position Entry at current supply \$100/.test(container.textContent ?? ""), "the line appears for the second coin after a deposit with the trade sheet closed", 5_000);
+});
+
+test("an exited or partially indexed position never stands for the balance on the rail", async () => {
+  const { container, render } = await mount(true, 10n);
+  await waitFor(() => !!container.textContent?.includes("Your position"), "initial holding");
+  await render(12n);
+  assert.equal(container.textContent, "");
+  await render(0n);
+  assert.equal(container.textContent, "");
+});
+
+test("even a matching balance cannot substitute another wallet's figures", async (t) => {
+  const before = world.pnl;
+  t.after(() => { world.pnl = before; });
+  world.pnl = { ...(before as object), wallet: `0x${"0".repeat(63)}b` };
+  const { client, container } = await mount(true, 10n);
+  await act(async () => settleQueries(client));
+  assert.equal(world.reads, 1);
+  assert.equal(container.textContent, "");
 });
