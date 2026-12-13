@@ -298,9 +298,9 @@ test("chart returns are opt-in, use the cutoff price and leave daily pressure un
     const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
     await seedChainRead(admin, { price_history: [
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - DAY, usd_price: "0.02", as_of_ms: bucket - DAY + MINUTE, source: "pool" },
-      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: now - 6 * HOUR - MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket + 7 * DAY - 6 * HOUR - 5 * MINUTE, usd_price: "0.025", as_of_ms: bucket + 7 * DAY - 6 * HOUR - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
-      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: Math.floor((cutoff + 1) / (5 * MINUTE)) * 5 * MINUTE, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
     ] });
     const normal = await (await cachedMarket(coin)).json();
     const extended = await cachedMarket(returns);
