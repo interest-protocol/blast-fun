@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Toaster, type ToastClassnames } from "sonner";
 
-import { toastCopy } from "../DiagnosticText.tsx";
+import { toastCopy } from "../toast-copy.ts";
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
 import { holdKitDock, KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";

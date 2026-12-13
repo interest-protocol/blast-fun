@@ -18,7 +18,7 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
 import type { LinkWalletChoice } from "../social/settings/link-wallet-flow.ts";
-import { externalWalletApp, forgetWalletConnection, rememberWallet, socialDAppKit, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
+import { externalWalletApp, forgetWalletConnection, rememberWallet, socialDAppKit, subscribeExternalWalletApps, subscribeSuiSignInWallets, subscribeWalletChoices, suiSigningAccount, suiWalletSigner, WALLET_SETTLE_CAP_MS, WALLET_SETTLE_MS } from "./sui-wallet-signer.ts";
 import { SLUSH_WEB_WALLET_ID } from "./wallet-sign-in-client.ts";
 
 const ADDRESS = normalizeSuiAddress("0xa");
@@ -452,6 +452,19 @@ test("wallets with the same name reconnect by the saved wallet ID", async (t) =>
   await walletCommitSigner(address).signTransaction(bytes);
   assert.deepEqual(chosen.signed, [address]);
   assert.equal(first.connects(), 0);
+});
+
+test("closing the switcher stops listening for wallet changes", (t) => {
+  let changes = 0;
+  const unsubscribe = subscribeExternalWalletApps(() => { changes++; });
+  t.after(unsubscribe);
+  assert.equal(changes, 1);
+  const app = walletFixture("Switcher test");
+  unsubscribe();
+  const before = changes;
+  app.cleanup();
+  assert.ok(before > 1);
+  assert.equal(changes, before);
 });
 
 test("discovery follows wallet registration and removal and skips wallets that cannot sign in", (t) => {

@@ -10,7 +10,7 @@ import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from ".
 import { LoadingIndicator } from "./LoadingIndicator";
 import styles from "./Toasts.module.css";
 import { serveShellToast } from "./kit/kit-toast-config.ts";
-import { toastCopy } from "./DiagnosticText";
+import { toastCopy } from "./toast-copy.ts";
 
 /**
  * Toasts (FEATURE-MAP §18), on sonner (OA-28): bottom right (centred above

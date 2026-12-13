@@ -142,9 +142,9 @@ function useExternalWalletApp(enabled: boolean) {
     if (!enabled) return;
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
-    void loadWalletSigner().then(({ socialDAppKit, externalWalletApp }) => {
+    void loadWalletSigner().then(({ subscribeExternalWalletApps, externalWalletApp }) => {
       if (cancelled) return;
-      unsubscribe = socialDAppKit().stores.$wallets.subscribe(() => {
+      unsubscribe = subscribeExternalWalletApps(() => {
         setResolve(() => (address: string) => externalWalletApp(address));
       });
     }).catch(() => undefined);

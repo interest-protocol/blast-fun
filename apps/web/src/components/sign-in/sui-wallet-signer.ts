@@ -227,6 +227,11 @@ function signingWallet(address: string, kind?: SocialWalletKind | null) {
   return { kit, expected, matches, connection, discovered, unknown, legacyName, matchesWallet, wallet };
 }
 
+/** The kit notifies immediately and again when apps or their authorized accounts change. */
+export function subscribeExternalWalletApps(onChange: () => void): () => void {
+  return socialDAppKit().stores.$wallets.subscribe(onChange);
+}
+
 /** A link alone does not say which app can open the address in this browser. */
 export function externalWalletApp(address: string): string | null {
   const { wallet } = signingWallet(address, "external");
