@@ -1,12 +1,12 @@
-/* The same soft fade as the Home lanes, with glass reserved for controls. */
-.card {
+.card { composes: surface from "../../blast-ui/FadeCard.module.css"; }
+
+[data-blast-ui] .card:global(.k-card) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
   gap: 1.125rem;
   padding: clamp(1rem, 3vw, 1.75rem);
   border-radius: var(--rd-f);
-  background: linear-gradient(var(--card), var(--card-ground) 32rem);
 }
 
 .identity {
