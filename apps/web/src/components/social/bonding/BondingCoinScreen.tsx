@@ -1071,7 +1071,6 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
 }>) {
   const view = coinView(page);
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint } = coinPageMarket(page, view);
-  const liveScreen = useLiveScreen();
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
@@ -1092,8 +1091,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
                  * belongs beside who holds it and what they traded.
                  */
                 posts={slot("theses")}
-                defaultTab="holders"
-                lazyTrades={liveScreen} />}
+                defaultTab="holders" />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}
