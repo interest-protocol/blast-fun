@@ -18,7 +18,6 @@ import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCo
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
-import { AudioMenu } from "#web/components/blast-ui/AudioMenu.tsx";
 import { useSoundSwitch } from "../settings/use-sound-switch";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
@@ -321,10 +320,7 @@ function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, she
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
-    <div className={styles.tickerRow}>
-      <div>{ticker}</div>
-      <AudioMenu onToggle={setSound} />
-    </div>
+    {ticker}
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
@@ -340,7 +336,7 @@ function PhoneScreen({ tabMotion, home, children, priceStatus, ticker, pill, she
         current="home" homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
           container={over} notificationsHref={NOTIFICATIONS_PATH} unread={unread}
-          onQuickBuySettings={() => run("openQuickBuy")}
+          onQuickBuySettings={() => run("openQuickBuy")} onSoundToggle={setSound}
           onSignIn={accountState === "guest" ? signIn : undefined}
           avatar={avatar.src} avatarCard={avatar.card}
           pending={accountState === "loading" || accountState === "guest-pending"} switchingWallet={switchingWallet}

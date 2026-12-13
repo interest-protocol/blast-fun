@@ -5,6 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import { usePortfolioState } from "../portfolio/use-portfolio-state";
 
+import { ContinueSetup } from "../SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinGroup, RewardsEmpty, RewardsFailed, RewardsSignedOut, RewardsSkeleton, SummaryFigures, useRowContext } from "./RewardsParts";
 import type { RewardCoinMeta, RewardCoinView, RewardPayoutView } from "./rewards-model";
@@ -39,7 +40,7 @@ export function RewardsSection({
   if (data.mode === "visitor" || data.mode === "no-account") body = (
     <section aria-label="Rewards by coin" className={styles.coins}>
       <div className={styles.lh}><h3>By coin</h3></div>
-      {data.mode === "visitor" ? <RewardsSignedOut signIn={signIn} /> : <EmptyState icon={<BoltIcon />} title="Finish setting up your account">Choose a callsign to unlock your rewards.</EmptyState>}
+      {data.mode === "visitor" ? <RewardsSignedOut signIn={signIn} /> : <EmptyState icon={<BoltIcon />} action={<ContinueSetup />} title="Finish setting up your account">Choose a callsign to unlock your rewards.</EmptyState>}
     </section>
   );
   else if (data.mode === "loading" || data.status === "loading" || data.status === "off") {

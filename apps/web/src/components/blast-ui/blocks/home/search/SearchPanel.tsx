@@ -2,6 +2,7 @@
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -61,6 +62,7 @@ export type SearchPanelProps = Readonly<{
   /** `typed`: a term is in the field (the list reads "Results", else "Suggestions"). */
   typed: boolean;
   onClear?: () => void;
+  error?: string;
   onRetry?: () => void;
   /** Waiting for the first answer: placeholder rows hold the panel's height. */
   loading?: boolean;
@@ -73,9 +75,11 @@ export type SearchPanelProps = Readonly<{
   onHotkeys?: () => void;
 }>;
 
-function SearchFeedback({ topic, typed, onClear, onRetry }: Pick<SearchPanelProps, "topic" | "typed" | "onClear" | "onRetry">) {
+function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPanelProps, "topic" | "typed" | "onClear" | "onRetry" | "error">) {
   if (onRetry) return <EmptyState compact role="alert" title="Search couldn’t load"
-    action={<KitButton onClick={onRetry} size="lg">Try again</KitButton>} />;
+    action={<KitButton onClick={onRetry} size="lg">Try again</KitButton>}>
+    {error ? <DiagnosticCode generic="Search couldn’t load" message={error} /> : null}
+  </EmptyState>;;
   const title = topic === "all" ? "No results found" : `No matching ${topic}`;
   return <EmptyState compact icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
     action={typed && onClear ? <KitButton onClick={onClear} size="lg">Clear search</KitButton> : null}>
@@ -92,7 +96,7 @@ export const searchOptionId = (listId: string, index: number) => `${listId}-o-${
  * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
-export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, loading, hot, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, error, loading, hot, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
   const activeId = searchOptionId(listId, active);
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
@@ -139,7 +143,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
           </div>
         ))}
       </div>
-      {none ? <div className={styles.feedback}><SearchFeedback onClear={onClear} onRetry={onRetry} topic={topic} typed={typed} /></div> : null}
+      {none ? <div className={styles.feedback}><SearchFeedback error={error} onClear={onClear} onRetry={onRetry} topic={topic} typed={typed} /></div> : null}
       <div className="sr-ft">
         <span aria-hidden="true"><KeyChip>↑↓</KeyChip>Move</span>
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>

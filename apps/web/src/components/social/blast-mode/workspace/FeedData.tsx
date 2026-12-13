@@ -1,4 +1,5 @@
 "use client";
+import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { DelayedNote, LoadFailed, NothingHere, RefreshFailed } from "./DataStates";
 
@@ -185,7 +186,7 @@ function FeedResult({
         onRead={onOpen}
       />
       {!read.isPlaceholderData && items.length === 0 && (
-        <NothingHere title="No posts yet">New posts from the community appear here.</NothingHere>
+        <NothingHere title="No posts yet" action={<ButtonLink href="/presale" size="sm" variant="ghost">Browse presales</ButtonLink>}>New posts from the community appear here.</NothingHere>
       )}
       <div className={styles.footer}>
         <Pager

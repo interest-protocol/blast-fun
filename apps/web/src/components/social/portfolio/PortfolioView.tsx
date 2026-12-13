@@ -12,6 +12,7 @@ import { Button, ButtonLink, DisclosureSummary, IconButton } from "#web/componen
 import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { ContinueSetup } from "../SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import { Segmented, SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
@@ -256,13 +257,12 @@ function PortfolioPrivacy({ isPublic }: Readonly<{ isPublic: PortfolioViewData["
 }
 
 function Welcome({ data, signIn }: Readonly<{ data: PortfolioViewData; signIn?: ReactNode }>) {
-  const run = useShellActions();
   return (
     <section aria-label="Your portfolio" className={clsx("card", fadeCard.surface, styles.welcome)} id="pfHero">
       <h2>{data.mode === "visitor" ? "Your coins, presales and unlocks" : "Set up your Blast account"}</h2>
 
       {data.mode === "visitor" ? signIn : null}
-      {data.mode === "no-account" ? <ButtonLink href="/sign-in" onClick={event => { if (run("openSignIn")) event.preventDefault(); }} variant="primary">Continue setup</ButtonLink> : null}
+      {data.mode === "no-account" ? <ContinueSetup /> : null}
     </section>
   );
 }

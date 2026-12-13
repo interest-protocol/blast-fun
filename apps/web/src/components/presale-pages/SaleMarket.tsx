@@ -538,7 +538,7 @@ function PooledSaleChart({ sale, market, pool, extras, activity }: Readonly<{
         price={read?.price != null ? read : null}
         uncovered={uncharted}
         frame={frame}
-      /> : frame(uncharted)}
+      /> : frame(<EmptyState icon={<ChartLineIcon />} title="Price history isn’t tracked for this pool" />)}
     </ChartMarketCapSupply>
     {extras.note}
   </CoinPriceCurrencyProvider>;

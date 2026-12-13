@@ -7,6 +7,7 @@ import { peopleForViewer, type SocialSearchResponse } from "@blast/core/web/cont
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 
 import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
+import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
@@ -22,7 +23,7 @@ import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow,
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
 
-type Read = Readonly<{ key: string; failed: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+type Read = Readonly<{ key: string; error: unknown; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
 
 export type HomeSearchInput = Readonly<{
   raw: string;
@@ -65,7 +66,7 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   const wantCoins = wants.coins;
   const [attempt, setAttempt] = useState(0);
   const key = `${attempt}|${term}|${coinQuery}|${wantPeople}|${wantCoins}`;
-  const [read, setRead] = useState<Read>({ key: "", failed: false, answer: null, coins: [] });
+  const [read, setRead] = useState<Read>({ key: "", error: null, answer: null, coins: [] });
 
   useEffect(() => {
     if (!open || (!wantPeople && !wantCoins)) return;
@@ -76,9 +77,9 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
         wantCoins ? client.coins(coinQuery, controller.signal) : [],
       ]);
       if (controller.signal.aborted) return;
-      const failed = (wantPeople && Boolean(client.failure(term, "people"))) ||
-        (wantCoins && Boolean(client.failure(coinQuery, "coins")));
-      setRead({ key, answer, coins: found, failed });
+      const error = (wantPeople ? client.failure(term, "people") : null) ??
+        (wantCoins ? client.failure(coinQuery, "coins") : null);
+      setRead({ key, answer, coins: found, error });
     };
     const remembered = (!wantPeople || client.remembered(term) !== null) && (!wantCoins || client.rememberedCoins(coinQuery) !== null);
     const cancel = remembered ? null : scheduleDelay(() => void run(), DEBOUNCE_MS);
@@ -90,7 +91,7 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   }, [client, key, term, coinQuery, open, wantPeople, wantCoins]);
 
   const settled = (!wantPeople && !wantCoins) || read.key === key;
-  const failed = settled && (wantPeople || wantCoins) && read.failed;
+  const failed = settled && (wantPeople || wantCoins) && Boolean(read.error);
   return { term, coinQuery, wants, read, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
@@ -99,7 +100,7 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
  * (`useSearchReads`) and Home's own coins, so nothing here asks for a figure the screen does
  * not already hold.
  */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; retry?: () => void }> {
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; error?: string; retry?: () => void }> {
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
   const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
@@ -139,7 +140,9 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
   });
   const waiting = !settled || (wantPosts && feed.isPending && feed.fetchStatus !== "idle");
   const retrySearch = searchRecovery(failed, retry, wantPosts && feed.isError, feed.refetch);
-  return { groups, hot, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
+  const failure = failed ? read.error : wantPosts && feed.isError ? feed.error : null;
+  const error = failure instanceof PublicError ? failure.message : undefined;
+  return { groups, hot, error, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
 }
 
 function searchRecovery(failed: boolean, retry: () => void, postsFailed: boolean, refetchPosts: () => Promise<unknown>) {

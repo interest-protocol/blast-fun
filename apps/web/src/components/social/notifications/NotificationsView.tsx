@@ -4,6 +4,7 @@ import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
+import { ContinueSetup } from "../SignInGate.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -252,7 +253,7 @@ export function NotificationsView(props: NotificationsViewProps) {
         </EmptyState>
       ) : null}
       {mode === "visitor" ? <EmptyState icon={<BellIcon />} action={props.signIn} framed title="Sign in to see your notifications" /> : null}
-      {mode === "no-account" ? <EmptyState icon={<BellIcon />} framed title="Finish setting up your account">Choose a callsign to unlock your notifications.</EmptyState> : null}
+      {mode === "no-account" ? <EmptyState icon={<BellIcon />} framed action={<ContinueSetup />} title="Finish setting up your account">Choose a callsign to unlock your notifications.</EmptyState> : null}
     </div>
   );
 }

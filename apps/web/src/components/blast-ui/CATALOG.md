@@ -684,7 +684,7 @@ Home's list on the phone: the rounded card holding the rows (or the grid of card
 
 [blocks/home/phone/PhoneProfileMenu.tsx](blocks/home/phone/PhoneProfileMenu.tsx) · examples [blocks/home/phone/PhoneProfileMenu.example.tsx](blocks/home/phone/PhoneProfileMenu.example.tsx) · `/dev/ui#blocks/home/phone/PhoneProfileMenu`
 
-The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings.
+Keep sound available to guests without exposing private profile links.
 
 | Example | Title | Frame |
 | --- | --- | --- |

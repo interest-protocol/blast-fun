@@ -474,14 +474,15 @@ for (const { path, frame } of [
   });
 }
 
-test("phone Home: the profile icon opens wallet sign-in after signing out", {
+test("phone Home: the profile menu opens wallet sign-in after signing out", {
   skip: process.env.E2E_HEADER_SIGN_IN !== "1",
 }, async (t) => {
   const { page } = await openHome(t, { frame: "phone", signedIn: true, reducedMotion: true });
   await signOutFromPhoneSettings(page);
   const homeUrl = page.url();
   await page.getByRole("navigation", { name: "Main", exact: true })
-    .getByRole("button", { name: "Sign in to your profile", exact: true }).tap();
+    .getByRole("button", { name: "Profile menu", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Sign in", exact: true }).tap();
   const sheet = page.getByRole("dialog", { name: "Join Blast" });
   await sheet.getByRole("button", { name: /Sign in with E2E Wallet/i }).waitFor();
   assert.equal(await page.getByRole("menu", { name: "Profile menu" }).count(), 0);

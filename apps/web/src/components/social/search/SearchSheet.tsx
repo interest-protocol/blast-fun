@@ -79,7 +79,7 @@ function storage(): Storage | null {
   }
 }
 
-type Read = Readonly<{ term: string; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] | null; failed: boolean; error?: unknown }>;
+type Read = Readonly<{ term: string; peopleOnly: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] | null; failed: boolean; error?: unknown }>;
 
 /**
  * The answer for `raw` and its sale coins (OA-41), landing together so the
@@ -91,7 +91,7 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
   const coinType = peopleOnly ? null : exactCoinSearchTerm(raw);
   const coinOnly = coinType !== null;
   const term = coinType ?? normalizeSearchQuery(raw) ?? raw;
-  const [read, setRead] = useState<Read>(() => ({ term, answer: client.remembered(term), coins: client.rememberedCoins(term), failed: false }));
+  const [read, setRead] = useState<Read>(() => ({ term, peopleOnly, answer: client.remembered(term), coins: peopleOnly ? [] : client.rememberedCoins(term), failed: false }));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!active) return;
@@ -106,7 +106,7 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
       ]);
       if (controller.signal.aborted) return;
       const error = client.failure(term, peopleOnly ? "people" : "all");
-      setRead({ term, answer, coins, failed: (!coinOnly && answer === null) || Boolean(error), error });
+      setRead({ term, peopleOnly, answer, coins, failed: (!coinOnly && answer === null) || Boolean(error), error });
     };
     const cancelRead = remembered ? null : scheduleDelay(() => void run(), term === "" ? 0 : DEBOUNCE_MS);
     if (remembered) void run();
@@ -115,7 +115,7 @@ function useSearch(client: SearchClient, raw: string, active: boolean, peopleOnl
       cancelRead?.();
     };
   }, [client, term, coinOnly, active, attempt, peopleOnly]);
-  const settled = read.term === term;
+  const settled = read.term === term && read.peopleOnly === peopleOnly;
   const loading = !settled || (!read.failed && (read.coins === null || (!coinOnly && read.answer === null)));
   const failed = settled && read.failed;
   const ready = active && !loading;

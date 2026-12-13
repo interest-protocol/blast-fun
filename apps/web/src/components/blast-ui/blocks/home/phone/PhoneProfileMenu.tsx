@@ -1,11 +1,14 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
+import { AudioMenu } from "../../../AudioMenu.tsx";
+import { SoundIcon } from "../../../kit/icons.tsx";
 import { HeaderPendingProfile } from "../../../HeaderAccountSlots.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { MenuBell, MenuBolt, PersonGlyph } from "./phone-icons.tsx";
@@ -25,6 +28,7 @@ export type PhoneProfileMenuProps = Readonly<{
   switchingWallet?: boolean;
   onSignIn?: () => void;
   onQuickBuySettings?: () => void;
+  onSoundToggle?: (on: boolean) => void;
   onOpenChange?: (open: boolean) => void;
   /**
    * The phone frame the menu floats in (kit.css places it from the frame's bottom right).
@@ -33,48 +37,54 @@ export type PhoneProfileMenuProps = Readonly<{
   container?: HTMLElement | null;
 }>;
 
-/**
- * The tab bar's profile ball and the menu it opens above the bar: Profile, Notifications
- * (which left the phone header's bell, Jose 2026-12-11) and Quick Buy settings. The ball
- * carries the unread dot, so a shut menu still says there is something new.
- */
-export function PhoneProfileMenu({ profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
+/** Keep sound available to guests without exposing private profile links. */
+export function PhoneProfileMenu({ profileHref, notificationsHref, unread = false, avatar, avatarCard, open, onOpenChange, onQuickBuySettings, onSoundToggle, onSignIn, container, pending = false, switchingWallet = false }: PhoneProfileMenuProps) {
   const root = usePortalContainer();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [soundOpen, setSoundOpen] = useState(false);
   const blocked = pending || switchingWallet;
   const className = `tab press m-pf ${styles.ball}`;
   const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
-  if (blocked || onSignIn) {
-    return (
-      <Button aria-haspopup={onSignIn ? "dialog" : undefined} aria-label={pending ? "Loading profile" : onSignIn ? "Sign in to your profile" : ownProfileLabel(unread)} className={className} data-header-profile="" disabled={blocked} onClick={onSignIn}>
-        {face}
-      </Button>
-    );
+  if (blocked) {
+    return <Button aria-label={pending ? "Loading profile" : ownProfileLabel(unread)} className={className} data-header-profile="" disabled>{face}</Button>;
   }
-  return (
+  return <>
     <Menu.Root onOpenChange={(next) => onOpenChange?.(next)} open={open}>
-      <Menu.Trigger aria-label={ownProfileLabel(unread)} className={className} data-header-profile="">
+      <Menu.Trigger ref={trigger} aria-label={onSignIn ? "Profile menu" : ownProfileLabel(unread)} className={className} data-header-profile="">
         {face}
       </Menu.Trigger>
       <Menu.Portal container={container ?? root}>
         <Menu.Backdrop className="m-pm-scrim" />
         <Menu.Positioner className={styles.place}>
-          <Menu.Popup aria-label="Profile menu" className="k-glass-thick m-pm" data-kit="">
-            <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} />}>
-              <PersonGlyph size={20} />
-              <span className="t">Profile</span>
-            </Menu.LinkItem>
-            {notificationsHref ? <NotificationsRow href={notificationsHref} unread={unread} /> : null}
-            {onQuickBuySettings ? (
-              <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
-                <MenuBolt />
-                <span className="t">Quick Buy settings</span>
+          <Menu.Popup aria-label="Profile menu" className="k-glass-thick is-solid m-pm" data-kit="">
+            {onSignIn ? (
+              <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onSignIn}>
+                <PersonGlyph size={20} />
+                <span className="t">Sign in</span>
               </Menu.Item>
-            ) : null}
+            ) : <>
+              <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} />}>
+                <PersonGlyph size={20} />
+                <span className="t">Profile</span>
+              </Menu.LinkItem>
+              {notificationsHref ? <NotificationsRow href={notificationsHref} unread={unread} /> : null}
+              {onQuickBuySettings ? (
+                <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={onQuickBuySettings}>
+                  <MenuBolt />
+                  <span className="t">Quick Buy settings</span>
+                </Menu.Item>
+              ) : null}
+            </>}
+            <Menu.Item aria-haspopup="dialog" className="m-pm-i press" closeOnClick onClick={() => setSoundOpen(true)}>
+              <SoundIcon size={20} />
+              <span className="t">Sound</span>
+            </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
-  );
+    <AudioMenu onToggle={onSoundToggle} profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger }} />
+  </>;
 }
 
 /** The ball's spoken name: the dot it draws is never the only word for unread notifications. */
