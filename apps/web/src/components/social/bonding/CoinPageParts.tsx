@@ -435,22 +435,44 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
   </section>;
 }
 
-type ActivityTab = "trades" | "holders" | "posts";
-const ACTIVITY_TABS = [["trades", "Trades"], ["holders", "Holders"], ["posts", "Posts"]] as const;
+type ActivityTab = "holders" | "trades" | "posts";
+/*
+ * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
+ * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
+ * anonymous trades answers it last.
+ *
+ * Top traders is the board's fourth tab and is not here: no read answers a coin's traders. The one
+ * global traders read is a leaderboard of accounts, and deriving the tab from the holders read would
+ * drop everyone who has already sold out -- a believable wrong board, which is worse on a trading
+ * screen than no board. It arrives when the per-coin read does.
+ */
+const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "Theses"]] as const;
 
-/** `lazy` mounts each tab when first shown; `lazyHolders` defers only Holders (the live screen keeps trades streaming). */
-export function CoinTradingActivity({ trades, holders, posts, lazy = false, lazyHolders = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; lazy?: boolean; lazyHolders?: boolean;
+/**
+ * `lazy` mounts each tab when first shown; `lazyTrades` defers only Trades, now that Holders leads.
+ *
+ * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
+ * for that screen, and a silent default is how one route drifts from another. The coin page opens
+ * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
+ * that move lands with the presale screen and its own tests rather than silently here.
+ */
+export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false, lazyTrades = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; lazyTrades?: boolean;
 }>) {
   const phone = usePhoneLayout();
-  const [tab, setTab] = useState<ActivityTab>("trades");
+  const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
-  const panels = { trades, holders, posts };
+  const panels = { holders, trades, posts };
   const tabs = posts == null ? ACTIVITY_TABS.slice(0, 2) : ACTIVITY_TABS;
   return <section className={styles.card} aria-label="Trading activity">
     <Segmented label="Trading activity" options={tabs} value={tab} onChange={setTab} stretch={phone} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />
+    {/*
+      * Every panel reserves the same height, so switching tabs moves nothing under the card and the
+      * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule
+      * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
+      */}
     {tabs.map(([key]) => <div className={styles.activityPanel} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || (lazyHolders && key === "holders"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+      {(tab === key || !(lazy || (lazyTrades && key === "trades"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }

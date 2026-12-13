@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { holderProfit, holderRows, holderThesis } from "./holders-tape.ts";
+import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
+
+const NOW = 1_770_000_000_000;
+
+function holder(over: Partial<HomeHolderPosition> = {}): HomeHolderPosition {
+  return {
+    actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" },
+    balance: "1000",
+    share_bps: 500,
+    value_usd: "1200.00",
+    average_entry_usd: "0.0000482",
+    why: null,
+    basis_usd: "400.00",
+    basis_complete: true,
+    pnl_usd: "800.00",
+    pnl_multiple: "3.0000",
+    ...over,
+  } as HomeHolderPosition;
+}
+
+test("a gain reads as the app's signed percentage, and as a multiple once that stops being readable", () => {
+  // 3x the money is up 200%: the multiple, less the stake they already had.
+  assert.deepEqual(holderProfit("3.0000", "800.00", "400.00"), { text: "+200%", direction: "up" });
+  // The app's own signed percentage (`signPct`), so this column reads like every other one.
+  assert.equal(holderProfit("1.0640", null, null)?.text, "+6.4%");
+  assert.equal(holderProfit("4.3800", null, null)?.text, "+338%");
+  // Past 10x a percentage is a figure nobody takes in, and it runs out of the column and over the
+  // thesis beside it. A win that big reads as the multiple, compacted.
+  assert.equal(holderProfit("84.2500", null, null)?.text, "+84.3\u00d7");
+  assert.equal(holderProfit("8230452.1", null, null)?.text, "+8.2M\u00d7");
+  assert.equal(holderProfit("9.9000", null, null)?.text, "+890%");
+});
+
+test("a loss renders in full and in red, with nothing softening it", () => {
+  const loss = holderProfit("0.3600", "-642.50", "1003.90");
+  assert.equal(loss?.direction, "down");
+  // The minus is the real minus sign and the figure is the whole figure.
+  assert.equal(loss?.text, "\u221264%");
+  // A holder who lost everything reads as that, not as a dash and not as nothing.
+  assert.equal(holderProfit("0", null, null)?.text, "\u2212100%");
+});
+
+test("the two amounts answer the change when the read sends no multiple", () => {
+  assert.equal(holderProfit(null, "400.00", "800.00")?.text, "+50%");
+  // Never a division by a basis of zero: no basis, no figure.
+  assert.equal(holderProfit(null, "400.00", "0"), null);
+});
+
+test("a twentieth of a percent either way is flat, not a direction", () => {
+  assert.equal(holderProfit("1.0000", "0.00", "800.00")?.direction, "flat");
+  assert.equal(holderProfit("1.0000", "0.00", "800.00")?.text, "0%");
+  assert.equal(holderProfit("1.0004", null, null)?.direction, "flat");
+});
+
+test("no profit without a figure", () => {
+  assert.equal(holderProfit(null, null, null), null);
+  assert.equal(holderProfit(null, "3.0000", null), null);
+});
+
+test("an incomplete basis states no average buy and no profit", () => {
+  // Part of the balance arrived unpriced (a transfer, an airdrop, a vesting claim), so an average
+  // buy would be a number the page states as fact while a trader sizes a buy against it.
+  const [row] = holderRows([holder({ basis_complete: false })], NOW);
+  assert.equal(row.averageEntry, null);
+  assert.equal(row.profit, null);
+  // The rest of the row is unaffected: what it holds and what it is worth are still known.
+  assert.equal(row.value, "$1.2K");
+  assert.equal(row.share, "5%");
+});
+
+test("the thesis carries its rockets and its age", () => {
+  const thesis = holderThesis(
+    holder({ why: "Holders doubled this week while the price held.", why_rockets: 12, why_at_ms: NOW - 3_600_000, why_entry_id: "a:1:2:3:4" }),
+    NOW,
+  );
+  assert.deepEqual(thesis, { text: "Holders doubled this week while the price held.", rockets: 12, age: "1h", entryId: "a:1:2:3:4" });
+});
+
+test("a caller that did not ask for the why fields gets a thesis with no rockets and no age", () => {
+  // `?why=1` is opt-in, so the three fields arrive absent rather than null. Absent means nobody
+  // asked; it must not become a zero the row prints as a measured count.
+  const thesis = holderThesis(holder({ why: "Still early." }), NOW);
+  assert.deepEqual(thesis, { text: "Still early.", rockets: null, age: null, entryId: null });
+});
+
+test("no thesis where the holder wrote none, or only whitespace", () => {
+  assert.equal(holderThesis(holder({ why: null }), NOW), null);
+  assert.equal(holderThesis(holder({ why: "   " }), NOW), null);
+});
+
+test("an account holder reads as its name and keeps no address to copy", () => {
+  const [row] = holderRows([holder({
+    actor: { type: "account", callsign: "mara", display_name: "Mara", avatar_url: null, x_handle: null, path: "/@mara", verified: true },
+  })], NOW);
+  assert.equal(row.name, "Mara");
+  assert.equal(row.path, "/@mara");
+  assert.equal(row.address, null);
+  assert.equal(row.verified, true);
+});
+
+test("a wallet reads short on screen and keeps the full address to copy", () => {
+  const [row] = holderRows([holder()], NOW);
+  assert.equal(row.name, "0xaaaa…aaaa");
+  assert.equal(row.address, `0x${"a".repeat(64)}`);
+});
+
+test("rows are ranked in the read's order and carry a bar fraction", () => {
+  const rows = holderRows([holder({ share_bps: 4000 }), holder({ share_bps: 500, actor: { type: "address", address: `0x${"b".repeat(64)}`, short: "0xbbbb…bbbb" } })], NOW);
+  assert.deepEqual(rows.map((row) => row.rank), [1, 2]);
+  assert.deepEqual(rows.map((row) => row.shareFraction), [0.4, 0.05]);
+  assert.deepEqual(rows.map((row) => row.key), [`0x${"a".repeat(64)}`, `0x${"b".repeat(64)}`]);
+});
+
+test("a share under a tenth of a percent never reads as zero", () => {
+  const [row] = holderRows([holder({ share_bps: 3 })], NOW);
+  assert.equal(row.share, "<0.1%");
+});
+
+test("a read with no share draws no bar rather than an empty one", () => {
+  const [row] = holderRows([holder({ share_bps: null })], NOW);
+  assert.equal(row.share, null);
+  assert.equal(row.shareFraction, null);
+});

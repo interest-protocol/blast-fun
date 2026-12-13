@@ -356,7 +356,9 @@ test("WP2: the server reads keyed blast-infra; the browser's market slots are ha
     assert.ok(!props.includes(fixture.origin), `${slot}: ${props.slice(0, 200)}`);
     assert.ok(!props.includes(TEST_BLAST_INFRA_KEY), slot);
   }
-  assert.deepEqual(terminal.props.holders.props.market, { expected: null });
+  // Holders is handed no blast-infra at all, not even the expected deployment: the tape reads this
+  // app's own social holders route, so there is no origin on the slot for a leak to come from.
+  assert.deepEqual(Object.keys(terminal.props.holders.props), ["page"]);
 });
 
 test("a blast-infra outage keeps a known launch's page instead of a 404", async () => {

@@ -79,7 +79,15 @@
 /* The spoken sentence rides with each row for a screen reader; the eye reads the short figure. */
 .said { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.activityPanel { margin-top: .625rem; }
+/*
+ * Every tab reserves the same height, so switching moves nothing below the card and the column
+ * beside the trade rail grows no dead band under it (the board measured a 258px hole before this).
+ * The figure is the Holders tape at its full length: head plus the eight rows the board shows, at
+ * 56px each. `min-block-size` on the panel, not a height on a tab, so the rule survives the fourth
+ * tab's return and a tab whose content is taller still grows.
+ */
+.activityPanel { margin-top: .625rem; min-block-size: 30.5rem; }
+@media (max-width: 760px) { .activityPanel { min-block-size: 0; } }
 .progressCard .raised b { font-size: 1.5rem; }
 .progressCard .stats { margin-top: .75rem; }
 .progressCard .stats > div { padding: .25rem 0; background: transparent; }
@@ -488,3 +496,117 @@
   .headerStats .stats > div:is([data-market-fact="FDV"], [data-market-fact="Supply"], [data-market-fact="DEX"]) { display: none; }
   .headerStats .stats dd { margin: 0; }
 }
+
+/*
+ * The board's Holders tape (Jose, 2026-12-11). Holders leads the tape at every width, and a
+ * holder's row carries their thesis in its own column so the row stays one line tall: a why that
+ * wrapped onto a second row would move every row under it when a long one landed.
+ *
+ * Column widths are the board's (`.hd-g`): rank, holder, share, value, average buy, profit, thesis.
+ * The thesis takes whatever is left, which is the 382px the board measured at the desktop measure.
+ */
+.holdersTape { display: grid; }
+.holderGrid {
+  display: grid;
+  grid-template-columns: 1.375rem 10.5rem 5.5rem 4.875rem 5.25rem 4.875rem minmax(0, 1fr);
+  gap: .625rem;
+  align-items: center;
+}
+/*
+ * The seven cells, each named, so the phone can stack them into grid areas without a second copy of
+ * the markup. Every one may shrink below its content: a long name or a big figure shortens rather
+ * than widening the column and pushing the thesis out of the card.
+ */
+.cRank, .cWho, .cShare, .cValue, .cEntry, .cProfit, .cThesis { min-inline-size: 0; }
+.tapeHead { block-size: 2.5rem; padding-inline: .625rem; font-size: .8125rem; color: var(--muted); }
+/*
+ * 56px a row, the board's height, and the same on every tab so the card holds still while the
+ * trader switches. A row is its own 44px touch target with room to spare (floor 2).
+ */
+.tapeRow { min-block-size: 3.5rem; padding-inline: .625rem; font-size: .9375rem; border-radius: var(--r-inner); }
+@media (hover: hover) and (pointer: fine) {
+  .tapeRow:hover { background: var(--control-hover); }
+}
+.tapeRow .rank { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tapeRow .who { min-inline-size: 0; display: flex; align-items: center; gap: .5rem; }
+/* A figure column never runs over the thesis beside it, whatever figure the read sends. */
+.tapeRow .num { font-variant-numeric: tabular-nums; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tapeRow .second { color: var(--ink-2); }
+.toEnd { text-align: end; }
+.tapeRow [data-dir="up"] { color: var(--up); }
+.tapeRow [data-dir="down"] { color: var(--down); }
+.holderName { min-inline-size: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tapeEmpty { margin: 0; padding: 1.25rem .625rem; color: var(--muted); font-size: .875rem; }
+
+/* The share as a bar and a figure: the bar is read without counting digits (LEAN-8). */
+.share { display: flex; align-items: center; gap: .625rem; }
+/* The board's bar: 6px, fully rounded, the track behind it and a muted fill (`.k-prog`, Coin.dc.html). */
+.shareTrack { flex: 1 1 0; display: block; block-size: .375rem; border-radius: 999px; overflow: hidden; background: var(--track); }
+.shareFill { fill: var(--muted); }
+.share > .num { flex: 0 0 2.75rem; text-align: end; font-size: .8125rem; color: var(--ink-2); }
+
+/* The thesis: two clamped lines, then its rockets and its age. */
+.thesis { min-inline-size: 0; display: flex; align-items: center; gap: .625rem; font-size: .875rem; color: var(--ink-2); }
+.thesisText {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.thesisMeta { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .25rem; font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.thesisMeta > svg { inline-size: .875rem; block-size: .875rem; flex: 0 0 auto; }
+.thesisAge { margin-inline-start: .125rem; }
+.thesisNone { color: var(--muted); }
+
+/*
+ * Narrow: Profit and the thesis fold away first, so the trader, their share, what it is worth and
+ * what they paid keep their room. The board folds the same two at a 1100px window, which is a
+ * 648px column here -- and the six fixed columns take 578px of it, leaving the thesis 70px, about
+ * seven characters a line. So the fold moves up to where the column it protects is still a
+ * sentence: at 48rem the thesis has 190px, and under it the column goes rather than shrinking into
+ * a stack of broken words. The query is on the column (`.market` is the container), not the window.
+ */
+@container (max-width: 48rem) {
+  .holderGrid { grid-template-columns: 1.625rem minmax(0, 1.2fr) 6rem 5.25rem 5.625rem; }
+  .cProfit, .cThesis { display: none; }
+}
+
+/*
+ * Phone: the board does not fold this table, it stacks it (CoinMobile.dc.html). Five columns need
+ * 336px of fixed width before the holder's name gets any, which at 390 leaves the name 6px and
+ * lands "Holder" on top of "Share" -- so below 30rem the row becomes the board's three-part row:
+ * the rank, then name over share bar over thesis, with what it is worth and what they are up
+ * stacked at the end. Average buy is the one figure the phone drops; Profit and the thesis come
+ * back, because on a phone they are the reason to open Holders at all.
+ */
+@container (max-width: 30rem) {
+  .tapeHead { display: none; }
+  .holderGrid {
+    grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+    grid-template-areas: "rank who value" "rank share profit" "rank thesis thesis";
+    row-gap: .375rem;
+    align-items: center;
+  }
+  .tapeRow { padding-block: .625rem; }
+  .cRank { grid-area: rank; align-self: start; padding-block-start: .125rem; }
+  .cWho { grid-area: who; }
+  .cShare { grid-area: share; }
+  .cValue { grid-area: value; }
+  .cProfit { grid-area: profit; display: block; }
+  .cThesis { grid-area: thesis; display: block; }
+  /* A row with no thesis is two lines, not three with a dash on the end: the phone board renders
+     the thesis only where there is one, and a column header no longer says what the dash stands in
+     for. The table above still draws it, because there a cell that goes takes its column with it. */
+  .cThesis:has(> .thesisNone) { display: none; }
+  .cEntry { display: none; }
+  /* The share figure sits against its bar rather than in a 44px column that is no longer there. */
+  .share > .num { flex: 0 0 auto; }
+  .thesis { align-items: start; }
+}
+
+/* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
+.bone { block-size: .9375rem; inline-size: 100%; }
+.boneRank { block-size: .9375rem; inline-size: 1.375rem; }

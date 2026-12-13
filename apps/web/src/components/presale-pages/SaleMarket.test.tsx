@@ -187,7 +187,9 @@ test("only a migrated sale mounts market data, with a separate query key from Ho
   assert.ok(html.indexOf("Volume 24h") < html.indexOf('aria-label="Trading activity"'));
   assert.ok(html.indexOf('aria-label="Trading activity"') < html.indexOf("Claim my allocation"));
   assert.ok(html.indexOf("Claim my allocation") < html.indexOf('id="presaleHistory"'));
-  assert.deepEqual([...html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]).slice(0, 3), ["Trades", "Holders", "Posts"]);
+  // Holders leads the tape and the third tab is Theses, as both boards name them. The sale still
+  // opens on Trades; moving its default to Holders lands with the presale screen.
+  assert.deepEqual([...html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]+)<\/button>/g)].map((match) => match[1]).slice(0, 3), ["Holders", "Trades", "Theses"]);
   // The Holders tab holds the top holders with the pool's allocation at launch.
   const holders = renderToStaticMarkup(view(coin, { activity: (content: React.ReactNode) => <section aria-label="Activity">{content}</section> }));
   assert.doesNotMatch(holders, /Top holders/);

@@ -170,13 +170,15 @@ test("fresh graduation wins over a lagging curve lifecycle and source", () => {
   assert.match(doc.body.textContent!, /Graduated.*index is catching up/);
 });
 
-test("graduated reading order groups market stats above the chart and recent trades", () => {
+test("graduated reading order groups market stats above the chart and the holders tape", () => {
   const text = render(coinScreenFixture()).body.textContent!;
   assert.ok(text.indexOf("FDV") < text.indexOf("Chart fixture"));
-  assert.ok(text.indexOf("FDV") < text.indexOf("Recent trades fixture"));
-  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Top holders fixture"));
-  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("A permanent coin"));
-  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("Tokenomics"));
+  assert.ok(text.indexOf("FDV") < text.indexOf("Top holders fixture"));
+  // Holders leads the tape and Trades follows it: who holds the coin is the question the board
+  // puts first (Jose, 2026-12-12), so the panels sit in that order in the document too.
+  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Recent trades fixture"));
+  assert.ok(text.indexOf("Recent trades fixture") < text.indexOf("A permanent coin"));
+  assert.ok(text.indexOf("Top holders fixture") < text.indexOf("Tokenomics"));
   assert.equal(text.split("Recent trades fixture").length - 1, 1);
   assert.equal(text.split("Top holders fixture").length - 1, 1);
   assert.match(text, /Pool fees.*Pool trading fee/);
@@ -373,13 +375,22 @@ test("a bonding page's 24h volume is Home's figure for the coin on first load, a
 });
 
 
-test("active curve puts activity before tokenomics and exposes a single Trades/Holders switch", () => {
+test("active curve puts activity before tokenomics and opens on Holders beside Trades and Theses", () => {
   const doc = render(coinScreenFixture("live"));
   const words = doc.body.textContent!;
-  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Recent trades fixture"));
-  assert.ok(words.indexOf("Recent trades fixture") < words.indexOf("Tokenomics"));
+  assert.ok(words.indexOf("Chart fixture") < words.indexOf("Top holders fixture"));
+  assert.ok(words.indexOf("Top holders fixture") < words.indexOf("Tokenomics"));
+  const card = doc.querySelector('section[aria-label="Trading activity"]')!;
   assert.equal(doc.querySelectorAll('[role="tablist"][aria-label="Trading activity"]').length, 1);
-  assert.equal(doc.querySelector('[role="tabpanel"][hidden]')?.textContent, "Top holders fixture");
+  // Three destinations, Holders first. Theses moved in here from a disclosure at the foot of the
+  // page, where nobody scrolled to it; Top traders is the fourth and has no per-coin read yet.
+  assert.deepEqual([...card.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ["Holders", "Trades", "Theses"]);
+  assert.equal(card.querySelector('[role="tab"][aria-selected="true"]')?.textContent, "Holders");
+  // One panel on show, the rest still in the document at the same reserved height, so switching
+  // tabs moves nothing under the card.
+  const panels = [...card.querySelectorAll('[role="tabpanel"]')];
+  assert.equal(panels.length, 3);
+  assert.deepEqual(panels.filter((panel) => !panel.hasAttribute("hidden")).map((panel) => panel.textContent), ["Top holders fixture"]);
 });
 
 test("known TSUI decimals fill missing indexed fields and unknown quote amounts stay hidden", () => {

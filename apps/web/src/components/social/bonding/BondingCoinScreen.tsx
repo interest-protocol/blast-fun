@@ -1083,7 +1083,17 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <CoinTradingActivity key={page.launchId} trades={slots.activity} holders={slots.holders} lazyHolders={liveScreen} />}
+              activity={marketOffline ? null : <CoinTradingActivity key={page.launchId}
+                holders={slot("holders")}
+                trades={slots.activity}
+                /*
+                 * Theses is the tape's third tab, not a disclosure at the foot of the page: down
+                 * there nobody scrolled to it (Jose, 2026-12-11). What holders say about the coin
+                 * belongs beside who holds it and what they traded.
+                 */
+                posts={slot("theses")}
+                defaultTab="holders"
+                lazyTrades={liveScreen} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}
@@ -1096,7 +1106,6 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
           </details> : null}
           <AboutCard details={details} view={view} />
           <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
-          <Disclosure title="Theses">{slot("theses")}</Disclosure>
         </div>
       </div>
     </WalletTradesProvider>
