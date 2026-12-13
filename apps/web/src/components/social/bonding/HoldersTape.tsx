@@ -1,7 +1,9 @@
 "use client";
 
+import clsx from "clsx";
 import { useState } from "react";
 import Link from "next/link";
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
@@ -58,14 +60,14 @@ export function HoldersTape({ holders, nowMs, emptyNote, supply = null, stale = 
       {stale ? ". The last read failed; these are from the read before it." : null}
     </caption>
     <thead className={styles.tapeGroup}>
-      <tr className={`${styles.holderGrid} ${styles.tapeHead}`}>
+      <tr className={clsx(styles.holderGrid, styles.tapeHead)}>
         {/* "#" is a glyph, not a word: the column is called Rank where it is read aloud. */}
         <th className={styles.cRank} scope="col"><span aria-hidden="true">#</span><span className="sr">Rank</span></th>
         <th className={styles.cWho} scope="col">Holder</th>
         <th className={styles.cShare} scope="col">Share</th>
-        <th className={`${styles.cValue} ${styles.toEnd}`} scope="col">Value</th>
-        {columns.entry ? <th className={`${styles.cEntry} ${styles.toEnd}`} scope="col">Bought at</th> : null}
-        {columns.profit ? <th className={`${styles.cProfit} ${styles.toEnd}`} scope="col">Profit</th> : null}
+        <th className={clsx(styles.cValue, styles.toEnd)} scope="col">Value</th>
+        {columns.entry ? <th className={clsx(styles.cEntry, styles.toEnd)} scope="col">Bought at</th> : null}
+        {columns.profit ? <th className={clsx(styles.cProfit, styles.toEnd)} scope="col">Profit</th> : null}
         {columns.thesis ? <th className={styles.cThesis} scope="col">Thesis</th> : null}
       </tr>
     </thead>
@@ -85,15 +87,15 @@ function columnsAttribute(columns: TapeColumns): string {
 }
 
 function HolderRowView({ row, columns }: Readonly<{ row: HolderRow; columns: TapeColumns }>) {
-  return <tr className={`${styles.holderGrid} ${styles.tapeRow}`}>
-    <td className={`${styles.cRank} ${styles.rank}`}>{row.rank}</td>
-    <td className={`${styles.cWho} ${styles.who}`}><HolderName row={row} /></td>
+  return <tr className={clsx(styles.holderGrid, styles.tapeRow)}>
+    <td className={clsx(styles.cRank, styles.rank)}>{row.rank}</td>
+    <td className={clsx(styles.cWho, styles.who)}><HolderName row={row} /></td>
     <HolderShare row={row} />
     {/* A figure the read did not answer is a dash, never a zero: a holder whose value is unknown
         has not been measured at nothing. */}
-    <td className={`${styles.cValue} ${styles.num} ${styles.toEnd}`}>{row.value ?? dash}</td>
-    {columns.entry ? <td className={`${styles.cEntry} ${styles.num} ${styles.toEnd} ${styles.second}`}>{row.averageEntry ?? dash}</td> : null}
-    {columns.profit ? <td className={`${styles.cProfit} ${styles.num} ${styles.toEnd}`} data-dir={row.profit?.direction}>
+    <td className={clsx(styles.cValue, styles.num, styles.toEnd)}>{row.value ?? dash}</td>
+    {columns.entry ? <td className={clsx(styles.cEntry, styles.num, styles.toEnd, styles.second)}>{row.averageEntry ?? dash}</td> : null}
+    {columns.profit ? <td className={clsx(styles.cProfit, styles.num, styles.toEnd)} data-dir={row.profit?.direction}>
       {row.profit ? row.profit.text : dash}
     </td> : null}
     {columns.thesis ? <td className={styles.cThesis}><HolderThesis row={row} /></td> : null}
@@ -114,7 +116,7 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
     // again in the action made the button announce the same address twice in a row.
     return <CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline />;
   }
-  const name = <>{row.name}{row.verified ? <VerifiedBadge className="verified" /> : null}</>;
+  const name = <>{row.name}{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   return row.path === null ? <span className={styles.holderName}>{name}</span>
     : <Link className={styles.holderName} href={row.path}>{name}</Link>;
 }
@@ -122,9 +124,9 @@ function HolderName({ row }: Readonly<{ row: HolderRow }>) {
 /** The share of supply as a bar and a figure: the bar is read without counting digits (LEAN-8). */
 function HolderShare({ row }: Readonly<{ row: HolderRow }>) {
   if (row.share === null || row.shareFraction === null) {
-    return <td className={`${styles.cShare} ${styles.share}`}>{dash}</td>;
+    return <td className={clsx(styles.cShare, styles.share)}>{dash}</td>;
   }
-  return <td className={`${styles.cShare} ${styles.share}`}>
+  return <td className={clsx(styles.cShare, styles.share)}>
     {/*
       * A rect on a 100-unit viewBox rather than the kit's `.k-prog`, which takes its length from an
       * inline `--p`. Production sends `style-src-attr 'unsafe-hashes'` with one allowed hash
