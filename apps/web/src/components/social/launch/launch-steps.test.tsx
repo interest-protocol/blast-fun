@@ -141,12 +141,17 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   assert.match(curve, /At least 70% of the WAL raise must go to the pool/);
   assert.deepEqual(issuesOf({ ...below, publishing: true }), []);
 
+  // No price is not a problem the creator has to solve (Jose, 2026-12-13). The floor is checked only where a
+  // price makes it checkable, so an unpriced coin raises no issue at all and the curve says nothing about it.
   const unavailable = { ...minimum, raiseMinimum: null };
-  assert.match(text(renderToStaticMarkup(<CurveStep form={{ ...form(unavailable), rules }} />)), /Wait for prices or choose another coin/);
-  // A price for another coin is no price for this one: the card says so instead
-  // of sending the creator to a curve that is already right.
+  assert.deepEqual(issuesOf(unavailable), [], "no price raises no issue");
+  const unpriced = text(renderToStaticMarkup(<CurveStep form={{ ...form(unavailable), rules }} />));
+  assert.doesNotMatch(unpriced, /Wait(ing)? for (a )?price|choose another coin|price is needed|another pair/i);
+  assert.doesNotMatch(unpriced, /Set a raise target of at least/, "no floor to hold them to");
+  // A price for another coin is no price for this one, and that is just as launchable.
   const oldPrice = { ...minimum, raiseMinimum: { quoteType: USDC, amount: 1 } };
-  assert.match(text(launchCard(oldPrice)), /Waiting for a price. Try another pair/);
+  assert.deepEqual(issuesOf(oldPrice), []);
+  assert.doesNotMatch(text(launchCard(oldPrice)), /price is needed|Wait(ing)? for (a )?price|another pair/i);
 });
 
 test("launch conversion can use the indexed USDC price without changing display prices", () => {

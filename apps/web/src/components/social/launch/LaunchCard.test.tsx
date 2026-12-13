@@ -226,11 +226,16 @@ test("an unfinished draft leaves Launch pressable, and only a launch in flight c
   assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /disabled/);
 });
 
-/** A coin the page has no price for says so, instead of sending the creator to a curve that is already right. */
-test("a raise coin with no price says why it cannot launch", () => {
+/**
+ * A coin the page has no price for still launches. The creator sets the two
+ * amounts themselves and their figures publish, so nothing on the card asks
+ * them to wait for a price or to pick another coin (Jose, 2026-12-13).
+ */
+test("a raise coin with no price does not stop the launch", () => {
   const base = ready();
   const priceless = card({ ...base, draft: { ...base.draft, quote_type: WAL }, raiseMinimum: null });
-  assert.match(text(priceless), /Waiting for a price. Try another pair/);
+  assert.doesNotMatch(text(priceless), /price is needed|Wait(ing)? for (a )?price|choose another coin|another pair/i);
+  assert.doesNotMatch(tagAt(priceless, "data-launch"), /disabled/, "Launch stays open with no price");
 });
 
 /**

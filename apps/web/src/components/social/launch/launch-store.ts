@@ -299,14 +299,6 @@ export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | nul
   return Number.isFinite(amount) ? amount : null;
 }
 
-/**
- * Why a coin with no price of its own cannot launch: the raise minimum is a
- * dollar figure, so without a price there is nothing to check it against. The
- * line Launch shows names it (`launchBlockedReason`), because "fix the curve"
- * would send a creator to fields that are already right.
- */
-export const QUOTE_PRICE_MISSING = "A price is needed to check the raise minimum. Wait for prices or choose another coin";
-
 /** The amounts priced in the raise coin: a coin switch empties them and forgets they were touched. */
 const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
 /** The amounts that get a default (first buy has none). */
@@ -410,12 +402,10 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
 
   const inSui = quotePriceType(quote.quote_type) === SUI_COIN_TYPE;
   const minimum = inSui ? MIN_RAISE_SUI : (raiseMinimum?.quoteType === draft.quote_type ? raiseMinimum.amount : null);
-  if (draft.graduation_target > 0) {
-    if (minimum === null) {
-      issues.push({ section: "curve", path: "graduation_target", message: QUOTE_PRICE_MISSING });
-    } else if (draft.graduation_target < minimum) {
-      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
-    }
+  // The floor is checked only where a price makes it checkable. No price is never a reason a creator cannot
+  // launch (Jose, 2026-12-13): they can always set the two amounts themselves, and their own figure publishes.
+  if (draft.graduation_target > 0 && minimum !== null && draft.graduation_target < minimum) {
+    issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
   }
   if (poolQuoteBps(rules) < MIN_POOL_BPS) {
     issues.push({ section: "curve", path: "quote_type", message: `At least 70% of the ${quote.symbol} raise must go to the pool` });
@@ -479,8 +469,8 @@ export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft"
 /**
  * Whether this coin's day of prices was too thin to suggest the two amounts
  * from (`unpricedQuote`). Only while both are still empty: once either holds
- * a number, the line has nothing left to say, and a target typed anyway is
- * answered by `QUOTE_PRICE_MISSING` — the same missing price, one field along.
+ * a number the line has nothing left to say, because that number is the
+ * creator's own and it launches exactly as a suggested one would.
  */
 export function amountsUnpriced(current: Pick<LaunchState, "unpricedQuote" | "draft">): boolean {
   const { draft } = current;

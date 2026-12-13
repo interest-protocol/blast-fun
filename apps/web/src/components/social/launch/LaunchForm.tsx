@@ -306,18 +306,20 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
  * the coin's whole life, so they are taken from the middle of the raise coin's
  * price over a day, not the price now, which one trade moves; the rest of the
  * page ticks live, so the card says so in passing rather than leaving the
- * creator to guess. The same line carries the other outcome: a coin whose day
- * of prices is too thin to take a middle from gets no suggestion, and says so
- * where the empty fields are — it never quietly uses the price now. It names
- * the way out, because a raise in that coin cannot be checked against the
- * dollar floor either, so typing a target anyway meets `QUOTE_PRICE_MISSING`
- * at Launch; this line is that refusal said early, next to the cause.
+ * creator to guess.
+ *
+ * The other state is a coin whose day of prices is too thin to take a middle
+ * from: it suggests nothing and says so, plainly and without alarm. **It is
+ * not an error and not a warning** — a creator who sets these two numbers
+ * themselves has done nothing wrong, and their figures launch exactly as a
+ * suggested pair would. Nothing about a price can stop a launch (Jose,
+ * 2026-12-13), so this line never asks them to wait or to pick another coin.
  * Nothing once the creator has typed an amount: the numbers are then theirs.
  */
 function CurveAmountsNote({ form, unit }: Readonly<{ form: Form; unit: string }>) {
   const { draft, amountsTyped } = form.state;
   if (amountsUnpriced(form.state)) {
-    return <p className={cx("cr-detail")}>Too little {unit} price history to size a launch yet — choose another raise coin or try later.</p>;
+    return <p className={cx("cr-detail")}>No {unit} price to suggest these from — set them yourself.</p>;
   }
   const suggested = !amountsTyped && draft.virtual_quote !== 0 && draft.graduation_target !== 0;
   return suggested ? <p className={cx("cr-detail")}>Suggested from {unit}’s median price over the last day.</p> : null;
