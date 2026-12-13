@@ -6,11 +6,11 @@ import { APP_HOME_COLUMNS, APP_HOME_COLUMN_ROWS, type AppHomeCoin, type AppHomeC
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { DiscoveryMetrics } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import { useLiveDiscovery } from "#web/components/launchpad/discovery/discovery-live.ts";
-import { tabMarketStream, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
+import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 
 import {
-  advanceLifecycle, extendTrail, launchRowOf, mergeStat, poolFeedReady, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey, streamHealth,
-  type Arrival, type Board, type LiveStat, type StreamHealth, type Trail,
+  advanceLifecycle, extendTrail, launchRowOf, mergeStat, POOL_SET_DELAY_MS, POOL_SET_JITTER_MS, readStage, rowPool, statArrival, statKey, trackPoolFeed,
+  type Arrival, type Board, type LiveStat, type PoolCoverage, type StreamHealth, type Trail,
 } from "./app-home-live";
 
 export type CurveLive = Readonly<{ metric?: DiscoveryMetrics; progressBps?: number | null }>;
@@ -27,6 +27,8 @@ export type HomePools = Readonly<{
   arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>;
   health: StreamHealth;
   poolReady: boolean;
+  limited: boolean;
+  livePools: ReadonlySet<string>;
   trackedPools: string;
   /** The pools of the rows in view. A change applies after `POOL_SET_DELAY_MS` plus jitter; the first at once. */
   setPools: (pools: readonly string[]) => void;
@@ -37,7 +39,13 @@ const FLUSH_MS = 50;
 const MAX_LAUNCHES = 20;
 const MAX_RETAINED_COINS = APP_HOME_COLUMNS.length * APP_HOME_COLUMN_ROWS;
 
-type Flush = Readonly<{ stats: ReadonlyMap<string, LiveStat>; trails: ReadonlyMap<string, Trail>; arrivals: Readonly<{ items: readonly Arrival[]; seq: number }> }>;
+const NO_LIVE_POOLS: ReadonlySet<string> = new Set();
+type Flush = Readonly<{
+  status?: PoolCoverage & { list: string };
+  stats: ReadonlyMap<string, LiveStat>;
+  trails: ReadonlyMap<string, Trail>;
+  arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>;
+}>;
 const EMPTY_FLUSH: Flush = { stats: new Map(), trails: new Map(), arrivals: { items: [], seq: 0 } };
 
 /**
@@ -112,9 +120,8 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
   const launchState = useLaunches(pages.new, homeWindow, enabled && discoverLaunches);
 
   const [poolList, setPools] = usePoolSet();
-  const [status, setStatus] = useState<{ list: string; health: StreamHealth; ready: boolean } | null>(null);
-  const currentStatus = enabled && status?.list === poolList ? status : null;
   const [flush, setFlush] = useState<Flush>(EMPTY_FLUSH);
+  const currentStatus = enabled && flush.status?.list === poolList ? flush.status : null;
   const statsRef = useRef(new Map<string, LiveStat>());
   const trailsRef = useRef(new Map<string, Trail>());
   const [wasEnabled, setWasEnabled] = useState(enabled);
@@ -122,7 +129,6 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     setWasEnabled(enabled);
     if (!enabled) {
       setFlush({ ...EMPTY_FLUSH, stats: flush.stats });
-      setStatus(null);
     }
   }
   useEffect(() => {
@@ -134,7 +140,11 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     let trailed = false;
     let timer: number | null = null;
     const requested = poolList.split(",");
-    const pools = new Map<string, MarketStreamState>();
+    const feed = trackPoolFeed(requested);
+    const report = (coverage: PoolCoverage) => {
+      const status = { list: poolList, ...coverage };
+      setFlush((current) => ({ ...current, status }));
+    };
     const schedule = () => {
       timer ??= window.setTimeout(() => {
         timer = null;
@@ -142,8 +152,10 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
         const nextTrails = trailed ? new Map(trails) : null;
         pending = [];
         trailed = false;
+        const status = { list: poolList, ...feed.publish() };
+        const accepted = new Map(stats);
         setFlush((current) => ({
-          stats: new Map(stats),
+          stats: accepted, status,
           trails: nextTrails ?? current.trails,
           arrivals: items.length ? { items, seq: current.arrivals.seq + 1 } : current.arrivals,
         }));
@@ -187,13 +199,15 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
       listener: {
         // The least ready pool would let one pool the relay cannot serve read as a dropped socket.
         state: () => {},
-        pool: (poolKey, state) => {
-          pools.set(poolKey, state);
-          setStatus({ list: poolList, health: streamHealth(pools.values()), ready: poolFeedReady(requested, pools) });
-        },
+        pool: (poolKey, state) => report(feed.pool(poolKey, state)),
+        fence: (poolKey, checkpoint, detail) => report(feed.fence(poolKey, checkpoint, detail.priceMissing)),
         stats: (frame) => {
           const key = statKey(frame.coin);
-          update(key, rowOf((coin) => statKey(coin.coin_type) === key), mergeStat(stats.get(key), frame));
+          const previous = stats.get(key);
+          const next = mergeStat(previous, frame);
+          if (next === previous) return;
+          feed.observe(frame);
+          update(key, rowOf((coin) => statKey(coin.coin_type) === key), next);
         },
         frame: (frame) => {
           if (frame.type !== "lifecycle" || frame.historical || !frame.poolKey.startsWith("blast_curve:")) return;
@@ -206,11 +220,9 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     });
     return () => {
       subscription.stop();
-      if (timer !== null) {
-        window.clearTimeout(timer);
-        const accepted = new Map(stats);
-        setFlush((current) => ({ ...current, stats: accepted }));
-      }
+      if (timer !== null) window.clearTimeout(timer);
+      const accepted = timer !== null ? new Map(stats) : null;
+      setFlush((current) => ({ ...current, stats: accepted ?? current.stats, status: undefined }));
     };
   }, [enabled, poolList, board]);
 
@@ -224,5 +236,6 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     }
   }
   return { curves, launches: launchState.launches, stats: flush.stats, trails: flush.trails, arrivals: flush.arrivals,
-    health: currentStatus?.health ?? "live", poolReady: currentStatus?.ready ?? false, trackedPools: enabled ? poolList : "", setPools };
+    health: currentStatus?.health ?? "live", poolReady: currentStatus?.ready ?? false, limited: currentStatus?.limited ?? false,
+    livePools: currentStatus?.livePools ?? NO_LIVE_POOLS, trackedPools: enabled ? poolList : "", setPools };
 }

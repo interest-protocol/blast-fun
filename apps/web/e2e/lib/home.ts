@@ -49,7 +49,7 @@ export type HomeOptions = {
   /** Keep the stub's automatic ticker buy on each new socket (default false under freeze, true under walk). */
   autoTicker?: boolean;
   legacyLaneMetrics?: boolean;
-  laneMode?: "stale" | "new-only";
+  laneMode?: "stale" | "new-only" | "no-lanes";
   homeHttpUnavailable?: boolean;
 };
 

@@ -26,12 +26,12 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
+import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
-import { useStreamWord } from "./use-stream-word";
+import { useStreamWord, type StreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
 
@@ -277,8 +277,10 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   // The visible rows need coverage even before the subscription is applied.
   // Readiness for the previous viewport cannot clear an active warning.
   const source = laneless ? poolKey : followed.join(",");
-  const ready = laneless ? pools.trackedPools === poolKey && pools.poolReady : lanesLive.laneReady;
-  const streamWord = useStreamWord(source, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
+  const selected = laneless && pools.trackedPools === poolKey;
+  const ready = laneless ? selected && pools.poolReady : lanesLive.laneReady;
+  const word = useStreamWord(source, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
+  const streamWord: StreamWord = selected && pools.limited ? "Partial" : word;
   const { setPools } = pools;
   // `viewed` is read through its key: a new board with the same pools sets nothing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -298,15 +300,15 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard, onPriceTrade);
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
-  const feedLive = ready;
+  const livePools = selected ? pools.livePools : null;
   const figuresOf = useCallback((coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     ...(laneless && coin.launch_id ? curves.get(coin.launch_id) : undefined),
     stat: stats.get(statKey(coin.coin_type)),
     window: LAUNCHES_WINDOW,
-    feedLive,
+    feedLive: livePools ? livePools.has(rowPool(coin) ?? "") : ready,
     nowMs,
-  }), [prices, laneless, curves, stats, feedLive, nowMs]);
+  }), [prices, laneless, curves, stats, livePools, ready, nowMs]);
 
   return {
     read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, streamWord,

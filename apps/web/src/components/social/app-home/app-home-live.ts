@@ -825,16 +825,69 @@ export function streamHealth(states: Iterable<MarketStreamState>): StreamHealth 
   return stale ? "stale" : "live";
 }
 
-/** The socket can be healthy before prices are fenced. A refused pool cannot
- * hold back the rest, but a feed with no live pool has not recovered. */
-export function poolFeedReady(requested: readonly string[], states: ReadonlyMap<string, MarketStreamState>): boolean {
-  let live = false;
-  for (const key of requested) {
-    const state = states.get(key);
-    if (state === "live") live = true;
-    else if (state !== "unavailable") return false;
+export type PoolCoverage = Readonly<{
+  health: StreamHealth;
+  livePools: ReadonlySet<string>;
+  /** All admitted pools have published a price, and at least one is live. */
+  ready: boolean;
+  limited: boolean;
+}>;
+
+/** One subscription. A fence establishes event order, not a displayed price.
+ * A holder-only tick can carry an old cap through mergeStat, so inspect the
+ * incoming observation itself. Publish accepted prices with the stats batch. */
+export function trackPoolFeed(requested: readonly string[]) {
+  const states = new Map<string, MarketStreamState>();
+  const missingSince = new Map<string, number>();
+  const pending = new Set<string>();
+  const priced = new Set<string>();
+
+  function reset(key: string) {
+    pending.delete(key);
+    priced.delete(key);
+    missingSince.delete(key);
   }
-  return live;
+
+  function snapshot(): PoolCoverage {
+    const livePools = new Set<string>();
+    let waiting = false;
+    let limited = false;
+    for (const key of requested) {
+      const state = states.get(key);
+      if (state === "live" && priced.has(key)) livePools.add(key);
+      else if (state === "over_budget") limited = true;
+      else if (state !== "unavailable") waiting = true;
+    }
+    return {
+      health: streamHealth(states.values()), livePools,
+      ready: !waiting && livePools.size > 0,
+      limited: !waiting && limited,
+    };
+  }
+
+  return {
+    pool(key: string, state: MarketStreamState) {
+      if (state !== "live") reset(key);
+      states.set(key, state);
+      return snapshot();
+    },
+    fence(key: string, checkpoint: number, priceMissing?: boolean) {
+      reset(key);
+      if (priceMissing) missingSince.set(key, checkpoint);
+      return snapshot();
+    },
+    observe(frame: CoinStatsFrame) {
+      const cap = frame.market?.market_cap_usd;
+      if (cap == null || !Number.isFinite(Number(cap)) || Number(cap) <= 0) return;
+      if (frame.checkpoint < (missingSince.get(frame.pool_key) ?? 0)) return;
+      pending.add(frame.pool_key);
+    },
+    publish() {
+      for (const key of pending) priced.add(key);
+      pending.clear();
+      return snapshot();
+    },
+  };
 }
 
 /** A lane coin's stage, for arrivals. */

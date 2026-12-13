@@ -30,7 +30,7 @@ function useRecoveryRead(source: string, health: StreamHealth, ready: boolean, d
 }
 
 /** Brief initial joins are silent. Recovery requires published data, not just an open socket. */
-export type StreamWord = "Reconnecting" | "Syncing" | "Live" | null;
+export type StreamWord = "Reconnecting" | "Syncing" | "Live" | "Partial" | null;
 export function useStreamWord(source: string, health: StreamHealth, ready: boolean, refetch: () => void): StreamWord {
   const enabled = source !== "";
   const phase = !enabled ? "off" : ready ? "ready" : "joining";

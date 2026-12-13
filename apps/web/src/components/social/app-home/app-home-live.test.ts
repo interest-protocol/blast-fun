@@ -9,7 +9,7 @@ import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView
 
 import {
   advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  poolFeedReady, rowPool, statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
 import { rowBuy } from "./phone-home-model.ts";
@@ -467,16 +467,65 @@ test("stream health follows the socket and the stream's freshness, not one pool"
   assert.equal(streamHealth([]), "live");
 });
 
-test("fallback recovery waits for the current pool set, even on a healthy socket", () => {
-  const keys = ["first", "next"];
-  assert.equal(poolFeedReady([], new Map()), false);
-  assert.equal(poolFeedReady(keys, new Map([["first", "live"], ["previous", "live"]])), false);
-  for (const state of ["connecting", "recovering", "paused", "stale", "over_budget", "reconnecting"] as const) {
-    assert.equal(poolFeedReady(keys, new Map([["first", "live"], ["next", state]])), false);
+test("a pool fence alone cannot publish a price, even on a healthy socket", () => {
+  const first = frame(1);
+  const key = first.pool_key;
+  const feed = trackPoolFeed([key]);
+  assert.equal(feed.fence(key, 100).ready, false);
+  assert.equal(feed.pool(key, "live").ready, false);
+  feed.observe(frame(1, { market: undefined }));
+  feed.observe(frame(1, { market: { change_24h_bps: "45" } }));
+  assert.equal(feed.publish().ready, false, "counters and change alone do not price a row");
+  feed.observe(first);
+  assert.equal(feed.pool(key, "live").ready, false, "the new price has not rendered yet");
+  const batch = feed.publish();
+  assert.ok(batch.ready && batch.livePools.has(key));
+  assert.equal(feed.fence(key, 102, true).ready, false);
+  feed.observe(first);
+  assert.equal(feed.publish().ready, false, "a missing price cannot use an older replay");
+  feed.observe(frame(1, { checkpoint: 102 }));
+  assert.equal(feed.publish().ready, true);
+  assert.equal(batch.livePools.has(key), true, "published snapshots stay immutable");
+  assert.equal(trackPoolFeed([key]).pool(key, "live").ready, false, "a new subscription starts empty");
+});
+
+test("an interrupted pool discards both pending and published observations", () => {
+  const one = frame(1);
+  const two = frame(2);
+  const feed = trackPoolFeed([one.pool_key, two.pool_key]);
+  feed.pool(one.pool_key, "live");
+  feed.observe(one);
+  assert.equal(feed.publish().ready, false, "the second pool has not reported its state");
+  for (const state of ["connecting", "recovering", "paused", "stale", "reconnecting"] as const) {
+    feed.pool(two.pool_key, "live");
+    feed.observe(two);
+    assert.equal(feed.pool(two.pool_key, state).ready, false);
+    assert.equal(feed.pool(two.pool_key, "live").ready, false);
+    assert.equal(feed.publish().ready, false, "a tick queued before the drop cannot restore the price");
+    feed.observe(two);
+    assert.equal(feed.publish().ready, true);
   }
-  assert.equal(poolFeedReady(keys, new Map([["first", "unavailable"], ["next", "unavailable"]])), false);
-  assert.equal(poolFeedReady(keys, new Map([["first", "unavailable"], ["next", "live"]])), true);
-  assert.equal(poolFeedReady(keys, new Map([["first", "live"], ["next", "live"]])), true);
+  assert.equal(feed.pool(two.pool_key, "unavailable").ready, true, "one refused pool is nonblocking");
+  assert.equal(feed.pool(one.pool_key, "unavailable").ready, false, "no live pool has recovered");
+});
+
+test("a full subscription budget limits coverage without interrupting admitted pools", () => {
+  const one = frame(1);
+  const two = frame(2);
+  const feed = trackPoolFeed([one.pool_key, two.pool_key]);
+  feed.pool(one.pool_key, "live");
+  feed.pool(two.pool_key, "over_budget");
+  feed.observe(one);
+  const partial = feed.publish();
+  assert.deepEqual([...partial.livePools], [one.pool_key]);
+  assert.ok(partial.ready && partial.limited && partial.health === "live");
+  assert.equal(feed.pool(two.pool_key, "live").ready, false, "a freed slot still needs a price");
+  feed.observe(two);
+  const full = feed.publish();
+  assert.ok(full.ready && !full.limited);
+  feed.pool(one.pool_key, "over_budget");
+  const none = feed.pool(two.pool_key, "over_budget");
+  assert.ok(none.limited && !none.ready);
 });
 
 test("lane arrivals: new launches and fresh graduations", () => {

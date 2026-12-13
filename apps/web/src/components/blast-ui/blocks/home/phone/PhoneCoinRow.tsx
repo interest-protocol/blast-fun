@@ -16,7 +16,7 @@ import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
-import { missingFigureWords, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
@@ -93,7 +93,9 @@ function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined) {
   if (pop) return tradeDescription(pop);
   const price = coin.priceUsd ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
   const recent = coin.activity?.recentVolume;
-  return [price, recent?.zero ? null : recent?.label, coin.activity?.tradeSides?.label].filter(Boolean).join(", ") || undefined;
+  const sides = coin.activity?.tradeSides;
+  const counts = sides && (shownCount(sides.buys) || shownCount(sides.sells)) ? sides.label : null;
+  return [price, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
 type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;

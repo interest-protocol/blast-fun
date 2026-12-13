@@ -41,6 +41,23 @@ test("desktop: Launches offers Retry when only one lane comes through", async (t
   await home.row("MOON").waitFor();
 });
 
+test("phone: fenced pools need actual prices before the recovery notice", async (t) => {
+  const home = await openHome(t, { frame: "phone", laneMode: "no-lanes", autoTicker: false });
+  const moon = home.row("MOON");
+  await moon.waitFor();
+  await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
+  const warning = home.page.getByText("Syncing · Prices may be delayed", { exact: true });
+  await warning.waitFor();
+  // The stub sends a live fence immediately, but the first price only on a tick.
+  for (const coin of Object.values(COINS)) {
+    if (coin.lane === "new" && coin.symbol !== "MOON") await stub.tick({ symbol: coin.symbol, marketOnly: true });
+  }
+  assert.ok(await warning.isVisible(), "the last visible pool still lacks its price");
+  await stub.tick({ symbol: "MOON", cap: 12500, marketOnly: true });
+  await home.page.getByText("Prices live", { exact: true }).waitFor();
+  assert.equal(marketCap(await rowText(moon)), 12500, "the current price publishes with recovery");
+});
+
 test("phone: Back from a followed coin restores Following and focus on that coin", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   const { page } = home;
