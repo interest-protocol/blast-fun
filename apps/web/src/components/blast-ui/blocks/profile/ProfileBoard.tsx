@@ -11,6 +11,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
+import { HoverTip } from "../../kit/HoverTip.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
 import styles from "./ProfileBoard.module.css";
@@ -129,11 +130,6 @@ export function ProfileSections({ tabs, filter }: Readonly<{ tabs: ReactNode; fi
 
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 
-/**
- * One position, the board's row: the coin's mark, what it is and what you paid, what it is worth
- * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
- * price stream rather than waiting for a read.
- */
 /** The text this row showed before the current one, so a changed figure rolls its digits in. */
 function useBefore(text: string | null): string | undefined {
   const ref = useRef<string | null>(null);
@@ -142,6 +138,11 @@ function useBefore(text: string | null): string | undefined {
   return before ?? undefined;
 }
 
+/**
+ * One position, the board's row: the coin's mark, what it is and what you paid, what it is worth
+ * with your gain under it, and Sell. The figures are the drawer's own, so they move with the
+ * price stream rather than waiting for a read.
+ */
 export function ProfilePositionRow({ coin, action, holding }: Readonly<{
   coin: DesktopPortfolioCoin;
   /** Sell (yours), or the shared ⚡ buy on someone else's. */
@@ -150,6 +151,9 @@ export function ProfilePositionRow({ coin, action, holding }: Readonly<{
   holding?: string | null;
 }>) {
   const { gain } = coin;
+  // A coin with no price, or no gain to measure, says so in the drawer's own words: the same rows
+  // in two places never explain the same gap differently.
+  const missing = coin.gainMissing ?? {};
   const paid = coin.cost ? `in at ${coin.cost}` : null;
   const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
   const before = useBefore(text);
@@ -169,10 +173,12 @@ export function ProfilePositionRow({ coin, action, holding }: Readonly<{
         ? <Link className={styles.rowMain} href={coin.href} prefetch={false}><b>{coin.symbol}</b>{sub}</Link>
         : <span className={styles.rowMain}><b>{coin.symbol}</b>{sub}</span>}
       <span className={styles.fig}>
-        <b>{coin.value}</b>
+        {coin.value ? <b>{coin.value}</b> : <b className={styles.none}>No price</b>}
         {text && gain
           ? <Delta before={before} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />
-          : <span>{coin.gainMissing?.text ?? ""}</span>}
+          : missing.note
+            ? <HoverTip say={missing.note}><span className={styles.none}>{missing.text ?? "—"}</span></HoverTip>
+            : <span className={styles.none}>{missing.text ?? "—"}</span>}
       </span>
       {action ? <span className={styles.rowAct}>{action}</span> : null}
     </div>
