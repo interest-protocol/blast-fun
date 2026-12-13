@@ -53,19 +53,18 @@ export type PhoneCoinRowProps = Readonly<{
   quickSell?: QuickSellControl;
 }>;
 
+function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
+  return clsx("k-row m", styles.row, lane !== "graduated" && "lr-rich",
+    enter !== undefined && ["k-new", styles.enter],
+    arrival && (arrival % 2 ? "arr-a" : "arr-b"));
+}
+
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useShake(wrap, bought);
-  const row = [
-    "k-row m",
-    styles.row,
-    lane === "graduated" ? "" : "lr-rich",
-    enter === undefined ? "" : `k-new ${styles.enter}`,
-    arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
-  ].filter(Boolean).join(" ");
   const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} /> : null;
-  const link = { coin, className: row, enter, pop, chart };
+  const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, chart };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
