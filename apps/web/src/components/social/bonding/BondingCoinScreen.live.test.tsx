@@ -245,7 +245,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeCue(), null);
   assert.equal(container.querySelectorAll('[role="group"][aria-label="Price currency"]').length, 1);
   await send(9, summary);
+  assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI", "the first receipt is immediate");
   await send(10, after);
+  await send(9, summary);
+  await waitFor(() => figures()[1] === "50%", "a burst finishes on the newest valid summary", 1500);
   assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   const firstAge = tradeAge();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
@@ -290,6 +293,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(animations.all.length, 0, "catch-up can change the figures without cueing any of them");
   await act(async () => listener.live(true));
   await send(16, after);
+  await waitFor(() => figures()[1] === "50%", "live figures resume after catch-up", 1500);
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: checkpoint + 1 } } });
@@ -299,8 +303,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(animations.all.length, whileDelayed, "late receipts behind the page stay quiet");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: null } } });
   await send(17, summary);
+  await waitFor(() => figures()[1] === baseline[1], "the valid receipt replaces the prior summary", 1500);
   assert.deepEqual(figures(), baseline, "a rejected stale receipt cannot consume the cursor of a later valid trade");
   await send(18, summary, CURVE_POOL_KEY, 500_000_000_000n);
+  await waitFor(() => tradeCue()?.textContent === "Buy 500\u00a0SUI", "the trailing trade drives the cue", 1500);
   assert.equal(tradeCue()?.textContent, "Buy 500\u00a0SUI");
   assert.equal(tradeCue()?.getAttribute("data-large"), "true", "the current rate values a 500 SUI buy at $1,000");
   await act(async () => setShellPref("amountsHidden", true));
@@ -345,12 +351,15 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeAge(), sellAge);
   assert.equal(tradeCue(), sellCue, "a second receipt for the same swap cannot flash twice");
   await swap(22, "buy", VENUE_POOL_KEY, checkpoint, "0.6", "38100");
+  await swap(21, "sell");
+  await waitFor(() => headlines()[1] === "$38.1K", "a late swap cannot displace the pending swap", 1500);
   assert.deepEqual(headlines(), ["—", "$38.1K"]);
   await swap(21, "sell");
   assert.deepEqual(headlines(), ["—", "$38.1K"], "a late swap in the same checkpoint cannot undo both figures");
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
   assert.equal(tradeCue()?.getAttribute("data-solid-activity"), "buy");
   await swap(23, "buy", VENUE_POOL_KEY, checkpoint, "0.7", null);
+  await act(async () => listener.live(false));
   assert.deepEqual(headlines(), ["—", undefined], "a missing USD rate cannot label an older cap as current");
   assert.ok(graduated.venue);
   await render({ ...graduated, venue: { ...graduated.venue, provenance: { ...graduated.venue.provenance!, checkpoint } } });
