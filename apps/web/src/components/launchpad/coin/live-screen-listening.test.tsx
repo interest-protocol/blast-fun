@@ -21,14 +21,16 @@ function Reporter() {
 }
 
 test("a second reporter clears the flag the first one set, so only one may report", async () => {
-  let listening = false;
+  // Read through the DOM rather than out of a captured variable: that is what a consumer of the
+  // flag actually does, and a render that writes to an outer binding is the thing the compiler
+  // cannot optimize.
   function Listening() {
-    listening = useLiveListening();
-    return null;
+    return <span data-listening={useLiveListening() || undefined} />;
   }
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
+  const listening = () => container.querySelector("[data-listening]") !== null;
   const draw = (second: boolean) => <LiveScreen enabled>
     <Reporter />
     {second ? <Reporter /> : null}
@@ -36,11 +38,11 @@ test("a second reporter clears the flag the first one set, so only one may repor
   </LiveScreen>;
 
   await act(async () => root.render(draw(true)));
-  assert.equal(listening, true, "both reporters say they are listening");
+  assert.equal(listening(), true, "both reporters say they are listening");
 
   // The second unmounts. The first is still mounted and still listening.
   await act(async () => root.render(draw(false)));
-  assert.equal(listening, false,
+  assert.equal(listening(), false,
     "and the flag is cleared anyway: the hook sets a boolean, it does not count");
 
   await act(async () => root.unmount());
