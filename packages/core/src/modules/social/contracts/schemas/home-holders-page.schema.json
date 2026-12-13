@@ -52,6 +52,101 @@
     },
     "as_of": {
       "$ref": "https://blast-v2.invalid/social/contracts/as-of.schema.json"
+    },
+    "insights": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "through_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "buyers_today": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "since_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "wallets": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "new_to_blast": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "since_ms",
+                    "wallets",
+                    "new_to_blast"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "public_traders": {
+              "anyOf": [
+                {
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "actor": {
+                        "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/accountActor"
+                      },
+                      "bought_usd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                      },
+                      "sold_usd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                      },
+                      "holding_usd": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                      },
+                      "pnl_usd": {
+                        "type": "string",
+                        "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]{2}$"
+                      }
+                    },
+                    "required": [
+                      "actor",
+                      "bought_usd",
+                      "sold_usd",
+                      "holding_usd",
+                      "pnl_usd"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "through_ms",
+            "buyers_today",
+            "public_traders"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,

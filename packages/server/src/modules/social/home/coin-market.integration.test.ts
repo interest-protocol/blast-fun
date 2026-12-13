@@ -588,3 +588,56 @@ test("the holders cache keeps why=1 and a plain read apart, so neither answer re
     assert.equal(both.why_entry_id, entry(mayaBuy!));
     assert.equal("sold_atoms" in both, true, "exits=1 still answers what the holder sold");
   }));
+
+test("coin insights count distinct first-day buyers and rank public accounts even after a complete exit", { skip }, () =>
+  withFixture(async ({ admin, now, cachedHolders, holders }) => {
+    const start = Math.floor(now / DAY) * DAY;
+    const fresh = hex("f001");
+    const path = `?coin=${encodeURIComponent(CURVE)}&limit=1`;
+    const query = path + "&insights=1";
+    const read = async () => (await cachedOk(await holders(query))).insights;
+    await launchCurve(admin, now, hex("de02"));
+    await seedChainRead(admin, {
+      activity: [
+        { ...trade("sell", W.mayaA, 4, start - 1), checkpoint: 56_999 },
+        onCurve(start, "buy", W.mayaA, 4, 57_000),
+        onCurve(start, "sell", W.mayaB, 8, 57_001, { coin_amount: "100000000000" }),
+        onCurve(start, "buy", fresh, 3, 57_002),
+        onCurve(start, "buy", fresh, 2, 57_003),
+        onCurve(start - 2, "buy", W.leo, 1, 57_004),
+        onCurve(start, "sell", W.leo, 30, 57_005, { coin_amount: "25000000000" }),
+      ],
+    });
+    assert.equal((await cachedOk(await cachedHolders(path))).insights, undefined);
+    const page = await cachedOk(await cachedHolders(query));
+    assert.deepEqual(page.insights?.buyers_today, { since_ms: start, wallets: 2, new_to_blast: 1 });
+    assert.deepEqual(page.insights?.public_traders?.map(t => [t.actor.callsign, t.bought_usd, t.sold_usd, t.holding_usd, t.pnl_usd]),
+      [["maya", "4.00", "8.00", "0.00", "4.00"]]);
+    assert.equal((await cachedOk(await holders(query, false))).insights, null);
+    assert.equal((await holders(query + "&insights=1")).status, 400);
+    assert.equal((await holders(path + "&insights=0")).status, 400);
+    await graduateCurve(admin);
+    assert.deepEqual((await read())?.public_traders, page.insights?.public_traders);
+    await seedChainRead(admin, { coin_balances: [{ coin_type: CURVE, owner: W.mayaA, balance: "1", updated_checkpoint: 57_006 }] });
+    assert.deepEqual((await read())?.public_traders, []);
+  }));
+
+test("public trader totals include live holdings and omit missing costs, unclassified fills and hidden portfolios", { skip }, () =>
+  withFixture(async ({ admin, now, holders }) => {
+    await launchCurve(admin, now, hex("de02"));
+    const path = `?coin=${encodeURIComponent(CURVE)}&insights=1`;
+    const read = async () => (await cachedOk(await holders(path))).insights?.public_traders;
+    await seedChainRead(admin, {
+      prices: [{ coin_type: CURVE, usd_price: "0.02", as_of_ms: now, source: "pool" }],
+      activity: [onCurve(now - 100, "buy", W.mayaA, 10, 57_000)],
+      coin_balances: [{ coin_type: CURVE, owner: W.mayaB, balance: "250000000000", updated_checkpoint: 57_000 }],
+    });
+    assert.deepEqual((await read())?.map(t => [t.actor.callsign, t.holding_usd, t.pnl_usd]), [["maya", "5.00", "-5.00"]]);
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [A.maya]);
+    assert.deepEqual(await read(), []);
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.maya]);
+    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = NULL WHERE checkpoint = 57000");
+    assert.deepEqual(await read(), []);
+    await admin.query("UPDATE blast_infra_fixture.activity SET usd_value = 10, event_slot = 4294967295 WHERE checkpoint = 57000");
+    assert.deepEqual(await read(), []);
+  }));

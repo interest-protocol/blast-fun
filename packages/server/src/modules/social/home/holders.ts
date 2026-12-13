@@ -4,6 +4,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PresaleTermsReader } from "@blast/core/modules/presale/terms/index.ts";
 import {
+  HOME_COIN_INSIGHTS_PARAM,
   HOME_HOLDER_EXITS_PARAM,
   HOME_HOLDER_WHY_PARAM,
   HOME_HOLDERS_DEFAULT,
@@ -24,6 +25,7 @@ import { socialParameter, socialSingle } from "@blast/server/modules/social/rout
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
 import { readPeople, readTopHolders, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
 import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
+import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
 import {
@@ -81,6 +83,10 @@ import { quotePerToken } from "@blast/server/modules/social/presales/quote-price
  */
 
 const limitSchema = z.string().regex(/^[1-9][0-9]{0,2}$/).transform(Number).pipe(z.number().max(HOME_HOLDERS_MAX));
+
+export function parseCoinInsights(params: URLSearchParams): boolean {
+  return socialParameter(z.literal("1").nullable(), socialSingle(params, HOME_COIN_INSIGHTS_PARAM), HOME_COIN_INSIGHTS_PARAM) !== null;
+}
 
 /** `exits`, at most once and only `1`: add what each holder sold (`sold_atoms`, `proceeds_usd`). */
 export function parseHoldersExits(params: URLSearchParams): boolean {
@@ -253,6 +259,7 @@ export type HoldersReadContext = Readonly<{
   exits?: boolean;
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
+  insights?: boolean;
 }>;
 
 /**
@@ -356,10 +363,14 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
   const presaleId = coin.presale_id;
   const ledgerKey = ledgerKeyOf(coin);
   const facts = { presale_id: presaleId, pool_id: coin.pool_id, launch_id: coin.launch_id, coin_type: coin.coin_type };
-  const [holders, terms, chainSupply] = await Promise.all([
+  const [holders, terms, chainSupply, insights] = await Promise.all([
     readTopHolders(db, [facts], bounds.clockMs, limit),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
+    context.insights && !presaleId && coin.launch_id && !coin.tracked_pool_only &&
+      !context.hiddenKinds.some(kind => kind === "trade_buy" || kind === "trade_sell")
+      ? optionalSource("coin_insights", () => readCoinInsights(db, coin, bounds, context.nowMs), null)
+      : null,
   ]);
   const rows: readonly HolderRow[] = holders.get(coin.coin_type) ?? [];
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];
@@ -407,6 +418,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     price_usd: coin.price_usd,
     price_as_of_ms: coin.price_as_of_ms === null ? null : Number(coin.price_as_of_ms),
     holders: positions,
+    ...(context.insights ? { insights } : {}),
     as_of: asOf,
   };
 }
