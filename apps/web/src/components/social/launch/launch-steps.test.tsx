@@ -247,21 +247,23 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
   assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Recipient Wallet 0x1111…1111 Other shares Holders \d+(?:\.\d+)?%/);
   const aside = launchCard(done);
-  // A wallet fee goes in the money sentence, which is never folded: with no
+  // A wallet fee stays visible: with no
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
-  assert.match(text(paid), /Keep 2 SUI available for launch gas\./);
+  assert.match(text(paid), /Wallet gas reserve 2 SUI/);
   const blast = launchCard({ ...done, networkFees: "blast" });
-  assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
+  assert.doesNotMatch(text(blast), /Wallet gas reserve/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // No estimate repeats the money sentence.
   assert.doesNotMatch(aside, /≈/);
   const buyAside = launchCard({ ...done, draft: { ...done.draft, first_buy: 100 } });
-  // Each amount stays with its unit or ticker: a no-break space joins them, so they never wrap apart.
-  assert.match(buyAside, /You get at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
+  assert.equal(buyAside.match(/% of target/g)?.length, 1);
+  assert.ok(buyAside.indexOf('data-f="first_buy"') < buyAside.indexOf("% of target"));
+  assert.ok(buyAside.indexOf("% of target") < buyAside.indexOf("Advanced"));
+  assert.match(text(buyAside), /Launching locks the curve and pool\./);
   assert.doesNotMatch(buyAside, /≈/);
-  // The one-way door ends the money sentence above Launch; no separate warning card.
+  // The launch action describes the irreversible change without a warning card.
   assert.equal(text(aside).match(/Launching locks the curve and pool\./g)?.length, 1);
   assert.doesNotMatch(aside, /cr-warn|can’t change/);
   // The signatures name the coin by its ticker, as presale Publish does (`Publish $MRDN`).

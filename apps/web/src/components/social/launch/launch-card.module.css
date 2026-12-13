@@ -243,15 +243,20 @@
   align-items: center;
 }
 .buy label, .quantumName { color: var(--ink); font-size: .9375rem; font-weight: 650; }
-.buy label span, .progress, .charge, .allocation, .note, .cost {
+.buy label span, .balance, .progress, .charge, .allocation, .note {
   font-size: .8125rem;
   font-weight: 500;
   color: var(--muted);
 }
 .buy label span { margin-inline-start: .25rem; }
-.buy > span:not(.waitInput) { grid-column: 1 / -1; text-align: end; }
-.progress:not(:empty), .buy:focus-within .progress { min-height: 1.25rem; margin-top: .375rem; }
-.buy input, .fields input { text-align: end; }
+.buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
+.buyLabel > span:empty { display: none; }
+.balance { display: flex; gap: .375rem; align-items: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.balance > svg { width: .875rem; height: .875rem; flex: none; }
+.buy > span:not(.waitInput) { grid-column: 1 / -1; }
+.progress { text-align: end; font-variant-numeric: tabular-nums; }
+.progress:not(:empty) { margin-top: .375rem; }
+.buy input, .fields input, .feeFields input { text-align: end; font-variant-numeric: tabular-nums; }
 .quantum, .charge, .allocation { display: flex; align-items: center; gap: .5rem; font-variant-numeric: tabular-nums; }
 .quantum { min-height: 2.75rem; }
 .quantumName { display: inline-flex; align-items: center; gap: .375rem; }
@@ -260,7 +265,8 @@
 .finish { overflow-anchor: none; display: grid; gap: .625rem; min-width: 0; }
 .charge { justify-content: space-between; }
 .charge b { color: var(--ink); font-size: .875rem; overflow-wrap: anywhere; }
-.cost, .note { text-align: center; margin: 0; overflow-wrap: anywhere; }
+.gas { display: contents; }
+.note { text-align: center; margin: 0; overflow-wrap: anywhere; }
 .finish .launch {
   --action-fill: linear-gradient(var(--blast-light-pink-ink), var(--action-press));
   inline-size: 100%;
@@ -304,12 +310,13 @@
 .advBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 1.25rem;
   padding-block: 1rem;
   margin-inline: 1rem;
   border-top: 1px solid var(--hair);
 }
-.fields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.advBody :global(.cr-field) { row-gap: .75rem; }
+.fields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; align-items: start; }
 .provider { display: flex; min-height: 2.75rem; align-items: center; }
 .allocation { flex-wrap: wrap; justify-content: space-between; }
 .fieldsLabel { align-self: center; font-size: .875rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
@@ -335,7 +342,6 @@
   .pair { gap: 0; padding-block-start: .75rem; }
   .pairLabel { position: absolute; clip-path: inset(50%); }
   .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-  .buy label span { display: block; margin-inline: 0; }
   .detail { position: absolute; clip-path: inset(50%); }
   .summary { grid-template-columns: 1fr 1.15fr 1fr; gap: .375rem; font-size: .75rem; padding-block-end: .75rem; }
   .summary > div:last-child { align-content: space-between; }
@@ -343,7 +349,7 @@
   .summary .unit { font-size: .75rem; gap: .125rem; }
   .summary dd { font-size: .9375rem; }
   .advBody { gap: 1rem; }
-  .feeFields { gap: .75rem; }
+  .fields, .feeFields { gap: 1rem; }
   .feeFields > div { align-self: end; }
   .advanced .advRow, .advanced .advToggle { --control-gap: .375rem; }
 }
@@ -365,6 +371,12 @@
   .pair { padding-block-start: .5rem; }
   .summary { padding-block-end: .5rem; }
 }
+@media (max-width: 560px) and (max-aspect-ratio: 9/19) {
+  .options { gap: .75rem; }
+  .card .pair { padding-block-start: .75rem; }
+  .identity { row-gap: .25rem; }
+  .summary { padding-block-end: .75rem; }
+}
 @media (max-height: 700px) and (min-width: 761px) {
   .options, .finish { gap: .25rem; }
 }
@@ -375,7 +387,7 @@
   .buy { grid-template-columns: minmax(0, 1fr); }
   .buy > :first-child { margin-bottom: .375rem; }
   .quantumName .detail { display: block; }
-  .buy label span { display: inline; }
+  .buyLabel { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) {
   /* A reader who asked for less motion still gets an answer on the way down:

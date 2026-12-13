@@ -202,7 +202,7 @@ test("a raise coin with no price says why it cannot launch", () => {
  * page's only action is the card's, so what a press does is the card's to
  * pin. Mounted, because a press is the behaviour under test.
  */
-test("the money sentence sits right above Launch, and one press starts the launch", async (t) => {
+test("the gas details sit right above Launch, and one press starts the launch", async (t) => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
   const dom = installTestDom();
   const { act } = await import("react");
@@ -227,12 +227,13 @@ test("the money sentence sits right above Launch, and one press starts the launc
 
   const base = ready();
   await show({ ...base, draft: { ...base.draft, first_buy: 1 } });
-  const cost = container.querySelector(".cost")!;
+  const cost = container.querySelector(".gas")!;
   assert.match(text(container.innerHTML), /Creation fee 1 SUI First buy 1 SUI/);
-  assert.match(cost.textContent!, /^You get at least .+ PIP\. Launching locks the curve and pool\.$/);
-  assert.equal(cost.nextElementSibling, container.querySelector("[data-launch]"), "the sentence is directly above Launch");
-  // The ticker takes the shared class, so a long one wraps instead of overflowing.
-  assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["PIP"]);
+  const result = container.querySelector(".progress")!;
+  assert.equal(result.textContent, "0.1% of target");
+  assert.match(cost.textContent!, /^Launching locks the curve and pool\.$/);
+  assert.equal(cost.nextElementSibling, container.querySelector("[data-launch]"), "the cost details are directly above Launch");
+  assert.doesNotMatch(container.textContent!, /You get at least|Min\. received/);
 
   await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   assert.equal(launches, 1, "one press, one launch: no confirm step in between");
@@ -299,6 +300,14 @@ test("a share the draft already pays is shown, not only counted", () => {
   assert.match(text(html), /Team/, "the recipient is named");
   assert.match(text(html), /20%/, "and its share is on the page beside the four that are editable");
   assert.match(text(html), /Adds up to 100%/);
+});
+
+test("first-buy progress is only shown for a positive buy and valid target", () => {
+  const base = ready({ logoUrl: null });
+  const draft = { ...base.draft, first_buy: 1 };
+  assert.match(text(card({ ...base, draft })), /0\.1% of target/);
+  assert.doesNotMatch(text(card({ ...base, draft: { ...draft, graduation_target: 0 } })), /% of target/);
+  assert.doesNotMatch(text(card(base)), /% of target/);
 });
 
 test("a fee error does not invent a first-buy error", () => {

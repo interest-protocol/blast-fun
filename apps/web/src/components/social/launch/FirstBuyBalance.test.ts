@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { portfolioQuery } from "../queries";
+import { balanceSource } from "./FirstBuyBalance";
+
+const token = async () => null;
+const address = "0x" + "1".repeat(64);
+const input = { address, quote: SUI_COIN_TYPE, single: true, token };
+const portfolio = {
+  balances: { sui: { atoms: "4263884140", usd: null }, usdc: { atoms: "0", usd: "0.00" } },
+  positions: [], commitments: null, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null,
+  unavailable: [], wallet_sync: { checkpoint: "10", as_of_ms: 100, status: "ready" as const },
+};
+
+test("a balance uses only the signer's indexed holdings, never another wallet or an unknown coin", t => {
+  const client = createTestQueryClient();
+  t.after(() => client.clear());
+  const single = balanceSource(client, input);
+  const multiple = balanceSource(client, { ...input, single: false });
+  assert.equal(single.snapshot(), null);
+  assert.equal(client.getQueryCache().getAll().length, 0);
+  client.setQueryData(portfolioQuery(token).queryKey, portfolio);
+  assert.equal(single.snapshot(), "4.26");
+  assert.equal(balanceSource(client, { ...input, quote: USDC_COIN_TYPE }).snapshot(), "0");
+  assert.equal(multiple.snapshot(), null);
+  const scoped = portfolioQuery(token, undefined, true, address).queryKey;
+  client.setQueryData(scoped, { ...portfolio, balances: { ...portfolio.balances, sui: { atoms: "1", usd: null } } });
+  assert.equal(multiple.snapshot(), "0.000000001");
+  assert.equal(balanceSource(client, { ...input, quote: "unlisted" }).snapshot(), null);
+  client.setQueryData(scoped, { ...portfolio, wallet_sync: { ...portfolio.wallet_sync, status: "stale" } });
+  assert.equal(single.snapshot(), null);
+});
+
+test("invalidation and failed refresh hide retained amounts for both wallet and single-account reads", async t => {
+  for (const wallet of [undefined, address]) {
+    const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+    t.after(() => client.clear());
+    const source = balanceSource(client, input);
+    let shown = source.snapshot();
+    const unsubscribe = source.subscribe(() => { shown = source.snapshot(); });
+    t.after(unsubscribe);
+    const queryKey = portfolioQuery(token, undefined, true, wallet).queryKey;
+    client.setQueryData(queryKey, portfolio);
+    assert.equal(shown, "4.26");
+    await client.invalidateQueries({ queryKey, exact: true });
+    assert.equal(shown, null);
+    client.setQueryData(queryKey, portfolio);
+    assert.equal(shown, "4.26");
+    await assert.rejects(client.fetchQuery({ queryKey, staleTime: 0, queryFn: async () => { throw new Error("offline"); } }));
+    assert.ok(client.getQueryData(queryKey));
+    assert.equal(shown, null);
+  }
+});

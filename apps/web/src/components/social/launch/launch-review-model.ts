@@ -1,10 +1,7 @@
-import { firstBuyMemeOut, type LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
-import { groupedExact } from "@blast/core/lib/exact-amount.ts";
+import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import { cetusPaused, CETUS_MOVED_NOTE, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
-import { amountWith } from "../coins/coin-model";
-import { INITIAL_LAUNCH_GAS_RESERVE_MIST } from "@blast/core/web/contracts/launch.ts";
-import { QUOTE_PRICE_MISSING, selectedPostQuantum, type LaunchState } from "./launch-store";
+import { QUOTE_PRICE_MISSING, type LaunchState } from "./launch-store";
 
 /**
  * What to name in "Fix … to launch." — the places a creator can see on the
@@ -45,9 +42,6 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   return blockedLine(missing, places, "launch") ?? (uploading ? "Wait for the images to finish uploading." : null);
 }
 
-/** What a launch with no ticker yet is called in the money sentence. */
-const symbolOf = (state: LaunchState) => state.draft.symbol || "tokens";
-
 /**
  * How a sentence names the coin being launched: its ticker where it has one.
  * Written `$PIP`, which `TickerText` sets in the shared class at the render
@@ -70,30 +64,6 @@ export function launchPublishBlocked(state: LaunchState, ready: boolean): boolea
   // who just lowered their first buy presses: `runLaunch` resumes from the
   // steps already on chain. Only a launch that exists ends the action.
   return !ready || !state.selfAddress || state.phase !== "ready" || state.saveConflict || state.checkingDraftEdit || state.publishedLaunchId !== null || state.logoPreview !== null || state.coverPreview !== null;
-}
-
-/** Whole tokens, short and rounded down, so "at least" stays true: `1.2M`, `840`. */
-const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: value >= 1_000 ? 1 : 2, roundingMode: "floor" }).format(value);
-
-/** The one-way door, said once, at the end of the money sentence above Launch (no separate card). */
-const LAUNCH_LOCK = "Launching locks the curve and pool.";
-
-/** The card lists each charge separately. Only a valid draft can quote a minimum return. */
-export function launchCostSentence(state: LaunchState): string | null {
-  const { draft, rules } = state;
-  if (!rules) return null;
-  const postQuantum = selectedPostQuantum(state);
-  const reserve = groupedExact({ n: INITIAL_LAUNCH_GAS_RESERVE_MIST, scale: 9 }, 9);
-  // A wallet fee goes in the money sentence, never only in a fold: the creator
-  // pays launching's network fees (owner ruling 2026-12-05), and with no
-  // creation fee and no first buy this line is the only place they are named
-  // before Launch. The amount is not known until the server builds each step.
-  const gas = postQuantum
-    ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
-    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : `Keep ${reserve} SUI available for launch gas. `) : "";
-  if (draft.first_buy <= 0) return `${gas}${LAUNCH_LOCK}`;
-  const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  return `You get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
 
 /**

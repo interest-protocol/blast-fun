@@ -11,13 +11,13 @@ import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
+import { INITIAL_LAUNCH_GAS_RESERVE_MIST } from "@blast/core/web/contracts/launch.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
 import { AlertCircleIcon, CheckIcon, PlusIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
-import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { ppmPct } from "@blast/core/web/format.ts";
 import {
   LAUNCH_DESCRIPTION_MAX,
@@ -41,10 +41,11 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { cx } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
+import { FirstBuyBalance } from "./FirstBuyBalance";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, advancedRowOfIssue, visibleIssues, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
-import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
+import { launchBlockedReason, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
 import styles from "./launch-card.module.css";
 
@@ -633,11 +634,16 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
   return (
     <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
       <div className={styles.buy}>
-        <label htmlFor={id}>First buy <span>Optional</span></label>
-        <Field describedBy={progress ? id + "-progress" : undefined} form={form} id={id} label={`Your first buy in ${unit}`} path="first_buy" suf={<Unit symbol={unit} />} type="money" />
+        <div className={styles.buyLabel}>
+          <label htmlFor={id}>First buy <span>Optional</span></label>
+          <span id={id + "-balance"}>
+            <FirstBuyBalance accountId={state.accountId} address={state.selfAddress} quote={state.draft.quote_type}><Unit symbol={unit} /></FirstBuyBalance>
+          </span>
+        </div>
+        <Field describedBy={`${id}-balance ${id}-progress`} form={form} id={id} label={`Your first buy in ${unit}`} path="first_buy" suf={<Unit symbol={unit} />} type="money" />
         <CrErr message={shown(form, "first_buy")} path="first_buy" />
         <span className={styles.progress} id={id + "-progress"} role="status">
-          {progress && <>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of the {launchAmount(target)} {unit === "SUI" ? <Unit symbol={unit} /> : unit} raise target</>}
+          {progress && <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of target</span>}
         </span>
       </div>
     </fieldset>
@@ -768,7 +774,7 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
   const blocked = launchPublishBlocked(state, true);
   const visible = visibleIssues(state, issues);
   const reason = launchBlockedReason(state, visible) ?? (visible.length < issues.length ? "Loading starting amounts…" : null);
-  const cost = blocked || !ready ? null : launchCostSentence(state);
+  const showGas = ready && !blocked;
   const id = useId();
   const quantum = selectedPostQuantum(state);
   const fee = BigInt(form.rules.creation_fee) + BigInt(quantum?.fee_mist ?? 0);
@@ -783,13 +789,15 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
       </div>}
       {reason ? (
         <p className={styles.note} id={id} role="status">{reason}</p>
-      ) : cost ? (
-        <p className={styles.cost} id={id}>
-          <TickerText symbols={[draft.symbol]} text={cost} />
-        </p>
+      ) : showGas ? (
+        <div className={styles.gas} id={id}>
+          <LaunchGas state={state} />
+          <span className="sr-only">Launching locks the curve and pool.</span>
+        </div>
       ) : null}
       <Button
-        aria-describedby={reason || cost ? id : undefined}
+        aria-describedby={reason || showGas ? id : undefined}
+        title={showGas ? "Launching locks the curve and pool." : undefined}
         className={styles.launch}
         data-launch=""
         disabled={blocked}
@@ -801,6 +809,19 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
       </Button>
     </div>
   );
+}
+
+function LaunchGas({ state }: Readonly<{ state: LaunchState }>) {
+  if (selectedPostQuantum(state)) return <>
+    <div className={styles.charge}><span>Publishing gas</span><b>Blast pays</b></div>
+    <div className={styles.charge}><span>Registration &amp; launch gas</span><b>You pay</b></div>
+  </>;
+  if (state.networkFees !== "wallet") return null;
+  if (state.publishing) return <div className={styles.charge}><span>Network fees</span><b>You pay</b></div>;
+  return <div className={styles.charge}>
+    <span>Wallet gas reserve</span>
+    <b>{sui(INITIAL_LAUNCH_GAS_RESERVE_MIST)} <Unit symbol="SUI" /></b>
+  </div>;
 }
 
 function sui(mist: bigint | string): string {

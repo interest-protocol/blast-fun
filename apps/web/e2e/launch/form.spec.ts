@@ -57,6 +57,9 @@ for (const frame of ["phone", "desktop"] as const) {
     }));
     assert.ok(offsets.every(offset => Math.abs(offset) <= 1), `SUI must align with FDV digits (offsets: ${offsets})`);
     assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in SUI");
+    const balance = settings.getByTitle("Wallet balance");
+    await balance.waitFor();
+    assert.match(await balance.textContent() ?? "", /140\.1 SUI/);
     await field(page, "name").fill("Northern Lights");
     await field(page, "symbol").fill("GLOW");
     await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
@@ -126,7 +129,14 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
     await editor.press("Enter");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
+  const balance = settings.getByTitle("Wallet balance");
+  await balance.waitFor();
+  const reads: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/social/me/portfolio") reads.push(request.url());
+  });
   await button(page, /^USDC$/).click();
+  assert.match(await balance.textContent() ?? "", /25 USDC/);
   assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
   for (const symbol of ["WAL", "DEEP"]) {
     await settings.locator("[data-more]").click();
@@ -137,12 +147,16 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
     await page.getByRole("dialog").getByRole("button", { name: symbol }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     assert.match(await settings.locator("[data-more]").innerText(), new RegExp(symbol));
+    assert.equal(await balance.count(), 0, "an unknown holding must not show a zero or the last pair");
   }
   await button(page, /^SUI$/).click();
   await field(page, "first_buy").fill("0.1");
-  await settings.getByText(/<0.1% of the/).waitFor();
+  await settings.getByText(/<0\.1% of target/).waitFor();
   await field(page, "first_buy").fill("100");
-  await settings.getByText(/% of the .* SUI raise target/).waitFor();
+  await settings.getByText(/^10\.6% of target$/).waitFor();
+  assert.doesNotMatch(await settings.innerText(), /You get at least|Min\. received/);
+  assert.deepEqual(reads, [], "changing pairs and entering the buy must not fetch balances");
+  assert.ok(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   const quantum = settings.getByRole("switch", { name: "Post-quantum publishing" });
   await settings.getByText(/^\+2.5/).first().waitFor();
   await quantum.click();
@@ -150,7 +164,9 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   const upload = page.waitForResponse(response => response.url().includes("/logo?") && response.request().method() === "PUT");
   await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
   assert.ok((await upload).ok());
-  await settings.getByText(/Launching locks/).waitFor();
+  await settings.getByText("Publishing gas", { exact: true }).waitFor();
+  await settings.getByText("Registration & launch gas", { exact: true }).waitFor();
+  assert.doesNotMatch(await settings.innerText(), /Blast covers publishing gas|Your wallet pays registration/);
   await button(page, /^Preview/).click();
   const preview = page.getByRole("dialog");
   await preview.getByText("GLOW").waitFor();
@@ -175,6 +191,16 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await button(page, /^Replace logo/).waitFor();
   assert.equal(await field(page, "symbol").inputValue(), "GLOW");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test("hidden amounts stay private in the first buy row", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path: "/launch", signedIn: true, storage: { "blast.hideBal": "true" } });
+  await field(page, "first_buy").waitFor();
+  await page.locator('[data-blast-ui][data-amounts="hidden"]').first().waitFor();
+  await button(page, /^USDC$/).click();
+  const form = page.locator("[data-launch-page]");
+  assert.equal(await form.getByTitle("Wallet balance").count(), 0);
+  assert.doesNotMatch(await form.textContent() ?? "", /140\.1 SUI|25 USDC/);
 });
 
 test("failed logo upload leaves the draft editable and the requirement visible", async t => {
