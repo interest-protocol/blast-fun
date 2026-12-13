@@ -89,6 +89,8 @@ export function canonicalHomePath(pathname: string): string {
 export type ShellActionName =
   | "openSignIn"
   | "openAccountSignIn"
+  | "openHomeSearch"
+  | "openHomeSwap"
   | "openSearch"
   | "openNotifications"
   | "openFund"

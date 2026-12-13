@@ -16,7 +16,8 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
-import { missingFigureWords, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { readableUsdPrice } from "../../../../../lib/market-format.ts";
+import { missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
@@ -87,6 +88,17 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   );
 }
 
+/** Keep the exact side counts and price available without squeezing the
+ * figures or moving a touch target. A new fill takes precedence briefly. */
+function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined) {
+  if (pop) return tradeDescription(pop);
+  const price = coin.priceUsd ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
+  const recent = coin.activity?.recentVolume;
+  const sides = coin.activity?.tradeSides;
+  const counts = sides && (shownCount(sides.buys) || shownCount(sides.sells)) ? sides.label : null;
+  return [price, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
+}
+
 type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;
 
 /**
@@ -103,12 +115,12 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
 function RichLink({ coin, className, enter, pop, chart, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
-  const { marketCap, change } = useFigures(coin);
+  const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -137,12 +149,12 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
 
 /** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. Its line is held to one row too. */
 function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
-  const { marketCap, change } = useFigures(coin);
+  const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
@@ -187,13 +199,13 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
  * The market cap and change, rolling only the digits a live update changed. A figure nobody knows yet
  * shows nothing: a dash or a "New" in a number column reads as a broken board.
  */
-function useFigures(coin: PhoneCoin) {
+function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
   return {
-    // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
-    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    // A market cap or rise at the top of its lane is bold (`laneStandouts`).
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 

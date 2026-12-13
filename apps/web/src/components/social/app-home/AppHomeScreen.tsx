@@ -7,7 +7,9 @@ import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contract
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
-import type { AppHomePrefs } from "./app-home-model";
+import { useListRestoration } from "#web/components/blast-ui/list-restoration.ts";
+
+import { parseAppHomePrefs, type AppHomePrefs } from "./app-home-model";
 import { DesktopHome } from "./desktop/DesktopHome";
 import { PhoneHome } from "./PhoneHome";
 import { useUnreadPosts } from "./posts/use-unread-posts.ts";
@@ -52,6 +54,11 @@ function HomeReceiptDock() {
  */
 export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: AppHomeScreenProps) {
   const [prefs, update] = useHomePrefs(initialPrefs);
+  // Snapshot only list choices. Positions and Following are URL-backed, and
+  // wallet data, balances and financial presets never enter browser history.
+  const list = useListRestoration("home", prefs, (saved) => {
+    update(() => parseAppHomePrefs(JSON.stringify(saved)));
+  }, { restoreOnMount: "history-traversal" });
   // After the prefs: on a return to Home they come from the cookie, the tab the trader left Home on.
   const onPhone = useOnPhone();
   const seedsReady = useHomeSeeds(seeds, nowMs, prefs, onPhone !== null);
@@ -63,11 +70,13 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   return <QuickBuyWalletPending value={wait}>
     {wait ? <span id={wait.id} hidden>{wait.text}</span> : null}
     <HomeReceiptDock />
-    <div className={styles.phoneTree}>
-      {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
-    </div>
-    <div className={styles.wideTree}>
-      {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+    <div className={styles.history} ref={list}>
+      <div className={styles.phoneTree}>
+        {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+      </div>
+      <div className={styles.wideTree}>
+        {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+      </div>
     </div>
     {runner}
   </QuickBuyWalletPending>;

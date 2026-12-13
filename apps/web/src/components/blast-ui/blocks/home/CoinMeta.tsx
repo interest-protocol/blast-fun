@@ -27,7 +27,7 @@ export type CoinMetaProps = Readonly<{
   holders?: number | null;
   holderChange?: RecentHolderChange;
   activity?: CoinActivityView;
-  /** The figures at the top of the lane (`laneStandouts`), drawn pink. */
+  /** The figures at the top of the lane (`laneStandouts`), in bold. */
   standout?: Standouts;
   /**
    * Keep the line to one row, so every row in a lane has the same height. A part that does not fit
@@ -42,7 +42,7 @@ export type CoinMetaProps = Readonly<{
    * where the lane shows no age, so the line ranks the coin's own figures and the rest take turns in
    * the last slot. Buys and sells stay off it whatever their rank: `19 buys · 8 sells` does not fit
    * the line at all, and a turn that shows nothing is worse than a figure that waits. The
-   * five-minute holder move also stays off, but holders arriving fast still turn the count pink and
+   * five-minute holder move also stays off, but holders arriving fast still emphasize the count and
    * say so in the spoken label, since colour alone is not a signal everyone gets.
    */
   compact?: boolean;
@@ -72,7 +72,7 @@ type Part = Readonly<{ key: string; node: ReactNode; speak?: string }>;
 
 function holderPart(holders: number | null | undefined, holderChange: RecentHolderChange | undefined, top = false, compact = false): Part | null {
   if (holders) {
-    // A narrow row draws the fast-growth signal as pink alone, having dropped the "+24 5m" that carries
+    // A narrow row draws the fast-growth signal in bold, having dropped the "+24 5m" that carries
     // it in words. Colour is not a signal a reader or a colour-blind eye gets, so the words go in the
     // spoken label instead of being lost with the figure.
     const fast = fastHolderGrowth(holders, holderChange);
@@ -204,7 +204,7 @@ function planFigures({ activity, age, compact, holderChange, holders, holderCoun
  * fell off. A coin with only one figure worth showing never rotates at all.
  * The volume carries no window: the lane's header already names it. The 5-minute volume is left
  * out, because it read as a price (Jose, 2026-12-08). The holder count and the volume are the line's white figures, so they
- * read at a glance. Pink is signal: any figure at the top of its lane (`laneStandouts`), and holders
+ * read at a glance. Extra weight marks any figure at the top of its lane (`laneStandouts`), and holders
  * arriving fast (`fastHolderGrowth`). Each part draws its own dot,
  * so a part that drops off the end of a one-line row takes its dot with it; each keeps its own key,
  * so a part that comes or goes never remounts its neighbours' live figures.

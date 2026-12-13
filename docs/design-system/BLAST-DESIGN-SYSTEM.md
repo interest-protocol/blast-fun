@@ -272,6 +272,26 @@ show signed market changes, and use the existing event colors for live activity.
 Measure both themes. Hover, focus and data updates keep inline controls and
 market rows the same height.
 
+### Trading surfaces and live figures
+
+Use the shared shell for the rail, page gutter and account controls. Preserve the
+selected tab, filters, visible row and keyboard focus when a trader returns.
+Keep one fade per surface, including its sticky heading. The top catches light
+and the bottom fades into the page. Avoid an inset outline or seam. Use the
+solid fallback when contrast or transparency preferences require it.
+
+Use market ink and tabular digits for neutral amounts. Extra weight can mark a
+lane leader. Gains and losses include a sign and use the direction tokens. Keep
+flat changes neutral and distinguish unavailable data from zero. Name the time
+window, associate age with the trade, and show entry and returns only for an open
+position. Allow whole detail groups to wrap.
+
+Keep action targets still during updates. A fresh trade takes priority over a
+digit roll, with amber reserved for the largest trade cue. Do not replay old
+trades on reconnect. Keep the last observations visible during recovery, mark
+delayed data and clear the warning when the subscribed data arrives. Respect
+reduced motion without removing the information.
+
 [Reference reviewed in Chrome on 2026-12-07](https://x.com/blast__jose).
 
 ## Product hierarchy

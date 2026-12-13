@@ -1,5 +1,5 @@
 /* Before the width is known both Home trees render: CSS shows the one that fits. */
-.phoneTree, .wideTree { display: contents; }
+.history, .phoneTree, .wideTree { display: contents; }
 @media (min-width: 761px) { .phoneTree { display: none; } }
 @media (max-width: 760px) { .wideTree { display: none; } }
 
@@ -9,6 +9,6 @@
   visibility: hidden;
 }
 
-:global([data-top-receipt]) ~ :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
+:global([data-top-receipt]) ~ .history :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
   visibility: hidden;
 }

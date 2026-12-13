@@ -1,11 +1,11 @@
-import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, subtractExact, unitsAt } from "@blast/core/web/exact-amount.ts";
+import { divideExact, exactAtoms, exactDecimal, exactText, groupedExact, multiplyExact, shiftExact, subtractExact, unitsAt, type Exact } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 
 /** A holder's coin in the account's PnL: the basis of the coins its history accounts for (null when unknown), and those coins, in atoms. */
 export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance">;
 
-/** "In at $12K · +$340 · +600%": the market cap the holder bought in at, and the P&L at today's. */
+/** "Entry cap $12K · +$340 · +600%": the market cap the holder bought in at, and the P&L at today's. */
 export type HolderLine = Readonly<{ entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
 
 /**
@@ -31,12 +31,17 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   const flat = unitsAt(move, 2, "half-up") === 0n;
   const tone = flat ? "flat" : gain ? "up" : "down";
   const sign = tone === "up" ? "+" : tone === "down" ? "−" : "";
-  const ratio = divideExact(move, basis, 4);
-  const percent = ratio && !flat ? Math.round(Number(exactText(ratio)) * 100) : 0;
+  const ratio = divideExact(move, basis, 3);
+  if (!ratio) return null;
   return {
     entry: readableUsd(exactText(entry)),
     pnl: flat ? "$0" : `${sign}${readableUsd(exactText(move))}`,
-    percent: `${sign}${percent.toLocaleString("en-US")}%`,
+    percent: flat ? "0%" : `${sign}${gainPercent(ratio)}%`,
     tone,
   };
+}
+
+/** A non-flat P&L must not read as signed zero. Keep tenths without rounding up to a milestone. */
+function gainPercent(ratio: Exact) {
+  return ratio.n === 0n ? "<0.1" : groupedExact(shiftExact(ratio, -2), 1);
 }

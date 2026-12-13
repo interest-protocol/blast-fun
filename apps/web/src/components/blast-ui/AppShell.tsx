@@ -58,6 +58,7 @@ import { ShellAvatarRenderer, type RenderAvatar } from "./shell-avatar-renderer.
 import { ToastProvider, useToast } from "./Toasts";
 import { useToastAfterReload } from "./reload-toast";
 import { TooltipGroup } from "./TooltipGroup";
+import { useHeaderExtras } from "./header-extras.tsx";
 import { useRailOpen } from "./use-rail-open.ts";
 import { applyTheme, setShellPref, useShellPrefs } from "./use-shell-prefs";
 import { SITE_DOCS_URL, SITE_MAP_URL, SITE_TELEGRAM_URL, SITE_X_URL } from "#web/lib/site.ts";
@@ -200,10 +201,10 @@ function ShellChrome({ header, dock }: Readonly<{ header?: ReactNode; dock?: Rea
   </>;
 }
 
-/** The fallback header and the shell rail hand a focused control to the board's matching one. */
+/** The fallback phone header hands a focused control to the board's matching one. */
 function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
   const focused = document.activeElement;
-  if (!(focused instanceof HTMLElement) || !(fallback.contains(focused) || focused.closest("[data-shell-rail]"))) return null;
+  if (!(focused instanceof HTMLElement) || !fallback.contains(focused)) return null;
   const name = focused.getAttribute("aria-label");
   const selector = focused.hasAttribute("data-header-launch")
     ? "[data-header-launch]"
@@ -225,7 +226,7 @@ function StreamingHomeHeader({ onSearch, onSwap }: Readonly<{
     const needsHomeMarker = !CSS.supports("selector(:has(*))");
     const sync = () => {
       const shown = [...shell.querySelectorAll<HTMLElement>("[data-desktop-home], [data-phone-home]")]
-        .find((board) => board.querySelector("[data-header-launch]")?.getClientRects().length);
+        .find((board) => (board.hasAttribute("data-desktop-home") ? board : board.querySelector("[data-header-launch]"))?.getClientRects().length);
       if (!shown) {
         delete shell.dataset.homeBoard;
         return;
@@ -379,6 +380,29 @@ function tabMenuPlacement(): BlastMenuPlacement {
   return { side: "top", align: "end", sideOffset: 14, alignOffset: -6, avoid: "shift", originX: "calc(100% - 1.5rem)" };
 }
 
+function RailPlaces({ current, onSearch, onSwap }: Readonly<{
+  current: ShellNavKey | null; onSearch: () => void; onSwap: () => void;
+}>) {
+  const keys = useHeaderExtras().railKeys;
+  return <>
+    <Link aria-current={current === "launch" ? "page" : undefined} aria-keyshortcuts={keys?.launch} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} data-header-launch="" href={LAUNCH_PATH} prefetch>
+      <PlusIcon />
+      <RailLabel>Launch</RailLabel>
+    </Link>
+    <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
+    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.swap} aria-label="Swap" className={styles.navItem} onClick={onSwap}>
+      <SwapIcon />
+      <RailLabel>Swap</RailLabel>
+    </Button>
+    <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
+    <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts={keys?.search ?? "/"} aria-label="Search" className={styles.navItem} onClick={onSearch}>
+      <SearchIcon />
+      <RailLabel>Search</RailLabel>
+      {!keys && <RailLabel end><kbd className={styles.railKey}>/</kbd></RailLabel>}
+    </Button>
+  </>;
+}
+
 /** A rail control's name, shown beside its icon while the rail is open. The control's own `aria-label` names it. */
 function RailLabel({ children, end = false }: Readonly<{ children: ReactNode; end?: boolean }>) {
   return <span aria-hidden="true" className={end ? styles.navEnd : styles.navLabel}>{children}</span>;
@@ -510,6 +534,8 @@ function ShellFrame({
   };
 
   const runOr = (name: ShellActionName) => () => {
+    if (home && name === "openTrade" && run("openHomeSwap")) return;
+    if (home && name === "openSearch" && run("openHomeSearch")) return;
     run(name);
   };
 
@@ -522,27 +548,13 @@ function ShellFrame({
 
   return (
     <>
-      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
+      <div className={styles.shell} data-account={Boolean(account) || undefined} data-home={home || undefined} data-home-header={homeHeader || undefined} data-portfolio={pageIdentity(pathname) === PORTFOLIO_PATH || undefined} data-navigated={navigated || undefined} data-no-aside={noAside || undefined}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="" {...railOpen}>
           <Link aria-label="Blast home" className={styles.railBrand} href={HOME_PATH}>
             <BrandMark />
             <RailLabel>Blast</RailLabel>
           </Link>
-          <Link aria-current={current === "launch" ? "page" : undefined} aria-label="Launch" className={clsx(styles.navItem, styles.railLaunch)} data-header-launch="" href={LAUNCH_PATH} prefetch>
-            <PlusIcon />
-            <RailLabel>Launch</RailLabel>
-          </Link>
-          <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-          <Button variant="nav" aria-haspopup="dialog" aria-label="Swap" className={styles.navItem} onClick={runOr("openTrade")}>
-            <SwapIcon />
-            <RailLabel>Swap</RailLabel>
-          </Button>
-          <RailItem current={current} href={PORTFOLIO_PATH} icon={<PieIcon />} item="portfolio" label="Portfolio" />
-          <Button variant="nav" aria-haspopup="dialog" aria-keyshortcuts="/" aria-label="Search" className={styles.navItem} onClick={runOr("openSearch")}>
-            <SearchIcon />
-            <RailLabel>Search</RailLabel>
-            <RailLabel end><kbd className={styles.railKey}>/</kbd></RailLabel>
-          </Button>
+          <RailPlaces current={current} onSearch={runOr("openSearch")} onSwap={runOr("openTrade")} />
           <RailMore />
           <div className={styles.railFooter}>
             <ServiceStatus />

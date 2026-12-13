@@ -29,7 +29,7 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
   const { author } = post;
   const meta = author.handle ? `${author.handle} · ${post.ago}` : post.ago;
   return (
-    <article className={clsx("hp", post.fresh && "k-new", post.open && "hp-x")} data-pid={post.id}>
+    <article className={clsx("hp", post.fresh && "k-new", post.open && "hp-x")} data-list-row={post.id} data-pid={post.id}>
       <div>
         {author.kind === "team" ? (
           <Tile decorative src={author.logo} symbol={author.symbol} tone={tileTint(author.tone)} toneKey={author.toneKey} />
@@ -91,7 +91,7 @@ function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
         {figure ? (
           <span className="k-row-sub">
             {coin.marketCap ? "MC " : "Price "}
-            <span aria-hidden="true" className={coin.marketCap && coin.standout?.marketCap ? standout.pink : undefined}>
+            <span aria-hidden="true" className={coin.marketCap && coin.standout?.marketCap ? standout.emphasis : undefined}>
               <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
             </span>
             <span className="vh">{figure}</span>
@@ -100,7 +100,7 @@ function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
       </span>
       {/* The board draws the phone's change as one run; the market cap's digits carry the roll. */}
       {coin.change ? (
-        <Delta className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} dir={coin.change.dir} text={coin.change.text} />
+        <Delta className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} dir={coin.change.dir} text={coin.change.text} />
       ) : null}
     </Link>
   );

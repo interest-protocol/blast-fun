@@ -38,7 +38,7 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
     assert.equal(await tab.getAttribute("aria-keyshortcuts"), key);
   }
 
-  const homeControls = page.locator('.hm-lhd, [data-header-money], nav[aria-label="Main"], [data-desktop-corner]');
+  const homeControls = page.locator('.hm-lhd, [data-header-money], [data-shell-rail], [data-desktop-corner]');
   assert.equal(await homeControls.locator(".k-key, kbd").count(), 0);
 
   await body.press("/");

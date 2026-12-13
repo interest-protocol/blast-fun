@@ -8,7 +8,7 @@ import type { CoinCreator, CoinStats } from "../coin-stats.ts";
 import { holdersLabel, type RecentHolderChange } from "../holder-count-text.ts";
 import { presaleQuickBuyText } from "../presale-quick-buy-text.ts";
 
-/** The row figures that can stand out in their lane; each one true is drawn pink. */
+/** The row figures that can stand out in their lane; each selected figure is bold. */
 export type Standouts = Readonly<Partial<Record<"marketCap" | "change" | "holders" | "volume" | "buys" | "liquidity", boolean>>>;
 
 /**
@@ -60,7 +60,7 @@ export type DesktopCoin = Readonly<{
   stats?: CoinStats;
   /** The read that carries the stats and the creator is on the way: they draw same-size placeholders. */
   statsPending?: boolean;
-  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
 }>;
 

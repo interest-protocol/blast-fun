@@ -1,3 +1,4 @@
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -26,7 +27,7 @@ export function PortfolioRailLoading() {
     <div
       aria-busy="true"
       role="status" aria-label="Loading watchlist"
-      className={clsx("card", styles.listCard)}
+      className={clsx("card", fadeCard.surface, styles.listCard)}
       data-route-loading="rail"
     >
       <h3 className={styles.lcH}>

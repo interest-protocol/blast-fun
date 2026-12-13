@@ -524,7 +524,7 @@ test("lane: a rank-only row reads its market from the one rule the figures use",
   assert.equal(rankedHomeColumn(ranked({ lifecycle: "live", venue: "blast_curve" })), "new");
 });
 
-test("pink marks the top of a lane: twice the lane median, or holders arriving fast", () => {
+test("weight marks the top of a lane: twice the lane median, or holders arriving fast", () => {
   // Median of the traded coins ($10, $20, $30, $90) is $25: only $90 clears $50. A whale does not
   // move the median, untraded coins are ignored, and a lane of one never highlights itself.
   assert.deepEqual(standoutValues(["10", "20", "30", "90", null, "0"]), [false, false, false, true, false, false]);
@@ -537,7 +537,7 @@ test("pink marks the top of a lane: twice the lane median, or holders arriving f
   assert.equal(fastHolderGrowth(2, { count: 3, expiresAtMs: 0 }), false, "under 10 holders stays white");
 });
 
-test("pink is a rule of every Home list: Trending and Following mark their own top rows", () => {
+test("emphasis is a rule of every Home list: Trending and Following mark their own top rows", () => {
   const caps = ["10000.00", "12000.00", "11000.00", "90000.00"];
   const rows = caps.map((cap, index) => coin(`k${index}`, { market_cap_usd: cap }));
   // A ranked-only row (details on the way) has no figures to compare, so it neither gets nor shifts a standout.

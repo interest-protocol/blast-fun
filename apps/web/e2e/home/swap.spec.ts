@@ -25,7 +25,7 @@ test("phone: the tab bar's Swap opens the swap sheet on V2 Home", async (t) => {
 });
 
 const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
-const rail = (page: Page) => page.getByRole("navigation", { name: "Main" });
+const rail = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 const swapDialog = (page: Page) => page.getByRole("dialog").filter({ visible: true }).first();
 const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(/^0x0*/, "");
 

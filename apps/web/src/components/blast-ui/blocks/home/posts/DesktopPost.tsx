@@ -26,7 +26,7 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
   const { author } = post;
   const meta = author.handle ? `${author.handle} · ${post.ago}` : post.ago;
   return (
-    <article className={clsx("hp hpp", post.fresh && "k-new", post.open && "hp-x")} data-pid={post.id} data-t={post.coin?.symbol}>
+    <article className={clsx("hp hpp", post.fresh && "k-new", post.open && "hp-x")} data-list-row={post.id} data-pid={post.id} data-t={post.coin?.symbol}>
       <div className="hp-av">
         {author.kind === "team" ? (
           <PostArt logo={author.logo} symbol={author.symbol} />
@@ -100,21 +100,21 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
   );
 }
 
-/** The well's figures (`hp-qv`): market cap (or price) and the change, pink when they stand out on the list. */
+/** The well's figures (`hp-qv`): market cap (or price) and the change, bold when they stand out on the list. */
 function CoinFigures({ coin }: Readonly<{ coin: PostCoin }>) {
   const figure = coin.marketCap ?? coin.price;
   if (!figure && !coin.change) return null;
   return (
     <span aria-hidden="true" className="hp-qv num">
       {figure ? (
-        <span className={clsx("hp-mc", coin.marketCap && coin.standout?.marketCap && standout.pink)}>
+        <span className={clsx("hp-mc", coin.marketCap && coin.standout?.marketCap && standout.emphasis)}>
           <RollText before={coin.marketCap ? coin.before?.marketCap : undefined} text={figure} tick={coin.tick} />
         </span>
       ) : null}
       {coin.change ? (
         <Delta
           before={coin.before?.change}
-          className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined}
+          className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined}
           digits
           dir={coin.change.dir}
           text={coin.change.text}

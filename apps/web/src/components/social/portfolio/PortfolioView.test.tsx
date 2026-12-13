@@ -299,9 +299,10 @@ test("R3-74: the holdings card keeps its row geometry and sticks below the measu
   const css = readFileSync(new URL("./Portfolio.module.css", import.meta.url), "utf8");
   // The board's row: the 40px mark column, the name, the 96px line, the 132px value and the chevron.
   assert.match(css, /grid-template-columns: 40px minmax\(0, 1fr\) 96px 132px 18px;/);
-  assert.match(css, /\.tabs \{\s*position: sticky;\s*top: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--shell-topbar-height, 56px\)\);/);
-  assert.match(css, /\.tabs \{ top: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--shell-topbar-height, 104px\)\);/);
-  assert.match(css, /\.hold \{ padding: 16px 10px 10px; border-radius: 24px;/);
+  assert.match(css, /\.tabs \{\s*position: sticky;\s*top: var\(--card-pin\);/);
+  assert.match(css, /--card-pin: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--shell-header-height, 64px\)\);/);
+  assert.match(css, /--card-pin: calc\(env\(safe-area-inset-top, 0px\) \+ var\(--shell-topbar-height, 104px\)\);/);
+  assert.match(css, /\.hold \{[^}]*padding: 16px 10px 10px; border-radius: 24px;/);
   assert.match(css, /@media \(max-width: 1219px\) and \(min-width: 761px\) \{\s*\.sp \{ display: none; \}/);
 });
 

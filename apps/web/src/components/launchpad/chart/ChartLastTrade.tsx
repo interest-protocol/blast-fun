@@ -1,7 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
-import { SolidActivity } from "../activity/SolidActivity.tsx";
+import { SolidActivity, type SolidCue } from "../activity/SolidActivity.tsx";
 import { solidLarge, solidNativeAmount } from "../activity/solid-event.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactDecimal, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -116,14 +116,24 @@ function SolidHeadline({ trade, source, cue, large, playSound, showAge }: Readon
   const status = useTradeNotice(cue, playSound, large && !amountsHidden);
   const amount = trade && solidNativeAmount(trade.quoteAmount, source.decimals, source.symbol);
   const sameTrade = trade?.cursor === source.trade?.cursor;
+  const activity: SolidCue | null = trade && amount ? {
+    cursor: trade.cursor, kind: trade.side, amount, fresh: cue !== null,
+    large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
+    venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
+  } : null;
+  return <TradeHeadline activity={activity} labelled={showAge} timestamp={trade?.timestampMs} status={status} />;
+}
+
+/** Keep SolidActivity mounted before the first event so it can distinguish a new print from history. */
+export function TradeHeadline({ activity, labelled = true, timestamp, status }: Readonly<{
+  activity: SolidCue | null; labelled?: boolean; timestamp?: number; status?: RefObject<HTMLSpanElement | null>;
+}>) {
+  const showLabel = labelled && activity !== null;
   return <span data-chart-last-trade="headline">
-    {showAge && trade && <TradeAge at={trade.timestampMs} />}
-    <SolidActivity cue={trade && amount ? {
-      cursor: trade.cursor, kind: trade.side, amount, fresh: cue !== null,
-      large: large || solidLarge(trade.usd ?? (sameTrade ? source.tradeUsd : null)),
-      venue: sameTrade ? source.venue ?? source.poolKey?.split(":")[0] : trade.venue,
-    } : null} />
-    <span className="sr-only" role="status" ref={status} />
+    {showLabel && <span>Last trade</span>}
+    <SolidActivity cue={activity} showSide={labelled} />
+    {showLabel && timestamp != null && <TradeAge at={timestamp} />}
+    {status && <span className="sr-only" role="status" ref={status} />}
   </span>;
 }
 

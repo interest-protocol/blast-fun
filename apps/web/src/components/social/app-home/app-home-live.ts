@@ -331,18 +331,24 @@ export function rowPool(coin: AppHomeCoin): string | null {
   return coin.launch_id && coin.curve && coin.curve.lifecycle !== "migrated" ? `blast_curve:${coin.launch_id}` : null;
 }
 
-/**
- * The pools to stream without lanes: the rows in view (`inView` holds their stat keys), in board
- * order, at most `APP_HOME_LIVE_POOLS`, so every row a reader sees has moving numbers.
- */
+/** Share the fallback budget across visible lanes. Reserve one slot for
+ * incoming launches, then take a row from each lane in reading order. */
 export function viewedPools(board: Board, inView: ReadonlySet<string>): readonly string[] {
   const pools = new Set<string>();
-  for (const lane of APP_HOME_COLUMNS) for (const coin of board[lane]) {
-    if (!inView.has(statKey(coin.coin_type))) continue;
-    const pool = rowPool(coin);
-    if (pool) pools.add(pool);
+  const visible = APP_HOME_COLUMNS.map((lane) => board[lane].flatMap((coin) => {
+    const pool = inView.has(statKey(coin.coin_type)) && rowPool(coin);
+    return pool ? [pool] : [];
+  }));
+  const first = visible[0]?.shift();
+  if (first) pools.add(first);
+  const rows = Math.max(...visible.map((lane) => lane.length));
+  for (let i = 0; i < rows && pools.size < APP_HOME_LIVE_POOLS; i++) {
+    for (const lane of visible) {
+      const pool = lane[i];
+      if (pool && pools.size < APP_HOME_LIVE_POOLS) pools.add(pool);
+    }
   }
-  return [...pools].slice(0, APP_HOME_LIVE_POOLS).toSorted();
+  return [...pools].toSorted();
 }
 
 type Stage = Readonly<{ lifecycle: string | null; progressBps: number | null }>;
@@ -386,9 +392,18 @@ export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number
   };
 }
 
-/** A curve row that migrated: it trades on its DEX now (the ⚡ opens Swap), and its ring is full. */
-function graduatedRow(coin: AppHomeCoin): AppHomeCoin {
-  return { ...coin, lifecycle: "migrated", tradable: true, curve: coin.curve ? { ...coin.curve, lifecycle: "migrated", progress_bps: 10_000 } : coin.curve, progress_bps: 10_000 };
+/**
+ * A lifecycle frame can close the curve, but it does not identify a swap pool.
+ * Only the subsequent indexed DEX row can enable Swap and subscribe to that pool.
+ */
+function closedCurve(coin: AppHomeCoin, stage: "migration_ready" | "migrated"): AppHomeCoin {
+  return {
+    ...coin,
+    ...(stage === "migrated" && { lifecycle: stage, pool_key: null }),
+    tradable: false,
+    curve: coin.curve ? { ...coin.curve, lifecycle: stage, progress_bps: 10_000 } : null,
+    progress_bps: 10_000,
+  };
 }
 
 export type Board = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>;
@@ -470,19 +485,49 @@ function mergeLaneCoinStats(previous: HomeLaneStat | undefined, next: HomeLaneSt
   return older ? mergeHomeLaneStat(next, previous) : mergeHomeLaneStat(previous, next);
 }
 
-/** Merge observations for coins that appear in more than one lane. */
-export function laneStats(views: LaneViews): LiveStats {
-  const merged = new Map<string, HomeLaneStat>();
-  for (const lane of APP_HOME_COLUMNS) for (const coin of views[lane]?.coins.values() ?? []) {
+type RetainedMarket = { pool: string | null; closed: boolean };
+
+function mergeLaneView(merged: Map<string, HomeLaneStat>, view: HomeLaneView, markets?: ReadonlyMap<string, RetainedMarket>) {
+  for (const coin of view.coins.values()) {
     const stat = coin.s;
-    if (stat.k === 0 && !hasLaneObservations(stat)) continue;
     const key = statKey(coin.coin);
+    if (markets) {
+      const market = markets.get(key);
+      if (!market || !coin.pool || market.pool !== coin.pool) continue;
+      // The indexed stage can close a curve even before it streams a price.
+      if (coin.pool.startsWith("blast_curve:") && (curveComplete(coin.cl) || curveComplete(stat.l))) market.closed = true;
+    }
+    if (stat.k === 0 && !hasLaneObservations(stat)) continue;
     merged.set(key, mergeLaneCoinStats(merged.get(key), stat));
+  }
+}
+
+const EMPTY_STAT: LiveStat = {
+  checkpoint: 0, atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null,
+  holders: null, holdersAtMs: null, progressBps: null, windows: {},
+};
+
+/** Merge observations for coins that appear in more than one lane. */
+export function laneStats(views: LaneViews, retainedFor?: Board): LiveStats {
+  // While HTTP owns the rows, keep observations only for the same market.
+  // A stale lane cannot move a curve to Graduated without a matching DEX row.
+  const markets = retainedFor && new Map<string, RetainedMarket>(APP_HOME_COLUMNS.flatMap((column) =>
+    retainedFor[column].map((row) => [statKey(row.coin_type), { pool: rowPool(row), closed: false }] as const)));
+  const merged = new Map<string, HomeLaneStat>();
+  for (const lane of APP_HOME_COLUMNS) {
+    const view = views[lane];
+    if (view) mergeLaneView(merged, view, markets);
   }
   const stats = new Map<string, LiveStat>();
   for (const [key, stat] of merged) {
     const live = laneStat(stat);
-    if (live) stats.set(key, live);
+    if (live) stats.set(key, retainedFor ? { ...live, lifecycle: null } : live);
+  }
+  // Closure is irreversible for this pool. A retained frame cannot name its
+  // replacement, so wait in Bonding for the authoritative DEX row.
+  if (!markets) return stats;
+  for (const [key, market] of markets) {
+    if (market.closed) stats.set(key, { ...(stats.get(key) ?? EMPTY_STAT), lifecycle: "migration_ready" });
   }
   return stats;
 }
@@ -518,10 +563,7 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
 export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOwnsMarket = false): LiveStats {
   const stats = new Map(lanes);
   for (const [key, pool] of pools) {
-    const lane = lanes.get(key) ?? {
-      checkpoint: 0, atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null,
-      holders: null, holdersAtMs: null, progressBps: null, windows: {},
-    };
+    const lane = lanes.get(key) ?? EMPTY_STAT;
     const observedPoolHolders = pool.holdersAtMs !== null && (lane.holdersAtMs === null ||
       (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
     const day = newerVolume(lane.dayVolume, pool.dayVolume);
@@ -670,7 +712,7 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const live = stats.get(key)?.lifecycle;
     if (indexed === "migration_ready" || live === "migration_ready") ready.add(key);
     if (!graduated.has(key) && !movedIn.has(key) && (indexed === "migrated" || live === "migrated")) {
-      movedIn.set(key, graduatedRow(coin));
+      movedIn.set(key, closedCurve(coin, "migrated"));
     }
   }
   const filling = (coin: AppHomeCoin) => !graduated.has(keyOf(coin)) && !movedIn.has(keyOf(coin));
@@ -687,10 +729,11 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   }
 
   const bonding = read.graduating.filter(filling).map((coin) => {
-    const stat = stats.get(keyOf(coin));
+    const key = keyOf(coin);
+    const closing = ready.has(key);
     return {
-      coin, coinType: coin.coin_type,
-      progressBps: ready.has(keyOf(coin)) ? 10_000 : currentProgress(coin, stat) ?? 0,
+      coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type,
+      progressBps: closing ? 10_000 : currentProgress(coin, stats.get(key)) ?? 0,
     };
   });
   return {
@@ -780,6 +823,71 @@ export function streamHealth(states: Iterable<MarketStreamState>): StreamHealth 
   }
   if (any && down) return "down";
   return stale ? "stale" : "live";
+}
+
+export type PoolCoverage = Readonly<{
+  health: StreamHealth;
+  livePools: ReadonlySet<string>;
+  /** All admitted pools have published a price, and at least one is live. */
+  ready: boolean;
+  limited: boolean;
+}>;
+
+/** One subscription. A fence establishes event order, not a displayed price.
+ * A holder-only tick can carry an old cap through mergeStat, so inspect the
+ * incoming observation itself. Publish accepted prices with the stats batch. */
+export function trackPoolFeed(requested: readonly string[]) {
+  const states = new Map<string, MarketStreamState>();
+  const missingSince = new Map<string, number>();
+  const pending = new Set<string>();
+  const priced = new Set<string>();
+
+  function reset(key: string) {
+    pending.delete(key);
+    priced.delete(key);
+    missingSince.delete(key);
+  }
+
+  function snapshot(): PoolCoverage {
+    const livePools = new Set<string>();
+    let waiting = false;
+    let limited = false;
+    for (const key of requested) {
+      const state = states.get(key);
+      if (state === "live" && priced.has(key)) livePools.add(key);
+      else if (state === "over_budget") limited = true;
+      else if (state !== "unavailable") waiting = true;
+    }
+    return {
+      health: streamHealth(states.values()), livePools,
+      ready: !waiting && livePools.size > 0,
+      limited: !waiting && limited,
+    };
+  }
+
+  return {
+    pool(key: string, state: MarketStreamState) {
+      if (state !== "live") reset(key);
+      states.set(key, state);
+      return snapshot();
+    },
+    fence(key: string, checkpoint: number, priceMissing?: boolean) {
+      reset(key);
+      if (priceMissing) missingSince.set(key, checkpoint);
+      return snapshot();
+    },
+    observe(frame: CoinStatsFrame) {
+      const cap = frame.market?.market_cap_usd;
+      if (cap == null || !Number.isFinite(Number(cap)) || Number(cap) <= 0) return;
+      if (frame.checkpoint < (missingSince.get(frame.pool_key) ?? 0)) return;
+      pending.add(frame.pool_key);
+    },
+    publish() {
+      for (const key of pending) priced.add(key);
+      pending.clear();
+      return snapshot();
+    },
+  };
 }
 
 /** A lane coin's stage, for arrivals. */

@@ -53,30 +53,30 @@ export function FirstBuyCue({ press, className }: Readonly<{ press?: FirstBuyPre
  * false), else the volume; an unknown volume is spoken only, never a bar that never fills.
  * `hideEmpty` (the grid's picture card) leaves out a zero volume as well.
  */
-function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty, pink }: Readonly<{
-  volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean; pink: boolean;
+function VolumeLine({ volume, firstBuy, onFirstBuy, cue, hideEmpty, notable }: Readonly<{
+  volume: CoinActivityView["volume"]; firstBuy?: boolean; onFirstBuy?: FirstBuyPress; cue: boolean; hideEmpty: boolean; notable: boolean;
 }>) {
   if (firstBuy) return cue ? <FirstBuyCue press={onFirstBuy} /> : <span className="vh">Nobody has bought it yet</span>;
   if (hideEmpty && !hasVolume(volume)) return null;
   if (volume.text === null) return <span className="vh">{volume.label}</span>;
-  return <Figure label={volume.label}>Vol {volume.window} <span className={pink ? standoutStyles.pink : undefined}><LiveRollText key={volume.window} text={volume.text} /></span></Figure>;
+  return <Figure label={volume.label}>Vol {volume.window} <span className={notable ? standoutStyles.emphasis : undefined}><LiveRollText key={volume.window} text={volume.text} /></span></Figure>;
 }
 
 /**
  * The activity line. `counts={false}` leaves out the trade count and the buys and sells, for a
  * surface that shows the window's trades as its own TX figure (the desktop card);
  * `firstBuyCue={false}` leaves the `First buy` cue to a press outside a link (the phone card);
- * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero. `pinkVolume`
+ * `hideEmpty` (the grid's picture card) leaves out a volume that is missing or zero. `notableVolume`
  * marks a volume at the top of its Home list (`laneStandouts`).
  */
-export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, hideEmpty = false, pinkVolume = false, className }: Readonly<{
-  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; hideEmpty?: boolean; pinkVolume?: boolean; className?: string;
+export function CoinActivity({ activity, holderChange, onFirstBuy, counts = true, firstBuyCue = true, hideEmpty = false, notableVolume = false, className }: Readonly<{
+  activity?: CoinActivityView; holderChange?: RecentHolderChange; onFirstBuy?: FirstBuyPress; counts?: boolean; firstBuyCue?: boolean; hideEmpty?: boolean; notableVolume?: boolean; className?: string;
 }>) {
   if (!activity && !holderChange) return null;
   const period = activity?.volume.window;
   return <span className={clsx(styles.activity, className)}>
     <HolderChange change={holderChange} />
-    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} pink={pinkVolume} volume={activity.volume} /> : null}
+    {activity ? <VolumeLine cue={firstBuyCue} firstBuy={activity.firstBuy} hideEmpty={hideEmpty} onFirstBuy={onFirstBuy} notable={notableVolume} volume={activity.volume} /> : null}
     {activity?.recentVolume ? <RecentVolume volume={activity.recentVolume} /> : null}
     {counts && activity?.trades ? <Figure label={activity.trades.label}><LiveRollText key={`trades-${period}`} text={activity.trades.text} /> {countNoun(activity.trades.text, "trade", "trades")}</Figure> : null}
     {counts && activity?.tradeSides ? <Figure label={activity.tradeSides.label}>
