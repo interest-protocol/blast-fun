@@ -215,8 +215,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
     // FDV by name, not the first `dd`: the facts row is the board's now, so which fact comes first is
     // a layout decision, and this test is about a figure not going backwards when a late read lands.
     const fdv = [...card.querySelectorAll("dt")].find((label) => label.textContent === "FDV");
-    return [card.querySelector("b")?.textContent, card.querySelector("strong")?.textContent,
-      card.querySelector("progress")?.value, price(), fdv?.nextElementSibling?.textContent];
+    // Each figure by its own class, not by tag: the block's amount and percentage are both `b` now,
+    // and its bar is a `role="progressbar"` span drawing an SVG rect rather than a `<progress>`.
+    return [card.querySelector('[class*="bondLeft"] b')?.textContent, card.querySelector('[class*="bondPercent"]')?.textContent,
+      card.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow"), price(), fdv?.nextElementSibling?.textContent];
   };
   await render({
     ...page,
@@ -244,7 +246,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(container.querySelectorAll('[role="group"][aria-label="Price currency"]').length, 1);
   await send(9, summary);
   await send(10, after);
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   const firstAge = tradeAge();
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
   assert.equal(firstAge?.getAttribute("datetime"), tradeIso);
@@ -254,7 +256,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(9, summary);
   await send(10, summary);
   assert.equal(tradeAge(), firstAge);
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   // Equal-size trades preserve the inline age element when figures stay the same.
   await send(11, after);
   assert.equal(tradeAge()?.getAttribute("datetime"), firstAge!.getAttribute("datetime"));
@@ -267,9 +269,9 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(13, { ...summary, pool_id: otherId, pool_key: `blast_curve:${otherId}` });
   await send(14, curvePoolSummary("migrated"));
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: null } } });
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   await render({ ...page });
-  assert.deepEqual(figures(), ["1,500SUI", "50%", 50, "—", "$2M"]);
+  assert.deepEqual(figures(), ["1,500SUI left", "50%", "50", "—", "$2M"]);
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint } } });
   assert.deepEqual(figures(), baseline);
   assert.equal(tradeAge(), secondAge, "confirming history preserves the observed buy");
