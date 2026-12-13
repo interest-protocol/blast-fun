@@ -4,6 +4,8 @@ import clsx from "clsx";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import type { PortfolioSummaryState } from "../../../src/components/blast-ui/portfolio.ts";
+import { ONE_POSITION } from "../social/profile-board.ts";
+import { positionColumns, positionRows } from "#web/components/social/profile/profile-positions.ts";
 import { ProfileSkeleton } from "../../../src/components/social/profile/ProfileSkeleton.tsx";
 import { ProfileScreen } from "../../../src/components/social/profile/ProfileScreen.tsx";
 import { ConnectionRowsLoading } from "../../../src/components/social/profile/ConnectionsLoading.tsx";
@@ -40,7 +42,6 @@ import { createStore } from "../../../src/components/social/create/create-store.
 import { SaleView } from "../../../src/components/presale-pages/SaleView.tsx";
 import { SaleAside } from "../../../src/components/presale-pages/SaleAside.tsx";
 import { PresalesList } from "../../../src/components/presale-pages/PresalesList.tsx";
-import { ProfileTabs } from "../../../src/components/social/profile/ProfileTabs.tsx";
 import profileStyles from "../../../src/components/social/profile/Profile.module.css";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage.tsx";
 import { ProfileFollow } from "../../../src/components/social/profile/IdentityCard.tsx";
@@ -237,7 +238,11 @@ const NOTIFICATIONS = [
 function ProfileSurface({ surface, variant }: Readonly<{ surface: string; variant: string }>) {
     const own = surface === "own-profile";
     const profile = { callsign: "kaimoreno", display_name: "Kai Moreno", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: false };
-    return <SignedIn>{variant === "loading" ? <ProfileSkeleton callsign={profile.callsign} profile={profile} own={own} nowMs={NOW} /> : <ProfileScreen profile={profile} data={{ own, calls: { status: "ready", value: variant === "empty" ? { ...CALLS, calls: [] } : CALLS }, created: { status: "ready", value: [] }, mutuals: { status: "none" }, gold: { status: "none" }, pnl: { status: "ready", value: PROFILE_PNL } }} nowMs={NOW} onEdit={noop} />}</SignedIn>;
+    const rows = variant === "empty" ? [] : positionRows(ONE_POSITION);
+    const pill = variant === "empty"
+      ? { total: "$0.00", today: null, todayUsd: null, lifetime: null, empty: true }
+      : { total: "$1,480.20", today: { text: "2.41%", dir: "up" as const }, todayUsd: "$34.80", lifetime: { text: "+$250.20", dir: "up" as const }, empty: false };
+    return <SignedIn>{variant === "loading" ? <ProfileSkeleton callsign={profile.callsign} profile={profile} own={own} nowMs={NOW} /> : <ProfileScreen profile={profile} data={{ own, mutuals: { status: "none" }, pill, positions: rows, columns: positionColumns(rows) }} nowMs={NOW} onEdit={noop} />}</SignedIn>;
  }
 
 function PersonalHomeSurface({ surface, variant }: Readonly<{ surface: string; variant: string }>) {
@@ -293,7 +298,6 @@ function Surface({ surface, variant, snapshot }: Readonly<{ surface: string; var
   }
   if (surface === "home") return <Home empty={variant === "empty"} />;
   if (surface === "create") return <SignedIn><CreateView onList={noop} onLogo={noop} onRetry={noop} signIn={<a href="/sign-in">Sign in</a>} state={variant === "blank-review" ? (createStore.reset({ ...raiseState(""), draft: blankDraft(), step: "review" }), createStore.get()) : raiseState(variant)} /></SignedIn>;
-  if (surface === "calls") return <div className={profileStyles.page}><ProfileTabs callsign="kaimoreno" calls={{ status: "ready", value: CALLS }} nowMs={NOW} /></div>;
   if (surface === "competitions") return <SignedIn><div className={competitionStyles.screen}><PageHeader title="Competitions" /><CompetitionHero competition={snapshot?.competition ?? COMPETITION} membersTotal={MEMBERS_TOTAL} nowMs={snapshot?.nowMs ?? NOW} /></div></SignedIn>;
   if (surface === "portfolio") return <PortfolioSurface variant={variant} />;
   if (surface === "rewards") return <SignedIn><PageHeader title="Rewards" /><LaunchRewards active addresses={[FIXTURE_WALLET]} hidden={false} /></SignedIn>;

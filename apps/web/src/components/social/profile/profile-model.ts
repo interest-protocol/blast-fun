@@ -46,19 +46,6 @@ export function rowMoney(presale: ProfilePresale, usdValue: string | null, atoms
   return amount === null ? "—" : `${groupedExact(amount, presale.quote_decimals)} ${presale.quote_symbol}`;
 }
 
-export type TrackTile = Readonly<{ label: string; value: string; tone: "up" | "down" | null }>;
-
-/**
- * Presale participation counts; the separate PnL tile uses account trading
- * history rather than the calls' hypothetical performance.
- */
-export function trackTiles(record: ProfileTrackRecord | null): readonly TrackTile[] {
-  return [
-    { label: "Presales backed", value: record ? String(record.presales_backed) : NO_VALUE, tone: null },
-    { label: "Backed, now trading", value: record ? String(record.launched) : NO_VALUE, tone: null },
-  ];
-}
-
 /** The mutuals line: "Followed by Luca, Mira, Ana and others you follow" (the last part only when there are more). */
 export function mutualsLine(mutuals: SocialProfileMutuals): string | null {
   const names = mutuals.accounts.map((account) => personName(account).split(" ")[0]);

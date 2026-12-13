@@ -1,102 +1,116 @@
 "use client";
 
 import { personName } from "@blast/core/web/format.ts";
-import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 
-import clsx from "clsx";
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import type { ProfilePresale, SocialProfileCalls, SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
+import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import type { SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import { LockIcon } from "./ProfileIcons";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { socialProfileItemsPath } from "@blast/core/web/contracts/profiles.ts";
+
+import { FeedList } from "../FeedList";
 import { IdentityCard } from "./IdentityCard";
-import { GoldCard } from "./PortfolioCards";
+import { MoneyPill } from "./MoneyPill";
+import { ProfilePrivateNote } from "./ProfilePrivateNote";
+import { ProfileBoard, type ProfileTab } from "./ProfileBoard";
+import { ProfileHistory } from "./ProfileHistory";
+import { ProfilePositions } from "./ProfilePositions";
+import board from "./profile-board.module.css";
 import styles from "./Profile.module.css";
-import { ProfileTabs } from "./ProfileTabs";
-import { PnlBreakdown, PnlTile } from "./PnlBreakdown";
-import type { PortfolioTrendView } from "./portfolio-trend";
-import type { GoldFigures } from "./profile-model";
+import { PILL_PENDING, type MoneyPill as Pill } from "./profile-pill";
+import { NO_POSITION_COLUMNS, type PositionColumns, type PositionRow } from "./profile-positions";
 import type { Loadable } from "./use-profile-data";
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 
+/** How many positions a tab shows before "Show more"; a fifty-position wallet is three presses, not a scroll of fifty. */
+export const POSITIONS_PAGE = 25;
+
 export type ProfileScreenData = Readonly<{
   /** The viewer owns this profile (browser only). */
   own: boolean;
-  calls: Loadable<SocialProfileCalls>;
-  /** Reads the calls again after a failure. */
-  retryCalls?: () => void;
-  created?: Loadable<readonly ProfilePresale[]>;
-  retryCreated?: () => void;
   mutuals: Loadable<SocialProfileMutuals>;
-  /** Another account's public portfolio (the gold card's figures); `none` on one's own profile. */
-  gold: Loadable<GoldFigures>;
-  /** The gold card's 30-day line; null until the account has a month of daily snapshots (OA-25 Q16). */
-  trend?: PortfolioTrendView | null;
-  pnl?: Loadable<SocialPnl>;
-  retryPnl?: () => void;
+  /** The money pill's figures; `PILL_PENDING` until a read lands. */
+  pill?: Pill;
+  /** The positions; null when the read could not answer, which is not an empty wallet. */
+  positions?: readonly PositionRow[] | null;
+  /** The columns the page settled on, so none vanishes under a reader. */
+  columns?: PositionColumns;
   hidden?: boolean;
+  /** The export control, drawn beside the tabs on one's own profile. */
+  exportControl?: ReactNode;
 }>;
 
 /**
- * The profile page's layout (§6): the header (own: "Profile"; others: the
- * back bar, "‹ Home"), the identity card, then a private account's note, or
- * another account's public gold card (OA-10) and the sections. One's own
- * profile is who you are and your calls: its gold card and holdings are on
- * Portfolio (R3-74, R3-76). Presentational: the data comes from
- * `ProfileView` (or a fixture).
+ * The profile page (Jose, 2026-11-28): a money pill at the top, then Positions, History and Posts.
+ *
+ * **The shell is not this page's to draw.** Home's header, the portfolio drawer and the rail come
+ * from `(app)/layout.tsx` through `SocialShell`, and this page lends the header the one thing only it
+ * has — whose profile this is — through `usePublishHeaderExtras`, exactly as the coin page lends its
+ * back link. There is no `PageHeader` here any more: one header in the app.
+ *
+ * Presentational. The figures come from `ProfileView`, which reads them from the portfolio read the
+ * shell has already made, so this page adds no request of its own.
  */
 export function ProfileScreen({
   profile,
   data,
-  nowMs,
   onEdit,
+  nowMs,
   sheet,
   loading = false,
 }: Readonly<{ profile: ProfileScreenProfile; data: ProfileScreenData; nowMs: number; onEdit: () => void; sheet?: ReactNode; loading?: boolean }>) {
-  const { own, hidden = false, pnl = { status: "none" }, trend = null } = data;
-  const [pnlOpen, setPnlOpen] = useState(false);
-  const pnlId = useId();
-  const pnlAllowed = own || (!profile.private && profile.portfolio_public);
-  const ownerCallsign = own ? profile.callsign : undefined;
-  const showPnl = pnlOpen && pnlAllowed;
-  const record = data.calls.status === "ready" ? data.calls.value.track_record : null;
-  // oa41 `viewProfile`: `showPf = !own && a.openPortfolio`.
-  const showPortfolio = !own && profile.portfolio_public;
+  const { own, pill = PILL_PENDING, positions = null, columns = NO_POSITION_COLUMNS } = data;
+  const [tab, setTab] = useState<ProfileTab>("positions");
+  const [shown, setShown] = useState(POSITIONS_PAGE);
   const name = personName(profile);
+  const hiddenFromVisitor = profile.private && !own;
   const pageLabel = loading
     ? { "aria-busy": true, "aria-label": "Loading profile", "data-route-loading": "profile", inert: true }
     : { "aria-labelledby": "profile-name" };
   return (
     <>
       {loading ? <span className="sr" role="status">Loading profile</span> : null}
+      <ProfileHeaderLead>{name}</ProfileHeaderLead>
       <article {...pageLabel} className={styles.page}>
-        <ProfileHeader />
-        <IdentityCard loading={loading} mutuals={data.mutuals} onEdit={onEdit} own={own} profile={profile} record={record} recordLoading={["none", "loading"].includes(data.calls.status)}
-          pnl={<PnlTile allowed={pnlAllowed} controls={pnlId} expanded={pnlOpen} hidden={hidden} onToggle={() => setPnlOpen(!pnlOpen)} pnl={pnl} />} />
-        {profile.private && !own ? (
-          <div className={clsx("card", styles.privateNote)}>
-            <span className={styles.ico}>
-              <LockIcon />
-            </span>
-            <b>This account is private</b>
-            <span>Their actions don&apos;t appear on Blast.</span>
-          </div>
+        <IdentityCard
+          loading={loading}
+          mutuals={data.mutuals}
+          onEdit={onEdit}
+          own={own}
+          profile={profile}
+        />
+        {hiddenFromVisitor ? (
+          <ProfilePrivateNote />
         ) : (
-          <>
-            <Collapse id={pnlId} keepMounted={false} open={showPnl}>
-              <div className={styles.sec}><PnlBreakdown hidden={hidden} ownerCallsign={ownerCallsign} pnl={pnl} retry={data.retryPnl} /></div>
-            </Collapse>
-            {showPortfolio ? (
-              <div className={styles.sec}>
-                <GoldCard gold={data.gold} name={name} trend={trend} />
-              </div>
-            ) : null}
-            <ProfileTabs loading={loading} callsign={profile.callsign} calls={data.calls} created={data.created} nowMs={nowMs} onRetryCalls={data.retryCalls} onRetryCreated={data.retryCreated} own={own} />
-          </>
+          <div className={board.board}>
+            <MoneyPill label={own ? "Portfolio" : `${name}'s portfolio`} pending={pill.total === null} pill={pill} />
+            <ProfileBoard onTabChange={setTab} tab={tab} tools={data.exportControl}>
+              {tab === "positions" ? (
+                <ProfilePositions
+                  columns={columns}
+                  onShowMore={() => setShown((count) => count + POSITIONS_PAGE)}
+                  rows={positions ?? []}
+                  shown={shown}
+                />
+              ) : tab === "history" ? (
+                <ProfileHistory />
+              ) : (
+                <div className={board.panel}>
+                  <FeedList
+                    empty={<EmptyState title="No posts yet" />}
+                    endpoint={socialProfileItemsPath(profile.callsign)}
+                    heading={`@${profile.callsign}'s posts`}
+                    initial={null}
+                    nowMs={nowMs}
+                  />
+                </div>
+              )}
+            </ProfileBoard>
+          </div>
         )}
         {sheet}
       </article>
@@ -104,7 +118,13 @@ export function ProfileScreen({
   );
 }
 
-function ProfileHeader() {
-  // KA-2: the rail already leads home; the title stands alone (2026-11-14).
-  return <PageHeader title="Profile" />;
+/**
+ * Whose profile this is, lent to the shell's header.
+ *
+ * Its own component because `usePublishHeaderExtras` takes it back when the component unmounts, so a
+ * name from a profile the reader has left never outlives the page that lent it.
+ */
+function ProfileHeaderLead({ children }: Readonly<{ children: ReactNode }>) {
+  usePublishHeaderExtras({ buy: null, lead: <span id="profile-name">{children}</span> });
+  return null;
 }

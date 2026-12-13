@@ -11,7 +11,7 @@ const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_hand
 const router: AppRouterInstance = { bfcacheId: "loading-test", push() {}, replace() {}, refresh() {}, prefetch() {}, back() {}, forward() {} };
 
 test("a hard refresh keeps a skeleton until the viewer is resolved instead of flashing Follow and a public portfolio", () => {
-  const html = renderToStaticMarkup(<AppRouterContext value={router}><SocialViewerProvider signedIn={false} sessionPending><ProfileView profile={profile} initialCalls={null} nowMs={0} /></SocialViewerProvider></AppRouterContext>);
+  const html = renderToStaticMarkup(<AppRouterContext value={router}><SocialViewerProvider signedIn={false} sessionPending><ProfileView profile={profile} nowMs={0} /></SocialViewerProvider></AppRouterContext>);
   assert.match(html, /aria-label="Loading profile"/);
   assert.doesNotMatch(html, /<button[^>]*>Follow|class="gold gold2"/);
 });
@@ -28,7 +28,7 @@ test("the owner route skeleton reserves connections and owner sections without i
 
 
 test("unknown ownership never invents owner controls or a private-account denial", () => {
-  const html = renderToStaticMarkup(<AppRouterContext value={router}><SocialViewerProvider signedIn sessionPending><ProfileView profile={{ ...profile, private: true }} initialCalls={null} nowMs={0} /></SocialViewerProvider></AppRouterContext>);
+  const html = renderToStaticMarkup(<AppRouterContext value={router}><SocialViewerProvider signedIn sessionPending><ProfileView profile={{ ...profile, private: true }} nowMs={0} /></SocialViewerProvider></AppRouterContext>);
   assert.match(html, /aria-label="Loading profile"/);
   assert.doesNotMatch(html, /This account is private|Edit profile|>Invites<|>Settings<|>Created</);
 });

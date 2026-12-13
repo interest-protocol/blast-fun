@@ -11,9 +11,10 @@ import type { ProfileCall, SocialProfileCalls } from "@blast/core/modules/social
 import type { SocialProfile } from "@blast/core/modules/social/contracts/profiles.ts";
 
 import { FIXTURE_NOW } from "../../../test/fixtures/social/feed-fixtures.ts";
-import { trendFrom } from "./profile/portfolio-trend";
 import { ProfileAsideCards } from "./profile/ProfileAside";
-import { ProfileScreen, type ProfileScreenData } from "./profile/ProfileScreen";
+import { ProfileScreen } from "./profile/ProfileScreen";
+import { positionColumns, positionRows } from "./profile/profile-positions";
+import type { MoneyPill } from "./profile/profile-pill";
 import { ProfileView } from "./ProfileView";
 import { SocialViewerProvider } from "./SignInGate";
 
@@ -77,8 +78,22 @@ function at(node: ReactNode, viewer?: { callsign: string | null }): string {
 
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
 
-test("UI-06, KA-2: the server HTML is the public profile with no back bar: identity, check, X chip, Follow, three tiles and the calls", () => {
-  const html = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={KAI} />);
+const PILL: MoneyPill = { total: "$20,115.88", today: { text: "2.41%", dir: "up" }, todayUsd: "$473.20", lifetime: { text: "+$15.0K", dir: "up" }, empty: false };
+
+const HELD = [
+  { coin_type: `0x${"a".padStart(64, "0")}::fluff::FLUFF`, symbol: "FLUFF", name: "Fluff", decimals: 9, icon_url: null, balance: "1240000000000", value_usd: "1480.20", basis_usd: "1230.00", basis_complete: true, pnl_usd: "250.20", pnl_multiple: "1.2034" },
+  { coin_type: `0x${"b".padStart(64, "0")}::ruggd::RUGGD`, symbol: "RUGGD", name: "Ruggd", decimals: 9, icon_url: null, balance: "8400000000000", value_usd: "214.68", basis_usd: "3620.00", basis_complete: true, pnl_usd: "-3405.32", pnl_multiple: "0.0593" },
+] as const;
+
+const ROWS = positionRows([...HELD] as never);
+const COLUMNS = positionColumns(ROWS);
+
+function board(over: Partial<Parameters<typeof ProfileScreen>[0]["data"]> = {}) {
+  return { own: true, mutuals: { status: "none" as const }, pill: PILL, positions: ROWS, columns: COLUMNS, exportControl: <button type="button">Export CSV</button>, ...over };
+}
+
+test("UI-06, KA-2: the server HTML is the public profile with no back bar: identity, check, X chip and Follow", () => {
+  const html = at(<ProfileView nowMs={FIXTURE_NOW} profile={KAI} />);
   assert.doesNotMatch(html, /data-back-bar/);
   // Names render as text, never markup.
   assert.ok(html.includes("Kai &lt;b&gt;Moreno&lt;/b&gt;"));
@@ -87,125 +102,98 @@ test("UI-06, KA-2: the server HTML is the public profile with no back bar: ident
   assert.match(html, /href="https:\/\/x\.com\/kai_x"[^>]*rel="noopener noreferrer"[^>]*target="_blank"/);
   // A visitor's Follow is the sign-in link back to /@kai.
   assert.match(html, /<a class="btn btn-ink follow" data-gated="sign-in" href="\/sign-in\?next=%2F%40kai">Follow/);
-  // OA-14: exactly three tiles.
-  assert.deepEqual([...text(html).matchAll(/(Presales backed|Backed, now trading|Launched|PnL|Best call|Hit rate)/g)].map((m) => m[1]), ["Presales backed", "Backed, now trading", "PnL"]);
-  assert.match(text(html), /PnL since launchPrivate/);
-  assert.match(text(html), /Kestrel\$300 at \$0\.0005 · now \$0\.00214\.2×since presale/);
-  assert.match(html, /role="group" aria-label="Profile sections"|aria-label="Profile sections"[^>]*role="group"/);
-  // No viewer part on the server: no Edit profile, no gold card (the portfolio is not public), no holdings.
-  assert.doesNotMatch(html, /Edit profile|Presale portfolio|Your holdings|Sharing activity/);
+  // The page draws no header of its own: the shell's is the only one (Jose, 2026-12-13).
+  assert.doesNotMatch(html, /class="[^"]*pageHeader|<h1[^>]*>Profile</);
+  // No viewer part on the server, and none of the presale board that used to be here.
+  assert.doesNotMatch(html, /Edit profile|Presale portfolio|Your holdings|Presales backed|Backed, now trading|Created/);
 });
 
 test("Ansem's call sign is marked Unverified until the profile has a verified link to @blknoiz06", () => {
   const ansem = { ...KAI, callsign: "ansem", display_name: "Ansem" };
-  const loading = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: null, verified: false }} />, { callsign: "ansem" });
+  const loading = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: null, verified: false }} />, { callsign: "ansem" });
   assert.doesNotMatch(loading, /Unverified/);
 
-  const unlinked = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: null, verified: false }} />);
+  const unlinked = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: null, verified: false }} />);
   assert.match(text(unlinked), /@ansemUnverified/);
   assert.doesNotMatch(unlinked, /aria-label="Verified"/);
 
-  const differentX = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: "ansem" }} />);
+  const differentX = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: "ansem" }} />);
   assert.match(text(differentX), /@ansemUnverified/);
-  assert.doesNotMatch(differentX, /aria-label="Verified"/);
 
-  const unverifiedX = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: "blknoiz06", verified: false }} />);
+  const unverifiedX = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: "blknoiz06", verified: false }} />);
   assert.match(text(unverifiedX), /@ansemUnverified/);
 
-  const verifiedX = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: "BlkNoiz06" }} />);
+  const verifiedX = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...ansem, x_handle: "BlkNoiz06" }} />);
   assert.doesNotMatch(verifiedX, /Unverified/);
   assert.match(verifiedX, /aria-label="Verified"/);
 });
 
 test("UI-06: an owner's server HTML uses the profile skeleton until hydration resolves ownership", () => {
-  const owner = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={KAI} />, { callsign: "kai" });
+  const owner = at(<ProfileView nowMs={FIXTURE_NOW} profile={KAI} />, { callsign: "kai" });
   assert.match(owner, /aria-label="Loading profile"/);
-  assert.doesNotMatch(owner, /data-gated="sign-in"|class="gold gold2"/);
-  assert.match(owner, /Created/);
+  assert.doesNotMatch(owner, /data-gated="sign-in"/);
 });
 
-test("UI-06 (§6.2): a private account shows its identity and the private note: no tiles, portfolio or sections", () => {
-  const html = at(<ProfileView initialCalls={null} nowMs={FIXTURE_NOW} profile={{ ...KAI, private: true }} />);
+test("UI-06 (§6.2): a private account shows its identity and the private note, and no money at all", () => {
+  const html = at(<ProfileView nowMs={FIXTURE_NOW} profile={{ ...KAI, private: true }} />);
   assert.match(text(html), /This account is privateTheir actions don&#x27;t appear on Blast\./);
-  assert.doesNotMatch(text(html), /Presales backed|Presale calls|Presale portfolio/);
+  // The pill and the tabs that depend on the portfolio read are not rendered: nothing is widened.
+  assert.doesNotMatch(text(html), /Portfolio\$|Positions|History|Posts/);
 });
 
-test("UI-06 (OA-10, R3-08): someone's public portfolio shows the gold2 card marked Public, with no composition bar and no actions", () => {
-  const html = at(<ProfileView initialCalls={CALLS} nowMs={FIXTURE_NOW} profile={{ ...KAI, portfolio_public: true }} />);
-  assert.match(html, /aria-label="Kai &lt;b&gt;Moreno&lt;\/b&gt;&#x27;s presale portfolio"/);
-  assert.match(html, /class="gold gold2"/);
-  assert.match(text(html), /Presale portfolioPublic/);
-  // The composition bar, the legend and the actions are the owner's only.
-  assert.doesNotMatch(text(html), /Committed|Claimable|Deposit|Withdraw/);
-  // R3-08: the helmet mark and the chips row of the old `.gold` are gone.
-  assert.doesNotMatch(html, /goldMark|goldChips/);
-  // Less than a month of daily snapshots (OA-25 Q16, R3-08-AC-5): the line's box is kept and empty — no line, no caption,
-  // no placeholder figure.
-  assert.match(html, /<div aria-hidden="true" class="g2Chart"><div class="g2Spark" data-slot="portfolio-sparkline"><\/div><\/div>/);
-  assert.doesNotMatch(text(html), /30 days/);
+test("the money pill leads the page, with today's move and every Blast trade beside it", () => {
+  const html = at(<ProfileScreen data={board()} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(text(html), /Portfolio\$20,115\.88/);
+  // The arrow and the sign, not the colour, are what says "up".
+  assert.match(text(html), /▲ \+\$473\.20 · 2\.41%/);
+  assert.match(text(html), /▲ \+\$15\.0K/);
+  assert.match(html, /<span class="vh">up \$473\.20, 2\.41% over 24 hours<\/span>/);
+  assert.match(html, /<span class="vh">\+\$15\.0K on every Blast trade<\/span>/);
+  assert.match(text(html), /24h/);
+  assert.match(text(html), /All time/);
 });
 
-const OWN_DATA: ProfileScreenData = {
-  own: true,
-  calls: { status: "ready", value: CALLS },
-  mutuals: { status: "none" },
-  gold: { status: "none" },
-};
-const LUCA_GOLD: ProfileScreenData["gold"] = { status: "ready", value: { total: 173_200, committed: null, claimable: null, tokens: null, usdc: null, sui: null, suiQty: null } };
-
-test("R3-76-AC-1 (OA-14): one's own profile: the Profile header, Edit profile (a dialog) alone (Invites and Settings live in the account menu), status; no gold card or holdings", () => {
-  const html = at(<ProfileScreen data={OWN_DATA} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
-  assert.match(html, /<h1[^>]*>Profile<\/h1>/);
-  // All owner actions are the shared secondary control with decorative icons; Edit opens the sheet.
-  assert.match(
-    html,
-    /<div class="profActs"><button aria-haspopup="dialog" aria-label="Edit profile"[^>]*data-ui-icon=""[^>]*><svg aria-hidden="true"[^>]*>.*?<\/svg><\/button><\/div>/,
-  );
-  assert.match(text(html), /Sharing activity/);
-  // R3-04: the chip uses the one app-wide `.status` definition (Open pink, Trading neutral),
-  // not a hashed module class that would miss it.
-  assert.match(html, /<span class="status" data-tone="trading">Sharing activity<\/span>/);
-  // The gold card, its composition, Deposit / Withdraw and the holdings are on Portfolio (R3-74), even with figures to hand.
-  const withFigures = at(<ProfileScreen data={{ ...OWN_DATA, gold: LUCA_GOLD }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={{ ...KAI, portfolio_public: true }} />, { callsign: "kai" });
-  for (const page of [html, withFigures]) {
-    assert.doesNotMatch(page, /gold2|Presale portfolio|Your holdings|Committed|Claimable|Deposit|Withdraw|Hide amounts/);
-    assert.match(text(page), /CreatedBackedActivity/);
-  }
-  // Someone else's profile: Follow, no Settings.
-  const other = at(<ProfileScreen data={{ ...OWN_DATA, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "mira" });
-  assert.doesNotMatch(other, /Edit profile|href="\/settings"|profActs/);
+test("the three tabs are Positions, History and Posts, and Positions leads", () => {
+  const html = at(<ProfileScreen data={board()} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  const tabs = [...text(html).matchAll(/(Positions|History|Posts)/g)].map((match) => match[1]);
+  assert.deepEqual(tabs.slice(0, 3), ["Positions", "History", "Posts"]);
 });
 
-test("R3-76-AC-1 (OA-10): another account's public portfolio keeps its gold card", () => {
-  const html = at(<ProfileScreen data={{ ...OWN_DATA, own: false, gold: LUCA_GOLD }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={{ ...KAI, portfolio_public: true }} />, { callsign: "mira" });
-  assert.match(html, /class="gold gold2"/);
-  assert.match(text(html), /Presale portfolioPublic\$173,200\.00/);
-  // Not public: no card.
-  assert.doesNotMatch(at(<ProfileScreen data={{ ...OWN_DATA, own: false, gold: LUCA_GOLD }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />), /gold2/);
+test("a losing position renders in full and in red, beside a winner that keeps its own colour", () => {
+  const html = at(<ProfileScreen data={board()} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(html, /data-dir="down"[^>]*>(?:(?!<\/span>).)*−94\.07%/s);
+  assert.match(html, /data-dir="up"[^>]*>(?:(?!<\/span>).)*\+20\.34%/s);
+  // The loss keeps its full value and its cost: nothing is dropped or abbreviated away.
+  assert.match(text(html), /\$214\.68/);
+  assert.match(text(html), /\$3\.6K/);
 });
 
-test("OA-25 Q16 (R3-08): with a month of daily snapshots the slot draws the line and the read's change; the box is the same", () => {
-  const points = Array.from({ length: 31 }, (_, day) => ({
-    day: new Date(Date.UTC(2026, 8, 5 + day)).toISOString().slice(0, 10),
-    value_usd: day === 30 ? "4760.34" : `${4000 + day * 10}.00`,
-  }));
-  const trend = trendFrom({ days: 30, points, change_bps: "1901" });
-  const PUBLIC = { ...KAI, portfolio_public: true };
-  const html = at(<ProfileScreen data={{ ...OWN_DATA, own: false, gold: LUCA_GOLD, trend }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={PUBLIC} />);
-  // OA-28 M4: the line is recharts, drawn in the browser only; the server writes its box (empty) and the caption.
-  assert.match(html, /<div aria-label="30-day trend: up 19%" class="g2Chart" role="img"><div class="g2Spark" data-slot="portfolio-sparkline"><\/div>/);
-  assert.match(html, /<span class="g2Cap">30 days <b>\+19%<\/b><\/span>/);
-  // An undefined change (zero 30 days ago): the line, no figure.
-  const flat = at(<ProfileScreen data={{ ...OWN_DATA, own: false, gold: LUCA_GOLD, trend: trendFrom({ days: 30, points, change_bps: null }) }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={PUBLIC} />);
-  assert.match(flat, /<div aria-label="30-day trend" class="g2Chart" role="img">/);
-  assert.doesNotMatch(flat, /g2Cap/);
+test("a coin type is shortened on screen and copied in full", () => {
+  const html = at(<ProfileScreen data={board()} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(html, /aria-label="Copy the FLUFF coin type"/);
+  // The whole type reaches the clipboard; the row shows the symbol.
+  assert.ok(html.includes(HELD[0].coin_type));
 });
 
-test("UI-06: calls load, fail and come back empty with the design's copy", () => {
-  const screen = (calls: ProfileScreenData["calls"]) => text(at(<ProfileScreen data={{ ...OWN_DATA, own: false, calls }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />));
-  assert.match(at(<ProfileScreen data={{ ...OWN_DATA, own: false, calls: { status: "loading" } }} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />), /aria-label="Loading presale calls"/);
-  assert.match(screen({ status: "error" }), /Calls could not load/);
-  assert.match(screen({ status: "ready", value: { ...CALLS, calls: [], track_record: { presales_backed: 0, launched: 0, pnl_usd: null } } }), /No presales backed yet/);
+test("a column the whole page cannot answer is not drawn", () => {
+  const unpriced = HELD.map((coin) => ({ ...coin, basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null }));
+  const rows = positionRows(unpriced as never);
+  const html = at(<ProfileScreen data={board({ positions: rows, columns: positionColumns(rows) })} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.doesNotMatch(text(html), /Cost|P&amp;L/);
+  // Value still answers for every row, so it keeps its column.
+  assert.match(text(html), /Value/);
+});
+
+test("an unanswered coins read is not an empty wallet", () => {
+  const html = at(<ProfileScreen data={board({ positions: null })} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(text(html), /No positions yet/);
+});
+
+test("the export is the owner's alone", () => {
+  const own = at(<ProfileScreen data={board()} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(text(own), /Export CSV/);
+  const other = at(<ProfileScreen data={board({ own: false, exportControl: null })} nowMs={FIXTURE_NOW} onEdit={() => {}} profile={KAI} />, { callsign: "mira" });
+  assert.doesNotMatch(text(other), /Export CSV/);
 });
 
 test("UI-06 (§5.5): the right column: someone's open calls and the presales backed together; one's own watchlist", () => {

@@ -9,7 +9,7 @@ import { SocialProfileUnavailable } from "#web/components/social/SocialPlacehold
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { isProfileCallsign, profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 
-import { profileCallsOf, profileOf, requestNow } from "./profile-reads";
+import { profileOf, requestNow } from "./profile-reads";
 
 type Params = Promise<{ callsign: string }>;
 
@@ -38,14 +38,15 @@ export default async function CrewProfilePage({ params, searchParams }: Readonly
   if (!isProfileCallsign(callsign)) notFound();
   await connection();
   const nowMs = requestNow();
-  const [profile, calls] = await Promise.allSettled([profileOf(callsign), profileCallsOf(callsign)]);
-  if (profile.status === "rejected") {
+  let profile: Awaited<ReturnType<typeof profileOf>>;
+  try {
+    profile = await profileOf(callsign);
+  } catch {
     recordMetric("social.profile_page", { outcome: "error" });
     return <SocialProfileUnavailable callsign={callsign} />;
   }
-  if (!profile.value) notFound();
-  if (profile.value.callsign !== callsign) redirect(`/@${profile.value.callsign}`);
-  if (calls.status === "rejected") recordMetric("social.profile_calls", { outcome: "error" });
-  if ((await searchParams).view === "portfolio") return <PublicTraderPortfolio callsign={profile.value.callsign} />;
-  return <ProfileView initialCalls={calls.status === "fulfilled" ? calls.value : null} nowMs={nowMs} profile={profile.value} />;
+  if (!profile) notFound();
+  if (profile.callsign !== callsign) redirect(`/@${profile.callsign}`);
+  if ((await searchParams).view === "portfolio") return <PublicTraderPortfolio callsign={profile.callsign} />;
+  return <ProfileView nowMs={nowMs} profile={profile} />;
 }

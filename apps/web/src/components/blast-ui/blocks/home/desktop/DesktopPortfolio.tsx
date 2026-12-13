@@ -9,6 +9,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Keyb
 
 import { ArrowDownIcon, ArrowUpIcon, BridgeIcon, InfoIcon } from "../../../Icons.tsx";
 import type { DeltaDir } from "../../../kit/Delta.tsx";
+import { MOVE_ARROW, MOVE_SIGN } from "../../figure/move.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { BackIcon } from "../../../kit/icons-overlay.tsx";
@@ -112,9 +113,6 @@ export type DesktopPortfolioProps = Readonly<{
   onOpenChange?: (open: boolean) => void;
   onOpenChangeComplete?: (open: boolean) => void;
 }>;
-
-const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
-const ARROW: Readonly<Record<DeltaDir, string>> = { up: "▲", down: "▼", flat: "" };
 
 function flash(move: DesktopMove): string {
   const dir = move.fx ?? move.dir;
@@ -253,7 +251,7 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
       <span aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
-          {ARROW[today.dir]} {today.amount}
+          {MOVE_ARROW[today.dir]} {today.amount}
         </span>
       ) : null}
       <ChevronDownIcon className={styles.caret} />
@@ -273,7 +271,7 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
       </span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
-          {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
+          {MOVE_ARROW[today.dir]} {todayUsd ? `${MOVE_SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
         </span>
       ) : null}
       <span className="vh">{`Worth ${total}${todaySaid(today, todayUsd)}.${portfolio.pricedSubtotal ? ` ${PARTIAL_BALANCE_NOTE}` : ""}`}</span>

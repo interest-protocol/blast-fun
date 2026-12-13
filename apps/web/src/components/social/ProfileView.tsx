@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import type { SocialProfileCalls, SocialProfileEdit } from "@blast/core/web/contracts/profile-page.ts";
+import type { SocialProfileEdit } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
 import { EditProfileSheet, type ProfilePreview } from "./profile/EditProfileSheet";
-import { portfolioTrend, type PortfolioTrendView } from "./profile/portfolio-trend";
-import { goldFigures, type GoldFigures } from "./profile/profile-model";
+import { ProfileExport } from "./profile/ProfileExport";
 import { ProfileScreen, type ProfileScreenProfile } from "./profile/ProfileScreen";
-import { useAmountsHidden, useProfileOwnership, useMutuals, usePublicPortfolio, useProfileCalls, useProfilePnl, useMePresales } from "./profile/use-profile-data";
+import { useProfileBoard } from "./profile/use-profile-board";
+import { useAmountsHidden, useProfileOwnership, useMutuals, usePublicPortfolio, useProfilePnl } from "./profile/use-profile-data";
+import { shellViewerOf } from "#web/components/blast-ui/shell-viewer.ts";
 import { ProfileSkeleton } from "./profile/ProfileSkeleton";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -37,19 +38,16 @@ function useEditedProfile(profile: ProfileScreenProfile, own: boolean): {
 }
 
 /**
- * `/@<callsign>`: public identity and calls arrive from the server. Keep the
- * page's shared skeleton while the browser restores the viewer, then choose
- * the owner layout (profile actions and Created) or the visitor layout
- * (Follow, mutuals and an opt-in public portfolio).
+ * `/@<callsign>`: the public identity arrives from the server. Keep the page's
+ * shared skeleton while the browser restores the viewer, then choose the owner
+ * layout (profile actions and the money pill from the shell's own portfolio
+ * read) or the visitor layout (Follow, mutuals and an opt-in public portfolio).
  */
 export function ProfileView({
   profile,
-  initialCalls,
   nowMs,
 }: Readonly<{
   profile: Omit<SocialProfile, "as_of">;
-  /** The calls read on the server; null when that read failed (the page then reads them). */
-  initialCalls: SocialProfileCalls | null;
   nowMs: number;
 }>) {
   const viewer = useSocialViewer();
@@ -62,16 +60,26 @@ export function ProfileView({
   const { own, pending } = useProfileOwnership(profile.callsign);
   const [editing, setEditing] = useState(false);
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
-  const calls = useProfileCalls(profile.callsign, initialCalls);
-  const mePresales = useMePresales(own, true);
   const mutuals = useMutuals(profile.callsign, own);
-  const portfolio = usePublicPortfolio(profile.callsign, !pending && !own && profile.portfolio_public);
+  const publicPortfolio = usePublicPortfolio(profile.callsign, !pending && !own && profile.portfolio_public);
   const pnl = useProfilePnl(profile.callsign, own, !pending && !profile.private && profile.portfolio_public);
   const hidden = useAmountsHidden();
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
-  const gold = portfolio.status === "ready" ? { status: "ready" as const, value: goldFigures(portfolio.value) as GoldFigures } : portfolio;
-  // The 30-day line: the account's daily snapshots (OA-25 Q16); null until it has a month of them (`portfolio-trend.ts`).
-  const trend: PortfolioTrendView | null = portfolioTrend(portfolio.status === "ready" ? portfolio.value : null);
+  /*
+   * The board's figures. On one's own profile they come from the shell's portfolio query, which is
+   * already in flight for the header pill -- the profile adds no request of its own. On someone
+   * else's they come from the opt-in public read above, which the privacy gate has already decided.
+   */
+  const board = useProfileBoard({
+    own,
+    signedIn: viewer.signedIn,
+    accountId: viewer.signedIn && account.account ? shellViewerOf(account.account).accountId : null,
+    getAccessToken: viewer.getAccessToken,
+    publicPortfolio: publicPortfolio.status === "ready" ? publicPortfolio.value : null,
+    pnl: pnl.status === "ready" ? pnl.value : null,
+    hidden,
+    callsign: profile.callsign,
+  });
   // Do not flash the visitor layout while the browser restores the owner's session.
   if (pending) {
     return <ProfileSkeleton callsign={profile.callsign} nowMs={nowMs} own={viewer.callsign ? viewer.signedIn && viewer.callsign === profile.callsign : null} profile={profile} />;
@@ -80,16 +88,12 @@ export function ProfileView({
     <ProfileScreen
       data={{
         own,
-        calls,
-        retryCalls: calls.retry,
-        created: mePresales.status === "ready" ? { status: "ready", value: mePresales.value.created } : mePresales,
-        retryCreated: mePresales.retry,
         mutuals,
-        gold,
-        trend,
-        pnl,
-        retryPnl: pnl.retry,
+        pill: board.pill,
+        positions: board.positions,
+        columns: board.columns,
         hidden,
+        exportControl: own ? <ProfileExport callsign={profile.callsign} portfolio={board.portfolio} /> : null,
       }}
       nowMs={nowMs}
       onEdit={() => setEditing(true)}

@@ -8,7 +8,7 @@ export function ProfileSkeleton({ callsign, nowMs, own, profile }: Readonly<{
   profile?: ProfileScreenProfile;
 }>) {
   return <ProfileScreen
-    data={{ own: own === true, calls: { status: "loading" }, created: { status: "loading" }, mutuals: { status: "none" }, gold: { status: "loading" }, pnl: { status: "loading" } }}
+    data={{ own: own === true, mutuals: { status: "none" } }}
     loading
     nowMs={nowMs}
     onEdit={() => {}}

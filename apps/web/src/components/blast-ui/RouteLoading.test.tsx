@@ -36,7 +36,9 @@ test("profile loading preserves the destination's own and other-account headers 
   const own = JSDOM.fragment(renderProfile("kai", "kai"));
   const other = JSDOM.fragment(renderProfile("kai", "mira"));
   for (const page of [own, other]) {
-    assert.equal(page.querySelector("h1")?.textContent, "Profile");
+    // One header in the app (Jose, 2026-12-13): the shell's header carries the name, so the page
+    // draws none of its own -- not even while it loads, where a second title would appear and go.
+    assert.equal(page.querySelector("h1"), null);
     // KA-2 (2026-11-14): a profile is a rail destination, so no back bar.
     assert.equal(page.querySelector("[data-back-bar]"), null);
   }

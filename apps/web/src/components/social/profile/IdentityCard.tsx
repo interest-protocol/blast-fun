@@ -6,11 +6,11 @@ import { personName } from "@blast/core/web/format.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import clsx from "clsx";
 import Link from "next/link";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useState, type MouseEvent } from "react";
 
 import { PencilIcon, VerifiedBadge, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import type { ProfileTrackRecord, SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
+import type { SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
 import { useSignInGate } from "../SignInGate";
@@ -18,7 +18,7 @@ import { followErrorMessage } from "../viewer-state-client";
 import { useViewerFollow, useViewerFollowReadFailed, useViewerStateStore } from "../ViewerState";
 import styles from "./Profile.module.css";
 import { Avatar } from "./parts";
-import { mutualsLine, trackTiles } from "./profile-model";
+import { mutualsLine } from "./profile-model";
 import type { Loadable } from "./use-profile-data";
 import { ProfileCrewCard } from "./ProfileCrewCard";
 import { ProfileConnectionCounts } from "./ProfileConnectionCounts";
@@ -153,26 +153,20 @@ export function ProfileFollow({ callsign, undo = false, followingHint }: Readonl
  * which opens the edit sheet, OA-14; Invites and Settings live in the account
  * menu only; others: Follow), the handle row with the X chip and, on one's own profile, the
  * sharing status, the follower counts and "Followed by …"; then the crew card
- * row and the track record tiles (not for a private account).
+ * row. The figures a trader came for are the money pill below this card, not
+ * tiles inside it: one place per figure (Jose, 2026-11-28).
  */
 export function IdentityCard({
   profile,
   own,
   mutuals,
-  record,
-  recordLoading,
   onEdit,
-  pnl,
   loading = false,
 }: Readonly<{
   profile: IdentityProfile;
   own: boolean;
   mutuals: Loadable<SocialProfileMutuals>;
-  /** The track record; null while it loads or when it could not be read. */
-  record: ProfileTrackRecord | null;
-  recordLoading: boolean;
   onEdit: () => void;
-  pnl: ReactNode;
   loading?: boolean;
 }>) {
   const line = mutuals.status === "ready" ? mutualsLine(mutuals.value) : null;
@@ -198,18 +192,6 @@ export function IdentityCard({
       </div>
       {!loading && profile.bio ? <p className={styles.bio} dir="auto">{profile.bio}</p> : null}
       <ProfileCrewCard callsign={profile.callsign} key={profile.callsign} loading={loading} own={own} />
-      {profile.private && !own ? null : (
-        <div className={styles.tiles} aria-busy={recordLoading || undefined}>
-          {/* An unread record omits its tiles rather than showing a dash. */}
-          {(record || recordLoading ? trackTiles(record) : []).map((tile) => (
-            <div key={tile.label}>
-              <span>{tile.label}</span>
-              <b className={tile.tone ?? undefined}>{recordLoading ? <SkeletonText>Figure</SkeletonText> : tile.value}</b>
-            </div>
-          ))}
-          {pnl}
-        </div>
-      )}
     </section>
   );
 }

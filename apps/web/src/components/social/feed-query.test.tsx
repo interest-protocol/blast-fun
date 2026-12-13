@@ -62,7 +62,6 @@ const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { feedItem, feedPage, FIXTURE_NOW } = await import("../../../test/fixtures/social/feed-fixtures.ts");
 const { FeedList } = await import("./FeedList");
-const { ProfileTabs } = await import("./profile/ProfileTabs");
 const { feedItems, feedQuery, restartFeed } = await import("./feed-query");
 
 const ENDPOINT = "/api/social/feed?tab=for_you";
@@ -266,21 +265,3 @@ test("a profile tab keeps its cached empty answer while a stale read refreshes",
   }
 });
 
-test("a profile revisit remembers the selected tab and its answered empty result", async () => {
-  const node = <ProfileTabs callsign="tab-audit" calls={{ status: "none" }} nowMs={FIXTURE_NOW} />;
-  const first = await mount(node);
-  // The Profile board's sections: Calls replaced Thesis, so the feed-backed tab is Activity.
-  await press(first.container, "Activity");
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 140)));
-  await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
-  assert.match(first.container.textContent!, /No public activity yet/);
-  await first.unmount();
-  const second = await mount(node, true);
-  try {
-    assert.match(second.container.textContent!, /No public activity yet/);
-    assert.equal(button(second.container, "Activity")?.getAttribute("aria-pressed"), "true");
-    assert.deepEqual(requests, [], "the tab reuses its fresh answer");
-  } finally {
-    await second.unmount();
-  }
-});

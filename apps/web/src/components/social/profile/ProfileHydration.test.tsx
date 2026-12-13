@@ -35,7 +35,7 @@ test("session restoration goes from the shared skeleton directly to owner contro
       <AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
         <SocialAccountContext value={{ status: "loading", account: null, refresh() {} }}>
           <SocialViewerProvider signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
-            <ProfileView initialCalls={null} nowMs={0} profile={profile} />
+            <ProfileView nowMs={0} profile={profile} />
           </SocialViewerProvider>
         </SocialAccountContext>
       </QueryProvider></PathnameContext></AppRouterContext>
