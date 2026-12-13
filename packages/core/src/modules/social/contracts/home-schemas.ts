@@ -17,7 +17,7 @@ import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { HOME_TRENDING_WINDOWS, HOME_V1_WINDOWS } from "./home.ts";
 
-const homeIntegerSchema = z
+export const homeIntegerSchema = z
   .number()
   .refine(Number.isInteger)
   .meta({ type: "integer" });
@@ -141,6 +141,12 @@ const homeDexVolumeAmountSchema = z.strictObject({
   usd: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/).nullable(),
   usd_complete: z.boolean(),
 });
+
+export const homeRecentVolumeSchema = homeDexVolumeAmountSchema.extend({
+  usd: homeDexVolumeAmountSchema.shape.usd.unwrap().max(80).nullable(),
+  market_checkpoint: homeIntegerSchema.nonnegative(),
+  as_of_ms: feedItemDefinitions.millis,
+}).refine((value) => !value.usd_complete || value.usd !== null);
 
 const homeDexVolumeSchema = homeDexVolumeAmountSchema.extend({
   venues: z.strictObject({ cetus: homeDexVolumeAmountSchema, bluefin: homeDexVolumeAmountSchema }),

@@ -1469,6 +1469,131 @@
         "post_quantum": {
           "type": "string",
           "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
+        },
+        "pool_liquidity": {
+          "description": "USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.",
+          "type": "object",
+          "properties": {
+            "chain": {
+              "type": "string",
+              "const": "sui"
+            },
+            "pool_key": {
+              "type": "string",
+              "pattern": "^(cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "reserves_as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "chain",
+            "pool_key",
+            "usd",
+            "reserves_as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_observation": {
+          "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_baseline_5m": {
+          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home returns it with live_metrics=1 where indexed history covers the window.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "holders_at_start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "valid_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "holders_at_start",
+            "market_checkpoint",
+            "as_of_ms",
+            "valid_until_ms"
+          ],
+          "additionalProperties": false
+        },
+        "volume_5m": {
+          "description": "Trading volume from the first whole minute in the last five minutes through the committed market checkpoint. Check usd_complete before treating a partial sum as a total.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80,
+                  "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usd_complete": {
+              "type": "boolean"
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "usd",
+            "usd_complete",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

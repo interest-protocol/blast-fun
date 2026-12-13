@@ -164,6 +164,14 @@ test("Home's net from pool sides is on by default; BLAST_HOME_NET_FROM_SIDES=0 f
   assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_NET_FROM_SIDES: "off" }), /^Error: BLAST_HOME_NET_FROM_SIDES must be 1, true, 0 or false\.$/);
 });
 
+test("filtered App Home builds are bounded per process", () => {
+  assert.equal(parseRuntimeConfig(base).homeFilteredBuilds, 1);
+  assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_FILTERED_BUILDS: " 2 " }).homeFilteredBuilds, 2);
+  for (const value of ["0", "5", "1.5"]) {
+    assert.throws(() => parseRuntimeConfig({ ...base, BLAST_HOME_FILTERED_BUILDS: value }), /BLAST_HOME_FILTERED_BUILDS/);
+  }
+});
+
 test("Home pool-sides reads use a bounded per-process limit", () => {
   assert.equal(parseRuntimeConfig(base).homePoolSidesReads, 2);
   assert.equal(parseRuntimeConfig({ ...base, BLAST_HOME_POOL_SIDES_READS: " 3 " }).homePoolSidesReads, 3);

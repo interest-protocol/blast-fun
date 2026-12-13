@@ -31,19 +31,17 @@ import {
 } from "./coins.ts";
 import { heatOf, isHot, readAppHomeHeat, type HeatCounts } from "./heat.ts";
 import { pageOf } from "./rank.ts";
-import { visibleKinds, type HomeBounds } from "./sql.ts";
+import { visibleKinds } from "./sql.ts";
 import { readAppHomeCreators, readAppHomeMadeFor } from "./creator-facts.ts";
 import { readProTraders } from "./pro-traders.ts";
+import { readAppHomeMetrics } from "./app-home-metrics.ts";
 
-/**
- * `window`: absent is `APP_HOME_DEFAULT_WINDOW`; once, one of `HOME_WINDOWS`.
- * Readers can opt into DEX swap counts (`dex_swaps=1`) and, with them, their
- * buy/sell split (`dex_sides=1`). Any other parameter, a duplicate, or a value
- * other than `1` is refused, so each view has one cached URL.
- */
-export function parseAppHomeWindow(params: URLSearchParams): HomeWindow {
-  const flags: readonly string[] = [HOME_DEX_SWAPS_PARAM, HOME_DEX_SIDES_PARAM];
-  const unknown = [...params.keys()].find((name) => name !== "window" && !flags.includes(name));
+export type AppHomeOptions = Readonly<{ liveMetrics?: boolean; newMinCap?: number }>;
+
+/** Count and side projections share a build. History and New's threshold change the build itself. */
+export function parseAppHomeRequest(params: URLSearchParams): AppHomeOptions & { window: HomeWindow } {
+  const flags: readonly string[] = [HOME_DEX_SWAPS_PARAM, HOME_DEX_SIDES_PARAM, "live_metrics"];
+  const unknown = [...params.keys()].find((name) => name !== "window" && name !== "new_min_cap" && !flags.includes(name));
   if (unknown !== undefined) throw new SocialRouteError("invalid_parameter", { extra: { parameter: unknown } });
   for (const parameter of flags) {
     const values = params.getAll(parameter);
@@ -55,9 +53,15 @@ export function parseAppHomeWindow(params: URLSearchParams): HomeWindow {
     throw new SocialRouteError("invalid_parameter", { extra: { parameter: HOME_DEX_SIDES_PARAM } });
   }
   const windows = params.getAll("window");
-  if (windows.length === 0) return APP_HOME_DEFAULT_WINDOW;
-  if (windows.length > 1 || !isHomeWindow(windows[0])) throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
-  return windows[0];
+  const window = windows[0] ?? APP_HOME_DEFAULT_WINDOW;
+  const caps = params.getAll("new_min_cap");
+  if (windows.length > 1 || !isHomeWindow(window) || (caps.length && window !== "24h")) {
+    throw new SocialRouteError("invalid_parameter", { extra: { parameter: "window" } });
+  }
+  if (caps.length > 1 || (caps[0] !== undefined && !/^\d{1,22}(\.\d{1,12})?$/.test(caps[0]))) {
+    throw new SocialRouteError("invalid_parameter", { extra: { parameter: "new_min_cap" } });
+  }
+  return { window, liveMetrics: params.has("live_metrics"), ...(caps.length && { newMinCap: Number(caps[0]) }) };
 }
 
 /**
@@ -80,6 +84,7 @@ type ColumnBase = Pick<HomeDiscoverBase, "candidates" | "bounds">;
 export function appHomeColumns(
   bases: Readonly<{ new: ColumnBase; graduating: ColumnBase; all: ColumnBase }>,
   window: HomeWindow,
+  newMinCap?: number,
 ): Readonly<Record<AppHomeColumn, readonly Candidate[]>> {
   // The curve bases are cached apart from the whole list, so for a moment a graduated coin can still read as a
   // filling curve; it is never a curve to fill, wherever Graduated ranks it and whatever key its row carries.
@@ -87,6 +92,7 @@ export function appHomeColumns(
   const filling = (candidate: Candidate) => !moved.has(candidate.facts.coin_type);
   const fresh = bases.new.candidates.filter((candidate) =>
     candidate.facts.curve_lifecycle === "live" && candidate.progressBps != null && candidate.progressBps < APP_HOME_PROGRESS_CUT_BPS
+      && (newMinCap === undefined || (candidate.marketCapUsd !== null && candidate.marketCapUsd >= newMinCap))
       && filling(candidate));
   // The base already holds only these, fullest first; the test keeps the column right whatever the base holds.
   const graduating = bases.graduating.candidates
@@ -275,17 +281,21 @@ export function livePoolKey(facts: Readonly<{ curve_lifecycle?: string | null; l
  * `as_of` are that base's; the flame reads the newest base's clock, since it
  * is a claim about now.
  */
-export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases): Promise<AppHome> {
-  const columns = appHomeColumns(bases, window);
+export async function readAppHome(
+  db: AppHomeDatabases, window: HomeWindow, context: HomeReadContext, bases: AppHomeBases, options: AppHomeOptions = {},
+): Promise<AppHome> {
+  const columns = appHomeColumns(bases, window, options.newMinCap);
   const baseOf: Readonly<Record<AppHomeColumn, HomeDiscoverBase>> = { new: bases.new, graduating: bases.graduating, graduated: bases.all };
   const oldest = APP_HOME_COLUMNS.map((column) => baseOf[column]).reduce((a, b) => (b.bounds.clockMs < a.bounds.clockMs ? b : a));
   const picked = APP_HOME_COLUMNS.flatMap((column) => columns[column]);
   const visible = visibleKinds(context.hiddenKinds);
-  const marketCheckpoint = maxCheckpoint(APP_HOME_COLUMNS.map((column) => baseOf[column].bounds));
+  const newest = APP_HOME_COLUMNS.map((column) => baseOf[column].bounds)
+    .reduce((a, b) => a.marketCheckpoint >= b.marketCheckpoint ? a : b);
+  const { marketCheckpoint } = newest;
   // The flame asks what is happening now, so it reads from the newest base's clock, not the page's oldest.
   const heatClockMs = Math.max(...APP_HOME_COLUMNS.map((column) => baseOf[column].bounds.clockMs));
   const pickedTypes = picked.map(({ facts }) => facts.coin_type);
-  const [assembled, details, heat, creators, madeFor, pros] = await Promise.all([
+  const [assembled, details, heat, creators, madeFor, pros, metrics] = await Promise.all([
     Promise.all(APP_HOME_COLUMNS.map((column) => {
       const { sides, span, bounds, kinds, dexVolumes, trackedMarkets } = baseOf[column];
       return readStep("app_home", `assemble_${column}`, () => assembleCoins(db.replica, {
@@ -301,6 +311,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
     readStep("app_home", "creators", () => optionalSource("app_home_creators", () => readAppHomeCreators(db, pickedTypes), null), { window }),
     readStep("app_home", "made_for", () => optionalSource("app_home_made_for", () => readAppHomeMadeFor(db, picked.map(({ facts }) => facts)), null), { window }),
     readStep("app_home", "pro_traders", () => optionalSource("app_home_pro_traders", () => readProTraders(db.replica, pickedTypes), null), { window }),
+    options.liveMetrics ? readAppHomeMetrics(db.replica, picked.map(({ facts }) => facts), newest, visible) : undefined,
   ]);
   const rows = Object.fromEntries(APP_HOME_COLUMNS.map((column, index) => {
     const byKey = new Map(assembled[index].map((coin) => [coin.presale_id ?? coin.coin_type, coin]));
@@ -309,6 +320,7 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
       if (!coin) return [];
       const row = appHomeCoinOf(coin, candidate, details.get(coin.coin_type), window, heatOf(heat, coin.coin_type));
       return [{ ...row,
+        ...metrics?.(row),
         ...(creators && { creator: creators.get(coin.coin_type) ?? null }),
         // A coin made for an X account has no creator wallet until that account claims it; then the wallet shows.
         ...(!creators?.has(coin.coin_type) && madeFor?.has(coin.coin_type) && { made_for: madeFor.get(coin.coin_type) }),
@@ -318,6 +330,3 @@ export async function readAppHome(db: AppHomeDatabases, window: HomeWindow, cont
   })) as Record<AppHomeColumn, AppHomeCoin[]>;
   return { window, clock_ms: oldest.bounds.clockMs, as_of: oldest.asOf, columns: rows };
 }
-
-/** The newest market checkpoint the bases read: the latest trade is never older than a column's own. */
-const maxCheckpoint = (bounds: readonly HomeBounds[]) => Math.max(...bounds.map((bound) => bound.marketCheckpoint));

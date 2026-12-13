@@ -36,11 +36,12 @@ import {
 import { APP_HOME_COLUMNS, APP_HOME_ROUTE, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SOCIAL_FEED_TRADE_KINDS } from "@blast/core/modules/social/contracts/feed.ts";
 import { isTradingVisible } from "@blast/core/lib/social-flag.ts";
-import { parseAppHomeWindow, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { parseAppHomeRequest, readAppHome, type AppHomeOptions } from "@blast/server/modules/social/home/app-home.ts";
 import { APP_GRADUATING_BASE, homeDiscoverBaseKey, parseHolderLimit, parseHomeCoinsWindow, parsePresaleIds, readHomeCoinsByIds, readHomeDiscover, readHomeDiscoverBase, type HomeBaseStage, type HomeDiscoverBase, type HomeReadContext } from "@blast/server/modules/social/home/coins.ts";
 import { parseDiscussionQuery, readHomeDiscussion } from "@blast/server/modules/social/home/discussion.ts";
 import { readHomeFollowing } from "@blast/server/modules/social/home/following.ts";
 import { readFollowingRequest } from "@blast/server/modules/social/home/following-request.ts";
+import { createSemaphore } from "@blast/server/lib/concurrency.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { READ_STEP_SAMPLE_RATE, readStep } from "@blast/server/modules/social/read-steps.ts";
 import { sharedLoad, type ReadCache, type ReadLoad, type SharedPublicRead } from "@blast/server/modules/social/read-cache.ts";
@@ -89,6 +90,7 @@ export type SocialHomeRouteDependencies = Readonly<{
     discoverBase?: ReadCache<HomeDiscoverBase>;
     /** The app Home's answer per window. */
     appHome?: ReadCache<AppHome>;
+    appHomeFiltered?: ReadCache<AppHome>;
     coins?: ReadCache<HomeCoinsByIds>;
     portfolios?: TraderLedger["cache"];
     activity?: ReadCache<HomeActivityStreamPage>;
@@ -105,6 +107,8 @@ export type SocialHomeRouteDependencies = Readonly<{
   }>;
   /** `BLAST_HOME_NET_FROM_SIDES`: false takes every net from the per-trade reads, never the pool sides (`HomeReadContext.netFromSides`). */
   netFromSides?: boolean;
+  /** Process-wide cap across distinct min-cap values and metric modes. */
+  filteredBuilds?: number;
 }>;
 
 /**
@@ -117,6 +121,20 @@ export type SocialHomeRouteDependencies = Readonly<{
 export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies) {
   const { kit, database, ledgerDatabase, wallets, config, terms, trackedPoolMarket, trackedPoolLaunches } = dependencies;
   const now = dependencies.now ?? Date.now;
+  const filteredSlots = createSemaphore(dependencies.filteredBuilds ?? 1);
+  // Only a miss in both caches spends a slot. Never queue arbitrary thresholds behind a slow read.
+  const limitedBuild = (build: ReadLoad<AppHome>): ReadLoad<AppHome> => async (readAt) => {
+    if (filteredSlots.active >= filteredSlots.limit) {
+      observeMetric("social.app_home.filtered", { outcome: "busy" });
+      throw new SocialRouteError("service_unavailable");
+    }
+    const release = await filteredSlots.acquire(0);
+    try {
+      return await build(readAt);
+    } finally {
+      release();
+    }
+  };
   const context = (ctx: SocialRequestContext) => ({ nowMs: now(), hiddenKinds: ctx.hiddenKinds, terms, trackedPoolLaunches });
   const wantsMobileMarket = (params: URLSearchParams) => params.get(HOME_MOBILE_MARKET_PARAM) === "1";
   const marketOptions = (params: URLSearchParams) => ({
@@ -171,12 +189,14 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
   /**
    * The app Home (`contracts/app-home.ts`): three bases of the window (New,
    * the app's Graduating, the whole list), cached like Discover's, and one
-   * answer per window and visibility for the fleet. The flags match the web
+   * answer per window, visibility and normalized options for the fleet. The flags match the web
    * Discover's, so a 1h or 24h New base is shared with it. One build carries
    * the DEX swap counts with their split; each response projects them to what
-   * its URL asked for (`appHomeView`), so every view shares that build.
+   * its URL asked for (`appHomeView`), so counts and sides share that build.
    */
-  const appHome = (window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"]): readonly [string, ReadLoad<AppHome>] => {
+  const appHome = (
+    window: HomeWindow, hiddenKinds: HomeReadContext["hiddenKinds"], options: AppHomeOptions = {},
+  ): readonly [string, ReadLoad<AppHome>] => {
     const ctxRead: HomeReadContext = {
       nowMs: now(), hiddenKinds, terms, trackedPoolLaunches, trackedPoolMarket,
       includeMobileMarket: true, includeLiveInputs: true, includeRollingChange: true, includeDexVolume: true, includeCurve: true,
@@ -184,12 +204,20 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     };
     const load: ReadLoad<AppHome> = async (readAt) => {
       const db = database();
-      const [fresh, graduating, all] = await Promise.all((["new", APP_GRADUATING_BASE, "all"] as const).map((stage) => discoverBase(db, window, stage, ctxRead, readAt)));
-      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all });
+      const stage = options.newMinCap === undefined ? "new" : "app_new_filtered";
+      const [fresh, graduating, all] = await Promise.all([
+        discoverBase(db, window, stage, ctxRead, readAt),
+        discoverBase(db, window, APP_GRADUATING_BASE, ctxRead, readAt),
+        discoverBase(db, window, "all", ctxRead, readAt),
+      ]);
+      return readAppHome({ replica: db, primary: ledgerDatabase() }, window, ctxRead, { new: fresh, graduating, all }, options);
     };
-    const key = JSON.stringify([window, hiddenKinds]);
-    // v2: the build carries `dex_swaps`, so a v1 entry (without it) is never served to a reader that asked for counts.
-    return [key, sharedLoad(dependencies.shared, `app.home:v2:${key}`, load, now)];
+    // Keep old keys for ordinary readers and the publisher. Normalize thresholds before caching.
+    const key = JSON.stringify([window, hiddenKinds, ...(options.liveMetrics ? ["live_metrics"] : []),
+      ...(options.newMinCap === undefined ? [] : [options.newMinCap])]);
+    const version = options.liveMetrics || options.newMinCap !== undefined ? "v3" : "v2";
+    const build = options.newMinCap === undefined ? load : limitedBuild(load);
+    return [key, sharedLoad(dependencies.shared, `app.home:${version}:${key}`, build, now)];
   };
   return Object.freeze({
     DISCOVER: kit.route({ name: SOCIAL_HOME_ROUTE, ...publicRead }, async (ctx) => {
@@ -216,14 +244,15 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     /**
      * The app Home (`contracts/app-home.ts`): three bases of the window (New,
      * the app's Graduating, the whole list), cached like Discover's, and one
-     * answer per window and visibility for the fleet. The flags match the web
+     * answer per window, visibility and normalized options for the fleet. The flags match the web
      * Discover's, so a 1h or 24h New base is shared with it.
      */
     APP_HOME: kit.route({ name: APP_HOME_ROUTE, ...publicRead }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
-      const window = parseAppHomeWindow(params);
-      const [key, load] = appHome(window, ctx.hiddenKinds);
-      return cachedResponse(ctx, dependencies.caches?.appHome, key, load, {
+      const { window, ...options } = parseAppHomeRequest(params);
+      const [key, load] = appHome(window, ctx.hiddenKinds, options);
+      const cache = options.newMinCap === undefined ? dependencies.caches?.appHome : dependencies.caches?.appHomeFiltered;
+      return cachedResponse(ctx, cache, key, load, {
         now,
         project: (value) => appHomeView(value, { dexSwaps: params.has(HOME_DEX_SWAPS_PARAM), dexSides: params.has(HOME_DEX_SIDES_PARAM) }),
       });

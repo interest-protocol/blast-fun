@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { POOL_KEY } from "../../launchpad-contract/venues.ts";
+import { MIGRATOR_POOL_KEY, POOL_KEY } from "../../launchpad-contract/venues.ts";
 
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, type HomeWire } from "./home-schemas.ts";
+import { homeActivitySchema, homeCoinSchema, homeIntegerSchema, homeRecentVolumeSchema, type HomeWire } from "./home-schemas.ts";
 import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
 
 /**
@@ -15,6 +15,9 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  *   taken from Discover's New: only launches of the last 14 days
  *   (`HOME_NEW_SPAN_MS`), and only the newest `HOME_NEW_LIMIT` (100) of them,
  *   so a busy period can leave an older low curve out.
+ *   On `window=24h`, `new_min_cap` instead selects from recent curves across
+ *   those 14 days. Require a known circulating cap at least that many USD
+ *   before taking the newest 20, even if a match is outside the default 100.
  * - `graduating`: live curves at or over the cut, and curves ready to
  *   migrate, highest progress first (fill alone; trading does not reorder).
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
@@ -30,6 +33,15 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * No presale not trading yet appears; a coin whose presale finished and
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
+ *
+ * `live_metrics=1` adds indexed five-minute volume, holder observations or
+ * baselines, and liquidity for a matched DEX pool when available. Missing
+ * history, projection coverage or prices never imply a zero measurement.
+ * When an observation or baseline is present, `holders` and `holders_as_of_ms`
+ * refer to the last count committed by that market checkpoint. This can be
+ * older than the ordinary row, or null if the only count is ahead of the cut.
+ * Without either field the row retains its ordinary, unaligned holder read.
+ * A saturated filtered read returns a retryable 503 with no cached error.
  *
  * `hot` is the HOT flame, and the server alone decides it: a coin is hot when
  * its last five minutes carry enough separate buyers, dollars and trades, at
@@ -109,6 +121,25 @@ export const appHomeActivitySchema = homeActivitySchema;
 
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
+  pool_liquidity: z.strictObject({
+    chain: z.literal("sui"),
+    pool_key: z.string().regex(MIGRATOR_POOL_KEY),
+    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+    reserves_as_of_ms: feedItemDefinitions.millis,
+  }).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable."),
+  holder_observation: z.strictObject({
+    holders: homeIntegerSchema.nonnegative().nullable(),
+    market_checkpoint: homeIntegerSchema.nonnegative(),
+    as_of_ms: feedItemDefinitions.millis,
+  }).optional().describe("The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot."),
+  holder_baseline_5m: z.strictObject({
+    holders: homeIntegerSchema.min(0),
+    holders_at_start: homeIntegerSchema.min(0),
+    market_checkpoint: homeIntegerSchema.min(0),
+    as_of_ms: feedItemDefinitions.millis,
+    valid_until_ms: feedItemDefinitions.millis,
+  }).optional().describe("Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home returns it with live_metrics=1 where indexed history covers the window."),
+  volume_5m: homeRecentVolumeSchema.optional().describe("Trading volume from the first whole minute in the last five minutes through the committed market checkpoint. Check usd_complete before treating a partial sum as a total."),
   activity: appHomeActivitySchema,
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),

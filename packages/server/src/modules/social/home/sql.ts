@@ -135,7 +135,7 @@ type SelectedSale = Readonly<{
 }>;
 
 export type SaleScope =
-  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; launched?: Readonly<{ fromMs: number }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
+  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; launched?: Readonly<{ fromMs: number; recentCurves?: boolean }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
   | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
   | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
@@ -208,7 +208,7 @@ function tradedCurveSql(curves: TradedCurves, params: Params): string {
 function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, params: Params): string {
   if (scope.progress) return homeClosestCurveSources("FALSE", `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.progress);
   if (scope.almost) return homeClosestCurveSources(tradedCurveSql(scope.almost, params), `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`);
-  if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`);
+  if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`, scope.launched.recentCurves);
   return scope.curves ? homeTrendingCoinSources(tradedCurveSql(scope.curves, params)) : HOME_DISCOVER_COIN_SOURCES;
 }
 

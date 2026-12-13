@@ -136,9 +136,11 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
  * sale from its migration: the `launched_ms` the facts read gives each, so
  * the age filter agrees with this cut. Catalog coins never launched here.
  * Test-SUI markets are cut before the limit, so they never take a place.
+ * Filtered App Home needs every recent curve before applying the cap floor.
+ * Its shared base excludes DEX pools and sales instead of cutting at 100.
  * Same columns as `homeCoinSources`; the per-coin reads see only these.
  */
-export const homeNewCoinSources = (from: string) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,
+export const homeNewCoinSources = (from: string, recentCurves = false) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,
   n.sale_decimals,n.lifecycle,n.venue,n.pool_id,n.quote_type,n.quote_symbol,n.quote_decimals,
   n.start_ms,n.end_ms,n.raise_target,n.total_commitments,n.participants,n.tracked_pool_only
   FROM (
@@ -171,5 +173,5 @@ export const homeNewCoinSources = (from: string) => `(SELECT n.source_id,n.presa
     AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id)
   ) n
-  ORDER BY n.launched_ms DESC,n.source_id
-  LIMIT ${HOME_NEW_LIMIT})`;
+  ${recentCurves ? "WHERE n.venue = 'blast_curve'" : `ORDER BY n.launched_ms DESC,n.source_id
+  LIMIT ${HOME_NEW_LIMIT}`})`;
