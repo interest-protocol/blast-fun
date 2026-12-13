@@ -867,7 +867,7 @@
   }
   .page[data-bonding-coin] .terminalHeader {
     grid-template-columns: 3.5rem minmax(0, 1fr) auto;
-    grid-template-areas: "mark name currency" "mark metadata currency" "price price price";
+    grid-template-areas: "mark name name" "mark metadata currency" "price price price";
     grid-template-rows: auto auto auto;
     gap: 0 1rem;
     padding: 0;
