@@ -27,7 +27,6 @@ export type Row = Details & {
   quote: string | null;
   quoteType: string | null;
   decimals: number | null;
-  dust: boolean;
 };
 
 export type State = { peak: number; progress: number; graduated: boolean };
@@ -69,12 +68,18 @@ export function progress(reserve: string | null, target: string | null): number 
   return Number(launchProgressBps({ lifecycle: "Live", realQuoteReserve: BigInt(reserve), graduationTarget: BigInt(target) }));
 }
 
+// Check the integer part of the indexed decimal before rounding for display.
+// A missing price cannot establish that the purchase meets the $1 minimum.
+function meetsMinimum(usd: string | null | undefined): usd is string {
+  return !!usd && /^0*[1-9]\d*(?:\.\d+)?$/.test(usd);
+}
+
 // A pot's Bought can move progress but has no trader. Deliveries
 // are opening fills, never another buy of the same pot.
 function tradeOf(row: Row): Trade | undefined {
-  if (row.side !== "trade_buy" || row.dust) return;
+  if (row.side !== "trade_buy" || !meetsMinimum(row.usd)) return;
   const side = row.event === "OpeningRoundDelivered" ? "fill" : "buy";
-  const usd = row.usd && /^\d+(?:\.\d+)?$/.test(row.usd) ? Number(row.usd.split(".")[0]) : 0;
+  const usd = Number(row.usd.split(".")[0]);
   return {
     side, buyUsd: side === "buy" && Number.isSafeInteger(usd) && usd > 0 ? usd : undefined,
     source: row.source, actor: row.actor, cap: row.cap, usd: row.usd, venue: row.venue,
@@ -158,7 +163,10 @@ export type QueuedPost = Omit<Post, "trade"> & { trade?: Trade | { side: "sell" 
 export function current(queued: QueuedPost, state: State): Post | undefined {
   const { trade } = queued;
   if (trade?.side === "sell") return;
-  const post: Post = { ...queued, trade };
+  // Preserve a launch or milestone while removing an old sub-dollar trade.
+  const allowed = trade && meetsMinimum(trade.usd) ? trade : undefined;
+  if (queued.kind === "trade" && !allowed) return;
+  const post: Post = { ...queued, trade: allowed };
   if (!post.level) return post;
   const highest = levels.find((level) => state.peak >= level);
   if (!state.graduated && state.progress >= post.level && highest === post.level) return post;

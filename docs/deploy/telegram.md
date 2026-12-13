@@ -101,8 +101,10 @@ They cannot trigger milestone alerts. The worker marks pending sell posts
 from prior deployments as superseded before claiming a batch.
 Ambiguous pool mappings are skipped. The first purchase in a launch
 transaction joins its announcement. Opening fills are identified separately.
-The settlement pot can move progress but is never a trader. Trades proven
-below the Home dust floor are hidden. Unpriced trades are still eligible.
+The settlement pot can move progress but is never a trader. Both groups require a confirmed value of at least $1 USD per purchase or
+opening fill. Unpriced and smaller trades can move the curve, but appear in
+neither alerts nor recaps. The threshold is evaluated before rounding and
+checked again when claiming queued posts.
 
 Single alerts link to the coin on Blast and, when available, the transaction
 and trader on SuiVision. The copyable coin type must be canonical. Trade
@@ -110,7 +112,7 @@ details include amounts, the average execution price, indexed post-trade
 market cap, venue and pair when known. One bounded read for a fresh single
 trade covers the preceding 24 hours through that event. Above 10,000 indexed
 trades the summary is omitted. Volume includes dust and fills and is omitted
-if any USD value is missing. Buy counts and repeat buys exclude dust and
+if any USD value is missing. Buy counts and repeat buys use the same $1 minimum and exclude
 opening fills. A repeat requires another transaction from that wallet.
 
 Buy alerts use the indexed USD value of a single purchase, including a first

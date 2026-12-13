@@ -12,7 +12,7 @@ const now = 1_800_000_000_000;
 function buy(i: number, reserve: number): Row {
   return {
     launch, symbol: "ORBIT", event: "Bought", opening: false, side: "trade_buy",
-    amount: "24000000000", quote: "SUI", decimals: 9, quoteType: "0x2::sui::SUI", dust: false,
+    amount: "24000000000", quote: "SUI", decimals: 9, quoteType: "0x2::sui::SUI", usd: "12",
     ms: String(now + i * 100), source: `1:${i}:1:0`, reserve: String(reserve), target: "10000",
   };
 }
@@ -28,6 +28,23 @@ test("60 and 90 once, no rounding to graduation, and a reversal cancels the head
   assert.equal(progress("0","0"), undefined);
   assert.equal(progress(null, "123"), undefined);
   assert.equal(progress("5999999999999999999", "10000000000000000000"), 5999);
+});
+
+test("the $1 floor applies before rounding and to claims queued by older workers", () => {
+  const state = { peak: 6000, progress: 6100, graduated: false };
+  const [one] = project([{ ...buy(1, 200), usd: "1.000000" }], new Map());
+  assert.equal(one.trade?.buyUsd, 1);
+  assert.equal(current(one, state)?.kind, "trade");
+  for (const usd of [null, undefined, "NaN", "0", "0.0058229015", "0.9999999999999999999"]) {
+    const tiny = { ...buy(1, 200), usd };
+    assert.deepEqual(project([tiny, { ...tiny, event: "OpeningRoundDelivered" }], new Map()), []);
+    const old: Post = { ...one, trade: { ...one.trade!, usd } };
+    assert.equal(current(old, state), undefined);
+    const level = current({ ...old, kind: "level", level: 6000 }, state);
+    assert.equal(level?.kind, "level");
+    assert.equal(level?.trade, undefined);
+    assert.equal(current({ ...old, kind: "level", level: 6000 }, { ...state, progress: 5000 }), undefined);
+  }
 });
 
 test("sales update progress but never generate posts, milestones or recap totals", () => {
@@ -53,8 +70,8 @@ test("fold the first purchase, do not call the pot a buy, label fills and filter
     { ...first, event: "LaunchCreated", side: null, opening: true, source: "1:1:0:0" },
     first, { ...buy(2, 6200), side: null },
     { ...buy(3, 0), event: "OpeningRoundDelivered", reserve: null },
-    { ...buy(4, 8000), dust: true },
-    { ...buy(5, 9300), dust: true },
+    { ...buy(4, 8000), usd: "0.99" },
+    { ...buy(5, 9300), usd: "0.99" },
   ], new Map());
   assert.deepEqual(posts.map((p) => p.kind), ["opening", "level", "trade", "level"]);
   assert.match(message([posts[0]], now).text, /Opening round\n\n🟢 First buy\n\n💵 Spent  <b>24 SUI/);
@@ -63,7 +80,7 @@ test("fold the first purchase, do not call the pot a buy, label fills and filter
   assert.equal(posts[3].trade, undefined);
   const dustFirst = project([
     { ...first, event: "LaunchCreated", side: null, source: "1:1:0:0" },
-    { ...first, dust: true }, { ...first, source: "1:1:2:0" },
+    { ...first, usd: "0.99" }, { ...first, source: "1:1:2:0" },
   ], new Map());
   assert.equal(dustFirst[0].trade, undefined);
   assert.equal(dustFirst[1].kind, "trade");
@@ -246,10 +263,8 @@ test("buy bursts scale with one confirmed USD value and fit a phone", () => {
     assert.ok(body.disable_notification);
   }
   const large = { ...buy(1, 200), usd: "5000" };
-  for (const row of [{ ...large, usd: null }, { ...large, usd: "NaN" },
-    { ...large, event: "OpeningRoundDelivered" }] as Row[]) {
-    assert.doesNotMatch(message(project([row], new Map()), now).text, /🐋|🚀|🔥|🟢🟢/);
-  }
+  const fill = project([{ ...large, event: "OpeningRoundDelivered" }], new Map());
+  assert.doesNotMatch(message(fill, now).text, /🐋|🚀|🔥|🟢🟢/);
   const opening = project([{ ...large, event: "LaunchCreated", side: null, source: "1:1:0:0" }, large], new Map());
   assert.match(message(opening, now).text, /🐋.*First buy/s);
   assert.ok(message(opening, now).text.length < 1024);
@@ -278,7 +293,7 @@ test("real event links, amounts and exact whale boundary survive projection, unt
   assert.ok(text.includes(`<code>${row.coinType}</code>`));
   assert.ok(text.replace(/<[^>]*>/g, "").length <= 1024);
   const bad = { ...row, actor: "https://evil", digest: "<b>evil", coinType: "</code>evil",
-    venue: "evil", cap: null, usd: null, coinDecimals: null };
+    venue: "evil", cap: null, usd: "1", coinDecimals: null };
   assert.doesNotMatch(message(project([bad], new Map()), now).text, /evil|Market cap|Avg price|Got|suivision/);
 });
 

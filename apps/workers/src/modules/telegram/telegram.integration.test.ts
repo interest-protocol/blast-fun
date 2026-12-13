@@ -120,11 +120,15 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
       VALUES ('live',$1,$2,$3,2,$4)`, [old.source, launch, now + 7, old]);
     await admin.query(`INSERT INTO blast_infra_fixture.activity
       (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
-       coin_type,quote_type,quote_amount,venue)
-      VALUES ($1,1,1,0,$2,'another','trade_buy','market','user','user','ORBIT','SUI',5000000000,'cetus')`,
+       coin_type,quote_type,quote_amount,venue,usd_value)
+      VALUES ($1,1,1,0,$2,'another','trade_buy','market','user','user','ORBIT','SUI',5000000000,'cetus',1),
+             ($1,1,2,0,$2,'small','trade_buy','market','user','user','ORBIT','SUI',10000000,'cetus',0.0058229015),
+             ($1,1,3,0,$2,'unknown','trade_buy','market','user','user','ORBIT','SUI',10000000,'cetus',NULL)`,
       [FIXTURE_CHECKPOINT + 8, now + 8]);
     await advance(8);
-    const venue = (await prepare(reader, live, now + 8000)).claim!;
+    const buys = await prepare(reader, live, now + 8000);
+    assert.equal(buys.queued, 1);
+    const venue = buys.claim!;
     assert.equal(venue.posts.length, 1);
     const publicBuy = (await prepare(reader, general, now + 8000)).claim!;
     assert.deepEqual(publicBuy.posts, venue.posts);
