@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchAmountsForTarget, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -56,6 +56,22 @@ export type LaunchState = Readonly<{
    * a stored draft with amounts loads.
    */
   amountsFor: string | null;
+  /**
+   * The quote coin whose day of prices was too thin to suggest amounts from
+   * (`priceMedian`): set when that read settles with no middle price, cleared
+   * on a coin switch and once amounts fill. The card says so where the empty
+   * fields are; the page never fills them from the price now.
+   */
+  unpricedQuote: string | null;
+  /**
+   * The quote coin whose two amounts **this page filled, in this session**
+   * (`fillLaunchAmounts`). Only that earns the card's "suggested from" line: a
+   * draft read resets `amountsTyped` (`use-launch-draft.ts`), so after a save
+   * and a reload that mark alone would have the card claim the creator's own
+   * typed figures as its suggestion. Cleared by a coin switch, a typed amount,
+   * a draft arriving, a reset and a restore — everything except filling them.
+   */
+  suggestedQuote: string | null;
   /** Latest admitted server response, including fields hidden by newer local edits. */
   stored: LaunchDraftResponse | null;
   /** Local content is not yet confirmed saved. */
@@ -154,6 +170,8 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     draft,
     raiseMinimum: null,
     amountsFor: quote,
+    unpricedQuote: null,
+    suggestedQuote: null,
     stored: null,
     dirty: false,
     staleDraft: false,
@@ -278,6 +296,17 @@ export function useLaunchState(): LaunchState {
   return useSyncExternalStore(launchStore.subscribe, launchStore.get, () => SERVER_STATE);
 }
 
+/**
+ * The raise floor in the coin on screen, or null where no price gives one.
+ * In SUI it is the 500 itself; in any other coin it is the converted figure
+ * the page last worked out from one median snapshot.
+ */
+export function raiseFloorOf(current: Pick<LaunchState, "draft" | "raiseMinimum">): number | null {
+  const { draft, raiseMinimum } = current;
+  if (quotePriceType(draft.quote_type) === SUI_COIN_TYPE) return MIN_RAISE_SUI;
+  return raiseMinimum?.quoteType === draft.quote_type ? raiseMinimum.amount : null;
+}
+
 /** Convert the SUI floor, rounding up to the places the money field accepts (`launchAmountDecimals`). */
 export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | null, places: number): number | null {
   const sui = exactDecimal(suiUsd);
@@ -291,14 +320,6 @@ export function minimumQuoteTarget(suiUsd: string | null, quoteUsd: string | nul
   return Number.isFinite(amount) ? amount : null;
 }
 
-/**
- * Why a coin with no price of its own cannot launch: the raise minimum is a
- * dollar figure, so without a price there is nothing to check it against. The
- * line Launch shows names it (`launchBlockedReason`), because "fix the curve"
- * would send a creator to fields that are already right.
- */
-export const QUOTE_PRICE_MISSING = "A price is needed to check the raise minimum. Wait for prices or choose another coin";
-
 /** The amounts priced in the raise coin: a coin switch empties them and forgets they were touched. */
 const AMOUNT_PATHS = ["virtual_quote", "graduation_target", "first_buy"];
 /** The amounts that get a default (first buy has none). */
@@ -311,7 +332,7 @@ const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
 export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
   if (state.publishing || state.draft.quote_type === quoteType) return;
   launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
-  launchStore.set({ amountsFor: quoteType, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+  launchStore.set({ amountsFor: quoteType, unpricedQuote: null, suggestedQuote: null, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
 }
 
 /** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
@@ -319,7 +340,7 @@ export function typeLaunchField(path: string, change: (draft: LaunchDraft) => La
   const revision = state.editRevision;
   launchStore.edit(change);
   if (!DEFAULT_PATHS.includes(path) || (state.amountsTyped && state.amountsFor === null)) return;
-  launchStore.set({ amountsTyped: true, amountsFor: null, editRevision: Math.max(state.editRevision, revision + 1) });
+  launchStore.set({ amountsTyped: true, amountsFor: null, suggestedQuote: null, editRevision: Math.max(state.editRevision, revision + 1) });
 }
 
 /**
@@ -328,19 +349,28 @@ export function typeLaunchField(path: string, change: (draft: LaunchDraft) => La
  * viewing the page stores nothing; a draft already saved or edited saves them.
  */
 export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): void {
-  const { amountsFor, draft, phase, publishing } = state;
-  if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
+  const { amountsFor, unpricedQuote, draft, phase, publishing } = state;
+  // A coin holding the "no price" line is still open to one: a read that failed, or a day that has since
+  // filled out, fills the fields and retires the line.
+  if ((amountsFor !== quoteType && unpricedQuote !== quoteType) || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
   if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
-    launchStore.set({ amountsFor: null });
+    launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: null });
     return;
   }
-  const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
+  const suggested = launchDefaultAmounts(quoteType, Number(quoteUsd));
+  // The page must never suggest a number its own validation rejects. $3,000 is under the 500-SUI floor
+  // once SUI passes $6, and the creator would then see an error on a figure the page typed for them. The
+  // floor wins, through the same curve formula, so the pair stays a pair.
+  const floor = raiseFloorOf(state);
+  const amounts = suggested && floor !== null && suggested.graduation_target < floor
+    ? launchAmountsForTarget(quoteType, floor)
+    : suggested;
   if (!amounts) {
     // A price that gives no usable amounts (out of range for the coin) ends the wait, so the empty fields show their errors.
-    if (quoteUsd !== null) launchStore.set({ amountsFor: null });
+    if (quoteUsd !== null) launchStore.set({ amountsFor: null, unpricedQuote: quoteType, suggestedQuote: null });
     return;
   }
-  launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+  launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: quoteType, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
 /**
@@ -402,12 +432,10 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
 
   const inSui = quotePriceType(quote.quote_type) === SUI_COIN_TYPE;
   const minimum = inSui ? MIN_RAISE_SUI : (raiseMinimum?.quoteType === draft.quote_type ? raiseMinimum.amount : null);
-  if (draft.graduation_target > 0) {
-    if (minimum === null) {
-      issues.push({ section: "curve", path: "graduation_target", message: QUOTE_PRICE_MISSING });
-    } else if (draft.graduation_target < minimum) {
-      issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
-    }
+  // The floor is checked only where a price makes it checkable. No price is never a reason a creator cannot
+  // launch (Jose, 2026-12-13): they can always set the two amounts themselves, and their own figure publishes.
+  if (draft.graduation_target > 0 && minimum !== null && draft.graduation_target < minimum) {
+    issues.push({ section: "curve", path: "graduation_target", message: `Set a raise target of at least ${fieldNumber(minimum, launchAmountDecimals(draft.quote_type))}\u00a0${quote.symbol}` });
   }
   if (poolQuoteBps(rules) < MIN_POOL_BPS) {
     issues.push({ section: "curve", path: "quote_type", message: `At least 70% of the ${quote.symbol} raise must go to the pool` });
@@ -463,9 +491,33 @@ export function launchCannotProceed(state: LaunchState): boolean {
  * empty, the coin is admitted (a delisted coin gets no price read) and the
  * read has not settled (a failed read ends the wait).
  */
+/**
+ * Whether the page still has both amounts to fill for the coin on screen:
+ * waiting on the first read, or holding the "no price" line after one. The
+ * read stays mounted through both, so a day that failed to load — a 429, a
+ * 5xx, a mount while offline — is tried again rather than leaving a line that
+ * says we have no price long after we could have had one.
+ */
+export function amountsOpen(current: Pick<LaunchState, "amountsFor" | "unpricedQuote" | "draft" | "rules">): boolean {
+  const { draft, rules } = current;
+  const mine = current.amountsFor === draft.quote_type || current.unpricedQuote === draft.quote_type;
+  return mine && !!rules?.quotes.includes(draft.quote_type) && draft.virtual_quote === 0 && draft.graduation_target === 0;
+}
+
 export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">): boolean {
   const { amountsFor, draft, rules } = current;
   return amountsFor === draft.quote_type && !!rules?.quotes.includes(amountsFor) && draft.virtual_quote === 0 && draft.graduation_target === 0;
+}
+
+/**
+ * Whether this coin's day of prices was too thin to suggest the two amounts
+ * from (`unpricedQuote`). Only while both are still empty: once either holds
+ * a number the line has nothing left to say, because that number is the
+ * creator's own and it launches exactly as a suggested one would.
+ */
+export function amountsUnpriced(current: Pick<LaunchState, "unpricedQuote" | "draft">): boolean {
+  const { draft } = current;
+  return current.unpricedQuote === draft.quote_type && draft.virtual_quote === 0 && draft.graduation_target === 0;
 }
 
 /** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */
@@ -508,7 +560,7 @@ export type LaunchDraftBefore = Readonly<{
   step: LaunchStep;
 }>;
 
-type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped" | "logoUrl" | "cover" | "logoPreview" | "coverPreview">;
+type LaunchDraftMarks = Pick<LaunchState, "draft" | "rules" | "amountsTyped" | "logoUrl" | "cover" | "logoPreview" | "coverPreview" | "raiseMinimum">;
 
 /**
  * True while the creator has something of their own in the form: what a fresh
@@ -531,7 +583,11 @@ export function launchDraftStarted(current: LaunchDraftMarks): boolean {
     // The historical price is not stored. Reconstruct the automatic pair
     // implied by this target and see whether the saved amounts could match it.
     const filled = launchDefaultAmounts(quote_type, LAUNCH_DEFAULT_RAISE_USD / graduation_target);
-    if (filled?.graduation_target !== graduation_target || filled.virtual_quote !== virtual_quote) return true;
+    // A pair the floor raised is the page's work too, and reconstructs from the floor rather than a price.
+    const floor = raiseFloorOf(current);
+    const raised = floor === null ? null : launchAmountsForTarget(quote_type, floor);
+    const automatic = (pair: typeof filled) => pair?.graduation_target === graduation_target && pair.virtual_quote === virtual_quote;
+    if (!automatic(filled) && !automatic(raised)) return true;
   }
   const defaults = defaultLaunchDraft(current.rules);
   return !sameLaunchDraft(storedForm({ ...current.draft, virtual_quote: defaults.virtual_quote, graduation_target: defaults.graduation_target }), defaults);
@@ -668,7 +724,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!sameLaunchDraft(state.draft, next)) return null;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
   launchStore.set({
-    amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
+    amountsFor: next.quote_type, amountsTyped: false, suggestedQuote: null, touched: new Set(), reviewed: false,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
   setLaunchStep("coin");
@@ -697,7 +753,7 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
   launchStore.set({
-    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed,
+    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });
   setLaunchStep(before.step);

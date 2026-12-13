@@ -123,7 +123,12 @@ const BPS = 10_000;
  * unsold curve tokens burned at graduation play their part.
  */
 export const LAUNCH_CURVE_SHAPE = Object.freeze({ virtual: 6, raise: 17 });
-/** The default raise target in dollars; each quote coin gets it at its live price. */
+/**
+ * The default raise target in dollars. Each quote coin gets it at the middle
+ * of its price over the last day (`priceMedian`), never the price now: these
+ * two amounts are fixed for the coin's whole life, so a spike at the moment
+ * the creator opened the page would size the launch for good.
+ */
 export const LAUNCH_DEFAULT_RAISE_USD = 3_000;
 
 /**
@@ -164,9 +169,22 @@ const significant = (value: number, digits: number): number => Number(value.toPr
 export function launchDefaultAmounts(quoteType: string, quoteUsd: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
   if (!(quoteUsd > 0)) return null;
   const places = launchAmountDecimals(quoteType);
-  const target = Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places));
-  const virtual = Number(significant((target * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
-  return target > 0 && target <= launchMaxAmount(quoteType) && virtual > 0 ? { virtual_quote: virtual, graduation_target: target } : null;
+  return launchAmountsForTarget(quoteType, Number(significant(LAUNCH_DEFAULT_RAISE_USD / quoteUsd, 2).toFixed(places)));
+}
+
+/**
+ * The pair a raise target implies: the target, and the curve's shape for the
+ * starting liquidity, to 4 significant figures. Null for a target the coin
+ * cannot hold. One formula, so the page's own suggestion and a suggestion
+ * raised to meet the raise floor are the same shape of curve — and so
+ * `launchDraftStarted` can recognise either as the page's work rather than
+ * the creator's.
+ */
+export function launchAmountsForTarget(quoteType: string, target: number): Pick<LaunchDraft, "virtual_quote" | "graduation_target"> | null {
+  const places = launchAmountDecimals(quoteType);
+  const raise = Number(target.toFixed(places));
+  const virtual = Number(significant((raise * LAUNCH_CURVE_SHAPE.virtual) / LAUNCH_CURVE_SHAPE.raise, 4).toFixed(places));
+  return raise > 0 && raise <= launchMaxAmount(quoteType) && virtual > 0 ? { virtual_quote: virtual, graduation_target: raise } : null;
 }
 
 /**
