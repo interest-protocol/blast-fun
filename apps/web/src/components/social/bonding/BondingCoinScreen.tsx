@@ -454,14 +454,14 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
         {migration && <Fact label="After graduation">{formatAmountShort(migration.totalSupplyAfter, memeDecimals)} {symbol}</Fact>}
         <Fact label={graduated ? "Curve allocation" : "On the curve"}>{bpsPercent(curve.plan.curveMemeBps)}</Fact>
         {soldOnCurve !== null ? (
-          <Fact label="Sold on the curve">{formatAmountShort(soldOnCurve, memeDecimals)}{"\u00A0"}{symbol}</Fact>
+          <Fact label="Sold on the curve">{formatAmountShort(soldOnCurve, memeDecimals)} {symbol}</Fact>
         ) : null}
         {!graduated && economics ? (
-          <Fact label="Projected curve sales">{formatAmountShort(economics.curveMemeReleased, memeDecimals)}{"\u00A0"}{symbol}</Fact>
+          <Fact label="Projected curve sales">{formatAmountShort(economics.curveMemeReleased, memeDecimals)} {symbol}</Fact>
         ) : null}
         {migration && migration.disposedMeme > ZERO ? (
           <Fact label={migration.totalSupplyAfter < initialSupply ? "Burned at graduation" : "Sent to the burn address at graduation"}>
-            {formatAmountShort(migration.disposedMeme, memeDecimals)}{"\u00A0"}{symbol}
+            {formatAmountShort(migration.disposedMeme, memeDecimals)} {symbol}
           </Fact>
         ) : null}
         <Fact label="For the pool">{bpsPercent(curve.plan.lpMemeBps)}</Fact>
@@ -1252,7 +1252,7 @@ function LegacyMarketDetails({ market, decimals, symbol }: Readonly<{ market?: L
     </Card> : null}
     <div className={styles.pair}>
       {totalSupplyAtoms !== undefined ? <Card title="Tokenomics">
-        <dl className={styles.facts}><Fact label="Total supply">{formatAmountShort(BigInt(totalSupplyAtoms), decimals)}{"\u00A0"}{symbol}</Fact></dl>
+        <dl className={styles.facts}><Fact label="Total supply">{formatAmountShort(BigInt(totalSupplyAtoms), decimals)} {symbol}</Fact></dl>
       </Card> : null}
       {feeRate !== undefined ? <Card title="Pool fees">
         <dl className={styles.facts}><Fact label="Pool trading fee">{feeRate / 10_000}%</Fact></dl>
