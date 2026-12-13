@@ -2,8 +2,9 @@
    with "load more" fade in 28 ms apart. */
 [data-blast-ui] .wrap {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  container: phone-coin / inline-size;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-inline-size: 0;
 }
@@ -35,16 +36,20 @@
 [data-blast-ui] .row {
   position: relative;
   isolation: isolate;
+  flex: 1 1 11.5rem;
+  min-inline-size: 0;
 }
 
 [data-blast-ui] .wrap[data-details-pending] > .row { padding-inline-end: .75rem; }
 
 [data-blast-ui] .wrap[data-details-pending] .figures { display: none; }
 
-/* The action column sizes to the preset and leaves all remaining space for the row. */
+/* If the full preset leaves too little room for the coin, actions flow below the figures. */
 [data-blast-ui] .wrap .actions {
   display: flex;
   flex-direction: column-reverse;
+  margin-inline-start: auto;
+  max-inline-size: 100%;
   align-items: stretch;
   justify-content: center;
   gap: 1rem;
@@ -67,9 +72,11 @@
   inline-size: 100%;
 }
 
-[data-blast-ui] .wrap > .row { padding-inline-end: .375rem; min-height: 4.5rem; }
+[data-blast-ui] .wrap > .row { padding-inline-end: .375rem; min-height: 4.5rem; padding-block: .25rem; }
 [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
-  height: 2rem;
+  height: auto;
+  min-height: 2rem;
+  max-inline-size: 100%;
   font-size: .8125rem;
   padding-inline: .5rem;
 }
@@ -97,41 +104,48 @@
   border-radius: inherit;
 }
 
-/* kit.css breaks a ticker too wide for the row across lines on purpose (`overflow-wrap: break-word`),
-   so that none of it is cut. Two lines fit the row; a third grew it, and one taller row in a lane
-   reads as a broken board (2026-12-10). The clamp sits on the ticker itself, not on `.lr-l1`, because
-   a row with the post-quantum atom gives that line `overflow: visible` and a cap there would only let
-   the third line fall across the row below. */
-[data-blast-ui] .row :global(.lr-l1) {
-  max-block-size: 2.5rem;
+/* Give the symbol first use of the line, including on Graduated. Icons and HOT wrap as units. */
+[data-blast-ui] .row :is(:global(.lr-l1), :global(.k-row-title)) {
+  flex-wrap: wrap;
+  row-gap: .125rem;
+  white-space: normal;
+  overflow: visible;
 }
 
-[data-blast-ui] .row :global(.lr-l1 > .lr-tk) {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+[data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title > span)) {
+  flex: none;
+  max-inline-size: 100%;
+  overflow: visible;
+  white-space: normal;
 }
 
-/* The atom keeps the ticker's line instead of wrapping under it onto the gray line below. kit.css
-   gives the ticker `flex-shrink: 0` and a 2rem floor; here it may give way, because on a touch
-   screen the atom is a fixed 44px box and something has to. But it gives way only to a floor: left
-   to shrink freely it reached 22px on a held row at 402px, where a five-letter ticker broke across
-   two lines and read as nonsense. The ticker is the row's one identifier, so it wins. Narrower than
-   the floor plus the atom, the atom goes instead of being clipped in half: it links to the
-   publishing transaction, which the coin page shows in full, and half an atom reads as a broken row.
-   kit.css already clips this line, so nothing here needs `overflow: visible`: #544 made the atom's
-   44px box horizontal only, and its 22px glyph clears a 20px line without being cut. */
-[data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) {
-  flex-wrap: nowrap;
-  container-type: inline-size;
+/* Let long symbols and exact presets use the width of the card. Text zoom also
+   narrows the available measure in rem, even when the viewport has not changed. */
+@container phone-coin (width < 25rem) {
+  [data-blast-ui] .wrap[data-wide] .actions {
+    flex-basis: 100%;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: .5rem;
+    padding-block-start: .375rem;
+  }
 }
-[data-blast-ui] .row :global(.lr-l1):has(:global(.coinPostQuantumLink)) > :global(.lr-tk) {
-  flex-shrink: 1;
-  min-inline-size: 3.5rem;
+@container phone-coin (width < 17rem) {
+  [data-blast-ui] .wrap .actions {
+    flex-basis: 100%;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: .5rem;
+  }
 }
-@container (max-width: 6.5rem) {
-  [data-blast-ui] .row :global(.coinPostQuantumLink) { display: none; }
+@container phone-coin (width < 11rem) {
+  [data-blast-ui] .wrap > .row { flex-wrap: wrap; }
+  [data-blast-ui] .row .figures { margin-inline-start: auto; }
+  [data-blast-ui] .row :global(.k-row-main) { flex-basis: 5rem; }
 }
 
 /*

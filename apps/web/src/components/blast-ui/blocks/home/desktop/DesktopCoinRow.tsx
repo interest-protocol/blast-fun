@@ -98,7 +98,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
-          <CoinLinks className="lr2-so" coin={coin} />
+          <span className={styles.links}><CoinLinks className="lr2-so" coin={coin} /></span>
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}

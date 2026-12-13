@@ -18,21 +18,32 @@
   background: var(--card-ground, #0a0a0d);
 }
 
-/* The ticker is never cut (blast-ui skill): whole when it fits, broken inside itself when it cannot. */
-[data-blast-ui] :global(.lr2-l1) > b.ticker {
+/* Wrap controls before breaking a symbol. Keep project links together on the next line. */
+[data-blast-ui] .row .line {
+  flex-wrap: wrap;
+  row-gap: .125rem;
+  line-height: 1.25rem;
+}
+
+[data-blast-ui] .line > b.ticker {
+  flex: none;
+  max-inline-size: 100%;
   overflow: visible;
   white-space: normal;
   text-overflow: clip;
 }
 
-/*
- * Below 21.25rem (340 px; two lanes in a 761-870 px window) a row with HOT and its links left the
- * ticker 0 px, one letter per line. HOT gives way there, not the links: a link may be the only way to
- * reach an on-chain website. The query reads the nearest size container, kit's `.lane-col` or a held
- * coin's quick-trade `.row`, both the lane's width; outside a lane there is none, so HOT stays.
- */
-@container (width < 21.25rem) {
-  [data-blast-ui] .line > :global(.lr2-so) ~ :global(.lr2-hot) { display: none; }
+.links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  max-inline-size: 100%;
+}
+
+.links:empty { display: none; }
+
+@container (width < 24rem) {
+  [data-blast-ui] .line > .links:not(:empty) ~ :global(.lr2-hot) { display: none; }
 }
 
 /* The line's glyphs close the 8px gap between them; the atom joins them rather than sitting apart. */
@@ -40,6 +51,6 @@
   --coin-post-quantum-link-margin: 0 -0.25rem;
 }
 
-[data-blast-ui] .row:global(.lr2) { min-height: 4.375rem; }
+[data-blast-ui] .row:global(.lr2) { min-height: 4.375rem; padding-block: .25rem; }
 [data-blast-ui] .row .line > b.ticker,
 [data-blast-ui] .row :global(.lr-mc) { font-size: 1rem; font-weight: 720; }

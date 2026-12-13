@@ -71,3 +71,38 @@ test("desktop: launch filters align with the toolbar and reject an inverted rang
   await max.fill("200K");
   await dialog.getByRole("alert").waitFor({ state: "detached" });
 });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Home keeps full launch symbols clear of figures and actions`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true, autoTicker: false, reducedMotion: true });
+    const { page } = home;
+    await home.row("MOON").waitFor();
+    await home.live();
+    const tickerFor = (symbol: string) => page.locator(".lr2-l1 > b, .lr-l1 > .lr-tk").filter({ hasText: symbol, visible: true }).first();
+    const short = "LIME";
+    const longest = "SUPERCYCLECOMMUNITYTOKEN2026SUIX";
+    for (const symbol of [short, "MOONWHALES", longest]) {
+      await stub.addCoin({ lane: "new", symbol, name: "Global Community", cap: 123400 });
+      await tickerFor(symbol).waitFor();
+    }
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    for (const width of frame === "phone" ? [407, 390, 320] : [1414, 1210, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const symbol of [short, "MOONWHALES", longest]) {
+        const size = await tickerFor(symbol).evaluate((ticker) => {
+          const row = ticker.closest(".k-row")!;
+          const figures = row.querySelector(".lr-end")!.getBoundingClientRect();
+          const buy = row.closest(".m-qbw")?.querySelector(".m-qb")?.getBoundingClientRect();
+          return {
+            clipped: ticker.scrollHeight > ticker.clientHeight || ticker.scrollWidth > ticker.clientWidth + 1,
+            lines: Math.round(ticker.clientHeight / parseFloat(getComputedStyle(ticker).lineHeight)),
+            overlaps: ticker.getBoundingClientRect().right > figures.left ||
+              !!(buy && buy.left < figures.right && buy.top < figures.bottom && buy.bottom > figures.top),
+          };
+        });
+        assert.ok(!size.clipped && !size.overlaps, `${symbol} at ${width}px must be fully readable`);
+        assert.ok(size.lines <= (symbol === short ? 1 : symbol === longest ? 3 : 2), `${symbol} wraps to ${size.lines} lines at ${width}px`);
+      }
+    }
+  });
+}

@@ -70,6 +70,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     : undefined;
 
   const sell = holderSell(quickSell);
+  const wide = coin.symbol.length > 12 || (quickBuy?.amount.length ?? 0) > 6;
   const bolt = quickBuy ? (
     <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
       onClick={() => {
@@ -78,7 +79,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
+    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={wide || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
         {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}

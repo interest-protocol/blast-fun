@@ -56,3 +56,11 @@
   filter: grayscale(1);
   opacity: 0.65;
 }
+
+/* At large text sizes a preset can exceed the full phone width. Keep every digit. */
+.in[data-row] {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
