@@ -67,18 +67,24 @@ export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{
   return { ...loadableOf(query, enabled), retry };
 }
 
-/** The account record may reuse the selected wallet only when it is the entire linked set. */
-export function useAccountRecord(address: string | undefined, wallet: ReturnType<typeof useWalletPnl>): ReturnType<typeof useWalletPnl> {
+function usePnlScope() {
   const { account, status, refresh } = useSocialAccount();
   const viewer = useSocialViewer();
-  const linked = account?.wallets ?? [];
-  const single = linked.length === 1 && linked[0]?.address === address;
-  const enabled = useHydrated() && !single && viewer.signedIn && !viewer.sessionPending && status === "ready" && linked.length > 0;
-  const scope = linked.map(item => item.address).sort().join(",");
-  const query = useQuery({ ...portfolioPnlQuery(viewer.getAccessToken ?? noToken, scope), enabled }, useAppQueryClient());
-  if (status === "error") return { status: "error", retry: refresh };
-  if (status === "loading" || viewer.sessionPending) return { status: "loading", retry: refresh };
-  if (single && status === "ready" && viewer.signedIn) return wallet;
+  const scope = account?.wallets.map(w => w.address).sort().join(",") ?? "";
+  const loading = status === "loading" || viewer.sessionPending;
+  const ready = useHydrated() && !loading && viewer.signedIn && status === "ready" && !!scope;
+  return { scope, ready, loading, failed: status === "error", refresh, token: viewer.getAccessToken ?? noToken };
+}
+
+/** The account record may reuse the selected wallet only when it is the entire linked set. */
+export function useAccountRecord(address: string | undefined, wallet: ReturnType<typeof useWalletPnl>): ReturnType<typeof useWalletPnl> {
+  const { scope, ready, loading, failed, refresh, token } = usePnlScope();
+  const single = ready && scope === address;
+  const enabled = ready && !single;
+  const query = useQuery({ ...portfolioPnlQuery(token, scope), enabled }, useAppQueryClient());
+  if (failed) return { status: "error", retry: refresh };
+  if (loading) return { status: "loading", retry: refresh };
+  if (single) return wallet;
   if (!enabled) return { status: "none", retry: refresh };
   return { ...loadableOf(query, true), retry: () => void query.refetch() };
 }
@@ -86,20 +92,18 @@ export function useAccountRecord(address: string | undefined, wallet: ReturnType
 /** Read historical marks only on explicit selection, never in the header or public profile. */
 export function usePeriodPnl(hidden: boolean) {
   const [range, setRange] = useState<"1w" | "1m" | "all">("all");
-  const { account, status, refresh } = useSocialAccount();
-  const viewer = useSocialViewer();
-  const scope = account?.wallets.map(w => w.address).sort().join(",") ?? "";
-  const enabled = range !== "all" && !hidden && !!scope && status === "ready" && viewer.signedIn && !viewer.sessionPending;
+  const { scope, ready, loading, failed, refresh, token } = usePnlScope();
+  const enabled = range !== "all" && !hidden && ready;
   const query = useQuery({
     queryKey: queryKeys.me.periodPnl(scope, range),
     queryFn: async ({ signal }) => {
       if (range === "all") throw new Error("Use the account record for lifetime PnL");
-      return unwrapApiResult(await fetchPeriodPnl({ getAccessToken: viewer.getAccessToken ?? noToken, signal }, range));
+      return unwrapApiResult(await fetchPeriodPnl({ getAccessToken: token, signal }, range));
     },
     enabled, staleTime: 60_000, refetchInterval: enabled ? 60_000 : false,
   }, useAppQueryClient());
-  if (status === "error") return { range, setRange, result: { status: "error" as const }, retry: refresh };
-  if (status === "loading" || viewer.sessionPending) return { range, setRange, result: { status: "loading" as const }, retry: refresh };
+  if (failed) return { range, setRange, result: { status: "error" as const }, retry: refresh };
+  if (loading) return { range, setRange, result: { status: "loading" as const }, retry: refresh };
   return { range, setRange, result: loadableOf(query, enabled), retry: () => { if (enabled) void query.refetch(); } };
 }
 

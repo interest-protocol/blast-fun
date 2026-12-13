@@ -33,6 +33,12 @@ function CardPreview({ card, failed, image }: Readonly<{ card: PnlCard; failed: 
   </div>;
 }
 
+function cardLabel(card: PnlCard) {
+  if (card.asset) return `$${card.asset.symbol} · ${card.period ?? "Since launch"}`;
+  if (card.wallet) return "Wallet · Blast launches";
+  return card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch";
+}
+
 export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => void }>) {
   const viewer = useSocialViewer();
   const heading = useId();
@@ -97,7 +103,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
 
   return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
     <SheetClose onClick={close} />
-    <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{card.asset ? `$${card.asset.symbol} · ${card.period ?? "Since launch"}` : card.wallet ? "Wallet · Blast launches" : card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch"}</span>} />
+    <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{cardLabel(card)}</span>} />
     <p className={styles.pnlNote}>Share on X creates a public card link. Your portfolio settings stay the same.</p>
     <CardPreview card={card} failed={status === "Card could not render. Try again."} image={image} />
     <p className={styles.pnlNote}>

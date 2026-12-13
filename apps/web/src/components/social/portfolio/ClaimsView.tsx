@@ -66,6 +66,13 @@ function LaunchesBody({ data }: Readonly<{ data: ClaimsViewData }>) {
   return wallets === null ? <PendingPanel label="Loading your launches" /> : <WalletLaunches addresses={wallets} />;
 }
 
+function HolderRewards({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: number }>) {
+  return <ClaimsSection fold={data.mode === "ready"} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
+      {data.rewards.status === "ready" && !data.hidden ? <WaitingTotals coins={data.rewards.coins} complete={data.rewards.waitingComplete} /> : null}
+      <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
+    </ClaimsSection>;
+}
+
 function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; nowMs: number; claims: ReturnType<typeof useToastedClaims> }>) {
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
@@ -79,10 +86,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
     {data.retrySchedules ? (
       <EmptyState action={<Button onClick={data.retrySchedules}>Try again</Button>} role="alert" title="Couldn’t load your schedules" />
     ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
-    <ClaimsSection fold={organize} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
-      {data.rewards.status === "ready" && !data.hidden ? <WaitingTotals coins={data.rewards.coins} complete={data.rewards.waitingComplete} /> : null}
-      <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
-    </ClaimsSection>
+    <HolderRewards data={data} nowMs={nowMs} />
     {earnings ? <ClaimsSection fold={organize} title="Creator earnings" count={earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined}>
       <CreatorEarnings read={earnings} claims={claims} hidden={data.hidden} />
     </ClaimsSection> : null}
