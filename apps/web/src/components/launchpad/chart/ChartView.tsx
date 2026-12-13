@@ -35,7 +35,7 @@ import { DataTable, type DataTableColumn } from "../primitives/DataTable";
 import type { SectionState } from "../primitives/data-state";
 import primitives from "../primitives/primitives.module.css";
 import type { ChartSource } from "./chart-client";
-import { chartGeometry, type DrawnSeries } from "./chart-geometry";
+import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -283,7 +283,7 @@ function chartDrawing({ state, source, omitCurve, historyRequest, hidden, live, 
     (currentPrice === undefined || (currentPrice === close && latest.source === (venuePoolKey ? "venue" : "curve")));
   // A bounded range runs to blast-infra's committed checkpoint time; all history ends at its last candle.
   const hasPriceUnits = source.memeDecimals !== null && source.quoteDecimals !== null;
-  const geometry = hasPriceUnits ? chartGeometry(drawn, migration, request.from, liveEnd ?? (request.from === undefined ? null : chainTime || null)) : null;
+  const geometry = hasPriceUnits ? chartExtents(drawn, request.from, liveEnd ?? (request.from === undefined ? null : chainTime || null)) : null;
   const missingPriceUnits = Boolean(latest) && !hasPriceUnits;
   return { venuePoolKey, request, migration, sources, selectable, drawn, olderTrades, label, shown, geometry, hasPriceUnits, missingPriceUnits, latestAvailable: hasLatest, latest: close };
 }
@@ -458,7 +458,7 @@ function ChartFigure({ drawn, migrationAt, venuePoolKey, geometry, latest, lates
   drawn: readonly DrawnSeries[];
   migrationAt?: number;
   venuePoolKey: string | null;
-  geometry: NonNullable<ReturnType<typeof chartGeometry>>;
+  geometry: NonNullable<ReturnType<typeof chartExtents>>;
   latest: string | null;
   latestAvailable: boolean;
   source: ChartViewSource;
@@ -512,7 +512,7 @@ function chartWalletTrades(activity: ReturnType<typeof useWalletTrades>, deploye
 }
 
 /** The figure's accessible name: what is plotted (for market cap, its basis), over which range, and the graduation when it is in view. */
-function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartGeometry>>, { compact, quoteUsd, marketCap, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; marketCap: boolean; graduation: string; migrationAt?: number }>): string {
+function figureLabel(source: ChartViewSource, controls: ChartControls, geometry: NonNullable<ReturnType<typeof chartExtents>>, { compact, quoteUsd, marketCap, graduation, migrationAt }: Readonly<{ compact: boolean; quoteUsd?: string | null; marketCap: boolean; graduation: string; migrationAt?: number }>): string {
   const plotted = marketCap ? "market cap in USD" : `price in ${exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol}`;
   const metric = !compact ? plotted : `${plotted} and volume in ${source.quoteSymbol}`;
   const basis = marketCap ? ` Each price times today's supply in circulation, at today's ${source.quoteSymbol} price in USD.` : "";
@@ -561,7 +561,7 @@ type ChartViewControls = ReturnType<typeof useChartViewControls>;
 function useTradersShown() {
   const saved = useChartPreference("wallet-tags");
   const [chosen, setChosen] = useState<boolean>();
-  return [chosen ?? saved !== "hidden", (shown: boolean) => {
+  return [chosen ?? saved === "shown", (shown: boolean) => {
     setChosen(shown);
     saveChartPreference("wallet-tags", shown ? "shown" : "hidden");
   }] as const;

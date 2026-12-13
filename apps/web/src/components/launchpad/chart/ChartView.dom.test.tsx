@@ -211,6 +211,8 @@ test("compact style controls keep one chart and the trade cue above it", async (
     const plot = () => container.querySelector("[data-kline-plot]")!;
     const toggle = container.querySelector<HTMLButtonElement>('button[role="switch"]')!;
     const originalPlot = plot();
+    assert.equal(toggle.getAttribute("aria-checked"), "false", "a first visit leaves the candles clear");
+    await act(async () => toggle.click());
     assert.equal(toggle.getAttribute("aria-checked"), "true");
     await act(async () => toggle.click());
     assert.equal(toggle.getAttribute("aria-checked"), "false");

@@ -67,6 +67,11 @@ export function saveChartControls(current: ChartControls, next: ChartControls, b
   saveChartControlsCookie(value);
 }
 
+function entryControls(saved: string, search: string, initial: ChartControls, live: boolean, livePreset: boolean) {
+  const preferred = preferredChartControls(saved, search, initial, live, livePreset);
+  return live && initial.range === "all" && preferred.range === "all" && !linkedInterval(search) ? initial : preferred;
+}
+
 export function useCoinChartControls(compact: boolean | undefined, initialControls: ChartControls, live = true, livePreset = live, seeded = false, autoAll?: () => ChartControls["interval"]) {
   const saved = useChartPreference("controls");
   useEffect(() => {
@@ -82,7 +87,7 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
       // A legacy local-only choice is mirrored for the next entry. Keep the current server plot intact.
       // An empty store still leaves the link's own controls to honor.
       return !seeded && compact && saved !== null && typeof window !== "undefined"
-        ? preferredChartControls(saved, window.location.search, initial, live, livePreset)
+        ? entryControls(saved, window.location.search, initial, live, livePreset)
         : initial;
     },
     [seeded, compact, saved, initialInterval, initialRange, live, livePreset],

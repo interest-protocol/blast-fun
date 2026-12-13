@@ -5,6 +5,7 @@ import {
   socialHomeChartTradesPath,
   socialHomeHoldersPath,
   socialHomeMarketPath,
+  HOME_HOLDERS_DEFAULT,
   type HomeChartTradesPage,
   type HomeCoinMarket,
   type HomeHoldersPage,
@@ -32,8 +33,21 @@ export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<
   return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType), "The coin's market", homeMarketReadSchema, signal);
 }
 
-export function fetchCoinHolders(coinType: string, signal: AbortSignal): Promise<HomeHoldersPage> {
-  return readMarketJson<HomeHoldersPage>(socialHomeHoldersPath(coinType), "The holders", homeHoldersPageSchema, signal);
+/**
+ * One coin's largest holders with their cost basis.
+ *
+ * `why` asks for the three fields that answer the thesis the row already carries: which post it was
+ * written on, when, and its rockets. Opt-in because the holder object is strict, so a tab loaded
+ * before those fields existed would refuse the whole page over a key it does not know -- a caller
+ * that does not ask gets no keys at all, not nulls.
+ *
+ * The third argument is `exits`, which this caller never wants. `main` carries a different shape of
+ * `socialHomeHoldersPath` whose third argument is an options object, so a positional `true` there
+ * means something else entirely with no type error. Named options here, positional only at the call.
+ */
+export function fetchCoinHolders(coinType: string, signal: AbortSignal, options: Readonly<{ limit?: number; why?: boolean }> = {}): Promise<HomeHoldersPage> {
+  const path = socialHomeHoldersPath(coinType, options.limit ?? HOME_HOLDERS_DEFAULT, false, options.why === true);
+  return readMarketJson<HomeHoldersPage>(path, "The holders", homeHoldersPageSchema, signal);
 }
 
 /** The chart's big trades (at least $1,000) in `(fromMs, toMs]`. */

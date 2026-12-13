@@ -136,7 +136,7 @@ test("confirmed presale trades update the list and headline without a read, incl
         coin_atoms: row.tokens, quote_atoms: row.quote!.atoms, quote_type: quoteType, usd: row.quote!.usd,
       }));
     };
-    const panel = () => container.querySelector('[role="tabpanel"]')?.textContent;
+    const panel = () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent;
     const chart = container.querySelector('[aria-label="Price chart"]');
     assert.ok(chart);
     const headline = container.querySelector('[data-chart-last-trade="headline"]');
@@ -346,7 +346,7 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
     /** Leaves the sale and comes back to it, with the same cache. */
     revisit: () => act(async () => root.render(view(1))),
     settle: () => act(async () => settleQueries(client)),
-    panel: () => container.querySelector('[role="tabpanel"]')?.textContent ?? "",
+    panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
     filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
     button: (name: string) => [...container.querySelectorAll("button")].find((button) => button.textContent === name),
     async emit(checkpoint: number, usd: string) {
@@ -383,7 +383,7 @@ test("a first read that fails shows under the switch, as a failure after the swi
   assert.match(sale.panel(), /Trades couldn’t load/);
   assert.ok(sale.button("Try again"));
   assert.ok(sale.filter(), "the switch stays above the failure");
-  assert.match(sale.container.querySelector('[role="tabpanel"] [role="alert"] .err-code')?.textContent ?? "", /Code: /, "the failure carries its code");
+  assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="alert"] .err-code')?.textContent ?? "", /Code: /, "the failure carries its code");
 });
 
 test("after a first read fails, using the switch reads under it and keeps its focus", async (t) => {
@@ -424,7 +424,7 @@ test("Try again after a failed first read keeps the switch while it reads", asyn
   assert.ok(sale.filter(), "the switch stays while the read runs again");
   assert.equal(document.activeElement, sale.filter(), "focus moves to the switch, not the page body");
   assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
-  assert.match(sale.container.querySelector('[role="tabpanel"] [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
+  assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
     "the pending box keeps the failure's code line, unseen, so the panel holds its height");
   release();
   await sale.settle();
@@ -447,7 +447,7 @@ test("an automatic re-read after a failed first read keeps the switch", async (t
   // Wait for the re-read's own view: the failure view also shows the switch.
   await waitFor(() => /Reading trades/.test(sale.panel()) && !/Trades couldn’t load/.test(sale.panel()), "the re-read view");
   assert.ok(sale.filter(), "the switch stays while the read runs again");
-  assert.match(sale.container.querySelector('[role="tabpanel"] [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
+  assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
     "the pending box keeps the failure's code line, hidden, so the panel holds its height");
   assert.match(readFileSync(new URL("../launchpad/activity/Activity.module.css", import.meta.url), "utf8"), /\.heldBody \{ visibility: hidden; \}/,
     "the held line is hidden outright: .err-code sets its own colour, so a transparent colour would not hide it");

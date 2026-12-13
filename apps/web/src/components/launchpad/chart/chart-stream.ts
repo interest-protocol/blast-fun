@@ -123,7 +123,11 @@ export class ChartStream {
       });
     } else this.options.onStatus?.("unavailable");
     // HTTP remains the fallback and periodically observes indexer lag/corrections during quiet markets.
-    const reads = this.visible() ? [...this.pools].filter(([, pool]) => pool.page === null).map(([key]) => this.load(key)) : [];
+    // A cached page can outlive its price proof. Keep its candles visible, but
+    // refresh the active pool now, joining any read already started by a fence.
+    const reads = this.visible() ? [...this.pools]
+      .filter(([, pool]) => pool.page === null || this.priceWanted(pool))
+      .map(([key]) => this.load(key)) : [];
     if (!this.options.pollMs || !reads.length) this.poll();
   }
 

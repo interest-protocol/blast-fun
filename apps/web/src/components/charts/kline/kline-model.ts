@@ -1,11 +1,16 @@
 import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
+import type { ChartCandle } from "#web/components/launchpad/chart/chart-model.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
 
 /** One KLineCharts bar: a bucket's start (ms), its prices in the shown unit and its quote volume. */
 export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>;
+
+function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
+  return interval && interval !== source ? candleBucketStart(interval, start) : start;
+}
 
 /**
  * Every source's candles as one series, oldest first, priced per whole token in the shown
@@ -14,9 +19,35 @@ export type Bar = Readonly<{ timestamp: number; open: number; high: number; low:
  * Live carries the last close from before its window as a flat bar at the window start,
  * so a quiet coin still shows its price.
  */
-export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null): Bar[] {
+export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): Bar[] {
+  return barReader(memeDecimals, quoteDecimals, quoteUsd, interval)(sources);
+}
+
+/** Stream updates retain closed candles by reference. Never share converted values across
+ * quote rates, circulating supplies or intervals. Old pages can be collected immediately. */
+export function barReader(memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval) {
+  const cache = new WeakMap<ChartCandle, Bar>();
   const { price } = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
   const volume = (atoms: bigint) => Number(shiftDecimal(atoms.toString(), -(quoteDecimals ?? 0)));
+  function convert(candle: ChartCandle, source: CandleInterval) {
+    const saved = cache.get(candle);
+    if (saved) return saved;
+    const bar = {
+      // Merge consecutive buckets in source order. Curve precedes venue in the migration bucket.
+      timestamp: displayBucket(candle.bucketStart, source, interval),
+      open: Number(price(candle.open)),
+      high: Number(price(candle.high)),
+      low: Number(price(candle.low)),
+      close: Number(price(candle.close)),
+      volume: volume(candle.volumeQuote),
+    };
+    cache.set(candle, bar);
+    return bar;
+  }
+  return (sources: readonly DrawnSeries[]) => combineBars(sources, convert, price);
+}
+
+function combineBars(sources: readonly DrawnSeries[], convert: (candle: ChartCandle, source: CandleInterval) => Bar, price: (value: string) => string) {
   const byStart = new Map<number, Bar>();
   for (const { page, carriedClose } of sources) {
     const first = page.candles[0]?.bucketStart ?? Infinity;
@@ -28,14 +59,7 @@ export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number 
     }
   }
   for (const { page } of sources) for (const candle of page.candles) {
-    const bar = {
-      timestamp: candle.bucketStart,
-      open: Number(price(candle.open)),
-      high: Number(price(candle.high)),
-      low: Number(price(candle.low)),
-      close: Number(price(candle.close)),
-      volume: volume(candle.volumeQuote),
-    };
+    const bar = convert(candle, page.interval);
     const held = byStart.get(bar.timestamp);
     byStart.set(bar.timestamp, held ? joinBars(held, bar) : bar);
   }
@@ -280,12 +304,12 @@ const FEW_BARS_SPACE = 24;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
- * at the right with 12 px to spare. Dense histories start at 8 px on narrow plots and 10 px on wide ones;
+ * at the right with 12 px to spare. Dense histories start at 5 px per bar;
  * older bars remain available by scrolling or zooming out. A few bars widen up to
  * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
  */
 export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
-  const minimum = plot < 480 ? 8 : 10;
+  const minimum = 5;
   const space = Math.max(minimum, Math.min(12, (plot - 12) / count));
   if (space < 12) return { space, offset: 12 };
   const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);

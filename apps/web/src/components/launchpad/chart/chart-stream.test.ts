@@ -171,6 +171,23 @@ test("a chart shown stale while the relay's upstream lags streams again when it 
   s.client.stop();
 });
 
+test("expired seed stays visible while one immediate read and a live fence catch up", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.advance(1_680_000);
+  s.client.start([[CURVE, answer(10)]]);
+  assert.equal(s.sections.at(-1)?.section.state, "available");
+  assert.equal(chartPriceRead(CURVE), null);
+  assert.equal(s.loads.length, 1, "do not wait for a poll");
+  s.source().ready(1_680_000);
+  assert.equal(s.loads.length, 1, "the fence joins the pending read");
+  s.source().emit("market", trade(1_680_001));
+  s.loads[0].resolve(answer(1_680_000));
+  await settle();
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2", "trade received during the refresh wins");
+});
+
 test("a seeded pool starts from its own fence and only a behind pool reads again", async () => {
   const s = setup([CURVE, VENUE]);
   s.client.start([[CURVE, answer(10)], [VENUE, answer(18, VENUE)]]);

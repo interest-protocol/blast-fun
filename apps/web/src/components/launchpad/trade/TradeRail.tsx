@@ -35,6 +35,7 @@ import swapStyles from "#web/components/social/coins/coins.module.css";
 import { AMOUNT_REFUSALS, parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
+import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
 import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
@@ -343,6 +344,7 @@ export function TradeRail<Input extends TradeInput>({
   const rate = curveRate(state.input.amount, amountAsset, asset, direction, received);
   const hasQuote = Boolean(venue) || preview?.minimumAtomic !== undefined;
   const canReview = canReviewTrade(ready, paymentReady, amount.valid, unresolved === null, hasQuote);
+  usePublishBondPreview(shownEstimate?.bond, canReview, state.phase);
   const payment = paymentNotes(paymentReady, paymentNote);
   const action = <TradeAction
     state={state}
@@ -745,10 +747,12 @@ function SellQuote({ preview, price, rate, asset, paymentNote, bps, slippage }: 
 function QuoteFacts({ preview, asset, className, compact }: Readonly<{
   preview?: IndicativeEstimate | null; asset: Asset | null; className: string; compact?: boolean;
 }>) {
+  const bonded = useConfirmedBondPreview(preview?.bond);
   if (!preview) return null;
   const facts = [
     ["Minimum receive", preview.minimum],
     [compact ? "Fee" : "Trade fee", preview.detail ?? (compact ? undefined : null)],
+    ["Bonded after buy", bonded],
     ["Refund", preview.refund],
     ["Burned", preview.burn],
   ] as const;

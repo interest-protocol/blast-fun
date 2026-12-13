@@ -3,6 +3,7 @@ import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { capText, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
+export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
 export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 /** The price axis in USD market cap: the last-price mark and the crosshair read like the headline ($84.2K). */
@@ -27,6 +28,37 @@ export type FloorVolumeColors = Readonly<{ up: string; down: string; flat: strin
 export function registerStudies() {
   if (registered) return;
   registered = true;
+
+  // The time scale compresses inactive buckets. Join only separated prices, behind the
+  // candles, without changing either fill, manufacturing volume or crossing graduation.
+  registerIndicator<unknown, unknown, number | undefined>({
+    name: BLAST_CONTINUITY,
+    precision: 16,
+    figures: [],
+    calc: () => [],
+    createTooltipDataSource: () => ({ name: "", calcParamsText: "", features: [], legends: [] }),
+    draw: ({ ctx, chart, indicator, xAxis, yAxis }) => {
+      const bars = chart.getDataList();
+      const { realFrom, realTo } = chart.getVisibleRange();
+      const migration = indicator.extendData;
+      ctx.save();
+      ctx.strokeStyle = chart.getStyles().yAxis.tickText.color;
+      ctx.globalAlpha = .65;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = Math.max(1, realFrom); i < Math.min(realTo, bars.length); i++) {
+        const before = bars[i - 1];
+        const after = bars[i];
+        if (!before || !after || (migration !== undefined && before.timestamp < migration && after.timestamp >= migration)) continue;
+        if (before.high >= after.low && before.low <= after.high && before.high !== before.low && after.high !== after.low) continue;
+        ctx.moveTo(xAxis.convertToPixel(i - 1), yAxis.convertToPixel(before.close));
+        ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(after.open));
+      }
+      ctx.stroke();
+      ctx.restore();
+      return true;
+    },
+  });
 
   // A phone's volume: faint bars on the price pane's floor, each its share of the tallest bar in view, up to
   // FLOOR_VOLUME_SHARE of the pane. It has no figures, so it never widens the price axis; the price pane's

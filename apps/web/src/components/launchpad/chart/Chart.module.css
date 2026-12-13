@@ -177,12 +177,12 @@
   line-height: 20px;
 }
 
-/* The plot and what floats over it: a delayed source's notice over the plot's foot, clear of the Latest button. */
+/* Keep a delayed feed's recovery action clear of both volume and the time scale. */
 .plotFrame { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; min-inline-size: 0; }
 .plotStage { position: relative; min-inline-size: 0; }
 .plotNotices { display: grid; gap: inherit; }
 .plotNotices:empty { display: none; }
-.alertSlot { position: absolute; inset-block-end: 2.25rem; inset-inline: .5rem 7rem; z-index: 5; pointer-events: none; }
+.alertSlot:not(:empty) { padding-block-start: .25rem; }
 .alertCard {
   display: flex;
   flex-wrap: wrap;

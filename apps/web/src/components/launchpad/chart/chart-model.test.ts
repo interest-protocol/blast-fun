@@ -157,14 +157,14 @@ test("the marker is the committed migration; a page about another migration is n
   assert.equal(learned.venue, null);
 });
 
-test("default history keeps recent structure on old, unknown and young coins", () => {
-  const hour = 3_600_000;
+test("the initial read covers the launch without paging through a busy coin", () => {
+  const day = 86_400_000;
   assert.equal(allChartInterval(undefined, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 90 * 24 * hour, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 6 * hour, NOW), "15m");
-  assert.equal(allChartInterval(NOW - 6 * hour + 1, NOW), "5m");
-  assert.equal(allChartInterval(NOW - hour, NOW), "5m");
-  assert.equal(allChartInterval(NOW - hour + 1, NOW), "1m");
+  assert.equal(allChartInterval(NOW - 90 * day, NOW), "4h");
+  assert.equal(allChartInterval(NOW - 22 * day, NOW), "1h");
+  assert.equal(allChartInterval(NOW - 8 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - 3 * day, NOW), "15m");
+  assert.equal(allChartInterval(NOW - day, NOW), "5m");
   assert.equal(allChartInterval(NOW + 1000, NOW), "1m");
 });
 

@@ -6,6 +6,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coinStatsOf, traderHealthOf } from "#web/components/social/app-home/trader-stats.ts";
+import { frameHealth } from "./coin-checks.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
@@ -15,7 +16,7 @@ import { NO_VALUE, shortAddress as shortId } from "@blast/core/web/format.ts";
 import { MEME_TOTAL_SUPPLY_WHOLE_TOKENS } from "@interest-protocol/blast-sdk/launchpad";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
@@ -28,7 +29,8 @@ import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
-import { Button, ButtonLink, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -36,6 +38,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { BondPreview, useBondPreview } from "#web/components/launchpad/trade/BondPreview.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
@@ -77,10 +80,13 @@ import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts
 import { BACK_PLACES, isGraduatedPoolCoin, originLabel, poolCoinBackPlace, type BackPlace } from "./coin-back-place.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { marketPoll, moveChipPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
+import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -218,6 +224,41 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
+/**
+ * The short windows the headline hides, for the chips beside it.
+ *
+ * `GET /api/social/home/market` is the read that answers them, and the board names it: 5m, 1h and
+ * 4h, with 24h in the headline. The live frame carries short windows too, but its set is 5m, 1h,
+ * 6h and 24h -- 6h is Dexscreener's window and the board asks for 4h instead, so the chips come
+ * from the read that has one rather than from the one that is already open.
+ *
+ * It is the page's one added request: a coin page makes it at the market reads' own pace (60 s with
+ * the stream live, 15 s without), shared by key with any other part of the page that asks for it,
+ * and it is the same read the presale screen has made since #534.
+ *
+ * A window the read leaves null draws no chip rather than a zero: on a coin minutes old the hour
+ * has not happened, and "0.00%" over an hour that does not exist is a figure, not a blank.
+ */
+function useMoveChips(coinType: string | null): readonly MoveChip[] {
+  const { data, isError } = useQuery({
+    // The same key every caller of this read uses, so a page with two of them makes one request.
+    queryKey: [...queryKeys.home.all, "market", coinType],
+    queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal),
+    enabled: coinType !== null,
+    staleTime: PUBLIC_STALE_MS,
+    refetchInterval: moveChipPoll(),
+  }, useAppQueryClient());
+  const market = !isError && coinType !== null && data?.coin_type === coinType ? data : null;
+  if (!market) return [];
+  return MOVE_CHIP_WINDOWS.flatMap((window) => {
+    const changeBps = market.windows[window].change_bps;
+    return changeBps === null ? [] : [{ window, changeBps }];
+  });
+}
+
+/** The board's three, in the board's order; 24h is the headline's and is not repeated here. */
+const MOVE_CHIP_WINDOWS = ["5m", "1h", "4h"] as const;
+
 function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
   changeBps?: number | null; coinType?: string | null;
@@ -292,22 +333,90 @@ function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View
   </dl>;
 }
 
+/**
+ * A curve with nothing left to raise. At module scope because the React Compiler does not accept a
+ * BigInt literal inside a component, which is why `CoinOverview` keeps its own `0n` out here too.
+ */
+const NOTHING_LEFT = 0n;
+
+/**
+ * How far the curve has filled: the board's own block (`.gr` in `Coin.dc.html`).
+ *
+ * The percentage leads and the amount still to go sits against it, because the question a trader
+ * asks a bonding coin is how close it is, not how much has been paid in. The bar takes one of four
+ * tiers, and the last is gold: the board's tiers are Home's ring, so a coin reads the same colour
+ * on the list it came from and the page it opens.
+ *
+ * The board draws the bar by setting `--p` on the element. Production sends
+ * `style-src-attr 'unsafe-hashes'` with a single allowed hash (`web-security/browser-policy.ts`),
+ * so an inline custom property is dropped on the way out and the bar would be empty in the server's
+ * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
+ * true length in the first paint. The look is the board's.
+ */
 function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string | null }>) {
-  const { inputs, amount, progress, quoteDecimals } = view;
+  const { inputs, amount, progress } = view;
+  const projected = useBondPreview(inputs?.quoteReserve, inputs?.graduationTarget);
   if (view.lifecycle === "migration_ready") return <div className={styles.migrationState}><strong>Graduation target reached</strong><span>Migration pending</span></div>;
   if (inputs?.quoteReserve == null || inputs.graduationTarget === null) return null;
-  const raised = quoteDecimals === null ? NO_VALUE : formatAmountShort(inputs.quoteReserve, quoteDecimals);
-  const percent = progress === null ? null : `${progress.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
-  return <>
-    <div className={styles.raised}>
-      <span>
-        <b><LiveFigureCue tradeId={tradeId} value={raised}>{amount(inputs.quoteReserve)}</LiveFigureCue></b>
-        <small>of {amount(inputs.graduationTarget)} to graduate</small>
+  const percent = progress === null ? null : `${progress.toLocaleString("en-US", { maximumFractionDigits: progress > 99.9 || progress < 0.1 ? 2 : 1 })}%`;
+  const left = inputs.graduationTarget - inputs.quoteReserve;
+  const filling = left > NOTHING_LEFT;
+  return <div className={styles.bond}>
+    <div className={styles.bondTop}>
+      <span className={styles.bondLead}>
+        {percent && <b className={styles.bondPercent}><LiveFigureCue tradeId={tradeId} value={percent}>{percent}</LiveFigureCue></b>}
+        <span className={styles.bondWord}>bonded</span>
+        {projected !== null && progress !== null && projected > progress && <span className={styles.bondWord}>→ {projected}% est.</span>}
       </span>
-      {percent && <strong className={styles.progressPercent}><LiveFigureCue tradeId={tradeId} value={percent}>{percent}</LiveFigureCue></strong>}
+      <span className={styles.bondLeft}>
+        <b>{filling ? <>{amount(left)} left</> : "Filled"}</b>
+        <span>{filling ? <>of {amount(inputs.graduationTarget)} to graduate</> : "Migrating"}</span>
+      </span>
     </div>
-    {progress === null ? null : <progress aria-label="Raise progress" max={100} value={progress} />}
-  </>;
+    {progress === null ? null : <BondBar percent={progress} projected={projected} />}
+  </div>;
+}
+
+/** The four tiers the board and Home's ring share: the last one is the coin about to graduate. */
+function bondTier(percent: number): string {
+  if (percent < 25) return "1";
+  if (percent < 70) return "2";
+  return percent < 90 ? "3" : "4";
+}
+
+function BondBar({ percent, projected }: Readonly<{ percent: number; projected: number | null }>) {
+  return <span className={styles.bondBar} data-tier={bondTier(percent)} role="progressbar"
+    aria-label="Bonding progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+    <svg aria-hidden="true" className={styles.bondTrack} viewBox="0 0 100 1" preserveAspectRatio="none">
+      {projected !== null && projected > percent && <rect className={styles.bondFill} opacity=".45" x={percent} y="0" width={projected - percent} height="1" />}
+      <rect className={styles.bondFill} x="0" y="0" width={Math.min(100, Math.max(0, percent))} height="1" />
+    </svg>
+  </span>;
+}
+
+const DETAIL_TABS = [["supply", "Supply"], ["curve", "Curve"], ["fees", "Fees"], ["about", "About"]] as const;
+
+function CoinDetails({ view, details, graduated }: Readonly<{
+  view: View; details: LaunchPageDetails | null; graduated: boolean;
+}>) {
+  const id = useId();
+  const [selected, select] = useState<(typeof DETAIL_TABS)[number][0]>("supply");
+  if (!view.curve) return <AboutCard details={details} view={view} />;
+  const about = details?.tagline || details?.cover || details?.links.length || view.curve.launch.metadata?.description;
+  const tabs = about ? DETAIL_TABS : DETAIL_TABS.slice(0, 3);
+  const tab = selected === "about" && !about ? "supply" : selected;
+  const panels = {
+    supply: <AllocationCard view={view} />,
+    curve: graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />,
+    fees: <FeesCard view={view} />,
+    about: <AboutCard details={details} view={view} />,
+  };
+  return <section className={styles.card} aria-label="Coin details">
+    <Segmented label="Coin details" options={tabs} tabs stretch wrap value={tab} onChange={select}
+      tabId={key => id + key} panelId={key => id + key + "-panel"} />
+    {tabs.map(([key]) => <div key={key} className={styles.detailPanel} role="tabpanel" hidden={key !== tab}
+      id={id + key + "-panel"} aria-labelledby={id + key}>{panels[key]}</div>)}
+  </section>;
 }
 
 function AllocationCard({ view }: Readonly<{ view: View }>) {
@@ -324,6 +433,8 @@ function AllocationCard({ view }: Readonly<{ view: View }>) {
   return (
     <Card title="Tokenomics">
       <dl className={styles.facts}>
+        <Fact label="Initial supply">{formatAmountShort(initialSupply, memeDecimals)} {symbol}</Fact>
+        {migration && <Fact label="After graduation">{formatAmountShort(migration.totalSupplyAfter, memeDecimals)} {symbol}</Fact>}
         <Fact label={graduated ? "Curve allocation" : "On the curve"}>{bpsPercent(curve.plan.curveMemeBps)}</Fact>
         {soldOnCurve !== null ? (
           <Fact label="Sold on the curve">{formatAmountShort(soldOnCurve, memeDecimals)}{"\u00A0"}{symbol}</Fact>
@@ -369,7 +480,10 @@ function FeesCard({ view }: Readonly<{ view: View }>) {
         <p className={styles.note}>Who gets the remaining pool fees</p>
         <dl className={styles.facts}>
           {routes.map(({ destination, bps }) => (
-            <Fact key={destination.kind === "Address" ? destination.address : destination.kind} label={feeRouteLabel(destination)}>
+            destination.kind === "Address" ? <div key={destination.address}>
+              <dt><CopyAddress value={destination.address} inline copyLabel="Copy fee recipient address" /></dt>
+              <dd>{bpsPercent(bps)}</dd>
+            </div> : <Fact key={destination.kind} label={feeRouteLabel(destination)}>
               {bpsPercent(bps)}
             </Fact>
           ))}
@@ -402,7 +516,6 @@ function TermsCard({ view }: Readonly<{ view: View }>) {
             {inputs.graduationTarget !== null ? <Fact label="Raise target">{amount(inputs.graduationTarget)}</Fact> : null}
             {lifecycle !== "migrated" && poolFeeRate !== null ? <Fact label="Pool fee">{Number(poolFeeRate) / 10_000}%</Fact> : null}
             {fresh ? <><Fact label={`Trading fee (${identity.quoteSymbol})`}>{bpsPercent(fresh.quoteFeeBps)}</Fact><Fact label={`Trading fee (${identity.symbol})`}>{bpsPercent(fresh.memeFeeBps)}</Fact></> : null}
-            <Fact label="Liquidity">Locked forever</Fact>
           </dl></Card>
   );
 }
@@ -533,6 +646,15 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
   };
 }
 
+/**
+ * The coin's live stats, and whether the page is listening for them.
+ *
+ * This is the page's reporter. It no longer has to be the only one -- `useReportListening` counts
+ * its callers, so one leaving does not speak for the rest -- but it stays the only one here because
+ * there is nothing for a second to add: anything else wanting the same stats takes them from the
+ * same tab socket with `useLiveCoin` directly, as the Checks panel does, and a socket already open
+ * is not opened twice.
+ */
 function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
   const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
@@ -556,13 +678,15 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
+  const moves = useMoveChips(view.identity.coinType);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
-          showCurrency={!chart && view.identity.quoteType !== null} activity={recent} changeBps={changeBps} coinType={view.identity.coinType} />}
+          showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} coinType={view.identity.coinType}
+          activity={<><MoveChips chips={moves} />{recent}</>} />}
         foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
@@ -631,9 +755,9 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
     <ProgressCard view={view} tradeId={tradeId}>{phone ? null : facts}</ProgressCard>
   );
   return <>
-    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated ? overview : null}
+    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated && !phone ? overview : null}
       pressure={<CoinPressure view={view} streamed={streamed} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
-    {!chart || !graduated ? overview : null}
+    {!chart || !graduated || phone ? overview : null}
     {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
     {activity}
   </>;
@@ -831,6 +955,10 @@ function windowPressure(activity: HomeCoin["activity"] | null) {
     buyers: activity.buyers,
     sellers: activity.sellers,
     unpriced: bought.unpriced + sold.unpriced,
+    // The window these figures are of, named from the read itself rather than from whatever range
+    // the chart is showing. A trader reading "net +$4.1K" under a 1W chart will take it for the
+    // week unless the line says otherwise, and the read answers one window, not the chart's.
+    window: activity.window,
   };
 }
 
@@ -921,10 +1049,13 @@ function coinPageMarket(page: CoinPage, view: View) {
  * The checks, built from the row the facts row already paid for and the frame it already receives.
  *
  * `traderHealthOf` and `coinStatsOf` are Home's own: the same share reads the same on both screens,
- * carries the same "old" marker when the feed is behind, and says the same sentence aloud. The
- * frame's Top 10 is laid over the read's where it has one, so the panel and the facts row cannot
- * disagree about the same share on the same screen -- which they did, the row live and the panel on
- * a 60 s poll, for as long as only the row was given the frame.
+ * carries the same "old" marker when the feed is behind, and says the same sentence aloud.
+ *
+ * The frame's `health` block is laid over the read's figures rather than passed as a lane stat,
+ * because `traderHealthOf` takes Home's `LiveStat` and a coin page's frame is not one. It matters
+ * most for Top 10, which the facts row was already drawing live: for as long as only the row had
+ * the frame, the row and the panel disagreed about the same share on the same screen, the row live
+ * and the panel on a 60 s poll.
  *
  * It subscribes with `useLiveCoin` rather than `useConfirmedCoinStats` because that hook also
  * reports the page's listening flag, and that flag has one owner. It is a boolean, not a count: a
@@ -933,12 +1064,13 @@ function coinPageMarket(page: CoinPage, view: View) {
  * keeps one socket per tab, so this is a second callback on the header's connection, not a second
  * connection.
  *
- * Snipers, Insiders and Bundled are in the frame too and still draw no row. That is now a choice
- * about what the board asks for rather than a limit of what arrives, and it belongs with the panel's
- * own rows rather than with the decoder.
+ * Every share in the frame is measured against a live supply the bonding curve is part of
+ * (`homeTraderStatsSchema` says so), so on a coin still filling the curve its own share sits in
+ * every denominator. `curveBps` is what makes that readable and the frame is the only source for
+ * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
-  view: View; page: CoinPage; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
+function CoinChecks({ view, page, poolKey, expected }: Readonly<{
+  view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const live = useLiveCoin({
     coin: view.identity.coinType,
@@ -946,22 +1078,29 @@ function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
     expected,
     enabled: useLiveScreen() && expected !== null && page.confirmed,
   });
-  const stats = statsAfterRead(live.stats, checkpoint);
-  const { coin } = useHomeCoin(view.identity.coinType, null);
+  /*
+   * The frame is withheld against Home's read, not the page's -- the same expression the facts row
+   * uses, because `useHomeCoin` is where that row withholds it too.
+   *
+   * Withholding it against the page's own checkpoint instead was a narrower bug than no frame at
+   * all, and still a real one: with a frame at checkpoint 98 carrying a Top 10 of 1873, Home's read
+   * at 95 saying 2130 and the page's read at 100, the row drew 18.7% from the frame while the panel
+   * withheld it and drew 21.3% from the read -- the same share, two figures, one screen, until the
+   * next frame or poll. And the reverse when the page's read is the older of the two.
+   *
+   * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
+   * two cannot be made to differ by a later change to either.
+   */
+  const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
   const market = useHomeCoinMarket(view.identity.coinType, null);
   if (!coin) return null;
-  // Only where the frame answered: the relay sends null for a share it does not have, and null is
-  // not zero -- it must never overwrite a share the read did answer.
-  const top10Bps = stats?.health.top10Bps ?? null;
-  const health = {
-    ...traderHealthOf(undefined, "24h", undefined, false, coin),
-    ...(top10Bps !== null && { top10Bps }),
-  };
+  const health = frameHealth(stats, traderHealthOf(undefined, "24h", undefined, false, coin));
   const liquidity = market.liquidityUsd === null ? undefined
     : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
   return <ChecksPanel stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })} />;
 }
+
 
 function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
@@ -1122,16 +1261,50 @@ function CoinCreatorFees({ launchId, view, details, expected }: Readonly<{
  * A launch's permanent page, preserving chart, execution and migration contracts. `expected`: the
  * deployment the chart streams for (null without a stream), so the live screen joins the same stream.
  */
-export function BondingCoinScreen({ page, details, verified = false, slots, expected = null }: Readonly<{
+/**
+ * The tape beside the chart: Holders, Trades, Theses.
+ *
+ * Its own component because the screen was over the complexity the react-doctor gate allows once it
+ * had to choose a default tab as well as place everything else, and a card that is already three
+ * named panels and three rules about them is the obvious thing to lift out.
+ */
+function TradingActivity({ page, slots, slot, anchored }: Readonly<{
+  page: CoinPage;
+  slots: TerminalSlots;
+  slot: (name: keyof TerminalSlots) => ReactNode;
+  anchored: boolean;
+}>) {
+  return <CoinTradingActivity key={page.launchId}
+    holders={slot("holders")}
+    trades={slots.activity}
+    /*
+     * Theses is the tape's third tab, not a disclosure at the foot of the page: down there nobody
+     * scrolled to it (Jose, 2026-12-11). What holders say about the coin belongs beside who holds
+     * it and what they traded.
+     */
+    posts={slot("theses")}
+    /*
+     * Holders leads, unless the reader followed a link to one trade. `?activity=` puts that trade
+     * at the top of the Trades list and scrolls it into view -- and used to do both inside a hidden
+     * panel, so the link landed on Holders and the trade it named was nowhere on screen. A
+     * permalink opens where the thing it names is.
+     */
+    defaultTab={anchored ? "trades" : "holders"}
+    reserve />;
+}
+
+export function BondingCoinScreen({ page, details, verified = false, slots, expected = null, activityAnchored = false }: Readonly<{
   page: CoinPage; details: LaunchPageDetails | null; verified?: boolean; slots: TerminalSlots; expected?: ExpectedDeployment | null;
+  /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
+  activityAnchored?: boolean;
 }>) {
   const view = coinView(page);
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, checkpoint } = coinPageMarket(page, view);
-  const liveScreen = useLiveScreen();
   const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   return <div className={styles.page} data-bonding-coin="" data-coin-page="" data-timed-page="coin" data-timing-state={marketOffline ? "pending" : undefined}>
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
+    <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
@@ -1139,22 +1312,19 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
             <CoinMarket key={marketKey} snapshot={view} page={page} details={details} poolKey={poolKey} checkpoint={checkpoint} expected={expected}
               identity={<Identity page={page} view={view} details={details} verified={verified} compact />}
               chart={charted ? slot("chart") : null}
-              activity={marketOffline ? null : <CoinTradingActivity key={page.launchId} trades={slots.activity} holders={slots.holders} lazyHolders={liveScreen} />}
+              activity={marketOffline ? null : <TradingActivity page={page} slots={slots} slot={slot} anchored={activityAnchored} />}
             />
           </CoinPriceCurrencyProvider>
         ) : null}
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
-          checks={<CoinChecks view={view} page={page} poolKey={poolKey} checkpoint={checkpoint} expected={expected} />} />
+          checks={<CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />} />
         <div className={styles.details}>
-          {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
-            <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>
-            {graduated ? <LaunchHistory view={view} /> : <TermsCard view={view} />}
-          </details> : null}
-          <AboutCard details={details} view={view} />
+          <CoinDetails key={page.launchId} view={view} graduated={graduated} details={details} />
+          {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
-          <Disclosure title="Theses">{slot("theses")}</Disclosure>
         </div>
       </div>
     </WalletTradesProvider>
+    </BondPreview>
   </div>;
 }

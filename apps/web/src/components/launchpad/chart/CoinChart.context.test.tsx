@@ -52,6 +52,8 @@ function MarkerReturns() {
 }
 
 async function openTraderCard(container: HTMLElement, crowded: boolean) {
+  const toggle = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[role="switch"]');
+  if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label^="+"]' : "[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);

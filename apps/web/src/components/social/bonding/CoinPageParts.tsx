@@ -18,7 +18,7 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
+import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import styles from "./bonding-coin.module.css";
@@ -140,6 +140,35 @@ export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel
   const hold = held || !change ? true : undefined;
   const shown = change ?? HELD_CHANGE;
   return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} aria-hidden={hold}>{shown.value}</span>;
+}
+
+/** One move chip: the window it covers, and the move over it in basis points. */
+export type MoveChip = Readonly<{ window: string; changeBps: number }>;
+
+/**
+ * The short windows beside the headline: the board's `mom` chips.
+ *
+ * The headline carries 24h, so these carry what 24h hides -- a coin up 40% on the day and down 12%
+ * in the last hour is the same coin, and only one of those two facts is on the screen without them.
+ *
+ * A window the frame has not answered draws no chip rather than a zero: on a coin minutes old the
+ * hour has not happened, and "0.00%" over an hour that does not exist yet is a figure, not a blank.
+ * The chips are one line of text at the headline's own line height, so a chip arriving with a later
+ * frame widens the row and never moves what is under it.
+ *
+ * The board asks for 5m, 1h and 4h and says the market read answers 4h. It does not: the frame
+ * carries 5m, 1h, 6h and 24h (`coinStatsFrameSchema`), so 6h stands where the board drew 4h. With
+ * the headline that is still four windows at a glance, which is what the board was after.
+ */
+export function MoveChips({ chips }: Readonly<{ chips: readonly MoveChip[] }>) {
+  const { amountsHidden } = useShellPrefs();
+  if (amountsHidden || chips.length === 0) return null;
+  return <span className={styles.moveChips}>
+    {chips.map((chip) => <span className={styles.moveChip} key={chip.window}>
+      <span className={styles.moveWindow}>{chip.window}</span>
+      <span className={styles.priceChange} data-direction={priceDirection(chip.changeBps)}>{formatChange(chip.changeBps)}</span>
+    </span>)}
+  </span>;
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */
@@ -311,7 +340,7 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 /** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
@@ -324,14 +353,40 @@ export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; 
  * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
  * when a late read lands. Reserved and empty, never collapsed.
  */
+/**
+ * Dollars bought less dollars sold, with its own sign: "Net +$4.1K", "Net \u2212$920".
+ *
+ * A true minus sign, not a hyphen, because this sits beside percentages in the same line and a
+ * hyphen reads as a dash between two figures. A net of nothing is "Net $0", not "Net +$0": a
+ * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
+ */
+function netText(pressure: Pressure): string {
+  const net = pressure.bought - pressure.sold;
+  const size = readableUsd(String(Math.abs(net)));
+  return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
+}
+
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
+  const { amountsHidden } = useShellPrefs();
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
-  // cannot read as "balanced") and a blank row of the same type, so the two states measure alike
+  // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
+  //
+  // The same shape means all three cells, not one blank span. With one, the filled row and the
+  // reserved row agreed only as long as the filled one stayed a single line; measured at 390px the
+  // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
+  // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
+  // into a height the other does not have.
   if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
     <div className={styles.pressureTrack} />
     <p className={styles.pressureRow}>
-      <span>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
+      {/* Three cells, because the filled row has three and a band at two shapes is a band that
+          moves. `pressureReserve` is `dev`'s: under 21rem each side's wallet count wraps to a line
+          of its own, so the empty state has to reserve that line on each side or the card is one
+          line shorter before its figures land than after. */}
+      <span className={styles.pressureBuySide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
+      <span className={styles.pressureNet}>&nbsp;</span>
+      <span className={styles.pressureSellSide}>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
     </p>
   </div>;
   const total = pressure.bought + pressure.sold;
@@ -351,6 +406,10 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       <span className={styles.pressureBuySide}>
         <b>{buyShare}%</b> buying<span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
       </span>
+      {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
+          The percentages either side say how the window split; this says how much it was, and a
+          window named here cannot be mistaken for the range the chart happens to be showing. */}
+      <span className={styles.pressureNet}>{amountsHidden ? HIDDEN_AMOUNT : netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
         <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
       </span>
@@ -363,18 +422,13 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   </div>;
 }
 
-/**
- * How a check reads: a share low enough to ignore, one worth a look, one worth stopping at.
- *
- * The bands are this change's one product judgment -- nothing in the contracts or the design system
- * sets them -- so they live here, named, rather than scattered as literals through the panel. They
- * are deliberately generous at the top: on a curve the earliest buyers hold most of the supply by
- * construction, so a bonding coin with a concentrated top ten is ordinary rather than alarming, and
- * a panel that shouts at every new coin teaches people to ignore it.
- */
-const CHECK_BANDS: Readonly<Record<"top10" | "dev", readonly [number, number]>> = {
-  top10: [2_000, 4_000],
-  dev: [500, 1_500],
+/** Exclusive upper bounds in basis points, from the Coin checks board. */
+const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number, number]>> = {
+  top10: [2_500, 4_000],
+  dev: [500, 1_200],
+  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
+  // Tighter than the creator's because a sniper has already shown what it does with the coin.
+  snipers: [300, 800],
 };
 
 type CheckState = "ok" | "watch" | "risk";
@@ -382,14 +436,24 @@ type CheckState = "ok" | "watch" | "risk";
 /**
  * The checks the board names, in its order, less the ones no read answers.
  *
- * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Three of them
- * have data on the read this page makes. `sniper_bps` and `insider_bps` ride on the lane stat
- * Home's stream carries and this page's does not decode; supply is on the market read, which the
- * page does not make. None of the three is drawn greyed, pending or as a dash: a check with no
- * measurement behind it is not a check, and a row that only ever says "unknown" teaches people to
- * skip the block.
+ * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Four are here.
+ *
+ * Snipers joined them: the coin's own live frame carries `health.sniper_bps` and always did, and
+ * this page's decoder used to take six fields out of that frame and drop the rest. It now keeps the
+ * whole frame, so the figure the board asks for is on the page rather than in a discarded block.
+ *
+ * Fresh wallets has no read at all -- it is the share of a window's buyers whose wallet traded for
+ * the first time today, and nothing we receive counts a wallet's first day. Supply is answered, by
+ * the market read the move chips make, but the board's row is "1B · fixed" and the fixed half is
+ * the mint being closed, which this page already states in Tokenomics: one rendering for one fact.
+ *
+ * Neither is drawn greyed, pending or as a dash. A check with no measurement behind it is not a
+ * check, and a row that only ever says "unknown" teaches people to skip the block.
+ *
+ * `insiders` and `bundled` ride the same frame block and are deliberately not here: the board does
+ * not ask for them, and a risk row nobody designed is a risk row nobody can read.
  */
-const CHECK_KEYS = ["top10", "dev", "liq"] as const;
+const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
 
 /** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
 function listed(names: readonly string[]): string {
@@ -402,9 +466,9 @@ const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mix
 function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
   if (stat.none) return undefined;
   if (key === "dev" && stat.sold) return "risk";
-  const band = key === "top10" ? CHECK_BANDS.top10 : key === "dev" ? CHECK_BANDS.dev : undefined;
+  const band = key === "liq" ? undefined : CHECK_BANDS[key];
   if (!band) return undefined;
-  return stat.value <= band[0] ? "ok" : stat.value <= band[1] ? "watch" : "risk";
+  return stat.value < band[0] ? "ok" : stat.value < band[1] ? "watch" : "risk";
 }
 
 /**
@@ -455,22 +519,57 @@ export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode;
   </section>;
 }
 
-type ActivityTab = "trades" | "holders" | "posts";
-const ACTIVITY_TABS = [["trades", "Trades"], ["holders", "Holders"], ["posts", "Posts"]] as const;
+type ActivityTab = "holders" | "trades" | "posts";
+/*
+ * Holders leads and is the default at both widths (Jose, 2026-12-11, from a Fomo coin page): "who
+ * else is in this, and why" is what a trader opens a coin to find out, and a tape that opens on
+ * anonymous trades answers it last.
+ *
+ * Top traders is the board's fourth tab and is not here: no read answers a coin's traders. The one
+ * global traders read is a leaderboard of accounts, and deriving the tab from the holders read would
+ * drop everyone who has already sold out -- a believable wrong board, which is worse on a trading
+ * screen than no board. It arrives when the per-coin read does.
+ */
+const ACTIVITY_TABS = [["holders", "Holders"], ["trades", "Trades"], ["posts", "Theses"]] as const;
 
-/** `lazy` mounts each tab when first shown; `lazyHolders` defers only Holders (the live screen keeps trades streaming). */
-export function CoinTradingActivity({ trades, holders, posts, lazy = false, lazyHolders = false }: Readonly<{
-  trades: ReactNode; holders: ReactNode; posts?: ReactNode; lazy?: boolean; lazyHolders?: boolean;
+/**
+ * Theses waits to be asked, always. Its slot reads the theses list *and* mounts the wallet-signing
+ * provider on mount, so a hidden mounted tab costs every visitor a request and a signing provider
+ * for a tab they did not open. Before Holders led it sat in a closed disclosure and never mounted
+ * its contents, so this is not a saving: it is keeping what the page already had.
+ *
+ * `lazy` mounts each tab when first shown. Trades is NOT deferred, though Holders now leads and it
+ * would be the obvious saving: the Trades panel is what publishes the page's latest trade, and the
+ * chart header's Last-trade pill reads it from that publication. Deferred, the pill opened empty on
+ * every visit and filled only once a trade arrived on the stream or the reader opened the tab --
+ * and on a quiet coin, never.
+ *
+ * The publication belongs in the data layer rather than in a panel, and when it moves there Trades
+ * can be deferred again. Until then this stays mounted behind `hidden`, which is what it did before
+ * Holders led, so the change costs nothing it was not already costing.
+ *
+ * `defaultTab` has no default on purpose: which destination a screen opens on is a product decision
+ * for that screen, and a silent default is how one route drifts from another. The coin page opens
+ * on Holders. The sale page still opens on Trades; the presale board says Holders there too, and
+ * that move lands with the presale screen and its own tests rather than silently here.
+ */
+export function CoinTradingActivity({ trades, holders, posts, defaultTab, lazy = false, reserve = false }: Readonly<{
+  trades: ReactNode; holders: ReactNode; posts?: ReactNode; defaultTab: ActivityTab; lazy?: boolean; reserve?: boolean;
 }>) {
   const phone = usePhoneLayout();
-  const [tab, setTab] = useState<ActivityTab>("trades");
+  const [tab, setTab] = useState<ActivityTab>(defaultTab);
   const id = useId();
-  const panels = { trades, holders, posts };
+  const panels = { holders, trades, posts };
   const tabs = posts == null ? ACTIVITY_TABS.slice(0, 2) : ACTIVITY_TABS;
   return <section className={styles.card} aria-label="Trading activity">
     <Segmented label="Trading activity" options={tabs} value={tab} onChange={setTab} stretch={phone} tabs tabId={(key) => `${id}-${key}`} panelId={(key) => `${id}-${key}-panel`} />
-    {tabs.map(([key]) => <div className={styles.activityPanel} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
-      {(tab === key || !(lazy || (lazyHolders && key === "holders"))) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
+    {/*
+      * Every panel reserves the same height, so switching tabs moves nothing under the card and the
+      * column beside the rail grows no dead band. The board measured 436px for four tabs; the rule
+      * is written against the panel, not a tab count, so it keeps holding when the fourth returns.
+      */}
+    {tabs.map(([key]) => <div className={styles.activityPanel} data-reserve={reserve || undefined} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>
+      {(tab === key || !(lazy || key === "posts")) && <SectionBoundary subject={key}>{panels[key]}</SectionBoundary>}
     </div>)}
   </section>;
 }

@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { burstInterval, overviewInterval } from "./chart-overview.ts";
+
+const hour = 3_600_000;
+const hours = (count: number) => Array.from({ length: count }, (_, i) => i * hour);
+
+test("a 22-day launch and its tail fit at both widths without counting inactive hours or duplicate pools", () => {
+  const times = hours(22 * 24).filter((_, i) => i % 3 !== 2);
+  assert.equal(overviewInterval(times, "1h", 1100), "4h");
+  assert.equal(overviewInterval(times, "1h", 390), "1d");
+  const quiet = times.filter((_, i) => i % 10 === 0);
+  assert.equal(overviewInterval([...quiet, ...quiet], "1h", 390), "1h");
+});
+
+test("do not flatten short bursts or alter explicit live mode", () => {
+  assert.equal(overviewInterval(hours(48), "1h", 320), "1h");
+  assert.equal(overviewInterval(hours(60), "1s", 320), "1s");
+  assert.equal(overviewInterval([], "5m", 390), "5m");
+});
+
+test("two bursts months apart can recover their original move without fetching every inactive minute", () => {
+  assert.equal(burstInterval([0, 90 * 24 * hour], "4h"), "1m");
+  assert.equal(burstInterval([0, 0], "1d"), "1m");
+  assert.equal(burstInterval([0, 90 * 24 * hour], "1d"), "5m");
+  assert.equal(burstInterval(hours(22), "1h"), undefined);
+  assert.equal(burstInterval([], "1h"), undefined);
+});

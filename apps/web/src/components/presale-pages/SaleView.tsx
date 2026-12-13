@@ -1288,9 +1288,11 @@ const COIN_WINDOWS = [["1h", "1H"], ["24h", "1D"], ["7d", "1W"], ["30d", "1M"], 
 /** The coin's posts: the entries with an authored why. */
 function CoinPosts({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
   const query = useInfiniteQuery(discussionQuery(detail.presale.presale_id), useAppQueryClient());
-  if (query.isPending) return <p aria-busy="true" aria-label="Loading posts" className={cx("plain")} role="status"><SkeletonText>Reading the latest posts</SkeletonText></p>;
-  if (query.isError) return <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Try again</Button>} role="alert" title="Posts couldn’t load" />;
-  return <ActivityRows detail={detail} empty="No posts yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
+  // The tab is Theses on both boards, so every state of it says theses: a tab and its empty state
+  // that disagree is the same screen calling one thing two names (`CoinFocusContext` says the same).
+  if (query.isPending) return <p aria-busy="true" aria-label="Loading theses" className={cx("plain")} role="status"><SkeletonText>Reading the latest theses</SkeletonText></p>;
+  if (query.isError) return <EmptyState action={<Button onClick={() => void query.refetch()} size="sm">Try again</Button>} role="alert" title="Theses couldn’t load" />;
+  return <ActivityRows detail={detail} empty="No theses yet" items={query.data.pages.flatMap((page) => page.items)} now={nowMs} />;
 }
 
 function CoinActivity({ detail, holders, nowMs }: Readonly<{ detail: SocialPresaleDetail; holders: ReactNode; nowMs: number }>) {
@@ -1299,6 +1301,7 @@ function CoinActivity({ detail, holders, nowMs }: Readonly<{ detail: SocialPresa
     trades={<SaleTrades sale={detail.presale} />}
     holders={holders}
     posts={<CoinPosts detail={detail} nowMs={nowMs} />}
+    defaultTab="trades"
     lazy
   />;
 }

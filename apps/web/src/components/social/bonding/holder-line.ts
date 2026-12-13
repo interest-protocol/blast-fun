@@ -5,12 +5,12 @@ import { readableUsd } from "#web/lib/market-format.ts";
 /** A holder's coin in the account's PnL: the basis of the coins its history accounts for (null when unknown), and those coins, in atoms. */
 export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance">;
 
-/** "Entry cap $12K · +$340 · +600%": the market cap the holder bought in at, and the P&L at today's. */
+/** "Entry cap $12K · +$340 · +600%": the entry price scaled to today’s supply, and the P&L at today's. */
 export type HolderLine = Readonly<{ entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
 
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in
- * circulation is the market cap the holder bought in at; the balance's share of today's market cap
+ * circulation is the entry price scaled to today’s supply; the balance's share of today's market cap
  * is its value. Null for a non-holder, an unknown cost basis, or without today's market cap.
  */
 export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigint | string, capUsd: string | null): HolderLine | null {

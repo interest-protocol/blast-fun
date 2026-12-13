@@ -50,6 +50,16 @@
   line-height: 1.5rem;
   white-space: nowrap;
 }
+.readout[data-latest-bar] { padding: 0; background: transparent; box-shadow: none; font-size: .75rem; }
+@container (max-width: 720px) {
+  .readout[data-latest-bar]:not([data-no-trades]) .readoutTime { display: none; }
+}
+@container (max-width: 560px) {
+  .readout[data-latest-bar]:not([data-no-trades]) .readoutLine,
+  .readout[data-latest-bar][data-no-trades] .readoutPrices { display: none; }
+  .readout[data-latest-bar] .readoutPrices { flex-wrap: nowrap; gap: .375rem; }
+  .readout[data-latest-bar] .readoutPrices > [data-side] { display: none; }
+}
 .readout abbr { color: var(--muted); font-weight: 600; text-decoration: none; }
 .readoutTime { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink); font-weight: 600; }
 .readoutTag {
@@ -77,6 +87,10 @@
   .readoutPrices { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 0 .5rem; }
   .readoutLine { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .5rem; min-width: 0; }
   .readout[data-no-trades] .readoutVolume { display: none; }
+}
+
+@container (max-width: 345px) {
+  .readout[data-latest-bar] .readoutPrices > :is(:nth-child(2), :nth-child(3)) { display: none; }
 }
 
 /* Back to the newest bar, floating over the plot's newest corner above the time axis. */

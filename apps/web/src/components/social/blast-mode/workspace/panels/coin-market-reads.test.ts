@@ -70,3 +70,32 @@ test("market boundaries retain indexed venues and reject incomplete nested reads
     /Your trades could not load/,
   );
 });
+
+/*
+ * The coin page's Holders tape asks for the eight rows it shows and for the thesis fields. Both are
+ * easy to lose in a refactor and neither fails loudly: ask for the default fifty and the card grows
+ * past its reserved height when the read lands; drop `why=1` and the thesis column quietly empties
+ * on every row, because `why_rockets` and `why_at_ms` are optional and absent reads as "nobody asked".
+ */
+test("the holders read carries the row count and the thesis fields it was asked for", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const asked: string[] = [];
+  const page = { coin_type: coinType, presale_id: null, decimals: 9, price_usd: null, price_as_of_ms: null, holders: [], as_of };
+  globalThis.fetch = async (input: Parameters<typeof fetch>[0]) => {
+    asked.push(String(input));
+    return Response.json(page);
+  };
+  const signal = new AbortController().signal;
+
+  await fetchCoinHolders(coinType, signal, { limit: 8, why: true });
+  const url = new URL(asked.at(-1)!, "https://blast.fun");
+  assert.equal(url.searchParams.get("coin"), coinType);
+  assert.equal(url.searchParams.get("limit"), "8");
+  assert.equal(url.searchParams.get("why"), "1");
+  // Not asked for is not sent: a caller that wants neither gets neither, and the route's default stands.
+  await fetchCoinHolders(coinType, signal);
+  const plain = new URL(asked.at(-1)!, "https://blast.fun");
+  assert.equal(plain.searchParams.get("limit"), null);
+  assert.equal(plain.searchParams.get("why"), null);
+});
