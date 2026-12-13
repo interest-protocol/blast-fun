@@ -78,6 +78,11 @@
   .icon[data-tone="healthy"]::after { transition: none; }
 }
 .icon[data-tone="degraded"] { color: var(--warn); background: var(--warn-soft); }
+.corner .icon[data-tone="degraded"] {
+  background: var(--blast-color-accent);
+  color: var(--blast-color-ink);
+  border-color: var(--blast-color-border-subtle);
+}
 .layer { z-index: 1100; max-width: calc(100vw - 2rem); }
 .popup {
   box-sizing: border-box;
@@ -95,9 +100,8 @@
    from its unit, and at a large browser font only the label wraps. */
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; flex: none; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* No answer yet: "Checking…" is a placeholder, not a reading, so it stays quiet. */
-.facts[data-pending] dd { color: var(--muted); font-weight: 400; }
-.impact { margin: 0 0 1rem; color: var(--ink); font-size: 0.875rem; }
+.warning { color: var(--warn); }
+.impact { margin: 0.75rem 0 1rem; color: var(--ink); font-size: 0.875rem; }
 .actions { display: flex; justify-content: space-between; margin-top: 0.75rem; gap: 0.5rem; }
 .actions button { min-height: max(44px, 2.75rem); }
 /* The rail is icons only: the light alone, named by its button. */
@@ -141,7 +145,7 @@
 /* A wrapped Try again lines its label up with the text (the ghost button's 12px inset). */
 .late > button { margin-inline-start: -0.75rem; }
 .lateText { margin: 0; color: var(--ink-2); font-size: 1rem; line-height: 1.5rem; }
-/* Desktop Home's corner: the dot alone, the size of the icons beside it. */
+/* Home's corner: the dot alone, the size of the icons beside it. */
 .corner .trigger {
   justify-content: center;
   width: 1.75rem;
@@ -154,4 +158,8 @@
   /* The 44 px tap area the kit buttons beside it get on touch screens. */
   .corner .trigger { position: relative; }
   .corner .trigger::after { content: ""; position: absolute; inset: -.5rem; }
+}
+@media (max-width: 760px) {
+  .corner .trigger { width: 44px; height: 44px; }
+  .corner .trigger::after { content: none; }
 }

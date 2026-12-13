@@ -2,6 +2,7 @@
 
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import type { PriceStatus } from "./service-status.ts";
 import type { DesktopBuy } from "./blocks/home/desktop/DesktopHeader";
 
 /**
@@ -23,9 +24,9 @@ export type HeaderExtras = Readonly<{
   onHotkeys?: () => void;
   /** Home's money (balance pill, drawer and ⚡ Preset); the shell draws its own on every other page. */
   money?: ReactNode;
-  /** A page's back link or a feed status. A warning takes the ticker's space. */
+  /** A page's back link. */
   lead?: ReactNode;
-  priorityLead?: boolean;
+  prices?: PriceStatus;
   /** The Sound hotkey for the shell's dock; absent where the page teaches no letters. */
   soundKey?: string;
 }>;
@@ -57,10 +58,10 @@ export function useHeaderExtras(): HeaderExtras {
  */
 export function usePublishHeaderExtras(extras: HeaderExtras): void {
   const publish = use(PublishContext);
-  const { buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, priorityLead, soundKey } = extras;
+  const { buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey } = extras;
   useEffect(() => {
     if (!publish) return;
-    publish({ buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, priorityLead, soundKey });
+    publish({ buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey });
     return () => publish(null);
-  }, [publish, buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, priorityLead, soundKey]);
+  }, [publish, buy, names, railKeys, payKey, portfolioKey, onHotkeys, money, lead, prices, soundKey]);
 }

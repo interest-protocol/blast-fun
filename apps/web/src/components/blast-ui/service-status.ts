@@ -5,9 +5,21 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { HEALTH_POLL_MS, HEALTH_STALE_MS, serviceHealthSchema, type ServiceHealth } from "@blast/core/modules/service-health/contracts.ts";
 
+export type PriceStatus = "Connecting" | "Live" | "Recovered" | "Reconnecting" | "Syncing" | "Partial" | "Last available";
+
+export function priceWarning(prices?: PriceStatus): string | null {
+  switch (prices) {
+    case "Last available": return "Showing last available launches";
+    case "Partial": return "Some prices may be delayed";
+    case "Syncing":
+    case "Reconnecting": return `${prices} · Prices may be delayed`;
+    default: return null;
+  }
+}
+
 // One poll for the shell's status and every page that asks whether lists are late.
 /** A health answer that was not OK; a 4xx means the route is off or gated, not that the backend is down. */
-class HealthReadError extends Error {
+export class HealthReadError extends Error {
   readonly status: number;
 
   constructor(status: number) {

@@ -28,6 +28,7 @@ export type PhoneHeaderProps = Readonly<{
   /** The wallet pill's figures; null when signed out, which shows Sign in in its place. */
   wallet: PhoneWallet | null;
   walletSwitcher?: ReactNode;
+  status?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
   /** Whether the wallet sheet the pill opens is open. */
@@ -52,12 +53,13 @@ function walletLabel(wallet: PhoneWallet): string {
  * with today's move when signed in, or Sign in for guests. Notifications sit in the tab
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
-export function PhoneHeader({ homeHref, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
   return (
     <header className={clsx("bar", styles.bar)}>
       <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>
+      {status}
       <span className={styles.spacer} />
       <div className={accountState ? styles.account : undefined} data-header-account={accountState}>
         {accountState === "loading" ? (

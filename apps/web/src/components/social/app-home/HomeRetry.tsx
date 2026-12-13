@@ -3,18 +3,7 @@ import { useState } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
-import type { StreamWord } from "./use-home-board";
 import retryStyles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
-
-export function LaunchesStaleNotice({ visible, streamWord }: Readonly<{ visible: boolean; streamWord?: StreamWord }>) {
-  const message = visible ? "Showing last available launches"
-    : streamWord === "Partial" ? "Some prices may be delayed"
-    : streamWord === "Live" ? "Prices live"
-    : streamWord ? `${streamWord} · Prices may be delayed` : "";
-  return <div className={retryStyles.status} data-stream-notice={message ? "" : undefined} role="status" aria-atomic="true">
-    {message && <span data-recovered={!visible && streamWord === "Live" || undefined}>{message}</span>}
-  </div>;
-}
 
 export function TrendingDetailsNotice({ visible, stale }: Readonly<{ visible: boolean; stale: boolean }>) {
   if (!stale && !visible) return null;

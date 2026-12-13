@@ -34,11 +34,9 @@ import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
 import { useHomeLive, type Arrival } from "./use-home-live";
-import { useStreamWord, type StreamWord } from "./use-stream-word";
+import { homePriceStatus, useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
-
-export type { StreamWord } from "./use-stream-word";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -292,7 +290,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const selected = laneless && pools.trackedPools === poolKey;
   const ready = laneless ? selected && pools.poolReady : lanesLive.laneReady;
   const word = useStreamWord(source, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
-  const streamWord: StreamWord = selected && pools.limited ? "Partial" : word;
+  const priceStatus = homePriceStatus(source, ready, staleLaneBoard, selected && pools.limited, word);
   const { setPools } = pools;
   // `viewed` is read through its key: a new board with the same pools sets nothing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -323,7 +321,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   }), [prices, laneless, curves, stats, livePools, ready, nowMs]);
 
   return {
-    read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, streamWord,
+    read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, priceStatus,
     /** Watches a row (by `data-stat`) so its pool streams while visible on a relay with limited lane data. */
     observe: usesPools ? observeRow : undefined,
     trades: trades.state,

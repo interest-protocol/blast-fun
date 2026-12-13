@@ -84,7 +84,10 @@ export const queryKeys = {
    */
   prices: {
     all: [ROOT, "public", "prices"] as const,
-    history: (subject: string, window: string) => [ROOT, "public", "prices", "history", subject, window] as const,
+    history: (subject: string, window: string, points?: number) =>
+      (points === undefined
+        ? [ROOT, "public", "prices", "history", subject, window]
+        : [ROOT, "public", "prices", "history", subject, window, points]) as readonly (string | number)[],
     batches: [ROOT, "public", "prices", "batch"] as const,
     batch: (window: string, ids: string) => [ROOT, "public", "prices", "batch", window, ids] as const,
   },

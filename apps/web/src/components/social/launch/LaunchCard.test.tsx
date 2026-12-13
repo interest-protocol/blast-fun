@@ -226,11 +226,20 @@ test("an unfinished draft leaves Launch pressable, and only a launch in flight c
   assert.match(tagAt(card({ ...base, selfAddress: null }), "data-launch"), /disabled/);
 });
 
-/** A coin the page has no price for says so, instead of sending the creator to a curve that is already right. */
-test("a raise coin with no price says why it cannot launch", () => {
+/**
+ * A coin the page has no price for still launches. The creator sets the two
+ * amounts themselves and their figures publish, so nothing on the card asks
+ * them to wait for a price or to pick another coin (Jose, 2026-12-13).
+ */
+test("a raise coin with no price does not stop the launch", () => {
   const base = ready();
   const priceless = card({ ...base, draft: { ...base.draft, quote_type: WAL }, raiseMinimum: null });
-  assert.match(text(priceless), /Waiting for a price. Try another pair/);
+  assert.doesNotMatch(text(priceless), /price is needed|Wait(ing)? for (a )?price|choose another coin|another pair/i);
+  // `tagAt` slices from the mark, so it returns something misleading when the mark is absent: prove the
+  // button is there before reading it, or "not disabled" would pass on a card with no Launch at all.
+  const launch = tagAt(priceless, "data-launch");
+  assert.match(launch, /^data-launch[^>]*>$/, "the Launch button is on the card");
+  assert.doesNotMatch(launch, /disabled/, "Launch stays open with no price");
 });
 
 /**

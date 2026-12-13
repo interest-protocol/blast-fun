@@ -29,10 +29,6 @@
  */
 .lead { grid-column: 1; min-width: 0; height: 2.25rem; display: flex; align-items: center; }
 .live { grid-column: 2; margin-top: -0.75rem; pointer-events: none; min-width: 0; height: 4.75rem; padding: 1rem 1rem 1.5rem; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; row-gap: 2.5rem; overflow: hidden; }
-/* A price warning takes priority over an ambient trade. The account
-   column keeps its own track, even when the warning needs two lines. */
-.in[data-notice] .lead { grid-column: 1 / 3; }
-.in[data-notice] .live { display: none; }
 .liveLine { width: 0; height: 2.25rem; }
 /*
  * The pill floats over the board below: a lift and a soft fade around its edge, so it reads as above

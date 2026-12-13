@@ -110,7 +110,6 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
       buy={extras.buy}
       guestMenu={preferences}
       lead={extras.lead}
-      priorityLead={extras.priorityLead === true}
       money={home ? extras.money : live
         ? <ShellMoney session={session} trading={trading} />
         : <ShellMoneyResting session={session} />}
