@@ -48,7 +48,8 @@ export function MotionLab() {
     let remaining = 20;
     playing.current?.cancel();
     const next = () => {
-      if (!stage.current || !remaining-- || document.hidden) return;
+      if (!stage.current || remaining === 0 || document.hidden) return;
+      remaining -= 1;
       spawn();
       playing.current = stage.current.animate([], 200);
       playing.current.onfinish = next;

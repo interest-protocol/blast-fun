@@ -926,9 +926,10 @@ export class MarketStreamHub {
     }
     const snapshot = connection.rankSnapshot;
     if (request.homeRank && snapshot) safely(() => request.listener.homeRank?.(snapshot, true));
+    const heldLanes = new Set(connection.held.homeLanes);
     for (const lane of request.homeLanes ?? []) {
       const view = connection.laneStates.get(lane)?.view;
-      if (view && connection.held.homeLanes?.includes(lane)) safely(() => request.listener.homeLane?.(lane, view, connection.homeLaneMetricsSupported === true, false));
+      if (view && heldLanes.has(lane)) safely(() => request.listener.homeLane?.(lane, view, connection.homeLaneMetricsSupported === true, false));
     }
     if (request.discovery) for (const { page } of connection.discoveryPages.values()) safely(() => request.listener.discovery?.(page));
   }

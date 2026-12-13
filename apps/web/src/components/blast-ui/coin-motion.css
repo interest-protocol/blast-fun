@@ -7,13 +7,13 @@
   pointer-events: none;
   border-radius: var(--rd-m);
   overflow: clip;
-  background: radial-gradient(ellipse 95% 140% at var(--origin-x) var(--origin-y), color-mix(in srgb, var(--energy) 24%, transparent), transparent 92%);
+  background: radial-gradient(ellipse 95% 140% at var(--origin-x, 50%) var(--origin-y, 50%), color-mix(in srgb, var(--energy) 24%, transparent), transparent 92%);
 }
 [data-blast-ui] .blast-energy[data-gold] { --energy: var(--c-warn, var(--warn)); }
 [data-blast-ui] .blast-energy:is([data-cue="activation"], [data-cue="milestone"]) {
-  background: radial-gradient(circle 60px at var(--origin-x) var(--origin-y), color-mix(in srgb, var(--energy) 18%, transparent), transparent);
+  background: radial-gradient(circle 60px at var(--origin-x, 50%) var(--origin-y, 50%), color-mix(in srgb, var(--energy) 18%, transparent), transparent);
 }
-.blast-origin { position: absolute; top: var(--origin-y); left: var(--origin-x); }
+.blast-origin { position: absolute; top: var(--origin-y, 50%); left: var(--origin-x, 50%); }
 .blast-wave { position: absolute; inset: -23px; border: 1.5px solid var(--energy); border-radius: 50%; }
 .blast-spark, .blast-bolt {
   position: absolute;
@@ -54,6 +54,10 @@ html[data-blast-motion="Off"] [data-blast-ui] *::after {
   html[data-blast-motion="Full"] [data-blast-star]:active svg { scale: .85; }
   html[data-blast-motion="Full"] [data-blast-star][aria-pressed="true"]:active svg { scale: 1.15; }
   html[data-blast-motion="Full"] [data-trade-receipt="confirmed"] { animation: trade-confirm var(--t3) var(--ease-std); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-blast-motion="Full"] [data-blast-star]:active svg,
+  html[data-blast-motion="Full"] [data-blast-star][aria-pressed="true"]:active svg { transform: none; opacity: .7; }
 }
 @keyframes trade-confirm {
   from { transform: scale(.86); opacity: .65; }

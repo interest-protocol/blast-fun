@@ -53,9 +53,10 @@ function progressCue(was: HomeLaneCoin, coin: HomeLaneCoin, previous: number, fr
   if (s.k <= was.s.k || !fresh(s.t) || s.l === "migrated" || s.p === null || was.s.p === null) return;
   const threshold = milestones.findLast(point => previous < point && s.p! >= point);
   if (threshold) return { cue: "milestone" as const, threshold };
-  // Only a dated, committed window covering the curve's entire life proves the first buy.
+  // Small buys can round down to zero basis points. Require dated counts across the
+  // curve's entire life instead of inferring a buy from movement or absent data.
   if (born != null && born <= was.s.t && s.t - born < 86_400_000 &&
-    was.s.l === "live" && was.s.p === 0 && s.p > 0 &&
+    was.s.l === "live" && was.s.p === 0 &&
     was.s.n?.["24h"]?.[0] === 0 && (s.n?.["24h"]?.[0] ?? 0) > 0 &&
     was.s.nt != null && was.s.nt >= born && fresh(s.nt) && s.nt! > was.s.nt) return { cue: "activation" as const };
 }

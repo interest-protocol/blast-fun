@@ -1,4 +1,4 @@
-.lab { min-height: 100svh; background: var(--c-bg); padding: 1rem; color: var(--c-ink); }
+.lab { min-height: 100svh; background: var(--bg); padding: 1rem; color: var(--ink); }
 .tools { display: flex; gap: .5rem; flex-wrap: wrap; max-width: 46rem; margin: auto; }
 .tools button { background: var(--card); color: inherit; border: 1px solid var(--hair); padding: .5rem; border-radius: var(--rd-m); }
 .stage { max-width: 26rem; margin: 1rem auto; }

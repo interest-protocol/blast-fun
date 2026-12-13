@@ -1,6 +1,6 @@
 "use client";
 
-import { claimCue, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
+import { claimCue, detailCoins, playCoinCue } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -536,7 +536,7 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
 
 function celebrateMigration(coin: string) {
   const row = Array.from(document.querySelectorAll<HTMLElement>("[data-coin-identity]"))
-    .find(node => node.dataset.motionCoin === coin && node.getClientRects().length);
+    .find(node => detailCoins.get(node) === coin && node.getClientRects().length);
   if (row && claimCue(coinKey(coin) ?? coin, "graduation")) playCoinCue(row, "graduation");
 }
 

@@ -764,6 +764,9 @@ test("motion accepts only fresh live changes after a baseline and consumes hidde
   const send = (a: HomeLaneView, b: HomeLaneView, since: number | null = NOW - 100) =>
     movement("new", a, b, since, NOW).map(e => [e.cue, e.threshold]);
   assert.deepEqual(send(stage(1, 0, 0), stage(2, 10, 1)), [["activation", undefined]]);
+  assert.deepEqual(send(stage(1, 0, 0), stage(2, 0, 1)), [["activation", undefined]], "a buy below one basis point");
+  assert.deepEqual(send(view([{ ...seed, s: stat({ k: 1, p: 0 }) }]), stage(2, 10, 1)), [], "unknown counts are not zero");
+  assert.deepEqual(send(stage(1, 0, 0), stage(2, 10, 1), null), [], "a restored purchase stays quiet");
   assert.deepEqual(send(stage(2, 10, 1), stage(3, 5100, 2)), [["milestone", 5000]]);
   assert.deepEqual(send(stage(3, 4900, 2), stage(4, 5200, 3)), []);
   assert.deepEqual(send(stage(4, 5200, 3), stage(5, 9300, 4), null), []);

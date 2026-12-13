@@ -3,6 +3,8 @@ import { instantFeedback } from "./feedback-motion.ts";
 import { MOTION } from "./motion-tokens.ts";
 
 export type CoinCue = "spawn" | "activation" | "milestone" | "graduation";
+// Match the active coin without printing the full type tag in compact or presale headers.
+export const detailCoins = new WeakMap<HTMLElement, string>();
 const active = new Map<HTMLElement, () => void>();
 const history = new Set<string>();
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { detailCoins } from "#web/components/blast-ui/coin-motion.ts";
 import clsx from "clsx";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { useId, useState, type ReactNode } from "react";
@@ -47,7 +48,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   metadataInChart?: boolean;
 }>) {
   return (
-    <div className={styles.identity} data-coin-identity="" data-motion-coin={coin.coinType} data-compact={compact || undefined}>
+    <div className={styles.identity} data-coin-identity="" ref={node => { if (node && coin.coinType) detailCoins.set(node, coin.coinType); }} data-compact={compact || undefined}>
       <span className={styles.heroMark}><CoinMark detail coin={coin} size={55} /></span>
       <PageHeader
         title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}

@@ -3,23 +3,10 @@
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef } from "react";
 import { useMotionMode } from "../ui-libraries/motion-mode.ts";
 import { useReducedMotion } from "../ui-libraries/browser-prefs.ts";
+import { loopUrl } from "./coin-media-url.ts";
 import { MOTION } from "./motion-tokens.ts";
 
 const playing = new Set<HTMLImageElement>();
-
-// Public asset origins observed on Blast Home and in the partner API fixture.
-// A new store must be added explicitly. Unrecognised origins stay poster-only.
-const launchStores = new Set([
-  "h4swpwiztxadr5wd.public.blob.vercel-storage.com",
-  "p7ns5xeckaua4oov.public.blob.vercel-storage.com",
-]);
-
-/** Only launch posters carry this convention. Never probe arbitrary images for a sibling. */
-export function loopUrl(url: string) {
-  const host = /^https:\/\/([a-z0-9.-]+)\/create-logos\/[a-f0-9]{64}\.poster\.webp$/.exec(url)?.[1];
-  const fixture = /^\/dev\/ui\/frame\/coin-art\?asset=[0-9]{64}\.poster\.webp$/.test(url);
-  return (host && launchStores.has(host)) || fixture ? url.replace(/\.poster\.webp$/, ".motion.webp") : null;
-}
 
 type Props = ComponentPropsWithRef<"img"> & { src: string; detail?: boolean };
 

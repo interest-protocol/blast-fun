@@ -45,7 +45,7 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
   const moves = rows.flatMap((row, index) => {
     if (twoDimensional) {
       const box = row.getBoundingClientRect();
-      if (!box.width || box.top > window.innerHeight || box.bottom < 0 || box.left > window.innerWidth || box.right < 0) return [];
+      if (box.top > window.innerHeight || box.bottom < 0 || box.left > window.innerWidth || box.right < 0) return [];
     }
     const position = positions[index]!;
     const old = oldPositions.get(position.id);
