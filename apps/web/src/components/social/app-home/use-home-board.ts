@@ -345,6 +345,12 @@ export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null 
   return side === "buy" && amount !== null && atLeastPow10(amount, 3) && now >= next;
 }
 
+/** Only a verified swap can be paid in a currency outside the launch quote list. */
+function tradeQuote(type: string | undefined, swap: boolean) {
+  if (!type) return null;
+  return createQuoteOf(type) ?? (swap ? coreCoin(type) : null);
+}
+
 /** One Home-wide listener on the tab's socket. Share fill identity and receipts with the
  * visible list, but give it its own seen set so it never consumes the list's flash. */
 export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean) {
@@ -409,7 +415,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       claimOwn: (tx) => takeOwnTrade(row.coin_type, side, tx),
     });
 
-    const quote = quoteType ? createQuoteOf(quoteType) ?? (swap ? coreCoin(quoteType) : null) : null;
+    const quote = tradeQuote(quoteType, swap);
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
     const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
