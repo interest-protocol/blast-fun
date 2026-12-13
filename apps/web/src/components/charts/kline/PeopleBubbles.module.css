@@ -73,6 +73,8 @@
   font-size: .5625rem;
 }
 
+.bubble[data-launcher] .badge { box-shadow: 0 0 0 .09375rem var(--warn); }
+
 .more {
   padding-inline: .25rem;
   border-radius: 62.4375rem;

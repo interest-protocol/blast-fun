@@ -63,7 +63,7 @@ export function CoinChart({
   const checkpoints = useRef<{ key: string; pools: Map<string, number> } | undefined>(undefined);
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
-  const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey);
+  const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey, compact);
   const migrationCursor = source.migration?.cursor ?? null;
   const migrationTimestamp = source.migration?.timestampMs ?? null;
   const migrationCurve = source.migration?.curvePoolKey ?? null;
@@ -229,7 +229,6 @@ export function CoinChart({
     <ChartView
       compact={compact}
       state={holding || unitHolding ? initialChart(key, shown.venue !== null, shown.migration) : shown}
-      // Until the stream's first price arrives, the last REST close is the price shown (while the chart is not holding for the rate).
       currentPrice={currentPrice}
       source={source}
       omitCurve={!plotCurve}
@@ -262,10 +261,10 @@ function useChartRate(quoteType: string | null): Readonly<{ quoteUsd: string | n
   return currency ? { quoteUsd: currency.quoteUsd, holding: currency.pending } : { quoteUsd: standalone.rate, holding: standalone.pending };
 }
 
-/** The chart's price: `undefined` until the stream's first price (the last close shows), `null` once the stream withdraws it. */
-function useShownPrice(poolKey: string | null): string | null | undefined {
+/** The compact chart labels only a proven close. The legacy view falls back to history until its first price. */
+function useShownPrice(poolKey: string | null, compact = false): string | null | undefined {
   const price = useChartPrice(poolKey);
   const [pricedPool, setPricedPool] = useState<string | null>(null);
   if (price && pricedPool !== poolKey) setPricedPool(poolKey);
-  return price?.price ?? (pricedPool === poolKey ? null : undefined);
+  return price?.price ?? (compact || pricedPool === poolKey ? null : undefined);
 }

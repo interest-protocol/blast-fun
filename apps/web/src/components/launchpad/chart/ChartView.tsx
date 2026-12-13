@@ -768,7 +768,8 @@ const LAST_UPDATE_DAY_TIME = new Intl.DateTimeFormat(undefined, { month: "short"
 
 /** The first source whose history is delayed or failed, with its Try again; null when every source is current. */
 function compactSourceAlert(view: ReturnType<typeof useChartViewControls>) {
-  const alert = view.sources.find(({ section }) => isBehind(section));
+  const delayed = view.sources.filter(({ section }) => isBehind(section));
+  const alert = delayed.find(({ name }) => name === "venue") ?? delayed[0];
   if (!alert) return null;
   // The last checkpoint the delayed source answered for, so the trader knows how old its prices are.
   const asOf = alert.section && "provenance" in alert.section ? alert.section.provenance?.timestampMs : null;

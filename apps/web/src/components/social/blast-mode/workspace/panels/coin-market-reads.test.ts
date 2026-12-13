@@ -4,6 +4,7 @@ import {
   fetchCoinMarket,
   fetchCoinHolders,
   fetchBigChartTrades,
+  fetchCreatorChartTrades,
   fetchMyChartTrades,
 } from "./coin-market-reads.ts";
 import { proofMarket } from "../../../../../../test/fixtures/workspace/redesign-fixtures.ts";
@@ -98,4 +99,24 @@ test("the holders read carries the row count and the thesis fields it was asked 
   const plain = new URL(asked.at(-1)!, "https://blast.fun");
   assert.equal(plain.searchParams.get("limit"), null);
   assert.equal(plain.searchParams.get("why"), null);
+});
+
+test("creator marks use a shared window, allow the chain cutoff and refuse legacy or misrouted pages", async (t) => {
+  const signal = new AbortController().signal;
+  const now = 1_800_000_000_000;
+  const page = { coin_type: coinType, from_ms: now - 30 * 86_400_000, to_ms: now - 1200, min_usd: null, trades: [], truncated: false, as_of };
+  let body: unknown = page;
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0]) => {
+    asked.push(String(input));
+    return Response.json(body);
+  });
+  assert.deepEqual(await fetchCreatorChartTrades(coinType, signal, now - 10), page);
+  assert.match(asked[0]!, /creator=1/);
+  assert.equal(asked[0]!.includes("min_usd"), false);
+  for (const mismatch of [{ min_usd: 1000 }, { coin_type: coinType.replace("::coin", "::test") }, { from_ms: 0 }, { to_ms: now + 1 }]) {
+    body = { ...page, ...mismatch };
+    await assert.rejects(fetchCreatorChartTrades(coinType, signal, now), /Creator trades are unavailable/);
+  }
+  assert.equal(new Set(asked).size, 1);
 });

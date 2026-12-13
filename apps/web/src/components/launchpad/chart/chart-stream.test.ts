@@ -176,7 +176,9 @@ test("expired seed stays visible while one immediate read and a live fence catch
   t.after(() => s.client.stop());
   s.advance(1_680_000);
   s.client.start([[CURVE, answer(10)]]);
-  assert.equal(s.sections.at(-1)?.section.state, "available");
+  const seed = s.sections.at(-1)?.section;
+  assert.equal(seed?.state, "stale");
+  assert.deepEqual(seed.data.candles, page().candles);
   assert.equal(chartPriceRead(CURVE), null);
   assert.equal(s.loads.length, 1, "do not wait for a poll");
   s.source().ready(1_680_000);

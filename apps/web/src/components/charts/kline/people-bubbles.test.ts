@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -253,4 +253,35 @@ test("trades in skipped intervals never attach to an earlier candle", () => {
   const sparse = [bar(0), bar(10)];
   const people = barPeople([trade(A, 0, "buy"), trade(B, 5, "sell"), trade(C, 10, "buy")], sparse, new Set(), undefined, "1m");
   assert.deepEqual(new Set(people.map(one => one.address)), new Set([A, C]));
+});
+
+test("creator history respects event parts and public identity and execution dollars on overlap", () => {
+  const first = { ...trade(A, 1, "sell", 5, ["deployer"]), id: "123:3:2:0" };
+  const entry = {
+    entry_id: "a:123:3:2:0", digest: "tx", timestamp_ms: T0 + MINUTE, side: "sell",
+    actor: { type: "address", address: A, short: "0xaaaa…aaaa" }, usd: "0.00", quote_atoms: "1", coin_atoms: "2",
+  } as const;
+  const named = { ...entry, entry_id: "a:123:3:2:1", actor: {
+    type: "account", callsign: "cat", avatar_url: null, display_name: null, x_handle: null, path: "/@cat", verified: false,
+  } } as const;
+  const trades = includeCreatorTrades([first], [
+    entry, named, named, { ...entry, entry_id: "a:124:1:0:0", actor: { ...entry.actor, address: B } },
+  ], A);
+  assert.equal(trades.length, 2);
+  assert.equal(trades[0]?.id, first.id);
+  assert.equal(tradeUsd(trades[0]!.usd), "<$0.01");
+  assert.equal(includeCreatorTrades([first], [{ ...entry, usd: null }], A)[0]?.usd, null);
+  const retained = retainCreatorTrades([], [first, trade(B, 1, "buy")]);
+  assert.deepEqual(includeCreatorTrades([], [], A, retained), [first]);
+  assert.equal(retainCreatorTrades(retained, [first]).length, 1);
+  assert.equal(trades[1]?.address, null);
+  assert.equal(trades[1]?.profile?.callsign, "cat");
+  assert.equal(tradeUsd(trades[1]!.usd), "<$0.01");
+  const ordered = barPeople([trade(B, 2, "buy"), ...trades, trade(ME, 0, "buy")], bars, new Set([ME]));
+  assert.equal(ordered[0]!.own, true);
+  assert.equal(ordered.length, 3);
+  assert.equal(ordered[1]!.sells, 2);
+  assert.equal(ordered[1]!.profile, undefined);
+  assert.equal(ordered[1]!.labels[0], "deployer");
+  assert.equal(ordered.at(-1)!.address, B);
 });
