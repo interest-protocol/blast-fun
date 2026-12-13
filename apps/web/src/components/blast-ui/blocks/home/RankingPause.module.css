@@ -1,0 +1,19 @@
+[data-blast-ui] .pause.pause {
+  flex: none;
+  height: var(--toolbar-control-height, 44px);
+  width: 6rem;
+  padding: 0;
+  color: var(--muted);
+  font-size: .8125rem;
+}
+[data-blast-ui] .pause.pause[aria-pressed=true] {
+  color: var(--pink-text);
+  background: var(--pink-soft);
+}
+@media (max-width: 1219px) {
+  [data-blast-ui] .pause.pause { width: var(--toolbar-control-height, 44px); }
+  .pause.pause > span { display: none; }
+}
+@media (max-width: 760px) {
+  [data-blast-ui] .pause.pause { background: transparent; box-shadow: none; border: 0; }
+}

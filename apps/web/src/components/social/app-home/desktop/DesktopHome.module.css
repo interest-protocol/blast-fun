@@ -20,7 +20,7 @@
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
-.lanePanel { --pin-top: calc(64px + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
+.lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
 .laneList { --lane-header-top: var(--pin-top); }
 .laneList .lane :global(.lane-hd) {
   position: sticky;

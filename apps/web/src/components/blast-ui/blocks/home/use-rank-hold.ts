@@ -2,9 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
+import { usePausedOrder } from "./RankingPause.tsx";
+
 /** Hold the ranked slots under an active control and keep their current figures live. */
-export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string) {
-  const [held, setHeld] = useState<readonly T[] | null>(null);
+export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string) {
+  const [temporary, setHeld] = useState<readonly T[] | null>(null);
   const interaction = useRef({ focus: false, hover: false, press: false });
   const focusedControl = useRef<HTMLElement | null>(null);
   const releaseFrame = useRef(0);
@@ -27,6 +29,7 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string) {
     // Let the click from this press reach its original coin before releasing the order.
     releaseFrame.current = requestAnimationFrame(() => update("press", false));
   };
+  const held = usePausedOrder(rows, group) ?? temporary;
   const latest = held ? new Map(rows.map((row) => [keyOf(row), row])) : null;
   const inactive = new Set(latest && held ? held.map(keyOf).filter((key) => !latest.has(key)) : []);
   const controls = {

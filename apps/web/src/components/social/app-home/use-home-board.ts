@@ -1,5 +1,6 @@
 "use client";
 
+import { usePausedOrder } from "#web/components/blast-ui/blocks/home/RankingPause.tsx";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
 
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
+import { heldLane, laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
@@ -494,7 +495,7 @@ export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | 
  * `after` ms of rest (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
  * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
  */
-export function useLaneHold(lanes: HomeLanes, filter = "") {
+export function useLaneHold(lanes: HomeLanes, filter: string, pauseKey: (column: AppHomeColumn) => string) {
   const [held, setHeld] = useState<HeldLane | null>(null);
   const [previousFilter, setPreviousFilter] = useState(filter);
   if (filter !== previousFilter) {
@@ -522,7 +523,22 @@ export function useLaneHold(lanes: HomeLanes, filter = "") {
     timer.current = window.setTimeout(release, TOUCH_RELEASE_MS);
   };
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
-  return { held, hold, release, releaseSoon };
+  const newOrder = usePausedOrder(lanes.new, pauseKey("new"));
+  const bondingOrder = usePausedOrder(lanes.graduating, pauseKey("graduating"));
+  const graduatedOrder = usePausedOrder(lanes.graduated, pauseKey("graduated"));
+  const orders = { new: newOrder, graduating: bondingOrder, graduated: graduatedOrder };
+  const views = new Map<AppHomeColumn, ReturnType<typeof heldLane>>();
+  const shown = { ...lanes };
+  for (const column of APP_HOME_COLUMNS) {
+    const order = orders[column] ?? (held?.column === column ? held.rows : null);
+    const current = lanes[column];
+    if (!order || !current) continue;
+    const view = heldLane(order, current);
+    shown[column] = view.rows;
+    views.set(column, view);
+  }
+  const isInactive = (column: AppHomeColumn, key: string) => views.get(column)?.inactive.has(key);
+  return { shown, isInactive, paused: (column: AppHomeColumn) => views.has(column), held, hold, release, releaseSoon };
 }
 
 export type HomeGlow = Readonly<{ rows: ReadonlyMap<AppHomeColumn, ReadonlySet<string>>; seq: number }>;

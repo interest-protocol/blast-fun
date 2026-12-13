@@ -11,8 +11,9 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
-import { TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
+import { bondingPercent, TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
+import { usePausedSnapshot } from "../RankingPause.tsx";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
@@ -23,6 +24,7 @@ import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, ty
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
+import { progressLead } from "../RowProgress.tsx";
 
 /** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
 const SHAKE_MS = 650;
@@ -51,6 +53,23 @@ export type PhoneCoinRowProps = Readonly<{
   quickSell?: QuickSellControl;
 }>;
 
+/** Reserve a separate action line for long identifiers and presets on narrow cards. */
+function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
+  return symbol.length > 12 || (preset?.amount.length ?? 0) > 6;
+}
+
+/** A balance refresh may remove Sell. Keep its footprint without keeping the menu or its trade. */
+function useRowSell(coin: PhoneCoin, control?: QuickSellControl) {
+  const sell = holderSell(control);
+  const reserved = usePausedSnapshot(Boolean(sell), coin.key);
+  if (reserved === false) return null;
+  if (sell) return <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span>;
+  if (!reserved) return null;
+  return <span className={styles.sell} inert key="reserved">
+    <PortfolioSell card compact name={coin.name} onSell={() => {}} />
+  </span>;
+}
+
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -69,7 +88,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
     : undefined;
 
-  const sell = holderSell(quickSell);
+  const sell = useRowSell(coin, quickSell);
   const bolt = quickBuy ? (
     <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
       onClick={() => {
@@ -78,10 +97,10 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={needsWideRow(coin.symbol, quickBuy) || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
-        {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+        {sell}
         {bolt}
       </div>
     </div>
@@ -128,13 +147,8 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        {/* A held row gives its line to the figures: Sell beside the bolt takes 8rem of the row at
-            390px, which leaves the line 90px against an unheld row's 130px, and the age plus a dot
-            plus the widest figure needs 93.6px of it. The age went, the whole line wrapped, and the
-            row showed its ticker and its age and nothing else. `RichLabel` still speaks the age, and
-            the coin page has it. The links stay: they are last and `flex: none`, so when they do not
-            fit only they wrap, and on the widest held rows there is room for them. */}
-        <CoinMeta pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
+        <CoinMeta lead={progressLead(!showAge, coin.progress, coin.activity?.firstBuy)}
+          pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
       <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
@@ -147,7 +161,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   );
 }
 
-/** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. Its line is held to one row too. */
+/** The graduated line row's link: ticker first, with the full name available to screen readers. */
 function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
   const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
@@ -158,7 +172,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
-          <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
+          <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
@@ -233,6 +247,7 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
+      {!showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>
   );

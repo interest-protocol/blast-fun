@@ -48,6 +48,13 @@ export function KitSheet({ actionsRef, ...props }: ComponentProps<typeof Dialog.
 /** Renders a `<button>`; pass `render` to open the sheet from a kit button. */
 export const KitSheetTrigger = Dialog.Trigger;
 
+/** Connect a separately mounted toolbar trigger to its sheet for focus restoration. */
+export function useKitSheetHandle() {
+  return useState(() => Dialog.createHandle())[0];
+}
+
+export type KitSheetHandle = ReturnType<typeof useKitSheetHandle>;
+
 type KitSheetPopupProps = Readonly<{
   /** `.menu`: a list of rows edge to edge (8 px padding, no gap). */
   variant?: "menu";

@@ -123,3 +123,9 @@ export function boxText(raw: string, pasted = false): string | null {
   const short = capText(value);
   return capNumber(short) === value ? short : null;
 }
+
+export function capRangeError(lower?: string, upper?: string) {
+  const min = capNumber(lower);
+  const max = capNumber(upper);
+  return min !== null && max !== null && min > max ? `Max must be at least $${exactRangeText(min)}` : undefined;
+}

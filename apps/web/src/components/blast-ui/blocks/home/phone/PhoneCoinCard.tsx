@@ -54,7 +54,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
   // The outside lines enter with the card only if they were there from the start; lines that move
   // out later (a reading went missing) just appear.
   const [explainedAtEntry] = useState(explained);
-  const headline = <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} standout={coin.standout} tick={coin.tick ?? 0} />;
+  const headline = <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
   return (
     <div className={clsx("lg-cw", styles.card)} ref={wrap}>
       <Link className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
@@ -102,7 +102,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
           }} title={wait?.text ?? buyLabel}>
           <span>
             <span className={styles.amount}>
-              {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+              Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
               {quickBuy.coin === "SUI" ? (
                 // The shared Sui mark has a fixed paint size. The button already names the currency.
                 // eslint-disable-next-line @next/next/no-img-element

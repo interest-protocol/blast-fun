@@ -3,12 +3,12 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
-import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
+import { type KitSheetHandle, KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { capNumber, exactRangeText } from "../dollar-text.ts";
+import { capRangeError, capNumber, exactRangeText } from "../dollar-text.ts";
 import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import { MARKET_CAP_RANGE } from "../money-range.ts";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
@@ -22,6 +22,7 @@ export type PhoneFilterRow = LaneFilterGroup & Readonly<{ value: string }>;
 export type PhoneFilterToggle = Readonly<{ on: boolean; onChange: (on: boolean) => void }>;
 
 export type PhoneFilterSheetProps = Readonly<{
+  handle?: KitSheetHandle;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The Home lists in the user's order: the Tabs row shows their glyphs. */
@@ -60,7 +61,13 @@ function chips(options: readonly LaneFilterOption[]) {
  * sort, or a Launches lane's chip rows and Verified switch), Reset and Apply.
  * Every choice applies as it is picked; Apply closes the sheet.
  */
-export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, verified, onReset }: PhoneFilterSheetProps) {
+export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, verified, onReset }: PhoneFilterSheetProps) {
+  const applyRef = useRef<HTMLButtonElement>(null);
+  const maxRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  if (!open && draft) setDraft(null);
+  const caps = draft ?? marketCap?.bounds;
+  const error = capRangeError(caps?.mcMin, caps?.mcMax);
   const sortLabel = useId();
   const verifiedLabel = useId();
   // Each row's value when the sheet opened. A chip of its own stays while the sheet is open, so picking
@@ -68,8 +75,15 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
   const [opened, setOpened] = useState<Readonly<{ open: boolean; held: Readonly<Record<string, string>> }>>({ open: false, held: {} });
   if (opened.open !== open) setOpened({ open, held: open ? Object.fromEntries(rows.map((row) => [row.key, row.value])) : {} });
   return (
-    <KitSheet onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup>
+    <KitSheet handle={handle} onOpenChange={onOpenChange} open={open}
+      onOpenChangeComplete={(opened) => {
+        // A phone browser may leave focus on the trigger during the opening transition.
+        const apply = applyRef.current;
+        if (opened && apply && !apply.closest('[role="dialog"]')?.contains(document.activeElement)) {
+          apply.focus({ preventScroll: true });
+        }
+      }}>
+      <KitSheetPopup initialFocus={applyRef} finalFocus>
         <KitSheetHeader title="Filters" />
         <div className={styles.body}>
           {onTabs ? (
@@ -88,15 +102,24 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
               <ChipGroup aria-labelledby={sortLabel} className={kitSlots.trendingSort} onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
             </div>
           ) : null}
-          {marketCap ? <MoneyRangeField bounds={{ min: laneCapText(marketCap.bounds.mcMin), max: laneCapText(marketCap.bounds.mcMax) }} range={MARKET_CAP_RANGE}
+          {marketCap ? <MoneyRangeField error={error} maxRef={maxRef} bounds={{ min: laneCapText(caps?.mcMin), max: laneCapText(caps?.mcMax) }} range={MARKET_CAP_RANGE}
             onChange={(end, text) => {
               const key = end === "min" ? "mcMin" : "mcMax";
               const amount = capNumber(text);
-              const bounds = { ...marketCap.bounds };
+              const bounds = { mcMin: caps?.mcMin, mcMax: caps?.mcMax };
               if (text === "") delete bounds[key];
               else if (amount !== null) bounds[key] = String(amount);
               else return;
-              marketCap.onChange(bounds);
+              const next = { ...marketCap.bounds };
+              for (const end of ["mcMin", "mcMax"] as const) {
+                if (bounds[end] === undefined) delete next[end];
+                else next[end] = bounds[end];
+              }
+              if (capRangeError(next.mcMin, next.mcMax)) setDraft(next);
+              else {
+                setDraft(null);
+                marketCap.onChange(next);
+              }
             }} /> : null}
           {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (
             <div className="flt-g" key={row.key}>
@@ -120,7 +143,7 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
         <div className="k-actions">
           {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}
           <KitSheetClose className={kitSlots.action} disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
-          <KitSheetClose className={kitSlots.primaryAction}>Apply</KitSheetClose>
+          <Button ref={applyRef} className={kitSlots.primaryAction} onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</Button>
         </div>
       </KitSheetPopup>
     </KitSheet>

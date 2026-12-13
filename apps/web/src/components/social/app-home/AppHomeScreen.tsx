@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef } from "react";
 
 import type { DehydratedState } from "@tanstack/react-query";
 import type { AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
+import { RankingProvider } from "#web/components/blast-ui/blocks/home/RankingPause.tsx";
 import { KitToaster } from "#web/components/blast-ui/kit/KitToast.tsx";
 import { QuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
 
@@ -70,14 +71,16 @@ export function AppHomeScreen({ initial, initialPrefs, nowMs, seeds, trading }: 
   return <QuickBuyWalletPending value={wait}>
     {wait ? <span id={wait.id} hidden>{wait.text}</span> : null}
     <HomeReceiptDock />
-    <div className={styles.history} ref={list}>
-      <div className={styles.phoneTree}>
-        {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+    <RankingProvider>
+      <div className={styles.history} ref={list}>
+        <div className={styles.phoneTree}>
+          {onPhone === false ? null : <PhoneHome home={home} initial={initial} initialAt={nowMs} live={seedsReady && onPhone === true} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+        </div>
+        <div className={styles.wideTree}>
+          {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
+        </div>
       </div>
-      <div className={styles.wideTree}>
-        {onPhone === true ? null : <DesktopHome home={home} initial={initial} live={seedsReady && onPhone === false} nowMs={nowMs} tap={tap} trading={trading} unreadPosts={unreadPosts} />}
-      </div>
-    </div>
+    </RankingProvider>
     {runner}
   </QuickBuyWalletPending>;
 }
