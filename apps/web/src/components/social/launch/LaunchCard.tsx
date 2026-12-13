@@ -37,6 +37,7 @@ import {
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { launchFeeLabel, launchShortfall } from "./launch-funding";
@@ -736,14 +737,23 @@ function useLaunchFunding({ state, rules }: Form) {
   const queries = useAppQueryClient();
   const balance = useWalletCoinBalance(selfAddress, SUI_COIN_TYPE, check);
   if (!check || !selfAddress) return null;
-  if (balance.status === "loading") return { short: false, reason: "Checking SUI balance…", retry: null };
-  if (balance.status === "unavailable") return { short: false, reason: "Couldn’t check your SUI balance.", retry: balance.retry };
+  if (balance.status === "unavailable") {
+    const reason = balance.retry
+      ? diagnosticMessage("Couldn’t check your SUI balance.", { code: balance.code })
+      : "Verify your selected wallet to check your SUI balance.";
+    return { pending: false, short: false, reason, retry: balance.retry };
+  }
 
   // Invalid edits belong to field validation. They must never reduce the reserve.
   const valid = draft.first_buy >= 0 && draft.first_buy <= launchMaxAmount(draft.quote_type);
   const own = launchOwnSui(valid ? draft : { ...draft, first_buy: 0 }, rules);
+  if (balance.status === "loading") {
+    // Use the previous read only to keep the deposit shortcut in place.
+    const short = balance.lastAtoms !== undefined && launchShortfall(balance.lastAtoms, own) !== null;
+    return { pending: true, short, reason: "Checking SUI balance…", retry: null };
+  }
   const reason = launchShortfall(balance.atoms, own);
-  return reason ? { short: true, reason, retry: () => void refreshWalletCoinBalance(queries, selfAddress, SUI_COIN_TYPE) } : null;
+  return reason ? { pending: false, short: true, reason, retry: () => void refreshWalletCoinBalance(queries, selfAddress, SUI_COIN_TYPE) } : null;
 }
 
 function FundingActions({ funding, issues }: Readonly<{
@@ -754,7 +764,16 @@ function FundingActions({ funding, issues }: Readonly<{
   return (
     <div className={styles.fundingActions}>
       {funding.short ? <Button onClick={() => run("openDeposit")} size="sm" variant="secondary">Add funds</Button> : null}
-      {funding.retry ? <Button onClick={funding.retry} size="sm" variant="ghost">Recheck balance</Button> : null}
+      {funding.pending || funding.retry ? (
+        <Button
+          focusableDisabled
+          loading={funding.pending}
+          loadingLabel="Checking SUI balance"
+          onClick={funding.retry ?? undefined}
+          size="sm"
+          variant="ghost"
+        >Recheck balance</Button>
+      ) : null}
       {issues.length > 0 ? <Button onClick={() => reviewLaunch(issues)} size="sm" variant="ghost">Check draft</Button> : null}
     </div>
   );
@@ -794,7 +813,7 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
       </Button>
       {reason ? (
         <div className={styles.note}>
-          <p id={noteId} role="status">{reason}</p>
+          <p id={noteId} role="status"><DiagnosticText message={reason} /></p>
           {funding ? <FundingActions funding={funding} issues={issues} /> : null}
         </div>
       ) : cost ? (

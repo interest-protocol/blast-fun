@@ -252,6 +252,7 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
   assert.match(text(paid), /2 SUI gas reserve/);
+  assert.match(text(paid), /Verify your selected wallet to check your SUI balance/);
   assert.match(launchCostSentence({ ...done, networkFees: "wallet" })!, /Keep 2 SUI available for launch gas\. Unused SUI stays in your wallet\./);
   const blast = launchCard({ ...done, networkFees: "blast" });
   assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);

@@ -75,9 +75,11 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   let address = "0x" + "1".repeat(64);
   let atoms: string | null = "1999999999";
   let reads = 0;
+  let hold: Promise<void> | undefined;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const coin = new URL(String(input), "https://blast.fun").searchParams.get("balance_coin");
     if (coin !== SUI_COIN_TYPE || atoms === null) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    await hold;
     return Response.json({ address, coin_type: coin, atoms, as_of_ms: ++reads });
   });
   const token = async () => "token";
@@ -109,7 +111,20 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   assert.equal(launchStore.get().reviewed, true);
   assert.equal(button().disabled, true);
   atoms = "2000000000";
-  await recheck();
+  const delayed = Promise.withResolvers<void>();
+  hold = delayed.promise;
+  const control = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === label)!;
+  const retry = control("Recheck balance");
+  const deposit = control("Add funds");
+  retry.focus();
+  await press("Recheck balance");
+  await waitFor(() => retry.getAttribute("aria-busy") === "true", "Recheck enters its pending state");
+  assert.equal(document.activeElement, retry);
+  assert.equal(retry.getAttribute("aria-disabled"), "true");
+  assert.equal(deposit.isConnected, true);
+  assert.equal(button().disabled, true);
+  delayed.resolve();
+  await act(async () => settleQueries(client));
   assert.equal(button().disabled, false);
   await show({ draft: { ...base.draft, quote_type: CREATE_SUI_QUOTE_TYPE, first_buy: 0.5 }, rules: { ...rules, creation_fee: "1000000000" } });
   assert.equal(button().disabled, true);
@@ -122,6 +137,7 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   await show();
   assert.equal(button().disabled, true);
   assert.match(container.textContent!, /Couldn’t check your SUI balance/);
+  assert.match(container.querySelector(".err-code")!.textContent!, /Code: \w+\./);
   atoms = "0";
   await recheck();
   assert.equal(button().disabled, true);
