@@ -251,9 +251,10 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
-  assert.match(text(paid), /Wallet gas reserve 2 SUI/);
+  assert.match(text(paid), /Gas reserve 2 SUI/);
+  assert.match(paid, /Unused SUI stays in your wallet/);
   const blast = launchCard({ ...done, networkFees: "blast" });
-  assert.doesNotMatch(text(blast), /Wallet gas reserve/);
+  assert.doesNotMatch(text(blast), /Gas reserve/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // No estimate repeats the money sentence.
   assert.doesNotMatch(aside, /≈/);

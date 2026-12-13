@@ -178,11 +178,12 @@ export class Board {
   }
 
   /** The coin_stats frame for one coin, after its stats moved. */
-  statsFrame(n: number, checkpoint: number, provenance: unknown) {
+  statsFrame(n: number, provenance: { checkpoint: number; timestamp_ms: number }) {
+    const { checkpoint, timestamp_ms } = provenance;
     const s = this.stats.get(n)!;
     const coin = this.coins.get(n)!;
     return {
-      type: "coin_stats", coin: coin.coinType, pool_key: poolOf(coin), checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:${n}:0`, provenance,
+      type: "coin_stats", coin: coin.coinType, pool_key: poolOf(coin), checkpoint, timestamp_ms, cursor: `${checkpoint}:0:${n}:0`, provenance,
       market: { market_cap_usd: `${s.cap}.00`, change_24h_bps: String(s.change) }, holders: s.holders, progress_bps: s.progress,
       volume_24h: { usd: `${s.vol}.00`, usd_complete: true },
       windows: Object.fromEntries(WINDOWS.map((w) => [w, { volume_usd: `${s.vol}.00`, change_bps: String(s.change) }])),

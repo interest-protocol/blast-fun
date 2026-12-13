@@ -249,7 +249,9 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(container.querySelector('[aria-label="Price chart"] [data-chart-last-trade]:not([data-chart-last-trade="headline"])'), null);
   assert.equal(firstAge?.getAttribute("datetime"), tradeIso);
   assert.equal(container.querySelectorAll("[data-solid-activity]").length, 1);
-  assert.equal(tradeCue()?.textContent, "Buy +1\u00a0SUI");
+  assert.equal(headline()?.firstElementChild?.textContent, "Last trade");
+  assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI");
+  assert.equal(tradeCue()?.nextElementSibling, tradeAge());
   assert.equal(status(), "New buy");
   await send(9, summary);
   await send(10, summary);
@@ -287,7 +289,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await act(async () => listener.live(true));
   await send(16, after);
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
-  assert.equal(tradeCue()?.textContent, "Buy +1\u00a0SUI");
+  assert.equal(tradeCue()?.textContent, "Buy 1\u00a0SUI");
   await render({ ...page, curve: { ...read, provenance: { ...read.provenance, checkpoint: checkpoint + 1 } } });
   assert.deepEqual(figures(), baseline, "a newer authoritative page takes over the figures");
   const whileDelayed = animations.all.length;
@@ -297,7 +299,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   await send(17, summary);
   assert.deepEqual(figures(), baseline, "a rejected stale receipt cannot consume the cursor of a later valid trade");
   await send(18, summary, CURVE_POOL_KEY, 500_000_000_000n);
-  assert.equal(tradeCue()?.textContent, "Buy +500\u00a0SUI");
+  assert.equal(tradeCue()?.textContent, "Buy 500\u00a0SUI");
   assert.equal(tradeCue()?.getAttribute("data-large"), "true", "the current rate values a 500 SUI buy at $1,000");
   await act(async () => setShellPref("amountsHidden", true));
   assert.equal(tradeCue()?.textContent, `Buy ${HIDDEN_AMOUNT}`);
@@ -353,7 +355,7 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.deepEqual(headlines(), baselineVenue, "the complete venue snapshot takes over once it catches up");
   await act(async () => listener.live(false));
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso, "the latest venue trade stays readable across the disconnect");
-  assert.equal(tradeCue()?.textContent, "BluefinBuy +1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
+  assert.equal(tradeCue()?.textContent, "BluefinBuy 1\u00a0SUI", "the latest venue trade stays readable across the disconnect");
   await act(async () => findCurrency("USD").click());
   await act(async () => {
     client.setQueryData(priceQuery(ask).queryKey, null);
@@ -615,7 +617,7 @@ test("a bonding page shows the day move once in its header and keeps space only 
   });
   // The rate is still read: the cap is a dash, and Home's known move shows beside it.
   assert.equal(lead(), "—");
-  await waitFor(() => /^\+8\.00% 24h$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
+  await waitFor(() => /^\+8\.00% 24h price$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
   assert.equal(footMove()?.getAttribute("data-held"), null);
   // The rate lands; a coin Home does not list has no move until the stream's first frame: its slot waits unseen.
   await act(async () => {
@@ -632,5 +634,5 @@ test("a bonding page shows the day move once in its header and keeps space only 
   await frame(at, { change_24h_bps: null });
   await waitFor(() => footMove() === null, "no slot for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
-  await waitFor(() => /^\+5\.00% 24h$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
+  await waitFor(() => /^\+5\.00% 24h price$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
 });

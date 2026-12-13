@@ -1,5 +1,6 @@
 "use client";
 
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -254,7 +255,7 @@ function PortfolioPrivacy({ isPublic }: Readonly<{ isPublic: PortfolioViewData["
 function Welcome({ data, signIn }: Readonly<{ data: PortfolioViewData; signIn?: ReactNode }>) {
   const run = useShellActions();
   return (
-    <section aria-label="Your portfolio" className={clsx("card", styles.welcome)} id="pfHero">
+    <section aria-label="Your portfolio" className={clsx("card", fadeCard.surface, styles.welcome)} id="pfHero">
       <h2>{data.mode === "visitor" ? "Your coins, presales and unlocks" : "Set up your Blast account"}</h2>
 
       {data.mode === "visitor" ? signIn : null}
@@ -286,7 +287,7 @@ function Hero({ compact, data, signIn }: Readonly<{ compact: boolean; data: Port
   // The range and the chart wait for history: a frame around "no history yet" would be the page's largest element.
   const showHistory = busy || hasHistory(history, period);
   return (
-    <section aria-busy={busy || undefined} aria-label="Your portfolio" className={clsx("card", styles.hero)} data-compact={compact || undefined} id="pfHero">
+    <section aria-busy={busy || undefined} aria-label="Your portfolio" className={clsx("card", fadeCard.surface, styles.hero)} data-compact={compact || undefined} id="pfHero">
       <div className={styles.head}>
         <div className={styles.sum}>
           <HeroLabel hidden={hidden} isPublic={data.isPublic} label={portfolioValueLabel(busy, subtotal, hidden, figures.total)} />
@@ -508,8 +509,8 @@ function Holdings({
   const tabs = portfolioTabs();
   const active = tab === "coins" ? undefined : data.walletSelection?.wallets.find(wallet => wallet.active);
   return (
-    <section aria-label="Your holdings" className={clsx("card", styles.hold)} id="pfHold" ref={cardRef}>
-      <div className={styles.tabs}>
+    <section aria-label="Your holdings" className={clsx("card", fadeCard.surface, styles.hold)} id="pfHold" ref={cardRef}>
+      <div className={clsx(styles.tabs, fadeCard.heading)}>
         <SegmentedLinks id="pfTabs" items={tabs.map(([key, text]) => ({ href: portfolioPath(key), label: text, current: key === tab, id: `pft-${key}`, controls: "pfBody2" }))} label="Holdings" onNavigate={(index) => select(tabs[index]![0])} tabs />
         {tab === "coins" && data.coinPage && data.mode !== "visitor" && data.mode !== "no-account" ? <CoinSearch page={data.coinPage} /> : null}
       </div>

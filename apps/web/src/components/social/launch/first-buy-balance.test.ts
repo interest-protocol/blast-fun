@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { portfolioQuery } from "../queries";
 import { balanceSource } from "./first-buy-balance";
 
@@ -53,4 +54,23 @@ test("invalidation and failed refresh hide retained amounts for both wallet and 
     assert.ok(client.getQueryData(queryKey));
     assert.equal(shown, null);
   }
+});
+
+test("first buy follows the selected signer’s gas check and top-up without starting a read", async t => {
+  const client = createTestQueryClient();
+  t.after(() => client.clear());
+  client.setQueryData(portfolioQuery(token).queryKey, portfolio);
+  const source = balanceSource(client, input);
+  let shown = source.snapshot();
+  t.after(source.subscribe(() => { shown = source.snapshot(); }));
+  assert.equal(shown, "4.26");
+  const key = walletCoinBalanceQuery(address, SUI_COIN_TYPE, token).queryKey;
+  client.setQueryData(key, { atoms: 0n, asOfMs: 120 });
+  assert.equal(shown, "0");
+  assert.equal(balanceSource(client, { ...input, quote: USDC_COIN_TYPE }).snapshot(), "0");
+  await client.invalidateQueries({ queryKey: key, exact: true });
+  assert.equal(shown, null);
+  client.setQueryData(key, { atoms: 3_000_000_000n, asOfMs: 130 });
+  assert.equal(shown, "3");
+  assert.equal(client.isFetching(), 0);
 });

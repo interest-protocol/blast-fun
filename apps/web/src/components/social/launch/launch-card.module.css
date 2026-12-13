@@ -268,7 +268,12 @@
 .quantumFee { color: var(--muted); font-size: .875rem; margin-inline: auto .5rem; white-space: nowrap; font-weight: 600; }
 /* The cost and action below an expanding panel must not anchor the scroll. */
 .finish { overflow-anchor: none; display: grid; gap: .625rem; min-width: 0; }
+.charges, .fundingActions { display: flex; flex-wrap: wrap; align-items: center; }
+.charges { justify-content: space-between; gap: .5rem 1rem; }
+.fundingActions { justify-content: center; gap: .25rem; }
+.fundingActions:empty { display: none; }
 .charge { justify-content: space-between; }
+.charges > :only-child { flex: 1; }
 .charge b { color: var(--ink); font-size: .875rem; overflow-wrap: anywhere; }
 .gas { display: contents; }
 .note { text-align: center; margin: 0; overflow-wrap: anywhere; }

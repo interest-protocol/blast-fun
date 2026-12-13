@@ -1,5 +1,6 @@
 "use client";
 
+import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -240,6 +241,7 @@ type TabProps = Readonly<{
 type ScreenProps = Readonly<{
   home: HomeController;
   children: ReactNode;
+  streamStatus?: ReactNode;
   /** Above the tabs: the latest trade. */
   ticker?: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
@@ -260,7 +262,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
+function PhoneScreen({ home, children, streamStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
@@ -293,6 +295,7 @@ function PhoneScreen({ home, children, ticker, pill, sheet, filter, onFilter, on
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
+    {streamStatus}
     {ticker}
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
@@ -392,7 +395,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, streamWord, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
@@ -431,7 +434,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
           const buy = inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances);
-          return <div data-list-row={key} data-stat={stat} inert={inactive} key={key}
+          return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
@@ -457,6 +460,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
+    streamStatus={<LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} />}
     pill={<LanePill arrival={glow.rows.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet
       onOpenChange={setSheet}
@@ -473,7 +477,6 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     <span className="vh" ref={announcement} role="status" />
     {personal.controls}
     {personal.notice}
-    <LaunchesStaleNotice visible={staleLaneBoard} />
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     {!personal.failed && <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
@@ -538,6 +541,7 @@ type TrendingListProps = Readonly<{
 function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort, live }: TrendingListProps & Readonly<{ live: boolean }>) {
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, limit: HOME_PAGE_DEFAULT });
+  useListContent("home-phone-trending", more, setMore);
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
@@ -574,6 +578,7 @@ const FOLLOWED_STEP = 10;
 function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, window, sort }: TrendingListProps) {
   const order = `${window}:${sort}`;
   const [more, setMore] = useState({ order, want: FOLLOWED_FIRST });
+  useListContent("home-phone-following", more, setMore);
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
   const read = useFollowingRows(followingWindow(window));
   const { figuresOf, feedLive, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
@@ -602,7 +607,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   heading: string;
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
-  /** The timeframe whose move pink ranks; a fallback from the other window never turns pink. */
+  /** Rank moves only within the selected timeframe. */
   window: TrendingWindow;
   pops: ReadonlyMap<string, TradePop>;
   home: HomeController;
@@ -619,8 +624,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
   const shown = rankGroup ? held : rows;
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
-  const nodes = shown.map((row) => {
-    const key = homeCoinKey(row);
+  function content(row: TrendingCoin, key: string) {
     if (!("activity" in row)) {
       return <PhoneCoinRow coin={rankedHomeCoinView(row, nowMs)} detailsPending key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
@@ -630,16 +634,16 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
       pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
     });
+  }
+  const nodes = shown.map((row) => {
+    const key = homeCoinKey(row);
+    return <div data-list-row={key} inert={inactive.has(key)} key={key}>{content(row, key)}</div>;
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
     rows: rankGroup ? <RankMotion group={rankGroup} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>
-      {nodes.map((node, index) => {
-        const key = homeCoinKey(shown[index]!);
-        const missing = inactive.has(key);
-        return <div data-list-row={key} inert={missing} key={key}>{node}</div>;
-      })}
+      {nodes}
     </RankMotion> : nodes,
   }]} />;
 }

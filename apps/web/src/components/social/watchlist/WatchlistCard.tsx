@@ -1,5 +1,6 @@
 "use client";
 
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
@@ -88,7 +89,7 @@ export function WatchlistCardView({
   changes,
 }: Readonly<{ items: readonly WatchlistRow[]; total: number; status: "loading" | "ready" | "error" | "visitor"; nowMs: number; onRetry?: () => void; errorMessage?: string; changes?: ReadonlyMap<string, number | null> }>) {
   return (
-    <div className={clsx("card", styles.listCard)} data-aside-card="" aria-busy={status === "loading" || undefined}>
+    <div className={clsx("card", fadeCard.surface, styles.listCard)} data-aside-card="" aria-busy={status === "loading" || undefined}>
       <h3 className={styles.lcH}>
         <span>Watchlist</span>
         {total > 0 ? <span className={styles.num}>{total.toLocaleString("en-US")}</span> : null}

@@ -3,6 +3,7 @@ import { amtExact } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
+import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { portfolioQuery } from "../queries";
 
 function firstBuyBalance(portfolio: SocialPortfolio | undefined, quote: string) {
@@ -25,12 +26,20 @@ export function balanceSource(client: QueryClient, { address, quote, single, tok
   const scoped = portfolioQuery(token, undefined, cash, address).queryKey;
   // Only a sole wallet can use the phone's combined summary.
   const fallback = cash && single ? portfolioQuery(token).queryKey : null;
-  const hashes = new Set([hashKey(scoped), fallback && hashKey(fallback)]);
+  // Standard publishing already checks the signer. A top-up can reach that
+  // check before it reaches the portfolio index.
+  const signer = quote === SUI_COIN_TYPE ? walletCoinBalanceQuery(address, quote, token).queryKey : null;
+  const hashes = new Set([hashKey(scoped), fallback && hashKey(fallback), signer && hashKey(signer)]);
   return {
     subscribe: (notify: () => void) => client.getQueryCache().subscribe(({ query }) => {
       if (hashes.has(query.queryHash)) notify();
     }),
     snapshot: () => {
+      const verified = signer && client.getQueryState(signer);
+      if (verified && (verified.status !== "pending" || verified.fetchStatus !== "idle")) {
+        if (verified.status !== "success" || verified.isInvalidated || verified.fetchStatus !== "idle") return null;
+        return amtExact({ n: verified.data.atoms, scale: 9 }, "floor");
+      }
       const read = client.getQueryState(scoped) ?? (fallback && client.getQueryState(fallback));
       if (read?.status !== "success" || read.isInvalidated) return null;
       return firstBuyBalance(read.data, quote);

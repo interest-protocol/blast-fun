@@ -87,12 +87,12 @@ for (const frame of ["desktop", "phone"] as const) {
     await page.reload({ waitUntil: "load" });
     await page.locator('[data-home-board="ready"]').waitFor({ state: "attached" });
     const boardSelector = frame === "desktop" ? "[data-desktop-home]" : "[data-phone-home]";
-    const boardLaunch = page.locator(boardSelector + " [data-header-launch]");
+    const boardLaunch = page.locator((frame === "desktop" ? "[data-shell-rail]" : boardSelector) + " [data-header-launch]");
     await boardLaunch.waitFor();
     const settled = await boardLaunch.boundingBox();
     const states = await page.evaluate(async (selector) => {
       const board = document.querySelector(selector);
-      const launch = board?.querySelector("[data-header-launch]");
+      const launch = document.querySelector(selector === "[data-desktop-home]" ? "[data-shell-rail] [data-header-launch]" : "[data-phone-home] [data-header-launch]");
       if (!board || !launch) throw new Error("Missing the Home board or its Launch control");
       const sample = async (target: Element, placeholder: Node, stage: () => void) => {
         stage();
@@ -115,11 +115,13 @@ for (const frame of ["desktop", "phone"] as const) {
         board.before(payload);
         payload.append(board);
       });
+      if (selector === "[data-desktop-home]") return { hidden };
       const placeholder = document.createComment("The rest of the board is still streaming");
       const partial = await sample(launch, placeholder, () => launch.replaceWith(placeholder));
       return { hidden, partial };
     }, boardSelector);
     for (const [phase, state] of Object.entries(states)) {
+      assert.ok(state);
       assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
       assert.equal(state.accounts, 1, "only one account group is visible");
       assert.equal(state.boxes.length, 1, "only one Launch is visible");

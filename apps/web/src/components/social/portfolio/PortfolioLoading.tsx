@@ -1,5 +1,6 @@
 "use client";
 
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -71,7 +72,7 @@ export function PortfolioLoading() {
       <PageHeader actions={<PortfolioActions />} title="Portfolio" />
       <section
         aria-label="Your portfolio"
-        className={clsx("card", portfolio.hero)}
+        className={clsx("card", fadeCard.surface, portfolio.hero)}
         id="pfHero"
       >
         <div className={portfolio.head}>
@@ -109,10 +110,10 @@ export function PortfolioLoading() {
       <div className={portfolio.secs}>
         <section
           aria-label="Your holdings"
-          className={clsx("card", portfolio.hold)}
+          className={clsx("card", fadeCard.surface, portfolio.hold)}
           id="pfHold"
         >
-          <div className={portfolio.tabs}>
+          <div className={clsx(portfolio.tabs, fadeCard.heading)}>
             <Segmented disabled label="Holdings" onChange={() => undefined} options={tabs} value={tab} />
           </div>
           <div className={portfolio.body}>

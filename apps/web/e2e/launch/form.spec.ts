@@ -37,6 +37,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "name").waitFor();
     assert.equal(await page.locator("aside[data-shell-column]").count(), 0);
     assert.ok(await button(page, /^Preview/).isDisabled());
+    await settings.getByText("Gas reserve", { exact: true }).waitFor();
     await button(page, /^Upload logo .*required/i).getByText("Required").waitFor();
     for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
     assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
@@ -178,6 +179,7 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await settings.getByText(/^\+2.5/).first().waitFor();
   await quantum.click();
   assert.equal(await quantum.getAttribute("aria-checked"), "true");
+  assert.equal(await settings.getByText("Gas reserve", { exact: true }).count(), 0);
   const upload = page.waitForResponse(response => response.url().includes("/logo?") && response.request().method() === "PUT");
   await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
   assert.ok((await upload).ok());

@@ -16,6 +16,7 @@ import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { keepFocusedFieldVisible, revealControl } from "./launch-reveal";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
 import { AlertCircleIcon, CheckIcon, PlusIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ppmPct } from "@blast/core/web/format.ts";
@@ -26,6 +27,8 @@ import {
   LAUNCH_LINK_MAX,
   LAUNCH_VENUES,
   launchFigures,
+  launchMaxAmount,
+  launchOwnSui,
   launchSplit,
   launchVenueTiers,
   pct,
@@ -35,6 +38,10 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { refreshWalletCoinBalance, useWalletCoinBalance } from "../coins/use-wallet-coin-balance";
+import { launchShortfall } from "./launch-funding";
 import { UploadIcon } from "../create/create-icons";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -772,6 +779,44 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
   );
 }
 
+// Resumed launches use the budget of the remaining step. The worker publishes
+// post-quantum coins, so the creator never needs the initial publish reserve there.
+function needsPublishReserve(state: LaunchState): boolean {
+  return !state.publishing && state.networkFees !== "blast" && !selectedPostQuantum(state);
+}
+
+/** Check the selected signer before the first publish. Keep per-step checks at signing. */
+function useLaunchFunding({ state, rules }: Form) {
+  const { selfAddress, draft } = state;
+  const check = state.networkFees === "wallet" && state.phase === "ready" && !state.saveConflict
+    && !state.publishedLaunchId && needsPublishReserve(state);
+  const queries = useAppQueryClient();
+  const balance = useWalletCoinBalance(selfAddress, SUI_COIN_TYPE, check);
+  if (!check || !selfAddress) return null;
+  if (balance.status === "loading") return { short: false, reason: "Checking SUI balance…", retry: null };
+  if (balance.status === "unavailable") return { short: false, reason: "Couldn’t check your SUI balance.", retry: balance.retry };
+
+  // Invalid edits belong to field validation. They must never reduce the reserve.
+  const valid = draft.first_buy >= 0 && draft.first_buy <= launchMaxAmount(draft.quote_type);
+  const own = launchOwnSui(valid ? draft : { ...draft, first_buy: 0 }, rules);
+  const reason = launchShortfall(balance.atoms, own);
+  return reason ? { short: true, reason, retry: () => void refreshWalletCoinBalance(queries, selfAddress, SUI_COIN_TYPE) } : null;
+}
+
+function FundingActions({ funding, issues }: Readonly<{
+  funding: NonNullable<ReturnType<typeof useLaunchFunding>>;
+  issues: readonly LaunchIssue[];
+}>) {
+  const run = useShellActions();
+  return (
+    <div className={styles.fundingActions}>
+      {funding.short ? <Button onClick={() => run("openDeposit")} size="sm" variant="secondary">Add funds</Button> : null}
+      {funding.retry ? <Button onClick={funding.retry} size="sm" variant="ghost">Recheck balance</Button> : null}
+      {issues.length > 0 ? <Button onClick={() => reviewLaunch(issues)} size="sm" variant="ghost">Check draft</Button> : null}
+    </div>
+  );
+}
+
 /**
  * Launch, and above it the one line that says why it is off, or what it costs.
  *
@@ -779,31 +824,27 @@ function QuantumRow({ state }: Readonly<{ state: LaunchState }>) {
  * a creator asks what is left, and it answers by showing every field's error
  * at once (`reviewLaunch`) instead of leaving them silent until each field has
  * been visited. Only what the creator cannot fix here — a launch in flight, an
- * unverified wallet, a picture still uploading, a draft that already launched —
+ * unverified or underfunded wallet, a picture still uploading, a draft that already launched —
  * closes it.
  */
 function LaunchAction({ form }: Readonly<{ form: Form }>) {
   const { state, issues } = form;
   const { draft } = state;
   const ready = issues.length === 0;
-  const blocked = launchPublishBlocked(state, true);
+  const funding = useLaunchFunding(form);
+  const blocked = launchPublishBlocked(state, true) || funding !== null;
   const visible = visibleIssues(state, issues);
-  const reason = launchBlockedReason(state, visible) ?? (visible.length < issues.length ? "Loading starting amounts…" : null);
+  const reason = funding?.reason ?? launchBlockedReason(state, visible) ?? (visible.length < issues.length ? "Loading starting amounts…" : null);
   const showGas = ready && !blocked;
   const id = useId();
-  const quantum = selectedPostQuantum(state);
-  const fee = BigInt(form.rules.creation_fee) + BigInt(quantum?.fee_mist ?? 0);
   return (
     <div className={styles.finish}>
-      <div className={styles.charge}>
-        <span>{quantum ? "Launch fee" : "Creation fee"}</span>
-        <b>{sui(fee)} <Unit symbol="SUI" /></b>
-      </div>
-      {draft.first_buy > 0 && <div className={styles.charge}>
-        <span>First buy</span><b>{launchAmount(draft.first_buy)} <Unit symbol={quoteLabel(draft.quote_type)} /></b>
-      </div>}
+      <LaunchCharges form={form} />
       {reason ? (
-        <p className={styles.note} id={id} role="status">{reason}</p>
+        <>
+          <p className={styles.note} id={id} role="status">{reason}</p>
+          {funding && <FundingActions funding={funding} issues={issues} />}
+        </>
       ) : showGas ? (
         <div className={styles.gas} id={id}>
           <LaunchGas state={state} />
@@ -826,17 +867,35 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
   );
 }
 
+function LaunchCharges({ form }: Readonly<{ form: Form }>) {
+  const { state, rules } = form;
+  const { draft } = state;
+  const quantum = selectedPostQuantum(state);
+  const fee = BigInt(rules.creation_fee) + BigInt(quantum?.fee_mist ?? 0);
+  return <>
+    <div className={styles.charges}>
+      <div className={styles.charge}>
+        <span>{quantum ? "Launch fee" : "Creation fee"}</span>
+        <b>{sui(fee)} <Unit symbol="SUI" /></b>
+      </div>
+      {needsPublishReserve(state) && <div className={styles.charge} title="Unused SUI stays in your wallet.">
+        <span>Gas reserve</span>
+        <b>{sui(INITIAL_LAUNCH_GAS_RESERVE_MIST)} <Unit symbol="SUI" /></b>
+      </div>}
+    </div>
+    {draft.first_buy > 0 && <div className={styles.charge}>
+      <span>First buy</span><b>{launchAmount(draft.first_buy)} <Unit symbol={quoteLabel(draft.quote_type)} /></b>
+    </div>}
+  </>;
+}
+
 function LaunchGas({ state }: Readonly<{ state: LaunchState }>) {
   if (selectedPostQuantum(state)) return <>
     <div className={styles.charge}><span>Publishing gas</span><b>Blast pays</b></div>
     <div className={styles.charge}><span>Registration &amp; launch gas</span><b>You pay</b></div>
   </>;
-  if (state.networkFees !== "wallet") return null;
-  if (state.publishing) return <div className={styles.charge}><span>Network fees</span><b>You pay</b></div>;
-  return <div className={styles.charge}>
-    <span>Wallet gas reserve</span>
-    <b>{sui(INITIAL_LAUNCH_GAS_RESERVE_MIST)} <Unit symbol="SUI" /></b>
-  </div>;
+  if (!state.publishing || state.networkFees !== "wallet") return null;
+  return <div className={styles.charge}><span>Network fees</span><b>You pay</b></div>;
 }
 
 function sui(mist: bigint | string): string {

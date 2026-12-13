@@ -79,9 +79,26 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 22.5rem) {
+/* Let a phone trade use the compact gap before removing either image. */
+@media (max-width: 25rem) {
   [data-blast-ui] .wrap :global(.tk-in) {
     gap: .25rem;
+  }
+
+  /* Give long tickers the space of the optional pictures first. */
+  [data-blast-ui] .wrap [data-long-symbol] > :is(:global(.k-av), :global(.k-tile)) {
+    display: none;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  /* Use the outer gutter for the 44px details target before wrapping a long symbol. */
+  [data-blast-ui] .live .info {
+    margin-inline-end: -0.75rem;
+  }
+
+  [data-blast-ui] .wrap :global(.tk) {
+    padding-inline-end: 0.25rem;
   }
 
   [data-blast-ui] .wrap :global(.tk-in) > :is(:global(.k-av), :global(.k-tile)),
