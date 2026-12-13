@@ -47,3 +47,11 @@ test('select and disclosure geometry cannot be bypassed elsewhere in the website
   assert.equal(lint('const x = <DisclosureButton leadingIcon={<DotsIcon />}>More</DisclosureButton>', file).length, 0);
   assert.equal(lint('import {ChevronIcon} from "./Icons"; const x = <a href="/portfolio"><ChevronIcon /></a>', file).length, 0);
 });
+
+test('ButtonBase preserves shared style and disclosure checks for direct and aliased imports', () => {
+  for (const name of ['ButtonBase', 'Action']) {
+    const source = `import {ButtonBase as ${name}} from "#web/components/blast-ui/ButtonBase.tsx";`;
+    assert.equal(lint(`${source} const x = <${name} style={{padding:0}} />`)[0]?.messageId, 'style');
+    assert.equal(lint(`${source} const x = <${name}><ChevronIcon /></${name}>`)[0]?.messageId, 'disclosure');
+  }
+});
