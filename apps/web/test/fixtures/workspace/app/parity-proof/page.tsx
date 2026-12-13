@@ -1,4 +1,6 @@
 import "../../../../../src/app/globals.css";
+// The Profile V2 surfaces are built from the kit, which only BlastUiRoot loads in the app.
+import "../../../../../src/components/blast-ui/kit/kit.css";
 import { ParityFixture } from "../../ParityFixture";
 import { COMPETITION, NOW, termsDetail } from "../../parity-fixtures";
 export const metadata = {

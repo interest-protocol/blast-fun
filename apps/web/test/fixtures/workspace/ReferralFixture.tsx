@@ -17,7 +17,6 @@ import {
   geistMono,
   bricolage,
 } from "../../../src/components/blast-ui/fonts";
-import { ProfileAsideCards } from "../../../src/components/social/profile/ProfileAside";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReferralInvitee, ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
@@ -90,19 +89,8 @@ export function ReferralFixture({
           portfolio={{ status: "unavailable" }}
           signInHref="/sign-in"
         >
-          {view === "profile" || unavailable ? <PageHeader title={view === "profile" ? "Your profile" : "Invites"} /> : null}
-          {view === "profile" ? (
-            <div style={{ maxWidth: "18.75rem" }}>
-              <ProfileAsideCards
-                calls={null}
-                firstName={viewer.displayName}
-                hidden={false}
-                me={{ created: [], positions: [], watchlist: [], coins: [], vestings: [] }}
-                nowMs={Date.UTC(2026, 11, 1)}
-                own
-              />
-            </div>
-          ) : state === "loading" ? (
+          {unavailable ? <PageHeader title="Invites" /> : null}
+          {state === "loading" ? (
             <PendingPanel framed label="Loading referral payments" />
           ) : state === "error" ? (
             <EmptyState framed role="alert" title="Referral payments couldn’t load" />

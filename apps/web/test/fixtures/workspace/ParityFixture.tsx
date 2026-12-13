@@ -40,10 +40,10 @@ import { createStore } from "../../../src/components/social/create/create-store.
 import { SaleView } from "../../../src/components/presale-pages/SaleView.tsx";
 import { SaleAside } from "../../../src/components/presale-pages/SaleAside.tsx";
 import { PresalesList } from "../../../src/components/presale-pages/PresalesList.tsx";
-import { ProfileTabs } from "../../../src/components/social/profile/ProfileTabs.tsx";
+import { ProfileSectionsCard } from "../../../src/components/social/profile/ProfileTabs.tsx";
 import profileStyles from "../../../src/components/social/profile/Profile.module.css";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage.tsx";
-import { ProfileFollow } from "../../../src/components/social/profile/IdentityCard.tsx";
+import { ProfileFollow } from "../../../src/components/social/profile/ProfileFollow.tsx";
 import { CompetitionHero } from "../../../src/components/social/competitions/CompetitionHeader.tsx";
 import competitionStyles from "../../../src/components/social/competitions/CompetitionScreen.module.css";
 import { PortfolioView } from "../../../src/components/social/portfolio/PortfolioView.tsx";
@@ -58,7 +58,7 @@ import { FIXTURE_NOW } from "../../../../../packages/core/test/fixtures/presale-
 import { walletHolderRewardsBody, walletLaunchRewardsBody } from "../../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts";
 import { proofCoinTypes, proofCoins, proofHistory, proofMarket, proofThread } from "./redesign-fixtures";
 import {
-  CALLS, COMPETITION, HAPPENING, HOLDERS, HOME_COINS, INVITEES, MEMBERS_TOTAL, NOW, OPENS, PORTFOLIO, PORTFOLIO_COINS, RANK,
+  COMPETITION, HAPPENING, HOLDERS, HOME_COINS, INVITEES, MEMBERS_TOTAL, NOW, OPENS, PORTFOLIO, PORTFOLIO_COINS, RANK,
   SALE_COINS, SHELL_PORTFOLIO, SHELL_VIEWER, WATCHLIST, homeCoinsByIds, presalesPage, pricesFor, termsDetail, tradingDetail,
 } from "./parity-fixtures";
 
@@ -234,11 +234,38 @@ const NOTIFICATIONS = [
   { id: "2", kind: "fill" as const, title: "Meridian is 73% filled", sub: "You have 1,000 SUI in · 6h left", occurred_at_ms: NOW - 60 * 60_000, read: false, href: "/presale/mrdn", presale: { presale_id: WATCHLIST[3]!.presale_id, name: "Meridian", symbol: "MRDN", icon_url: "" }, actor: null },
 ];
 
+/**
+ * The profile board: `own-profile` is the viewer's own (Edit, Share, the three doors and the claim
+ * row), `profile` is a visitor's view of the same account with its public portfolio, so the
+ * positions rows draw from a real read rather than the live socket.
+ */
 function ProfileSurface({ surface, variant }: Readonly<{ surface: string; variant: string }>) {
-    const own = surface === "own-profile";
-    const profile = { callsign: "kaimoreno", display_name: "Kai Moreno", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: false };
-    return <SignedIn>{variant === "loading" ? <ProfileSkeleton callsign={profile.callsign} profile={profile} own={own} nowMs={NOW} /> : <ProfileScreen profile={profile} data={{ own, calls: { status: "ready", value: variant === "empty" ? { ...CALLS, calls: [] } : CALLS }, created: { status: "ready", value: [] }, mutuals: { status: "none" }, gold: { status: "none" }, pnl: { status: "ready", value: PROFILE_PNL } }} nowMs={NOW} onEdit={noop} />}</SignedIn>;
- }
+  const own = surface === "own-profile";
+  const profile = {
+    callsign: "kaimoreno",
+    display_name: "Kai Moreno",
+    bio: "Building Blast. Long everything that trades.",
+    avatar_url: null,
+    x_handle: "kai_x",
+    verified: true,
+    private: variant === "private",
+    portfolio_public: !own,
+  };
+  if (variant === "loading") return <SignedIn><ProfileSkeleton callsign={profile.callsign} nowMs={NOW} own={own} profile={profile} /></SignedIn>;
+  const portfolio = variant === "empty" ? { ...PORTFOLIO, coins: [] } as typeof PORTFOLIO : PORTFOLIO;
+  return <SignedIn><ProfileScreen
+    data={{
+      own,
+      claimable: own ? "32.00" : null,
+      pnl: { status: "ready", value: PROFILE_PNL },
+      publicPortfolio: own ? { status: "none" } : { status: "ready", value: portfolio },
+    }}
+    nowMs={NOW}
+    onEdit={noop}
+    onShare={noop}
+    profile={profile}
+  /></SignedIn>;
+}
 
 function PersonalHomeSurface({ surface, variant }: Readonly<{ surface: string; variant: string }>) {
     const pending = variant === "loading";
@@ -293,7 +320,7 @@ function Surface({ surface, variant, snapshot }: Readonly<{ surface: string; var
   }
   if (surface === "home") return <Home empty={variant === "empty"} />;
   if (surface === "create") return <SignedIn><CreateView onList={noop} onLogo={noop} onRetry={noop} signIn={<a href="/sign-in">Sign in</a>} state={variant === "blank-review" ? (createStore.reset({ ...raiseState(""), draft: blankDraft(), step: "review" }), createStore.get()) : raiseState(variant)} /></SignedIn>;
-  if (surface === "calls") return <div className={profileStyles.page}><ProfileTabs callsign="kaimoreno" calls={{ status: "ready", value: CALLS }} nowMs={NOW} /></div>;
+  if (surface === "sections") return <ProfileSectionsCard callsign="kaimoreno" holdings={null} nowMs={NOW} own />;
   if (surface === "competitions") return <SignedIn><div className={competitionStyles.screen}><PageHeader title="Competitions" /><CompetitionHero competition={snapshot?.competition ?? COMPETITION} membersTotal={MEMBERS_TOTAL} nowMs={snapshot?.nowMs ?? NOW} /></div></SignedIn>;
   if (surface === "portfolio") return <PortfolioSurface variant={variant} />;
   if (surface === "rewards") return <SignedIn><PageHeader title="Rewards" /><LaunchRewards active addresses={[FIXTURE_WALLET]} hidden={false} /></SignedIn>;

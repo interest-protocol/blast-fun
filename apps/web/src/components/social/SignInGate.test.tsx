@@ -85,14 +85,20 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the t
   assert.equal(hrefs(html).filter((href) => href === "/sign-in?next=%2F%40kai").length, 2, "the top bar's Sign in and the Profile tab");
   assert.match(html, /<nav aria-label="Tabs"[^>]*>.*aria-label="Your profile"[^>]*href="\/sign-in\?next=%2F%40kai".*<\/nav>/s);
   assert.match(html, /<a[^>]*href="\/sign-in\?next=%2F%40kai"[^>]*>Sign in<\/a>/);
-  assert.match(html, /<aside aria-label="What&#x27;s happening"[^>]*><div[^>]*><\/div><\/aside>/);
+  // A profile takes the whole column (the 2026-12-11 board): no right column, and nothing it was given for one.
+  assert.match(html, /<div class="shell"[^>]*data-no-aside="true"/);
+  assert.ok(!html.includes("What&#x27;s happening"));
   assert.ok(!html.includes("Log out"));
-  // Home draws no right column (the coin-centred Home takes the width); other routes retain their right column.
+  // Home draws no right column either (the coin-centred Home takes the width).
   const home = shellAt("/feed", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(home, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(home, /<div class="shell"[^>]*data-no-aside="true"/);
   assert.ok(!home.includes("What&#x27;s happening") && !home.includes("<p>Rail</p>"));
-  const filled = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  const profile = shellAt("/crew/kai", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  assert.match(profile, /<p>Notice<\/p><div[^>]*id="view"/);
+  assert.ok(!profile.includes("<p>Rail</p>"));
+  // Every other route keeps its right column, and what the page lends it.
+  const filled = shellAt("/portfolio", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(filled, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(filled, /<aside aria-label="What&#x27;s happening".*<p>Rail<\/p>/s);
 });

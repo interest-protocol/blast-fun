@@ -15,7 +15,7 @@ export function ProfileLoading() {
   const client = useAppQueryClient();
   const [nowMs] = useState(() => Date.now());
   const cached = callsign ? client.getQueryData<ProfileScreenProfile>(queryKeys.profiles.detail(callsign)) : undefined;
-  if (cached) return <ProfileView profile={cached} initialCalls={null} nowMs={nowMs} />;
+  if (cached) return <ProfileView nowMs={nowMs} profile={cached} />;
   const own = viewer.sessionPending || viewer.signedIn && !viewer.callsign ? null : viewer.signedIn && viewer.callsign === callsign;
   return <ProfileSkeleton callsign={callsign ?? ""} nowMs={nowMs} own={own} />;
 }

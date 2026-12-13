@@ -18,7 +18,7 @@ import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { useSocialViewer } from "../SignInGate";
 import { useViewerFollowsYou, useViewerStateStore } from "../ViewerState";
 import { BackBar } from "./BackBar";
-import { ProfileFollow } from "./IdentityCard";
+import { ProfileFollow } from "./ProfileFollow";
 import { Avatar } from "./parts";
 import { useIsOwnProfile } from "./use-profile-data";
 import { useConnectionCounts, useConnections, usePrefetchConnections } from "./use-connections";
