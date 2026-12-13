@@ -865,6 +865,12 @@ function FundingActions({ funding, issues }: Readonly<{
   );
 }
 
+function launchActionLabel(state: LaunchState, ready: boolean) {
+  if (state.publishing) return "Resume launch";
+  if (ready && state.missingCreatorX) return "Retry launch";
+  return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
+}
+
 /**
  * Launch, and above it the one line that says why it is off, or what it costs.
  *
@@ -877,7 +883,6 @@ function FundingActions({ funding, issues }: Readonly<{
  */
 function LaunchAction({ form }: Readonly<{ form: Form }>) {
   const { state, issues } = form;
-  const { draft } = state;
   const ready = issues.length === 0;
   const funding = useLaunchFunding(form);
   const blocked = launchPublishBlocked(state, true) || funding !== null;
@@ -909,7 +914,7 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
         size="lg"
         variant="primary"
       >
-        {state.publishing ? "Resume launch" : ready && state.missingCreatorX ? "Retry launch" : draft.symbol ? `Launch $${draft.symbol}` : "Launch"}
+        {launchActionLabel(state, ready)}
       </Button>
     </div>
   );
