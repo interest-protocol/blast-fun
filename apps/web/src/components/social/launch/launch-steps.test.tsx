@@ -253,6 +253,7 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   const paid = launchCard({ ...done, networkFees: "wallet" });
   assert.match(text(paid), /Gas reserve 2 SUI/);
   assert.match(paid, /Unused SUI stays in your wallet/);
+  assert.match(text(paid), /Verify your selected wallet to check your SUI balance/);
   const blast = launchCard({ ...done, networkFees: "blast" });
   assert.doesNotMatch(text(blast), /Gas reserve/);
   assert.doesNotMatch(text(aside), /Three signatures/);

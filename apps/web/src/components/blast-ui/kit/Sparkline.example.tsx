@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import { AUG_LINE, DesktopRclubRow, PhoneAugRow, RCLUB_LINE } from "./example-rows.tsx";
 import { KitDefs } from "./icons-coin.tsx";
@@ -46,7 +47,7 @@ const examples: KitExample[] = [
         <Sparkline form="row" values={[1, 1, 1]} />
         <Sparkline form="row" values={[2, 1]} />
         <span className={styles.pic}><Sparkline form="card" values={RCLUB_LINE} /></span>
-        <span className={`lg-img ${styles.pic}`}><Sparkline form="image" values={AUG_LINE} /></span>
+        <span className={clsx("lg-img", styles.pic)}><Sparkline form="image" values={AUG_LINE} /></span>
       </div>
     ),
   },

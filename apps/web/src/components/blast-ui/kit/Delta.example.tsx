@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { PhoneMoonRow, DesktopRadRow } from "./example-rows.tsx";
 import type { KitExample } from "./catalog/example.ts";
 import { Delta, deltaDir, formatPercentChange } from "./Delta.tsx";
@@ -26,7 +27,7 @@ const examples: KitExample[] = [
     frame: "both",
     height: 80,
     render: () => (
-      <div className={`${styles.row} lr-end`}>
+      <div className={clsx(styles.row, "lr-end")}>
         <Delta dir={deltaDir(0.04)} text={formatPercentChange(0.04)} />
         <Delta dir="flat" label="No 24h change yet" text={formatPercentChange(null)} />
         <Delta dir="up" label="+9.5% in 24 hours" text="+9.5%" />
