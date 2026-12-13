@@ -9,7 +9,7 @@ import type { FeedItem, FeedItemPresale } from "@blast/core/web/contracts/items.
 import type { DeltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { PostAuthor, PostCoin, PostHeadKind, PostView, RailCall, RailTalk } from "#web/components/blast-ui/blocks/home/posts/post.ts";
-import { postsWords } from "#web/components/blast-ui/blocks/home/posts/PostsRail.tsx";
+import { postsWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
 
 import { presaleHref } from "../../feed-ui/shell-bridge-model";
 import { ago, decimal, multiple, px } from "../../post/post-format";
@@ -49,6 +49,8 @@ export type HomePost = Readonly<{
   view: PostView;
   /** The sale its coin is, for the rail's "Talked about"; null without a coin. */
   presaleId: string | null;
+  /** An automatic buy or sell without a written post. */
+  trade: "trade_buy" | "trade_sell" | null;
   /** A call's multiple since the call (1.0 = flat); null on any other post. */
   callMultiple: number | null;
   /** A call's entry price as said ("$0.0012"); null without one. */
@@ -158,6 +160,7 @@ export function homePost(item: FeedItem, ctx: PostContext): HomePost | null {
       label: `Post by ${author.name}: ${head ?? text ?? ""}`.trim(),
     },
     presaleId: sale?.presale_id ?? null,
+    trade: (item.kind === "trade_buy" || item.kind === "trade_sell") && !item.why && !item.pinned && !item.call ? item.kind : null,
     callMultiple: callResult,
     callFrom,
   };
@@ -180,34 +183,59 @@ export function sortPosts(posts: readonly HomePost[], sort: "latest" | "top"): r
     .map(({ post }) => post);
 }
 
+/** Collapse only adjacent automatic trades in the selected order, across page boundaries. */
+export function groupTrades(posts: readonly HomePost[], expanded: ReadonlySet<string>): PostView[] {
+  const rows: PostView[] = [];
+  for (let index = 0; index < posts.length;) {
+    const first = posts[index++]!;
+    const start = index;
+    if (first.trade && first.presaleId) {
+      while (posts[index]?.trade && posts[index]?.presaleId === first.presaleId) index++;
+    }
+    const count = index - start;
+    if (!count) {
+      rows.push(first.view);
+      continue;
+    }
+    const buys = posts.slice(start - 1, index).filter((post) => post.trade === "trade_buy").length;
+    const open = expanded.has(first.view.id);
+    rows.push({ ...first.view, moreTrades: { count, buys, open } });
+    if (open) for (let i = start; i < index; i++) rows.push(posts[i]!.view);
+  }
+  return rows;
+}
+
 const TALK_ROWS = 4;
 const CALL_ROWS = 3;
 
 /** The rail's "Talked about": coins two or more posts on screen are about, the most talked about first (at most four). */
 export function railTalk(posts: readonly HomePost[]): readonly RailTalk[] {
-  const byCoin = new Map<string, { coin: PostCoin; posts: number; first: number }>();
+  const byCoin = new Map<string, { coin: PostCoin; posts: number; trades: number; first: number }>();
   posts.forEach((post, index) => {
     const coin = post.view.coin;
     if (!post.presaleId || !coin) return;
     const seen = byCoin.get(post.presaleId);
-    if (seen) seen.posts += 1;
-    else byCoin.set(post.presaleId, { coin, posts: 1, first: index });
+    if (seen) {
+      seen.posts += 1;
+      if (post.trade) seen.trades += 1;
+    } else byCoin.set(post.presaleId, { coin, posts: 1, trades: post.trade ? 1 : 0, first: index });
   });
   return [...byCoin.entries()]
     .filter(([, each]) => each.posts >= 2)
     .sort(([, a], [, b]) => b.posts - a.posts || a.first - b.first)
     .slice(0, TALK_ROWS)
-    .map(([key, { coin, posts: count }]) => ({
+    .map(([key, { coin, posts: count, trades }]) => ({
       key,
       symbol: coin.symbol,
       logo: coin.logo,
       toneKey: coin.toneKey,
       href: coin.href,
       posts: count,
+      trades,
       marketCap: coin.marketCap,
       change: coin.change,
       ...(coin.standout ? { standout: coin.standout } : {}),
-      label: [coin.symbol, postsWords(count), coin.marketCap ? `market cap ${coin.marketCap}` : null, coin.change?.text ?? null].filter(Boolean).join(", "),
+      label: [coin.symbol, postsWords(count, trades), coin.marketCap ? `market cap ${coin.marketCap}` : null, coin.change?.text ?? null].filter(Boolean).join(", "),
     }));
 }
 
