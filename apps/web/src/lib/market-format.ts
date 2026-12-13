@@ -35,7 +35,12 @@ export function numberDecimal(value: number): string {
 }
 
 /** Compact quote amount for the live buy ticker, using more precision for small buys. */
-export function tickerAmount(amount: number, symbol: string): string {
+export function tickerAmount(amount: number, symbol: string, display: "full" | "compact" = "full"): string {
+  // Leave room for the traded symbol on a phone. Keep the unshortened amount in the trade description.
+  if (display === "compact" && amount >= 1_000_000) {
+    const value = exactDecimal(numberDecimal(amount));
+    if (value) return `${numShortExact(value)} ${symbol}`;
+  }
   const maximumFractionDigits = amount >= 100 ? 0 : amount < 0.05 ? 9 : 1;
   return `${amount.toLocaleString("en-US", { maximumFractionDigits })} ${symbol}`;
 }

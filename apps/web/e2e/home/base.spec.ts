@@ -179,6 +179,7 @@ test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when
     if (width === 390) assert.deepEqual([long.lines, long.pill], [1, 36], "390: a symbol that fits once the handle shrinks stays one line");
     assert.ok(long.inside, `${width}: the long symbol is whole inside the pill`);
     const worst = await measure("phone-ticker-worst");
+    assert.ok(worst.lines <= 3, `${width}: a large amount leaves room for the ticker`);
     assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
   }
 });

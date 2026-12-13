@@ -69,7 +69,10 @@ let rankWire = "";
 let lanesListener: ((snapshot: unknown) => void) | null = null;
 let lanesStaleness: ((stale: boolean) => void) | null = null;
 let laneMode: StubLaneMode = "full";
-const provenance = (k: number) => ({ network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: Date.now(), observed_ms: Date.now(), lag_ms: 0 });
+// The relay checks the frame and provenance for an exact match, even across a millisecond boundary.
+const provenance = (k: number, now = Date.now()) => ({
+  network: "mainnet", deployment_fingerprint: FINGERPRINT, checkpoint: k, timestamp_ms: now, observed_ms: now, lag_ms: 0,
+});
 function receive<T extends { type: string; pool_key?: string }>(frame: T) {
   const topic = frame.type === "activity" ? "activity" : `pool:${frame.pool_key}`;
   const data = JSON.stringify(frame);
@@ -119,7 +122,10 @@ const relay = new MarketStreamRelay(() => {
         if (m.op === "unsubscribe") topics.delete(topic);
         if (m.op !== "subscribe") continue;
         topics.add(topic);
-        if (topic.startsWith("pool:")) queueMicrotask(() => reply({ type: "snapshot", topic, checkpoint, timestamp_ms: Date.now(), cursor: `${checkpoint}:0:0:0`, provenance: provenance(checkpoint) }));
+        if (topic.startsWith("pool:")) queueMicrotask(() => {
+          const source = provenance(checkpoint);
+          reply({ type: "snapshot", topic, checkpoint, timestamp_ms: source.timestamp_ms, cursor: `${checkpoint}:0:0:0`, provenance: source });
+        });
       }
     },
   };
@@ -150,7 +156,7 @@ const live: StubLive = {
     if (progress !== undefined) s.progress = Math.round(progress * 100);
     if (volume !== undefined) s.vol = volume;
     checkpoint++;
-    const frame = { ...board.statsFrame(coin.n, checkpoint, provenance(checkpoint)), volume_5m: recentVolume };
+    const frame = { ...board.statsFrame(coin.n, provenance(checkpoint)), volume_5m: recentVolume };
     if (marketOnly) receive({ ...frame, holders: undefined, volume_24h: undefined, volume_5m: undefined, windows: undefined });
     else if (holderSnapshot === "unavailable") receive({ ...frame, holders: null, holders_unavailable: true });
     else if (holderSnapshot === "reinstalled") receive({ ...frame, holders_since_checkpoint: checkpoint });
@@ -187,7 +193,7 @@ setInterval(() => {
     s.vol += Math.round(Math.random() * 300);
     s.change += Math.round((Math.random() - 0.48) * 10);
     if (s.progress < 10_000) s.progress = Math.min(9_990, s.progress + Math.round(Math.random() * 4));
-    receive(board.statsFrame(n, checkpoint, provenance(checkpoint)));
+    receive(board.statsFrame(n, provenance(checkpoint)));
   }
   if (checkpoint % 3 === 0) live.trade({ symbol: board.coins.get(traded)!.symbol, side: Math.random() < 0.75 ? "buy" : "sell", sui: 1 + Math.round(Math.random() * 40), usd: 20 + Math.round(Math.random() * 400) });
 }, 1_000);

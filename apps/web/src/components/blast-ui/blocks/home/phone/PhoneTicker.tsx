@@ -261,7 +261,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
       <span className={`tk-who ${styles.who}`} dir="auto" key={buy.who.name}>{buy.who.name}</span>
       <span>{buy.verb}</span>
       {sell ? <>{token}<span>for</span></> : null}
-      <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay)}</b>
+      <b className={sell ? `num ${styles.sellAmount}` : "num tk-amt"}>{sell ? "" : "+"}{tickerAmount(buy.amount, buy.pay, "compact")}</b>
       {sell ? null : token}
     </span>
   );

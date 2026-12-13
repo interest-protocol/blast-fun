@@ -3,6 +3,11 @@
   padding: 0 1rem;
 }
 
+/* Leave the trade amount and ticker room before either needs another line. */
+[data-blast-ui] .wrap :global(.tk-in) {
+  gap: .375rem;
+}
+
 /* A long line shrinks the handle first, all the way to a letter and an ellipsis: its shrink weight is so large that
    the symbol's share rounds to nothing until the handle is at its floor. The coin symbol is never cut (design rule
    25): it stays whole while it fits, and only a symbol too long for the line breaks, into lines of even length
