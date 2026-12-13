@@ -88,7 +88,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
     return { width: measure - LEFT - RIGHT, x: RAIL + (column - measure) / 2 + LEFT };
   };
   const measure = () => panel.evaluate((element) => {
-    const rail = document.querySelector(".rail")!.getBoundingClientRect();
+    const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect();
     const toolbar = document.querySelector(".hm-lhd")!.getBoundingClientRect();
     const board = element.closest(".k-card.list")!.getBoundingClientRect();
     const dock = document.querySelector("[data-desktop-corner]")!.getBoundingClientRect();
@@ -108,7 +108,7 @@ test("desktop: Launches keeps readable lanes from compact windows to ultrawide",
       layoutWidth: document.body.clientWidth,
       // The header's padded box and the body's: one measure, so the same edges.
       headerEdges: (() => { const r = document.querySelector("header.bar > .gut")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
-      bodyEdges: (() => { const r = element.closest("main")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
+      bodyEdges: (() => { const r = element.closest(".gut")!.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)]; })(),
       leftOfBoard: Math.round(board.x - rail.right),
       dockClear: dock.left >= board.right,
       columns,
@@ -266,7 +266,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   // Saved: a reload keeps them.
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Preferences", exact: true }).waitFor();
-  await openPopover(page, page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Search", exact: true }), "Search");
+  await openPopover(page, page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search", exact: true }), "Search");
   const search = page.getByRole("dialog", { name: "Search", exact: true });
   await search.getByRole("button", { name: /Hotkeys/ }).click();
   await search.waitFor({ state: "hidden" });
@@ -346,7 +346,7 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
     assert.ok(await docs.evaluate((link) => document.activeElement === link), `Docs stays reachable at ${width}px`);
     assert.ok(await corner(page).evaluate((box) => {
       const mine = box.getBoundingClientRect();
-      const lists = document.querySelector("[data-desktop-home] main section")?.getBoundingClientRect();
+      const lists = document.querySelector("[data-desktop-home] section[aria-label=Lists]")?.getBoundingClientRect();
       return lists !== undefined && lists.right <= mine.left;
     }), `the corner clears the lists at ${width}px`);
   }
@@ -371,7 +371,7 @@ test("desktop: a huge ⚡ amount keeps the header in the window at the desktop b
   const actions = page.locator("[data-header-actions]:has([data-header-money])");
   await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
     && document.documentElement.scrollWidth <= window.innerWidth), "the narrow header fits");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap", exact: true }).click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Swap", exact: true }).click();
   await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
 });
 
@@ -489,18 +489,18 @@ test("desktop: the rail holds primary actions and guest preferences open Hotkeys
   const home = await openHome(t, { frame: "desktop" });
   await home.row("MOON").waitFor();
   const page = home.page;
-  const rail = page.getByRole("navigation", { name: "Main" });
+  const rail = page.getByRole("navigation", { name: "Primary" });
   const actions = rail.locator(":is(a,button)[aria-label]");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Blast home", "Launch", "Home", "Search", "Swap", "Vesting", "Notifications",
+    "Blast home", "Launch", "Home", "Swap", "Portfolio", "Search", "More", "Send feedback", "Theme: switch light or dark", "Notifications",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
-  assert.equal(await rail.getByRole("link", { name: "Vesting" }).getAttribute("href"), "/portfolio/claims");
+  assert.equal(await rail.getByRole("link", { name: "Portfolio" }).getAttribute("href"), "/portfolio");
   assert.equal(await rail.getByRole("link", { name: "Notifications" }).getAttribute("href"), "/notifications");
 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.
-  const account = page.locator("[data-desktop-home] [data-header-account]");
+  const account = page.locator("[data-shell-desk-header] [data-header-account]");
   await account.getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
   assert.equal(await account.getAttribute("data-header-account"), "guest");
   assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
@@ -525,7 +525,7 @@ test("desktop: the rail holds primary actions and guest preferences open Hotkeys
 test("desktop: the profile dropdown opens Hotkeys", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   // The account button stays disabled until the header has the signed-in account.
-  await page.locator('[data-desktop-home] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
+  await page.locator('[data-shell-desk-header] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("menu", { name: "Account", exact: true }).getByRole("menuitem", { name: "Hotkeys", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Hotkeys", exact: true });
@@ -1029,14 +1029,14 @@ test("desktop: Trending's Following chip lists the coins the people you follow t
 test("desktop: the account menu's Feedback opens the feedback sheet", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await home.row("MOON").waitFor();
-  await home.page.locator('[data-desktop-home] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
+  await home.page.locator('[data-shell-desk-header] [data-header-account="signed-in"]').waitFor({ timeout: 30_000 });
   await home.page.getByRole("button", { name: "Account" }).click();
   const menu = home.page.getByRole("menu", { name: "Account" });
   await menu.waitFor();
   assert.equal(await menu.getByRole("menuitem", { name: "Settings" }).getAttribute("href"), "/settings");
   await menu.getByRole("menuitem", { name: /^(Light|Dark) theme$/ }).waitFor();
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);
-  assert.equal(await home.page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Your profile" }).count(), 0);
+  assert.equal(await home.page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Your profile" }).count(), 0);
   await menu.getByRole("menuitem", { name: "Feedback" }).click();
   await home.page.getByRole("dialog", { name: "Send feedback" }).waitFor();
 });

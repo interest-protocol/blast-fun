@@ -2,6 +2,7 @@
 
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
+import fadeCard from "../../../FadeCard.module.css";
 import type { ReactNode, Ref } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -72,7 +73,7 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
     return (
       <>
         <h2 className="vh">Posts</h2>
-        <div className={`hp-list ${styles.phoneList}`}>
+        <div className={`hp-list ${styles.phoneList} ${fadeCard.surface}`}>
           <div aria-label="Posts" role="tabpanel">
             {sort ? <div className={styles.phoneSort}>{sort}</div> : null}
             <div aria-live="polite" className="np-dock">{pill}</div>
@@ -106,7 +107,7 @@ function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
         <div className="hp-wrap">
-          <div className="hp-feed">
+          <div className={clsx("hp-feed", fadeCard.surface)}>
             {head}
             {list}
             {moreRows}

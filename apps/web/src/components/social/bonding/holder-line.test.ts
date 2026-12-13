@@ -15,7 +15,14 @@ test("a holder reads the market cap they bought in at and the P&L at today's", (
   // A move under half a cent reads as Home's P&L does: $0, flat. From half a cent it counts.
   assert.deepEqual(holderLine(HELD, SUPPLY, "12000.4"), { entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
   assert.deepEqual(holderLine(HELD, SUPPLY, "11999.6"), { entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
-  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { entry: "$12K", pnl: "+$0.01", percent: "+0%", tone: "up" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { entry: "$12K", pnl: "+$0.01", percent: "+<0.1%", tone: "up" });
+});
+
+test("a gain or loss keeps its sign and never rounds up to a milestone", () => {
+  assert.equal(holderLine(HELD, SUPPLY, "11999.5")?.percent, "−<0.1%");
+  assert.equal(holderLine(HELD, SUPPLY, "11988")?.percent, "−0.1%");
+  assert.equal(holderLine(HELD, SUPPLY, "12048")?.percent, "+0.4%");
+  assert.equal(holderLine(HELD, SUPPLY, "23999")?.percent, "+99.9%");
 });
 
 test("a non-holder, an incomplete cost basis or no market cap shows nothing", () => {

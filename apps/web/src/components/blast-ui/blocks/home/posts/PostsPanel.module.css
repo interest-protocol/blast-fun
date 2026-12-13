@@ -7,6 +7,7 @@
 
 /* The phone list sits 16px under the tab row, as the board's list does. */
 .phoneList { margin-top: 16px; }
+.phoneList, .panel :global(.hp-feed) { border-radius: var(--rd-l); padding: 0.75rem; }
 
 .panel :global(.hp-rail) {
   /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */

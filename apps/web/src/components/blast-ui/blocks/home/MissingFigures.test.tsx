@@ -74,6 +74,21 @@ test("desktop and both phone rows describe a fill without unsolicited announceme
   assert.equal(links.some(link => link.closest("[aria-live]")), false);
 });
 
+test("phone rows omit an empty buys and sells pair but announce one-sided activity", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  for (const [buys, sells] of [["0", "0"], ["1", "0"], ["0", "4"]] as const) {
+    const label = `${buys} buys and ${sells} sells`;
+    const activity = { ...BUSY_ACTIVITY, tradeSides: { buys, sells, label } };
+    const coin = { ...BOARD_NEW[0]!, activity };
+    await act(async () => root.render(<PhoneCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+    const link = container.querySelector("a[href]")!;
+    assert.equal((link.getAttribute("aria-description") ?? "").includes(label), buys !== "0" || sells !== "0", label);
+  }
+});
+
 test("Trending keeps the focused coin in place while its trade prints, then slides the keyed rows", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -299,7 +314,7 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   for (const gone of ["buys and sells", "of liquidity", "27 trades"]) {
     assert.ok(!said.includes(gone), `"${gone}" is left to the coin page for a reader too, got "${said}"`);
   }
-  // Holders arriving fast are pink to the eye; colour is no signal to a reader, so the words are spoken.
+  // Holders arriving fast appear in bold; weight is no signal to a reader, so the words are spoken.
   assert.ok(said.includes("more in the last 5 minutes"), `fast growth is spoken, not colour alone, got "${said}"`);
 
   // The row's own label says "31m old" in words, so the bare figure here is for the eye only and a

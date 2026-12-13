@@ -34,8 +34,16 @@ export function numberDecimal(value: number): string {
   return `${sign}${point >= digits.length ? digits.padEnd(point, "0") : `${digits.slice(0, point)}.${digits.slice(point)}`}`;
 }
 
-/** Compact quote amount for the live buy ticker, using more precision for small buys. */
-export function tickerAmount(amount: number, symbol: string): string {
+export const COMPACT_TICKER_MIN = 1_000_000;
+
+/** Keep the ticker brief and expose quote precision in the trade description. */
+export function tickerAmount(amount: number, symbol: string, display: "standard" | "compact" | "detail" = "standard"): string {
+  if (display === "detail") return `${amount.toLocaleString("en-US", { maximumFractionDigits: 9 })} ${symbol}`;
+  // Leave room for the traded symbol on a phone. Keep the unshortened amount in the trade description.
+  if (display === "compact" && amount >= COMPACT_TICKER_MIN) {
+    const value = exactDecimal(numberDecimal(amount));
+    if (value) return `${numShortExact(value)} ${symbol}`;
+  }
   const maximumFractionDigits = amount >= 100 ? 0 : amount < 0.05 ? 9 : 1;
   return `${amount.toLocaleString("en-US", { maximumFractionDigits })} ${symbol}`;
 }

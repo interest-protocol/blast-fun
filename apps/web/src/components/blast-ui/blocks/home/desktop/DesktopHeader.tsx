@@ -79,6 +79,7 @@ export type DesktopHeaderProps = Readonly<{
    * back link here (the coin page). The buy pill stays centred on the bar whatever sits here.
    */
   lead?: ReactNode;
+  priorityLead?: boolean;
   /**
    * Money, at the right before the address: the balance pill and the ⚡ Preset (signed out, the
    * Preset alone, beside Sign in).
@@ -100,6 +101,7 @@ export function DesktopHeader({
   buy,
   account,
   lead,
+  priorityLead,
   money,
   walletSwitcher,
   accountState = account ? "signed-in" : "guest",
@@ -113,7 +115,7 @@ export function DesktopHeader({
   useInertWhenWrapped(live, ticker.current?.id);
   return (
     <header className={`bar ${styles.bar}`}>
-      <div className={`gut wrap-s ${styles.in}`}>
+      <div className={`gut wrap-s ${styles.in}`} data-notice={priorityLead || undefined}>
         <div className={styles.lead}>{lead}</div>
         {/*
           * The live buy pill, centred on the bar. The zero-width first item keeps the line, so a pill too

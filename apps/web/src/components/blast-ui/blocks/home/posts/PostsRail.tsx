@@ -38,9 +38,9 @@ export function PostsRail({ talk, calls, onOpenCall }: Readonly<{
                 <small>{postsWords(coin.posts)}</small>
               </span>
               <span aria-hidden="true" className="hp-rv num">
-                <span className={coin.marketCap && coin.standout?.marketCap ? standout.pink : undefined}>{coin.marketCap ?? ""}</span>
+                <span className={coin.marketCap && coin.standout?.marketCap ? standout.emphasis : undefined}>{coin.marketCap ?? ""}</span>
                 {coin.change ? (
-                  <Delta className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} dir={coin.change.dir} text={coin.change.text} />
+                  <Delta className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} dir={coin.change.dir} text={coin.change.text} />
                 ) : null}
               </span>
             </Link>
