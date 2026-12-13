@@ -52,6 +52,11 @@ export type PhoneCoinRowProps = Readonly<{
   quickSell?: QuickSellControl;
 }>;
 
+/** Reserve a separate action line for long identifiers and presets on narrow cards. */
+function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
+  return symbol.length > 12 || (preset?.amount.length ?? 0) > 6;
+}
+
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -71,7 +76,6 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     : undefined;
 
   const sell = holderSell(quickSell);
-  const wide = coin.symbol.length > 12 || (quickBuy?.amount.length ?? 0) > 6;
   const bolt = quickBuy ? (
     <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
       onClick={() => {
@@ -80,7 +84,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={wide || undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={needsWideRow(coin.symbol, quickBuy) || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
         {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
