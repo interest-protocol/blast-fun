@@ -196,6 +196,5 @@
 @keyframes trade-light {
   14%, 48% {
     background-color: color-mix(in srgb, var(--wash-color) 10%, transparent);
-    box-shadow: inset .1875rem 0 var(--wash-color);
   }
 }
