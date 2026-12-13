@@ -19,10 +19,11 @@ function coin(symbol: string, value_usd: string | null) {
   return { coin_type: `0x${symbol}::c::C`, symbol, balance: "1000000000", value_usd, ...NO_COST_BASIS };
 }
 
-function portfolio(coins: ReturnType<typeof coin>[]) {
+function portfolio(coins: ReturnType<typeof coin>[], status = "ready") {
   return {
     status: "ready" as const,
     value: {
+      wallet_sync: { status, checkpoint: "10", as_of_ms: 100 },
       balances: { sui: null, usdc: null },
       positions: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null, unavailable: [],
       commitments: { committed_usd: "0.00", claimable_usd: null, known_claimable_usd: "0.00" },
@@ -67,4 +68,13 @@ test("the list says whose positions could not load, and when the account holds n
   assert.match(failed.textContent!, /Their positions could not load\./);
   const empty = await mount(<PublicPositions name="Kai" portfolio={portfolio([])} />, t);
   assert.match(empty.textContent!, /Kai holds nothing right now\./);
+});
+
+test("a syncing or stale public wallet cannot show empty or outdated holdings", async (t) => {
+  const syncing = await mount(<PublicPositions name="Kai" portfolio={portfolio([], "syncing")} />, t);
+  assert.match(syncing.textContent!, /Syncing/);
+  assert.doesNotMatch(syncing.textContent!, /holds nothing/);
+  const stale = await mount(<PublicPositions name="Kai" portfolio={portfolio([coin("KSTL", "10.00")], "stale")} />, t);
+  assert.equal(rows(stale).length, 0);
+  assert.match(stale.textContent!, /could not load/);
 });

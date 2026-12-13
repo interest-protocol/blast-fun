@@ -164,7 +164,7 @@ export function useHomeWalletPortfolio(enabled = true) {
   const client = useAppQueryClient();
   const { refresh } = useShellPortfolioContext();
   const token = viewer.getAccessToken ?? noToken;
-  const { address, unavailable, walletCount, accountId } = useHomeWalletIdentity(enabled);
+  const { address, unavailable, walletCount, accountId, reconnect } = useHomeWalletIdentity(enabled);
   const scoped = useQuery({
     ...portfolioQuery(token, undefined, true, address),
     enabled: Boolean(address),
@@ -185,6 +185,10 @@ export function useHomeWalletPortfolio(enabled = true) {
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
     summaryUpdatedAt: scoped.dataUpdatedAt,
+    retryHoldings: () => {
+      if (!address) return reconnect();
+      void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() });
+    },
     refresh,
   };
 }

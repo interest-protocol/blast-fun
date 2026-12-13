@@ -48,6 +48,7 @@ export type ProfileScreenData = Readonly<{
   publicPortfolio?: Loadable<SocialPortfolio>;
   pnl?: Loadable<SocialPnl>;
   retryPnl?: () => void;
+  retryPublic?: () => void;
   /** What is owed and not yet claimed, in dollars; null when nothing is owed or it cannot be read. */
   claimable?: string | null;
   subcent?: number;
@@ -127,7 +128,7 @@ function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
 function holdingsFor(profile: ProfileScreenProfile, data: ProfileScreenData, pnl: Loadable<SocialPnl>): ProfileHoldings | null {
   if (data.own) return { kind: "own", portfolio: data.ownerPortfolio, pnl, callsign: profile.callsign };
   if (!profile.portfolio_public) return null;
-  return { kind: "public", hidden: data.hidden, name: personName(profile), portfolio: data.publicPortfolio ?? { status: "none" } };
+  return { kind: "public", retry: data.retryPublic, hidden: data.hidden, name: personName(profile), portfolio: data.publicPortfolio ?? { status: "none" } };
 }
 
 export function ProfileScreen({

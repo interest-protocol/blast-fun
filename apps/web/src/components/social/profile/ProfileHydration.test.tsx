@@ -11,6 +11,9 @@ const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-cont
 const { renderToString } = await import("react-dom/server");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { HeaderExtrasProvider } = await import("#web/components/blast-ui/header-extras.tsx");
+const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+const { PORTFOLIO } = await import("../../../../test/fixtures/workspace/parity-fixtures.ts");
 const { ProfileView } = await import("../ProfileView");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
@@ -24,6 +27,15 @@ test("session restoration goes from the shared skeleton directly to owner contro
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.me.presales(true), { created: [], positions: [], watchlist: [], coins: [], vestings: [] });
+  const address = "0x" + "a".repeat(64);
+  const account = {
+    ...profile, account_id: "kai", kind: "new" as const, privacy: "private" as const, sharing_since_ms: null,
+    onboarding: { shown: true, completed: true },
+    wallets: [{ address, kind: "embedded" as const, linked_at_ms: 1 }],
+  };
+  const snapshot = { ...PORTFOLIO, wallet_sync: PROFILE_PNL.wallet_sync };
+  const summary = [...queryKeys.me.portfolioRead(), "wallet", address];
+  const full = [...queryKeys.me.portfolioRead(undefined, false), "wallet", address];
   const container = document.createElement("div");
   document.body.append(container);
   container.innerHTML = renderToString(tree(true));
@@ -35,9 +47,9 @@ test("session restoration goes from the shared skeleton directly to owner contro
     return (
       <AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
         <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>
-        <SocialAccountContext value={{ status: "loading", account: null, refresh() {} }}>
-          <SocialViewerProvider signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
-            <ProfileView nowMs={0} profile={profile} />
+        <SocialAccountContext value={{ status: pending ? "loading" : "ready", account: pending ? null : account, refresh() {} }}>
+          <SocialViewerProvider getAccessToken={async () => "test"} signedIn={!pending} sessionPending={pending} callsign={pending ? null : "kai"}>
+            <HeaderExtrasProvider><ProfileView nowMs={0} profile={profile} /></HeaderExtrasProvider>
           </SocialViewerProvider>
         </SocialAccountContext>
         </PresetPrefsProvider>
@@ -61,8 +73,23 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.equal(container.querySelector('[role="tab"][aria-selected="true"]')!.textContent, "Positions");
   assert.equal(container.querySelector('[data-gated="sign-in"]'), null);
   await act(async () => {
+    client.setQueryData(summary, { ...snapshot, coins: null });
+    client.setQueryData(queryKeys.me.pnl(address), { ...PROFILE_PNL, wallet: address });
     client.setQueryData(queryKeys.me.connections.counts("kai", "kai"), { followers: 128, following: 42 });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
   assert.match(container.textContent ?? "", /128 followers·42 following/);
+  assert.equal(client.getQueryState(full)?.fetchStatus, "fetching", "Profile requests full holdings even while the drawer is closed");
+  await act(async () => {
+    client.setQueryData(full, snapshot);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  assert.match(container.textContent ?? "", /KSTL/);
+  assert.doesNotMatch(container.textContent ?? "", /Reading your positions/);
+  assert.match(container.textContent ?? "", /−\$170.00/);
+  assert.equal(client.getQueryState(queryKeys.me.accountHistory(address)), undefined);
+  const history = container.querySelector<HTMLButtonElement>("#profile-tab-history");
+  assert.ok(history);
+  await act(async () => history.click());
+  assert.equal(client.getQueryState(queryKeys.me.accountHistory(address))?.fetchStatus, "fetching");
 });

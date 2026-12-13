@@ -80,6 +80,7 @@ export function ProfileView({
     <Screen
       data={{
         own,
+        retryPublic: portfolio.retry,
         publicPortfolio: unavailable ? { status: "error" } : portfolio,
         pnl: unavailable ? { status: "error" } : pnl,
         retryPnl: () => { portfolio.retry(); pnl.retry(); },
@@ -127,7 +128,7 @@ function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
   }, true);
   usePublishHeaderExtras({ buy: null, money });
   const snapshot = useWalletPnl(portfolio.address);
-  const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.coins) } : snapshot;
+  const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.liveMarks) } : snapshot;
   const rewards = portfolio.commitments;
   if (switchingWallet) return <ProfileSkeleton callsign={props.profile.callsign} nowMs={props.nowMs} own profile={props.profile} />;
   return <>

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { displayPriceCoinSchema, type DisplayPriceFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
-import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoin, type SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
@@ -22,7 +22,6 @@ import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
@@ -49,6 +48,7 @@ import {
   boardCoin,
   boardPlan,
   heldBuy,
+  heldTradeCoin,
   liveCoin,
   liveSummary,
   nextTicks,
@@ -125,7 +125,8 @@ export type Portfolio = Readonly<{
   phone: PortfolioWalletProps | null;
   /** The sell signer: render once, inside the shell (it reads the trade setup and wallet). */
   runner: ReactNode;
-  quickSell: (coinType: string) => QuickSellControl;
+  liveMarks: readonly PortfolioCoin[];
+  quickSell: (coinType: string) => QuickSellControl & { swapCoin?: ReturnType<typeof heldTradeCoin> };
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
@@ -191,7 +192,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const kit = useTradeKit();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh } = useHomeWalletPortfolio();
+  const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
   const { hasOther } = useAccountWallets();
   const allWallets = hasOther || walletCount > 1;
   const name = useWalletSuiName(address);
@@ -204,7 +205,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
   const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
-  const { state, coins, holdingsReady, positions } = usePortfolioFigures({
+  const { state, coins, holdingsReady, positions, liveMarks } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
   const ticks = useTicks(state, coins);
@@ -402,7 +403,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const sellSlippagePct = homeSlippage(quick.slippageBps) / 100;
   const payoutType = coinKey(SOCIAL_TRADE_BASE_COINS[quick.pay]);
 
-  const quickSell = (coinType: string): QuickSellControl => {
+  const quickSell: Portfolio["quickSell"] = (coinType) => {
     const coin = held(coinType);
     const key = owner && coin ? saleKey(owner, coin.coin_type) : null;
     const pending = key !== null && pendingSales.current.has(key);
@@ -421,6 +422,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       busy: key !== null && busy.has(key),
       disabled: disabledReason !== undefined,
       disabledReason,
+      swapCoin: sheetSale(board, coin, pending),
       out: sellOut,
       slippagePct: sellSlippagePct,
       onSell: (pct) => { if (!disabledReason && coin) void onSell(coin.coin_type, pct); },
@@ -470,7 +472,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     address,
     coins,
     commitments: readyCommitments(portfolio),
-    retryHoldings: () => { void refresh(); void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() }); },
+    liveMarks,
+    retryHoldings,
     desktop,
     phone,
     quickSell,
@@ -479,6 +482,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setOpen,
     toggle: () => setOpen(!open),
   };
+}
+
+function sheetSale(board: PortfolioInput["board"], coin: PortfolioCoin | null, pending: boolean) {
+  return !board && coin?.presale_id && !pending ? heldTradeCoin(coin) : null;
 }
 
 function readyCommitments(portfolio: SocialPortfolio | null) {
@@ -513,7 +520,9 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
     [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
-  return { state, coins, holdingsReady, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  // liveCoin preserves the original reference when this asset has no stream price.
+  const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
+  return { state, coins, liveMarks, holdingsReady, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */
@@ -639,24 +648,49 @@ function portfolioQuotes(subscriptionKey: string) {
   function subscribe(notify: () => void) {
     if (!subscriptionKey) return () => {};
     const priceCoins = subscriptionKey.split("|");
+    const times = new Map<string, number>();
+    const expire = () => {
+      const oldest = Date.now() - PORTFOLIO_PRICE_MAX_AGE_MS;
+      const next = new Map(prices);
+      for (const [type, time] of times) {
+        if (time < oldest) { next.delete(type); times.delete(type); }
+      }
+      if (next.size === prices.size) return;
+      prices = next;
+      notify();
+    };
+    const reset = () => {
+      if (!prices.size) return;
+      prices = new Map();
+      times.clear();
+      notify();
+    };
     const receive = (frame: DisplayPriceFrame) => {
-      const next = withFrame(prices, priceCoins, frame);
+      const next = withFrame(prices, priceCoins, frame, times);
       if (next === prices) return;
       prices = next;
       notify();
     };
-    const subscription = tabMarketStream()?.subscribe({ pools: [], priceCoins, expected: null, listener: { state: () => {}, prices: receive } });
-    return () => subscription?.stop();
+    const subscription = tabMarketStream()?.subscribe({
+      pools: [], priceCoins, expected: null,
+      listener: { state: (state) => { if (state !== "live") reset(); }, prices: receive },
+    });
+    const timer = setInterval(expire, 5_000);
+    return () => { clearInterval(timer); subscription?.stop(); };
   }
   return { subscribe, read: () => prices };
 }
 
-function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: DisplayPriceFrame): LivePrices {
+function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: DisplayPriceFrame, times: Map<string, number>): LivePrices {
   let next: Map<string, number> | null = null;
+  const oldest = Date.now() - PORTFOLIO_PRICE_MAX_AGE_MS;
   for (const price of frame.prices) {
     const type = coinKey(price.coin_type);
     const usd = Number(price.usd_price);
-    if (!type || !priceCoins.includes(type) || !(usd > 0) || previous.get(type) === usd) continue;
+    if (!type || !priceCoins.includes(type) || !(usd > 0) || !Number.isFinite(usd)) continue;
+    if (price.as_of_ms < oldest || price.as_of_ms < (times.get(type) ?? 0)) continue;
+    times.set(type, price.as_of_ms);
+    if (previous.get(type) === usd) continue;
     next ??= new Map(previous);
     next.set(type, usd);
   }

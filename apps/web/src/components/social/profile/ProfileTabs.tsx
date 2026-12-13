@@ -29,7 +29,7 @@ export type ProfileTab = (typeof TABS)[number]["value"];
 /** Whose positions this page shows, and on whose terms; null when there are none to show. */
 export type ProfileHoldings =
   | Readonly<{ kind: "own"; portfolio?: PositionPortfolio; pnl: Loadable<SocialPnl>; callsign: string }>
-  | Readonly<{ kind: "public"; name: string; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>;
+  | Readonly<{ kind: "public"; name: string; retry?: () => void; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>;
 
 /** The tab each profile was left on, for this visit (the route never carries it). */
 const remembered = new Map<string, ProfileTab>();
@@ -76,7 +76,7 @@ export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = 
 
 function HoldingsList({ holdings }: Readonly<{ holdings: ProfileHoldings }>) {
   return holdings.kind === "own" ? <OwnPositions portfolio={holdings.portfolio} pnl={holdings.pnl} callsign={holdings.callsign} />
-    : <PublicPositions hidden={holdings.hidden} name={holdings.name} portfolio={holdings.portfolio} />;
+    : <PublicPositions retry={holdings.retry} hidden={holdings.hidden} name={holdings.name} portfolio={holdings.portfolio} />;
 }
 
 function SectionContent({ callsign, holdings, loading, tab, nowMs, own }: Readonly<{

@@ -260,6 +260,7 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   if (variant === "loading") return <SignedIn><ProfileSkeleton callsign={profile.callsign} nowMs={NOW} own={own} profile={profile} /></SignedIn>;
   const portfolio = {
     ...PORTFOLIO,
+    wallet_sync: PROFILE_PNL.wallet_sync,
     coins: variant === "empty" ? [] : PORTFOLIO.coins?.map((coin) => coin.symbol === "KSTL"
       ? { ...coin, value_usd: "200.00" }
       : { ...coin, symbol: "EXT", coin_type: "0xe::coin::EXT" }) ?? [],

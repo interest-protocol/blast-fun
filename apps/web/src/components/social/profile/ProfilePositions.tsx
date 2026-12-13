@@ -11,6 +11,8 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
+import { encodeTradeAction } from "../coins/swap-model";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
@@ -84,6 +86,13 @@ function PositionList({ coins, action, empty }: Readonly<{
 
 export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell">;
 
+function SellPosition({ name, control }: Readonly<{ name: string; control: ReturnType<Portfolio["quickSell"]> }>) {
+  const run = useShellActions();
+  const { swapCoin, ...sell } = control;
+  if (!swapCoin || sell.disabled || sell.busy) return <PortfolioSell name={name} {...sell} />;
+  return <KitButton size="sm" variant="line" onClick={() => run("openTrade", encodeTradeAction({ side: "sell", coin: swapCoin }))}>Sell</KitButton>;
+}
+
 export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>) {
   if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
   if (portfolio.positions === "unavailable") return <ProfileListNote>
@@ -93,16 +102,20 @@ export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?
   return <>
     {!portfolio.hidden && pnl.status === "ready" ? <PositionCards callsign={callsign} coins={portfolio.coins} pnl={pnl.value} /> : null}
     <PositionList
-    action={(coin) => <PortfolioSell name={coin.symbol} {...portfolio.quickSell(coin.key)} />}
+    action={(coin) => <SellPosition name={coin.symbol} control={portfolio.quickSell(coin.key)} />}
     coins={portfolio.coins.map((coin) => position(coin, portfolio.hidden))}
     empty={<ProfileListEnd><KitButtonLink href={HOME_PATH} size="lg" variant="primary">Find your first coin</KitButtonLink></ProfileListEnd>}
   /></>;
 }
 
-export function PublicPositions({ name, portfolio, hidden = false }: Readonly<{ name: string; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>) {
+export function PublicPositions({ name, portfolio, retry, hidden = false }: Readonly<{ name: string; retry?: () => void; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>) {
   const snapshot = portfolio.status === "ready" ? portfolio.value : null;
-  const prices = usePortfolioPrices(snapshot);
-  if (portfolio.status === "error" || snapshot?.coins === null) return <ProfileListNote>Their positions could not load.</ProfileListNote>;
+  const sync = snapshot?.wallet_sync?.status;
+  const prices = usePortfolioPrices(sync === "ready" ? snapshot : null);
+  if (sync === "syncing") return <ProfileListNote>Syncing their positions…</ProfileListNote>;
+  if (portfolio.status === "error" || snapshot?.coins === null || (snapshot && sync !== "ready")) return <ProfileListNote>
+    Their positions could not load. {retry ? <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton> : null}
+  </ProfileListNote>;
   if (!snapshot?.coins) return <ProfileListNote>Reading their positions…</ProfileListNote>;
   const coins = snapshot.coins.map((coin) => position(liveCoin(coin, priceOf(prices, coin)), hidden));
   return <PositionList coins={coins} empty={<ProfileListNote>{name} holds nothing right now.</ProfileListNote>} />;
