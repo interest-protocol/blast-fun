@@ -923,10 +923,10 @@ async function checkLaunchProgress(creator: string, draftId: string, version: nu
 }
 
 export function useLaunchReceipt(state: LaunchState) {
-  const { publishing, publishedLaunchId, draftId, draftEpoch, version, selfAddress, receipt, receiptFailed } = state;
+  const { publishing, publishedLaunchId, draftId, draftEpoch, version, selfAddress, receipt, receiptError } = state;
   const progress = state.stored?.launch_progress;
   useEffect(() => {
-    if (!publishing || publishedLaunchId || receipt !== undefined || receiptFailed || !draftId || !selfAddress) return;
+    if (!publishing || publishedLaunchId || receipt !== undefined || receiptError || !draftId || !selfAddress) return;
     let cancelled = false;
     const apply = (change: Partial<LaunchState>) => {
       const latest = launchStore.get();
@@ -936,10 +936,10 @@ export function useLaunchReceipt(state: LaunchState) {
     };
     void checkLaunchProgress(selfAddress, draftId, version, progress).then(
       result => apply({ receipt: result }),
-      () => apply({ receiptFailed: true }),
+      (error: unknown) => apply({ receiptError: publicErrorMessage(error, "Couldn’t check launch progress.") }),
     );
     return () => { cancelled = true; };
-  }, [publishing, publishedLaunchId, receipt, receiptFailed, progress, draftId, draftEpoch, version, selfAddress]);
+  }, [publishing, publishedLaunchId, receipt, receiptError, progress, draftId, draftEpoch, version, selfAddress]);
 }
 
 async function finishConfirmedLaunch(current: LaunchState, api: Api, sameDraft: () => boolean) {

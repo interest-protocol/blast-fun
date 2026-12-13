@@ -120,8 +120,8 @@ export type LaunchState = Readonly<{
   publishCancelled: boolean;
   deposit: LaunchFundingError["deposit"] | null;
   publishedLaunchId: string | null;
+  receiptError?: string | null;
   /** Undefined while restoring progress, null if no paid step was found. */
-  receiptFailed?: boolean;
   receipt?: Readonly<{ launchId: string | null; coinPublished?: boolean; unconfirmed?: boolean }> | null;
   /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
   advancedOpen: boolean;
@@ -252,7 +252,7 @@ export const launchStore = Object.freeze({
     // A new message is an alert unless its writer says it is a no in the wallet.
     state = { ...state, ...("publishError" in change ? { publishCancelled: false } : {}), ...change };
     if (previous.selfAddress !== state.selfAddress || previous.draftEpoch !== state.draftEpoch || previous.draftId !== state.draftId) {
-      state = { ...state, receipt: undefined, receiptFailed: false };
+      state = { ...state, receipt: undefined, receiptError: null };
     }
     if (state.deposit && state.deposit.address !== state.selfAddress) {
       state = { ...state, deposit: null, publishError: null, publishCancelled: false, publishStep: null, sheetOpen: false };

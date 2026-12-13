@@ -926,10 +926,10 @@ function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchP
       <Button aria-describedby={id} className={styles.launch} data-launch="" disabled size="lg" variant="primary">Resume launch</Button>
     </div>
   );
-  if (state.receiptFailed && state.publishing) return (
+  if (state.receiptError && state.publishing) return (
     <div className={styles.finish}>
-      <p className={styles.note} id={id} role="status">Couldn’t check launch progress.</p>
-      <Button aria-describedby={id} className={styles.launch} data-launch="" onClick={() => launchStore.set({ receiptFailed: false })} size="lg" variant="primary">Retry progress</Button>
+      <p className={styles.note} id={id} role="status"><DiagnosticText message={state.receiptError} /></p>
+      <Button aria-describedby={id} className={styles.launch} data-launch="" onClick={() => launchStore.set({ receiptError: null })} size="lg" variant="primary">Retry progress</Button>
     </div>
   );
   if (payment.finish) return (

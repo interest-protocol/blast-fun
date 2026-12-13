@@ -15,9 +15,11 @@ const CREATOR = `0x${"c1".repeat(32)}`;
 test("a new device verifies the owning draft’s creation digest without preparing another transaction", async () => {
   const pkg = `0x${"a1".repeat(32)}`;
   const launchId = `0x${"b1".repeat(32)}`;
-  const progress = { creator: CREATOR, create_launch: { digest: "saved", package: pkg } };
+  const bytes = Uint8Array.of(1, 2, 3);
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const progress = { creator: CREATOR, create_launch: { digest, package: pkg } };
   const transaction = {
-    digest: "saved",
+    digest,
     effects: { status: { success: true }, changedObjects: [{
       idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
     }] },
@@ -39,6 +41,16 @@ test("a new device verifies the owning draft’s creation digest without prepari
   assert.deepEqual(await launchReceipt(input, progress), { launchId: null, coinPublished: false, unconfirmed: true });
   indexed = true;
   assert.deepEqual(await launchReceipt(input, progress), { launchId });
+
+  // Another tab saved creation after the server read. Only a matching local digest counts.
+  const partial = { creator: CREATOR };
+  const saved = { ...progress.create_launch, bytes: toBase64(bytes) };
+  const checkpoint = (step: typeof saved) => ({
+    ...input, storage: { ...storage, getItem: () => JSON.stringify({ version: 1, transactions: { create_launch: step } }) },
+  });
+  assert.deepEqual(await launchReceipt(checkpoint(saved), partial), { launchId });
+  await assert.rejects(launchReceipt(checkpoint({ ...saved, digest: "invalid" }), partial), /invalid/);
+  assert.deepEqual(await launchReceipt(checkpoint({ ...saved, digest: "invalid" }), progress), { launchId });
 });
 
 /** A transaction already resolved by the server: only its gas budget matters here. */

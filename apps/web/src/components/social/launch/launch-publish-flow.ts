@@ -105,7 +105,10 @@ export async function launchReceipt(
 ) {
   // A new device can recover the same digests from the account-owned draft.
   if (progress && progress.creator !== input.creator) throw new PublicError("Use the original launching wallet.");
-  const transactions = progress ?? loadProgress(input).transactions;
+  // The draft read can precede this wallet saving a later step in another tab.
+  // Prefer the server's creation digest, then the validated local checkpoint.
+  const local = progress?.create_launch ? undefined : loadProgress(input).transactions;
+  const creationStep = progress?.create_launch ?? local?.create_launch;
   let unconfirmed = false;
   const confirmed = async (step?: Pick<Saved, "digest">) => {
     if (!step) return null;
@@ -118,11 +121,11 @@ export async function launchReceipt(
     }
     return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
   };
-  const creation = await confirmed(transactions.create_launch);
-  if (creation && transactions.create_launch) {
-    return { launchId: readLaunchCreation(creation, transactions.create_launch.package).launch.objectId };
+  const creation = await confirmed(creationStep);
+  if (creation && creationStep) {
+    return { launchId: readLaunchCreation(creation, creationStep.package).launch.objectId };
   }
-  const publication = transactions.publish_coin;
+  const publication = progress?.publish_coin ?? local?.publish_coin;
   if (publication?.corePackage) {
     const transaction = await confirmed(publication);
     if (transaction) {

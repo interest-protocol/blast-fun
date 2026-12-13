@@ -52,7 +52,7 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   else if (!restoring && costs && other !== null && other < costs.buy) shortfall = shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
   const busy = state.sheetOpen && !state.publishError;
   const wrongWallet = Boolean(state.publishing && state.stored?.launch_progress && state.selfAddress !== state.stored.launch_progress.creator);
-  const active = Boolean(!busy && !wrongWallet && !state.receiptFailed && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
+  const active = Boolean(!busy && !wrongWallet && !state.receiptError && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;
