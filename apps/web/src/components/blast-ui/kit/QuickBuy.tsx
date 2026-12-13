@@ -59,6 +59,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
   const button = (
     <ActionButton focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
+      data-wallet-pending={wait !== null || undefined}
       data-unavailable={wait !== null || disabled || undefined}
       aria-label={label}
       className={quickBuyClass(form, amount)}

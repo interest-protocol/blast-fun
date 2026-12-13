@@ -439,8 +439,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     buyButton: (symbol) => buyButtonOf(page, symbol),
     async quickBuy(symbol) {
       const pill = buyButtonOf(page, symbol);
-      // Wait until activating the pill buys instead of explaining the pending wallet.
-      await pill.and(page.locator(':not([aria-disabled="true"]):not([aria-describedby])')).waitFor();
+      // A ready desktop pill still describes its Shift-click shortcut. Only the wallet wait blocks this press.
+      await pill.and(page.locator(':not([aria-disabled="true"]):not([data-wallet-pending])')).waitFor();
       if (frame === "desktop") await rowOf(page, symbol).hover();
       await pill.click();
     },

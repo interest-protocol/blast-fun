@@ -974,7 +974,7 @@ for (const frame of FRAMES) {
     await home.row("MOON").waitFor();
     await home.live();
     const buy = home.buyButton("MOON");
-    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "Quick Buy explains why it is waiting for the signing wallet");
+    await eventually(async () => Boolean(await buy.getAttribute("data-wallet-pending")), "Quick Buy explains why it is waiting for the signing wallet");
     const description = await buy.evaluate((element) => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent);
     assert.equal(description, "Loading your Blast wallet");
     if (frame === "phone") await buy.tap();
@@ -1011,7 +1011,7 @@ for (const frame of FRAMES) {
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     const buy = home.buyButton("MOON");
-    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "the ⚡ waits while the tap reconnects");
+    await eventually(async () => Boolean(await buy.getAttribute("data-wallet-pending")), "the ⚡ waits while the tap reconnects");
     assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
     assert.deepEqual(home.wallet.requests(), []);
     assert.deepEqual(await stub.trades(), []);
@@ -1031,7 +1031,7 @@ for (const frame of FRAMES) {
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
     const buy = home.buyButton("MOON");
-    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the failed reconnect finished");
+    await eventually(async () => !(await buy.getAttribute("data-wallet-pending")), "the failed reconnect finished");
     const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
     await tapBuy(home, frame, "MOON");
     await reread;
@@ -1051,7 +1051,7 @@ for (const frame of FRAMES) {
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     await reread;
     const buy = home.buyButton("MOON");
-    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the reconnect finished");
+    await eventually(async () => !(await buy.getAttribute("data-wallet-pending")), "the reconnect finished");
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /isn.t on your Blast account\. Sign in again to trade\./);
     assert.deepEqual(home.wallet.requests(), []);
