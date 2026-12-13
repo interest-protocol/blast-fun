@@ -99,10 +99,10 @@ test("a pair outside the row keeps its symbol on More", () => {
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
   const off = card(ready());
-  assert.match(text(off), /Post-quantum 1 SUI to launch/);
+  assert.match(text(off), /Post-quantum 1 SUI fee \+ 2 SUI gas reserve/);
   assert.match(off, /aria-checked="false"[^>]*class="switch"/);
   const on = card(ready({ selectPostQuantum: true }));
-  assert.match(text(on), /Post-quantum 3.5 SUI to launch/);
+  assert.match(text(on), /Post-quantum 3\.5 SUI fee \+ gas/);
   assert.match(on, /aria-checked="true"[^>]*class="switch"/);
 });
 
