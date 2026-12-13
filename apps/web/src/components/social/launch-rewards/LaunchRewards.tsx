@@ -1,5 +1,6 @@
 "use client";
 
+import { BoltIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
@@ -223,7 +224,7 @@ function List<Row>({
   return (
     <>
       {pages.rows.map(children)}
-      {pages.rows.length === 0 && pages.next === null ? <EmptyState title={empty.title}>{empty.hint}</EmptyState> : null}
+      {pages.rows.length === 0 && pages.next === null ? <EmptyState icon={<BoltIcon />} title={empty.title}>{empty.hint}</EmptyState> : null}
       {pages.failed ? (
         <p className={styles.note} role="alert">
           More could not be loaded: {describeReason(pages.failed)}. Try again.
@@ -246,7 +247,7 @@ const LISTS = {
     title: "Launchpad creator fees",
     note: "Launch a coin to earn trading fees.",
     skeleton: { label: "Loading launchpad creator fees", line: "Bonding curve", figures: Object.values(FIGURES) },
-    empty: { title: "No creator fees yet", hint: "" },
+    empty: { title: "No creator fees yet", hint: "Trading fees from your launches appear here." },
   },
   rights: {
     title: "Launchpad creator rights",
@@ -258,7 +259,7 @@ const LISTS = {
     title: "Launchpad holder rewards",
     note: "Hold eligible graduated coins to earn rewards.",
     skeleton: { label: "Loading launchpad holder rewards", line: "Received", figures: [] },
-    empty: { title: "No holder rewards yet", hint: "" },
+    empty: { title: "No holder rewards yet", hint: "Payouts from eligible graduated coins appear here." },
   },
 } as const;
 

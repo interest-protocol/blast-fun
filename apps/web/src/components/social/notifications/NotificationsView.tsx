@@ -1,4 +1,6 @@
 "use client";
+import { BellIcon } from "#web/components/blast-ui/Icons.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 import { useAppendedRowsReveal, type LoadMoreRows } from "#web/components/blast-ui/use-appended-rows-reveal.ts";
@@ -227,6 +229,7 @@ function NotificationList({ items, mode, nowMs }: Pick<NotificationsViewProps, "
 }
 
 export function NotificationsView(props: NotificationsViewProps) {
+  const run = useShellActions();
   const { mode, items, nowMs } = props;
   const { listRef, more, requested } = useAppendedRowsReveal(items.map(item => item.id), props.onMore);
   return (
@@ -238,8 +241,9 @@ export function NotificationsView(props: NotificationsViewProps) {
         <OlderNotifications loading={props.loadingMore} hasMore={props.hasMore} onMore={more} />
       ) : null}
       {mode === "empty" ? (
-        <EmptyState framed title="Nothing yet">
-          Follow traders and their buys land here.
+        <EmptyState framed icon={<BellIcon />} title="No notifications yet"
+          action={<KitButton onClick={() => run("openSearch", "people")} size="lg" variant="primary">Find traders</KitButton>}>
+          Follow traders to hear about their buys.
         </EmptyState>
       ) : null}
       {mode === "error" ? (
@@ -247,8 +251,8 @@ export function NotificationsView(props: NotificationsViewProps) {
           {props.errorMessage ?? diagnosticMessage("Check your connection, then try again.")}
         </EmptyState>
       ) : null}
-      {mode === "visitor" ? <EmptyState action={props.signIn} framed title="Sign in to see your notifications" /> : null}
-      {mode === "no-account" ? <EmptyState framed title="Finish setting up your account" /> : null}
+      {mode === "visitor" ? <EmptyState icon={<BellIcon />} action={props.signIn} framed title="Sign in to see your notifications" /> : null}
+      {mode === "no-account" ? <EmptyState icon={<BellIcon />} framed title="Finish setting up your account">Choose a callsign to unlock your notifications.</EmptyState> : null}
     </div>
   );
 }

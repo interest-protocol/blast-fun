@@ -1,5 +1,6 @@
 "use client";
 
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
@@ -343,7 +344,7 @@ function HeroChart({ data, history, period }: Readonly<{ data: PortfolioViewData
   </div>;
   if (!read.trend) {
     const all = history?.all;
-    const title = read.first !== null ? "Not enough observations yet" : all?.status === "ready" && all.first === null ? "No value history yet" : "No value history in this range";
+    const title = read.first !== null ? "Waiting for another balance update" : all?.status === "ready" && all.first === null ? "No value history yet" : "No value history in this range";
     return <div className={clsx(styles.chart, styles.chartEmpty)}><EmptyState compact title={title} /></div>;
   }
   const change = rangeChange(read, data.hidden);
@@ -532,7 +533,7 @@ function HoldingsBody({ data, nowMs, tab, claims }: Readonly<{
 }>) {
   if (tab === "claims") return <ClaimsBody data={data} nowMs={nowMs} claims={claims} />;
   if (data.mode === "visitor" || data.mode === "no-account") {
-    return <EmptyState title={data.mode === "visitor" ? "Sign in to see your holdings" : "Finish setting up your account"} />;
+    return <EmptyState icon={<WalletIcon />} title={data.mode === "visitor" ? "Sign in to see your holdings" : "Finish setting up your account"} />;
   }
   if (tab === "coins") return data.walletSelection ? (
     <div className={styles.walletGroups}>
@@ -562,6 +563,7 @@ function NoBackedPresales() {
     : undefined;
   return <EmptyState
     action={browse ? <ButtonLink href={browse} size="sm" variant="ghost">Browse presales</ButtonLink> : null}
+    icon={<WalletIcon />}
     title="Presales you back appear here"
   />;
 }
@@ -590,7 +592,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: PortfolioViewData;
   const wallets = launchWalletsOf(data);
   const organize = data.mode === "ready";
   if (data.mode === "visitor" || data.mode === "no-account") {
-    return <EmptyState title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
+    return <EmptyState icon={<WalletIcon />} title={data.mode === "visitor" ? "Sign in to see your claims" : "Finish setting up your account"} />;
   }
   const launches = wallets === null || wallets.length > 0;
   const earnings = data.creatorEarnings;
@@ -639,7 +641,7 @@ function ClaimsVesting({ data, nowMs, claims, organize }: Readonly<{ data: Portf
       <h3 className={styles.claimsH} id="pf-claimable">Available to claim</h3>
       {positions.length ? <PositionsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} positions={positions} /> : null}
       {ready.length ? <VestingsList claims={claims} classes={listClasses} compact={phone} hidden={data.hidden} nowMs={nowMs} vestings={ready} /> : null}
-      {known && positions.length === 0 && ready.length === 0 ? <EmptyState compact heading={3} title="Nothing ready to claim yet" /> : null}
+      {known && positions.length === 0 && ready.length === 0 ? <EmptyState icon={<WalletIcon />} compact heading={3} title="Nothing ready to claim yet">Check your vesting schedules for upcoming unlocks.</EmptyState> : null}
       {known ? null : <PendingHoldings failed={data.holdingsFailed} message={data.holdingsErrorMessage} tab="claims" retry={data.retryHoldings} />}
     </section>
     {allocations === null ? null : <section aria-labelledby="pf-allocations" className={styles.claimsPart}>
@@ -726,7 +728,10 @@ function CoinRows({ data, busy }: Readonly<{ data: PortfolioViewData; busy: bool
   const showBalances = page?.hideSmall && page.walletHasCoins && page.onHideSmall
     ? <Button onClick={() => page.onHideSmall?.(false)} size="sm">Show small balances</Button>
     : null;
-  if (data.coins.length === 0) return <EmptyState action={clear ?? showBalances} title={coinEmptyTitle(page)} />;
+  if (data.coins.length === 0) return <EmptyState icon={clear ? <SearchIcon /> : <WalletIcon />}
+    action={clear ?? showBalances ?? <Button onClick={() => run("openDeposit")}>Deposit</Button>} title={coinEmptyTitle(page)}>
+    {clear ? "Try a different name or ticker." : null}
+  </EmptyState>;
   return data.coins.map((coin) => <CoinRow coin={coin} hidden={data.hidden} key={coin.key} onOpen={() => run("openCoin", coin.key)} price={data.prices.get(coin.key)} />);
 }
 

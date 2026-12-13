@@ -50,7 +50,7 @@ import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
 import { statKey, type Trail } from "./app-home-live";
 import {
-  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
+  APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
@@ -73,7 +73,7 @@ import { useTrendingPage, type TrendingCoin } from "./use-trending-page.ts";
 import type { QuickBuyTap } from "./use-quick-buy";
 import { boardCoins } from "./desktop/desktop-home-model";
 import { followedFigure, windowMove } from "./desktop/trending-rows";
-import { FollowingEmpty, FollowingFailed } from "./FollowingEmpty";
+import { FollowingEmpty, FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
 import { useFollowingRows, useSignedOut } from "./use-following-rows";
 import { SwapHost, useSwap } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
@@ -394,24 +394,15 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} showChart={showChart} {...shared} />;
 }
 
-function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoin[] | null, status: { current: boolean; active: boolean }) {
-  if (!status.current || rows?.length !== 0) return undefined;
-  return status.active ? "No match" : LANE_EMPTY_WORD[column];
-}
-
-function phoneLaunchesPresentation(column: AppHomeColumn, view: HomeController["view"], rows: readonly AppHomeCoin[] | null,
-  status: { active: boolean; current: boolean; failed: boolean }) {
-  const emptyLane = !rows?.length;
-  const failed = emptyLane && !status.current && status.failed;
-  const loading = emptyLane && !status.current && !failed;
-  const empty = failed ? (status.active ? "Filters did not load" : "Home did not load")
-    : view === "list" && status.current && rows?.length === 0 ? (status.active ? "No match" : LANE_EMPTY_WORD[column]) : null;
-  return { empty, loading };
-}
-
 /** Launches: the board's three lanes (one shown, swipe or the pill for the others), live. */
 /** The lane board as the Launches tab hands it up: no clock, which only a sale plan reads and the screen adds. */
 type LaneBoard = Omit<NonNullable<PortfolioInput["board"]>, "nowMs">;
+
+function launchReadState(hasRows: boolean, status: ReturnType<ReturnType<typeof useFilteredLaunches>["status"]>) {
+  if (hasRows) return { loading: false, error: null };
+  if (status.failed) return { loading: false, error: status.active ? "Filters did not load" : "Home did not load" };
+  return { loading: !status.current, error: null };
+}
 
 function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio, quickSell, tabMotion, unreadPosts, onSwap, ticker, initial, initialAt, live: streaming, onBoard, tradeHistory }: TabProps & Readonly<{
   personal: LaunchSelection;
@@ -446,7 +437,8 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     return {
       key: column,
       label: LANE_WORD[column],
-      emptyGridTitle: phoneLaunchesGridEmpty(column, rows, { ...filtered.status(column), active: filtered.status(column).active || personal.active }),
+      empty: column === lane && rows?.length === 0 && status.current && !status.failed
+        ? <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} /> : null,
       rows: rows?.length ? <RankMotion
         className={home.view === "grid" ? styles.gridRank : undefined}
         group={JSON.stringify(["launches", column, home.view, choices[column], personal.key])}
@@ -473,7 +465,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   };
   const rows = shown[lane];
   const status = filtered.status(lane);
-  const { empty, loading } = phoneLaunchesPresentation(lane, home.view, rows, { ...status, active: status.active || personal.active });
+  const { loading, error } = launchReadState(Boolean(rows?.length), status);
   const pick = (next: AppHomeColumn) => { setPosition(null); home.pickLane(next); };
 
   // `health` is about what to tell the trader, so it stays "live" while the lane is connecting,
@@ -507,7 +499,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     {!personal.failed && <div className={styles.lanes}>
       <PhoneListCard
-        flush empty={personal.waiting ? null : empty} heading="Launches" loading={loading || !!personal.waiting}
+        flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
         page={APP_HOME_COLUMNS.indexOf(lane)} pages={LANES.map(page)} view={home.view}
       />
@@ -577,7 +569,8 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
-      empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
+      settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
+      empty={page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={order} motionVersion={page.motionVersion} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
@@ -612,7 +605,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
-    {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
+    {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} window={followingWindow(window)} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} observe={observe} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
@@ -630,7 +623,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, motionVersion = 0, showChart }: Readonly<{
+function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, settledEmpty, more, rankGroup, motionVersion = 0, showChart }: Readonly<{
   heading: string;
   observe?: ReturnType<typeof useRowFigures>["observe"];
   rows: readonly TrendingCoin[];
@@ -645,6 +638,7 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
   onBuy: QuickBuyTap;
   loading: boolean;
   empty: ReactNode;
+  settledEmpty?: ReactNode;
   more?: ReactNode;
   rankGroup: string;
   motionVersion?: number;
@@ -669,6 +663,7 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
       ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key)}</div>;
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
+    empty: !shown.length && !empty ? settledEmpty : null,
     key: heading,
     label: heading,
     rows: <RankMotion anchor={anchor} group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} {...controls}>

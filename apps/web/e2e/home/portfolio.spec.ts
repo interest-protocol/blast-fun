@@ -165,7 +165,7 @@ test("desktop: the Sui holding keeps its placeholder while loading and uses a mo
   assert.notEqual(await tile.evaluate(element => getComputedStyle(element).backgroundImage), "none");
 });
 
-test("desktop: no coins yet shows the empty line", async (t) => {
+test("desktop: no coins yet explains where holdings appear", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await stub.portfolioEmpty(true);
   await home.page.reload({ waitUntil: "domcontentloaded" });

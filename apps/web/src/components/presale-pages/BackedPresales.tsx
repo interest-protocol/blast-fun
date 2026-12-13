@@ -1,5 +1,6 @@
 "use client";
 
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import type { ReactNode } from "react";
 import { PositionsList } from "#web/components/social/portfolio/HoldingsLists.tsx";
 import { useAmountsHidden, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
@@ -24,10 +25,10 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
     content = <PresaleRowsSkeleton />;
   } else if (!viewer.signedIn) {
     content = (
-      <EmptyState action={<SignInLink className={cx("btn btn-soft btn-sm")} />} framed title="Sign in to see the presales you’ve backed" />
+      <EmptyState icon={<HelmetMark />} action={<SignInLink className={cx("btn btn-soft btn-sm")} />} framed title="Sign in to see the presales you’ve backed" />
     );
   } else if (viewer.callsign === null) {
-    content = <EmptyState framed title="Finish setting up your account">Pick a callsign to see your backed presales.</EmptyState>;
+    content = <EmptyState icon={<HelmetMark />} framed title="Finish setting up your account">Pick a callsign to see your backed presales.</EmptyState>;
   } else if (positions.status === "error") {
     content = (
       <EmptyState action={<Button onClick={positions.retry} size="sm">Try again</Button>} framed role="alert" title="Your backed presales couldn’t load">
@@ -37,7 +38,7 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
   } else if (positions.status === "ready" && positions.value.positions.length) {
     content = <PositionsList classes={{ list: cx("backed-positions"), row: cx("backed-position") }} claims={claims} hidden={hidden} nowMs={now} positions={positions.value.positions} />;
   } else {
-    content = <EmptyState action={onBrowse && <Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>} framed title="No backed presales yet" />;
+    content = <EmptyState action={onBrowse && <Button onClick={onBrowse} size="sm" variant="ghost">Browse presales</Button>} framed icon={<HelmetMark />} title="No backed presales yet">Track the presales you join here.</EmptyState>;
   }
   return (
     <section aria-label="Your backed presales" aria-busy={pending || undefined} className={cx("backed-presales")}>

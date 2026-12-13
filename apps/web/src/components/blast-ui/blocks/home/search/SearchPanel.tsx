@@ -1,5 +1,8 @@
 "use client";
 
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
@@ -57,6 +60,8 @@ export type SearchPanelProps = Readonly<{
   onOpen: (row: SearchPanelRow, event: MouseEvent<HTMLAnchorElement>) => void;
   /** `typed`: a term is in the field (the list reads "Results", else "Suggestions"). */
   typed: boolean;
+  onClear?: () => void;
+  onRetry?: () => void;
   /** Waiting for the first answer: placeholder rows hold the panel's height. */
   loading?: boolean;
   /** What is moving right now, shown as cards above the suggestions while nothing is typed. */
@@ -68,6 +73,16 @@ export type SearchPanelProps = Readonly<{
   onHotkeys?: () => void;
 }>;
 
+function SearchFeedback({ topic, typed, onClear, onRetry }: Pick<SearchPanelProps, "topic" | "typed" | "onClear" | "onRetry">) {
+  if (onRetry) return <EmptyState compact role="alert" title="Search couldn’t load"
+    action={<KitButton onClick={onRetry} size="lg">Try again</KitButton>} />;
+  const title = topic === "all" ? "No results found" : `No matching ${topic}`;
+  return <EmptyState compact icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
+    action={typed && onClear ? <KitButton onClick={onClear} size="lg">Clear search</KitButton> : null}>
+    {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a post." : "Try a ticker or a name."}
+  </EmptyState>;
+}
+
 /** The option id of row `index`, for `aria-activedescendant`. */
 export const searchOptionId = (listId: string, index: number) => `${listId}-o-${index}`;
 
@@ -77,7 +92,7 @@ export const searchOptionId = (listId: string, index: number) => `${listId}-o-${
  * nothing matched, and the key legend with the Shortcuts button. Focus stays in the field (a
  * combobox): the lit row is `aria-selected` and named by the field's `aria-activedescendant`.
  */
-export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, loading, hot, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
+export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active, onActive, onOpen, typed, onClear, onRetry, loading, hot, onOpenHot, helpKey, onHotkeys }: SearchPanelProps) {
   const activeId = searchOptionId(listId, active);
   const scrollToOption = useCallback((node: HTMLAnchorElement | null) => {
     if (node?.id === activeId) node.scrollIntoView?.({ block: "nearest" });
@@ -123,8 +138,8 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
             })}
           </div>
         ))}
-        {none ? <p className="sr-none" role="presentation">Try a ticker or a name</p> : null}
       </div>
+      {none ? <div className={styles.feedback}><SearchFeedback onClear={onClear} onRetry={onRetry} topic={topic} typed={typed} /></div> : null}
       <div className="sr-ft">
         <span aria-hidden="true"><KeyChip>↑↓</KeyChip>Move</span>
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>

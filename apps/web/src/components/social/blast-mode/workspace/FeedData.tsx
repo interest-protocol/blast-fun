@@ -185,7 +185,7 @@ function FeedResult({
         onRead={onOpen}
       />
       {!read.isPlaceholderData && items.length === 0 && (
-        <NothingHere title="No posts yet" />
+        <NothingHere title="No posts yet">New posts from the community appear here.</NothingHere>
       )}
       <div className={styles.footer}>
         <Pager

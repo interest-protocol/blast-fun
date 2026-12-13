@@ -341,6 +341,44 @@ for (const frame of FRAMES) {
     assert.match(await split.innerText(), /21 buys · 7 sells/);
   });
 
+  for (const following of [0, 4]) {
+    test(`${frame}: Following distinguishes ${following} traders with no buys`, async (t) => {
+      const home = await openHome(t, { frame, signedIn: true });
+      const { page } = home;
+      await page.route("**/api/social/me/home/following*", (route) => {
+        const data = route.request().postDataJSON();
+        if (data.mode !== "coins") return route.fallback();
+        const now = Date.now();
+        return route.fulfill({ json: {
+          mode: "coins", window: data.window, clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
+          following, coins: [], next_cursor: null, page: 1, pages: 1, total: 0,
+        } });
+      });
+      await home.row("PICO").waitFor();
+      const chip = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
+      await chip.click();
+      if (following === 0) {
+        await page.getByText("You’re not following anyone yet").waitFor();
+        await page.getByRole("button", { name: "Find traders" }).click();
+        const sheet = page.getByRole("dialog", { name: "Find traders" });
+        await sheet.getByRole("group", { name: "People" }).waitFor();
+        assert.equal(await sheet.getByRole("group", { name: "Coins" }).count(), 0);
+        await sheet.getByRole("combobox").fill("zzzz");
+        await sheet.getByText("No matching traders").waitFor();
+        await sheet.getByRole("button", { name: "Start over" }).click();
+        await sheet.getByRole("group", { name: "People" }).waitFor();
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "hidden" });
+        await chip.click();
+      } else {
+        await page.getByText("No recent buys", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "All coins", exact: true }).click();
+      }
+      await home.row("PICO").waitFor();
+      assert.equal(new URL(page.url()).searchParams.has("followBuys"), false);
+    });
+  }
+
   test(`${frame}: Positions and Following toggle independently and clear back to all launches`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
     const group = home.page.getByRole("group", { name: "Filter launches" });

@@ -1,6 +1,6 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { KitButton } from "../../../kit/KitButton.tsx";
-import { HomeGridEmpty } from "../BlastGirlDance.tsx";
+import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { BOARD_GRADUATED, BOARD_GRADUATING, BOARD_NEW } from "./example-phone-coins.ts";
 import { RowsExample, type RowsExampleRow } from "./example-phone-lists.tsx";
 import { TabsExample } from "./example-phone-live.tsx";
@@ -31,7 +31,7 @@ const following = (state: Following, body: "all" | "followed" | "none" | "quiet"
     <StageSection>
       <TabsExample filter={{ "aria-label": "Filters", on: false, open: false }} tab="trending" trending={{ timeframe: "24h", following: state }} view={null} />
       {body === "none" || body === "quiet"
-        ? <HomeGridEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>}
+        ? <HomeEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>}
           title={body === "none" ? "Follow traders to ride their buys" : "Your traders' next buys land here"} />
         : <RowsExample heading={state.on ? "Following" : "Trending"} rows={body === "followed" ? FOLLOWED : ALL} />}
     </StageSection>

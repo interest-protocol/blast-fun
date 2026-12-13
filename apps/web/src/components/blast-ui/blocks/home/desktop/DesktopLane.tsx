@@ -13,7 +13,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
-import { BlastGirlDance } from "../BlastGirlDance.tsx";
+import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { boxText, capRangeError } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
@@ -90,18 +90,11 @@ export type DesktopLaneProps = Readonly<{
   arrival?: number;
   /** More rows are on their way: the spinner row closes the lane. */
   loading?: boolean;
-  failed?: boolean;
   /** Filter rows the screen cannot apply: left out of the popover. */
   hidden?: readonly ChipField[];
-  /**
-   * The line over an empty lane with no filter on. Required, and deliberately so: it used to
-   * default to one sentence shared by all three lanes, which named a filter nobody had set and
-   * told a reader nothing about which lane was empty. An empty lane should say what will fill it.
-   */
-  empty: string;
-  showEmptyDance?: boolean;
+  empty: ReactNode;
   notice?: ReactNode;
-  /** The rows (`DesktopCoinRow`). None, and not loading, shows the empty line. */
+  /** The rows (`DesktopCoinRow`). None, and not loading, shows the stage’s empty state. */
   children?: ReactNode;
 }>;
 
@@ -122,16 +115,14 @@ const STAGE_ICON = {
  * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
  */
-export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, failed = false, hidden = [], empty: emptyLine, showEmptyDance = false, notice, children }: DesktopLaneProps) {
-  const on = isFilterOn(filter);
+export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, onFiltersOpenChange, arrival, loading = false, hidden = [], empty: emptyLine, notice, children }: DesktopLaneProps) {
   const empty = Children.toArray(children).length === 0;
-  const dancing = empty && !loading && !failed && showEmptyDance && !on;
   return (
     // `lane-col` makes the lane the container its rows read their width from: a row gives the
     // name the chart's room before the lane runs out, and drops the chart under 366px.
     // `k-card m list` is the board's module surface at its 4px padding: 8px would move every
     // row-level container query by that much and cost the third lane its 1220px window.
-    <div className={clsx("lane-col k-card m list", styles.lane, dancing ? styles.danceLane : "")}>
+    <div className={clsx("lane-col k-card m list", styles.lane)}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
         <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
           <svg aria-hidden="true" fill="currentColor" fillRule="evenodd" height="19" viewBox="0 0 24 24" width="19">
@@ -146,7 +137,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
       </div>
       {notice}
-      {empty && !loading ? <LaneEmpty dancing={dancing} filtered={on && !failed} line={emptyLine} /> : null}
+      {empty && !loading ? (typeof emptyLine === "string" ? <HomeEmpty lane title={emptyLine} /> : emptyLine) : null}
       {children}
       {/* Empty and reading is the first page, so it stands in for a screenful; otherwise it is the
           next page, and two rows are enough to say more is coming. */}
@@ -181,16 +172,6 @@ export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden
       </KitPopover>
     </div>
   );
-}
-
-function LaneEmpty({ dancing, filtered, line }: Readonly<{ dancing: boolean; filtered: boolean; line: string }>) {
-  if (dancing) {
-    return <div className={styles.danceBody}>
-      <p className="sr-only">{line}</p>
-      <BlastGirlDance />
-    </div>;
-  }
-  return <p className={clsx("k-row-sub", styles.empty)}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
 }
 
 /** Any filter set. */

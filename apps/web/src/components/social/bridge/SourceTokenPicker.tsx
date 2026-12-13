@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 
@@ -125,7 +126,10 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
         {catalog.isError && !catalog.isFetching ? (
           <EmptyState action={<Button onClick={() => { void catalog.refetch(); }} size="sm">Try again</Button>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
         ) : null}
-        {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState compact role="status" title="No tokens found" /> : null}
+        {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState compact icon={<SearchIcon />} role="status" title="No tokens found"
+          action={search.trim() && <Button onClick={() => { setSearch(""); input.current?.focus(); }}>Clear search</Button>}>
+          Try another network or search by token address.
+        </EmptyState> : null}
       </Sheet>
     </>
   );

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { KitDefs } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { Seg } from "../../../kit/Seg.tsx";
-import { HomeGridEmpty } from "../BlastGirlDance.tsx";
+import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { FollowingChip } from "../FollowingChip.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "./DesktopTrending.tsx";
 import { trendingShape } from "./trending-shape.ts";
@@ -51,7 +51,7 @@ export function TrendingExample({ rows = BOARD_TRENDING, liquidity = true, waiti
           <FollowingChip on={on} onPress={() => setOn((now) => !now)} signedOut={following.signedOut} />
         </div>
       ) : null}
-      {empty ? <HomeGridEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>} title={empty} /> : <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
+      {empty ? <HomeEmpty action={<KitButton size="sm" variant="primary">All coins</KitButton>} title={empty} /> : <DesktopTrending label="Trending coins, 1 hour" liquidity={liquidity} other="24h" timeframe="1h"
         rows={waiting ? [] : shown.map((entry, n) => ({ ...entry, rank: n + 1, busy: busy === entry.coin.key }))}
         wait={waiting ? trendingShape(rows, liquidity) : undefined} sort={sort ? { key: sort, asc: false } : null} sortable={SORTABLE}
         onQuickBuy={(coin) => {

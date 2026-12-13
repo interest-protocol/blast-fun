@@ -53,7 +53,7 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
   const [litId, setLitId] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>([]);
   const mac = useSyncExternalStore(noSubscribe, isMac, () => false);
-  const { groups, hot, loading, typed, settled } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
+  const { groups, hot, loading, typed, settled, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
   // Enter pressed before the answer for the typed term is in: it opens the lit row once the answer lands, not the old term's row.
   const enterHeld = useRef(false);
   const helpRequested = useRef(false);
@@ -123,11 +123,16 @@ export function HomeSearch({ hotkey = "/", coins, nowMs, helpKey, onHotkeys }: H
         setLitId(null);
         enterHeld.current = false;
       }}>
-      <SearchPanel active={lit} groups={groups} helpKey={helpKey} hot={hot} listId={listId} loading={loading} onActive={setActive}
+      <SearchPanel onRetry={retry} active={lit} groups={groups} helpKey={helpKey} hot={hot} listId={listId} loading={loading} onActive={setActive}
         onHotkeys={onHotkeys ? () => {
           helpRequested.current = true;
           setOpen(false);
         } : undefined}
+        onClear={() => {
+          enterHeld.current = false;
+          setRaw("");
+          pickTopic(topic);
+        }}
         onTopic={pickTopic} topic={topic} topicKeys={topicKeys} typed={typed}
         onOpen={(row) => {
           setPicks((now) => rememberPick(storage(), now, row));

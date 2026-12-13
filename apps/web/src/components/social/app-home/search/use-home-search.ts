@@ -22,7 +22,7 @@ import { coinSearchQuery, homeCoinMatches, homeCoinRow, hotCards, listedCoinRow,
 /** Typing settles this long before a read, as the app's search sheet (the CDN answers repeated terms). */
 const DEBOUNCE_MS = 90;
 
-type Read = Readonly<{ key: string; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+type Read = Readonly<{ key: string; failed: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
 
 export type HomeSearchInput = Readonly<{
   raw: string;
@@ -63,8 +63,9 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   const wants = searchWants(term, topic);
   const wantPeople = wants.people;
   const wantCoins = wants.coins;
-  const key = `${term}|${coinQuery}|${wantPeople}|${wantCoins}`;
-  const [read, setRead] = useState<Read>({ key: "", answer: null, coins: [] });
+  const [attempt, setAttempt] = useState(0);
+  const key = `${attempt}|${term}|${coinQuery}|${wantPeople}|${wantCoins}`;
+  const [read, setRead] = useState<Read>({ key: "", failed: false, answer: null, coins: [] });
 
   useEffect(() => {
     if (!open || (!wantPeople && !wantCoins)) return;
@@ -74,7 +75,10 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
         wantPeople ? client.search(term, controller.signal) : null,
         wantCoins ? client.coins(coinQuery, controller.signal) : [],
       ]);
-      if (!controller.signal.aborted) setRead({ key, answer, coins: found });
+      if (controller.signal.aborted) return;
+      const failed = (wantPeople && Boolean(client.failure(term, "people"))) ||
+        (wantCoins && Boolean(client.failure(coinQuery, "coins")));
+      setRead({ key, answer, coins: found, failed });
     };
     const remembered = (!wantPeople || client.remembered(term) !== null) && (!wantCoins || client.rememberedCoins(coinQuery) !== null);
     const cancel = remembered ? null : scheduleDelay(() => void run(), DEBOUNCE_MS);
@@ -86,7 +90,8 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   }, [client, key, term, coinQuery, open, wantPeople, wantCoins]);
 
   const settled = (!wantPeople && !wantCoins) || read.key === key;
-  return { term, coinQuery, wants, read, settled } as const;
+  const failed = settled && (wantPeople || wantCoins) && read.failed;
+  return { term, coinQuery, wants, read, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
 /**
@@ -94,10 +99,10 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
  * (`useSearchReads`) and Home's own coins, so nothing here asks for a figure the screen does
  * not already hold.
  */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean }> {
+export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; loading: boolean; typed: boolean; settled: boolean; retry?: () => void }> {
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
-  const { term, coinQuery, wants, read, settled } = useSearchReads(raw, open, topic);
+  const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
   const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
 
   // Coins: Home's own (live market cap, no request), then what the coins route found that Home does not show.
@@ -133,5 +138,14 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     hot,
   });
   const waiting = !settled || (wantPosts && feed.isPending && feed.fetchStatus !== "idle");
-  return { groups, hot, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
+  const retrySearch = searchRecovery(failed, retry, wantPosts && feed.isError, feed.refetch);
+  return { groups, hot, retry: retrySearch, loading: waiting && groups.length === 0 && hot.length === 0, typed: term !== "", settled };
+}
+
+function searchRecovery(failed: boolean, retry: () => void, postsFailed: boolean, refetchPosts: () => Promise<unknown>) {
+  if (!failed && !postsFailed) return undefined;
+  return () => {
+    if (postsFailed) void refetchPosts();
+    if (failed) retry();
+  };
 }
