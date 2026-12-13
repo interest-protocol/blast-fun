@@ -1,16 +1,63 @@
 import { useEffect, useState } from "react";
 
+import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
 import { coinKey, tabMarketStream, type MarketStreamListener, type MarketStreamState } from "../market-stream-hub.ts";
 
-/** A coin's header numbers from its latest `coin_stats` frame; each is null when the frame leaves it out. */
+/** One window's figures, as the frame sends them; each is null when the frame leaves it out. */
+export type LiveWindow = Readonly<{
+  /** Wallets that bought in the window, not buys: ten buys by one wallet is one buyer. */
+  buyers: number | null;
+  sellers: number | null;
+  buys: number | null;
+  sells: number | null;
+  trades: number | null;
+  volumeUsd: string | null;
+  /** The move over the window in basis points. */
+  changeBps: number | null;
+}>;
+
+/**
+ * How concentrated the coin is and who is holding it, from the frame's `health` block.
+ *
+ * Shares are basis points of the live supply. `devSold` is the one boolean: whether whoever
+ * launched it has ever sold any, which is a different question from how much they hold now.
+ */
+export type LiveHealth = Readonly<{
+  top10Bps: number | null;
+  devBps: number | null;
+  devSold: boolean | null;
+  sniperBps: number | null;
+  insiderBps: number | null;
+  bundledBps: number | null;
+  /**
+   * The bonding curve's own share of the live supply, from `reserves`.
+   *
+   * It is what makes `top10Bps` readable. Live supply is the denominator for every share here, and
+   * the curve sits in it, so on a coin still filling, most of the supply is the curve's and the ten
+   * largest wallets' share reads low however concentrated the wallets that do hold it are. Home's
+   * polled read cannot answer this -- `homeTraderStatsSchema` says so in as many words -- which is
+   * why a share from the poll is not comparable across the curve boundary and one from here is.
+   */
+  curveBps: number | null;
+}>;
+
+/** A coin's numbers from its latest `coin_stats` frame; each is null when the frame leaves it out. */
 export type LiveCoinStats = Readonly<{
   poolKey: string;
   checkpoint: number;
   lifecycle: string | null;
   holders: number | null;
+  /** The reader could not count holders for this checkpoint: absent is not the same as zero. */
+  holdersUnavailable: boolean;
   fdvUsd: string | null;
+  marketCapUsd: string | null;
+  /** How far the curve has filled, in basis points; null once there is no curve. */
+  progressBps: number | null;
+  health: LiveHealth;
+  /** The windows the app reads. The frame also carries 1m and 6h; nothing here asks for them yet. */
+  windows: Readonly<{ "5m": LiveWindow; "1h": LiveWindow; "24h": LiveWindow }>;
   /**
    * The frame's `volume_24h`: the one 24h volume Home shows too (curve tape trades plus DEX swaps,
    * whole minutes). Null when the frame has none; `window_24h` is the tape alone and never stands in.
@@ -22,40 +69,61 @@ export type LiveCoinStats = Readonly<{
   changeBps: number | null;
 }>;
 
-const DECIMAL = /^-?\d+(\.\d+)?$/;
-
-function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" ? value as Record<string, unknown> : null;
+/**
+ * The figures of a `coin_stats` frame (protocol.md section 4).
+ *
+ * The hub parses every frame with `coinStatsFrameSchema` before a listener sees it
+ * (`market-stream-hub.ts:1291`), so this reads a typed frame and checks nothing again. It used to
+ * take `unknown` and re-validate four field kinds by hand, which both repeated that parse and cost
+ * the page the rest of the frame: liquidity, the per-window flow and the health block were decoded
+ * away, and the figures drawn from them were polled at 15 and 60 seconds instead of arriving live.
+ * Keeping the frame's own shape is also why nothing here needs changing when the reader adds a
+ * field -- the schema already carries it.
+ */
+/**
+ * A move in basis points, which the reader sends as a signed string ("-2124") and the schema keeps
+ * as one. The conversion is arithmetic, not validation: `signedAtomicSchema` has already settled
+ * that it is a signed whole number of at most 80 characters.
+ */
+function bps(value: string | null | undefined): number | null {
+  return value === null || value === undefined ? null : Number(value);
 }
 
-function decimal(value: unknown): string | null {
-  return typeof value === "string" && value.length <= 80 && DECIMAL.test(value) ? value : null;
-}
-
-/** A whole number the frame sends as text, such as `"-2124"`. */
-function signed(value: unknown): number | null {
-  return typeof value === "string" && /^-?\d{1,12}$/.test(value) ? Number(value) : null;
-}
-
-function count(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
-
-/** The figures of a `coin_stats` frame (protocol.md section 4); null when it is not one. */
-export function liveCoinStats(value: unknown): LiveCoinStats | null {
-  const frame = record(value);
-  const checkpoint = count(frame?.checkpoint);
-  if (!frame || frame.type !== "coin_stats" || typeof frame.pool_key !== "string" || checkpoint === null) return null;
-  const volume = record(frame.volume_24h);
+export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
+  /** The frame's own window type, so a field the reader adds needs no second declaration here. */
+  const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => ({
+    buyers: window?.buyers ?? null,
+    sellers: window?.sellers ?? null,
+    buys: window?.buys ?? null,
+    sells: window?.sells ?? null,
+    trades: window?.trades ?? null,
+    volumeUsd: window?.volume_usd ?? null,
+    changeBps: bps(window?.change_bps),
+  });
+  const windows = frame.windows ?? null;
+  const health = frame.health ?? null;
   return {
     poolKey: frame.pool_key,
-    checkpoint,
-    lifecycle: typeof frame.lifecycle === "string" ? frame.lifecycle : null,
-    holders: count(frame.holders),
-    fdvUsd: decimal(record(frame.market)?.fdv_usd),
-    volumeUsd: decimal(volume?.usd),
-    volumeComplete: volume?.usd_complete !== false,
-    changeBps: signed(record(frame.market)?.change_24h_bps),
+    checkpoint: frame.checkpoint,
+    lifecycle: frame.lifecycle ?? null,
+    holders: frame.holders ?? null,
+    holdersUnavailable: frame.holders_unavailable === true,
+    fdvUsd: frame.market?.fdv_usd ?? null,
+    marketCapUsd: frame.market?.market_cap_usd ?? null,
+    progressBps: frame.progress_bps ?? null,
+    health: {
+      top10Bps: health?.top10_bps ?? null,
+      devBps: health?.dev_bps ?? null,
+      devSold: health?.dev_sold ?? null,
+      sniperBps: health?.sniper_bps ?? null,
+      insiderBps: health?.insider_bps ?? null,
+      bundledBps: health?.bundled_bps ?? null,
+      curveBps: health?.reserves?.find((reserve) => reserve.label === "curve")?.bps ?? null,
+    },
+    windows: { "5m": windowOf(windows?.["5m"]), "1h": windowOf(windows?.["1h"]), "24h": windowOf(windows?.["24h"]) },
+    volumeUsd: frame.volume_24h?.usd ?? null,
+    volumeComplete: frame.volume_24h?.usd_complete !== false,
+    changeBps: bps(frame.market?.change_24h_bps),
   };
 }
 
@@ -144,9 +212,7 @@ export function useLiveCoin(request: Readonly<{
       },
       stats: (frame) => {
         if (!expectedCoin || coinKey(frame.coin) !== expectedCoin) return;
-        const next = liveCoinStats(frame);
-        if (!next) return;
-        stats = newerStats(stats, next);
+        stats = newerStats(stats, liveCoinStats(frame));
         publish();
       },
     };

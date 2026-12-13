@@ -705,7 +705,7 @@ function useHomeCoinMarket(coinType: string | null, streamed: LiveCoinStats | nu
   return {
     fdvPending,
     fdvTiming: homeFdvTiming(source, discovery),
-    ...rowFigures(coin),
+    ...rowFigures(coin, stats),
     volume: volume ? <VolumeText volume={volume} /> : isLoading ? pending : undefined,
     /** The skeleton a figure that only this read can answer holds its place with until it lands. */
     figurePending: pending,
@@ -750,24 +750,36 @@ function useHomeDayChange(coinType: string | null, streamed: LiveCoinStats | nul
 }
 
 /**
- * The figures only Home's row answers, read straight off it.
+ * The figures Home's row answers, with the stream's own where the frame carries them.
  *
  * They are lifted out of the hook rather than written inline because every one of them is a plain
- * read of the row with no state behind it, and leaving them there pushed the hook past the
- * complexity the react-doctor gate allows.
+ * read with no state behind it, and leaving them there pushed the hook past the complexity the
+ * react-doctor gate allows.
+ *
+ * `stats` is already newer than the read where it is non-null (`statsAfterRead`), so preferring it
+ * is never showing something older. Liquidity and the pressure split stay on the read: the frame
+ * sends those in quote atoms, and converting them needs `quote_usd` and `quote_decimals` applied
+ * per figure, which is its own change rather than a line in this one.
  */
-function rowFigures(coin: HomeCoin | null) {
+function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
   return {
     /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
     liquidityUsd: coin?.pool_liquidity?.usd ?? null,
     /** Wallets that bought in the window, not buys: ten buys by one wallet is one buyer. */
-    buyers: coin?.activity?.buyers ?? null,
+    buyers: stats?.windows["24h"].buyers ?? coin?.activity?.buyers ?? null,
     /**
      * The ten largest wallets' share, from the trader stats rather than from `top_holders.share_bps`.
      * The latter is the share of however many holders the preview happened to return, so it moves with
      * a request parameter; `top10_bps` is ten wallets by definition, pools and the sale excluded.
      */
-    topShareBps: coin?.trader_stats?.top10_bps ?? null,
+    topShareBps: stats?.health.top10Bps ?? coin?.trader_stats?.top10_bps ?? null,
+    /**
+     * The curve's own share of the live supply, which only the frame answers. Every share here is
+     * measured against a supply the curve is part of, so on a coin still filling, `topShareBps`
+     * reads low whatever the wallets hold; this is what makes it readable, and null where the read
+     * is all there is.
+     */
+    curveShareBps: stats?.health.curveBps ?? null,
     /** Who launched it: their share of the supply, and whether they have ever sold it. */
     dev: coin?.trader_stats?.dev ?? null,
     /** Dollars bought minus dollars sold in the window; null when a trade in it is unpriced. */

@@ -1,27 +1,96 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { coinStatsFrameSchema, type CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { liveCoinStats, newerStats, statsAfterRead } from "./live-coin.ts";
 
+const COIN = `0x${"a".repeat(64)}::meme::MEME`;
 const POOL = "cetus:0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab";
 
-function frame(checkpoint: number, extra: Record<string, unknown> = {}) {
-  return { type: "coin_stats", coin: "0x2::sui::SUI", pool_key: POOL, checkpoint, timestamp_ms: 1, cursor: "1:0:0:0", provenance: {}, ...extra };
+/**
+ * A frame as the hub hands it over: parsed by `coinStatsFrameSchema` first
+ * (`market-stream-hub.ts:1291`), because that is the only way a listener ever receives one.
+ * Parsing here rather than casting is the point -- it keeps these cases honest about what can
+ * actually reach the decoder.
+ */
+function frame(checkpoint: number, extra: Record<string, unknown> = {}): CoinStatsFrame {
+  return coinStatsFrameSchema.parse({
+    type: "coin_stats", coin: COIN, pool_key: POOL, checkpoint, timestamp_ms: 1,
+    cursor: "1:0:0:0", provenance: {}, ...extra,
+  });
 }
 
-test("a coin_stats frame gives the header its numbers; missing or malformed ones stay null", () => {
+const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
+const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null };
+
+test("a coin_stats frame gives the page its numbers, the whole frame's worth", () => {
   // The day's volume is `volume_24h` (curve trades plus DEX swaps) with its completeness; the tape's own sum never stands in.
-  assert.deepEqual(liveCoinStats(frame(7, {
-    lifecycle: "migrated", holders: 1_204,
-    market: { fdv_usd: "1250000.5", market_cap_usd: "1", change_24h_bps: "-2124" }, window_24h: { volume_usd: "99", trades: 3 },
+  const stats = liveCoinStats(frame(7, {
+    lifecycle: "migrated", holders: 1_204, progress_bps: 6_200,
+    market: { fdv_usd: "1250000.5", market_cap_usd: "840000", change_24h_bps: "-2124" },
+    window_24h: { volume_usd: "99", trades: 3 },
     volume_24h: { usd: "8400.25", usd_complete: false },
-  })), { poolKey: POOL, checkpoint: 7, lifecycle: "migrated", holders: 1_204, fdvUsd: "1250000.5", volumeUsd: "8400.25", volumeComplete: false, changeBps: -2124 });
-  assert.equal(liveCoinStats(frame(7, { window_24h: { volume_usd: "8400.25" } }))?.volumeUsd, null, "today's frame: the read keeps the volume");
-  assert.deepEqual(liveCoinStats(frame(7, { holders: -1, market: { fdv_usd: "1e9", change_24h_bps: 12 }, window_24h: null })),
-    { poolKey: POOL, checkpoint: 7, lifecycle: null, holders: null, fdvUsd: null, volumeUsd: null, volumeComplete: true, changeBps: null });
-  assert.equal(liveCoinStats({ ...frame(7), type: "price" }), null);
-  assert.equal(liveCoinStats(frame(-1)), null);
-  assert.equal(liveCoinStats(null), null);
+    health: { top10_bps: "1873", dev_bps: "250", dev_sold: false, sniper_bps: "40", insider_bps: "12", bundled_bps: "8", reserves: [{ label: "curve", bps: "7100" }, { label: "pool", bps: "200" }] },
+    windows: {
+      "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volume_usd: "512.00", change_bps: "180" },
+      "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volume_usd: "9100.00", change_bps: "-45" },
+      "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volume_usd: "8400.25", change_bps: "-2124" },
+    },
+  }));
+  assert.equal(stats.marketCapUsd, "840000");
+  assert.equal(stats.progressBps, 6_200);
+  assert.equal(stats.holdersUnavailable, false);
+  // The four figures the page polled for while the decoder was dropping them.
+  assert.equal(stats.windows["24h"].buyers, 420, "wallets that bought, not buys");
+  assert.equal(stats.health.top10Bps, 1873, "basis points, as a number: the schema floors the reader's string");
+  // Without this, 1873 bps is the ten largest wallets' share of a supply that is 71% curve.
+  assert.equal(stats.health.curveBps, 7100, "the curve's own share, which Home's read cannot answer");
+  assert.deepEqual([stats.health.devBps, stats.health.devSold], [250, false]);
+  assert.equal(stats.windows["5m"].changeBps, 180);
+  assert.deepEqual(stats, {
+    poolKey: POOL, checkpoint: 7, lifecycle: "migrated", holders: 1_204, holdersUnavailable: false,
+    fdvUsd: "1250000.5", marketCapUsd: "840000", progressBps: 6_200,
+    health: { top10Bps: 1873, devBps: 250, devSold: false, sniperBps: 40, insiderBps: 12, bundledBps: 8, curveBps: 7100 },
+    windows: {
+      "5m": { buyers: 4, sellers: 1, buys: 9, sells: 2, trades: 11, volumeUsd: "512.00", changeBps: 180 },
+      "1h": { buyers: 31, sellers: 12, buys: 60, sells: 20, trades: 80, volumeUsd: "9100.00", changeBps: -45 },
+      "24h": { buyers: 420, sellers: 190, buys: 900, sells: 410, trades: 1310, volumeUsd: "8400.25", changeBps: -2124 },
+    },
+    volumeUsd: "8400.25", volumeComplete: false, changeBps: -2124,
+  });
+});
+
+test("a frame that carries none of it answers null, never a zero", () => {
+  const bare = liveCoinStats(frame(7, { window_24h: null }));
+  assert.deepEqual(bare.health, EMPTY_HEALTH);
+  assert.deepEqual(bare.windows, { "5m": EMPTY_WINDOW, "1h": EMPTY_WINDOW, "24h": EMPTY_WINDOW });
+  assert.deepEqual([bare.holders, bare.progressBps, bare.marketCapUsd, bare.changeBps], [null, null, null, null]);
+  // Volume's completeness is the one figure that reads true when absent: nothing partial was claimed.
+  assert.deepEqual([bare.volumeUsd, bare.volumeComplete], [null, true]);
+  // Today's frame still sends only `window_24h`; the day's volume is `volume_24h` alone.
+  assert.equal(liveCoinStats(frame(7, { window_24h: { volume_usd: "8400.25" } })).volumeUsd, null);
+  assert.equal(liveCoinStats(frame(7, { holders_unavailable: true })).holdersUnavailable, true,
+    "the reader could not count: that is not zero holders");
+});
+
+/**
+ * The decoder validates nothing, so this is where the guard has to be proved. These are the cases
+ * the hand-written decoder used to reject one field at a time; the schema the hub actually runs
+ * rejects the whole frame, which is stricter.
+ */
+test("the hub's schema refuses a frame the decoder would otherwise have to", () => {
+  const bad = (extra: Record<string, unknown>) =>
+    coinStatsFrameSchema.safeParse({ type: "coin_stats", coin: COIN, pool_key: POOL, checkpoint: 7, timestamp_ms: 1, cursor: "1:0:0:0", provenance: {}, ...extra }).success;
+  assert.equal(bad({ holders: -1 }), false, "a negative count");
+  assert.equal(bad({ market: { fdv_usd: "1e9" } }), false, "an amount that is not a decimal string");
+  assert.equal(bad({ market: { change_24h_bps: 12 } }), false, "a move sent as a number, not the reader's string");
+  assert.equal(bad({ progress_bps: 10_001 }), false, "past a whole curve");
+  assert.equal(coinStatsFrameSchema.safeParse({ ...{ type: "price" }, coin: COIN, pool_key: POOL, checkpoint: 7, timestamp_ms: 1, cursor: "1:0:0:0", provenance: {} }).success, false, "another frame's type");
+  assert.equal(coinStatsFrameSchema.safeParse(null).success, false);
+  // A health block that does not parse drops alone, and never costs the frame its other figures.
+  const salvaged = coinStatsFrameSchema.safeParse({ type: "coin_stats", coin: COIN, pool_key: POOL, checkpoint: 7, timestamp_ms: 1, cursor: "1:0:0:0", provenance: {}, holders: 5, health: { top10_bps: "nonsense" } });
+  assert.equal(salvaged.success, true);
+  assert.equal(salvaged.success && liveCoinStats(salvaged.data).holders, 5);
 });
 
 test("the newest stats win, and a stats frame never shows behind the page's own read", () => {

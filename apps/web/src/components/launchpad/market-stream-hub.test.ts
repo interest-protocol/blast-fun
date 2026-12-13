@@ -1118,7 +1118,16 @@ test("coin stats with a 24h change, as blast-infra sends them, reach the screen'
     volume_24h: { usd: "8400.25", usd_complete: true },
     holders: 412, progress_bps: 7250, liquidity_quote: "310000000000",
   });
-  assert.deepEqual(seen, [{ poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, fdvUsd: "5230.75", volumeUsd: "8400.25", volumeComplete: true, changeBps: -2124 }]);
+  // The frame this test has always sent carries a market cap and a curve's progress. Both used to be
+  // decoded away here, along with the per-window flow and the health block; they arrive now.
+  const empty = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
+  assert.deepEqual(seen, [{
+    poolKey: CURVE, checkpoint: 20, lifecycle: "live", holders: 412, holdersUnavailable: false,
+    fdvUsd: "5230.75", marketCapUsd: "4120.5", progressBps: 7250,
+    health: { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null },
+    windows: { "5m": empty, "1h": empty, "24h": empty },
+    volumeUsd: "8400.25", volumeComplete: true, changeBps: -2124,
+  }]);
 });
 
 // This fails if a migrated coin's frozen curve stats replace its venue stats, or a late screen waits for the next change.
