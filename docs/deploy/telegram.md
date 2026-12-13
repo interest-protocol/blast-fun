@@ -15,16 +15,22 @@ current pass can finish before the database pool closes.
 ## Provision
 
 1. Apply the app migrations through `0186_telegram_live`. The migration creates
-   the unprivileged `blast_telegram` role and three worker tables. As the indexer
-   view owner, apply [the reader grants](../../apps/workers/scripts/telegram-reader.sql).
-   Give a dedicated login membership in just that role. Verify the login cannot
+   three worker tables. If the migration login cannot create roles, have the
+   database administrator create `blast_telegram NOLOGIN` first. The schema
+   owner must grant `USAGE ON SCHEMA chain_read_v1 TO blast_telegram` if the
+   view owner lacks that grant option. As the view owner, apply [the reader grants](../../apps/workers/scripts/telegram-reader.sql).
+   Give a dedicated login membership in just that role and ensure it can
+   connect to the app database. Verify the login cannot
    read account tables. Use its pooled primary URL as `TELEGRAM_DATABASE_URL`.
 2. Prepare a separate Render background worker in Virginia with the repository
    root as context, `apps/workers/Dockerfile`, one 0.5 CPU / 512 MB instance,
    automatic deploys off and the command above. The review-only Blueprint records
    these settings. Do not sync it to provision this worker. Supply `BLAST_NETWORK=mainnet`,
-   the matching SDK `BLAST_DEPLOYMENT_FINGERPRINT` and the existing database host
-   setting when using Render Postgres. Never import a signing worker's secret group.
+   the matching SDK `BLAST_DEPLOYMENT_FINGERPRINT` and both
+   `BLAST_RENDER_POSTGRES_HOST` and `BLAST_RENDER_APP_DATABASE` for Render
+   Postgres. Match the database used by the API. Render's default database
+   can differ. Use port 5432 and `sslmode=verify-full` as the sole URL option.
+   Never import a signing worker's secret group.
 3. With `TELEGRAM_MODE` unset or `off` the process exits without connecting.
    Start in `dry-run` with no Telegram secrets. Inspect `telegram.collect` and
    `telegram.delivery` logs for lag and message previews. Check the market
@@ -32,8 +38,9 @@ current pass can finish before the database pool closes.
    a representative day. Require quiet-period p95 under 10 seconds before rollout.
 4. Register a dedicated bot with [BotFather](https://core.telegram.org/bots/tutorial).
    Keep privacy mode on. Add it as an ordinary member allowed to send messages.
-   Check its identity with `getMe`. For a new bot without a webhook, use a command
-   addressed to it and a one-time [getUpdates](https://core.telegram.org/bots/api#getupdates)
+   Check its identity with `getMe`. For a new forum topic, invite the bot first,
+   then create the topic from a member account. For a bot without a webhook,
+   use the topic creation service message or a command addressed to it and a one-time [getUpdates](https://core.telegram.org/bots/api#getupdates)
    to identify the group and topic. Verify those IDs independently. Keep the token,
    API URLs containing it and inbound updates out of logs.
 5. For an approved private smoke test use a separate disposable database and

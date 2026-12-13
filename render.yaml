@@ -352,7 +352,7 @@ projects:
                 sync: false
               - key: REWARDS_PRICE_MAX_CONFIDENCE_BPS
                 sync: false
-          # Proposed Blast Live worker. Provision separately after approval.
+          # Blast Live is provisioned separately. Keep automatic deploys off.
           - type: worker
             name: blast-telegram
             runtime: docker
@@ -371,6 +371,8 @@ projects:
               - key: BLAST_DEPLOYMENT_FINGERPRINT
                 sync: false
               - key: BLAST_RENDER_POSTGRES_HOST
+                sync: false
+              - key: BLAST_RENDER_APP_DATABASE
                 sync: false
               - key: TELEGRAM_MODE
                 sync: false
