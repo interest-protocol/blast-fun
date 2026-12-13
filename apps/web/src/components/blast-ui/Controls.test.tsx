@@ -263,7 +263,7 @@ test("custom actions keep native focus and form behavior and compose the shared 
   const ref = createRef<HTMLButtonElement>();
   let clicks = 0;
   await act(async () => root.render(<form>
-    <ButtonBase ref={ref} look="smallQuiet" onClick={() => clicks++}>Details</ButtonBase>
+    <ButtonBase ref={ref} chargeLevel={2} look="smallQuiet" onClick={() => clicks++}>Details</ButtonBase>
     <ButtonBase type="submit" disabled onClick={() => clicks++}>Submit</ButtonBase>
   </form>));
   const [details, submit] = host.querySelectorAll("button");
@@ -271,6 +271,7 @@ test("custom actions keep native focus and form behavior and compose the shared 
   assert.equal(details.type, "button");
   assert.equal(details.className, "btn btn-quiet btn-sm");
   assert.equal(details.hasAttribute("look"), false);
+  assert.equal(details.style.getPropertyValue("--feel-level"), "2");
   assert.equal(submit.type, "submit");
   details.focus();
   assert.equal(document.activeElement, details);

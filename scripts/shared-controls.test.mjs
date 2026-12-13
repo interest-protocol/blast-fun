@@ -95,3 +95,11 @@ test('the comma reader cannot be dodged', () => {
   assert.equal(decimalMessages(READER + 'const x = <TextField inputMode="decimal" data-reader={decimalText} onChange={e => set(e.target.value)} />').at(0).messageId, 'decimal');
   assert.equal(decimalMessages('const decimalText = (e) => e.target.value; const x = <TextField inputMode="decimal" onChange={e => set(decimalText(e))} />').at(0).messageId, 'decimal');
 });
+
+test('ButtonBase preserves shared style and disclosure checks for direct and aliased imports', () => {
+  for (const name of ['ButtonBase', 'Action']) {
+    const source = `import {ButtonBase as ${name}} from "#web/components/blast-ui/ButtonBase.tsx";`;
+    assert.equal(lint(`${source} const x = <${name} style={{padding:0}} />`)[0]?.messageId, 'style');
+    assert.equal(lint(`${source} const x = <${name}><ChevronIcon /></${name}>`)[0]?.messageId, 'disclosure');
+  }
+});

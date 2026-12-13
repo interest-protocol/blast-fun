@@ -28,7 +28,8 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
-import { AddIcon, ChevronIcon, WalletIcon } from "./settings-icons";
+import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AddIcon, WalletIcon } from "./settings-icons";
 import { recordedWalletApp, walletApp } from "./wallet-app";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
@@ -327,7 +328,7 @@ export function SettingsView(input: SettingsViewProps) {
         {mode === "visitor" ? (
           <ButtonBase className={clsx(styles.row, styles.action)} onClick={props.onSignIn}>
             <Text title={COPY.signIn.title} />
-            <ChevronIcon className={styles.chev} />
+            <NextIcon className={styles.chev} />
           </ButtonBase>
         ) : (
           <ButtonBase

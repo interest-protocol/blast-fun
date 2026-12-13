@@ -1274,7 +1274,7 @@ export function BlastButton({
       className={clsx(cx(presaleSlots.primary, large && presaleSlots.largeBlock), held.className)}
       disabled={!commit}
       onClick={() => commit?.open(presaleId)}
-      style={held.style}
+      chargeLevel={held.chargeLevel}
       {...held.holdProps}
     >
       {held.label(label)}
