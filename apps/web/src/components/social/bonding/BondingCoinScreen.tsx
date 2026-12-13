@@ -765,8 +765,22 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
   return {
     /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
     liquidityUsd: coin?.pool_liquidity?.usd ?? null,
-    /** Wallets that bought in the window, not buys: ten buys by one wallet is one buyer. */
-    buyers: stats?.windows["24h"].buyers ?? coin?.activity?.buyers ?? null,
+    /**
+     * Wallets that bought in the window, not buys: ten buys by one wallet is one buyer.
+     *
+     * The read answers this and the frame does not get a say, even though the frame has a `buyers`
+     * field for the same window. Two reasons, and the second is why `??` cannot paper over it.
+     * A graduated coin's curve stops trading, so its frame reports `0` buyers for 24h while the
+     * read still counts the 37 wallets that bought on the pool -- and `0 ?? 37` is `0`, because
+     * nullish coalescing falls through for null and not for zero. The page showed "Buyers 0", and
+     * flickered to 37 and back on every poll, because `statsAfterRead` withholds a frame older than
+     * the read and the figure swapped source each time it did.
+     *
+     * Treating zero as absent would hide the honest zero of a coin nobody has bought yet, so the
+     * fix is not a looser fallback: the two are different counts over different venues, and the
+     * read is the one that spans the coin's whole life.
+     */
+    buyers: coin?.activity?.buyers ?? null,
     /**
      * The ten largest wallets' share, from the trader stats rather than from `top_holders.share_bps`.
      * The latter is the share of however many holders the preview happened to return, so it moves with
@@ -842,6 +856,10 @@ function marketFacts(
   // skeleton rather than nothing: the row is five cells wide before the figures arrive and five
   // after, and the cards under it do not move when they land. A coin still on its curve has no pool
   // at all, so Liquidity is absent there -- a blank where a number can never come is not a wait.
+  //
+  // Top is answered by the frame as well now, which shortens its wait on a live coin but does not
+  // remove it: the first frame arrives after the first paint like the read does, and until one of
+  // the two lands the cell still holds its place.
   const waiting = market.launchPending ? market.figurePending : undefined;
   const liquidity = market.liquidityUsd === null ? (pool.exists ? waiting : null) : readableUsd(market.liquidityUsd);
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
@@ -900,19 +918,45 @@ function coinPageMarket(page: CoinPage, view: View) {
 }
 
 /**
- * The checks, built from the row the facts row already paid for.
+ * The checks, built from the row the facts row already paid for and the frame it already receives.
  *
  * `traderHealthOf` and `coinStatsOf` are Home's own: the same share reads the same on both screens,
- * carries the same "old" marker when the feed is behind, and says the same sentence aloud. The live
- * stat is not passed because this page's stream decodes only the header figures -- the lanes stream
- * Home listens to carries the health numbers, this one does not -- so the read is the whole source,
- * and that is why Snipers and Insiders, which no read answers, draw no row rather than an empty one.
+ * carries the same "old" marker when the feed is behind, and says the same sentence aloud. The
+ * frame's Top 10 is laid over the read's where it has one, so the panel and the facts row cannot
+ * disagree about the same share on the same screen -- which they did, the row live and the panel on
+ * a 60 s poll, for as long as only the row was given the frame.
+ *
+ * It subscribes with `useLiveCoin` rather than `useConfirmedCoinStats` because that hook also
+ * reports the page's listening flag, and that flag has one owner. It is a boolean, not a count: a
+ * second reporter clears it when it unmounts while the first is still listening, and `marketPoll`
+ * reads it to choose between a 60 s pace and a 15 s one. The subscription itself is free -- the hub
+ * keeps one socket per tab, so this is a second callback on the header's connection, not a second
+ * connection.
+ *
+ * Snipers, Insiders and Bundled are in the frame too and still draw no row. That is now a choice
+ * about what the board asks for rather than a limit of what arrives, and it belongs with the panel's
+ * own rows rather than with the decoder.
  */
-function CoinChecks({ view }: Readonly<{ view: View }>) {
+function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
+  view: View; page: CoinPage; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
+}>) {
+  const live = useLiveCoin({
+    coin: view.identity.coinType,
+    pools: poolKey ? [poolKey] : [],
+    expected,
+    enabled: useLiveScreen() && expected !== null && page.confirmed,
+  });
+  const stats = statsAfterRead(live.stats, checkpoint);
   const { coin } = useHomeCoin(view.identity.coinType, null);
   const market = useHomeCoinMarket(view.identity.coinType, null);
   if (!coin) return null;
-  const health = traderHealthOf(undefined, "24h", undefined, false, coin);
+  // Only where the frame answered: the relay sends null for a share it does not have, and null is
+  // not zero -- it must never overwrite a share the read did answer.
+  const top10Bps = stats?.health.top10Bps ?? null;
+  const health = {
+    ...traderHealthOf(undefined, "24h", undefined, false, coin),
+    ...(top10Bps !== null && { top10Bps }),
+  };
   const liquidity = market.liquidityUsd === null ? undefined
     : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
@@ -1100,7 +1144,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
           </CoinPriceCurrencyProvider>
         ) : null}
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
-          checks={<CoinChecks view={view} />} />
+          checks={<CoinChecks view={view} page={page} poolKey={poolKey} checkpoint={checkpoint} expected={expected} />} />
         <div className={styles.details}>
           {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
             <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>
