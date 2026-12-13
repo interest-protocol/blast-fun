@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { mountPageAudio } from "#web/components/blast-feel/feel-mount.ts";
 import { useFeel } from "#web/components/blast-feel/FeelProvider.tsx";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { saveMix, soundMix } from "#web/components/blast-feel/sound-mix.ts";
@@ -34,17 +35,18 @@ function PlayIcon() {
 }
 
 export default function SoundMixer({ enabled, onToggle }: Readonly<{ enabled: boolean; onToggle: (on: boolean) => void }>) {
-  const { audition } = useFeel();
+  const { audition, prepareAudio } = useFeel();
   const touch = useTouchAudioDevice();
   const mix = useSyncExternalStore(soundMix.subscribe, soundMix.get, () => DEFAULT_MIX);
   useEffect(() => {
+    prepareAudio(mountPageAudio);
     const stop = () => audition("Classic", []);
     document.addEventListener("visibilitychange", stop);
     return () => {
       document.removeEventListener("visibilitychange", stop);
       stop();
     };
-  }, [audition]);
+  }, [audition, prepareAudio]);
 
   return <div className={styles.mixer} data-feel-sound="">
     <div className={styles.row}>

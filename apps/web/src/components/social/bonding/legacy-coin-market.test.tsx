@@ -558,6 +558,8 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
       <LiveScreen enabled><LegacyCoinScreen {...wal} poolKeys={[primary, secondary]} chart={<ChartTrades />} trade={null} legacy={false} /></LiveScreen>
     </FeelProvider>,
   )));
+  // A saved opt-in loads the synth asynchronously. Send the first gesture once it is ready.
+  await act(async () => { await import("#web/components/blast-feel/feel-mount.ts"); });
   document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Shift" }));
   const socket = await waitFor(() => live.sockets[0], "WAL socket", 5_000);
   await act(async () => {

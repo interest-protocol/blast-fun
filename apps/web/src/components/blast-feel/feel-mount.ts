@@ -17,10 +17,10 @@
 import { keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
 import { soundMix, watchMix } from "./sound-mix.ts";
 import { accepts, performanceSignal, type Pack } from "./sound-packs.ts";
-import { FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
+import { documentVisible, FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
 import { followSoundEnabled, touchAudioDevice } from "./feel-sound-pref.ts";
-import { FeelSynth, type FeelAudioContextFactory } from "./feel-synth.ts";
+import { browserAudioContext, FeelSynth, type FeelAudioContextFactory } from "./feel-synth.ts";
 
 /** The slice of a pointer event the press rule needs. */
 export type FeelPointerish = Readonly<{ button: number; pointerType?: string; target: unknown }>;
@@ -163,4 +163,9 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
       synth.dispose();
     },
   };
+}
+
+/** Loaded by the mixer, or by the shared provider for a returning listener. */
+export function mountPageAudio(scope: FeelScope, audioContext = browserAudioContext) {
+  return startFeelAudio({ target: document, scope, audioContext, now: () => performance.now(), visible: documentVisible });
 }
