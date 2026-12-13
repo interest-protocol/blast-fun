@@ -941,6 +941,20 @@ function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchP
   return <PaymentAction form={form} payment={payment} />;
 }
 
+function PaymentStatus({ id, message, payment, fund }: Readonly<{
+  id: string;
+  message: string;
+  payment: LaunchPayment;
+  fund: boolean;
+}>) {
+  const hideLoading = payment.loading && !fund && !payment.failed;
+  return (
+    <div id={id} role="status" className={hideLoading ? "sr-only" : styles.message} data-shortfall={fund || undefined}>
+      <DiagnosticText message={message} />
+    </div>
+  );
+}
+
 function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
   const { state, issues } = form;
   const id = useId();
@@ -950,9 +964,7 @@ function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: Launch
   return (
     <div className={styles.finish}>
       <PaymentSummary state={state} payment={payment} />
-      {message && <div id={id + "-payment"} role="status" className={payment.loading && !fund && !payment.failed ? "sr-only" : styles.message} data-shortfall={fund || undefined}>
-        <DiagnosticText message={message} />
-      </div>}
+      {message && <PaymentStatus id={id + "-payment"} message={message} payment={payment} fund={fund} />}
       <Button
         aria-describedby={message ? `${id}-payment ${id}` : id}
         className={styles.launch}
