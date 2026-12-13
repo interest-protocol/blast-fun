@@ -1,0 +1,114 @@
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { priority, type Post, type Trade } from "./events.ts";
+
+function amount(trade: Trade): string {
+  const { amount, unit, decimals } = trade;
+  if (!amount || !unit || decimals === null || decimals < 0 || decimals > 38 || !/^\d+$/.test(amount)) return "";
+  const digits = amount.padStart(decimals + 1, "0");
+  const point = digits.length - decimals;
+  const fraction = digits.slice(point).replace(/0+$/, "");
+  return `${BigInt(digits.slice(0, point)).toLocaleString("en-US")}${fraction ? "." + fraction : ""} ${unit}`;
+}
+
+function tradeText(trade: Trade, name?: string): string {
+  const icon = { buy: "🟢", sell: "🔴", fill: "⚡" }[trade.side];
+  const label = { buy: "Bought", sell: "Sold", fill: "Opening fill" }[trade.side];
+  const value = amount(trade);
+  return `${icon} ${name ? `<b>${name}</b> · ` : ""}${label}${value ? " · <b>" + value + "</b>" : ""}`;
+}
+
+function meter(bps: number): string {
+  const filled = Math.floor(bps / 1000);
+  const bar = "▰".repeat(filled) + "▱".repeat(10 - filled);
+  return `<code>${bar}</code>  <b>${bps / 100}%</b>`;
+}
+
+function milestone(post: Post, name: string, action: string) {
+  if (post.level === 10000) return `🎯 <b>${name} hit 100%!</b>\n\nTarget reached · Migration pending${action}`;
+  const title = post.level === 9000 ? "🔥" : "⚡";
+  return `${title} <b>${name} crossed ${Number(post.level) / 100}%</b>\n\n` +
+    `${meter(post.progress!)}\n${post.level === 9000 ? "Final stretch" : "Past halfway"} to graduation${action}`;
+}
+
+function headline(post: Post, name: string): string {
+  const { kind, trade, progress } = post;
+  const action = trade ? `\n\n${tradeText(trade)}` : "";
+  switch (kind) {
+    case "launch":
+    case "opening":
+      return `🚀 <b>${name} just launched!</b>` +
+        (kind === "opening" ? "\n⚡ Opening round" : "") +
+        (trade ? `\n\n🟢 First buy · <b>${amount(trade) || "confirmed"}</b>` : "");
+    case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 Bonding curve complete · Migration confirmed`;
+    case "level": return milestone(post, name, action);
+    case "trade": {
+      if (!trade) throw new Error("telegram.invalid_trade");
+      return tradeText(trade, name) +
+        (progress !== undefined && progress < 10000 ? `\n${progress / 100}% to graduation` : "");
+    }
+  }
+}
+
+function recap(posts: Post[], label: (post: Post) => string): string {
+  const lines: string[] = [];
+  const coins = [...new Set(posts.map((post) => post.launch))];
+  for (const id of coins.slice(0, 3)) {
+    const group = posts.filter((post) => post.launch === id);
+    const counts = (["buy", "sell", "fill"] as const).flatMap((side) => {
+      const trades = group.flatMap(({ trade }) => trade?.side === side ? [trade] : []);
+      if (!trades.length) return [];
+      const first = trades[0];
+      const same = first.asset && trades.every((t) => t.asset === first.asset && t.unit === first.unit &&
+        t.decimals === first.decimals && amount(t));
+      const total = same ? amount({ ...first, amount: trades.reduce((sum, t) => sum + BigInt(t.amount!), 0n).toString() }) : "";
+      const noun = side === "fill" ? "opening fill" : side;
+      return [`${side === "buy" ? "🟢" : side === "sell" ? "🔴" : "⚡"} ${trades.length} ${noun}${trades.length === 1 ? "" : "s"}${total ? " · " + total : ""}`];
+    });
+    lines.push(`<b>${label(group[0])}</b>\n${counts.join("\n")}`);
+  }
+  if (coins.length > 3) lines.push(`+ ${coins.length - 3} more coins`);
+  return `⚡ <b>${posts.length} trade${posts.length === 1 ? "" : "s"} on Blast</b>\n\n${lines.join("\n\n")}`;
+}
+
+export function message(posts: Post[], now: number) {
+  const first = posts[0];
+  const trades = first.kind === "trade";
+  const old = now - first.ms >= 120_000;
+  const names = new Map<string, Set<string>>();
+  for (const { symbol, launch } of posts) {
+    if (!names.has(symbol)) names.set(symbol, new Set());
+    names.get(symbol)!.add(launch);
+  }
+  const label = ({ symbol, launch }: Post) => names.get(symbol)!.size > 1
+    ? `${symbol} · ${launch.slice(0, 6)}…${launch.slice(-4)}` : symbol;
+  const content = trades && (posts.length > 1 || old) ? recap(posts, label) : posts.map((p) => headline(p, label(p))).join("\n\n");
+  const links = [...new Map(posts.map((p) => [p.launch, p])).values()].slice(0, 3);
+  const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
+  return {
+    parse_mode: "HTML",
+    text: (old ? `Earlier · ${date(first.ms)} UTC\n` : "") + (old ? content.replaceAll("just launched", "launched") : content),
+    disable_notification: priority(first) !== 0 || old,
+    link_preview_options: { is_disabled: true },
+    reply_markup: {
+      inline_keyboard: links.map((post) => [{
+        text: `Open ${label(post)} ↗`, url: new URL(coinPagePath(post.launch), "https://blast.fun").href,
+      }]),
+    },
+  };
+}
+
+// A quiet trade takes one slot. Under pressure, wait for a full window
+// from the oldest unsent trade. Lifecycle roundups retain every link.
+export function choose(posts: Post[], now: number, sends: number[]): Post[] {
+  const first = posts[0];
+  if (!first) return [];
+  if (priority(first) === 0) {
+    const lifecycle = posts.filter((post) => priority(post) === 0);
+    return lifecycle.slice(0, lifecycle.length > 3 ? 3 : 1);
+  }
+  if (first.kind === "level") return [first];
+  const burst = sends.filter((ms) => ms > first.ms - 30_000).length >= 3 || posts.length > 3;
+  if (!burst && now - first.ms < 30_000) return [first];
+  if (now - first.ms < 30_000) return [];
+  return posts.filter((post) => post.ms < first.ms + 30_000 || now - post.ms >= 120_000);
+}

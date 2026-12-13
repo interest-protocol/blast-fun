@@ -1,0 +1,139 @@
+import { launchProgressBps } from "@interest-protocol/blast-launchpad-sdk";
+import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+
+export type Row = {
+  source: string;
+  ms: string;
+  launch: string;
+  symbol: string | null;
+  logo?: string | null;
+  event: "LaunchCreated" | "Migrated" | "Bought" | "Sold" | "OpeningRoundDelivered" | null;
+  opening: boolean;
+  reserve: string | null;
+  target: string | null;
+  side: "trade_buy" | "trade_sell" | null;
+  amount: string | null;
+  quote: string | null;
+  quoteType: string | null;
+  decimals: number | null;
+  dust: boolean;
+};
+
+export type State = { peak: number; progress: number; graduated: boolean };
+export type Trade = {
+  side: "buy" | "sell" | "fill";
+  amount: string | null;
+  unit: string | null;
+  decimals: number | null;
+  asset: string | null;
+};
+export type Post = {
+  source: string;
+  ms: number;
+  launch: string;
+  symbol: string;
+  logo?: string;
+  kind: "launch" | "opening" | "graduated" | "level" | "trade";
+  level?: number;
+  trade?: Trade;
+  progress?: number;
+};
+
+export function logoUrl(value: string | null | undefined, host?: string) {
+  const match = value?.match(/^https:\/\/([a-z0-9-]+\.public\.blob\.vercel-storage\.com)\/create-logos\/(?:[0-9a-f-]{36}\/)?[a-f0-9]{64}\.webp$/);
+  if (host && match?.[1] === host) return value ?? undefined;
+}
+
+function ticker(value: string | null): string | null {
+  return value && /^[A-Za-z0-9_]{1,16}$/.test(value) ? value : null;
+}
+
+export function progress(reserve: string | null, target: string | null): number | undefined {
+  if (reserve === null || !target || BigInt(target) <= 0n) return;
+  return Number(launchProgressBps({ lifecycle: "Live", realQuoteReserve: BigInt(reserve), graduationTarget: BigInt(target) }));
+}
+
+// A pot's Bought can move progress but has no trader. Deliveries
+// are opening fills, never another buy of the same pot.
+function tradeOf(row: Row): Trade | undefined {
+  if (!row.side || row.dust) return;
+  const side = row.side === "trade_buy" ? "buy" : "sell";
+  return {
+    side: row.event === "OpeningRoundDelivered" ? "fill" : side,
+    amount: row.amount, decimals: row.decimals, unit: ticker(row.quote), asset: row.quoteType,
+  };
+}
+
+const levels = [10000, 9000, 6000];
+function advance(row: Row, state: State) {
+  const bps = state.graduated ? undefined : progress(row.reserve, row.target);
+  if (bps === undefined) return { bps, level: undefined };
+  const level = levels.find((threshold) => state.peak < threshold && bps >= threshold);
+  state.progress = bps;
+  state.peak = Math.max(state.peak, bps);
+  return { bps, level };
+}
+
+function appendTrade(posts: Post[], base: Omit<Post, "kind">, trade: Trade | undefined,
+  bps: number | undefined, level: number | undefined, initial?: Post) {
+  if (initial && trade?.side === "buy" && !initial.trade) {
+    initial.trade = trade;
+    initial.progress = bps;
+    if (level) posts.push({ ...base, kind: "level", level, progress: bps });
+  } else if (level || trade) {
+    posts.push({ ...base, kind: level ? "level" : "trade", trade, level, progress: bps });
+  }
+}
+
+function basePost(row: Row, host?: string) {
+  const { launch, source } = row;
+  const symbol = ticker(row.symbol);
+  return {
+    logo: logoUrl(row.logo, host), source, ms: Number(row.ms), launch,
+    symbol: symbol ? `$${symbol}` : `${launch.slice(0, 6)}…${launch.slice(-4)}`,
+  };
+}
+
+// One pass holds whole checkpoints, including every row of a launch transaction.
+export function project(rows: Row[], states: Map<string, State>, host?: string): Post[] {
+  const posts: Post[] = [];
+  const created = new Map<string, Post>();
+  for (const row of rows) {
+    const { launch, event, source } = row;
+    if (!SUI_OBJECT_ID_PATTERN.test(launch)) continue;
+    const state = states.get(launch) ?? { peak: 0, progress: 0, graduated: false };
+    states.set(launch, state);
+    const base = basePost(row, host);
+    const transaction = `${launch}/${source.split(":").slice(0, 2).join(":")}`;
+    if (event === "LaunchCreated") {
+      const post: Post = { ...base, kind: row.opening ? "opening" : "launch" };
+      created.set(transaction, post);
+      posts.push(post);
+      continue;
+    }
+    if (event === "Migrated") {
+      if (!state.graduated) posts.push({ ...base, kind: "graduated" });
+      state.graduated = true;
+      continue;
+    }
+
+    const trade = tradeOf(row);
+    const { bps, level } = advance(row, state);
+    appendTrade(posts, base, trade, bps, level, created.get(transaction));
+    if (row.side === "trade_buy") created.delete(transaction);
+  }
+  return posts;
+}
+
+export function priority(post: Post): number {
+  return post.kind === "trade" ? 2 : post.kind === "level" ? 1 : 0;
+}
+
+// A pending milestone can be overtaken by a sell or migration before delivery.
+// Keep the original trade in the recap even when its headline expires.
+export function current(post: Post, state: State): Post | undefined {
+  if (!post.level) return post;
+  const highest = levels.find((level) => state.peak >= level);
+  if (!state.graduated && state.progress >= post.level && highest === post.level) return post;
+  return post.trade ? { ...post, kind: "trade", level: undefined, progress: undefined } : undefined;
+}

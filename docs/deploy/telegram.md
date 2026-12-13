@@ -1,0 +1,100 @@
+# Blast Live on Telegram
+
+Run one `/app/apps/workers/start.sh telegram` process for one mainnet group.
+It reads the committed market projection, checkpoints the queue in PostgreSQL
+and sends formatted messages with Blast coin buttons via
+[sendMessage](https://core.telegram.org/bots/api#sendmessage) or
+[sendPhoto](https://core.telegram.org/bots/api#sendphoto).
+It needs no public listener, client polling, signer, group administrator role or Sui node.
+
+## Provision
+
+1. Apply the app migrations through `0186_telegram_live`. The migration creates
+   the unprivileged `blast_telegram` role and three worker tables. As the indexer
+   view owner, apply [the reader grants](../../apps/workers/scripts/telegram-reader.sql).
+   Give a dedicated login membership in just that role. Verify the login cannot
+   read account tables. Use its pooled primary URL as `TELEGRAM_DATABASE_URL`.
+2. Prepare a separate Render background worker in Virginia with the repository
+   root as context, `apps/workers/Dockerfile`, one 0.5 CPU / 512 MB instance,
+   automatic deploys off and the command above. The review-only Blueprint records
+   these settings. Do not sync it to provision this worker. Supply `BLAST_NETWORK=mainnet`,
+   the matching SDK `BLAST_DEPLOYMENT_FINGERPRINT` and the existing database host
+   setting when using Render Postgres. Never import a signing worker's secret group.
+3. With `TELEGRAM_MODE` unset or `off` the process exits without connecting.
+   Start in `dry-run` with no Telegram secrets. Inspect `telegram.collect` and
+   `telegram.delivery` logs for lag and message previews. Check the market
+   fingerprint, view grants, statement durations, memory and event counts against
+   a representative day. Require quiet-period p95 under 10 seconds before rollout.
+4. Register a dedicated bot with [BotFather](https://core.telegram.org/bots/tutorial).
+   Keep privacy mode on. Add it as an ordinary member allowed to send messages.
+   Check its identity with `getMe`. For a new bot without a webhook, use a command
+   addressed to it and a one-time [getUpdates](https://core.telegram.org/bots/api#getupdates)
+   to identify the group and topic. Verify those IDs independently. Keep the token,
+   API URLs containing it and inbound updates out of logs.
+5. For an approved private smoke test use a separate disposable database and
+   test bot. Set worker-only secrets `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+   (negative numeric group ID) and optionally `TELEGRAM_THREAD_ID` (positive).
+   Set `TELEGRAM_MODE=live` only for the authorized destination. Check links,
+   muted trade alerts and notification settings on mobile. Verify the production
+   group separately before enabling it. The live feed pins the deployment,
+   bot ID, group and topic on first start. A mismatched binding fails closed.
+   Token rotation for the same bot preserves the binding.
+
+## Optional coin cards
+
+Set `TELEGRAM_LOGO_HOST` to the exact public hostname of the Blast launch
+blob store, without a scheme or path. Allow photo posts for the bot in the group.
+Single launch, milestone and graduation posts can include the coin logo.
+Only hashed 512 × 512 WebP assets under `create-logos/` on that host qualify.
+The worker fetches at most 2 MiB with a two-second timeout and no redirects,
+then renders a PNG locally with the bundled Inter font. Dry run skips both
+the download and Telegram. Unset the host for text only. Missing artwork,
+render failures and confirmed media refusals fall back to the formatted text
+and buttons. A lost response never triggers a second send.
+
+## Post rules
+
+Dry run and live have independent cursors. Both start at the current market
+watermark and never post pre-start history. Every two seconds, read up to
+128 complete checkpoints per transaction and catch up before sending.
+The two inputs join by native position. Launch events supply progress and
+lifecycle. Activity supplies trader-side amounts, including subsequent venue
+trades. Ambiguous pool mappings are skipped. The first purchase in a launch
+transaction joins its announcement. Opening fills are identified separately.
+The settlement pot can move progress but is never a trader. Trades proven
+below the Home dust floor are hidden. Unpriced trades are still eligible.
+
+The SDK calculates progress from the post-trade reserve and target. An
+existing launch's first observation seeds its earlier peak from indexed buys.
+Only the highest newly crossed level posts at 60%, 90% or target reached.
+Migration alone means graduated. Superseded alerts keep the trade when applicable.
+
+Lifecycle posts take priority over milestones, then trades. Bursts use
+30-second trade recaps. Totals require the same quote type and decimals.
+The oldest unsent trade anchors a window. Older backlog can be combined in
+dated recaps. A group has a five-second minimum gap, below Telegram's
+[group limit](https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this).
+The collector uses one database connection. No browser or public API traffic is added.
+
+## Pause and recover
+
+Stop the service to stop all work. To pause delivery while collecting, set
+`paused=true` on the live feed. One already claimed send can still finish.
+
+```sql
+UPDATE telegram_feeds SET paused=true WHERE feed='live';
+SELECT feed,paused,checkpoint,next_send_ms FROM telegram_feeds;
+SELECT status,count(*),min(event_ms) FROM telegram_posts WHERE feed='live' GROUP BY status;
+```
+
+Investigate sustained `telegram.pass_failed`, lag, paused feeds, rejected or
+uncertain messages. Check deployment identity, coverage, cursor regression,
+permissions and database connectivity. Fix bot access or the topic before
+setting `paused=false`. A confirmed Telegram rate limit delays the whole group
+by at least `retry_after`. Explicit server failures retry with bounded backoff.
+A lost acknowledgment or an abandoned claim after 30 seconds goes to
+`uncertain`. Compare it with group history before any manual reconciliation.
+Telegram provides no client idempotency key for this method. Do not blindly
+resend, reset a cursor, change the destination binding or drop the tables.
+Sent, preview and superseded rows expire after seven days. Unresolved rows
+stay available. After a database restore, reconcile the queue before resuming.

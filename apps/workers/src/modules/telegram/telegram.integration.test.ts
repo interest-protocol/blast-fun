@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { Pool } from "pg";
+import { freshTestDatabase } from "../../../../../packages/core/test/fixtures/modules/database/template.ts";
+import { FIXTURE_CHECKPOINT, FIXTURE_FINGERPRINT } from "../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { finish, prepare, prune, type Config } from "./queue.ts";
+import { message } from "./message.ts";
+
+const launch = "0x" + "a".repeat(64);
+const config: Config = { feed: "dry-run", binding: "test", fingerprint: FIXTURE_FINGERPRINT, launchpad: "0xabc" };
+const skip = !process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+
+test("restricted reader, atomic replay, milestones, overlapping claims and crash recovery", { skip }, async () => {
+  const db = await freshTestDatabase();
+  const admin = new Pool({ connectionString: db.url });
+  const reader = new Pool({ connectionString: db.url, options: "-c role=blast_telegram" });
+  try {
+    await admin.query(`CREATE TABLE launch_rows(checkpoint bigint, tx_slot bigint, event_slot bigint,
+      part bigint, timestamp_ms bigint, event_type text, payload jsonb);
+      CREATE VIEW chain_read_v1.launch_activity AS SELECT * FROM launch_rows;
+      INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals)
+        VALUES ('ORBIT','ORBIT',6),('SUI','SUI',9);
+      INSERT INTO pools VALUES ('blast_curve:${launch}','blast_curve','ORBIT','SUI','live',
+        ${FIXTURE_CHECKPOINT+1},0,0,'{"graduation_target":"100000000000"}')`);
+    await admin.query(await readFile(new URL("../../../scripts/telegram-reader.sql", import.meta.url), "utf8"));
+    await assert.rejects(reader.query("SELECT * FROM social_accounts"), { code: "42501" });
+    await assert.rejects(reader.query("SELECT * FROM launch_rows"), { code: "42501" });
+    const now = Date.now();
+    const step = (ms: number) => prepare(reader, config, now + ms);
+    assert.equal((await step(0)).claim, undefined);
+    await assert.rejects(prepare(reader, { ...config, binding: "wrong-chat" }, now), /invalid_cursor/);
+    await assert.rejects(prepare(reader, { ...config, fingerprint: "wrong" }, now), /deployment/);
+
+    const add = async (n: number, event: string, reserve: number, side?: string) => {
+      const cp = FIXTURE_CHECKPOINT + n;
+      await admin.query(`INSERT INTO launch_rows VALUES ($1,1,1,0,$2,$3,$4)`,
+        [cp, now + n, `0xabc::events::${event}<ORBIT,SUI>`,
+          { launch_id: launch, ...(side ? { real_quote_reserve: String(reserve * 1e9) } : {}) }]);
+      if (side) await admin.query(`INSERT INTO blast_infra_fixture.activity
+        (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
+         coin_type,quote_type,quote_amount,venue)
+        VALUES ($1,1,1,0,$2,'digest',$3,'market','user','user','ORBIT','SUI',24000000000,'blast_curve')`,
+        [cp, now + n, side]);
+    };
+    const advance = async (n: number) => {
+      const cp = FIXTURE_CHECKPOINT + n;
+      await admin.query(`INSERT INTO checkpoint_journal
+        (checkpoint,network,digest,previous_digest,epoch,timestamp_ms,total_transactions,format_version,payload,payload_hash)
+        VALUES ($1,'mainnet',$2,NULL,900,$3,0,1,''::bytea,decode(repeat('00',32),'hex'))`,
+        [cp, String(n).padStart(32,"2"), now + n]);
+      await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=$1,timestamp_ms_hi_inclusive=$2 WHERE pipeline IN ('market','intake')", [cp, now + n]);
+    };
+    await add(1, "LaunchCreated", 0);
+    await add(2, "Bought", 62, "trade_buy");
+    assert.equal((await step(1)).queued, 0);
+    await advance(2);
+    const parallel = await Promise.all([step(2), step(2)]);
+    const claims = parallel.flatMap((p) => p.claim ? [p.claim] : []);
+    assert.equal(claims.length, 1);
+    assert.equal(claims[0].posts[0].kind, "launch");
+    await finish(reader, config.feed, claims[0], { status: "preview" }, now + 2);
+    assert.equal((await step(1000)).claim, undefined);
+    const milestone = (await step(6000)).claim!;
+    assert.match(message(milestone.posts, now + 6000).text, /60%.*▰{6}▱{4}.*62%.*Bought · <b>24 SUI/s);
+    await finish(reader, config.feed, milestone, { status: "retry", wait: 12_000 }, now + 6000);
+    assert.equal((await step(17_999)).claim, undefined);
+    const retry = (await step(18_000)).claim!;
+    assert.equal(retry.attempts, 2);
+    await finish(reader, config.feed, retry, { status: "preview" }, now + 18_000);
+
+    await add(3, "Sold", 55, "trade_sell");
+    await add(4, "Bought", 65, "trade_buy");
+    await add(5, "Bought", 100, "trade_buy");
+    await add(6, "Migrated", 0);
+    await advance(6);
+    const graduation = (await step(24_000)).claim!;
+    assert.equal(graduation.posts[0].kind, "graduated");
+    assert.equal((await step(25_000)).claim, undefined);
+    const resumed = (await step(55_000)).claim!;
+    assert.equal(resumed.posts.length, 3);
+    assert.ok(resumed.posts.every((post) => post.kind === "trade"));
+    await finish(reader, config.feed, resumed, { status: "preview" }, now + 55_000);
+    assert.equal((await step(61_000)).claim, undefined);
+    const { rows } = await admin.query("SELECT status,count(*)::int AS n FROM telegram_posts GROUP BY status ORDER BY status");
+    assert.deepEqual(rows, [{ status: "preview", n: 5 }, { status: "uncertain", n: 1 }]);
+    await assert.rejects(finish(reader, config.feed, graduation, { status: "preview" }, now + 62_000), /expired_claim/);
+    const live: Config = { ...config, feed: "live" };
+    assert.equal((await prepare(reader, live, now)).queued, 0);
+    // A trade after migration has no launch event at its own position.
+    await admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
+       coin_type,quote_type,quote_amount,venue)
+      VALUES ($1,1,1,0,$2,'digest','trade_sell','market','user','user','ORBIT','SUI',5000000000,'cetus')`,
+      [FIXTURE_CHECKPOINT + 7, now + 7]);
+    await advance(7);
+    const venue = (await prepare(reader, live, now + 8000)).claim!;
+    assert.match(message(venue.posts, now + 8000).text, /Sold · <b>5 SUI/);
+    await finish(reader, "live", venue, { status: "paused" }, now + 8000);
+    assert.equal((await prepare(reader, live, now + 20000)).paused, true);
+    assert.equal((await admin.query("SELECT sum(failures)::int AS n FROM telegram_posts")).rows[0].n, 0);
+    assert.equal((await prune(reader, "dry-run", now + 8 * 86400_000)).rowCount, 5);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM telegram_posts WHERE status='uncertain'")).rows[0].n, 1);
+
+    // One older retry must never exhaust the budget of its new batch mates.
+    for (let i = 0; i < 4; i++) {
+      const post = { ...claims[0].posts[0], source: `new-${i}` };
+      await admin.query(`INSERT INTO telegram_posts(feed,source,launch,event_ms,priority,post,failures)
+        VALUES ('dry-run',$1,$2,$3,0,$4,$5)`, [post.source, launch, now + i, post, i === 0 ? 4 : 0]);
+    }
+    const batch = (await step(80_000)).claim!;
+    assert.equal(batch.posts.length, 3);
+    await finish(reader, config.feed, batch, { status: "retry", wait: 0 }, now + 80_000);
+    const results = await admin.query("SELECT status, failures FROM telegram_posts WHERE source LIKE 'new-%' ORDER BY source");
+    assert.deepEqual(results.rows, [
+      { status: "rejected", failures: 5 }, { status: "queued", failures: 1 },
+      { status: "queued", failures: 1 }, { status: "queued", failures: 0 },
+    ]);
+    assert.equal((await step(89_999)).claim, undefined);
+    const fresh = (await step(90_000)).claim!;
+    assert.equal(fresh.posts[0].source, "new-1");
+    await admin.query("UPDATE telegram_posts SET failures=4 WHERE source='new-1'");
+    await finish(reader, config.feed, fresh, { status: "retry", wait: 0 }, now + 90_000);
+    assert.equal((await step(95_000)).claim?.posts[0].source, "new-2");
+  } finally {
+    await reader.end();
+    await admin.end();
+    await db.drop();
+  }
+});

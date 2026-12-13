@@ -1,0 +1,208 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
+
+import { current, progress, project, type Row, type State } from "./events.ts";
+import { message, choose } from "./message.ts";
+import { send } from "./delivery.ts";
+import { settings } from "./main.ts";
+
+const launch = "0x" + "1".repeat(64);
+const now = 1_800_000_000_000;
+function buy(i: number, reserve: number): Row {
+  return {
+    launch, symbol: "ORBIT", event: "Bought", opening: false, side: "trade_buy",
+    amount: "24000000000", quote: "SUI", decimals: 9, quoteType: "0x2::sui::SUI", dust: false,
+    ms: String(now + i * 100), source: `1:${i}:1:0`, reserve: String(reserve), target: "10000",
+  };
+}
+
+test("60 and 90 once, no rounding to graduation, and a reversal cancels the headline", () => {
+  const states = new Map<string, State>();
+  const posts = project([5999, 6000, 5700, 6100, 9100, 9999, 10000].map((n, i) => buy(i, n)), states);
+  assert.deepEqual(posts.map((p) => p.level), [undefined, 6000, undefined, undefined, 9000, undefined, 10000]);
+  assert.match(message([posts[5]], now).text, /99.99%/);
+  assert.match(message([posts[6]], now).text, /Migration pending/);
+  assert.equal(current(posts[1], { peak: 6000, progress: 5999, graduated: false })?.kind, "trade");
+  assert.equal(project([buy(0, 9400)], new Map())[0].level, 9000);
+  assert.equal(progress("0","0"), undefined);
+  assert.equal(progress(null, "123"), undefined);
+  assert.equal(progress("5999999999999999999", "10000000000000000000"), 5999);
+});
+
+test("fold the first purchase, do not call the pot a buy, label fills and filter dust", () => {
+  const first = buy(1, 200);
+  const posts = project([
+    { ...first, event: "LaunchCreated", side: null, opening: true, source: "1:1:0:0" },
+    first, { ...buy(2, 6200), side: null },
+    { ...buy(3, 0), event: "OpeningRoundDelivered", reserve: null },
+    { ...buy(4, 8000), dust: true },
+    { ...buy(5, 9300), dust: true },
+  ], new Map());
+  assert.deepEqual(posts.map((p) => p.kind), ["opening", "level", "trade", "level"]);
+  assert.match(message([posts[0]], now).text, /Opening round\n\n🟢 First buy · <b>24 SUI/);
+  assert.equal(posts[1].trade, undefined);
+  assert.match(message([posts[2]], now).text, /Opening fill/);
+  assert.equal(posts[3].trade, undefined);
+  const dustFirst = project([
+    { ...first, event: "LaunchCreated", side: null, source: "1:1:0:0" },
+    { ...first, dust: true }, { ...first, source: "1:1:2:0" },
+  ], new Map());
+  assert.equal(dustFirst[0].trade, undefined);
+  assert.equal(dustFirst[1].kind, "trade");
+});
+
+test("100 trades in ten seconds make one silent recap, never merging currencies or identical tickers", () => {
+  const rows = Array.from({ length: 100 }, (_, i) => buy(i, 2300));
+  const posts = project(rows, new Map());
+  assert.deepEqual(choose(posts, now + 10_000, []), []);
+  const batch = choose(posts, now + 30_000, []);
+  assert.equal(batch.length, 100);
+  const recap = message(batch, now + 30_000);
+  assert.match(recap.text, /100 buys · 2,400 SUI/);
+  assert.ok(recap.disable_notification);
+  rows[0].quoteType = "another";
+  rows[1].launch = "0x" + "2".repeat(64);
+  const mixed = message(project(rows, new Map()), now + 180_000);
+  assert.match(mixed.text, /Earlier/);
+  assert.doesNotMatch(mixed.text, /99 buys ·/);
+  const buttons = mixed.reply_markup.inline_keyboard;
+  assert.equal(buttons.length, 2);
+  assert.notEqual(buttons[0][0].text, buttons[1][0].text);
+  assert.match(mixed.text, /0x2222…2222/);
+  assert.deepEqual(choose(posts.slice(0, 1), now + 9000, [now, now + 2000, now + 4000]), []);
+});
+
+test("no token-controlled links, tags, mentions, untrusted units or invented progress", () => {
+  const row: Row = { ...buy(0, 0), symbol: "t.me/phish", quote: "@foo", reserve: null };
+  const rendered = message(project([row], new Map()), now);
+  assert.doesNotMatch(rendered.text, /foo|phish|%|24/);
+  assert.equal(rendered.reply_markup.inline_keyboard[0][0].url, `https://blast.fun/coin/${launch}`);
+  assert.deepEqual(project([{ ...row, launch: "/evil" }], new Map()), []);
+});
+
+const destination = { token: `123456:${"x".repeat(35)}`, chat: "-10012345", thread: 9 };
+test("disabled by default, dry run cannot send, live requires a mainnet binding and a group", () => {
+  const env = {
+    TELEGRAM_DATABASE_URL: "local", BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!),
+    TELEGRAM_BOT_TOKEN: destination.token, TELEGRAM_CHAT_ID: destination.chat,
+  };
+  assert.equal(settings(env), undefined);
+  assert.equal(settings({ ...env, TELEGRAM_MODE: "dry-run" })?.destination, undefined);
+  const live = { ...env, TELEGRAM_MODE: "live" };
+  assert.equal(settings(live)?.destination?.chat, destination.chat);
+  assert.throws(() => settings({ ...live, TELEGRAM_CHAT_ID: "123" }));
+  assert.throws(() => settings({ ...live, BLAST_NETWORK: "testnet" }));
+  assert.throws(() => settings({ ...live, TELEGRAM_BOT_TOKEN: undefined }));
+});
+
+test("Bot API acknowledgment, retry, pause and ambiguous outcomes", async () => {
+  const body = message(project([buy(0, 2)], new Map()), now);
+  const attempt = (json: unknown, status: number) => send(destination, body, async (url, init) => {
+    assert.equal(new URL(String(url)).host, "api.telegram.org");
+    assert.equal(init?.redirect, "error");
+    assert.deepEqual(JSON.parse(String(init?.body)), { ...body, chat_id: destination.chat, message_thread_id: 9 });
+    return Response.json(json, { status });
+  });
+  assert.deepEqual(await attempt({ ok: true, result: { chat: { id: -10012345 }, message_id: 42 } }, 200), { status: "sent", id: 42 });
+  assert.deepEqual(await attempt({ ok: false, parameters: { retry_after: 45 } }, 429), { status: "retry", wait: 45000 });
+  assert.equal((await attempt({ ok: false }, 403)).status, "paused");
+  assert.equal((await attempt({ ok: false }, 502)).status, "retry");
+  assert.equal((await attempt({ ok: false }, 400)).status, "rejected");
+  assert.equal((await attempt({ ok: true }, 200)).status, "uncertain");
+  assert.deepEqual(await send(destination, body, async () => { throw new Error(destination.token); }), { status: "uncertain" });
+});
+
+test("a synthetic day of quiet periods and bursts accounts for every trade once", () => {
+  const backlog: ReturnType<typeof project> = [];
+  const states = new Map<string, State>();
+  const sent = new Set<string>();
+  const sends: number[] = [];
+  let generated = 0;
+  let next = now;
+  const end = now + 86400_000;
+  for (let ms = now; ms < end || backlog.length; ms += 2000) {
+    if (ms < end && (ms - now) % 60000 === 0) {
+      const count = (ms - now) % 3600_000 === 0 ? 100 : 1;
+      const batch = Array.from({ length: count }, () => ({
+        ...buy(++generated, 4200), ms: String(ms),
+      }));
+      backlog.push(...project(batch, states));
+    }
+    if (ms < next || !backlog.length) continue;
+    const posts = choose(backlog, ms, sends.slice(-3));
+    if (!posts.length) continue;
+    assert.ok(message(posts, ms).text.length < 4096);
+    for (const post of posts) {
+      assert.ok(!sent.has(post.source));
+      sent.add(post.source);
+    }
+    backlog.splice(0, posts.length);
+    sends.push(ms);
+    next = ms + 5000;
+  }
+  assert.equal(generated, 3816);
+  assert.equal(sent.size, generated);
+  assert.equal(sends.length, 1440);
+});
+
+test("coin cards use only normalized logos from the configured launch store", async () => {
+  const { artwork } = await import("./artwork.ts");
+  const { default: sharp } = await import("sharp");
+  const host = "sample.public.blob.vercel-storage.com";
+  const logo = `https://${host}/create-logos/${"e".repeat(64)}.webp`;
+  const row = { ...buy(1, 9170), logo };
+  const [post] = project([row], new Map(), host);
+  assert.equal(project([row], new Map())[0].logo, undefined);
+  const bytes = await sharp({ create: { width: 512, height: 512, channels: 3, background: "blue" } }).webp().toBuffer();
+  const calls: string[] = [];
+  const request: typeof fetch = async (url, init) => {
+    calls.push(String(url));
+    assert.equal(init?.redirect, "error");
+    return new Response(new Uint8Array(bytes), { headers: { "content-type": "image/webp" } });
+  };
+  for (const invalid of [logo + "?x", logo.replace(host, "127.0.0.1"), logo.replace(host, "x." + host),
+    logo.replace("create-logos", "other"), logo.replace(host, "other.public.blob.vercel-storage.com")]) {
+    assert.equal(await artwork({ ...post, logo: invalid }, host, request), undefined);
+  }
+  assert.equal(await artwork({ ...post, kind: "trade" }, host, request), undefined);
+  const banner = await artwork(post, host, request);
+  assert.deepEqual(calls, [logo]);
+  assert.ok(banner);
+  const { width, height, format } = await sharp(banner).metadata();
+  assert.deepEqual([width, height, format], [1120, 480, "png"]);
+  assert.equal(await artwork(post, host, async () => new Response("<svg/>")), undefined);
+});
+
+test("photo preserves the topic, caption and buttons and only falls back on explicit refusal", async () => {
+  const post = message(project([buy(1, 9170)], new Map()), now);
+  assert.match(post.text, /🔥 <b>\$ORBIT crossed 90%<\/b>\n\n.*91.7%/);
+  assert.ok(post.text.length < 1024);
+  const calls: string[] = [];
+  const photo = Buffer.from([1, 2]);
+  const result = await send(destination, post, async (url, init) => {
+    calls.push(new URL(String(url)).pathname.split("/").at(-1)!);
+    if (init?.body instanceof FormData) {
+      const body = init.body;
+      assert.equal(body.get("caption"), post.text);
+      assert.equal(body.get("message_thread_id"), "9");
+      assert.equal(body.get("chat_id"), destination.chat);
+      assert.equal(body.get("parse_mode"), "HTML");
+      assert.equal(body.get("disable_notification"), "true");
+      assert.deepEqual(JSON.parse(String(body.get("reply_markup"))), post.reply_markup);
+      assert.equal((body.get("photo") as Blob).size, photo.length);
+      return Response.json({ ok: false, description: "PHOTO_INVALID_DIMENSIONS" }, { status: 400 });
+    }
+    assert.equal(JSON.parse(String(init?.body)).text, post.text);
+    return Response.json({ ok: true, result: { chat: { id: -10012345 }, message_id: 7 } });
+  }, photo);
+  assert.deepEqual(result, { status: "sent", id: 7 });
+  assert.deepEqual(calls, ["sendPhoto", "sendMessage"]);
+  let count = 0;
+  assert.equal((await send(destination, post, async () => {
+    count++;
+    throw new Error("timeout");
+  }, photo)).status, "uncertain");
+  assert.equal(count, 1);
+});

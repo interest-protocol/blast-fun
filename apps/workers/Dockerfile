@@ -49,6 +49,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund --workspace @blast/w
 COPY scripts/register-runtime-types.mjs scripts/
 COPY packages/core/src/ packages/core/src/
 COPY apps/workers/ apps/workers/
+COPY packages/server/assets/mission-control/fonts/ packages/server/assets/mission-control/fonts/
 
 # The image's unprivileged user (uid 1000).
 USER node
