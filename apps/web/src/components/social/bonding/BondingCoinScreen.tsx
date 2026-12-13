@@ -776,15 +776,16 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
 }>) {
   const phone = usePhoneLayout();
   const phoneProgress = phone && !graduated;
+  const inHeader = chart && graduated && !phone;
   const pressure = chart && <CoinPressure view={view} streamed={streamed} compact={phone} />;
   const facts = view.curve && view.inputs ? <ProgressFacts view={view} tradeId={tradeId} stats={stats} streamed={streamed} /> : null;
   const overview = graduated ? <GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} /> : (
     <ProgressCard view={view} tradeId={tradeId}>{phone ? null : facts}</ProgressCard>
   );
   return <>
-    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated && !phone ? overview : null}
+    {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={inHeader ? overview : null}
       pressure={phone ? null : pressure} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
-    {!(chart && graduated && !phone) && overview}
+    {!inHeader && overview}
     {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
     {phone && pressure}
     {activity}

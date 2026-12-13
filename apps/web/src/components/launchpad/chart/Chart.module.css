@@ -382,8 +382,16 @@
 }
 
 .filterUnit { grid-column: 1 / -1; }
-.compactHead .compactTools[data-phone-tools] { gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: .5rem; }
-.compactTools[data-phone-tools] .phoneRanges { flex: 1 1 0; min-inline-size: 11.5rem; }
+.compactHead:has([data-phone-tools]) { padding-inline: .5rem; min-inline-size: 0; }
+.compactHead .compactTools[data-phone-tools] { gap: .25rem; align-items: center; flex-wrap: nowrap; padding-inline: 0; }
+.chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
+.chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
+.chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
+.compactTools[data-phone-tools] .phoneRanges[data-size][data-stretch] { gap: 0; grid-auto-columns: minmax(0, 1fr); }
+.compactTools[data-phone-tools] .phoneRanges[data-size][data-stretch] button { padding-inline: .125rem; min-inline-size: 0; }
+.compactTools[data-phone-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 44px; }
+.compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { padding-inline: 0; }
+.compactTools[data-phone-tools] .phoneRanges { flex: 1 1 0; min-inline-size: 11rem; }
 .phoneRanges button { padding-inline: .125rem; font-size: .8125rem; }
 .compactTools[data-phone-tools] .phoneTraders, .compactTools[data-phone-tools] .filterTrigger {
   --control-pad-start: 0;
