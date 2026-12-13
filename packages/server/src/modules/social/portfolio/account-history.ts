@@ -3,7 +3,19 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { accountHistorySchema, HISTORY_LIMIT, type HistoryEvent } from "@blast/core/modules/social/contracts/account-history.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { decodeActivityCursor } from "../activity/read.ts";
-import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
+import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+
+// Preserve the app's hidden-sale policy. A curve pool identifies its launch
+// even before display metadata arrives, including after graduation.
+const HISTORY_COINS = `(
+  SELECT presale_id, sale_token AS coin_type, coalesce(sale_symbol, split_part(sale_token, '::', 3)) AS symbol,
+    sale_decimals AS decimals FROM ${SHOWN_PRESALES} shown
+  UNION ALL
+  SELECT NULL::text, curve.coin_type, coalesce(meta.symbol, split_part(curve.coin_type, '::', 3)), meta.decimals
+  FROM (SELECT DISTINCT coin_type FROM chain_read_v1.pools WHERE venue = 'blast_curve') curve
+  LEFT JOIN chain_read_v1.coins meta ON meta.coin_type = curve.coin_type
+  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token = curve.coin_type)
+)`;
 
 type Row = HistoryEvent & { cursor: string };
 type Bounds = { market: string | null; presale: string | null };
@@ -47,7 +59,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
       e.quote_refund, e.venue, e.usd_value
     FROM chain_read_v1.activity e
     JOIN (
-      SELECT launch.*, key.lookup FROM ${BLAST_LAUNCH_COINS} launch
+      SELECT launch.*, key.lookup FROM ${HISTORY_COINS} launch
       CROSS JOIN LATERAL unnest(array_remove(ARRAY[launch.presale_id, launch.coin_type], NULL)) AS key(lookup)
     ) c ON c.lookup = coalesce(e.presale_id, e.coin_type)
     WHERE e.actor = w.address AND e.kind IN ('trade_buy','trade_sell','presale_commit','presale_claim')
@@ -61,6 +73,9 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
   LIMIT $4`, [wallets, market, presale, HISTORY_LIMIT + 1,
     ...(before ? [before.timestampMs, before.checkpoint, before.txSlot, before.eventSlot, before.part] : [])]);
   const next = rows.length > HISTORY_LIMIT ? [hash, market, presale, rows[HISTORY_LIMIT - 1]!.cursor].join(".") : null;
-  const events = rows.slice(0, HISTORY_LIMIT).map(({ cursor, ...event }) => { void cursor; return event; });
+  const events = rows.slice(0, HISTORY_LIMIT).map(({ cursor, ...event }) => {
+    void cursor;
+    return event;
+  });
   return accountHistorySchema.parse({ scope: "blast_trades_and_presales", events, next });
 }

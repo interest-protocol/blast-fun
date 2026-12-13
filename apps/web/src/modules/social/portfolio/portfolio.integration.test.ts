@@ -1222,11 +1222,20 @@ test("history pages equal-time events across linked wallets without leaking anot
   await withFixture(async ({ admin, getHistory }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.activity");
-    const activity = Array.from({ length: 102 }, (_, index) => {
+    const curve = coinOf(hex("fa1"));
+    await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+      VALUES ($1,'blast_curve',$2,$3,'migrated',900,$4)`, ["blast_curve:" + hex("fa1"), curve, USDC, NOW - DAY]);
+    const activity = Array.from({ length: 99 }, (_, index) => {
       const actor = index % 2 ? W.kai : KAI_SECOND_WALLET;
       return { ...tradeRow("buy", TRADED, "1000000000", "100"), actor, tx_sender: actor, timestamp_ms: NOW - 1000 };
     });
-    await seedChainRead(admin, { activity: [...activity, tradeRow("sell", TRADED, "1000000000", "100")] });
+    const commit = { ...commitRow(TRADED, "2000000", "2"), actor: W.kai, timestamp_ms: NOW - 2000 };
+    const claim = { ...claimRow(TRADED, "100", "123"), actor: W.kai, timestamp_ms: NOW - 1500 };
+    const graduated = { ...tradeRow("sell", TRADED, "10", "20"), actor: W.kai, timestamp_ms: NOW - 3000, presale_id: null, coin_type: curve };
+    await seedChainRead(admin, { activity: [
+      ...activity, commit, claim, graduated, tradeRow("sell", TRADED, "1000000000", "100"),
+      { ...tradeRow("sell", HIDDEN, "10", "20"), actor: W.kai },
+    ] });
     const read = async (query = "") => {
       const result = await getHistory({ authorization: KAI }, query);
       const body = await result.json();
@@ -1235,7 +1244,14 @@ test("history pages equal-time events across linked wallets without leaking anot
     };
     assert.deepEqual((await read()).events, []);
     await admin.query(advanceWatermark(ledgerCheckpoint));
+    const market = await read();
+    assert.equal(market.events.length, 100);
+    assert.equal(market.next, null);
+    assert.equal(market.events[99].decimals, null);
+    await admin.query(advanceWatermark(claim.checkpoint, 0, "presale"));
     const first = await read();
+    assert.equal(first.events[99].kind, "presale_claim");
+    assert.equal(first.events[99].refund_atoms, "123");
     assert.equal(first.events.length, 100);
     // A later-indexed event with an earlier timestamp must not slip into a running export.
     await seedChainRead(admin, { activity: [
@@ -1245,6 +1261,9 @@ test("history pages equal-time events across linked wallets without leaking anot
     const cursor = "?before=" + encodeURIComponent(first.next);
     const last = await read(cursor);
     assert.equal(last.events.length, 2);
+    assert.equal(last.events[0].kind, "presale_commit");
+    assert.equal(last.events[1].coin_type, curve);
+    assert.equal(last.events[1].decimals, null);
     assert.equal(last.next, null);
     const events = [...first.events, ...last.events];
     assert.equal(new Set(events.map((event) => event.id)).size, 102);
