@@ -18,7 +18,7 @@ import {
 import type { FeelAudioContext, FeelAudioParam } from "./feel-synth.ts";
 
 /**
- * Sound defaults to on, but waits for a gesture. While muted, nothing plays
+ * Sound defaults to off. While muted, nothing plays
  * and no audio context is created or resumed, including under reduced motion.
  *
  * Proved over the provider's own audio path (`startFeelAudio`: the synth
@@ -206,8 +206,15 @@ async function everyCue(rig: ReturnType<typeof page>): Promise<void> {
   }
 }
 
-test("with no choice stored, the first press can play and initial rendering stays silent", () => {
+test("a fresh desktop stays silent through ordinary gestures and trade results", async () => {
   const rig = page();
+  await everyCue(rig);
+  assert.deepEqual([rig.log.built, rig.log.resumed, rig.log.notes], [0, 0, 0]);
+  rig.close();
+});
+
+test("after an explicit opt-in the first press can play and rendering stays silent", () => {
+  const rig = page({ [FEEL_SOUND_KEY]: "true" });
   rig.audio.play({ kind: "navigate" });
   assert.deepEqual([rig.log.built, rig.log.notes], [0, 0]);
   rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });

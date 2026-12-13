@@ -67,7 +67,7 @@ export default function SoundMixer({ enabled, onToggle }: Readonly<{ enabled: bo
         {pack}
       </KitButton>)}
     </div>
-    <div className={styles.hint}>{enabled ? "Pick a set to hear it. Play any sound below." : "Effects off. You can still preview."}</div>
+    <div className={styles.hint}>{enabled ? "Pick a set to hear it. Play any sound below." : "Preview a set. Turn on effects to use it."}</div>
     {CHANNELS.map(([channel, label, sounds]) => <div className={styles.row} key={channel}>
       <KitButton aria-label={`Preview ${label}`} className={styles.play} icon={<PlayIcon />} onClick={() => audition(mix.pack, sounds)} size="lg" variant="text">{label}</KitButton>
       <Switch

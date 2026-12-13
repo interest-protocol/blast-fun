@@ -25,7 +25,7 @@
  *
  *  - `prefers-reduced-motion: reduce` **switches the animation off**, not down:
  *    no ball is created, no keyframes run, the glow has no transition.
- *  - Sound is on by default. An explicit choice is kept per device and, when signed
+ *  - Sound is off by default. An explicit choice is kept per device and, when signed
  *    in, on the account. No audio context exists until sound is on and a cue
  *    follows the reader's first gesture, nothing sounds while the tab is
  *    hidden, a press is one voice per 60 ms and a money result sounds once
