@@ -8,6 +8,8 @@ import { toast as sonner, type ToastT } from "sonner";
 
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
+import { DiagnosticText } from "./DiagnosticText.tsx";
+import { KitToastView } from "./kit/KitToast.tsx";
 import { ToastProvider, useToast, type ShowToast } from "./Toasts.tsx";
 
 /**
@@ -227,4 +229,25 @@ test("one keyed lifecycle toast is updated in place, and app links stay in this 
   assert.match(html, /href="\/presale\/tide">View TIDE<\/a>/);
   assert.doesNotMatch(html, /target="_blank"|aria-modal|<dialog/);
   assert.match(html, /aria-label="Dismiss"/);
+});
+
+test("Home and shell toasts keep recovery copy without codes or request references", () => {
+  const message = "Reconnect your wallet. Code: request_failed. Reference: abc-123.";
+  for (const text of [message, <DiagnosticText key="detail" message={message} />]) {
+    const home = renderToString(<KitToastView tone="err" text={text} action={{ label: "Dismiss", onClick: () => undefined }} />);
+    showToast(message, { tone: "error", titleContent: text, sub: "Try again. Code: http_503." });
+    const shell = markup(latest());
+    for (const html of [home, shell]) {
+      assert.match(html, /Reconnect your wallet\./);
+      assert.match(html, /Dismiss/);
+      assert.doesNotMatch(html, /err-code|Code:|Reference:|request_failed|abc-123|http_503/);
+    }
+    assert.match(shell, /Try again\./);
+  }
+  assert.match(renderToString(<DiagnosticText message={message} />), /err-code/);
+});
+
+test("removing diagnostics preserves transaction details after the code", () => {
+  showToast("Still confirming. Code: execution_unconfirmed. Reference: ref-1. Transaction: Tx123.");
+  assert.match(markup(latest()), /Still confirming\. Transaction: Tx123\./);
 });

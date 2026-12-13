@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Toaster, type ToastClassnames } from "sonner";
 
+import { toastCopy } from "../DiagnosticText.tsx";
 import { InfoIcon } from "../Icons.tsx";
 import { AlertIcon, CheckIcon } from "./icons-overlay.tsx";
 import { holdKitDock, KIT_TOASTER_ID, LIFE_MS } from "./kit-toast-config.ts";
@@ -61,9 +62,9 @@ export function KitToastView({ tone = "ok", icon, text, num = false, wrapText = 
 
   const glyph = icon ?? (tone === "err" ? <AlertIcon className="err" /> : tone === "neutral" ? <InfoIcon className={styles.neutral} /> : <CheckIcon className="ok" />);
   return (
-    <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg")} ref={ref}>
+    <div aria-hidden={leaving ? true : undefined} className={clsx("k-glass-thick k-toast", lg && "lg", tone === "err" && styles.error)} ref={ref}>
       {glyph}
-      <span className={clsx("k-toast-text", wrapText && styles.wrapped, num && "num")}>{text}</span>
+      <span className={clsx("k-toast-text", (wrapText || tone === "err") && styles.wrapped, num && "num")}>{toastCopy(text)}</span>
       {action === undefined ? null : "href" in action ? (
         <Link aria-label={action.ariaLabel} className="k-toast-act" href={action.href} onClick={onAction} rel={action.target && "noopener noreferrer"} target={action.target}>
           {action.label}

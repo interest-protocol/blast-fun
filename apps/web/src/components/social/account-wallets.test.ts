@@ -24,7 +24,7 @@ test("the Wallets menu lists each signable linked wallet once, never the Privy o
 
 test("the Wallets menu waits on a loading session, settles on a failed read, and keeps one Disconnect column", () => {
   const wallets = [linked("b2", "slush"), linked("c3", "external")];
-  const base = { active: "privy" as const, walletActive: true, privySignedIn: true, wallets, privyAddress: null };
+  const base = { active: "privy" as const, walletActive: true, privySignedIn: true, wallets, privyAddress: null, resolveExternal: () => "Nightly" };
   // Loading: the live session may be a linked row, so the rows wait; no stand-in row beside them.
   const loading = walletMenuRows({ ...base, readAddress: undefined, readPending: true });
   assert.deepEqual([loading.liveValue, loading.sessionLoading, loading.placeholderRow, loading.disconnectSlot], [LIVE_WALLET, true, false, false]);
@@ -40,4 +40,18 @@ test("the Wallets menu waits on a loading session, settles on a failed read, and
   // No wallet session: nothing to disconnect.
   const none = walletMenuRows({ ...base, walletActive: false, readAddress: "0xb2", readPending: false });
   assert.deepEqual([none.liveValue, none.disconnectSlot, none.outside.length], [null, false, 2]);
+});
+
+test("the switcher skips unusable links, keeps the live session and restores a reconnected app", () => {
+  const wallets = [{ ...linked("c3", "external"), app: "Old app" }, linked("b2", "slush")] as const;
+  const base = { active: "privy" as const, privySignedIn: true, privyAddress: null, wallets, walletActive: true, readPending: false };
+  const unknown = { ...base, resolveExternal: () => null };
+  assert.deepEqual(walletMenuRows({ ...unknown, readAddress: "0xb2" }).outside.map(row => row.address), [address("b2")]);
+  const live = walletMenuRows({ ...unknown, readAddress: "0xc3" });
+  assert.equal(live.outside[0]?.address, address("c3"));
+  assert.equal(live.disconnectSlot, true);
+  const restored = walletMenuRows({ ...base, readAddress: "0xb2", resolveExternal: () => "Nightly" });
+  assert.equal(restored.outside[0]?.app, "Nightly");
+  assert.equal(wallets[0]?.app, "Old app");
+  assert.equal(walletMenuRows({ ...unknown, wallets: [linked("c3", "external")], readAddress: null }).placeholderRow, true);
 });
