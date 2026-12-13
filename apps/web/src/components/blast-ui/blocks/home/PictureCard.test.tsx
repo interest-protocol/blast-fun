@@ -119,7 +119,11 @@ test("the card's Sell stays on touch screens, where a row's inline Sell hides", 
 });
 
 test("the desktop card separates the holder change from its time window", async () => {
-  for (const [count, text, label] of [[1, "+1 in 5m", "1 more holder over 5 minutes"], [-2, "−2 in 5m", "2 fewer holders over 5 minutes"]] as const) {
+  for (const [count, text, label] of [
+    [1, "+1 in 5m", "1 more holder over 5 minutes"],
+    [-2, "−2 in 5m", "2 fewer holders over 5 minutes"],
+    [1_234, "+1,234/5m", "1,234 more holders over 5 minutes"],
+  ] as const) {
     const coin = { ...byKey("HOLD"), holderChange: { count, expiresAtMs: Date.now() + 60_000 } };
     const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
     const change = card.container.querySelector("[data-holder-change]");
