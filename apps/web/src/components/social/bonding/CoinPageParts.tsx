@@ -408,9 +408,12 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
  * construction, so a bonding coin with a concentrated top ten is ordinary rather than alarming, and
  * a panel that shouts at every new coin teaches people to ignore it.
  */
-const CHECK_BANDS: Readonly<Record<"top10" | "dev", readonly [number, number]>> = {
+const CHECK_BANDS: Readonly<Record<"top10" | "dev" | "snipers", readonly [number, number]>> = {
   top10: [2_000, 4_000],
   dev: [500, 1_500],
+  // The board's own bands for snipers (note n1): clean under 3%, watch under 8%, risky at or above.
+  // Tighter than the creator's because a sniper has already shown what it does with the coin.
+  snipers: [300, 800],
 };
 
 type CheckState = "ok" | "watch" | "risk";
@@ -418,14 +421,24 @@ type CheckState = "ok" | "watch" | "risk";
 /**
  * The checks the board names, in its order, less the ones no read answers.
  *
- * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Three of them
- * have data on the read this page makes. `sniper_bps` and `insider_bps` ride on the lane stat
- * Home's stream carries and this page's does not decode; supply is on the market read, which the
- * page does not make. None of the three is drawn greyed, pending or as a dash: a check with no
- * measurement behind it is not a check, and a row that only ever says "unknown" teaches people to
- * skip the block.
+ * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Four are here.
+ *
+ * Snipers joined them: the coin's own live frame carries `health.sniper_bps` and always did, and
+ * this page's decoder used to take six fields out of that frame and drop the rest. It now keeps the
+ * whole frame, so the figure the board asks for is on the page rather than in a discarded block.
+ *
+ * Fresh wallets has no read at all -- it is the share of a window's buyers whose wallet traded for
+ * the first time today, and nothing we receive counts a wallet's first day. Supply is answered, by
+ * the market read the move chips make, but the board's row is "1B · fixed" and the fixed half is
+ * the mint being closed, which this page already states in Tokenomics: one rendering for one fact.
+ *
+ * Neither is drawn greyed, pending or as a dash. A check with no measurement behind it is not a
+ * check, and a row that only ever says "unknown" teaches people to skip the block.
+ *
+ * `insiders` and `bundled` ride the same frame block and are deliberately not here: the board does
+ * not ask for them, and a risk row nobody designed is a risk row nobody can read.
  */
-const CHECK_KEYS = ["top10", "dev", "liq"] as const;
+const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
 
 /** "top 10", "top 10 and dev", "top 10, dev and liq": the checks a verdict is drawn from, named. */
 function listed(names: readonly string[]): string {
@@ -438,7 +451,7 @@ const VERDICT: Readonly<Record<CheckState, string>> = { ok: "Clean", watch: "Mix
 function bandOf(key: (typeof CHECK_KEYS)[number], stat: CoinStat): CheckState | undefined {
   if (stat.none) return undefined;
   if (key === "dev" && stat.sold) return "risk";
-  const band = key === "top10" ? CHECK_BANDS.top10 : key === "dev" ? CHECK_BANDS.dev : undefined;
+  const band = key === "liq" ? undefined : CHECK_BANDS[key];
   if (!band) return undefined;
   return stat.value <= band[0] ? "ok" : stat.value <= band[1] ? "watch" : "risk";
 }

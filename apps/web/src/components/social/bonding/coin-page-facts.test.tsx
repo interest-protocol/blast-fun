@@ -220,6 +220,7 @@ test("a partly unpriced window counts what it can and says what it left out", ()
   assert.match(doc.body.textContent ?? "", /1 trade left out: no price/);
 });
 
+
 // Breakages 6 and 7: the bands moved, and the verdict words swapped between states. Each case sits
 // on an edge, so a band that shifts by one basis point in either direction changes a word here.
 test("the bands and their words, on the edges", () => {

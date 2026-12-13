@@ -5,6 +5,7 @@ import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { coinStatsOf, traderHealthOf } from "#web/components/social/app-home/trader-stats.ts";
+import { frameHealth } from "./coin-checks.ts";
 import { shareText } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { fdvInQuote, liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
@@ -330,6 +331,12 @@ function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View
 }
 
 /**
+ * A curve with nothing left to raise. At module scope because the React Compiler does not accept a
+ * BigInt literal inside a component, which is why `CoinOverview` keeps its own `0n` out here too.
+ */
+const NOTHING_LEFT = 0n;
+
+/**
  * How far the curve has filled: the board's own block (`.gr` in `Coin.dc.html`).
  *
  * The percentage leads and the amount still to go sits against it, because the question a trader
@@ -353,6 +360,7 @@ function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string
   if (inputs?.quoteReserve == null || inputs.graduationTarget === null) return null;
   const percent = progress === null ? null : `${progress.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const left = inputs.graduationTarget - inputs.quoteReserve;
+  const filling = left > NOTHING_LEFT;
   return <div className={styles.bond}>
     <div className={styles.bondTop}>
       <span className={styles.bondLead}>
@@ -360,8 +368,8 @@ function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string
         <span className={styles.bondWord}>bonded</span>
       </span>
       <span className={styles.bondLeft}>
-        <b>{left > 0n ? <>{amount(left)} left</> : "Filled"}</b>
-        <span>{left > 0n ? <>of {amount(inputs.graduationTarget)} to graduate</> : "Migrating"}</span>
+        <b>{filling ? <>{amount(left)} left</> : "Filled"}</b>
+        <span>{filling ? <>of {amount(inputs.graduationTarget)} to graduate</> : "Migrating"}</span>
       </span>
     </div>
     {progress === null ? null : <BondBar percent={progress} />}
@@ -981,24 +989,38 @@ function coinPageMarket(page: CoinPage, view: View) {
 }
 
 /**
- * The checks, built from the row the facts row already paid for.
+ * The checks, built from the row the facts row already paid for and the coin's own live frame.
  *
  * `traderHealthOf` and `coinStatsOf` are Home's own: the same share reads the same on both screens,
- * carries the same "old" marker when the feed is behind, and says the same sentence aloud. The live
- * stat is not passed because this page's stream decodes only the header figures -- the lanes stream
- * Home listens to carries the health numbers, this one does not -- so the read is the whole source,
- * and that is why Snipers and Insiders, which no read answers, draw no row rather than an empty one.
+ * carries the same "old" marker when the feed is behind, and says the same sentence aloud.
+ *
+ * The frame's `health` block is laid over the read's figures rather than passed as a lane stat,
+ * because `traderHealthOf` takes Home's `LiveStat` and this page's frame is not one. Only the
+ * fields the frame actually answered are laid over: a block the relay left out is `null` here and
+ * must not overwrite a figure the read did answer.
+ *
+ * Every share in the frame is measured against a live supply the bonding curve is part of
+ * (`homeTraderStatsSchema` says so), so on a coin still filling the curve its own share sits in
+ * every denominator. `curveBps` is what makes that readable and the frame is the only source for
+ * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function CoinChecks({ view }: Readonly<{ view: View }>) {
+function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
+  view: View; page: CoinPage; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
+}>) {
+  // The same subscription `CoinMarket` makes, on the tab's one socket: `tabMarketStream` keeps a
+  // single hub per tab, so a second listener for the same coin costs a callback, not a connection.
+  // Gated the same way too, so the panel and the header never disagree about whether the feed is on.
+  const { stats } = useConfirmedCoinStats(view.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
   const { coin } = useHomeCoin(view.identity.coinType, null);
   const market = useHomeCoinMarket(view.identity.coinType, null);
   if (!coin) return null;
-  const health = traderHealthOf(undefined, "24h", undefined, false, coin);
+  const health = { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameHealth(stats) };
   const liquidity = market.liquidityUsd === null ? undefined
     : { text: readableUsd(market.liquidityUsd), label: "Pool liquidity", usd: Number(market.liquidityUsd) };
   // No `pro_traders`: that count rides on Home's lane row, not on a coin read, so Pros draws nothing.
   return <ChecksPanel stats={coinStatsOf({ pro_traders: undefined }, { window: "24h", health, liquidity })} />;
 }
+
 
 function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
@@ -1191,7 +1213,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
           </CoinPriceCurrencyProvider>
         ) : null}
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
-          checks={<CoinChecks view={view} />} />
+          checks={<CoinChecks view={view} page={page} poolKey={poolKey} checkpoint={checkpoint} expected={expected} />} />
         <div className={styles.details}>
           {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
             <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>
