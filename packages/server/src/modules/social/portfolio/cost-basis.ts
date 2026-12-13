@@ -310,7 +310,7 @@ type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
  * account's wallets as one holding, so a transfer between them changes
  * nothing.
  */
-export function costBasisBook(ledger: CostBasisLedger, onExit?: (coin: CoinLedgerState) => void): CostBasisBook {
+export function costBasisBook(ledger: CostBasisLedger, onSale?: (coin: CoinLedgerState, cost: bigint, gain: bigint | null) => void): CostBasisBook {
   const coins = new Map<string, MutableCoin>();
   const presales = new Map<string, MutableAcquisition>();
   const saleCoins = new Map<string, string>();
@@ -381,11 +381,13 @@ export function costBasisBook(ledger: CostBasisLedger, onExit?: (coin: CoinLedge
       : { sold: state.exits.sold + sold, proceeds: state.exits.proceeds + proceeds };
     if (sold === null) {
       state.realised = null;
+      onSale?.(state, 0n, null);
       return;
     }
     if (state.tracked === 0n) {
       // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
       state.realised = null;
+      onSale?.(state, 0n, null);
       return;
     }
     const held = state.tracked;
@@ -404,10 +406,9 @@ export function costBasisBook(ledger: CostBasisLedger, onExit?: (coin: CoinLedge
       state.tracked = held - sold;
     }
     // Selling more than the ledger saw arrive: some of it came by a transfer in, at no known cost.
-    state.realised = state.realised === null || proceeds === null || unknownBefore || sold > held
-      ? null
-      : state.realised + proceeds - cost;
-    if (state.tracked === 0n) onExit?.(state);
+    const gain = proceeds === null || unknownBefore || sold > held ? null : proceeds - cost;
+    state.realised = state.realised === null || gain === null ? null : state.realised + gain;
+    onSale?.(state, cost, gain);
     return;
   };
 

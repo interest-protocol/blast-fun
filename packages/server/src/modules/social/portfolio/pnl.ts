@@ -56,38 +56,39 @@ function completeBasisUsd(figures: CostBasisFigures): string | null {
   return figures.basis_complete ? figures.basis_usd : null;
 }
 
-type Close = Readonly<{ realized: bigint; proceeds: bigint; trade: NonNullable<PnlAsset["last_closed_trade"]> }>;
-
-/** Difference from the last full exit. Remaining cost plus realized cost is the entire buy amount. */
-function tradeAmounts(coin: CoinLedgerState, previous?: Close) {
-  if (coin.unknown || coin.realised === null || !coin.exits) return undefined;
-  const gain = coin.realised - (previous?.realized ?? 0n);
-  const spent = coin.basis + coin.exits.proceeds - (previous?.proceeds ?? 0n) - gain;
-  return { invested_usd: usd(spent), realized_usd: usd(gain) };
-}
-
-/** Keep only the most recent exit per asset. No additional queries or replay. */
+/** Each full exit ends a trade even when its cost was unknown. Lifetime accounting stays separate. */
 function walletTrades() {
-  const closed = new Map<string, Close>();
-  const onExit = (coin: CoinLedgerState) => {
-    const trade = tradeAmounts(coin, closed.get(coin.asset_id));
-    if (trade && coin.realised !== null && coin.exits) {
-      closed.set(coin.asset_id, { realized: coin.realised, proceeds: coin.exits.proceeds, trade });
+  const sold = new Map<string, { cost: bigint; gain: bigint | null }>();
+  const closed = new Map<string, NonNullable<PnlAsset["last_closed_trade"]>>();
+  const onSale = (coin: CoinLedgerState, cost: bigint, gain: bigint | null) => {
+    const id = coin.asset_id;
+    const previous = sold.get(id);
+    const spent = (previous?.cost ?? 0n) + cost;
+    const realized = gain === null || previous?.gain === null ? null : (previous?.gain ?? 0n) + gain;
+    if (coin.tracked > 0n) {
+      sold.set(id, { cost: spent, gain: realized });
+      return;
     }
+    sold.delete(id);
+    if (realized === null) closed.delete(id);
+    else closed.set(id, { invested_usd: usd(spent), realized_usd: usd(realized) });
   };
-  const amounts = (coin: CoinLedgerState, balance: bigint, realized: string | null) => {
-    if (balance !== coin.tracked || realized === null) return {};
+  const amounts = (coin: CoinLedgerState, balance: bigint, accounted: boolean) => {
+    if (!accounted || balance !== coin.tracked) return {};
     const last = closed.get(coin.asset_id);
-    const open = coin.tracked > 0n ? tradeAmounts(coin, last) : undefined;
-    return { ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last.trade } : {}) };
+    const partial = sold.get(coin.asset_id);
+    const open = coin.tracked > 0n && !coin.unknown && partial?.gain !== null
+      ? { invested_usd: usd(coin.basis + (partial?.cost ?? 0n)), realized_usd: usd(partial?.gain ?? 0n) }
+      : undefined;
+    return { ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last } : {}) };
   };
-  return { onExit, amounts };
+  return { onSale, amounts };
 }
 
 /** Pure accounting shared by the owner and opt-in profile reads. */
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, includeTrades = false): SocialPnl {
   const trades = includeTrades ? walletTrades() : null;
-  const book = costBasisBook(ledger, trades?.onExit);
+  const book = costBasisBook(ledger, trades?.onSale);
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
   const history = historyCompleteness(ledger, wallet);
   const historyComplete = history.all;
@@ -105,7 +106,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const realized = accounted && state.realised !== null ? usd(state.realised) : null;
     const unrealized = accounted ? unrealizedPnl(figures, holding, tracked, nowMs) : null;
     assets.push({
-      ...trades?.amounts(state, balance, realized),
+      ...trades?.amounts(state, balance, accounted),
       ...launchIdentity(item), coin_type: item.coin_type, symbol: item.symbol, icon_url: item.icon_url || null,
       tracked_balance: tracked.toString(), basis_usd: accounted ? completeBasisUsd(figures) : null,
       realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]),
