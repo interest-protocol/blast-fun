@@ -15,7 +15,7 @@
  */
 @supports selector(:has(*)) {
   @media (max-width: 760px) {
-    .sheet:has([data-coin-trade]) { block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 44rem); }
+    .sheet:has([data-coin-trade]) { block-size: min(calc(var(--sheet-viewport-height, 100dvh) * .92), 38rem); }
     .sheet div:has([data-coin-trade]),
     .sheet:has([data-coin-trade]) [data-coin-trade] { display: flex; flex-direction: column; flex: 1 0 auto; }
     .sheet:has([data-coin-trade]) [data-coin-trade] > * { min-width: 0; }

@@ -529,3 +529,32 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair .amt:not(.amtOut):not(:focus-within) {
   box-shadow: inset 0 0 0 1px var(--hair-2);
 }
+
+/* Keep shortcuts with the balance they spend. Let the dollar estimate
+   take its own line when the user has large text or a long amount. */
+.tradeBody[data-inline-direction] .amtFoot:has(.presets) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.tradeBody[data-inline-direction] .amtFoot .presets { flex: 1 1 11rem; }
+@media (min-width: 761px) and (pointer: fine) {
+  :is(.tradeBody[data-inline-direction], :global([data-coin-trade]) .tradeBody) { --trade-gap: .5rem; }
+  :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair { gap: .875rem; }
+  :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .amt .preset {
+    --control-height: 2rem;
+    --control-pad-start: .25rem;
+    --control-pad-end: .25rem;
+    min-inline-size: 0;
+    height: 2rem;
+  }
+  :is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .tx { margin-top: 0; }
+  .tradeBody[data-inline-direction] .validationSlot { padding-top: 0; }
+}
+@media (max-width: 760px) {
+  :global([data-coin-trade][data-trade-dock]) .tradeBody { --trade-gap: .5rem; }
+  :global([data-coin-trade][data-trade-dock]) .swapPair .amtOut { background: var(--raised); }
+  :global([data-coin-trade][data-trade-dock]) .tx { margin-top: 0; }
+}

@@ -29,7 +29,12 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { useCopy } from "#web/components/blast-ui/CopyButton.tsx";
+import { ShareIcon, SharedIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
+import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { loadTraderProfiles } from "#web/components/launchpad/activity/trader-profiles.ts";
+import { PostFollow } from "#web/components/social/post/PostFollow.tsx";
+import { Button, ButtonLink, IconButton, IconButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
@@ -59,6 +64,7 @@ import { ExternalIcon, GridIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } f
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
+import { CoinPositionProvider, CoinPositionSlot } from "./CoinPosition.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";
@@ -136,7 +142,7 @@ function statusLabel(lifecycle: View["lifecycle"], confirmed: boolean) {
   }
 }
 
-function CreatorByline({ page, handle }: Readonly<{ page: CoinPage; handle?: string }>) {
+function CreatorByline({ page, handle, callsign }: Readonly<{ page: CoinPage; handle?: string; callsign?: string | null }>) {
   const creator = coinCreatorAddress(page);
   if (!creator && !handle) {
     return page.fresh.status === "read" && page.fresh.launch.creatorRecipient?.kind === "account"
@@ -145,7 +151,7 @@ function CreatorByline({ page, handle }: Readonly<{ page: CoinPage; handle?: str
   }
   return (
     <span className={styles.creator}>
-      {creator ? <CopyAddress value={creator} label="Created by" copyLabel="Copy creator wallet address" name={page.creatorName} /> : null}
+      {creator ? <CopyAddress value={creator} label={callsign ? "by" : "Created by"} copyLabel="Copy creator wallet address" name={callsign ?? page.creatorName} /> : null}
       {handle ? (
         <ButtonLink href={`https://x.com/${encodeURIComponent(handle)}`} prefetch={false} rel="noopener noreferrer" size="xs" target="_blank" variant="ghost">
           <XLogo />@{handle} at launch
@@ -421,7 +427,7 @@ function CoinDetails({ view, details, graduated, launchId, poolFees }: Readonly<
         select(next);
       }}
       tabId={key => id + key} panelId={key => id + key + "-panel"} />
-    {tabs.map(([key]) => <div key={key} className={styles.detailPanel} role="tabpanel" hidden={key !== tab}
+    {tabs.map(([key]) => <div key={key} className={styles.detailPanel} data-kind={key} role="tabpanel" hidden={key !== tab}
       id={id + key + "-panel"} aria-labelledby={id + key}>{panels[key]}</div>)}
   </section>;
 }
@@ -686,6 +692,7 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected }: Readonly<{
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
+  const phone = usePhoneLayout();
   const { tick, lastTrade, receivedAt } = useCoinTrade(snapshot.identity.coinType, poolKey, checkpoint);
   const { liveOn, live, stats } = useConfirmedCoinStats(snapshot.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
   const graduated = snapshot.lifecycle === "migrated";
@@ -703,7 +710,10 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
-      <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
+      <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={<>
+          {phone && <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
+          {activity}
+        </>}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} coinType={view.identity.coinType}
@@ -713,12 +723,53 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
 }
 
+// Resolve the public owner at launch. An X attribution or a SuiNS name
+// cannot identify a Blast account for the Follow action.
+function useLaunchAuthor(address: string | null, timestampMs: number | undefined) {
+  const author = address && timestampMs != null ? { address, timestampMs } : null;
+  const { data, isError } = useQuery({
+    queryKey: ["coin-launch-author", author],
+    enabled: !!author,
+    queryFn: async ({ signal }) => {
+      if (!author) return null;
+      const profiles = await loadTraderProfiles([author], AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+      return profiles[traderProfileKey(author)]?.callsign ?? null;
+    },
+    staleTime: 60_000,
+    retry: false,
+  }, useAppQueryClient());
+  return isError ? null : data;
+}
+
+function CoinActions({ links, callsign }: Readonly<{ links: LaunchPageDetails["links"]; callsign?: string | null }>) {
+  const phone = usePhoneLayout();
+  const { copied, copy } = useCopy(async () => {
+    await navigator.clipboard.writeText(window.location.origin + window.location.pathname);
+    return true;
+  }, "Couldn’t copy the coin link. Try again.");
+  const label = copied ? "Coin link copied" : "Copy coin link";
+  return <>
+    {links.map(({ label, url }) => <IconButtonLink className={styles.projectLink} key={label} aria-label={label} title={label} href={url} target="_blank" rel="noopener noreferrer" size="sm">
+      {label === "X" ? <XLogo /> : label === "Telegram" ? <TelegramIcon /> : <ExternalIcon />}
+    </IconButtonLink>)}
+    <span className={styles.coinActions}>
+      {callsign && <PostFollow key={callsign} callsign={callsign} iconOnly={phone} />}
+      <IconButton aria-label={label} title={label} onClick={copy} size="chip" variant="secondary">
+        {copied ? <SharedIcon /> : <ShareIcon form="desktop" />}
+      </IconButton>
+      <span className="sr" role="status">{copied && label}</span>
+    </span>
+  </>;
+}
+
 function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
+  const callsign = useLaunchAuthor(coinCreatorAddress(page), view.curve?.launch.createdAtMs);
   const status = statusLabel(view.lifecycle, page.confirmed);
   return <><span className={styles.stage}>{status}{status === "Bonding" && view.progress !== null ? ` ${bondPercent(view.progress)}` : null}</span>
     <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
     description={details?.tagline || view.curve?.launch.metadata?.description} creator={coinCreatorAddress(page)}
-    byline={<CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} /></>;
+    byline={<CreatorByline callsign={callsign} handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />
+    <CoinActions links={details?.links ?? []} callsign={callsign} /></>;
 }
 
 /**
@@ -772,7 +823,10 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
   streamed: LiveCoinStats | null; identity: ReactNode; metadata: ReactNode; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
-  const pressure = chart && <CoinPressure view={view} streamed={streamed} compact={phone} />;
+  const pressure = <>
+    {phone && <CoinPositionSlot />}
+    {chart && <CoinPressure view={view} streamed={streamed} compact={phone} />}
+  </>;
   const overview = graduated
     ? <><GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} />{pressure}</>
     : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">
@@ -1145,10 +1199,6 @@ function CoinTradePlacement({ execution, checks, symbol, back }: Readonly<{ back
   return <>
     {phone ? (
       <>
-        {/* The phone has no pinned column, so the checks take their place in the page's own flow:
-            last, under the activity and above the trade dock. Leaving them out at 390px would have
-            shipped a panel that exists on one width only. */}
-        {checks}
         <div className={styles.tradeDock} data-coin-trade-dock="">
           {back}
           <Button aria-haspopup="dialog" onClick={(event) => {
@@ -1168,6 +1218,7 @@ function CoinTradePlacement({ execution, checks, symbol, back }: Readonly<{ back
           <section aria-label="Trade" className={styles.card} ref={hydrated ? placeExecution : undefined}>
             {hydrated ? null : execution}
           </section>
+          <CoinPositionSlot />
           {checks}
         </div>
       </aside>
@@ -1336,6 +1387,7 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
     <CoinPageHeader page={page} view={view} details={details} verified={verified} marketCatchingUp={marketCatchingUp} compact={charted} />
     <BondPreview key={page.launchId}>
     <WalletTradesProvider key={page.launchId} deployer={view.coin?.launcher ?? null}>
+    <CoinPositionProvider>
       <div className={styles.layout} data-graduated={graduated || undefined} data-market-offline={marketOffline || undefined} data-no-market={!showMarket || undefined}>
         {showMarket ? (
           <CoinPriceCurrencyProvider key={page.launchId} quoteType={view.identity.quoteType} quoteSymbol={view.identity.quoteSymbol}>
@@ -1354,6 +1406,7 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
           <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />
         </div>
       </div>
+    </CoinPositionProvider>
     </WalletTradesProvider>
     </BondPreview>
   </div>;

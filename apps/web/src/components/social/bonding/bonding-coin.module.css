@@ -167,10 +167,10 @@
    gold on the list it came from and gold on the page it opens. */
 .bond { display: flex; flex-direction: column; gap: .75rem; margin-top: 1rem; }
 .bondTop { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
-.bondLead { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
+.bondLead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; min-width: 0; }
 .bondPercent { font-family: var(--display); font-size: 2.125rem; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .bondWord { font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
-.bondLeft { flex: 0 0 auto; text-align: end; }
+.bondLeft { flex: 0 1 auto; min-inline-size: 0; text-align: end; overflow-wrap: anywhere; }
 .bondLeft > b { display: block; font-size: .9375rem; line-height: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
 .bondLeft > span { display: block; font-size: .8125rem; line-height: 1.125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bondBar { display: block; height: .625rem; border-radius: 62.4375rem; background: var(--track); overflow: hidden; }
@@ -777,8 +777,7 @@
 }
 
 @media (max-width: 760px) {
-  .page[data-bonding-coin]:has(.tradeDock) .back { padding: 0; justify-content: flex-end; }
-  .page[data-bonding-coin]:has(.tradeDock) .back > :is(.backLink, .tradeJump) { display: none; }
+  .page[data-bonding-coin]:has(.tradeDock) .back { display: none; }
   .page[data-bonding-coin] .tradeDock {
     display: grid;
     grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
@@ -991,7 +990,7 @@
   }
   .page[data-bonding-coin] .headerExtra .creator button > span:last-child code { font-size: .75rem; }
   .page[data-bonding-coin] .headerExtra .creator button > span:last-child:not(:has(code)) { font-size: .75rem; }
-  .page[data-bonding-coin] .headerExtra .creator button svg { display: none; }
+  .page[data-bonding-coin] .headerExtra .creator button > span[aria-hidden] { display: none; }
   .page[data-bonding-coin] .headerMetadata > :global([data-ui-button]), .page[data-bonding-coin] .mobileDetails > button {
     background: var(--card);
     --control-radius: 50%;
@@ -1035,4 +1034,136 @@
   .page[data-bonding-coin] .terminalHeader { grid-template-areas: "identity price" "moves moves" "metadata metadata" "trade unit" "position position"; }
   .page[data-bonding-coin] .terminalHeader .moveChips { justify-content: flex-end; }
   .page[data-bonding-coin] .headerPrice .marketPrice .capPrice { max-inline-size: 8rem; }
+}
+
+.positionSlot { display: contents; }
+.page[data-bonding-coin] .headerExtra .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+.page[data-bonding-coin] .headerExtra .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.positionCard {
+  display: grid;
+  min-inline-size: 0;
+  gap: .625rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.positionCard h2 {
+  margin: 0;
+  font-size: .75rem;
+  font-weight: 550;
+  letter-spacing: .03em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.positionValue { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
+.positionValue strong, .positionValue .priceChange { font-size: 1.875rem; letter-spacing: -.035em; font-weight: 650; line-height: 1.1; }
+.positionCard dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.positionCard dt { font-size: .75rem; color: var(--muted); }
+.positionCard dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
+.page[data-bonding-coin] .headerPrice .holderLine[aria-hidden] { display: none; }
+.page[data-bonding-coin] .detailPanel > .card { box-shadow: none; background: transparent; }
+.detailPanel[data-kind="supply"] .facts { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: 1.25rem .75rem; }
+.detailPanel[data-kind="supply"] .facts > div { flex-direction: column; align-items: start; justify-content: start; gap: .25rem; }
+.detailPanel[data-kind="supply"] .facts dd { text-align: start; max-inline-size: 100%; font-size: .9375rem; }
+
+.coinActions { display: inline-flex; gap: .5rem; align-items: center; margin-inline-start: auto; }
+.coinActions > button { border-radius: 2rem; background: var(--chip); color: var(--ink); }
+.headerMetadata .coinActions > [data-ui-button] { --control-height: 2.25rem; --control-radius: 50%; }
+.page[data-bonding-coin] .headerMetadata .projectLink { min-inline-size: 1.75rem; }
+.page[data-bonding-coin] .details .card:has(> .detailPanel) { padding: 1.5rem; }
+.page[data-bonding-coin] .detailPanel[data-kind="supply"] h2 { display: none; }
+@media (min-width: 761px) {
+  .page[data-bonding-coin] .headerMetadata .headerExtra { order: -1; flex-wrap: nowrap; }
+  .page[data-bonding-coin] .stage { flex-shrink: 0; }
+  .page[data-bonding-coin] .headerMetadata .createdDate { white-space: nowrap; }
+  .page[data-bonding-coin] .headerMetadata [data-coin-type-tag] button > span:last-child { font-size: 0; }
+  .page[data-bonding-coin] .headerMetadata [data-coin-type-tag] code { font-size: .75rem; white-space: nowrap; }
+  .page[data-bonding-coin] .headerMetadata .headerExtra { min-inline-size: 0; }
+  @container (width < 54rem) {
+    .page[data-bonding-coin] .headerMetadata [data-coin-type-tag] button > span:last-child { display: none; }
+  }
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .createdDate { display: none; }
+  .page[data-bonding-coin] .heroMark { margin-block-start: .375rem; }
+  .page[data-bonding-coin] .headerPrice { margin-block-start: 2.375rem; }
+  .page[data-bonding-coin] .headerPrice .quote strong { font-size: 2.375rem; }
+  .page[data-bonding-coin] .details [role="tablist"] { max-width: 25rem; }
+  @container (width < 51rem) {
+    .page[data-bonding-coin] .headerMetadata .projectLink { display: none; }
+    .page[data-bonding-coin] .headerMetadata .headerExtra:has(.creator) { display: none; }
+  }
+}
+@media (max-width: 760px) {
+  .page[data-bonding-coin] .headerMetadata > a[data-ui-button]:not(.projectLink) { display: none; }
+  .page[data-bonding-coin] .coinActions { gap: .25rem; }
+  .page[data-bonding-coin] .coinActions [data-feel-follow] {
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    background: transparent;
+  }
+  .coinActions [data-feel-follow] svg { width: 1.25rem; height: 1.25rem; }
+  /* The details sheet retains all the actions when only the first link fits. */
+  .page[data-bonding-coin] .headerMetadata:has(.projectLink) .coinActions > [data-ui-button],
+  .page[data-bonding-coin] .headerMetadata:has([data-feel-follow]) > [data-coin-type-tag] { display: none; }
+  @media (max-width: 459px) {
+    .page[data-bonding-coin] .headerMetadata > .projectLink ~ .projectLink { display: none; }
+  }
+  @media (max-width: 359px) {
+    .page[data-bonding-coin] .headerMetadata:has([data-feel-follow]) .coinActions > [data-ui-button],
+    .page[data-bonding-coin] .headerMetadata > .projectLink { display: none; }
+  }
+  .page[data-bonding-coin] .headerMetadata .coinActions > [data-ui-button] { --control-height: max(44px, 2.75rem); }
+  .page[data-bonding-coin] .details .card:has(> .detailPanel) { padding: 1rem; }
+  .detailsMetadata .coinActions > button, .detailsMetadata .projectLink { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
+}
+@media (max-width: 760px) {
+  details.positionCard { display: block; margin: 0 .5rem; padding: 0; background: transparent; box-shadow: none; }
+  .positionCard summary {
+    display: grid;
+    justify-items: center;
+    inline-size: fit-content;
+    min-inline-size: 32%;
+    max-inline-size: 100%;
+    padding: .25rem;
+    cursor: pointer;
+    gap: .125rem;
+    font-size: .8125rem;
+    color: var(--muted);
+    border-radius: var(--r-sm);
+  }
+  .positionCard summary > span:first-child::after {
+    content: "";
+    display: inline-block;
+    inline-size: .375rem;
+    block-size: .375rem;
+    margin: 0 0 .125rem .5rem;
+    border-bottom: 1.5px solid;
+    border-right: 1.5px solid;
+    transform: rotate(-45deg);
+  }
+  .positionCard[open] summary > span:first-child::after { transform: rotate(45deg); }
+  .positionCard summary strong { color: var(--ink); font-size: 1.375rem; letter-spacing: -.025em; }
+  .positionCard summary .priceChange { font-weight: 600; }
+  .positionCard summary::-webkit-details-marker { display: none; }
+  .positionCard summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .positionCard dl { padding: .75rem; background: var(--card); border-radius: var(--r-sm); }
+  .positionSlot:has([data-coin-position]) + .pressure { margin-block-start: .875rem; }
+  .page[data-bonding-coin] .market .checks { background: transparent; padding: 1.25rem 0 .75rem; }
+  .page[data-bonding-coin] .market .checksHead h2 { font-size: 1.25rem; }
+  .page[data-bonding-coin] .pressureWallets { display: none; }
+  .page[data-bonding-coin] .pressureRow { grid-template-columns: 1fr auto 1fr; grid-template-areas: "buy net sell"; column-gap: .375rem; }
+  .page[data-bonding-coin] .pressureNet { text-align: center; }
+}
+@media (max-width: 359px) {
+  .page[data-bonding-coin] .pressureRow { grid-template-columns: 1fr 1fr; grid-template-areas: "buy sell" "net net"; }
+}
+
+@media (max-width: 760px) {
+  .page[data-bonding-coin] .bondTop { gap: .375rem; align-items: center; }
+  .page[data-bonding-coin] .bondPercent { font-size: 1.875rem; }
+  .page[data-bonding-coin] .bondLeft > span { display: none; }
+  .page[data-bonding-coin] .bondLeft > b { font-size: .8125rem; }
+  .page[data-bonding-coin] .progressCard { padding: .875rem; }
 }

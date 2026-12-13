@@ -637,7 +637,7 @@ test("the Blast coin page uses quote and venue icons, preserves cover and links,
   const document = JSDOM.fragment(html);
   const identity = document.querySelector("[data-coin-identity]");
   assert.equal(identity?.querySelector("h1 .ticker")?.textContent, "$FROGGY");
-  assert.equal(identity?.querySelector(".status")?.textContent, "Bonding");
+  assert.match(document.querySelector("[data-coin-chart-header] .stage")?.textContent ?? "", /^Bonding(?: [0-9.]+%)?$/);
   assert.match(words, /Created by creator\.sui/);
   assert.match(words, /A permanent launch/);
   assert.match(html, /https:\/\/example.com\/cover.webp/);

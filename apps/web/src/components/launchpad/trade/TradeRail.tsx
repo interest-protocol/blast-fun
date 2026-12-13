@@ -595,8 +595,8 @@ function TradeAmount<Input extends TradeInput>({
           </AmountFit>
           {paymentControl ?? <AmountUnit coin={units.pay} />}
         </div>
+        <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />
       </FieldGroup>
-      <TradeAmountPresets ready={ready} amount={amount} state={state} controller={controller} />
       <TradeReceive asset={receiveAsset} unit={units.receive} received={received} buying={amount.buying} compactSell={compactSell} />
     </div>
   );

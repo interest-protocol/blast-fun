@@ -627,10 +627,10 @@ function SwapPair({ directional, balancePending, inBalanceShown, outReading, pay
             <span className={clsx(panels.out.pending && styles.pending)} id={`${id}-in-usd`}><UsdFigure text={panels.inUsd} /></span>
             {/* The selected Max chip shows whole-balance mode; the field names it to screen readers only. */}
             {(field.mode === "all") ? <span className="sr" id={`${id}-mode`}>Whole balance</span> : null}
+            {directional && presets}
           </div>
         </div>
-        {/* The presets are shares of the coin you pay with, so they sit under its box, before the flip. */}
-        {presets}
+        {!directional && presets}
         {!directional && <div className={styles.flipSlot}>
           <ButtonBase aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip">
             <span className={styles.swapFlipIcon} data-flip-icon=""><FlipIcon /></span>

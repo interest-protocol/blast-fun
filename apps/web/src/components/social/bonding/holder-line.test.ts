@@ -9,13 +9,13 @@ const HELD = { basis_usd: "120.00", tracked_balance: "10000000000" } as const;
 
 test("a holder reads the market cap they bought in at and the P&L at today's", () => {
   // Paid $120 for 1% of the supply: in at $12K. At $84K the 1% is worth $840.
-  assert.deepEqual(holderLine(HELD, SUPPLY, "84000"), { entry: "$12K", pnl: "+$720", percent: "+600%", tone: "up" });
-  assert.deepEqual(holderLine(HELD, SUPPLY, "6000"), { entry: "$12K", pnl: "−$60", percent: "−50%", tone: "down" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "84000"), { value: "$840", basis: "$120", entry: "$12K", pnl: "+$720", percent: "+600%", tone: "up" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "6000"), { value: "$60", basis: "$120", entry: "$12K", pnl: "−$60", percent: "−50%", tone: "down" });
   assert.equal(holderLine(HELD, SUPPLY, "12000")?.tone, "flat");
   // A move under half a cent reads as Home's P&L does: $0, flat. From half a cent it counts.
-  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.4"), { entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
-  assert.deepEqual(holderLine(HELD, SUPPLY, "11999.6"), { entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
-  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { entry: "$12K", pnl: "+$0.01", percent: "+<0.1%", tone: "up" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.4"), { value: "$120", basis: "$120", entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "11999.6"), { value: "$120", basis: "$120", entry: "$12K", pnl: "$0", percent: "0%", tone: "flat" });
+  assert.deepEqual(holderLine(HELD, SUPPLY, "12000.5"), { value: "$120.01", basis: "$120", entry: "$12K", pnl: "+$0.01", percent: "+<0.1%", tone: "up" });
 });
 
 test("a gain or loss keeps its sign and never rounds up to a milestone", () => {

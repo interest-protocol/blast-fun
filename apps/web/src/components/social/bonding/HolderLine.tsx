@@ -11,6 +11,7 @@ import { profilePnlQuery, walletIdentityQuery, walletIdentityScope } from "#web/
 import { useSocialViewer, type SocialViewer } from "#web/components/social/SignInGate.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { CoinPosition } from "./CoinPosition.tsx";
 import { holderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -56,11 +57,11 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
   if (!canRead || !holdsCoin) return null;
   const line = !isError && data?.wallet_sync.status === "ready" ? holderLine(positionOf(data.assets, coinType), supply.atoms, capUsd) : null;
   if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
-  return <span className={styles.holderLine} data-holder-line="">
+  return <CoinPosition line={line} label="Account position"><span className={styles.holderLine} data-holder-line="">
     <span className={styles.positionLabel}>Account position </span>
     <span>Entry at current supply {line.entry} </span>
     <span className={styles.priceChange} data-direction={line.tone === "flat" ? undefined : line.tone}><span className="sr-only">Profit or loss </span>{line.pnl} · {line.percent}</span>
-  </span>;
+  </span></CoinPosition>;
 }
 
 function canReadHolderPnl(viewer: SocialViewer, amountsHidden: boolean) {

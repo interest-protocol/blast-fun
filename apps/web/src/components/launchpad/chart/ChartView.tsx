@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
-import { Button, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
@@ -389,7 +389,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   );
 }
 
-function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; ranges: boolean }>) {
+function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewControls; ranges: boolean; portal: HTMLElement | null }>) {
   const { range, interval } = view.controls;
   // Opening focuses the card itself, which the browser does without scrolling; focusing its first field scrolled the page.
   const card = useRef<HTMLDivElement>(null);
@@ -404,7 +404,7 @@ function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; rang
         {ranges ? <span>{range === "6h" || range === "live" ? RANGE_LABEL[range] : interval}</span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
       </DisclosureButton>} />
-      <PopoverSurface
+      <PopoverSurface portal={portal}
         positioner={{ align: "end", sideOffset: 8, collisionPadding: 12, className: styles.filterLayer }}
         popup={{ className: styles.filters, ref: card, initialFocus: card }}
       >
@@ -584,20 +584,54 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, quoteUsd, marketCap, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
-  return <CompactChartFrame head={<>
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState<HTMLDialogElement | null>(null);
+  // A new portal target remounts the live canvas and discards the trader's zoom.
+  // Move the existing frame into the top layer and restore it before React unmounts.
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    const frame = button?.closest<HTMLElement>("[data-compact-chart]");
+    const parent = frame?.parentElement;
+    if (!expanded || !button || !frame || !parent) return;
+    expanded.showModal();
+    expanded.append(frame);
+    button.focus({ preventScroll: true });
+    return () => {
+      parent.insertBefore(frame, expanded);
+      expanded.close();
+    };
+  }, [expanded]);
+  return <><CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={view} ranges={ranges} phone={phone} />
+        <CompactFilters view={view} ranges={ranges} phone={phone} portal={expanded} />
+        {pageRanges && <IconButton ref={trigger} size={phone ? "touch" : "md"} className={styles.expand}
+          aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
+          onClick={() => setExpanded(expanded ? null : dialog.current)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} />
+          </svg>
+        </IconButton>}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
-        {(geometry || loadingBars(view)) && <ChartTradersToggle phone={phone && coin !== null} traders={traders} setTraders={setTraders} />}
+        {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
     </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
-  </CompactChartFrame>;
+  </CompactChartFrame>
+    {pageRanges && <dialog ref={dialog} className={styles.fullChart} aria-label={source.symbol + " chart"}
+      onClose={() => {
+        // The invoker is part of the moved toolbar. Native focus return fires
+        // before it is back in the page on an Escape dismissal.
+        setExpanded(null);
+        requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+      }} />}
+  </>;
 }
 
-function CompactFilters({ view, ranges, phone }: Readonly<{
+function CompactFilters({ view, ranges, phone, portal }: Readonly<{
+  portal: HTMLElement | null;
   view: ChartViewControls; ranges: boolean; phone: boolean;
 }>) {
   const { unitChoice } = view;
@@ -607,7 +641,7 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
       value={view.controls.range}
       onChange={range => { if (range !== view.controls.range) view.onControls(fitControls({ ...view.controls, range })); }} />}
     {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
-    <ChartFilters view={view} ranges={ranges} />
+    <ChartFilters view={view} ranges={ranges} portal={portal} />
     {!ranges && unitChoice && <Segmented
       label="Chart unit"
       className={styles.unitChoice}
@@ -619,11 +653,11 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   </>;
 }
 
-function ChartTradersToggle({ phone, traders, setTraders }: Readonly<{
-  phone: boolean; traders: boolean; setTraders: (shown: boolean) => void;
+function ChartTradersToggle({ iconOnly, traders, setTraders }: Readonly<{
+  iconOnly: boolean; traders: boolean; setTraders: (shown: boolean) => void;
 }>) {
   const allVenues = useContext(ChartPeopleTrades) !== null;
-  if (phone) return <Button variant="ghost" size="lg" className={styles.phoneTraders}
+  if (iconOnly) return <Button variant="ghost" size="lg" className={styles.phoneTraders}
     aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></Button>;
   return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
     <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>

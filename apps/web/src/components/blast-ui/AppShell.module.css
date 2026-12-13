@@ -841,12 +841,13 @@
   .topbar .topbarTools .topbarTool { --control-height: max(44px, 2.75rem); }
   /* The bell: the account ball's glass at the avatar's size, so the header's controls share one height (44px, growing with larger text). */
   .topbar .nb[data-ui-size] { --control-height: max(44px, 2.75rem); --control-radius: 50%; margin-inline-start: 0.5rem; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
-  /* Search lives in the tab bar; the pill sits beside the bell (a coin page shows its own).
+  /* Search lives in the tab bar; the pill sits beside the bell.
      A coin page hides the tab bar, so its header keeps Search. */
   .shell:not(:has([data-coin-page])) .topbar .searchTool { display: none; }
   .topbar .accountBalance { min-width: 0; height: max(44px, 2.75rem); margin-inline-end: 0.25rem; }
   .topbar .balancePlaceholder { width: 4.5rem; }
-  .shell:has([data-coin-page]) .topbar .accountBalance { display: none; }
+  .shell:has([data-coin-page]):not(:has([data-bonding-coin] [data-coin-trade-dock])) .topbar .accountBalance { display: none; }
+  .shell:has([data-bonding-coin] [data-coin-trade-dock]) .topbar .accountBalance { max-inline-size: clamp(5rem, 100vw - 14rem, 10.5rem); overflow: hidden; }
   .topbar .topbarSignin { margin-left: 0.5rem; }
   .topbar .topbarSignin:global(.btn) { min-height: max(44px, 2.75rem); }
   .accountMessage { order: 1; flex-basis: 100%; padding-bottom: 0.25rem; }

@@ -237,7 +237,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
   const headline = <>
-    <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={cap ? "" : undefined}>{cap ? "Market cap" : priceLabel}</span>
+    <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>{cap ? "Market cap" : priceLabel}</span>
     <PriceSlot price={lead} reserve={leadReserve} />
     <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
@@ -415,14 +415,14 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        <b>{buyShare}%</b> buying<span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+        Buying <b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
       </span>
       {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
-          The percentages either side say how the window split; this says how much it was, and a
+          The amounts either side say how the window split; this says how much it was, and a
           window named here cannot be mistaken for the range the chart happens to be showing. */}
       <span className={styles.pressureNet}>{amountsHidden ? HIDDEN_AMOUNT : netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
+        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.sold))}</b> Selling
       </span>
     </p>
     {/* A trade the read could not price is left out of the split rather than counted as nothing, and

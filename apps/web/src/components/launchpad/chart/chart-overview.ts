@@ -4,7 +4,9 @@ import { CHART_INTERVALS, type ChartInterval } from "./chart-model.ts";
 /** Leave room for the price scale and the newest bar. Count occupied buckets, not elapsed minutes. */
 export function overviewInterval(times: readonly number[], source: ChartInterval, width: number): ChartInterval {
   if (source === "1s" || width <= 0) return source;
-  const capacity = Math.max(24, Math.floor((width - 120) / 5));
+  // Match barFit's minimum readable spacing. On narrow plots an oversized
+  // gutter can turn six hours of five-minute bars into just 24 candles.
+  const capacity = Math.max(24, width <= 500 ? Math.floor((width - 84) / 4) : Math.floor((width - 120) / 5));
   let previous = source;
   for (const interval of CHART_INTERVALS) {
     if (candleIntervalMs(interval) < candleIntervalMs(source)) continue;

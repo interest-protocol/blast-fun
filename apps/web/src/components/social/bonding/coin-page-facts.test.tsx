@@ -199,8 +199,8 @@ test("the bar's buying side is the buying side, dollars and wallets both", () =>
   assert.equal(sell?.getAttribute("width"), "10");
   const buySide = doc.querySelector('[class*="pressureBuySide"]')?.textContent;
   const sellSide = doc.querySelector('[class*="pressureSellSide"]')?.textContent;
-  assert.equal(buySide, "90% buying3 wallets", "the buying side carries the buyers");
-  assert.equal(sellSide, "7 walletsselling 10%", "the selling side carries the sellers");
+  assert.equal(buySide, "Buying $9003 wallets", "the buying side carries the buyers");
+  assert.equal(sellSide, "7 wallets$100 Selling", "the selling side carries the sellers");
   const spoken = doc.querySelector("svg[class*=pressureTrack]")?.getAttribute("aria-label");
   assert.equal(spoken, "Buying 90% of the window's dollars, selling 10%");
 });
@@ -242,7 +242,7 @@ test("a side the read could not price is not a side that sold nothing", () => {
 // it left out rather than folding them in at zero.
 test("a partly unpriced window counts what it can and says what it left out", () => {
   const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 2, sellers: 2, bought: [trade("900"), trade(null)], sold: [trade("100")] } });
-  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "90% buying2 wallets");
+  assert.equal(doc.querySelector('[class*="pressureBuySide"]')?.textContent, "Buying $9002 wallets");
   assert.match(doc.body.textContent ?? "", /1 trade left out: no price/);
 });
 

@@ -282,7 +282,7 @@ test("an inline sale form keeps the global sheet actions and does not steal focu
 });
 
 
-test("a graduated page uses the shared swap with both coin pickers, flip and independent shell actions", async (t) => {
+test("a graduated page uses the shared swap with both coin pickers, Buy and Sell, and independent shell actions", async (t) => {
   const { click } = await mount(t, { inline: "graduated" });
   const panel = document.querySelector("[data-inline-trade]")!;
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /USDC/);
@@ -296,10 +296,13 @@ test("a graduated page uses the shared swap with both coin pickers, flip and ind
   await act(async () => sui.click());
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /SUI/);
   assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /GRAD/);
-  const flip = panel.querySelector<HTMLButtonElement>('[data-flip]');
-  assert.ok(flip);
-  await act(async () => flip.click());
+  const directions = panel.querySelectorAll<HTMLButtonElement>('[aria-label="Trade direction"] button');
+  assert.deepEqual(Array.from(directions, button => button.textContent), ["Buy", "Sell"]);
+  assert.equal(directions[0]?.getAttribute("aria-pressed"), "true");
+  await act(async () => directions[1]!.click());
+  assert.equal(directions[1]?.getAttribute("aria-pressed"), "true");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);
+  assert.match(panel.querySelector('[data-coin-pick="out"]')?.textContent ?? "", /SUI/);
   await click("Header Swap");
   assert.ok(document.querySelector('[role="dialog"]'), "page form leaves the shell swap action intact");
   assert.match(panel.querySelector('[data-coin-pick="in"]')?.textContent ?? "", /GRAD/);

@@ -393,7 +393,7 @@
 .compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] button { padding-inline: .125rem; min-inline-size: 0; }
 .compactTools[data-phone-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 44px; }
 .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { padding-inline: 0; }
-.compactTools[data-phone-tools] .quickRanges { flex: 1 1 0; min-inline-size: 11rem; }
+.compactTools[data-phone-tools] .quickRanges { flex: 1 1 0; min-inline-size: 0; }
 .quickRanges button { padding-inline: .125rem; font-size: .8125rem; }
 .compactTools[data-phone-tools] .phoneTraders, .compactTools[data-phone-tools] .filterTrigger {
   --control-pad-start: 0;
@@ -428,3 +428,36 @@
   .compactTools[data-range-tools] .tradersIcon svg { width: 1.125rem; height: 1.125rem; }
   .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
 }
+
+.compactTools[data-range-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 2.25rem; }
+.compactTools[data-phone-tools] .phoneTraders[data-ui-button],
+.compactTools[data-phone-tools] .expand[data-ui-button] { inline-size: 44px; min-block-size: 44px; }
+
+@container (width < 23rem) {
+  .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { inline-size: 44px; }
+  .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] svg { display: none; }
+  .compactHead .compactTools[data-phone-tools] { gap: 0; }
+}
+
+.fullChart[open] {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  padding: max(.5rem, env(safe-area-inset-top)) env(safe-area-inset-right) max(.5rem, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  background: var(--bg);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+:global(body):has(.fullChart[open]) { overflow: hidden; }
+.fullChart .chart[data-compact-chart] { --kline-grow: 0px; }
+.fullChart .plotStage [data-kline-plot] {
+  block-size: max(12rem, 100dvh - var(--full-chart-chrome, 7rem) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.fullChart .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 12rem; }
+.fullChart .compactHead { padding-inline: .5rem; }

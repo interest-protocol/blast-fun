@@ -213,7 +213,7 @@ test("a few bars widen and sit mid-plot; many fill it from the right", () => {
 });
 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
-  assert.deepEqual(barFit(280, 1000), { space: 5, offset: 12 });
+  assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
   assert.deepEqual(barFit(280, 2), { space: 24, offset: 116 });
 });
 

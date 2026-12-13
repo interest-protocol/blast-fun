@@ -579,9 +579,9 @@ function useBucketStart(interval: CandleInterval): number {
 /** A readable initial viewport from barFit; dense histories scroll from their newest bar. */
 function fitBars(chart: Chart, element: HTMLElement | null, count: number, showActivity = false) {
   if (!element || count === 0) return;
-  // The axis can grow after fitting when the launch low changes its precision.
-  // Reserve that width plus a small left gutter so the first candle stays on screen.
-  const scale = Math.max(96, chart.getSize("candle_pane", "yAxis")?.width ?? 0);
+  // Fit to the rendered labels. A fixed desktop allowance wasted up to a fifth
+  // of a phone plot. Keep the left gutter for precision changes at the launch low.
+  const scale = Math.max(48, chart.getSize("candle_pane", "yAxis")?.width || 72);
   const { space, offset } = barFit(element.clientWidth - scale - 12, count);
   chart.setBarSpace(space);
   chart.setOffsetRightDistance(offset);

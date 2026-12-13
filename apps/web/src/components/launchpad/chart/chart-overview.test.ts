@@ -26,3 +26,9 @@ test("two bursts months apart can recover their original move without fetching e
   assert.equal(burstInterval(hours(22), "1h"), undefined);
   assert.equal(burstInterval([], "1h"), undefined);
 });
+
+test("a phone keeps the five-minute swings of a six-hour session when they fit", () => {
+  const session = Array.from({ length: 72 }, (_, index) => index * 300_000);
+  assert.equal(overviewInterval(session, "5m", 374), "5m");
+  assert.equal(overviewInterval(session, "5m", 304), "15m");
+});
