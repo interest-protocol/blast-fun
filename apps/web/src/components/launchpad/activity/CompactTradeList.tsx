@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { explorerTransactionUrl as socialTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { bxAgo, countWords } from "@blast/core/lib/format.ts";
@@ -49,7 +50,7 @@ export function Transaction({ digest, explorer }: Readonly<{ digest: string; exp
 }
 
 export function TradeListSkeleton({ count = RECENT_TRADES_LIMIT }: Readonly<{ count?: number }> = {}) {
-  return <SkeletonRows label="Reading trades" count={count} className={`${styles.tradeList} ${styles.tradeLoading}`} rowClassName={styles.tradeRow}>
+  return <SkeletonRows label="Reading trades" count={count} className={clsx(styles.tradeList, styles.tradeLoading)} rowClassName={styles.tradeRow}>
     <span className={styles.tradeType}><SkeletonText>Buy or sell</SkeletonText></span>
     <span className={styles.trader}>
       <SkeletonBox className={styles.defaultAvatar} round />

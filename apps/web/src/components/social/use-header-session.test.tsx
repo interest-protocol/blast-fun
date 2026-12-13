@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -20,7 +21,7 @@ const signedIn: HeaderSession = { ...signedOut, signedIn: true, viewer };
 function Header({ initial, live }: { initial: HeaderSession | null; live: HeaderSession }) {
   const session = useHeaderSession(initial, live, async () => {});
   return <AppRouterContext value={router}><PathnameContext value="/presale/test">
-    <AppShell {...session} portfolio={{ status: "loading" }} signInHref="/sign-in" overlays={<button data-test-sign-out onClick={session.onSignOut} type="button">Log out</button>}><p>Presale</p></AppShell>
+    <AppShell {...session} portfolio={{ status: "loading" }} signInHref="/sign-in" overlays={<ButtonBase data-test-sign-out onClick={session.onSignOut}>Log out</ButtonBase>}><p>Presale</p></AppShell>
   </PathnameContext></AppRouterContext>;
 }
 

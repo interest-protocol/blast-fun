@@ -16,7 +16,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
-import { ChevIcon } from "../profile/icons";
+import { ChevIcon } from "../profile/ProfileIcons";
 import { useCommitClock } from "../commit/commit-clock";
 import { PresaleMark } from "../profile/parts";
 import styles from "../profile/Profile.module.css";

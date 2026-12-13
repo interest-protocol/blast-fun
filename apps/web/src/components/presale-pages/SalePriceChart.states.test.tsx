@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
@@ -44,7 +45,7 @@ test("a failed presale price read retries into a confirmed empty period without 
     container.remove();
     globalThis.fetch = previousFetch;
   });
-  await act(async () => root.render(withQueryClient(client, <SalePriceChart sale={sale} trade={<button>Trade</button>} />)));
+  await act(async () => root.render(withQueryClient(client, <SalePriceChart sale={sale} trade={<ButtonBase>Trade</ButtonBase>} />)));
   await until(() => container.querySelector('[role="alert"]') !== null);
   assert.match(container.querySelector('[role="alert"]')?.textContent ?? "", /Price history could not load/);
   assert.doesNotMatch(container.textContent!, /0\.00%/);
@@ -85,7 +86,7 @@ for (const outcome of ["success", "error"] as const) {
       globalThis.fetch = previousFetch;
     });
     const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
-    await act(async () => root.render(withQueryClient(client, <SalePriceChart sale={sale} trade={<button>Trade</button>} />)));
+    await act(async () => root.render(withQueryClient(client, <SalePriceChart sale={sale} trade={<ButtonBase>Trade</ButtonBase>} />)));
     await act(async () => { void client.refetchQueries({ queryKey: key, exact: true }); await tick(); });
     assert.equal(pending.length, 1);
     assert.equal(container.querySelector('[data-price-history]')?.getAttribute("data-price-history"), "available", "routine refresh preserves the valid cached chart");

@@ -1,3 +1,5 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
@@ -146,7 +148,7 @@ test("desktop discovery reflows without remounting the trade field and stays ope
   store.focus("A");
   function Market() { return <input aria-label="Retained trade amount" defaultValue="125.50" />; }
   function Data() { return <span data-discovery-reader="">Public market reader</span>; }
-  function Controls() { const { dispatch } = useWorkspace(); return <button onClick={() => dispatch.add(asset("B"))}>Select market B</button>; }
+  function Controls() { const { dispatch } = useWorkspace(); return <ButtonBase onClick={() => dispatch.add(asset("B"))}>Select market B</ButtonBase>; }
   const page = await mounted(async () => ({ kind: "account", account_id: "rail", store }), undefined, { panel: Market, data: { Coins: Data }, controls: <Controls /> });
   try {
     const doc = page.dom.window.document;
@@ -1193,9 +1195,9 @@ test("explicit close leaves its exact slot empty, preserves other focus and shel
   const seed = managementSeed();
   function Panel({ panel }: { panel: import("@blast/core/modules/social/blast-workspace/setup.ts").PanelSetup }) {
     return (
-      <button aria-label={`Draft ${panel.panel_id}`}>
+      <ButtonBase aria-label={`Draft ${panel.panel_id}`}>
         {panel.coin.trade.buy.typed}
-      </button>
+      </ButtonBase>
     );
   }
   const page = await mounted(guest, seed.bytes, { panel: Panel });
@@ -1255,7 +1257,7 @@ test("rapid Add and promotion use canonical identity, preserve setup, and focus 
     return (
       <div>
         {["E", "B", "D"].map((id) => (
-          <button
+          <ButtonBase
             key={id}
             onClick={() =>
               dispatch.add({
@@ -1268,7 +1270,7 @@ test("rapid Add and promotion use canonical identity, preserve setup, and focus 
             }
           >
             Add {id}
-          </button>
+          </ButtonBase>
         ))}
       </div>
     );
@@ -1321,7 +1323,7 @@ test("a cold Sell renderer focuses its inline amount when ready without opening 
   const ColdPanel = lazy(() => ready.promise);
   function Controls() {
     const { dispatch } = useWorkspace();
-    return <><button type="button" onClick={() => dispatch.openOnSell({ panel_id: "new-A", chain: "sui", network: "mainnet", coin_type: "0x2::coin::A", presale_id: null })}>Sell A</button><button type="button" onClick={() => dispatch.setCapacity(2)}>Two panels</button></>;
+    return <><ButtonBase onClick={() => dispatch.openOnSell({ panel_id: "new-A", chain: "sui", network: "mainnet", coin_type: "0x2::coin::A", presale_id: null })}>Sell A</ButtonBase><ButtonBase onClick={() => dispatch.setCapacity(2)}>Two panels</ButtonBase></>;
   }
   const ReadyPanel: NonNullable<WorkspaceSlots["panel"]> = ({ panel }) => <label>{panel.coin.trade.side} amount<input aria-label="Trade amount in USD" defaultValue={panel.coin.trade.sell.typed} /></label>;
   const page = await mounted(guest, undefined, { controls: <Controls />, panel: ColdPanel });
@@ -1581,7 +1583,7 @@ test("account journal failure warns that latest edits will be lost on reload or 
   const page = await mounted(
     async () => ({ kind: "account", account_id: "quota-account" }),
     undefined,
-    { controls: <button onClick={() => {}}>Fixture</button> },
+    { controls: <ButtonBase onClick={() => {}}>Fixture</ButtonBase> },
     (storage) => ({
       getItem: (key) => storage.getItem(key),
       setItem: (key, value) => {
@@ -1677,7 +1679,7 @@ test("account save recovery keeps its deadline and write identity through docume
 test("closing a chart compacts the visible grid and Add panel refills the preserved logical slot", async () => {
   const store = createWorkspaceStore();
   for (const id of ["A", "B", "C", "D"]) store.add({panel_id:id,chain:"sui",network:"mainnet",coin_type:`0x2::coin::${id}`,presale_id:null});
-  function Data() { const {dispatch}=useWorkspace(); return <button onClick={()=>dispatch.add({panel_id:"E",chain:"sui",network:"mainnet",coin_type:"0x2::coin::E",presale_id:null})}>Choose E</button>; }
+  function Data() { const {dispatch}=useWorkspace(); return <ButtonBase onClick={()=>dispatch.add({panel_id:"E",chain:"sui",network:"mainnet",coin_type:"0x2::coin::E",presale_id:null})}>Choose E</ButtonBase>; }
   const page=await mounted(async()=>({kind:"account",account_id:"slots",store}),undefined,{data:{Coins:Data}});
   try {
     const doc=page.dom.window.document;
@@ -1697,7 +1699,7 @@ test("closing a chart compacts the visible grid and Add panel refills the preser
 test("opening a new coin replaces the selected slot and retains its draft", async () => {
   const store = managementSeed(4).store;
   const before = store.getSnapshot();
-  function Data() { const { dispatch } = useWorkspace(); return <button onClick={() => dispatch.add({ panel_id: "new", chain: "sui", network: "mainnet", coin_type: "0x2::coin::NEW", presale_id: null })}>Choose new</button>; }
+  function Data() { const { dispatch } = useWorkspace(); return <ButtonBase onClick={() => dispatch.add({ panel_id: "new", chain: "sui", network: "mainnet", coin_type: "0x2::coin::NEW", presale_id: null })}>Choose new</ButtonBase>; }
   const page = await mounted(async () => ({ kind: "account", account_id: "replacement-life", store }), undefined, { data: { Coins: Data } });
   try {
     await page.openPicker();
@@ -1722,7 +1724,7 @@ test("selected coin persists durably through account exit and cold restore", asy
   if(init?.method==="PUT") {const body=JSON.parse(String(init.body));remote=body.workspace;puts++;return Response.json({account_id:"a",sequence:body.sequence,revision:String(puts+1),saved_at_ms:1800000000000});}
   return Response.json({account_id:"a",workspace:remote,revision:"1",saved_at_ms:1800000000000});
  };
- function Data(){const {dispatch}=useWorkspace();return <button onClick={()=>dispatch.add({panel_id:"new",chain:"sui",network:"mainnet",coin_type:"0x2::coin::NEW",presale_id:null})}>Choose new</button>;}
+ function Data(){const {dispatch}=useWorkspace();return <ButtonBase onClick={()=>dispatch.add({panel_id:"new",chain:"sui",network:"mainnet",coin_type:"0x2::coin::NEW",presale_id:null})}>Choose new</ButtonBase>;}
  const page=await mounted(async()=>({kind:"account",account_id:"a"}),undefined,{data:{Coins:Data}});
  try {
     await page.openPicker();
@@ -1939,7 +1941,7 @@ test("Escape in Discover's search clears the text and keeps Discover open, the n
   store.setDataCollapsed(false);
   function Coins() {
     const [search, setSearch] = useState("pepe");
-    return <><input aria-label="Search coins" type="search" value={search} onChange={event => setSearch(event.currentTarget.value)} /><input aria-label="Hide small" type="checkbox" /><select aria-label="Sort"><option>New</option></select></>;
+    return <><input aria-label="Search coins" type="search" value={search} onChange={event => setSearch(event.currentTarget.value)} /><Checkbox aria-label="Hide small" /><select aria-label="Sort"><option>New</option></select></>;
   }
   let exits = 0;
   const page = await mounted(async () => ({ kind: "account", account_id: "focus-escape", store }), undefined, { data: { Coins } }, undefined, false, () => { exits += 1; });
@@ -2007,7 +2009,7 @@ test("Escape while picking a coin for a chart cancels the pick: Discover returns
   const { PanelAssetContext } = await import("./panels/panel-context");
   function Panel() {
     const change = useContext(PanelAssetContext);
-    return <button type="button" onClick={() => change?.()}>Change coin</button>;
+    return <ButtonBase onClick={() => change?.()}>Change coin</ButtonBase>;
   }
   function Coins() { return <input aria-label="Search coins" type="search" defaultValue="" />; }
   // Every snapshot opens in focus (Compare is retired); Discover open or closed before, and with text typed in the search first.

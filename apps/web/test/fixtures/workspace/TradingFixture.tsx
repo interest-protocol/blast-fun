@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { ShellPortfolioProvider } from "#web/components/social/shell-portfolio-context.tsx";
 import { NO_SHELL_PORTFOLIO } from "#web/components/social/shell-portfolio-context-model.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
@@ -104,18 +106,18 @@ export function TradingFixture() {
   const [states, setStates] = useState<Record<string, Scenario>>({ A: "ready", B: "empty", C: "zero", D: "stale" });
   const setState = useCallback((id: string, state: Scenario) => setStates(previous => ({ ...previous, [id]: state })), []);
   const resolve = useCallback<WorkspaceOwnerResolver>(async () => ({ kind: "guest" }), []);
-  return <Context value={{ states, setState }}><div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme="light" suppressHydrationWarning><ShellPrefsBoot nonce={null} /><QueryProvider><ListedKolsContext value={(holderPreview || tradePreview) ? kolCallsigns : []}><ViewerStateProvider active={(holderPreview || tradePreview) && holderSignedIn} getAccessToken={holderToken} resetKey={holderScope}><ShellPortfolioProvider value={shellPortfolio ? UNPRICED_SHELL_PORTFOLIO : NO_SHELL_PORTFOLIO}><AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in" overlays={<BlastModeHost accountState={portfolioPreview ? holderSignedIn ? { ...portfolioActor, sessionIdentity: holderScope } : { status: "ready", sessionStatus: "signed_out", account: null } : undefined} getAccessToken={portfolioPreview ? holderToken : undefined} resolveOwner={resolve} ownerKey="trading-fixture" slots={slots} />}><Entry /></AppShell></ShellPortfolioProvider></ViewerStateProvider></ListedKolsContext></QueryProvider></div></Context>;
+  return <Context value={{ states, setState }}><div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme="light" suppressHydrationWarning><ShellPrefsBoot nonce={null} /><QueryProvider><ListedKolsContext value={(holderPreview || tradePreview) ? kolCallsigns : []}><ViewerStateProvider active={(holderPreview || tradePreview) && holderSignedIn} getAccessToken={holderToken} resetKey={holderScope}><ShellPortfolioProvider value={shellPortfolio ? UNPRICED_SHELL_PORTFOLIO : NO_SHELL_PORTFOLIO}><AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in" overlays={<BlastModeHost accountState={portfolioPreview ? holderSignedIn ? { ...portfolioActor, sessionIdentity: holderScope } : { status: "ready", sessionStatus: "signed_out", account: null } : undefined} getAccessToken={portfolioPreview ? holderToken : undefined} resolveOwner={resolve} ownerKey="trading-fixture" slots={slots} />}><Entry /></AppShell></ShellPortfolioProvider></ViewerStateProvider></ListedKolsContext></QueryProvider></div></Context>;
 }
 function Entry() {
   const run = useShellActions();
-  return <div id="view"><h1>Trading workspace fixture</h1><p>Simulated data and wallet. Sending is disabled.</p><button id="trading-seed" type="button" className="btn btn-primary" onClick={() => {
+  return <div id="view"><h1>Trading workspace fixture</h1><p>Simulated data and wallet. Sending is disabled.</p><ButtonBase id="trading-seed" look="primary" onClick={() => {
     const store = createWorkspaceStore();store.setCapacity(4);store.setPresentation("compare");store.setDataCollapsed(false);
     coins.forEach((coin, index) => store.add({ panel_id: ids[index]!, coin_type: coin.coin_type, presale_id: null, chain: "sui", network: "mainnet" }, index));
     store.focus("A");
     const encoded = encodeWorkspace(store.getSnapshot());
     if (encoded.ok) localStorage.setItem(workspaceJournalKey({ actor: { kind: "guest" }, chain: "sui", network: "mainnet" }), encoded.bytes);
     window.location.reload();
-  }}>Seed four assets</button><button id="trading-open" type="button" className="btn btn-quiet" onClick={() => run("toggleBlastMode")}>Open Blast mode</button></div>;
+  }}>Seed four assets</ButtonBase><ButtonBase id="trading-open" look="quiet" onClick={() => run("toggleBlastMode")}>Open Blast mode</ButtonBase></div>;
 }
 function Probe() {
   const { dispatch } = useWorkspace();const fixture = useContext(Context)!;

@@ -134,7 +134,7 @@ export function SharedChartsFixture() {
           padding: 16,
           background: "var(--bg)",
           color: "var(--ink)",
-          minHeight: "100vh",
+          minHeight: "100dvh",
         }}
       >
         <h1>Shared TradingView verification</h1>

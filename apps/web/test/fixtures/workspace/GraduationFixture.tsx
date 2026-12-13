@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -319,13 +320,13 @@ function Entry({ ready }: Readonly<{ ready: boolean }>) {
         Controlled lifecycle, metadata and trading provider. No database or
         chain transaction.
       </p>
-      <button
-        className="btn btn-primary"
+      <ButtonBase
+        look="primary"
         disabled={!ready}
         onClick={() => run("toggleBlastMode")}
       >
         Open graduation workspace
-      </button>
+      </ButtonBase>
     </div>
   );
 }
@@ -377,14 +378,14 @@ function Controls({
           ))}
         </select>
       </label>{" "}
-      <button
-        className="btn btn-quiet btn-sm"
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => dispatch.setCapacity(1)}
       >
         Retain presale
-      </button>{" "}
-      <button
-        className="btn btn-quiet btn-sm"
+      </ButtonBase>{" "}
+      <ButtonBase
+        look="smallQuiet"
         onClick={() =>
           dispatch.add({
             panel_id: "readded",
@@ -394,9 +395,9 @@ function Controls({
         }
       >
         Present coin identity
-      </button>{" "}
-      <button
-        className="btn btn-quiet btn-sm"
+      </ButtonBase>{" "}
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => {
           const panel = snapshot.panels.P!;
           dispatch.patchPanel("P", {
@@ -408,7 +409,7 @@ function Controls({
         }}
       >
         Remember Trades tab
-      </button>
+      </ButtonBase>
       <output data-counts style={{ display: "block" }}>
         {JSON.stringify(counts)}
       </output>

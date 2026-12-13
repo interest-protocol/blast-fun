@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import styles from "./SettingsView.module.css";
 
@@ -26,14 +27,13 @@ export function Switch({
       />
     );
   return (
-    <button
+    <ButtonBase
       aria-checked={on}
       aria-label={label}
       className={styles.switch}
       disabled={disabled}
       onClick={() => onChange(!on)}
       role="switch"
-      type="button"
     />
   );
 }

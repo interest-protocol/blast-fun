@@ -47,7 +47,7 @@ import { PresaleCover } from "./PresaleCover";
 import { PresaleSocialProof } from "./PresaleSocialProof";
 import { useFundingCue } from "./use-funding-cue";
 import { CspStyles } from "./csp-style";
-import { cx } from "./cx";
+import { cx, presaleSlots } from "./cx";
 import { PHASE_LABEL, barStage, ended } from "@blast/core/modules/presale/presentation.ts";
 import { NO_ACCESS_TOKEN, useNow, useViewerPresales, type ViewerPresales } from "./presales-client";
 
@@ -139,7 +139,7 @@ export function PresaleRow({ sale, now, viewer }: Readonly<{ sale: SocialPresale
   const funding = catalogFunding(sale);
   const fundingDescriptionId = useId();
   return (
-    <Link aria-describedby={fundingDescriptionId} data-list-row={sale.presale_id} className={cx("card srow2")} href={`/presale/${sale.presale_id}`}>
+    <Link aria-describedby={fundingDescriptionId} data-list-row={sale.presale_id} className={cx(presaleSlots.saleRow)} href={`/presale/${sale.presale_id}`}>
       <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={40} />
       <span className={cx("sr-name")}>
         <SaleTitle sale={sale} />
@@ -239,7 +239,7 @@ export function PresaleCard({ sale, now, viewer, showStatus = false }: Readonly<
   const interested = upcoming && sale.interested > 0;
   return (
     <article data-list-row={sale.presale_id} className={cx("card presale-tile")}>
-      <Link aria-describedby={fundingDescriptionId} aria-label={`View ${sale.name} presale`} className={cx("tile-link")} href={`/presale/${sale.presale_id}`}>
+      <Link aria-describedby={fundingDescriptionId} aria-label={`View ${sale.name} presale`} className={cx(presaleSlots.tileLink)} href={`/presale/${sale.presale_id}`}>
         <PresaleCover className={cx("tile-cover")} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
         <span className={cx("tile-identity")}>
           <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={50} />
@@ -393,7 +393,7 @@ function EmptyPresales({ scope, status, signedIn, watchTotal, showAllHref, onSho
     <EmptyState action={<SignInButton />} framed title={scope === "watch" ? "Your watchlist" : "Presales backed by people you follow"}>
       Sign in to see {scope === "watch" ? "your saved presales" : "these presales"}, or{" "}
       <Link
-        className={cx("empty-link")}
+        className={cx(presaleSlots.emptyLink)}
         href={showAllHref}
         onClick={(event) => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -477,7 +477,7 @@ function PresaleListContent({ revealFloor, shownCountRef, search, onClearSearch,
       <PresaleSearchCoverage search={search} matches={rows.length} count={catalogCount} partial={hasNext || scope !== "all"} />
       {moreFailure && <p className={cx("more-failure")} role="alert">{moreFailure}</p>}
       {canReveal ? (
-        <Button className={cx("more")} disabled={more || loading} onClick={reveal}>
+        <Button className={cx(presaleSlots.more)} disabled={more || loading} onClick={reveal}>
           {more ? <LoadingIndicator label="Loading more presales">Show more</LoadingIndicator> : "Show more"}
         </Button>
       ) : null}

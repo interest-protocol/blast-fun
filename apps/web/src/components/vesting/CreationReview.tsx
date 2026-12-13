@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Sheet, SheetClose, SheetHeading, SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -53,9 +54,9 @@ export function CreationReview({ review, setReview, wallet, confirm, error, pend
         </div> : null}
         {pending && review ? <p role="status">Submitted. Awaiting confirmation. <a href={`https://suiscan.xyz/mainnet/tx/${review.attempt.digest}`} target="_blank" rel="noreferrer">View original transaction</a></p> : null}
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        <button className="btn btn-primary" disabled={wallet.busy} onClick={() => void create()} type="button">
+        <ButtonBase look="primary" disabled={wallet.busy} onClick={() => void create()}>
           <LoadingIndicator label={wallet.phase} loading={wallet.busy}>{pending ? "Check transaction status" : "Create vesting in wallet"}</LoadingIndicator>
-        </button>
+        </ButtonBase>
       </SheetCta>
     </Sheet>
   );

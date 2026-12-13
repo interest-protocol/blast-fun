@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { registerHooks } from "node:module";
@@ -70,7 +71,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   const root = createRoot(container);
   function Host() {
     const host = useCommitHost({ presaleDeployed: true, balances: { version: 0, changed: provider.moved } });
-    return <><button onClick={() => host.overlays.openCommitTo?.(provider.detail.presale.presale_id, null)}>Open commit</button>{host.node}</>;
+    return <><ButtonBase onClick={() => host.overlays.openCommitTo?.(provider.detail.presale.presale_id, null)}>Open commit</ButtonBase>{host.node}</>;
   }
   const render = () => root.render(withQueryClient(client, <AppRouterContext value={router}>
     <SocialViewerProvider signedIn callsign="original" getAccessToken={ownerToken}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>

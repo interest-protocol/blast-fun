@@ -1,4 +1,5 @@
 "use client";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { quoteDisplaySymbol } from "./quote-coins";
 
 import { useMemo, type ReactNode } from "react";
@@ -11,7 +12,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 
 import { issuesOf, useCreateState, type CreateState } from "./create-store";
 import { draftPrices, premiumText } from "./create-money";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { CoinMark, MobilePreview } from "./fields";
 import { checklistOf } from "./create-preview-model";
@@ -107,7 +108,7 @@ function Summary({ state }: Readonly<{ state: CreateState }>) {
 /** Raise's Continue: under the Summary in the right column, pinned above the tab bar on phones. */
 function ContinueAction({ state }: Readonly<{ state: CreateState }>) {
   return (
-    <Button className={cx("cr-aside-cta")} loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} size="lg" variant="primary">
+    <Button className={cx(createSlots.asideCta)} loading={state.phase === "loading"} loadingLabel="Loading your draft" onClick={() => goToStep("details")} size="lg" variant="primary">
       Continue
     </Button>
   );
@@ -154,7 +155,7 @@ export function Readiness({ issues, state }: Readonly<{ issues: readonly CreateI
             <span aria-hidden="true" className={cx("ic")} />
             <span className={cx("t")}>
               <b>{label}</b>
-              {open.map((issue) => <button aria-label={`${label}: ${issue.message}`} key={issue.path} onClick={() => review([issue])} type="button">{issue.message}</button>)}
+              {open.map((issue) => <ButtonBase aria-label={`${label}: ${issue.message}`} key={issue.path} onClick={() => review([issue])}>{issue.message}</ButtonBase>)}
             </span>
           </li>
         ))}

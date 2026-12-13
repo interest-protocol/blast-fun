@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 
 import {
@@ -198,7 +200,7 @@ export function PresaleFixture() {
     setPending,
   };
   return (
-    <div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme="light">
+    <div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme="light">
       <QueryProvider>
         <Fixture value={state}>
           <FeedOverlaysProvider value={{ commitKit: kit, claimPath }}>
@@ -252,23 +254,21 @@ function Entry({ guest }: Readonly<{ guest: () => void }>) {
         Controlled presale read/provider fixture · observer only · no financial
         transaction.
       </p>
-      <button
-        className="btn btn-primary"
-        type="button"
+      <ButtonBase
+        look="primary"
         onClick={() => run("toggleBlastMode")}
       >
         Open presale workspace
-      </button>
-      <button className="btn btn-quiet" type="button" onClick={guest}>
+      </ButtonBase>
+      <ButtonBase look="quiet" onClick={guest}>
         Use confirmed guest journal
-      </button>
-      <button
-        className="btn btn-quiet"
-        type="button"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => state.setSignedIn(false)}
       >
         Resume confirmed guest journal
-      </button>
+      </ButtonBase>
       <p>
         Observer sends {state.sends} · sign-in requests {state.signIns} · claims{" "}
         {state.claims}
@@ -299,16 +299,14 @@ function Controls() {
           ))}
         </select>
       </label>
-      <button
-        className="btn btn-quiet btn-sm"
-        type="button"
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => setShellPref("amountsHidden", !amountsHidden)}
       >
         {amountsHidden ? "Show amounts" : "Hide amounts"}
-      </button>
-      <button
-        className="btn btn-quiet btn-sm"
-        type="button"
+      </ButtonBase>
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => {
           const panel = snapshot.panels.P!;
           dispatch.patchPanel("P", {
@@ -320,15 +318,14 @@ function Controls() {
         }}
       >
         Hide all presale tabs
-      </button>
+      </ButtonBase>
       {state.pending && (
-        <button
-          className="btn btn-quiet btn-sm"
-          type="button"
+        <ButtonBase
+          look="smallQuiet"
           onClick={state.pending}
         >
           Resolve observer refusal
-        </button>
+        </ButtonBase>
       )}
       <pre data-setup="" style={{ display: "none" }}>
         {JSON.stringify(snapshot)}

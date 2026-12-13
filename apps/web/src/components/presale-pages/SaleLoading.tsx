@@ -19,7 +19,7 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   const [nowMs] = useState(() => Date.now());
   const cached = presaleId ? client.getQueryData<SocialPresaleDetail>(queryKeys.presales.detail(presaleId)) : undefined;
   if (cached && cached.presale?.presale_id === presaleId && cached.raise && cached.backers) {
-    return <div aria-busy="true" aria-label="Refreshing presale" inert><SaleView detail={cached} nowMs={nowMs} timingPending viewerEntry={null} /></div>;
+    return <div aria-busy="true" role="status" aria-label="Refreshing presale" inert><SaleView detail={cached} nowMs={nowMs} timingPending viewerEntry={null} /></div>;
   }
   return <SaleSkeleton />;
 }
@@ -29,7 +29,7 @@ export function SaleSkeleton({ listed }: Readonly<{ listed?: boolean }>) {
   return (
     <div
       aria-busy="true"
-      aria-label="Loading presale"
+      role="status" aria-label="Loading presale"
       className={cx("sale-page")}
       data-route-loading="sale"
       data-sale-page=""

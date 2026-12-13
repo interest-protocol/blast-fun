@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "./ButtonBase.tsx";
 import clsx from "clsx";
 import Link from "next/link";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
@@ -35,7 +36,7 @@ function ButtonControl({
   onClickCapture, onKeyDownCapture, ...props
 }: ButtonOwnProps & { size?: ButtonSize | "touch" }) {
   const unavailable = disabled || loading || props["aria-disabled"] === true || props["aria-disabled"] === "true" || props["aria-busy"] === true || props["aria-busy"] === "true";
-  return <button
+  return <ButtonBase
     {...props}
     type={type}
     className={clsx(styles.button, className)}
@@ -55,7 +56,7 @@ function ButtonControl({
     }}
   >
     {loading ? <LoadingIndicator label={loadingLabel!}>{children}</LoadingIndicator> : children}
-  </button>;
+  </ButtonBase>;
 }
 
 /** Labelled buttons take the shared control sizes; `touch` stays with the icon-only controls. */

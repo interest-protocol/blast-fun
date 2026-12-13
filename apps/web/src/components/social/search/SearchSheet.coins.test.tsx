@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
@@ -34,7 +35,7 @@ const ANSWER: SocialSearchResponse = {
 function CoinOpener({ opened }: Readonly<{ opened: (string | undefined)[] }>) {
   useShellAction("openCoin", (key) => void opened.push(key));
   const run = useShellActions();
-  return <button data-open-search onClick={() => run("openSearch")} type="button">Search</button>;
+  return <ButtonBase data-open-search onClick={() => run("openSearch")}>Search</ButtonBase>;
 }
 
 async function mount(t: TestContext, coin: SocialTradeCoin) {

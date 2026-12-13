@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -42,7 +44,7 @@ import { RewardsSection } from "../rewards/RewardsPage";
 import { VestingOverview } from "#web/components/vesting/VestingOverview.tsx";
 import type { RewardCoinView, RewardPayoutView } from "../rewards/rewards-model";
 import { sparkOf } from "../prices/price-client";
-import { ChevIcon, GlobeIcon, LockIcon } from "../profile/icons";
+import { ChevIcon, GlobeIcon, LockIcon } from "../profile/ProfileIcons";
 import { positionView, vestingView, type HoldingCoin } from "../profile/profile-model";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -766,14 +768,14 @@ function CoinRowAction({ coin, target, label, onOpen, children }: Readonly<{
   children: ReactNode;
 }>) {
   // A page is a real link (new tab, long-press); the sheet is a dialog button; an unpriced, uncurated coin opens nothing.
-  if (coin.postQuantum && target) return <div className={`${styles.row} coinActionSurface`} data-list-row={coin.key} data-k={coin.key}>
+  if (coin.postQuantum && target) return <div className={clsx(styles.row, "coinActionSurface")} data-list-row={coin.key} data-k={coin.key}>
     {children}
     {target.kind === "page"
-      ? <IntentLink aria-label={label} className="coinPrimaryAction" href={target.href} />
-      : <button aria-haspopup="dialog" aria-label={label} className="coinPrimaryAction" onClick={onOpen} type="button" />}
+      ? <IntentLink aria-label={label} className={uiSlots.coinAction} href={target.href} />
+      : <ButtonBase aria-haspopup="dialog" aria-label={label} className={uiSlots.coinAction} onClick={onOpen} />}
   </div>;
   if (target?.kind === "page") return <IntentLink aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} href={target.href}>{children}</IntentLink>;
-  if (target) return <button aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen} type="button">{children}</button>;
+  if (target) return <ButtonBase aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen}>{children}</ButtonBase>;
   return <div className={styles.row} data-list-row={coin.key} data-k={coin.key}>{children}</div>;
 }
 

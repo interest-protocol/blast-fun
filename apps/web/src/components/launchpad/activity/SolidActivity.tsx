@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useLayoutEffect, useRef } from "react";
 
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
@@ -76,7 +77,7 @@ export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: So
     <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
       <span aria-hidden="true" className={styles.fill} ref={fill} />
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
-      <span className={`${styles.amount} ticker`}>
+      <span className={clsx(styles.amount, "ticker")}>
         {amount === null ? LABEL[cue.kind] : <>
           <span className="sr-only">{LABEL[cue.kind]} </span>
           {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}

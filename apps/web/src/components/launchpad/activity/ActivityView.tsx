@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -265,9 +266,9 @@ function FlowSummary({ view, window, units, onWindow }: Readonly<{ view: FlowVie
     <div className={styles.body}>
       <div className={styles.windows} role="group" aria-label="Flow window">
         {WINDOW_NAMES.map((name) => (
-          <button key={name} className={styles.window} type="button" aria-pressed={name === window} onClick={() => onWindow(name)}>
+          <ButtonBase key={name} className={styles.window} aria-pressed={name === window} onClick={() => onWindow(name)}>
             {name === "all" ? "All time" : name}
-          </button>
+          </ButtonBase>
         ))}
       </div>
       <p className={styles.note}>Bonding curve trades only. Opening-round settlement is excluded.</p>
@@ -285,9 +286,9 @@ function Newer({ onShow, subject }: Readonly<{ onShow: () => void; subject: stri
   return (
     <p className={styles.note} role="status">
       Newer {subject} is available.{" "}
-      <button className={styles.textButton} type="button" onClick={onShow}>
+      <ButtonBase className={styles.textButton} onClick={onShow}>
         Show latest
-      </button>
+      </ButtonBase>
     </p>
   );
 }
@@ -307,9 +308,9 @@ function More({
         </p>
       ) : null}
       {view.next ? (
-        <button className={styles.button} type="button" onClick={onMore} disabled={pending} aria-busy={pending || undefined}>
+        <ButtonBase className={styles.button} onClick={onMore} disabled={pending} aria-busy={pending || undefined}>
           {pending ? <LoadingIndicator label={`Loading older ${subject}`}>Load older {subject}</LoadingIndicator> : `Load older ${subject}`}
-        </button>
+        </ButtonBase>
       ) : null}
     </>
   );
@@ -414,15 +415,14 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
         </DataState>
       </section>
       <LaunchActivity props={props} />
-      <button
+      <ButtonBase
         className={styles.button}
-        type="button"
         onClick={props.onRefresh}
         disabled={pending === "refresh"}
         aria-busy={pending === "refresh" || undefined}
       >
         {pending === "refresh" ? <LoadingIndicator label="Refreshing activity">Refresh activity</LoadingIndicator> : "Refresh activity"}
-      </button>
+      </ButtonBase>
     </div>
   );
 }

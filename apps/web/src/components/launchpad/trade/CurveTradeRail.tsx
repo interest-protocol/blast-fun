@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useId, useSyncExternalStore } from "react";
 
 import { splitDiagnostic } from "#web/lib/errors.ts";
@@ -164,10 +165,9 @@ export function CurveTradeRail() {
     <div className={styles.rail}>
       <div className={styles.tabs} role="tablist" aria-label="Trade direction">
         {(["buy", "sell"] as const).map((entry) => (
-          <button
+          <ButtonBase
             key={entry}
             id={`trade-tab-${entry}`}
-            type="button"
             role="tab"
             className={styles.tab}
             aria-selected={direction === entry}
@@ -175,7 +175,7 @@ export function CurveTradeRail() {
             onClick={() => setDirection(entry)}
           >
             {entry === "buy" ? "Buy" : "Sell"}
-          </button>
+          </ButtonBase>
         ))}
       </div>
 
@@ -221,9 +221,9 @@ function CurveActions({ state, controller, kinds, unresolved, canReview, verb, g
               <StatusText tone="caution">{state.notice.message}</StatusText>
             </p>
           ) : null}
-          <button type="button" className={styles.primary} disabled={!canReview} onClick={() => controller.submit()}>
+          <ButtonBase className={styles.primary} disabled={!canReview} onClick={() => controller.submit()}>
             Review {verb.toLowerCase()}
-          </button>
+          </ButtonBase>
         </>
       ) : null}
       {state.phase === "choosing-signer" ? (
@@ -231,13 +231,13 @@ function CurveActions({ state, controller, kinds, unresolved, canReview, verb, g
 
           <div className={styles.actions}>
             {kinds.map((kind) => (
-              <button key={kind} type="button" className={styles.secondary} disabled={unresolved !== null} onClick={() => controller.chooseSigner(kind)}>
+              <ButtonBase key={kind} className={styles.secondary} disabled={unresolved !== null} onClick={() => controller.chooseSigner(kind)}>
                 {SIGNER_LABELS[kind]}
-              </button>
+              </ButtonBase>
             ))}
-            <button type="button" className={styles.quiet} onClick={controller.cancel}>
+            <ButtonBase className={styles.quiet} onClick={controller.cancel}>
               Cancel
-            </button>
+            </ButtonBase>
           </div>
         </div>
       ) : null}
@@ -265,9 +265,9 @@ function CurveActions({ state, controller, kinds, unresolved, canReview, verb, g
               View the transaction
             </a>
           ) : null}
-          <button type="button" className={styles.secondary} onClick={controller.acknowledge}>
+          <ButtonBase className={styles.secondary} onClick={controller.acknowledge}>
             Trade again
-          </button>
+          </ButtonBase>
         </div>
       ) : null}
       {guidance ? <CurveGuidance state={state} controller={controller} unresolved={unresolved} guidance={guidance} refresh={refresh} /> : null}
@@ -305,12 +305,12 @@ function CurveReview({ state, controller, unresolved, verb }: Readonly<{
         ))}
       </dl>
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} disabled={unresolved !== null} onClick={() => controller.approve(state.review.id)}>
+        <ButtonBase className={styles.primary} disabled={unresolved !== null} onClick={() => controller.approve(state.review.id)}>
           {verb} and sign
-        </button>
-        <button type="button" className={styles.quiet} onClick={controller.cancel}>
+        </ButtonBase>
+        <ButtonBase className={styles.quiet} onClick={controller.cancel}>
           Cancel
-        </button>
+        </ButtonBase>
       </div>
 
     </div>
@@ -332,17 +332,16 @@ function CurveGuidance({ state, controller, unresolved, guidance, refresh }: Rea
       <div className={styles.actions}>
         {state.phase === "ambiguous" ? (
           // Reconciles by the transaction digest only: it never signs or submits again.
-          <button type="button" className={styles.secondary} onClick={controller.recheck}>
+          <ButtonBase className={styles.secondary} onClick={controller.recheck}>
             Reconcile and continue
-          </button>
+          </ButtonBase>
         ) : guidance.action === "stop" || guidance.action === "route" ? (
-          <button type="button" className={styles.secondary} onClick={() => (refresh(), controller.cancel())}>
+          <ButtonBase className={styles.secondary} onClick={() => (refresh(), controller.cancel())}>
             Back
-          </button>
+          </ButtonBase>
         ) : (
           <>
-            <button
-              type="button"
+            <ButtonBase
               className={styles.secondary}
               disabled={unresolved !== null}
               onClick={() => {
@@ -351,10 +350,10 @@ function CurveGuidance({ state, controller, unresolved, guidance, refresh }: Rea
               }}
             >
               Review again
-            </button>
-            <button type="button" className={styles.quiet} onClick={state.phase === "blocked" ? controller.cancel : controller.acknowledge}>
+            </ButtonBase>
+            <ButtonBase className={styles.quiet} onClick={state.phase === "blocked" ? controller.cancel : controller.acknowledge}>
               Change the amount
-            </button>
+            </ButtonBase>
           </>
         )}
       </div>
@@ -371,9 +370,9 @@ function CurveReadStatus({ curve, input, direction, live, refresh }: Readonly<{ 
     ) : curve.status === "unavailable" ? (
       <div className={styles.notice}>
         <StatusText tone="caution">{curve.message}</StatusText>
-        <button type="button" className={styles.secondary} onClick={refresh}>
+        <ButtonBase className={styles.secondary} onClick={refresh}>
           Read the curve again
-        </button>
+        </ButtonBase>
       </div>
     ) : live ? (
       <IndicativePreview curve={curve.curve} input={input} direction={direction} />

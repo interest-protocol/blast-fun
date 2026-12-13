@@ -1,4 +1,6 @@
 "use client";
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { diagnosticFor } from "#web/lib/errors.ts";
@@ -93,15 +95,15 @@ export function VestingOverview({ nowMs, embedded = false, hidden = false, alloc
     <div className={overviewStyles.filters} ref={filters}>
       <Segmented label="Filter vesting schedules" onChange={setTab} options={FILTERS} value={tab} />
     </div>
-    {tab === "Receiving" && allocations ? <section aria-label="Presale allocations" className={`${styles.allocations} ${overviewStyles.allocations}`}><h3>Presale allocations</h3>{allocations}</section> : null}
+    {tab === "Receiving" && allocations ? <section aria-label="Presale allocations" className={clsx(styles.allocations, overviewStyles.allocations)}><h3>Presale allocations</h3>{allocations}</section> : null}
     {list.search}
     {claim.wallet.walletError ? <p role="alert">Unable to check your claim wallet. <Button onClick={() => void claim.wallet.retryWallet()} size="sm" variant="ghost">Retry wallet check</Button></p> : null}
     <WalletScheduleList nowMs={nowMs} hidden={hidden} viewer={viewer} read={read} rows={list.rows} searching={list.searching} tab={tab} hasAllocations={tab === "Receiving" && (!!allocations || available.length > 0)} onInspectRecipient={inspectRecipient} showSignIn={!embedded} claim={claim} />
     {list.pager}
   </>;
-  return <div className={`${embedded ? styles.embedded : styles.page} ${overviewStyles.overview}`}>
+  return <div className={clsx(embedded ? styles.embedded : styles.page, overviewStyles.overview)}>
     {claimableHoldings ? <AvailableClaims claim={claim} fresh={fresh} hidden={hidden} holdings={claimableHoldings} nowMs={nowMs} schedules={available} /> : null}
-    <div className={`${styles.heading} ${overviewStyles.heading}`}>
+    <div className={clsx(styles.heading, overviewStyles.heading)}>
       {!embedded ? <h1>Vesting</h1> : null}
       <ButtonLink href="/vesting/new" size="sm">Create vesting</ButtonLink>
     </div>
@@ -199,7 +201,7 @@ function ScheduleRow({ schedule, hidden, nowMs, onInspectRecipient, claim, recei
       </dl>}
 
       <div className={overviewStyles.actions}>
-        {onInspectRecipient ? <button aria-haspopup="dialog" aria-label={`Inspect recipient for ${view.name}`} className={overviewStyles.recipient} onClick={event => onInspectRecipient(schedule, event.currentTarget)} type="button">Recipient <span>{schedule.beneficiary.slice(0, 8)}…{schedule.beneficiary.slice(-6)}</span></button> : null}
+        {onInspectRecipient ? <ButtonBase aria-haspopup="dialog" aria-label={`Inspect recipient for ${view.name}`} className={overviewStyles.recipient} onClick={event => onInspectRecipient(schedule, event.currentTarget)}>Recipient <span>{schedule.beneficiary.slice(0, 8)}…{schedule.beneficiary.slice(-6)}</span></ButtonBase> : null}
         {receiving && schedule.status === "active" ? <ScheduleClaimAction schedule={schedule} claim={claim} stale={stale} available={view.balances.available} compact={compact} /> : null}
       </div>
       {stale ? <p className={overviewStyles.balanceNote}>Balances could not refresh. Retry the schedule list before claiming.</p> : null}
@@ -255,9 +257,9 @@ function ScheduleClaimAction({ schedule, claim, stale, available, compact }: Rea
   const disabled = [claim.wallet.wallet !== schedule.beneficiary, claim.wallet.walletLoading, claim.wallet.walletError, stale, !hasBalance && !pending, syncing, claim.active, claim.busy, otherReview].some(Boolean);
   const remaining = BigInt(schedule.total) - BigInt(schedule.released) - BigInt(schedule.refunded);
   const label = scheduleClaimLabel(pending, syncing, available, remaining, compact);
-  return <button className="btn btn-primary btn-sm" disabled={disabled} aria-haspopup="dialog" onClick={event => claim.start(schedule, event.currentTarget)} type="button">
+  return <ButtonBase look="smallPrimary" disabled={disabled} aria-haspopup="dialog" onClick={event => claim.start(schedule, event.currentTarget)}>
     <LoadingIndicator label={claim.wallet.walletLoading ? "Checking claim wallet" : "Preparing claim"} loading={ownReview && claim.busy || claim.wallet.walletLoading}>{label}</LoadingIndicator>
-  </button>;
+  </ButtonBase>;
 }
 
 function scheduleClaimLabel(pending: boolean, syncing: boolean, available: bigint | undefined, remaining: bigint, compact: boolean) {

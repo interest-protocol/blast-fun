@@ -1,5 +1,6 @@
 "use client";
 
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import clsx from "clsx";
 import type { CSSProperties } from "react";
 
@@ -50,7 +51,7 @@ export function CoinMark({ coin }: Readonly<{ coin: "usdc" | "sui" }>) {
       <svg height="34" viewBox="0 0 48 48" width="34">
         {coin === "sui" ? (
           <>
-            <rect fill="#fff" height="48" width="48" />
+            <rect fill={artworkColors.white} height="48" width="48" />
             <image height="28" href="/blast-ui/coins/sui.svg" width="21.9" x="13.1" y="10" />
           </>
         ) : (

@@ -1,5 +1,6 @@
 "use client";
 
+import { actionClasses, uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { AudioMenu } from "./AudioMenu.tsx";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import clsx from "clsx";
@@ -322,7 +323,7 @@ function ShellFrame({
           />
           <BlastMenuTrigger
             aria-label="Create"
-            className={clsx("icon-btn", styles.createAction)}
+            className={clsx(uiSlots.iconButton, styles.createAction)}
             data-create-action=""
             handle={createMenu}
             title="Create"
@@ -444,7 +445,7 @@ function TopbarAccount({ handle, loading, signedIn, error, onRetry, onSignIn, pr
   if (!viewer) {
     if (error || signedIn) return <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
     return (
-      <Link className={clsx("btn btn-ink", styles.topbarSignin)} href={signInHref} onClick={onSignIn} prefetch={false}>
+      <Link className={clsx(actionClasses.ink, styles.topbarSignin)} href={signInHref} onClick={onSignIn} prefetch={false}>
         Sign in
       </Link>
     );

@@ -1,6 +1,6 @@
 "use client";
 
-import { Collapsible } from "@base-ui/react/collapsible";
+import { Collapsible } from "#web/components/blast-ui/CollapsibleParts.ts";
 import type { ReactNode } from "react";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import styles from "./CreationReview.module.css";

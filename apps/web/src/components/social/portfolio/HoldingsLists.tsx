@@ -1,5 +1,6 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/Icons.tsx";
@@ -37,7 +38,7 @@ function Right({ right, presaleId, claims, label }: Readonly<{ right: HoldingRig
     if (claims.available && claims.supports(right.target.kind)) return <ClaimButton claims={claims} label={label ?? right.label} small target={right.target} />;
     // No claim path here (claiming is off, or nobody is signed in): the sale page says why.
     return (
-      <Link className="btn btn-primary btn-sm" href={presalePath(presaleId)}>
+      <Link className={actionClasses.smallPrimary} href={presalePath(presaleId)}>
         {label ?? right.label}
       </Link>
     );

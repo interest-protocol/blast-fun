@@ -1,3 +1,4 @@
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
@@ -89,7 +90,7 @@ export function CoinTradeFields({
             <span className={styles.amountLine}>
               <span className={styles.currency} data-token={tokenAmount} aria-hidden="true">$</span>
               <TextField size="sm"
-                className="num"
+                className={uiSlots.number}
                 data-panel-amount=""
                 placeholder="0.00"
                 aria-label={tokenAmount ? `Amount of ${facts.symbol} to sell` : "Trade amount in USD"}

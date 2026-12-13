@@ -35,5 +35,5 @@ export function CoinMark({ coin, size = 34 }: Readonly<{ coin: CoinMarkIdentity;
   const fallback = { "--coin-fallback": identityBackground(coinArtworkIdentity(type, coin.key, network)) } as CSSProperties;
   // Set after hydration, through the CSSOM: the site's CSP blocks (and logs) a server-written style attribute.
   const hydrated = useHydrated();
-  return <span aria-hidden="true" className={`mk-${coin.key}`} data-coin-mark="" data-coin-size={size} data-coin-round={round || undefined} style={hydrated ? fallback : undefined}><CoinArtwork coinType={type} network={network} fallbackId={coin.key} src={coin.iconUrl} size={size} /></span>;
+  return <span aria-hidden="true" className={"mk-" + coin.key} data-coin-mark="" data-coin-size={size} data-coin-round={round || undefined} style={hydrated ? fallback : undefined}><CoinArtwork coinType={type} network={network} fallbackId={coin.key} src={coin.iconUrl} size={size} /></span>;
 }

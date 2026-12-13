@@ -1,4 +1,7 @@
 "use client";
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
@@ -250,7 +253,7 @@ export function VestingDetail(props: Readonly<{ initial: Detail }>) {
   const view = useDetailView(props);
   const { schedule, symbol, wallet } = view;
   return (
-    <div className={`${styles.page} ${detailStyles.page}`}>
+    <div className={clsx(styles.page, detailStyles.page)}>
       <header className={detailStyles.header}>
         <div className={styles.identity}>
           <span className={styles.coinMark}><CoinMark
@@ -365,7 +368,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
   return (
     <section className={detailStyles.overview}>
       <div className={detailStyles.overviewTop}>
-        <div className={`card ${styles.panel} ${detailStyles.claimPane}`}>
+        <div className={clsx("card", styles.panel, detailStyles.claimPane)}>
           <div className={detailStyles.currentState}>
             <span className={detailStyles.statusDot} aria-hidden="true" />
             <h2>
@@ -413,7 +416,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
         </div>
         <div className={detailStyles.context}>
           {view.bounds ? (
-            <div className={`card ${styles.panel} ${detailStyles.timing}`}>
+            <div className={clsx("card", styles.panel, detailStyles.timing)}>
               {!phone ? <NextUnlock view={view} /> : null}
               <ScheduleFacts view={view} />
             </div>
@@ -422,7 +425,7 @@ function ScheduleOverview({ view }: Readonly<{ view: DetailView }>) {
         </div>
       </div>
       {view.bounds || schedule.status === "canceled" ? (
-        <div className={`card ${styles.panel} ${detailStyles.chartCard}`}>
+        <div className={clsx("card", styles.panel, detailStyles.chartCard)}>
           {schedule.status === "canceled" ? (
             <div className={styles.notice}>
               <p>
@@ -501,7 +504,7 @@ function Activity({ view }: Readonly<{ view: DetailView }>) {
     closed: "Schedule closed",
   };
   return (
-    <section className={`card ${styles.panel} ${detailStyles.activity}`}>
+    <section className={clsx("card", styles.panel, detailStyles.activity)}>
       <h2>Activity</h2>
       {read.data.events.length === 100 ? (
         <p>Showing the 100 most recent events.</p>
@@ -598,24 +601,22 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
         </p>
       ) : null}
       {wallet.walletError ? (
-        <button
-          className="btn btn-ghost btn-sm"
-          type="button"
+        <ButtonBase
+          look="smallGhost"
           onClick={() => void wallet.retryWallet()}
         >
           Retry wallet check
-        </button>
+        </ButtonBase>
       ) : null}
       {read.isError ? (
         <>
           <p>Displaying the last confirmed schedule.</p>
-          <button
-            className="btn btn-ghost btn-sm"
-            type="button"
+          <ButtonBase
+            look="smallGhost"
             onClick={() => void read.refetch()}
           >
             Retry schedule
-          </button>
+          </ButtonBase>
         </>
       ) : null}
       {amounts && amounts.releasable > BigInt(0) &&
@@ -638,7 +639,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
 function ScheduleDetails({ view }: Readonly<{ view: DetailView }>) {
   const { schedule, wallet } = view;
   return (
-    <section className={`card ${styles.panel} ${detailStyles.technical}`}>
+    <section className={clsx("card", styles.panel, detailStyles.technical)}>
       <Disclosure title="Contract details">
         <dl>
           <div>
@@ -686,7 +687,7 @@ function ScheduleManagement({ view }: Readonly<{ view: DetailView }>) {
     ? cancellationExplanation(view)
     : "Irrevocable · this schedule cannot be canceled.";
   return (
-    <section className={`card ${styles.panel} ${detailStyles.management}`}>
+    <section className={clsx("card", styles.panel, detailStyles.management)}>
       <div>
         <h2>Cancellation</h2>
         {explanation ? (
@@ -818,14 +819,13 @@ function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
   const { wallet, confirm } = view;
   return (
     <SheetCta>
-      <button
-        className="btn btn-primary"
+      <ButtonBase
+        look="primary"
         disabled={
           wallet.busy || view.checking || wallet.viewer.sessionPending || !wallet.viewer.signedIn ||
           (!view.submitted && (wallet.walletLoading || wallet.walletError || !wallet.wallet))
         }
         onClick={() => void confirm()}
-        type="button"
       >
         <LoadingIndicator
           label={wallet.busy ? wallet.phase : "Checking transaction status"}
@@ -833,7 +833,7 @@ function ReviewAction({ view }: Readonly<{ view: DetailView }>) {
         >
           {view.submitted ? "Check transaction status" : "Confirm in wallet"}
         </LoadingIndicator>
-      </button>
+      </ButtonBase>
     </SheetCta>
   );
 }
@@ -847,7 +847,7 @@ function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describ
     !read.isError;
   if (available && !wallet.viewer.sessionPending && !wallet.viewer.signedIn)
     return (
-      <GatedAction className={`btn btn-primary ${styles.block}`}>
+      <GatedAction className={clsx("btn btn-primary", styles.block)}>
         Sign in to claim
       </GatedAction>
     );
@@ -859,19 +859,18 @@ function ClaimAction({ view, describedBy }: Readonly<{ view: DetailView; describ
     !wallet.walletError &&
     wallet.wallet === schedule.beneficiary;
   return (
-    <button
-      className={`btn btn-primary ${styles.block}`}
+    <ButtonBase
+      className={clsx(actionClasses.primary, styles.block)}
       aria-describedby={describedBy}
       disabled={
         !eligible || preparing !== null || wallet.busy || attempt !== null
       }
       onClick={() => void prepare("claim")}
-      type="button"
     >
       <LoadingIndicator label="Preparing claim" loading={preparing === "claim"}>
         Claim vested coins
       </LoadingIndicator>
-    </button>
+    </ButtonBase>
   );
 }
 
@@ -886,11 +885,10 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
       {schedule.status === "active" &&
       schedule.refund_recipient === null &&
       BigInt(schedule.released) === BigInt(schedule.total) ? (
-        <button
-          className={`btn btn-ghost ${styles.secondary} ${detailStyles.secondary}`}
+        <ButtonBase
+          className={clsx(actionClasses.ghost, styles.secondary, detailStyles.secondary)}
           disabled={wallet.viewer.sessionPending || !wallet.viewer.signedIn || wallet.walletLoading || wallet.walletError || !wallet.wallet || preparing !== null || wallet.busy || view.attempt !== null}
           onClick={() => void prepare("close")}
-          type="button"
         >
           <LoadingIndicator
             label="Preparing schedule closure"
@@ -898,7 +896,7 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
           >
             Close empty schedule
           </LoadingIndicator>
-        </button>
+        </ButtonBase>
       ) : null}
     </>
   );
@@ -953,8 +951,8 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
   return (
     <>
       {cancellationVerified(view) ? (
-        <button
-          className={`btn btn-ghost ${styles.secondary} ${detailStyles.destructive}`}
+        <ButtonBase
+          className={clsx(actionClasses.ghost, styles.secondary, detailStyles.destructive)}
           aria-describedby={eligibility.isFetching ? "vesting-cancel-explanation" : undefined}
           aria-busy={eligibility.isFetching}
           disabled={
@@ -964,7 +962,6 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
             attempt !== null
           }
           onClick={() => void prepare("cancel")}
-          type="button"
         >
           <LoadingIndicator
             label="Preparing cancellation"
@@ -972,16 +969,15 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
           >
             Cancel vesting
           </LoadingIndicator>
-        </button>
+        </ButtonBase>
       ) : null}
       {eligibility.isError && !(eligibility.error instanceof VestingCapabilityUnavailable) ? (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
+        <ButtonBase
+          look="smallGhost"
           onClick={() => void eligibility.refetch()}
         >
           Retry authority check
-        </button>
+        </ButtonBase>
       ) : null}
     </>
   );

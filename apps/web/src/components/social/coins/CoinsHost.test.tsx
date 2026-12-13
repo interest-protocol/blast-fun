@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
@@ -31,7 +32,7 @@ const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::
 
 function EntryPoints({ inline = false, showWalletCard = false }: Readonly<{ inline?: boolean | "graduated"; showWalletCard?: boolean }>) {
   const run = useShellActions();
-  return <><button onClick={() => run("openFund")} type="button">Header Fund</button><button onClick={() => run("openTrade")} type="button">Header Swap</button><button onClick={() => run("openCoin", WAL.coin_type)} type="button">Search WAL</button><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} />{showWalletCard ? <SettingsWalletCard /> : null}<CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
+  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><TrendingCoinStripView coins={[trending]} onOpen={(key) => run("openCoin", key)} />{showWalletCard ? <SettingsWalletCard /> : null}<CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
 function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {

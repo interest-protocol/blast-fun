@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
 
@@ -65,10 +66,10 @@ import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { RelTag, TimeLeft, WalletAvatar } from "./bits";
 
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
-import { cx } from "./cx";
+import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon, ChevIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./icons";
+import { BellIcon, ChevIcon, LockIcon, RocketIcon, ShieldIcon, StarIcon } from "./PresaleIcons";
 import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
@@ -293,22 +294,22 @@ function SaleLinksMenu({ sale, metadata, watch, compact = false }: Readonly<{ sa
   return (
     <span className={cx("sale-links-menu")}>
       <BlastMenu
-        className={cx("discovery-menu")}
+        className={cx(presaleSlots.discoveryMenu)}
         label="Presale links"
         placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
         trigger={<BlastMenuTrigger aria-label="Presale links" render={<IconButton aria-label="Presale links" size="touch" variant="secondary"><DotsIcon /></IconButton>} />}
       >
-        <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
+        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(sale.sale_token, "Coin address copied")}>Copy address</BlastMenuItem>
         {folded && watch ? <BlastMenuItem
           aria-busy={watch.pending || undefined}
-          className={cx("discovery-option")}
+          className={cx(presaleSlots.discoveryOption)}
           closeOnClick
           disabled={watch.pending}
           onClick={watch.toggle}
         >{watchLabel}</BlastMenuItem> : null}
-        <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={share}>Share…</BlastMenuItem>
-        <BlastMenuItem className={cx("discovery-option")} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
-        <BlastMenuLinkItem className={cx("discovery-option")} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
+        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={share}>Share…</BlastMenuItem>
+        <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
+        <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata })} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
       </BlastMenu>
     </span>
   );
@@ -325,7 +326,7 @@ function SaleWatchButton({ watch, folds = false }: Readonly<{ watch?: SaleWatch;
   return <IconButton
     aria-label={watch.pending ? pendingLabel : label}
     aria-pressed={watch.on}
-    className={cx("watchlist", folds && "not-phone")}
+    className={cx(presaleSlots.watchlist, folds && presaleSlots.notPhone)}
     loading={watch.pending === true}
     loadingLabel={pendingLabel}
     onClick={watch.toggle}
@@ -558,7 +559,7 @@ export function FriendsCard({
       <h2>People you follow</h2>
       <div className={cx("fr-list")}>
         {list.slice(0, 5).map((row) => (
-          <Link className={cx("fr-row")} href={`/@${row.account.callsign}`} key={row.account.callsign}>
+          <Link className={cx(presaleSlots.followerRow)} href={`/@${row.account.callsign}`} key={row.account.callsign}>
             <PersonAvatar person={row.account} size={34} />
             <span className={cx("t")}>
               <b>{personName(row.account, "@")}</b>
@@ -569,7 +570,7 @@ export function FriendsCard({
         ))}
       </div>
       {list.length > 5 ? (
-        <Button className={cx("fr-more")} onClick={onSeeAll} size="sm" variant="ghost">
+        <Button className={cx(presaleSlots.moreFollowers)} onClick={onSeeAll} size="sm" variant="ghost">
           See all {list.length}
         </Button>
       ) : null}
@@ -705,14 +706,14 @@ function BackersTable({
         <ProgressBar pct={top10} small />
       </div>
       <div className={cx("bfilters")}>
-        <button aria-pressed={followingOnly} className={cx("ovl", followingOnly && "on")} onClick={() => onFilter("following")} type="button">
+        <ButtonBase aria-pressed={followingOnly} className={cx(presaleSlots.overlay, followingOnly && presaleSlots.on)} onClick={() => onFilter("following")}>
           <CheckIcon strong />
           Following only
-        </button>
-        <button aria-pressed={overOneK} className={cx("ovl", overOneK && "on")} onClick={() => onFilter("big")} type="button">
+        </ButtonBase>
+        <ButtonBase aria-pressed={overOneK} className={cx(presaleSlots.overlay, overOneK && presaleSlots.on)} onClick={() => onFilter("big")}>
           <CheckIcon strong />
           Over $1K
-        </button>
+        </ButtonBase>
       </div>
       <div className={cx("tbl-wrap")}>
         <table className={cx("tbl")}>
@@ -737,9 +738,9 @@ function BackersTable({
         </table>
       </div>
       {clipped ? (
-        <button className={cx("btn btn-quiet btn-sm bk-more")} onClick={() => setOpened(filterKey)} type="button">
+        <ButtonBase className={cx(presaleSlots.moreBacked)} onClick={() => setOpened(filterKey)}>
           Show {rows.length - BACKERS_FIRST} more
-        </button>
+        </ButtonBase>
       ) : null}
       {!followingOnly && !overOneK && detail.presale.participants > BACKERS_MAX && rows.length >= BACKERS_MAX ? (
         <p className={cx("tbl-note")}>The 25 largest of {detail.presale.participants.toLocaleString("en-US")} backers</p>
@@ -804,7 +805,7 @@ function Theses({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
             <PersonAvatar person={thesis.account} size={30} />
             <b>{personName(thesis.account, "@")}</b>
             <span className={cx("th-amt num")}>{thesis.commit_usd === null ? "" : `${dollarsText(servedUsd(thesis.commit_usd, thesis.commit_atoms))} in`}</span>
-            <span aria-label={`${thesis.rockets.toLocaleString("en-US")} ${thesis.rockets === 1 ? "rocket" : "rockets"}`} className={cx("th-r")}>
+            <span role="img" aria-label={`${thesis.rockets.toLocaleString("en-US")} ${thesis.rockets === 1 ? "rocket" : "rockets"}`} className={cx("th-r")}>
               <RocketIcon />
               {thesis.rockets.toLocaleString("en-US")}
             </span>
@@ -892,7 +893,7 @@ function ActivityRows({ detail, now, items, empty = "No activity yet" }: Readonl
           </>
         );
         return item.actor.type === "account" ? (
-          <Link className={cx("fr-row")} href={`/@${item.actor.callsign}`} key={item.entry_id}>{inner}</Link>
+          <Link className={cx(presaleSlots.followerRow)} href={`/@${item.actor.callsign}`} key={item.entry_id}>{inner}</Link>
         ) : (
           <div className={cx("fr-row")} key={item.entry_id}>{inner}</div>
         );
@@ -1033,7 +1034,7 @@ function TermsCards({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
       {sale.phase !== "trading" ? <BuyerVestingCard detail={detail} /> : null}
       {phone && allocations ? (
         <details className={cx("sale-disclosure")}>
-          <DisclosureSummary className={cx("card")}><b>Tokenomics and allocations</b></DisclosureSummary>
+          <DisclosureSummary className={cx(presaleSlots.card)}><b>Tokenomics and allocations</b></DisclosureSummary>
           {allocations}
         </details>
       ) : null}
@@ -1210,9 +1211,9 @@ function LifecycleBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleD
           </>
         )}
       </span>
-      <button
+      <ButtonBase
         aria-pressed={on}
-        className={cx("btn btn-primary notify-btn", on && "on")}
+        className={cx(presaleSlots.notify, on && presaleSlots.on)}
         onClick={async (event: MouseEvent) => {
           if (!gate.signedIn) {
             gate.openSignIn(event);
@@ -1221,11 +1222,10 @@ function LifecycleBar({ detail, now, commit }: Readonly<{ detail: SocialPresaleD
           }
           await store?.setFollowing(target, !on);
         }}
-        type="button"
       >
         <BellIcon />
         {on ? "Notifying" : "Notify me"}
-      </button>
+      </ButtonBase>
     </div>
   );
 }
@@ -1261,25 +1261,24 @@ export function BlastButton({
   const held = useHeldBlast(gate.signedIn && !gate.sessionPending && commit && heldTarget ? heldTarget : null);
   if (!gate.signedIn && !commit && !gate.sessionPending) {
     return (
-      <Link className={cx("btn btn-primary", large && "btn-lg btn-block")} href={gate.signInHref} onClick={gate.openSignIn}>
+      <Link className={cx(presaleSlots.primary, large && presaleSlots.largeBlock)} href={gate.signInHref} onClick={gate.openSignIn}>
         {large ? "Sign in to commit" : label}
       </Link>
     );
   }
   return (
-    <button
+    <ButtonBase
       aria-busy={held.blasting || undefined}
       aria-describedby={commit ? undefined : describedBy}
       aria-label={held.ariaLabel}
-      className={clsx(cx("btn btn-primary", large && "btn-lg btn-block"), held.className)}
+      className={clsx(cx(presaleSlots.primary, large && presaleSlots.largeBlock), held.className)}
       disabled={!commit}
       onClick={() => commit?.open(presaleId)}
       style={held.style}
-      type="button"
       {...held.holdProps}
     >
       {held.label(label)}
-    </button>
+    </ButtonBase>
   );
 }
 
@@ -1343,7 +1342,7 @@ function TradingSale({ detail, claims, position, children, nowMs: pageNowMs }: R
     <TradingVesting detail={detail} />
     <BuyerVestingCard detail={detail} />
     <details className={cx("presale-history")} id="presaleHistory">
-      <DisclosureSummary className={cx("card")}><b>Presale history</b></DisclosureSummary>
+      <DisclosureSummary className={cx(presaleSlots.card)}><b>Presale history</b></DisclosureSummary>
       {children}
     </details>
   </>;
@@ -1389,19 +1388,18 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
           <h2>Raise</h2>
           <div aria-label="Show on chart" className={cx("overlays")} role="group">
             {([["mine", "My commits"], ["following", "Following"], ["big", "Big commits"], ["thesis", "Thesis"]] as const).map(([key, label]) => (
-              <button
+              <ButtonBase
                 aria-pressed={overlays[key]}
-                className={cx("ovl", overlays[key] && "on")}
+                className={cx(presaleSlots.overlay, overlays[key] && presaleSlots.on)}
                 key={key}
                 onClick={() => setOverlays((current) => ({ ...current, [key]: !current[key] }))}
                 onFocus={(event) => {
                   if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
                 }}
-                type="button"
               >
                 <CheckIcon strong />
                 {label}
-              </button>
+              </ButtonBase>
             ))}
           </div>
         </div>
@@ -1412,7 +1410,7 @@ function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
   </>;
   return phone ? (
     <details className={cx("sale-disclosure")}>
-      <DisclosureSummary className={cx("card")}><b>{hasMomentum ? "Raise and momentum" : "Raise history"}</b></DisclosureSummary>
+      <DisclosureSummary className={cx(presaleSlots.card)}><b>{hasMomentum ? "Raise and momentum" : "Raise history"}</b></DisclosureSummary>
       {charts}
     </details>
   ) : charts;

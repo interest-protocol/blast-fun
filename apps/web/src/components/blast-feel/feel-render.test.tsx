@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -37,7 +38,7 @@ test("the provider renders nothing of its own: no markup, no script, no layout s
 test("no ball reaches the server's HTML: it only ever exists inside a gesture", () => {
   const html = renderToStaticMarkup(
     <FeelProvider>
-      <button type="button">Blast</button>
+      <ButtonBase>Blast</ButtonBase>
     </FeelProvider>,
   );
   assert.doesNotMatch(html, /feel-ball|ball/i);

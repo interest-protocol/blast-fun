@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -233,7 +234,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
   if (!view.curve || !view.inputs) return null;
-  return <section className={`${styles.card} ${styles.progressCard} ${styles.marketStats}`} aria-label="Launch progress">
+  return <section className={clsx(styles.card, styles.progressCard, styles.marketStats)} aria-label="Launch progress">
     <RaiseProgress view={view} tradeId={tradeId} />
     {children}
   </section>;
@@ -584,7 +585,7 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
   return <>
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated ? overview : null} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
     {!chart || !graduated ? overview : null}
-    {phoneProgress && facts ? <div className={`${styles.card} ${styles.progressFacts}`}>{facts}</div> : null}
+    {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
     {activity}
   </>;
 }

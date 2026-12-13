@@ -30,7 +30,7 @@ export function AccountMenuFixture({ initial }: { initial: Record<string, string
     cache.setQueryData(queryKeys.suiName(NAMED), "jose.sui");
     return cache;
   });
-  return <QueryProvider client={client}><div className={`${bricolage.variable} ${geist.variable} ${geistMono.variable}`} data-blast-ui="" data-theme={initial.theme ?? "dark"} suppressHydrationWarning>
+  return <QueryProvider client={client}><div className={clsx(bricolage.variable, geist.variable, geistMono.variable)} data-blast-ui="" data-theme={initial.theme ?? "dark"} suppressHydrationWarning>
     <ShellPrefsBoot nonce={null} />
     <SocialViewerProvider signedIn callsign="fixture-reader" getAccessToken={token}>
       <AppShell

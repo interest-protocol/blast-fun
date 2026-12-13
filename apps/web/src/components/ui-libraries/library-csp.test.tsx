@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
@@ -179,6 +180,12 @@ function AnimatedBox() {
   return <div className="box" ref={scope} />;
 }
 
+function PresenceExample({ open }: { open: boolean }) {
+  return <AnimatePresence mode="popLayout">
+    {open && <motion.div exit={{ opacity: 0 }} key="a" />}
+  </AnimatePresence>;
+}
+
 test("OA-28 motion: `initial` (or initial={false}) writes inline styles on the server; layout, gestures and useAnimate do not", () => {
   assert.deepEqual(styleAttributes(html(<motion.div animate={{ opacity: 1, x: 0 }} initial={{ opacity: 0, x: -10 }} />)), [
     "opacity:0;transform:translateX(-10px)",
@@ -188,9 +195,7 @@ test("OA-28 motion: `initial` (or initial={false}) writes inline styles on the s
     <>
       <motion.div layout whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} />
       <AnimatedBox />
-      <AnimatePresence mode="popLayout">
-        <motion.div exit={{ opacity: 0 }} key="a" />
-      </AnimatePresence>
+      <PresenceExample open />
     </>,
   );
   assertCspClean(clean);
@@ -208,9 +213,9 @@ function Row({ id, index }: Readonly<{ id: string; index: number }>) {
   const { ref, handleRef } = useSortable({ id, index });
   return (
     <li ref={ref}>
-      <button ref={handleRef} type="button">
+      <ButtonBase ref={handleRef}>
         {id}
-      </button>
+      </ButtonBase>
     </li>
   );
 }

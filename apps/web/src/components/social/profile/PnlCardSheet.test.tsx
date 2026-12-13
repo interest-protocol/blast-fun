@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire, registerHooks } from "node:module";
@@ -27,7 +28,7 @@ test("closing a card finishes the sheet exit and restores the opener, including 
   t.after(async () => { await act(async () => root.unmount()); container.remove(); motion.all.length = 0; });
   function Page() {
     const [show, setShow] = useState(false);
-    return <><button onClick={() => setShow(true)} type="button">Create card</button>{show ? <PnlCardSheet card={card} onClose={() => setShow(false)} /> : null}</>;
+    return <><ButtonBase onClick={() => setShow(true)}>Create card</ButtonBase>{show ? <PnlCardSheet card={card} onClose={() => setShow(false)} /> : null}</>;
   }
   await act(async () => root.render(<Page />));
   const opener = container.querySelector<HTMLButtonElement>("button")!;

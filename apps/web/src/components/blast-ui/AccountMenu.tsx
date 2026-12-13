@@ -1,5 +1,6 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
@@ -61,7 +62,7 @@ export function AccountMenu({
         <span className={styles.mtext}>
           <b>
             <span className="nm">{viewer.displayName ?? viewer.callsign ?? "Your account"}</span>
-            {viewer.verified ? <VerifiedBadge className="verified" /> : null}
+            {viewer.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
           </b>
           <span>{handleText ?? "View profile"}</span>
         </span>

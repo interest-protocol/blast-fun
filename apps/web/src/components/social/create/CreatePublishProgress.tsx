@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useEffect, useState } from "react";
 
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
@@ -9,7 +11,7 @@ import type { CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
 import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { PRESALE_SIGN_STEPS, presaleSignLabel, publishOffLine } from "./create-review-model";
 import { SignLabelText } from "./fields";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -76,18 +78,18 @@ function launchCopy(state: CreateState, stage: number, published: boolean, pause
 }
 
 function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState; stage: number; onRetry?: () => void }>) {
-  if (state.publishedPresaleId) return <SheetCta className={cx("cr-cta cr-launch-cta")}>
-    <IntentLink className="btn btn-primary btn-lg btn-block" href={`/presale/${state.publishedPresaleId}`}>View presale <span aria-hidden="true">↗</span></IntentLink>
+  if (state.publishedPresaleId) return <SheetCta className={cx(createSlots.launchAction)}>
+    <IntentLink className={actionClasses.widePrimary} href={`/presale/${state.publishedPresaleId}`}>View presale <span aria-hidden="true">↗</span></IntentLink>
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
   const off = state.publish.available ? null : publishOffLine(state.publish.reasons, state.publishError === null);
-  return <SheetCta className={cx("cr-cta cr-launch-cta")}>
+  return <SheetCta className={cx(createSlots.launchAction)}>
     {/* Paused: one muted line under the steps says what was kept, once; the error above it does not repeat it. */}
     {waiting ? <p className={cx("snote")}>{stage >= 3 ? "No wallet approval needed. Saving your presale’s images and links." : "Follow your wallet’s prompts. Each step waits for confirmation."}</p>
       : state.publishError !== null ? <p className={cx("snote")}>Your progress is saved.</p> : null}
     {off ? <p className={cx("cr-soon")}>{off}</p> : null}
-    <button className="btn btn-primary btn-lg btn-block" disabled={waiting || !onRetry || off !== null} onClick={onRetry} type="button">
+    <ButtonBase look="widePrimary" disabled={waiting || !onRetry || off !== null} onClick={onRetry}>
       {waiting ? <><span aria-hidden="true" className={cx("cr-launch-spinner")} />{stage >= 3 ? "Finalizing coin" : "Publishing on Sui"}</> : stage === 3 ? "Retry finalization" : "Resume publishing"}
-    </button>
+    </ButtonBase>
   </SheetCta>;
 }
