@@ -3,11 +3,11 @@ import type { MarketEventSource } from "#web/components/launchpad/market-stream-
 export const LIVE_TICKET_PATH = "/api/launchpad/market/ticket";
 export const LIVE_PROTOCOL = "blast-live.v1";
 
-/** After a per-address refusal or repeated failures, the tab asks for no ticket this long (times 1–1.5, see `spreadWait`): one minute, so a refused tab streams again soon. */
+/** The long wait for admission refusals and sustained outages, before jitter. */
 export const LIVE_BACKOFF_MS = 60_000;
 /** While the socket is off (the ticket route answers 204), the tab asks again after this long (times 1–1.5): one small request per tab per half hour. */
 export const LIVE_OFF_MS = 30 * 60_000;
-export const LIVE_MAX_FAILURES = 3;
+const FIRST_PROBE_FAILURE = 3;
 /** A ticket not answered by then is a failure, like a socket that never speaks. */
 export const LIVE_TICKET_TIMEOUT_MS = 10_000;
 
@@ -15,6 +15,33 @@ export const LIVE_TICKET_TIMEOUT_MS = 10_000;
 export function spreadWait(ms: number, random: () => number): number {
   return Math.round(ms * (1 + random() / 2));
 }
+
+/** The hub handles the first two drops. Then allow one probe per window,
+ * spreading the first wave over eight seconds like a rolling restart. */
+function probeWait(failures: number, random: () => number): number {
+  switch (failures - FIRST_PROBE_FAILURE) {
+    case 0: return 4_000 + Math.round(random() * 8_000);
+    case 1: return 12_000 + Math.round(random() * 12_000);
+    case 2: return spreadWait(30_000, random);
+    default: return spreadWait(LIVE_BACKOFF_MS, random);
+  }
+}
+
+class TicketRefusal extends Error {
+  readonly retryMs: number;
+  constructor(status: number, retryMs: number) {
+    super(`ticket ${status}`);
+    this.retryMs = retryMs;
+  }
+}
+
+/** A server can give a delay in seconds or an HTTP date. */
+function retryDelay(header: string | null): number {
+  if (!header) return 0;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1_000 : Date.parse(header) - Date.now();
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : 0;
+}
+
 /** Drain (1012) and a full process (4503): the next ticket waits a random 1–9 s so tabs do not return together (under the hub's 10 s hello deadline). */
 const SPREAD_CLOSES = new Set([1012, 4503]);
 const PER_ADDRESS_REFUSAL = 4429;
@@ -84,18 +111,25 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     for (const listener of [...listeners.get(type) ?? []]) listener(event);
   };
   const refuse = () => {
-    if (!closed) emit("refused", { data: String(Math.max(0, state.offUntil - deps.now())) });
+    // A very long Retry-After must not overflow the browser timer.
+    if (!closed) emit("refused", { data: String(Math.min(2_147_483_647, Math.max(0, state.offUntil - deps.now()))) });
   };
-  const fail = (refusedForAddress = false) => {
-    if (!refusedForAddress && deps.online?.() === false) return;
-    if (refusedForAddress || ++state.failures >= LIVE_MAX_FAILURES) {
-      state.failures = 0;
-      state.offUntil = deps.now() + spreadWait(LIVE_BACKOFF_MS, deps.random);
-    }
+  const defer = (ms: number) => {
+    state.offUntil = Math.max(state.offUntil, deps.now() + ms);
+  };
+  const admissionWait = (minimum = 0) => {
+    state.failures = 0;
+    defer(spreadWait(Math.max(minimum, LIVE_BACKOFF_MS), deps.random));
+  };
+  const fail = (serverClose = false) => {
+    if (deps.online?.() === false) return;
+    if (++state.failures < FIRST_PROBE_FAILURE) return;
+    if (serverClose) admissionWait();
+    else defer(probeWait(state.failures, deps.random));
   };
   const rememberClose = (code: number) => {
     if (SPREAD_CLOSES.has(code)) state.notBefore = deps.now() + 1_000 + Math.round(deps.random() * 8_000);
-    if (code === PER_ADDRESS_REFUSAL) fail(true);
+    if (code === PER_ADDRESS_REFUSAL) admissionWait();
   };
   const open = async () => {
     cancelWait = null;
@@ -113,16 +147,20 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     let grant: LiveGrant | null;
     try {
       grant = await deps.fetchTicket();
-    } catch {
+    } catch (error) {
       if (closed) return;
       silent = false;
+      if (error instanceof TicketRefusal) {
+        admissionWait(error.retryMs);
+        return refuse();
+      }
       fail();
       return emit("error", {});
     }
     if (closed) return;
     if (grant === null) {
       silent = false;
-      state.offUntil = deps.now() + spreadWait(LIVE_OFF_MS, deps.random);
+      defer(spreadWait(LIVE_OFF_MS, deps.random));
       return refuse();
     }
     let current: LiveSocketLike;
@@ -161,7 +199,7 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       socket = null;
       if (closed) return;
       if (named === null) rememberClose(code);
-      if (code !== PER_ADDRESS_REFUSAL && silent) fail();
+      if (code !== PER_ADDRESS_REFUSAL && silent) fail(code >= 4000 || SPREAD_CLOSES.has(code));
       silent = false;
       emit("error", {});
     };
@@ -229,7 +267,11 @@ const TICKET = /^[A-Za-z0-9_-]{1,256}\.[A-Za-z0-9_-]{43}$/;
 export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promise<LiveGrant | null> {
   const response = await fetch(LIVE_TICKET_PATH, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   if (response.status === 204) return null;
-  if (!response.ok) throw new Error(`ticket ${response.status}`);
+  if (!response.ok) {
+    const retryMs = retryDelay(response.headers.get("retry-after"));
+    if (retryMs || (response.status < 500 && response.status !== 408)) throw new TicketRefusal(response.status, retryMs);
+    throw new Error(`ticket ${response.status}`);
+  }
   const body = (await response.json()) as { url?: unknown; ticket?: unknown };
   if (typeof body.url !== "string" || !/^wss?:\/\/[^/?#]+\/v1\/socket$/.test(body.url) || typeof body.ticket !== "string" || !TICKET.test(body.ticket)) {
     throw new Error("ticket body");

@@ -120,8 +120,8 @@ test("the tab gets refused, with the wait, while the socket is off, refused, or 
   const afterFailures = failing.open();
   await settle();
   assert.equal(failing.sockets.length, 3);
-  assert.deepEqual(refusedWith(afterFailures.events), [BACKOFF], "three sockets closed before a frame");
-  failing.advance(BACKOFF);
+  assert.deepEqual(refusedWith(afterFailures.events), [8_000], "three silent sockets get an early probe");
+  failing.advance(8_000);
   failing.open();
   await settle();
   assert.equal(failing.sockets.length, 4, "the socket is tried again after the backoff");
@@ -135,9 +135,10 @@ test("the tab gets refused, with the wait, while the socket is off, refused, or 
     named.sockets.at(-1)!.onclose!({ code: 1005 });
     assert.deepEqual(events, [["error", undefined]]);
   }
-  named.open();
+  const denied = named.open();
   await settle();
   assert.equal(named.sockets.length, 3, "three named refusals before a frame");
+  assert.deepEqual(refusedWith(denied.events), [BACKOFF]);
 
   // A hung network: the hub's hello deadline closes sockets that never spoke.
   const hung = harness(async () => GRANT);
@@ -318,4 +319,75 @@ test("a caller's deadline during a hung ticket request is a failure toward the b
     await settle();
   }
   assert.equal(changed.state.failures, 0);
+});
+
+test("transient failures allow a single earlier retry, slow down on continued failure and reset on data", async () => {
+  for (const [jitter, waits] of [[0, [4, 12, 30, 60, 60]], [1, [12, 24, 45, 90, 90]]] as const) {
+    let calls = 0;
+    let broken = true;
+    const tab = harness(async () => {
+      calls++;
+      if (broken) throw new TypeError("network interrupted");
+      return GRANT;
+    }, false, () => jitter);
+    tab.open();
+    await settle();
+    tab.open();
+    await settle();
+    for (const [index, seconds] of waits.entries()) {
+      tab.open();
+      await settle();
+      const during = tab.open();
+      await settle();
+      assert.deepEqual(during.events, [["refused", String(seconds * 1_000)]]);
+      tab.advance(seconds * 1_000 - 1);
+      const last = tab.open();
+      await settle();
+      assert.deepEqual(last.events, [["refused", "1"]]);
+      assert.equal(calls, index + 3, "resubscription cannot spend another ticket during the wait");
+      tab.advance(1);
+    }
+    broken = false;
+    tab.open();
+    await settle();
+    const socket = tab.sockets.at(-1)!;
+    socket.onmessage!({ data: 'event: status\ndata: {"state":"connecting"}\n\n' });
+    assert.ok(tab.state.failures >= 3, "connecting is not recovery");
+    socket.onmessage!({ data: 'event: prices\ndata: {"p":2}\n\n' });
+    assert.equal(tab.state.failures, 0);
+    socket.onclose!({ code: 1006 });
+    tab.open();
+    await settle();
+    assert.equal(tab.sockets.length, 2, "a later ordinary drop starts fresh");
+  }
+});
+
+test("ticket refusals and server retry deadlines stay outside the fast retry schedule", async (t) => {
+  const now = Date.UTC(2026, 11, 13);
+  t.mock.method(Date, "now", () => now);
+  let response: Response;
+  t.mock.method(globalThis, "fetch", async () => response);
+  for (const [status, after, wait] of [
+    [401, "", 60], [403, "", 60], [429, "", 60], [429, "120", 120],
+    [503, new Date(now + 180_000).toUTCString(), 180],
+  ] as const) {
+    response = new Response(null, { status, headers: { "Retry-After": after } });
+    const tab = harness(() => fetchLiveTicket(), false, () => 0);
+    const attempt = tab.open();
+    await settle();
+    assert.deepEqual(attempt.events, [["refused", String(wait * 1_000)]]);
+    tab.advance(wait * 1_000 - 1);
+    const next = tab.open();
+    await settle();
+    assert.deepEqual(next.events, [["refused", "1"]]);
+  }
+  response = new Response(null, { status: 502 });
+  const tab = harness(() => fetchLiveTicket(), false, () => 0.5);
+  for (let i = 0; i < 3; i++) {
+    tab.open();
+    await settle();
+  }
+  const probe = tab.open();
+  await settle();
+  assert.deepEqual(probe.events, [["refused", "8000"]]);
 });
