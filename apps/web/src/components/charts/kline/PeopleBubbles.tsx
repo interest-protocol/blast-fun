@@ -2,12 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
+import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ChartCoin } from "./chart-coin.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -60,24 +60,35 @@ export function BubbleStage({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={styles.stage}>{children}</div>;
 }
 
+async function loadCreatorTrades(coin: string, signal: AbortSignal) {
+  const { fetchCreatorChartTrades } = await import("#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts");
+  return fetchCreatorChartTrades(coin, signal);
+}
+
 function useCreatorHistory(coin: string | null) {
-  const listening = useLiveListening();
-  const previous = useRef(listening);
   const { data, isStale, refetch } = useQuery({
     queryKey: [...queryKeys.home.all, "creator-trades", coin],
     enabled: !!coin,
-    queryFn: async ({ signal }) => {
-      const { fetchCreatorChartTrades } = await import("#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts");
-      return fetchCreatorChartTrades(coin!, signal);
-    },
+    queryFn: ({ signal }) => loadCreatorTrades(coin!, signal),
     staleTime: 30_000,
     refetchOnWindowFocus: false,
     retry: false,
   }, useAppQueryClient());
+  const recovered = useEffectEvent(() => {
+    if (isStale && data) void refetch({ cancelRefetch: false });
+  });
   useEffect(() => {
-    if (coin && listening && !previous.current && isStale) void refetch({ cancelRefetch: false });
-    previous.current = listening;
-  }, [coin, listening, isStale, refetch]);
+    if (!coin) return;
+    let interrupted = false;
+    const stop = tabMarketStream()?.observe(coin, {
+      trade: () => {},
+      live: live => {
+        if (live && interrupted) recovered();
+        interrupted = !live;
+      },
+    });
+    return () => stop?.();
+  }, [coin]);
   return data;
 }
 

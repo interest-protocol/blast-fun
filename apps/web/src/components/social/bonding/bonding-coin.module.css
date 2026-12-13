@@ -57,31 +57,11 @@
 .pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
 .pressureBuy { fill: var(--up); }
 .pressureSell { fill: var(--down); }
-/* Two placed lines at every width: the two sides share the first, the net has the second.
-
-   Not three cells on one line, which is where the board puts them, and not because of taste. The row
-   is inside the chart card, whose width is not what a container query here can read -- the nearest
-   container is the column, which stays wide while the card narrows beside the trade box. Measured in
-   Chromium: at a card of 814px and 658px all three share a line, at 534px a net of "+$306K" wraps
-   and a net of "$0" does not. That is the row standing at one line or two according to how much the
-   coin traded, so the band above it moves between two coins and moves again when a late read lands
-   on one of them. Placed, it is two lines for every coin at every width, reserved and filled alike.
-   The board's own figures are shorter than the ones this read returns. */
+/* Measure the pressure band itself. The trade rail can leave only part of the window for these figures. */
 .pressureRow { display: grid; grid-template-columns: auto auto; grid-template-areas: "buy sell" "net net"; column-gap: .75rem; row-gap: .125rem; margin: 0; font-size: .75rem; color: var(--muted); }
 .pressureBuySide { grid-area: buy; }
 .pressureSellSide { grid-area: sell; justify-self: end; }
 .pressureRow b { color: var(--ink); font-weight: 650; }
-/*
- * Each wallet count sits under its own percentage, at every width.
- *
- * `dev` wrapped them only under 21rem, which is the same shape of bug the net had above: measured,
- * the filled band stood 67px at an 820px window and 55px at 760px, because the count wrapped at one
- * and not the other -- and the reserved band, which has no count to wrap, stood 49px beside the
- * 67px one. A card at three heights for the same coin, and a fourth when a late read lands.
- *
- * Wrapping always costs one line and buys one height. The reserved state keeps `pressureReserve`
- * visible for the same reason, so the empty band and the filled one are the same two lines.
- */
 .pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; flex-wrap: wrap; row-gap: 0; }
 .pressureSellSide { justify-content: flex-end; text-align: end; }
 .pressureWallets, .pressureReserve { order: 1; flex-basis: 100%; }
@@ -92,6 +72,15 @@
 /* Tabular figures because this number changes under the reader as the window rolls, and `nowrap`
    because it has a line to itself and nothing to be wrapped around. */
 .pressureNet { grid-area: net; white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Reserve exactly the same rows while waiting for the split. */
+@container (width >= 24rem) {
+  .pressureRow { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-areas: "buy net sell"; }
+  .pressureNet { align-self: center; }
+}
+@container (width >= 42rem) {
+  .pressureWallets, .pressureReserve { flex-basis: auto; }
+  .pressureSellSide .pressureWallets { order: -1; }
+}
 .pressureNote { margin: 0; font-size: .6875rem; color: var(--muted); }
 
 /* The short windows beside the headline. `white-space: nowrap` per chip, not on the strip: three
