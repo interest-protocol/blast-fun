@@ -9,7 +9,7 @@ import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chart
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { burstInterval, overviewInterval } from "./chart-overview.ts";
 import { contextImproves } from "./chart-context.ts";
-import { ContextRetry, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
+import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "./chart-context-read.ts";
 import styles from "./Chart.module.css";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { useCoinPriceCurrency } from "./CoinPriceCurrency";
@@ -112,12 +112,13 @@ export function CoinChart({
   // It decides once every pool the chart reads has answered, on their traded buckets together.
   const adaptive = compact && !chosen;
   const fitOverview = (sections: readonly Section<ChartCandlePage>[], model: ChartControls) => {
-    if (sections.some(section => section.state !== "available" && section.state !== "empty")) return;
-    densityChecked.current = true;
-    const times = sectionTrades(sections);
-    opening.current = { times, model };
+    const history = openingHistory(sections);
+    if (!history) return;
+    opening.current = { times: history.times, model };
     refit();
-    return burstInterval(times, model.interval);
+    if (!history.fresh) return;
+    densityChecked.current = true;
+    return burstInterval(history.times, model.interval);
   };
 
   function nextContext(sections: readonly Section<ChartCandlePage>[]) {

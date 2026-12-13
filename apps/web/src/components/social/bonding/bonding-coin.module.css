@@ -53,6 +53,9 @@
 .aside { grid-area: aside; }
 
 /* Which way the window leaned: one bar of dollars, with the wallets on each side under it. */
+.phoneContext { display: grid; align-items: center; }
+.phoneContext > * { grid-area: 1 / 1; }
+.phoneContext .stats { justify-content: space-between; }
 .pressure { display: grid; gap: .375rem; container-type: inline-size; }
 .pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
 .pressureBuy { fill: var(--up); }

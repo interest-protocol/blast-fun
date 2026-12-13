@@ -6,7 +6,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 
 import { afterChartRead, candleGaps, allChartInterval, chartRequest, chartSearch, fitControls, initialChart, linkedInterval, linkedRange, parseChartControls, preferredChartControls, quietRange, rangeIntervals } from "./chart-model.ts";
 
-import { ContextRetry } from "./chart-context-read.ts";
+import { ContextRetry, openingHistory } from "./chart-context-read.ts";
 import { canWidenPool, chartPoolKeys, type ChartSnapshot } from "./chart-client.ts";
 import type { ChartControls } from "./chart-model.ts";
 
@@ -106,6 +106,16 @@ const CURVE_PAGE = migrated([candle(T0, "1", "2"), candle(T0 + 240_000, "2", "3"
 const VENUE_PAGE = migrated([candle(T0 + 240_000, "5", "6")], VENUE_KEY);
 const answered = (data: PoolCandlePage) => ({ state: "available" as const, data, provenance: PROVENANCE });
 const down = (reason: string) => ({ state: "unavailable" as const, reason, provenance: { ...PROVENANCE, reason } });
+
+test("an expired close still fits the launch and venue together without triggering a finer read", () => {
+  const curve = answered(CURVE_PAGE);
+  const venue = answered(VENUE_PAGE);
+  const history = openingHistory([curve, venue]);
+  assert.ok(history?.fresh && history.times.length === 3);
+  assert.deepEqual(openingHistory([curve, { ...venue, state: "stale", reason: "expired-snapshot" }]),
+    { times: history.times, fresh: false });
+  assert.equal(openingHistory([curve, down("missing")]), null);
+});
 
 test("an outage keeps each source's last answer Stale with its own provenance, and never another range's", () => {
   const first: MigratedChart = { curve: answered(CURVE_PAGE), venue: answered(VENUE_PAGE), migration: MIGRATION };
