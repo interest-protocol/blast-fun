@@ -37,6 +37,7 @@ import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
+import type { HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
 import { useFollowingRows } from "../use-following-rows";
 import { FollowingEmpty, FollowingFailed } from "../FollowingEmpty";
@@ -65,7 +66,7 @@ export type DesktopListContext = Readonly<{
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  tap: (buy: RowBuy, coin: DesktopCoin, dialog: boolean) => void;
+  tap: HomeBuyPress;
   quickSell: (coinType: string) => QuickSellControl;
 }>;
 

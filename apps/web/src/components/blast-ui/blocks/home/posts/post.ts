@@ -76,6 +76,8 @@ export type PostView = Readonly<{
   shared: boolean;
   /** The one-tap buy; null hides it (no route to buy, or the pay coin's own post). */
   quickBuy: Readonly<{ label: string; busy: boolean; amount?: string; coin?: PayCoin; disabled?: boolean; signs?: boolean; tip?: QuickBuyTip }> | null;
+  /** Additional consecutive trades for this coin, excluding the visible lead trade. */
+  moreTrades?: Readonly<{ count: number; buys: number; open: boolean }>;
   /** The text is shown in full and the replies (when available) are open. */
   open: boolean;
   /** Arrived with the new-posts pill: fades in once. */
@@ -84,17 +86,33 @@ export type PostView = Readonly<{
   label: string;
 }>;
 
+/** Public market data has a coin link and no author or social entry ID. */
+export type CurveSignal = Readonly<{
+  id: string;
+  reason: string;
+  time: string;
+  coin: PostCoin;
+  quickBuy: PostView["quickBuy"];
+  shared: boolean;
+  buyers: number;
+  sellers: number;
+  volume: Readonly<{ text: string | null; label: string }>;
+  net?: Pick<import("../coin-stats.ts").CoinStat, "text" | "tone" | "say"> | undefined;
+  holders: number | null;
+}>;
+
 export type PostHandlers = Readonly<{
   onToggle: (id: string) => void;
   onRocket: (id: string) => void;
   onShare: (id: string) => void;
-  onBuy: (id: string) => void;
+  onBuy: (id: string, dialog?: boolean) => void;
+  onToggleTrades?: (id: string) => void;
   onDraft?: (id: string, text: string) => void;
   onSend?: (id: string) => void;
 }>;
 
 /** The rail's "Talked about" row: a coin several posts on screen are about. */
-export type RailTalk = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; posts: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
+export type RailTalk = Readonly<{ key: string; symbol: string; logo: string | null; toneKey: string; href: string; posts: number; trades?: number; marketCap: string | null; change: Readonly<{ text: string; dir: DeltaDir }> | null; standout?: Standouts | undefined; label: string }>;
 
 /** The rail's "Calls" row: a call on screen and how far it went. */
 export type RailCall = Readonly<{ id: string; who: string; avatar: string | null; toneKey: string; tone?: AvatarTone; symbol: string; from: string | null; multiple: string; label: string }>;
@@ -128,4 +146,13 @@ export function repliesWords(count: number): string {
 /** "1 new post", "4 new posts". */
 export function newPostsWords(count: number, more = false): string {
   return `${count}${more ? "+" : ""} new ${count === 1 && !more ? "post" : "posts"}`;
+}
+
+/** Automatic trades are activity, not authored posts. */
+export function postsWords(count: number, trades = 0): string {
+  const posts = count - trades;
+  return [
+    posts && `${posts} ${posts === 1 ? "post" : "posts"}`,
+    trades && `${trades} ${trades === 1 ? "trade" : "trades"}`,
+  ].filter(Boolean).join(" · ");
 }
