@@ -163,8 +163,8 @@ export type HeaderStart = Readonly<{
   live?: boolean;
   /** The money page the drawer starts on (with `open` "portfolio"); null for your coins. */
   initialPage?: WalletTab | null;
-  /** Initial corner sound. A volume also shows the volume control. */
-  cornerSound?: Readonly<{ on: boolean; volume?: number }>;
+  /** Initial corner sound. The mixer changes it locally. */
+  cornerSound?: Readonly<{ on: boolean }>;
   /** Some coins have no price, so the total is a part of the money and says so. */
   unpriced?: boolean;
 }>;
@@ -218,7 +218,7 @@ export function HeaderExample({ buy = BOARD_BUY, who = "ready", menuOpen = false
           onLogOut: () => undefined,
         } : null} />
       {sound ? <DesktopCorner links={{ docs: "#docs", x: "#x", telegram: "#telegram" }}
-        sound={{ ...sound, onChange: (on, volume) => setSound({ on, volume }) }} soundKey={keys.actions.sound}
+        sound={{ ...sound, onChange: (on) => setSound({ on }) }} soundKey={keys.actions.sound}
         status={<span aria-label="Services online" className={styles.cornerDot} role="img" title="Services online" />} /> : null}
       <DesktopHotkeys hotkeys={{ keys, onChange: setKeys, tabOrder: DESKTOP_TAB_ORDER, ...popover("shortcuts") }} />
     </>

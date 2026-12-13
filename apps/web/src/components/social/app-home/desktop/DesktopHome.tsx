@@ -325,7 +325,7 @@ function useHomeKeys({ keys, home, sheet, onPortfolio, onSwap, onHelp }: HomeKey
         if (!sheet) return null;
         onPortfolio();
         return "Portfolio";
-      case "sound": setSound(!soundOn); return soundOn ? "Sound off" : "Sound on";
+      case "sound": setSound(!soundOn); return soundOn ? "Effects off" : "Effects on";
       case "pay": {
         const next = home.quick.pay === "sui" ? "usdc" : "sui";
         home.setPay(next);

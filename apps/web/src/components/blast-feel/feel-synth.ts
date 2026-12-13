@@ -2,9 +2,9 @@
  * The Feel layer's voice: short, quiet tones generated in the browser, no audio
  * files (FEEL-LAYER.md §1).
  *
- * One `AudioContext`, created **lazily on the first cue and only while sound is
- * on**, so nothing autoplays and a reader who never turns sound on never has an
- * audio context at all. One master gain. Every note is an oscillator plus a
+ * One `AudioContext`, created on the first enabled cue or explicit preview.
+ * Previews use a separate gain so they can be interrupted without cutting off
+ * a real confirmation. Every note is an oscillator plus a
  * gain with a 6 ms linear attack and an exponential decay, stopped 30 ms after
  * the decay so the tail is not clipped.
  *
@@ -12,7 +12,8 @@
  * with no Web Audio at all.
  */
 
-import { FEEL_ATTACK_MS, FEEL_MASTER_GAIN, FEEL_RELEASE_TAIL_MS, voicesFor, type FeelSignal, type FeelVoice } from "./feel-cues.ts";
+import { FEEL_ATTACK_MS, FEEL_MASTER_GAIN, FEEL_RELEASE_TAIL_MS, type FeelSignal, type FeelVoice } from "./feel-cues.ts";
+import { packVoices, type Pack } from "./sound-packs.ts";
 
 /** The slice of Web Audio the synth uses. The real `AudioContext` satisfies it. */
 export type FeelAudioParam = {
@@ -71,6 +72,7 @@ export class FeelSynth {
   readonly #factory: FeelAudioContextFactory;
   #context: FeelAudioContext | null = null;
   #master: FeelGainNode | null = null;
+  #audition: FeelGainNode | null = null;
   #enabled: boolean;
   #disposed = false;
 
@@ -94,12 +96,13 @@ export class FeelSynth {
    */
   setEnabled(enabled: boolean): void {
     this.#enabled = enabled;
+    if (!enabled) this.stopPreview();
     if (this.#master) this.#master.gain.value = enabled ? FEEL_MASTER_GAIN : 0;
   }
 
   /** Reuse the same context on each gesture, including after an iOS interruption. */
-  wake(): void {
-    if (!this.#enabled || this.#disposed) return;
+  wake(preview = false): void {
+    if ((!this.#enabled && !preview) || this.#disposed) return;
     const context = this.#open();
     if (context && context.state !== "running") {
       try {
@@ -115,16 +118,44 @@ export class FeelSynth {
   }
 
   /** Plays one signal. A no-op while sound is off, after `dispose`, or with no audio available. */
-  play(signal: FeelSignal): void {
+  play(signal: FeelSignal, pack: Pack = "Classic"): void {
     if (!this.#enabled || this.#disposed) return;
     const context = this.#open();
     if (!context || !this.#master) return;
     const start = context.currentTime;
-    for (const voice of voicesFor(signal)) this.#note(context, this.#master, voice, start);
+    for (const voice of packVoices(pack, signal)) this.#note(context, this.#master, voice, start);
+  }
+
+  stopPreview(): void {
+    this.#audition?.disconnect();
+    this.#audition = null;
+  }
+
+  /** A direct Play press can audition a muted channel without unmuting live events. */
+  audition(pack: Pack, signals: readonly FeelSignal[]): void {
+    this.stopPreview();
+    if (this.#disposed || !signals.length) return;
+    this.wake(true);
+    const context = this.#context;
+    if (!context) return;
+    const output = context.createGain();
+    output.gain.value = FEEL_MASTER_GAIN;
+    output.connect(context.destination);
+    this.#audition = output;
+    let at = context.currentTime;
+    for (const signal of signals) {
+      let spacing = 360;
+      for (const voice of packVoices(pack, signal)) {
+        this.#note(context, output, voice, at);
+        spacing = Math.max(spacing, (voice.atMs ?? 0) + voice.durationMs);
+      }
+      at += spacing / 1000;
+    }
   }
 
   /** Closes the context and drops every node. Safe to call twice. */
   dispose(): void {
+    this.stopPreview();
     this.#disposed = true;
     this.#enabled = false;
     const master = this.#master;
@@ -155,7 +186,7 @@ export class FeelSynth {
     if (!context) return null;
     try {
       const master = context.createGain();
-      master.gain.value = FEEL_MASTER_GAIN;
+      master.gain.value = this.#enabled ? FEEL_MASTER_GAIN : 0;
       master.connect(context.destination);
       this.#context = context;
       this.#master = master;

@@ -71,7 +71,7 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   const audio = other.querySelectorAll('button[aria-label="Audio"]');
   assert.equal(audio.length, 1);
   assert.equal(audio[0]!.previousElementSibling?.getAttribute("aria-label"), "Search");
-  assert.equal(audio[0]!.getAttribute("aria-haspopup"), "menu");
+  assert.equal(audio[0]!.getAttribute("aria-haspopup"), "dialog");
   assert.equal(audio[0]!.querySelector("svg")?.getAttribute("aria-hidden"), "true");
   assert.equal(other.querySelector("audio"), null, "the player is created only after opt-in");
   assert.doesNotMatch(html, /cozy-vinyl-groove\.mp3/, "never requests the track on page load");

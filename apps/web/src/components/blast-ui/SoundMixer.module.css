@@ -1,0 +1,39 @@
+.mixer { display: grid; min-width: 0; flex: none; }
+.row, .track { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 3rem; }
+.track { background: var(--chip); border-radius: var(--rd-l); margin-bottom: .5rem; padding: .75rem; gap: .75rem; }
+.song { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.song span { color: var(--ink-2); font-size: .8125rem; }
+.record {
+  height: 2.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--bg) 5%, var(--pink-accent) 6% 31%, transparent 32%),
+    conic-gradient(from 25deg, transparent, var(--muted) 13%, transparent 22% 50%, var(--muted) 63%, transparent 72%),
+    repeating-radial-gradient(circle, var(--ink) 0 .125rem, var(--ink-2) .125rem .1875rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .record[data-playing="true"] { animation: spin 3s linear infinite; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-block: .25rem .75rem; }
+.mixer .packs .pack {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  height: 3.5rem;
+  padding: 0;
+  min-width: 0;
+  font-size: .8125rem;
+  border-radius: var(--rd-m);
+}
+.mixer .packs .pack svg { width: 2.5rem; height: 1.375rem; }
+.mixer .packs .pack[aria-pressed="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+.mixer .row .play { padding-inline: .25rem 1rem; gap: .75rem; color: var(--ink); }
+.mixer .row .play svg { color: var(--pink-text); }
+@media (pointer: coarse) {
+  .mixer [role="switch"]::after { content: ""; position: absolute; inset: -.5625rem 0; }
+}
+@media (max-width: 360px) {
+  .track { padding-inline: .5rem; gap: .5rem; }
+  .record { height: 2rem; }
+}

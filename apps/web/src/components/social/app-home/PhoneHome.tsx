@@ -18,6 +18,8 @@ import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCo
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { AudioMenu } from "#web/components/blast-ui/AudioMenu.tsx";
+import { useSoundSwitch } from "../settings/use-sound-switch";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
@@ -291,6 +293,7 @@ function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter,
     home.openTab(tab);
   };
   const signIn = useOpenSignIn();
+  const setSound = useSoundSwitch();
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
@@ -300,7 +303,10 @@ function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter,
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
-    {ticker}
+    <div className={styles.tickerRow}>
+      <div>{ticker}</div>
+      <AudioMenu onToggle={setSound} />
+    </div>
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs
