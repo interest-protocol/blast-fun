@@ -105,11 +105,12 @@ export type DesktopLaneProps = Readonly<{
   children?: ReactNode;
 }>;
 
+// The bolt in the Blast helmet is cut out of the flame and rocket too.
 const STAGE_ICON = {
-  new: "M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6",
-  graduating: "M2 12h5l3-9 4 18 3-9h5",
-  graduated: "M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6M22 10v6",
-};
+  new: "M2.6 16a9 9 0 0 1 18 0l2 1.6q1.2 1.1-.4 1.8c-5.5 2-15.7 2-21.2 0q-1.6-.7-.4-1.8ZM13.6 8.6l-6 6h3.2l-1.1 4.7 6-6.4h-3.1ZM20 0l1.2 2.8L24 4l-2.8 1.2L20 8l-1.2-2.8L16 4l2.8-1.2Z",
+  graduating: "M10.3.5c4.4 2.1 7 5.6 6.6 10 1.5-.9 2.3-2.3 2.6-3.5 5.6 9.2-.3 16.3-7.5 16.3C3.9 23.3.1 16.2 4.5 8q.4 2.3 2.3 3.6C6.5 7.3 11 5.7 10.3.5ZM14.1 8.4l-6.6 7.3H11l-1.3 5.7 6.9-7.9H13Z",
+  graduated: "M7 10C10 4.6 15.6 1.3 22.8 1.2 22.7 8.4 19.4 14 14 17l-1.1 3.6-4 2.5.4-5.5-2.9-2.9-5.5.4 2.5-4ZM17.8 5l-7.6 5.3 3.4.4-2.8 4.5 8-6-3.4-.3ZM5.6 16.8q-3 .2-4.6 6.2 6-1.6 6.2-4.6Z",
+} satisfies Record<DesktopLaneKey, string>;
 
 /**
  * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
@@ -127,7 +128,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     <div className={clsx("lane-col k-card m list", styles.lane, dancing ? styles.danceLane : "")}>
       <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
         <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
-          <svg aria-hidden="true" fill="none" height="19" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="19">
+          <svg aria-hidden="true" fill="currentColor" fillRule="evenodd" height="19" viewBox="0 0 24 24" width="19">
             <path d={STAGE_ICON[lane]} />
           </svg>
           {title}
