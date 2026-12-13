@@ -1,3 +1,4 @@
+import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { attestClientAddress } from "@blast/core/lib/web-security/client-address.ts";
@@ -42,6 +43,12 @@ export const LIVE_SOCKET = Object.freeze({
   path: "/v1/socket",
   protocol: "blast-live.v1",
   ticketPrefix: "blast-ticket.",
+  // Outer bound for browsers sharing a network, including clients rotating their cookie.
+  // Covers 500 simultaneous tabs and three full reconnect waves in the same minute.
+  network: Object.freeze({ sockets: 1_024, opensPerMinute: 2_000 }),
+  // Scrolling a 50-row page and switching views can join rows, tapes and indexed pools.
+  browser: Object.freeze({ addedPoolsPerMinute: 192, setsPerMinute: 60 }),
+  // Per browser for scoped tickets, per address for legacy clients.
   perIp: Object.freeze({
     sockets: 8,
     opensPerMinute: 20,
@@ -83,29 +90,36 @@ export const LIVE_CLOSE = Object.freeze({
 });
 
 /**
- * One atomic step on the private-replay Redis: per-IP socket and open counts
- * across every instance, then the single-use ticket burn. Checks come before
- * any write; Redis owns the clock. A socket's entry expires after the longest
- * socket life, so a crashed instance leaks a slot for at most that long.
- * KEYS: ticket, IP sockets, IP opens. ARGV: ticket ms, socket id, socket cap,
- * opens cap, socket entry ms. Returns 1 admitted, 0 ticket reused, 2 per IP.
+ * KEYS: single-use ticket, scope sockets/opens, optionally network sockets/opens.
+ * ARGV: TTL, socket ID, scope caps, lifetime, network caps. Check all limits
+ * before burning the nonce or adding either membership. Redis owns the clock.
  */
 const admitScript = redisScript(`
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local life = tonumber(ARGV[5])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now - 60000)
-if redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[3]) or redis.call('ZCARD', KEYS[3]) >= tonumber(ARGV[4]) then return 2 end
+local function full(i, limit)
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now)
+  redis.call('ZREMRANGEBYSCORE', KEYS[i+1], '-inf', now - 60000)
+  return redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[limit]) or redis.call('ZCARD', KEYS[i+1]) >= tonumber(ARGV[limit+1])
+end
+if full(2, 3) or (#KEYS == 5 and full(4, 6)) then return 2 end
 if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) then return 0 end
-redis.call('ZADD', KEYS[2], now + life, ARGV[2])
-redis.call('PEXPIRE', KEYS[2], life)
-redis.call('ZADD', KEYS[3], now, ARGV[2])
-redis.call('PEXPIRE', KEYS[3], 60000)
+for i = 2, #KEYS, 2 do
+  redis.call('ZADD', KEYS[i], now + life, ARGV[2])
+  redis.call('PEXPIRE', KEYS[i], life)
+  redis.call('ZADD', KEYS[i+1], now, ARGV[2])
+  redis.call('PEXPIRE', KEYS[i+1], 60000)
+end
 return 1
 `);
-/** Removal retry pace and bounds: at most 8 entries can exist per address. */
-const REMOVAL = { retryMs: 2_000, idsPerKey: 32, keys: 4_096, batchKeys: 64 } as const;
+/** Hold a full shared network's departures across a failed removal batch. */
+const REMOVAL = {
+  retryMs: 2_000,
+  idsPerKey: LIVE_SOCKET.network.sockets,
+  keys: 4_096,
+  batchKeys: 64,
+} as const;
 /** Room past the longest socket life before a leaked slot frees itself. */
 const SOCKET_ENTRY_MS = LIVE_SOCKET.lifetimeMs.max + 5 * 60_000;
 const MINUTE_MS = 60_000;
@@ -158,7 +172,9 @@ export type LiveSocketData = {
   site: TrustedSite;
   url: URL;
   rateKey: string;
-  /** This socket's member in the shared per-IP set, once Redis admitted it. */
+  /** Original attested address when the signed ticket gives us a narrower browser scope. */
+  networkKey?: string;
+  /** This socket's member in the shared sets, once Redis admitted it. */
   id: string;
   admitted: boolean;
   closing: boolean;
@@ -428,6 +444,8 @@ const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | 
 
 export function createLiveSocket(options: LiveSocketOptions) {
   const sockets = new Set<Socket>();
+  const waiting = new Set<Socket>();
+  let admitting = 0;
   const addresses = new Map<string, Address>();
   let draining = false;
   const clock = options.now ?? Date.now;
@@ -563,6 +581,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const ipKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
     `${data.site.namespace}:live-ip:${kind}:${data.rateKey}`;
+  const networkKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
+    `${data.site.namespace}:live-network:${kind}:${data.networkKey}`;
   const address = (key: string) => {
     let entry = addresses.get(key);
     if (!entry) {
@@ -638,6 +658,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const unclaim = (data: LiveSocketData) => {
     forget(ipKey(data, "sockets"), data.id);
+    if (data.networkKey) {
+      forget(networkKey(data, "sockets"), data.id);
+    }
     void flush();
   };
 
@@ -645,6 +668,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const data = ws.data;
     // A socket closed while Redis answers frees its reservation now, not when the claim settles.
     unreserve(data);
+    waiting.delete(ws);
     if (!sockets.delete(ws)) {
       return;
     }
@@ -711,6 +735,10 @@ export function createLiveSocket(options: LiveSocketOptions) {
           LIVE_SOCKET.perIp.priceCoins)
     );
   };
+  const setBudget = (data: LiveSocketData) =>
+    (data.networkKey ? LIVE_SOCKET.browser : LIVE_SOCKET).setsPerMinute;
+  const topicBudget = (data: LiveSocketData) =>
+    (data.networkKey ? LIVE_SOCKET.browser : LIVE_SOCKET.perIp).addedPoolsPerMinute;
   const joinsForSet = (data: LiveSocketData, kept: MarketSet, next: MarketSet) => {
     const keptPoolTopics = poolTopics(kept);
     const nextPoolTopics = poolTopics(next);
@@ -802,6 +830,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
           `${data.site.namespace}:live-ticket:${ticket.nonce}`,
           ipKey(data, "sockets"),
           ipKey(data, "opens"),
+          ...(data.networkKey ? [networkKey(data, "sockets"), networkKey(data, "opens")] : []),
         ],
         [
           String(Math.max(1, ticket.expiresAtMs - Date.now())),
@@ -809,6 +838,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
           String(LIVE_SOCKET.perIp.sockets),
           String(LIVE_SOCKET.perIp.opensPerMinute),
           String(SOCKET_ENTRY_MS),
+          String(LIVE_SOCKET.network.sockets),
+          String(LIVE_SOCKET.network.opensPerMinute),
         ],
       );
     } catch {
@@ -832,6 +863,10 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!ticket) {
       return shut(ws, LIVE_CLOSE.ticket);
     }
+    if (ticket.browser) {
+      data.networkKey = data.rateKey;
+      data.rateKey = `browser-${ticket.browser}`;
+    }
     let query: Query;
     try {
       query = liveSocketQueryForSite(data.url, Boolean(siteRank(data.site)));
@@ -847,7 +882,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     // The open's new pools share the `set` churn budget (`joinsOf`), so only many fresh opens of new
     // pools are refused. Reserved while Redis answers, so parallel opens cannot both pass the edge.
     const reserving = joinsOf(data.rateKey, query.pools);
-    if (churnUsed(data.rateKey, clock(), reserving) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
+    if (churnUsed(data.rateKey, clock(), reserving) > topicBudget(data)) {
       return shut(ws, LIVE_CLOSE.perIp, "churn");
     }
     let refused: number | null;
@@ -874,7 +909,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     // Counted again: a parallel open may have started streaming these pools, or been refused.
     const now = clock();
     const joins = joinsOf(data.rateKey, query.pools);
-    if (churnUsed(data.rateKey, now, joins) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
+    if (churnUsed(data.rateKey, now, joins) > topicBudget(data)) {
       return shut(ws, LIVE_CLOSE.perIp, "churn");
     }
     stream(ws, query, joins, now);
@@ -965,7 +1000,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       return answer("busy", SET_RETRY_MS.busy);
     }
     const sets = recent(data.sets, now);
-    if (sets.length >= LIVE_SOCKET.setsPerMinute) {
+    if (sets.length >= setBudget(data)) {
       if (data.rateRefused) {
         return shut(ws, LIVE_CLOSE.message);
       }
@@ -985,7 +1020,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       return answer("per_ip", SET_RETRY_MS.per_ip);
     }
     const poolJoins = joinsForSet(data, kept, next);
-    const over = churnUsed(data.rateKey, now, poolJoins) - LIVE_SOCKET.perIp.addedPoolsPerMinute;
+    const over = churnUsed(data.rateKey, now, poolJoins) - topicBudget(data);
     if (over > 0) {
       return answer("churn", churnRetryMs(data.rateKey, over, now));
     }
@@ -998,6 +1033,23 @@ export function createLiveSocket(options: LiveSocketOptions) {
     relay.set(next);
   }
 
+  // Small batches keep fan-out from starving Redis replies during a burst.
+  // Leave room under the 128-command ceiling for up to 64 concurrent removals.
+  // Each queued open verifies its ticket when its turn starts.
+  function startAdmission(ws: Socket) {
+    admitting++;
+    void admit(ws)
+      .catch(() => shut(ws, LIVE_CLOSE.busy))
+      .finally(() => {
+        admitting--;
+        const next = waiting.values().next().value;
+        if (next && !draining) {
+          waiting.delete(next);
+          startAdmission(next);
+        }
+      });
+  }
+
   const websocket: WebSocketHandler<LiveSocketData> = {
     idleTimeout: LIVE_SOCKET.idleTimeoutSeconds,
     sendPings: true,
@@ -1007,7 +1059,13 @@ export function createLiveSocket(options: LiveSocketOptions) {
     perMessageDeflate: false,
     open(ws) {
       sockets.add(ws);
-      void admit(ws).catch(() => shut(ws, LIVE_CLOSE.busy));
+      if (admitting < 16) {
+        startAdmission(ws);
+      } else if (waiting.size < ACTIVITY_HINT_STREAM_BUDGET.maxClients) {
+        waiting.add(ws);
+      } else {
+        shut(ws, LIVE_CLOSE.busy);
+      }
     },
     message(ws, message) {
       const now = clock();

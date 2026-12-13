@@ -2070,10 +2070,16 @@ test("Home joins lanes before optional trade cues so a churn refusal leaves the 
   assert.deepEqual(source.sets().at(-1), { op: "set", seq: 2, ...held, trade_cues: true });
   source.emit("set", { seq: 2, ok: false, held, reason: "churn", retry_ms: 20_000 });
   assert.equal(states.at(-1), "live");
+  s.hub.subscribe({ pools: [], homeLanes: ["graduated"], expected: null, listener: { state() {} } });
+  await settle();
+  const expanded = { ...held, home_lanes: ["new", "graduated"] };
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 3, ...expanded, trade_cues: false });
+  source.emit("set", { seq: 3, ok: true, held: expanded });
+  source.emit("home_lane", { lane: "graduated", seq: 1, part: [0, 1], add: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } });
   s.advance(19_999);
-  assert.equal(source.sets().length, 2);
+  assert.equal(source.sets().length, 3);
   s.advance(1);
-  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 3, ...held, trade_cues: true });
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 4, ...expanded, trade_cues: true });
   assert.equal(s.sources.length, 1);
 });
 

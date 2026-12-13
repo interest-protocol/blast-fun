@@ -512,6 +512,7 @@ export class MarketStreamHub {
   /** The deadline of the `set` in flight (`SET_ANSWER_MS`). */
   private cancelAnswer: (() => void) | null = null;
   /** The wait a refused `set` named before the next one. */
+  private cancelCueRetry: (() => void) | null = null;
   private cancelRetry: (() => void) | null = null;
   /** The close once nothing is wanted (`LINGER_MS`). */
   private cancelLinger: (() => void) | null = null;
@@ -799,10 +800,7 @@ export class MarketStreamHub {
     const wanted = topics(connection);
     // A stale publisher needs the same budget for visible fallback rows.
     // Keep already admitted cues since dropping and rejoining costs more.
-    const next = wanted.tradeCues && !connection.held.tradeCues && wanted.homeLanes?.length
-      && homeLanesState(connection, wanted.homeLanes) !== "live"
-      ? { ...wanted, tradeCues: false }
-      : wanted;
+    const next = this.deferCues(connection, wanted) ? { ...wanted, tradeCues: false } : wanted;
     if (sameTopics(next, connection.held)) return;
     const seq = ++this.seq;
     if (!source.send(JSON.stringify({
@@ -821,12 +819,26 @@ export class MarketStreamHub {
     }, SET_ANSWER_MS);
   }
 
+  private deferCues(connection: Connection, wanted: Topics): boolean {
+    if (!wanted.tradeCues || connection.held.tradeCues) return false;
+    return !!this.cancelCueRetry || (!!wanted.homeLanes?.length && homeLanesState(connection, wanted.homeLanes) !== "live");
+  }
+
+  private retrySet(connection: Connection, retryMs: number, cuesOnly: boolean) {
+    // A refused optional cue must not hold up a switch to another shared lane.
+    const key = cuesOnly ? "cancelCueRetry" : "cancelRetry";
+    this[key] = this.deps.schedule(() => {
+      this[key] = null;
+      if (this.connection === connection) this.sync();
+    }, Math.round(retryMs * (1 + this.deps.random() / 2)));
+  }
+
   /**
    * The answer to the `set` in flight. `held` is what the socket now streams: on a refusal, the removals
    * applied and the additions did not. A refused added pool is `unavailable` (its screens poll) until the
    * retry after `retryMs`.
    */
-  private answered(connection: Connection, sent: Topics, held: Topics, retryMs: number | null): void {
+  private answered(connection: Connection, sent: Topics, held: Topics, retryMs: number | null, reason: unknown): void {
     this.cancelAnswer?.();
     this.cancelAnswer = null;
     connection.sent = null;
@@ -844,10 +856,8 @@ export class MarketStreamHub {
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
     if (retryMs !== null) {
-      this.cancelRetry = this.deps.schedule(() => {
-        this.cancelRetry = null;
-        if (this.connection === connection) this.sync();
-      }, Math.round(retryMs * (1 + this.deps.random() / 2)));
+      const cuesOnly = reason === "churn" && !!sent.tradeCues && sameTopics({ ...sent, tradeCues: false }, held);
+      this.retrySet(connection, retryMs, cuesOnly);
     }
     this.sync();
     this.publish();
@@ -1132,6 +1142,8 @@ export class MarketStreamHub {
     const connection = this.connection;
     this.cancelAnswer?.();
     this.cancelAnswer = null;
+    this.cancelCueRetry?.();
+    this.cancelCueRetry = null;
     this.cancelRetry?.();
     this.cancelRetry = null;
     this.cancelHello?.();
@@ -1379,7 +1391,7 @@ export class MarketStreamHub {
       const held = readHeld(answer.held);
       if (!held) return this.reconnect();
       const retryMs = typeof answer.retry_ms === "number" && Number.isFinite(answer.retry_ms) && answer.retry_ms >= 0 ? answer.retry_ms : SET_RETRY_MS;
-      this.answered(connection, sent!, held, answer.ok === true ? null : retryMs);
+      this.answered(connection, sent!, held, answer.ok === true ? null : retryMs, answer.reason);
     });
     // The socket is off or backing off for `data` ms: polls carry the page until then. A pool change, or
     // the tab shown again, asks the source again, and it answers at once while the wait lasts.

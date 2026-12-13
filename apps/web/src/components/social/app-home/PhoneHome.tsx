@@ -548,13 +548,13 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   const limit = more.order === order ? more.limit : HOME_PAGE_DEFAULT;
   const page = useTrendingPage(window, sort, limit, live, trading);
   const { rows } = page;
-  const { figuresOf, feedLive, pops } = useRowFigures(rows, { window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, feedLive, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const ordered = trendingRows(page.entries, sort, (row) => "activity" in row ? windowMove(row, figuresOf(row), window, nowMs) : null);
   return <FeedLive live={feedLive}>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.compact.length > 0 && page.failed} />
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
-      figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
+      figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={order} motionVersion={page.motionVersion} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
@@ -584,13 +584,13 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
   useListContent("home-phone-following", more, setMore);
   const want = more.order === order ? more.want : FOLLOWED_FIRST;
   const read = useFollowingRows(followingWindow(window));
-  const { figuresOf, feedLive, pops } = useRowFigures(read.all, { window, nowMs, tradeHistory });
+  const { figuresOf, feedLive, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs, tradeHistory });
   const ordered = followedOrder(read.all, sort, (row, by) => followedFigure(row, figuresOf(row), by, window, nowMs));
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <FeedLive live={feedLive}>
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
-      figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
+      figuresOf={figuresOf} observe={observe} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
@@ -606,8 +606,9 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, motionVersion = 0, showChart }: Readonly<{
+function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, motionVersion = 0, showChart }: Readonly<{
   heading: string;
+  observe?: ReturnType<typeof useRowFigures>["observe"];
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
   /** Rank moves only within the selected timeframe. */
@@ -640,7 +641,8 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   }
   const nodes = shown.map((row) => {
     const key = homeCoinKey(row);
-    return <div data-list-row={key} inert={inactive.has(key)} key={key}>{content(row, key)}</div>;
+    return <div data-list-row={key} data-stat={observe ? statKey(row.coin_type) : undefined}
+      ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key)}</div>;
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,

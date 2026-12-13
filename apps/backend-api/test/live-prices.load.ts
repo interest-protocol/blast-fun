@@ -4,13 +4,23 @@
  * Not part of the suite. Run: `bun test/live-prices.load.ts <sockets> [seconds] [batch]`.
  * The server runs in a child process, so its CPU and RSS are its own. Latency is from the read to the tab, same host.
  */
+import { createRedisConnection } from "@blast/core/lib/redis.ts";
 import { ingressTrust } from "@blast/core/lib/web-security/ingress.ts";
-import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import {
+  liveBrowserBucket,
+  mintLiveTicket,
+} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { MarketStreamRelay } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { RelaySocket } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import { createLiveSocket, type LiveSocketData } from "../src/transport/live-socket.ts";
 
+// Set BLAST_TEST_REDIS_URL to disposable loopback Redis to exercise real admission
+// for distinct browsers behind one shared IP instead of measuring fan-out alone.
+const redisUrl = process.env.BLAST_TEST_REDIS_URL;
+if (redisUrl && !/^redis:\/\/127\.0\.0\.1:\d+$/.test(redisUrl)) {
+  throw new Error("Use a disposable redis://127.0.0.1:PORT");
+}
 const SECRET = "s".repeat(48);
 const ORIGIN = "https://blast.fun";
 const FINGERPRINT = "a".repeat(64);
@@ -43,14 +53,15 @@ if (process.argv[2] === "server") {
     host: "127.0.0.1",
     siteOrigin: ORIGIN,
     gatewaySecret: SECRET,
-    namespace: "load",
+    namespace: `load-${process.pid}`,
     ingress: ingressTrust({
       BLAST_BACKEND_INGRESS_MODE: "trusted-proxy",
       BLAST_BACKEND_TRUSTED_PROXY_CIDRS: "127.0.0.0/24",
     }),
     relay,
-    // Every Redis step admits: the ticket burn and per-address caps are not what this measures.
-    redis: { execute: async () => 1 },
+    redis: redisUrl
+      ? createRedisConnection(redisUrl, "private-replay")
+      : { execute: async () => 1 },
   });
   const server = Bun.serve<LiveSocketData>({
     port: 0,
@@ -93,27 +104,42 @@ if (process.argv[2] === "server") {
     stdout: "pipe",
     stderr: "inherit",
   });
-  const port = Number(
-    new TextDecoder().decode((await child.stdout.getReader().read()).value).trim(),
-  );
+  const reader = child.stdout.getReader();
+  const port = Number(new TextDecoder().decode((await reader.read()).value).trim());
+  void (async () => {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        return;
+      }
+      process.stderr.write(chunk.value);
+    }
+  })();
   const stats = async (path = "/stats") =>
     (await fetch(`http://127.0.0.1:${port}${path}`)).json() as Promise<{
       rss: number;
       cpu: { user: number; system: number };
       sockets: number;
     }>;
+  const recipients = new Set<number>();
   let frames = 0;
   let measuring = false;
   const lag: number[] = [];
   const open = (index: number) =>
     new Promise<WebSocket>((resolve, reject) => {
-      const ip = `10.${(index >> 16) & 255}.${(index >> 8) & 255}.${index & 255}`;
+      const browser = redisUrl ? liveBrowserBucket(SECRET, ORIGIN, String(index)) : undefined;
+      const ip = redisUrl
+        ? "10.0.0.1"
+        : `10.${(index >> 16) & 255}.${(index >> 8) & 255}.${index & 255}`;
       const coins = Array.from({ length: PER_TAB }, (_, i) => COINS[(index + i) % COINS.length]!);
       const ws = new WebSocket(
         `ws://127.0.0.1:${port}/v1/socket?activity=true&${coins.map((coin) => `price_coin=${coin}`).join("&")}`,
         {
           headers: { Origin: ORIGIN, "X-Forwarded-For": ip },
-          protocols: ["blast-live.v1", `blast-ticket.${mintLiveTicket(SECRET, ORIGIN).ticket}`],
+          protocols: [
+            "blast-live.v1",
+            `blast-ticket.${mintLiveTicket(SECRET, ORIGIN, Date.now(), browser).ticket}`,
+          ],
         } as unknown as string[],
       );
       ws.onmessage = (event) => {
@@ -132,6 +158,7 @@ if (process.argv[2] === "server") {
         if (!first) {
           return;
         }
+        recipients.add(index);
         frames++;
         if (frames % 10 === 0) {
           lag.push(Date.now() - first.as_of_ms);
@@ -166,6 +193,7 @@ if (process.argv[2] === "server") {
     JSON.stringify({
       sockets,
       open: after.sockets,
+      recipients: recipients.size,
       frames_per_s: Math.round(frames / elapsed),
       frames_per_socket_per_s: Math.round((frames / elapsed / sockets) * 100) / 100,
       server_cpu_pct:
@@ -187,4 +215,7 @@ if (process.argv[2] === "server") {
     ws.close();
   }
   child.kill();
+  if (recipients.size !== sockets || after.sockets !== sockets) {
+    throw new Error("Some clients missed live prices");
+  }
 }

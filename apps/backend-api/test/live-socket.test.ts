@@ -5,7 +5,10 @@ import {
   MARKET_STREAM_BUDGET,
   marketCoinTapeFrameSchema,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { mintLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import {
+  liveBrowserBucket,
+  mintLiveTicket,
+} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
   INDEXED_POOL_COINS,
   SUI_POOL_QUOTE,
@@ -117,10 +120,12 @@ function harness(
           }
           return 1;
         }
-        // EVALSHA admitScript: KEYS ticket, IP sockets, IP opens; ARGV ttl, id, socket cap, opens cap, life.
+        // Scoped opens must clear both limits before consuming their ticket.
         assert.equal(args[0], "EVALSHA");
         await shared.admitting;
-        const [ticketKey, socketsKey, opensKey, , id, socketCap, opensCap] = args.slice(3);
+        const keys = Number(args[2]);
+        const [ticketKey, socketsKey, opensKey, network, attempts] = args.slice(3, 3 + keys);
+        const [, id, socketCap, opensCap, , networkCap, attemptCap] = args.slice(3 + keys);
         const site = ticketKey!.split(":")[0]!;
         assert.match(ticketKey!, /^(test|dev|staging):live-ticket:/);
         assert.equal(socketsKey!, `${site}:live-ip:sockets:${socketsKey!.split(":").at(-1)}`);
@@ -128,7 +133,11 @@ function harness(
         const open = ipSet(socketsKey!);
         const opens = ipSet(opensKey!);
         let result = 1;
-        if (open.size >= Number(socketCap) || opens.size >= Number(opensCap)) {
+        const full =
+          network &&
+          attempts &&
+          (ipSet(network).size >= Number(networkCap) || ipSet(attempts).size >= Number(attemptCap));
+        if (full || open.size >= Number(socketCap) || opens.size >= Number(opensCap)) {
           result = 2;
         } else if (burned.has(ticketKey!)) {
           result = 0;
@@ -136,6 +145,10 @@ function harness(
           burned.add(ticketKey!);
           open.add(id!);
           opens.add(id!);
+          if (network && attempts) {
+            ipSet(network).add(id!);
+            ipSet(attempts).add(id!);
+          }
         }
         const claims = shared.claims;
         if (claims) {
@@ -223,6 +236,44 @@ const set = async (
   return answer;
 };
 const admitted = (client: Client) => until(() => client.messages.length > 0);
+
+test("browsers sharing a network get independent socket and subscription budgets", async () => {
+  const shared = store();
+  const { server, open } = harness(undefined, false, shared);
+  const join = (seed: string, start: number) =>
+    open(
+      rowsUrl(start, 24),
+      mintLiveTicket(SECRET, ORIGIN, Date.now(), liveBrowserBucket(SECRET, ORIGIN, seed)).ticket,
+    );
+  try {
+    const clients = Array.from({ length: 8 }, () => join("first", 1));
+    await Promise.all(clients.map(admitted));
+    assert.equal((await join("first", 1).closed).code, LIVE_CLOSE.perIp);
+    for (const [seed, start] of [
+      ["second", 101],
+      ["third", 201],
+    ] as const) {
+      const client = join(seed, start);
+      await admitted(client);
+      assert.match(client.messages[0]!, /^event: status/);
+      clients.push(client);
+    }
+    const network = [...shared.ipSets].find(([key]) => key.includes(":live-network:sockets:"))?.[1];
+    assert.equal(network?.size, clients.length);
+    const attempts = [...shared.ipSets].find(([key]) => key.includes(":live-network:opens:"))?.[1];
+    assert.ok(attempts);
+    for (let i = attempts.size; i < LIVE_SOCKET.network.opensPerMinute; i++) {
+      attempts.add(String(i));
+    }
+    assert.equal((await join("fourth", 301).closed).code, LIVE_CLOSE.perIp);
+    for (const client of clients) {
+      client.ws.close();
+    }
+    await until(() => network?.size === 0);
+  } finally {
+    server.stop(true);
+  }
+});
 
 test("Discover joins and leaves on the same admitted socket and validates its initial query", async () => {
   const { server, open, subs } = harness();

@@ -1118,15 +1118,26 @@ for (const frame of FRAMES) {
   });
 }
 
+async function checkLiveMoon(home: Awaited<ReturnType<typeof openHome>>) {
+  const update = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
+  await eventually(async () => {
+    const cap = marketCap(await rowText(home.row("MOON")));
+    return cap !== undefined && Math.abs(cap - update.cap) / update.cap < 0.006;
+  }, "the visible Moon market cap ticks after a view switch");
+}
+
 test("phone: grid and list switch the Launches view", async (t) => {
   const home = await openHome(t, { frame: "phone" });
+  await home.live({ scope: "home:new" });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Show as grid" }).click();
   await home.page.locator(".lg-cw").first().waitFor();
   await home.row("MOON").waitFor();
+  await checkLiveMoon(home);
   await home.page.getByRole("button", { name: "Show as list" }).click();
   await home.page.locator(".m-qbw").first().waitFor();
   assert.equal(await home.page.locator(".lg-cw").filter({ visible: true }).count(), 0);
+  await checkLiveMoon(home);
 });
 
 test("phone: the filter sheet narrows New by launch time, and Trending's sorts by gainers", async (t) => {
@@ -1177,13 +1188,16 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
 
 test("desktop: list and grid switch the view", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
+  await home.live({ scope: "home:new" });
   await home.row("MOON").waitFor();
   const view = home.page.getByRole("radiogroup", { name: "View" });
   await view.getByRole("radio", { name: "Grid" }).click();
   await view.getByRole("radio", { name: "Grid", checked: true }).waitFor();
   await home.row("MOON").waitFor();
+  await checkLiveMoon(home);
   await view.getByRole("radio", { name: "List" }).click();
   await view.getByRole("radio", { name: "List", checked: true }).waitFor();
+  await checkLiveMoon(home);
 });
 
 test("desktop: Launches shows loading, renders the API result and resets with aligned padding", async (t) => {
