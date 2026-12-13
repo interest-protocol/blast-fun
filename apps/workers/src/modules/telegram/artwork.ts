@@ -41,6 +41,8 @@ function banner(post: Post, logo: Buffer) {
   const label = graduated ? "GRADUATED" : post.kind === "opening" ? "OPENING ROUND" :
     !level ? "NEW LAUNCH" : post.level === 10000 ? "TARGET REACHED" : "CURVE FILLED";
   const title = level ? `${(post.progress ?? post.level!) / 100}%` : post.symbol;
+  // Reserve extra width for wide ticker glyphs so they clear the logo ring.
+  const titleWidth = title.length * 0.87 + (title.match(/[WMwm]/g)?.length ?? 0) * 0.23;
   const ticks = Array.from({ length: 60 }, (_, i) =>
     `<path d="M868 44v${i % 5 === 0 ? 13 : 6}" transform="rotate(${i * 6} 868 240)" stroke="${tint}" stroke-width="3"/>`).join("");
   const svg = `<svg width="1120" height="480" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
@@ -61,7 +63,7 @@ function banner(post: Post, logo: Buffer) {
       <path d="M238 60h3v30h-3z" fill="#59616b"/>
       <circle cx="273" cy="75" r="7" fill="${tint}"/>
       <text x="291" y="85" fill="${tint}" font-size="26" letter-spacing="3">LIVE</text>
-      <text x="51" y="288" fill="white" font-size="${Math.min(165, Math.floor(570 / (title.length * 0.87)))}"
+      <text x="51" y="288" fill="white" font-size="${Math.min(165, Math.floor(570 / titleWidth))}"
         letter-spacing="-1">${title}</text>
       <text x="61" y="385" font-size="43" letter-spacing="1" fill="${tint}">${label}</text>
     </g>
