@@ -25,7 +25,7 @@ import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/Pho
 import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
-import type { TabMotion } from "#web/components/blast-ui/blocks/home/UnderlineTabs.tsx";
+import { useTabMotion, type TabMotion } from "#web/components/blast-ui/blocks/home/UnderlineTabs.tsx";
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { PhoneTicker } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
@@ -164,7 +164,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
       startHref={answered && views.length === 0 ? LAUNCH_PATH : undefined}
     />
   );
-  const tabMotion: TabMotion = useRef(null);
+  const tabMotion = useTabMotion();
   const shared = { tabMotion, home, nowMs, trading, tap, balances, portfolio: portfolio.state, quickSell: portfolio.quickSell, unreadPosts, onSwap, tradeHistory, ticker } as const;
   // The buys and sells in flight outlive a tab switch.
   return <>
