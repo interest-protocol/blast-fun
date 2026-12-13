@@ -107,7 +107,7 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, rankGroup, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
-  const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
+  const { rows: shown, inactive, controls, pinned } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
   const waiting = wait !== undefined;
   const { tableRef, skeletonRef } = useBodyHeight(waiting, group, wait?.height ?? 0, onBodyHeight);
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
@@ -121,12 +121,12 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
     <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
-        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
+        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
         {shown.map((row, index) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
             <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
-              rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
+              rank={pinned ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
           </div>;
         })}
       </RankMotion>}

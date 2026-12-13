@@ -3,34 +3,49 @@ import { test } from "node:test";
 
 import { openHome, stub } from "../lib/home.ts";
 
-for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame}: pause holds ranking through a trade, resume shows arrivals`, async (t) => {
-    const home = await openHome(t, { frame, autoTicker: false, reducedMotion: true });
+for (const view of ["list", "grid"] as const) {
+  test(`desktop ${view}: only the hovered coin stays put while arrivals and trades stay live`, async (t) => {
+    const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+    const { page } = home;
     const moon = home.row("MOON");
     await moon.waitFor();
     await home.live();
-    const { page } = home;
-    await page.getByRole("button", { name: "Pause ranking" }).click();
-    const resume = page.getByRole("button", { name: "Resume ranking" });
-    assert.equal(await resume.getAttribute("aria-pressed"), "true");
-    const comet = page.getByRole("link", { name: /Comet/ }).first();
-    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
-    await moon.locator('[data-side="buy"]').first().waitFor();
-    assert.equal(await comet.isVisible(), false);
-    if (frame === "desktop") {
-      await page.getByRole("button", { name: "Filters for Bonding" }).click();
-      const dialog = page.getByRole("dialog", { name: "Filters for Bonding" });
-      await dialog.getByLabel("Market cap at least, dollars").fill("10K");
-      await page.keyboard.press("Escape");
-      await dialog.waitFor({ state: "hidden" });
-      await home.row("SNOW").waitFor();
-      assert.equal(await comet.isVisible(), false, "filtering Bonding must not release paused New rows");
+    assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+    if (view === "grid") {
+      await page.getByRole("radio", { name: "Grid" }).click();
+      await page.locator(".gc:visible").first().waitFor();
     }
-    await resume.press("Enter");
-    await comet.waitFor();
+    const index = () => moon.evaluate(node => {
+      const row = node.closest("[data-list-row]")!;
+      return Array.from(row.parentElement!.children).indexOf(row);
+    });
+    await moon.hover();
+    const start = await index();
+    const before = await moon.boundingBox();
+    assert.ok(before);
+    await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+    await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+    await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+    if (view === "list") await moon.locator('[data-side="buy"]').first().waitFor();
+    assert.equal(await index(), start);
+    const after = await moon.boundingBox();
+    assert.ok(after && Math.abs(after.y - before.y) < 1 && Math.abs(after.x - before.x) < 1);
+    await page.mouse.move(0, 0);
+    await page.waitForFunction(({ key, expected }) => {
+      const row = Array.from(document.querySelectorAll<HTMLElement>("[data-list-row]")).find(el => el.dataset.listRow === key);
+      return row && Array.from(row.parentElement!.children).indexOf(row) === expected;
+    }, { key: await moon.evaluate(el => el.closest<HTMLElement>("[data-list-row]")!.dataset.listRow), expected: start + 1 });
   });
 }
+
+test("phone: arrivals go straight into the list without a pause control", async (t) => {
+  const home = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
+  await home.row("MOON").waitFor();
+  await home.live();
+  assert.equal(await home.page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+  await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+  await home.page.getByRole("link", { name: /Comet/ }).first().waitFor();
+});
 
 test("phone: filters contain focus and keep an invalid range editable", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
@@ -115,6 +130,26 @@ for (const frame of ["desktop", "phone"] as const) {
     }
   });
 }
+
+test("desktop grid: long symbols stay complete without a lone trailing letter", async (t) => {
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const symbol = "SUPERCYCLECOMMUNITYTOKEN2026SUIX";
+  await stub.addCoin({ lane: "new", symbol, name: "Global Community" });
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const ticker = page.locator(".gc .ticker").filter({ hasText: symbol }).first();
+  await ticker.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const lines = await ticker.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return Array.from(range.getClientRects(), rect => rect.width);
+  });
+  assert.ok(lines.length <= 2 && lines.every(width => width >= lines[0]! / 2), JSON.stringify(lines));
+});
 
 test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });

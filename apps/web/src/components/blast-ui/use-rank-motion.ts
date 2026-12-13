@@ -17,17 +17,6 @@ function cancelAnimations(animations: RankAnimations) {
   animations.clear();
 }
 
-function updatePlayback(animations: RankAnimations, reduce: boolean, paused: boolean) {
-  if (reduce) {
-    cancelAnimations(animations);
-    return;
-  }
-  for (const animation of animations.values()) {
-    if (paused && animation.playState === "running") animation.pause();
-    if (!paused && animation.playState === "paused") animation.play();
-  }
-}
-
 function moveFrames(row: HTMLElement, old: RowPosition, position: RowPosition, twoDimensional: boolean): Keyframe[] | null {
   const style = getComputedStyle(row);
   if (!twoDimensional) {
@@ -42,8 +31,8 @@ function moveFrames(row: HTMLElement, old: RowPosition, position: RowPosition, t
 }
 
 function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], positions: readonly RowPosition[], before: readonly RowPosition[], {
-  duration, paused, twoDimensional,
-}: Readonly<{ duration: number; paused: boolean; twoDimensional: boolean }>) {
+  duration, twoDimensional,
+}: Readonly<{ duration: number; twoDimensional: boolean }>) {
   const oldPositions = new Map(before.map(row => [row.id, row]));
   const moves = rows.map((row, index) => {
     const position = positions[index]!;
@@ -59,7 +48,6 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
     if (!frames || typeof row.animate !== "function") continue;
     const animation = row.animate(frames, { duration, easing });
     animations.set(row, animation);
-    if (paused) animation.pause();
     animation.onfinish = () => animations.delete(row);
   }
 }
@@ -70,8 +58,8 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
  * a new `group` (another source or page) starts without motion. While `holding` (the previous
  * view's rows shown during a load), a Back/Forward restore stays motionless until the new rows land.
  */
-export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: string, { group = view, holding = false, order, paused = false }: Readonly<{
-  group?: string; holding?: boolean; order?: string; paused?: boolean;
+export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: string, { group = view, holding = false, order }: Readonly<{
+  group?: string; holding?: boolean; order?: string;
 }> = {}) {
   const root = useRef<T>(null);
   const previous = useRef<{ view: string; group: string; order?: string; rows: RowPosition[] } | null>(null);
@@ -84,7 +72,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     const before = previous.current;
     const reduce = instantFeedback();
     if (order !== undefined && before?.order === order && before.group === group && !restoring.current) {
-      updatePlayback(animations.current, reduce, paused);
+      if (reduce) cancelAnimations(animations.current);
       return;
     }
     const rows = Array.from(list.children).filter((row): row is HTMLElement => row instanceof HTMLElement);
@@ -100,7 +88,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     }
     if (!reordered(before.rows, positions)) return;
     animateMoves(animations.current, rows, positions, before.rows, {
-      duration: order !== undefined ? 235 : before.view === view ? 180 : 240, paused, twoDimensional: order !== undefined,
+      duration: order !== undefined ? 235 : before.view === view ? 180 : 240, twoDimensional: order !== undefined,
     });
   });
 

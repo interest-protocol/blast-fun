@@ -2,60 +2,80 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
-import { usePausedOrder } from "./RankingPause.tsx";
+type Slot<T> = Readonly<{ group: string; key: string; index: number; row: T; element: HTMLElement }>;
 
-/** Hold the ranked slots under an active control and keep their current figures live. */
+function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>, rows: readonly T[], group: string) {
+  const element = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-list-row]") : null;
+  if (!element || element.parentElement !== event.currentTarget) return null;
+  const index = Array.prototype.indexOf.call(event.currentTarget.children, element);
+  const row = rows[index];
+  const key = element.dataset.listRow;
+  return row && key ? { group, key, index, row, element } : null;
+}
+
+/** Reserve one displayed slot. Every other coin follows the live order, including new arrivals. */
+function orderedRows<T>(rows: readonly T[], keyOf: (row: T) => string, slot: Slot<T> | null) {
+  const inactive = new Set<string>();
+  if (!slot) return { rows, inactive };
+  const index = rows.findIndex(row => keyOf(row) === slot.key);
+  if (index === slot.index) return { rows, inactive };
+  const shown = rows.slice();
+  // A departed target stays inert until release so a click cannot land on its replacement.
+  if (index < 0) inactive.add(slot.key);
+  else shown.splice(index, 1);
+  shown.splice(slot.index, 0, rows[index] ?? slot.row);
+  return { rows: shown, inactive };
+}
+
 export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string) {
-  const [temporary, setHeld] = useState<readonly T[] | null>(null);
-  const interaction = useRef({ focus: false, hover: false, press: false });
-  const focusedControl = useRef<HTMLElement | null>(null);
+  const [slot, setSlot] = useState<Slot<T> | null>(null);
+  const interaction = useRef<{ hover: Slot<T> | null; focus: Slot<T> | null; press: Slot<T> | null }>({
+    hover: null, focus: null, press: null,
+  });
   const releaseFrame = useRef(0);
   useEffect(() => () => cancelAnimationFrame(releaseFrame.current), []);
-
-  const update = (kind: keyof typeof interaction.current, active: boolean) => {
-    interaction.current[kind] = active;
-    const { focus, hover, press } = interaction.current;
-    setHeld((previous) => focus || hover || press ? previous ?? rows : null);
+  const update = (kind: keyof typeof interaction.current, next: Slot<T> | null) => {
+    const active = interaction.current;
+    if (active[kind]?.element === next?.element) return;
+    active[kind] = next;
+    setSlot(active.press ?? active.hover ?? active.focus);
   };
   useLayoutEffect(() => {
-    const focused = focusedControl.current;
-    if (focused && (!focused.isConnected || focused.closest("[inert]"))) {
-      focusedControl.current = null;
-      update("focus", false);
+    const active = interaction.current;
+    for (const kind of ["hover", "focus", "press"] as const) {
+      const current = active[kind];
+      if (current && (current.group !== group || !current.element.isConnected)) update(kind, null);
     }
+    if (active.focus && !active.focus.element.contains(document.activeElement)) update("focus", null);
   });
+  const pinned = slot?.group === group ? slot : null;
+  const shown = orderedRows(rows, keyOf, pinned);
   const endPress = () => {
+    if (!interaction.current.press) return;
     cancelAnimationFrame(releaseFrame.current);
-    // Let the click from this press reach its original coin before releasing the order.
-    releaseFrame.current = requestAnimationFrame(() => update("press", false));
+    // Let the click from this press reach its original coin before releasing its slot.
+    releaseFrame.current = requestAnimationFrame(() => update("press", null));
   };
-  const held = usePausedOrder(rows, group) ?? temporary;
-  const latest = held ? new Map(rows.map((row) => [keyOf(row), row])) : null;
-  const inactive = new Set(latest && held ? held.map(keyOf).filter((key) => !latest.has(key)) : []);
   const controls = {
     onFocusCapture: (event: FocusEvent<HTMLElement>) => {
-      focusedControl.current = event.target instanceof HTMLElement ? event.target : null;
-      update("focus", true);
+      if (event.target.matches(":focus-visible")) update("focus", findSlot(event, shown.rows, group));
     },
-    onBlurCapture: (event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) {
-        focusedControl.current = null;
-        update("focus", false);
-      }
-    },
+    onBlurCapture: () => update("focus", null),
     onPointerOver: (event: PointerEvent<HTMLElement>) => {
-      if (event.pointerType === "mouse") update("hover", event.target instanceof Element && Boolean(event.target.closest("button")));
+      if (event.pointerType !== "mouse") return;
+      const next = findSlot(event, shown.rows, group);
+      if (next || !interaction.current.hover?.element.inert) update("hover", next);
     },
-    onPointerDownCapture: () => {
+    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+      if (event.pointerType === "mouse" && event.target === event.currentTarget) update("hover", null);
+    },
+    onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
       cancelAnimationFrame(releaseFrame.current);
-      update("press", true);
+      update("press", findSlot(event, shown.rows, group));
     },
     onPointerUpCapture: endPress,
     onPointerCancel: endPress,
-    onPointerLeave: () => { update("hover", false); endPress(); },
+    onPointerLeave: () => { update("hover", null); endPress(); },
   };
-  return {
-    rows: latest && held ? held.map((row) => latest.get(keyOf(row)) ?? row) : rows,
-    inactive, controls, paused: held !== null,
-  };
+  return { ...shown, controls, pinned: pinned?.key };
 }

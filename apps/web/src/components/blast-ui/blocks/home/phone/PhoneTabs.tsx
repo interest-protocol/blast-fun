@@ -9,7 +9,6 @@ import { useLayoutEffect, useRef } from "react";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
 import { ViewGlyphs } from "./phone-icons.tsx";
-import { RankingPause } from "../RankingPause.tsx";
 import styles from "./PhoneTabs.module.css";
 
 /** Home's three lists, in the phone's tab row. The coins your traders bought are Trending's Following chip. */
@@ -111,7 +110,6 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
           })}
           <span aria-hidden="true" className="mn-ul" />
         </Tabs.List>
-        {tab !== "posts" && <RankingPause />}
         {view ? (
           <IconButton
             aria-label={view === "grid" ? "Show as list" : "Show as grid"}

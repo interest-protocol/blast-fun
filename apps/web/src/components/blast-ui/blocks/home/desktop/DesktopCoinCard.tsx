@@ -102,9 +102,9 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
 /** The grid of cards (`gc-grid`): as many 240 px-or-wider columns as fit, two on a phone. */
 export function DesktopCoinGrid({ label, children, ranking }: Readonly<{
   label: string; children: ReactNode;
-  ranking?: Readonly<{ group: string; order: string; paused: boolean; controls: HTMLAttributes<HTMLUListElement> }>;
+  ranking?: Readonly<{ group: string; order: string; controls: HTMLAttributes<HTMLUListElement> }>;
 }>) {
-  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order, paused: ranking?.paused });
+  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order });
   return <ul aria-label={label} className={clsx("gc-grid", styles.grid)} ref={ranking ? list : undefined} role="list" {...ranking?.controls}>{children}</ul>;
 }
 
