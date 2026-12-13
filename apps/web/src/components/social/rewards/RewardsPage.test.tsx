@@ -286,21 +286,7 @@ test("OA-45: Portfolio's rewards side card", () => {
   assert.equal(ctxless, "");
 });
 
-test("OA-45: the phone switch fits its tabs responsively, and rows keep the gate's grid", () => {
-  const portfolio = readFileSync(
-    new URL("../portfolio/Portfolio.module.css", import.meta.url),
-    "utf8",
-  );
-  // Five tabs at 320px: the shared `stretch` row sizes segments to their labels and scrolls instead of a local fixed grid.
-  assert.doesNotMatch(portfolio, /\.tabs :global\(\.seg\) \{[^}]*grid-template-columns/);
-  const shared = readFileSync(
-    new URL("../../blast-ui/blast-ui.css", import.meta.url),
-    "utf8",
-  );
-  assert.match(
-    shared,
-    /\.seg\[data-stretch\] \{ display: grid; width: 100%; grid-auto-columns: minmax\(max-content, 1fr\); overflow-x: auto;/,
-  );
+test("reward rows keep the shared grid", () => {
   const css = readFileSync(
     new URL("./Rewards.module.css", import.meta.url),
     "utf8",

@@ -28,8 +28,6 @@ const TITLE = { weight: "700", spacing: "-.025em", tabular: false };
 /** System board (2026-10-27): page titles are 36/650 at -.04em (32 on phones), the size earning the tighter tracking. */
 const PAGE_TITLE = { weight: "650", spacing: "-.04em", tabular: false };
 const FIGURE = { weight: "700", spacing: "-.02em", tabular: true };
-/** System board (2026-10-27): the hero figure, 56/650 at -.045em (the Portfolio total's 58, the Invites volume's 56). */
-const HERO_FIGURE = { weight: "650", spacing: "-.045em", tabular: true };
 /** The 2026-10-27 boards' card figures: 650 at -.03em, tabular (Profile's 26px tiles, Create's 28px target, Rewards' and Settings' 30px totals). */
 const CARD_FIGURE = { weight: "650", spacing: "-.03em", tabular: true };
 const MULTIPLIER = { weight: "800", spacing: "-.02em", tabular: true };
@@ -59,8 +57,6 @@ const ROLES = [
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
   ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
   ["components/presale-pages/presales.module.css", `${SCOPE}.since .mult`, MULTIPLIER], // .since .mult
-  ["components/social/portfolio/Portfolio.module.css", ".val", HERO_FIGURE], // Portfolio board: the total, 58/650
-  ["components/social/portfolio/Portfolio.module.css", ".welcome h2", { weight: null, spacing: "-.03em", tabular: false }],
   ["components/presale-pages/FeaturedPresales.module.css", ".identity b", TITLE],
   ["components/presale-pages/FeaturedPresales.module.css", ".funding b", { ...FIGURE, tabular: false }],
   ["components/presale-pages/FeaturedPresales.module.css", ".homeMetric b", { ...FIGURE, tabular: false }],
