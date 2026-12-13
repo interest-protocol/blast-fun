@@ -23,14 +23,14 @@ import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts"
 import { CheckIcon } from "../create/create-icons";
 import { cx, createSlots } from "../create/cx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
-import { CoinMark, CrErr, CrField, FoldList, FoldSection, MobilePreview, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
+import { CoinMark, CrErr, CrField, FoldList, FoldSection, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
 import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { coinName, coinTickers } from "./launch-review-model";
-import { amountsPending, canStartAnotherLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canStartAnotherLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
@@ -51,52 +51,6 @@ function ReviewValueText({ value }: Readonly<{ value: ReviewValue }>) {
   return <><span>{value.text}</span><span className={cx("cr-detail")}>{value.detail}</span></>;
 }
 
-
-/** The coin as cards show it: cover, identity and tagline. Figures stay on Review. */
-export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
-  const cover = state.coverPreview ?? state.cover?.url ?? null;
-  return (
-    <section aria-label="How it appears" className={lcx("lc-preview")}>
-      <h2>How it appears</h2>
-      <div className={cx("card cr-preview")}>
-      {cover ? (
-        <div className={cx("cr-cover-slot has-cover")}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded cover, any https host */}
-          <img alt="" height={512} src={cover} width={1_536} />
-        </div>
-      ) : null}
-      <div className={cx("cr-id")}>
-        <CoinMark draft={state.draft} logo={state.logoPreview ?? state.logoUrl} size="s46" />
-        <span className={cx("t")}>
-          {state.draft.name.trim() ? <b>{state.draft.name.trim()}</b> : <b className={cx("cr-none")}>{NO_VALUE}</b>}
-          {state.draft.symbol ? <span><Ticker symbol={state.draft.symbol} /></span> : <span className={cx("cr-none")}>{NO_VALUE}</span>}
-        </span>
-        <span className="status" data-tone="neutral">Bonding</span>
-      </div>
-      {state.draft.tagline.trim() ? <p className={lcx("lc-tagline")}>{state.draft.tagline.trim()}</p> : null}
-      </div>
-    </section>
-  );
-}
-
-
-/** The right column for the open step. */
-export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState; placement: "rail" | "page" }>) {
-  // A draft that could not load has no column (KA-1, as presale): its error card stands in for the step.
-  if (state.phase === "error") return null;
-  // One Launch on the screen, and it is the card's (`LaunchCard`): the page's
-  // one-page form owns the action and its cost line, so no column draws a
-  // second one — `#review` in the URL used to produce two of each.
-  const column = (content: ReactNode) => <div aria-busy={state.phase === "loading" || undefined} className={cx("cr-aside")} data-aside-card="" data-step={state.step}>{content}</div>;
-  if (placement === "rail") return column(<LaunchPreview state={state} />);
-  return <aside aria-label="Launch preview" className={cx("cr-aside-inline")}>{column(<MobilePreview key={state.step}><LaunchPreview state={state} /></MobilePreview>)}</aside>;
-}
-
-/** The page's right column (a separate route slot): reads the page's draft. */
-export function LaunchRail() {
-  const state = useLaunchState();
-  return state.phase === "off" || state.reopening ? null : <LaunchAside placement="rail" state={state} />;
-}
 
 /**
  * The token split in at most three shares, each as set (Blast's 2.5% reads

@@ -1083,6 +1083,8 @@
     grid-template-columns: var(--rail) minmax(0, 1fr) 0px;
   }
   .shell.shell[data-home-header] .main { padding: 0; }
+  /* The Launch form caps its own width. Center it in the full workspace beside the rail. */
+  .shell[data-launch-route] { --page-max: var(--home-measure); }
   .shell[data-portfolio] {
     grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, 1fr) var(--aside) calc(var(--home-gutter-right) + var(--lead));
   }

@@ -68,6 +68,7 @@ export type CrInProps = Readonly<{
   bad: boolean;
   addressError?: string;
   label: string;
+  required?: boolean;
   placeholder?: string;
   maxLength?: number;
   max?: number;
@@ -98,7 +99,7 @@ export function CrIn(props: CrInProps) {
   return props.type === "addr" ? <CrAddressIn {...props} /> : <CrStandardIn {...props} />;
 }
 
-function CrAddressIn({ value, onValue, onLeave, addressError, label, path, className, id, size, describedBy }: CrInProps) {
+function CrAddressIn({ value, onValue, onLeave, addressError, label, required, path, className, id, size, describedBy }: CrInProps) {
   const [longInput, setLongInput] = useState<string | null>(null);
   const text = value === "" ? (longInput ?? "") : String(value);
   const destination = useSuiAddressLookup(text, (address) => {
@@ -114,6 +115,7 @@ function CrAddressIn({ value, onValue, onLeave, addressError, label, path, class
         aria-describedby={description}
         aria-invalid={!!error || undefined}
         aria-label={label}
+        aria-required={required}
         autoCapitalize="off"
         autoComplete="off"
         data-allocation-address=""
@@ -166,6 +168,7 @@ function CrStandardIn(props: CrInProps) {
         aria-describedby={describedBy}
         aria-invalid={bad || undefined}
         aria-label={label}
+        aria-required={props.required}
         autoComplete="off"
         data-f={path}
         id={props.id}

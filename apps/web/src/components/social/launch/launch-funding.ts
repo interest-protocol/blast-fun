@@ -4,13 +4,7 @@ import { PublicError } from "#web/lib/errors.ts";
 
 const sui = (mist: bigint) => `${exactText({ n: mist, scale: 9 })} SUI`;
 
-export const launchGasLabel = sui(INITIAL_LAUNCH_GAS_RESERVE_MIST);
-
-export function launchFeeLabel(fees: bigint, initialReserve: boolean): string {
-  const gas = initialReserve ? `${launchGasLabel} gas reserve` : "gas";
-  if (fees === 0n) return initialReserve ? gas : "Wallet pays gas";
-  return `${sui(fees)} fee + ${gas}`;
-}
+const launchGasLabel = sui(INITIAL_LAUNCH_GAS_RESERVE_MIST);
 
 export function launchShortfall(balance: bigint, own: bigint): string | null {
   const total = INITIAL_LAUNCH_GAS_RESERVE_MIST + own;

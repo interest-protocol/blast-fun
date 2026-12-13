@@ -14,10 +14,10 @@ import { priceQuery } from "../prices/price-client";
 import { useQuoteUsd } from "../prices/use-quote-usd";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
-import { LOGO_GUIDE } from "../create/create-field-model";
-import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
+import { LaunchPreview, PreviewIdentity } from "./LaunchPreview";
+import { LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LaunchCard } from "./LaunchCard";
-import { launchBlockedReason, launchCostSentence } from "./launch-review-model";
+import { launchBlockedReason } from "./launch-review-model";
 import { admittedLaunchDraft, compatibleLaunchPool, initialLaunchState, issuesOf, LAUNCH_STEPS, minimumQuoteTarget, stepOfIssue, type LaunchState, type LaunchStep } from "./launch-store";
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
@@ -146,7 +146,7 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   // A price for another coin is no price for this one: the card says so instead
   // of sending the creator to a curve that is already right.
   const oldPrice = { ...minimum, raiseMinimum: { quoteType: USDC, amount: 1 } };
-  assert.match(text(launchCard(oldPrice)), /A price is needed to check the raise minimum/);
+  assert.match(text(launchCard(oldPrice)), /Waiting for a price. Try another pair/);
 });
 
 test("launch conversion can use the indexed USDC price without changing display prices", () => {
@@ -247,23 +247,25 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // No row holds more than three numbers: the pool fees are your share, then Blast's, then the others.
   assert.match(text(html), /Pool fees You get \d+(?:\.\d+)?% of pool fees After Blast’s share Blast’s share 15% of SUI · 50% of PIP Recipient Wallet 0x1111…1111 Other shares Holders \d+(?:\.\d+)?%/);
   const aside = launchCard(done);
-  // A wallet fee goes in the money sentence, which is never folded: with no
+  // A wallet fee stays visible: with no
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
-  assert.match(text(paid), /2 SUI gas reserve/);
+  assert.match(text(paid), /Gas reserve 2 SUI/);
+  assert.match(paid, /Unused SUI stays in your wallet/);
   assert.match(text(paid), /Verify your selected wallet to check your SUI balance/);
-  assert.match(launchCostSentence({ ...done, networkFees: "wallet" })!, /Keep 2 SUI available for launch gas\. Unused SUI stays in your wallet\./);
   const blast = launchCard({ ...done, networkFees: "blast" });
-  assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
+  assert.doesNotMatch(text(blast), /Gas reserve/);
   assert.doesNotMatch(text(aside), /Three signatures/);
   // No estimate repeats the money sentence.
   assert.doesNotMatch(aside, /≈/);
   const buyAside = launchCard({ ...done, draft: { ...done.draft, first_buy: 100 } });
-  // Each amount stays with its unit or ticker: a no-break space joins them, so they never wrap apart.
-  assert.match(buyAside, /You pay 100\u00a0SUI and get at least [\d.,]+[KMB]?\u00a0<span class="ticker">PIP<\/span>\. Launching locks/);
+  assert.equal(buyAside.match(/% of target/g)?.length, 1);
+  assert.ok(buyAside.indexOf('data-f="first_buy"') < buyAside.indexOf("% of target"));
+  assert.ok(buyAside.indexOf("% of target") < buyAside.indexOf("Advanced"));
+  assert.match(text(buyAside), /Launching locks the curve and pool\./);
   assert.doesNotMatch(buyAside, /≈/);
-  // The one-way door ends the money sentence above Launch; no separate warning card.
+  // The launch action describes the irreversible change without a warning card.
   assert.equal(text(aside).match(/Launching locks the curve and pool\./g)?.length, 1);
   assert.doesNotMatch(aside, /cr-warn|can’t change/);
   // The signatures name the coin by its ticker, as presale Publish does (`Publish $MRDN`).
@@ -282,13 +284,9 @@ test("Launch is one action with one reason line, and the right column never draw
   assert.equal(card.match(/data-launch=""/g)?.length, 1);
   assert.equal(primary(card), 1);
   assert.equal(text(card).match(/to launch\./g)?.length, 1);
-  // `#review` in the URL used to add the wizard's action beside the card's,
-  // each with its own cost line: both columns now show the preview only.
-  for (const placement of ["rail", "page"] as const) {
-    const column = renderToStaticMarkup(<LaunchAside placement={placement} state={blocked} />);
-    assert.doesNotMatch(column, /data-launch/);
-    assert.equal(primary(column), 0);
-  }
+  const preview = renderToStaticMarkup(<LaunchPreview state={blocked} />);
+  assert.doesNotMatch(preview, /data-launch|How it appears|Bonding/);
+  assert.equal(primary(preview), 0);
   const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
   const review = renderToStaticMarkup(<ReviewStep state={{ ...ready(), step: "review", draft: { ...ready().draft, symbol } }} />);
   // The name and ticker are the hero, not a row as well; the ticker breaks only when it cannot fit, never cut or hidden in a title.
@@ -309,14 +307,12 @@ test("Review identifies every token and pool-fee recipient by wallet", () => {
   assert.doesNotMatch(html, new RegExp(`${tokenAddress}|${feeAddress}`));
 });
 
-test("before Review the right column is the preview alone, and the launch sheet marks only the step after the current one Next", () => {
+test("the preview omits invalid links, and the launch sheet marks only the step after the current one Next", () => {
   const state = ready();
-  const invalid = { ...state, step: "details" as const, reviewed: true, draft: { ...state.draft, site: "not a website" } };
-  const aside = text(renderToStaticMarkup(<LaunchAside placement="rail" state={invalid} />));
-  assert.match(aside, /How it appears/);
-  assert.doesNotMatch(aside, /Complete required fields|Ready to launch|Graduation|Then trades/, "no readiness card and no graduation figures beside the form");
-  // KA-1: a draft that could not load has no preview; its error card stands in for the step, as presale.
-  for (const placement of ["rail", "page"] as const) assert.equal(renderToStaticMarkup(<LaunchAside placement={placement} state={{ ...state, phase: "error" }} />), "");
+  const invalid = { ...state, step: "details" as const, reviewed: true, draft: { ...state.draft, site: "not a website", telegram: "ab", x_handle: "@" } };
+  const preview = renderToStaticMarkup(<PreviewIdentity state={invalid} />);
+  assert.doesNotMatch(preview, /How it appears|Bonding|Graduation|<a /);
+  assert.match(preview, /PIP/);
   // The invalid detail stays actionable on its own step.
   assert.match(text(renderToStaticMarkup(<DetailsStep form={form(invalid)} onCover={() => undefined} onCoverRemove={() => undefined} />)), /website|URL|https/i);
   const sheet = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[0]! }} />);
@@ -414,24 +410,18 @@ test("a saved TSUI draft opens on SUI once TSUI is no longer admitted; other coi
 
 test("an incomplete launch never claims readiness or renders an empty identity", () => {
   const state = { ...initialLaunchState({ rules: RULES, publish: { available: true, reasons: [] } }), phase: "ready" as const, step: "curve" as const };
-  const aside = text(renderToStaticMarkup(<LaunchAside placement="rail" state={state} />));
-  assert.match(aside, /— — Bonding/, "no sample name or ticker rendered as data: the muted dash for each");
-  assert.doesNotMatch(aside, /Your coin/);
-  assert.doesNotMatch(aside, /Ready to launch|Complete required fields/);
+  const preview = renderToStaticMarkup(<LaunchPreview state={state} />);
+  assert.match(preview, /disabled=""/);
+  assert.doesNotMatch(preview, /Bonding|—|Your coin|Ready to launch/);
   const review = text(renderToStaticMarkup(<ReviewStep state={{ ...state, step: "review" }} />));
   assert.doesNotMatch(review, /missing|\$ ·/i, "empty rows stay empty and a blank ticker never reads as a bare $");
   assert.match(review, /— — · Bonding/);
   assert.doesNotMatch(review, /Your coin/);
 });
 
-test("the loading Coin card has the loaded card's layout: copy wraps as the real words, the last row is the 40px Advanced row, and it waits 300 ms", () => {
+test("loading reserves the single-column form and its final action", () => {
   const html = renderToStaticMarkup(<LaunchLoadingFields />);
-  assert.match(html, /class="[^"]*lc-wait[^"]*"/);
-  // The logo title and the logo guide are the real words under a bar, so they wrap as the loaded card's do; no field shows help.
-  const lines = [...html.matchAll(/class="[^"]*lc-line-skel[^"]*">([^<]+)</g)].map((match) => match[1]);
-  assert.deepEqual(lines.slice(0, 2), ["Upload logo", LOGO_GUIDE]);
-  assert.equal(lines.length, 2);
-  // In order: Name, Ticker, Description, then the Advanced row (a 40px row, not a 44px field) that holds supply.
-  const boxes = [...html.matchAll(/class="([^"]*)"/g)].map((match) => /\blc-(?:input|area|static|seg|row)-skel\b/.exec(match[1])?.[0]).filter(Boolean);
-  assert.deepEqual(boxes, ["lc-input-skel", "lc-input-skel", "lc-area-skel", "lc-row-skel"]);
+  assert.match(html, /lc-wait/);
+  assert.match(html, /identity.*names.*pair.*summary.*advanced.*finish/);
+  assert.doesNotMatch(html, /cr-aside|How it appears/);
 });

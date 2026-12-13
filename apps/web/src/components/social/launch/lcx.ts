@@ -9,11 +9,10 @@ export const lcx = scopedCx(styles);
 export const launchSlots = {
   block: "lc-block",
   description: "lc-desc",
-  loadingLogo: "lc-logo-skel",
-  loadingRow: "lc-row-skel",
   logo: "lc-logo",
   quoteMenu: "lc-quote-menu",
   quoteOption: "lc-quote-option",
+  preview: "lc-preview",
   reset: "lc-reset",
   sheetCta: "lc-sheet-cta",
   wait: "lc-wait",

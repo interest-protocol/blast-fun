@@ -1,5 +1,6 @@
 import type { LaunchFundingError } from "./launch-funding.ts";
 import { cetusPaused, CETUS_PAUSED_CHOOSE, CETUS_PAUSED_PUBLISHING, pausedCetusRules } from "#web/lib/cetus-paused.ts";
+import { afterPanelsOpen } from "./launch-reveal";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
 import { blurAllocationAddress } from "#web/lib/sui-address-input.ts";
 
@@ -17,9 +18,7 @@ import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-poli
 
 /**
  * `/launch`'s state: the account's draft as typed (saved after a pause), the
- * rules it is checked against, which step is open, and publishing. One store
- * per page load, read by the page and by its right column (a separate route
- * slot), so both always show the same draft.
+ * rules it is checked against, which step is open, and publishing. The form, preview and publishing sheet read the same draft.
  */
 
 export const LAUNCH_STEPS = ["coin", "curve", "details", "review"] as const;
@@ -106,7 +105,8 @@ export type LaunchState = Readonly<{
   publishedLaunchId: string | null;
   /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
   advancedOpen: boolean;
-  advancedRow: LaunchAdvancedRow | null;
+  advancedRows: readonly LaunchAdvancedRow[];
+  descriptionOpen: boolean;
 }>;
 
 const DEFAULT_QUOTE = SUI_COIN_TYPE;
@@ -179,7 +179,8 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     deposit: null,
     publishedLaunchId: null,
     advancedOpen: false,
-    advancedRow: null,
+    advancedRows: [],
+    descriptionOpen: false,
   };
 }
 
@@ -695,7 +696,11 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   // it: a fee split of 90% used to leave its error inside a shut panel, with
   // the only visible sentence talking about the first buy, which was fine.
   const row = issues.map(advancedRowOfIssue).find((key) => key !== null) ?? null;
-  launchStore.set({ reviewed: true, ...(row ? { advancedOpen: true, advancedRow: row } : {}) });
+  launchStore.set({
+    reviewed: true,
+    descriptionOpen: state.descriptionOpen || issues.some(issue => issue.path === "description"),
+    ...(row ? { advancedOpen: true, advancedRows: [...new Set([...state.advancedRows, row])] } : {}),
+  });
   // Not `goToLaunchStep`: that pushed `#curve` and scrolled the page to the
   // top, which on a phone left the row it had just opened a thousand pixels
   // below the fold. The hash was the wizard's way of naming a screen, and
@@ -704,64 +709,13 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   if (first) revealLaunchField(first.path);
 }
 
-/**
- * Brings a field on screen once it is really there.
- *
- * One frame after the press is too early when the row it lives in was folded:
- * the panel is still at height 0, so the page is as short as it was and the
- * scroll is clamped to it. Measured at 390x844, the fee error landed 540px
- * below the fold. So when the field sits inside a panel that is still
- * growing, wait for that growth to finish; the fallback timer covers the
- * cases where no height transition runs at all — reduced motion, which
- * animates only opacity, and any browser or test DOM without transitions.
- */
+/** Let React open the invalid field's section before asking the browser to scroll. */
 function revealLaunchField(path: string): void {
   if (typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
   requestAnimationFrame(() => {
     const field = document.querySelector<HTMLElement>(`[data-f="${path}"]`) ?? document.querySelector<HTMLElement>(`[data-err="${path}"]`);
-    if (!field) return;
-    // Every panel between the field and the card, because Advanced and the row
-    // inside it can both be growing: the row's own panel is often already at
-    // full height inside an outer panel that is still at 0, and waiting only
-    // on the inner one lands the scroll on a page that has not grown yet.
-    const growing = new Set<HTMLElement>();
-    for (let box = field.closest<HTMLElement>("[data-advanced-panel]"); box; box = box.parentElement?.closest<HTMLElement>("[data-advanced-panel]") ?? null) {
-      if (opening(box)) growing.add(box);
-    }
-    if (growing.size === 0) {
-      landOn(field);
-      return;
-    }
-    let landed = false;
-    const land = (): void => {
-      if (landed) return;
-      landed = true;
-      for (const box of growing) box.removeEventListener("transitionend", onEnd);
-      landOn(field);
-    };
-    const onEnd = (event: TransitionEvent): void => {
-      // `event.target`, not `currentTarget`: `transitionend` bubbles, so the
-      // inner row finishing also reaches the outer panel's listener, and
-      // reading the listener's own element there marked the outer panel done
-      // while it was still at height 0. Pinned in LaunchCard.test.tsx, where
-      // the two panels finish at different times.
-      if (event.propertyName !== "height" || event.target !== event.currentTarget) return;
-      const box = event.target;
-      if (box instanceof HTMLElement) growing.delete(box);
-      if (growing.size === 0) land();
-    };
-    for (const box of growing) box.addEventListener("transitionend", onEnd);
-    setTimeout(land, PANEL_OPEN_FALLBACK_MS);
+    if (field) afterPanelsOpen(field, () => landOn(field));
   });
-}
-
-/** Half a second: longer than the panel's own `--t2`, short enough to feel like the press. */
-const PANEL_OPEN_FALLBACK_MS = 500;
-
-/** True while the panel is shorter than what it holds, which is what opening looks like. */
-function opening(panel: HTMLElement): boolean {
-  if (typeof panel.getBoundingClientRect !== "function") return false;
-  return panel.getBoundingClientRect().height + 1 < panel.scrollHeight;
 }
 
 /**
@@ -775,7 +729,7 @@ function landOn(field: HTMLElement): void {
   if (typeof field.scrollIntoView === "function") {
     field.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" });
   }
-  const control = field.matches("input, select, textarea") ? field : field.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
+  const control = field.matches("input, select, textarea, button") ? field : field.querySelector<HTMLElement>("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
   // `preventScroll`, or Safari and iOS scroll the field to their own idea of
   // the right place and undo the centring above.
   control?.focus({ preventScroll: true });
@@ -786,26 +740,21 @@ function reducedMotion(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Advanced's four rows, in the order the card draws them. */
-export type LaunchAdvancedRow = "about" | "curve" | "pool" | "fees";
+/** Advanced's three rows, in the order the card draws them. */
+export type LaunchAdvancedRow = "curve" | "pool" | "fees";
 
 /** Which row holds a field, so an error can open the row it is in. */
 export function advancedRowOfIssue(issue: LaunchIssue): LaunchAdvancedRow | null {
-  if (issue.path === "description") return "about";
   if (issue.section === "curve" || issue.section === "split") return "curve";
   if (issue.section === "pool") return "pool";
   if (issue.section === "fees") return "fees";
   return null;
 }
 
-/** Opens or shuts Advanced; shutting it leaves no row open behind it. */
-export function setLaunchAdvancedOpen(open: boolean): void {
-  launchStore.set({ advancedOpen: open, advancedRow: null });
-}
-
-/** A row header: the open one shuts, another opens, one at a time. */
+/** Siblings stay open so their height never disappears above the tapped row. */
 export function toggleLaunchAdvancedRow(key: LaunchAdvancedRow): void {
-  launchStore.set({ advancedRow: state.advancedRow === key ? null : key });
+  const rows = state.advancedRows;
+  launchStore.set({ advancedRows: rows.includes(key) ? rows.filter(row => row !== key) : [...rows, key] });
 }
 
 /** Follows the URL's step on load, back and forward. */
