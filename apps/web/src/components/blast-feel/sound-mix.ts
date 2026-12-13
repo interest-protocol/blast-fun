@@ -29,6 +29,8 @@ export function watchMix() {
     if (event.key === KEY || event.key === null) soundMix.set(readMix());
   };
   window.addEventListener("storage", update);
+  // A tab may have saved a mute between the suspended mixer's render and this effect.
+  soundMix.forget(true);
   return () => window.removeEventListener("storage", update);
 }
 

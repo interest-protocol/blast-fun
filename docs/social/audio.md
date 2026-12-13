@@ -4,7 +4,7 @@ Open Sound from the speaker in the desktop dock or beside the phone Home ticker.
 
 Choose Classic (the original), Velvet (mallets), Arcade (stepped notes), Turbo (bass), Anime or 8-Bit. Selecting a set saves it and previews buy, sell, click and movement in order. A play button tests its own sounds, even while muted. Previews never submit actions, change the master switch or use a live trade’s sound budget. A new preview interrupts the last one.
 
-Sound effects start off on all devices until the visitor opts in. The master choice follows the existing account preference. The set and seven switches stay on this device. Touch starts with only My buys, My sells and Market trades selected. Clicks includes switches and follows. Movement includes menus, sheets and page changes. Alerts covers notifications and errors. Rewards covers commitments, claims and milestones.
+Sound effects start off on all devices until the visitor opts in. The shared app layout loads the synth and presets on opening the mixer or restoring enabled effects. It keeps the same engine across page changes. The master choice follows the existing account preference. The set and seven switches stay on this device. Touch starts with only My buys, My sells and Market trades selected. Clicks includes switches and follows. Movement includes menus, sheets and page changes. Alerts covers notifications and errors. Rewards covers commitments, claims and milestones.
 
 Cozy Vinyl Groove starts off in an independent tab. Opening the mixer does not fetch audio. Turning music on loads the track, loops it across in-app navigation and keeps playing while the tab is hidden. Reloading the tab restores the choice. If autoplay is blocked, the next eligible gesture starts it.
 

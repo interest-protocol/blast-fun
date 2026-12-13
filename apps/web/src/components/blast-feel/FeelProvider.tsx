@@ -65,6 +65,8 @@ export type FeelContextValue = Readonly<{
   scopeRef: RefObject<FeelScope | null>;
 }>;
 
+const loadAudio = () => import("./feel-mount.ts");
+
 const NO_SCOPE: RefObject<FeelScope | null> = { current: null };
 
 const INERT: FeelContextValue = Object.freeze({
@@ -129,7 +131,7 @@ export function FeelProvider({
   useEffect(() => {
     if (!soundEnabled || audioRef.current) return;
     let active = true;
-    void import("./feel-mount.ts").then(({ mountPageAudio }) => {
+    void loadAudio().then(({ mountPageAudio }) => {
       if (active) prepareAudio(mountPageAudio);
     }).catch(() => undefined);
     return () => { active = false; };

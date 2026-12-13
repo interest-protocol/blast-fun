@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseMix, saveMix, soundMix } from "./sound-mix.ts";
+import { parseMix, saveMix, soundMix, watchMix } from "./sound-mix.ts";
 import { PACKS, packVoices } from "./sound-packs.ts";
 import type { FeelNode, FeelSignal } from "./feel-cues.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
@@ -387,4 +387,14 @@ test("selected nostalgia sets keep their melodies on touch while market trades s
   rig.audio.play({ kind: "curve-sell" });
   assert.equal(rig.log.notes, 12);
   rig.close();
+});
+
+test("a mute written during mixer loading reaches the listener at mount", () => {
+  const rig = page();
+  rig.close();
+  assert.equal(soundMix.get().channels.sell, undefined);
+  window.localStorage.setItem("blast.soundMix", '{"channels":{"sell":false}}');
+  const stop = watchMix();
+  assert.equal(soundMix.get().channels.sell, false);
+  stop();
 });
