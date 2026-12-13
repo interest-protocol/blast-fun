@@ -1208,7 +1208,7 @@ function CoinTradePlacement({ execution, checks, symbol, back }: Readonly<{ back
           {back && <a className={styles.dockDetails} href="#coin-details" aria-label="Coin details"><GridIcon /></a>}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
-          <div ref={placeExecution} />
+          <div ref={placeExecution} data-coin-execution="" />
         </TradeSheet>
       </>
     ) : (

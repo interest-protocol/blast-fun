@@ -602,8 +602,9 @@ function useChartExpansion() {
   return { dialog, trigger, expanded, toggle, closed };
 }
 
-function ExpandChartButton({ expansion, phone }: Readonly<{ expansion: ReturnType<typeof useChartExpansion>; phone: boolean }>) {
-  const { expanded, trigger, toggle } = expansion;
+function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
+  expanded: boolean; trigger: RefObject<HTMLButtonElement | null>; toggle: () => void; phone: boolean;
+}>) {
   return <IconButton ref={trigger} size={phone ? "touch" : "md"} className={styles.expand}
     aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
     onClick={toggle}>
@@ -625,12 +626,12 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const [traders, setTraders] = useTradersShown();
   const { source, quoteUsd, marketCap, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
-  const expansion = useChartExpansion();
+  const { expanded, trigger, toggle, dialog, closed } = useChartExpansion();
   return <><CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={view} ranges={ranges} phone={phone} portal={expansion.expanded} />
-        {pageRanges && <ExpandChartButton expansion={expansion} phone={phone} />}
+        <CompactFilters view={view} ranges={ranges} phone={phone} portal={expanded} />
+        {pageRanges && <ExpandChartButton expanded={!!expanded} trigger={trigger} toggle={toggle} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
@@ -638,8 +639,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>
-    {pageRanges && <dialog ref={expansion.dialog} className={styles.fullChart}
-      aria-label={source.symbol + " chart"} onClose={expansion.closed} />}
+    {pageRanges && <dialog ref={dialog} className={styles.fullChart}
+      aria-label={source.symbol + " chart"} onClose={closed} />}
   </>;
 }
 
