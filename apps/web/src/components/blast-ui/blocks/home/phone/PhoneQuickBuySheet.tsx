@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useId } from "react";
 
@@ -59,7 +61,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
         <KitSheetHeader icon={<BagGlyph />} title="Quick buy" />
         <div className={styles.body}>
           <div className="flt-g">
-            <span className={`k-flabel ${styles.label}`} id={payLabel}>Pay with</span>
+            <span className={clsx("k-flabel", styles.label)} id={payLabel}>Pay with</span>
             <Seg
               aria-labelledby={payLabel}
               className={styles.pay}
@@ -75,7 +77,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
           </div>
           <div className="k-fg flt-g">
             <div className="flt-hd">
-              <label className={`k-flabel ${styles.label}`} htmlFor={field}>Amount</label>
+              <label className={clsx("k-flabel", styles.label)} htmlFor={field}>Amount</label>
               {balance === null ? null : (
                 <span className="num flt-val qb-bal"><WalletGlyph /><span className="vh">Balance </span>{`${balance} ${coin}`}</span>
               )}
@@ -113,7 +115,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
             }))}
             value={presets.find((preset) => preset.amount !== null && Number(amount) === Number(preset.amount))?.label}
           />
-          <p className={`qb-msg ${styles.note}`} data-low={note?.low ? "" : undefined} id={noteId} role="status">
+          <p className={clsx("qb-msg", styles.note)} data-low={note?.low ? "" : undefined} id={noteId} role="status">
             {note ? <><AlertGlyph />{note.text}</> : null}
           </p>
           {receipt ? (
@@ -125,7 +127,7 @@ export function PhoneQuickBuySheet({ open, onOpenChange, coin, onCoin, balances,
           ) : null}
         </div>
         <div className="k-actions">
-          <KitSheetClose className="k-btn pri xl"><CheckIcon />Done</KitSheetClose>
+          <KitSheetClose className={kitSlots.primaryAction}><CheckIcon />Done</KitSheetClose>
         </div>
       </KitSheetPopup>
     </KitSheet>

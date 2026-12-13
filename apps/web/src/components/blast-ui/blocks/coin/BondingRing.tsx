@@ -1,5 +1,6 @@
 "use client";
 
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import { useId } from "react";
 
 import { CoinMark } from "../../CoinMark";
@@ -39,7 +40,7 @@ export function BondingRing({ coin, progress, done = false, size = "md" }: Reado
       <path className={styles.fill} d={ring.path} />
     </svg> : fill !== null && tier !== null ? <svg aria-hidden="true" className={styles.svg} data-tier={tier} viewBox={`0 0 ${ring.box} ${ring.box}`}>
       {tier === 4 ? <defs><linearGradient gradientUnits="userSpaceOnUse" id={gold} x1="0" x2={ring.box} y1="0" y2={ring.box}>
-        <stop offset="0" stopColor="#ffb23e" /><stop offset=".5" stopColor="#fff1b8" /><stop offset="1" stopColor="#ffd45c" />
+        <stop offset="0" stopColor={artworkColors.goldStart} /><stop offset=".5" stopColor={artworkColors.goldLight} /><stop offset="1" stopColor={artworkColors.goldEnd} />
       </linearGradient></defs> : null}
       <path className={styles.track} d={ring.path} pathLength={100} />
       <path className={styles.fill} d={ring.path} pathLength={100} stroke={tier === 4 ? `url(#${gold})` : ringColor(fill)} strokeDasharray={`${fill} 100`} />

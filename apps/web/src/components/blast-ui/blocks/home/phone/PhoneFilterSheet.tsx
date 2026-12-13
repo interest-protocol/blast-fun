@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
 import { useId, useState } from "react";
 
@@ -7,7 +9,7 @@ import { ChipGroup } from "../../../kit/Chip.tsx";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { capNumber, exactRangeText } from "../dollar-text.ts";
-import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
+import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import { MARKET_CAP_RANGE } from "../money-range.ts";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
 import { ListGlyph, RowChevron } from "./phone-icons.tsx";
@@ -82,11 +84,11 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
           ) : null}
           {sort ? (
             <div className="flt-g">
-              <span className={`k-flabel ${styles.label}`} id={sortLabel}>Sort by</span>
-              <ChipGroup aria-labelledby={sortLabel} className="tr-srt" onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
+              <span className={clsx("k-flabel", styles.label)} id={sortLabel}>Sort by</span>
+              <ChipGroup aria-labelledby={sortLabel} className={kitSlots.trendingSort} onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
             </div>
           ) : null}
-          {marketCap ? <HomeMoneyRange bounds={{ min: laneCapText(marketCap.bounds.mcMin), max: laneCapText(marketCap.bounds.mcMax) }} range={MARKET_CAP_RANGE}
+          {marketCap ? <MoneyRangeField bounds={{ min: laneCapText(marketCap.bounds.mcMin), max: laneCapText(marketCap.bounds.mcMax) }} range={MARKET_CAP_RANGE}
             onChange={(end, text) => {
               const key = end === "min" ? "mcMin" : "mcMax";
               const amount = capNumber(text);
@@ -98,10 +100,10 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
             }} /> : null}
           {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (
             <div className="flt-g" key={row.key}>
-              <span aria-hidden="true" className={`k-flabel ${styles.label}`}><span>{row.label}</span></span>
+              <span aria-hidden="true" className={clsx("k-flabel", styles.label)}><span>{row.label}</span></span>
               <ChipGroup
                 aria-label={row.label}
-                className="flt-opts"
+                className={kitSlots.filterOptions}
                 onValueChange={(value) => onRow?.(row.key, value)}
                 options={chips(chipOptions(row, [opened.held[row.key] ?? ANY, row.value]))}
                 value={row.value}
@@ -117,8 +119,8 @@ export function PhoneFilterSheet({ open, onOpenChange, tabs, onTabs, sort, onSor
         </div>
         <div className="k-actions">
           {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}
-          <KitSheetClose className="k-btn xl" disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
-          <KitSheetClose className="k-btn pri xl">Apply</KitSheetClose>
+          <KitSheetClose className={kitSlots.action} disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
+          <KitSheetClose className={kitSlots.primaryAction}>Apply</KitSheetClose>
         </div>
       </KitSheetPopup>
     </KitSheet>

@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { Seg, type SegItem } from "../../../kit/Seg.tsx";
 import { FollowingChip, type FollowingChipProps } from "../FollowingChip.tsx";
 import styles from "./TrendingBar.module.css";
@@ -45,8 +46,8 @@ export function TrendingBar({ timeframe, onTimeframe, timeframes, unavailable = 
     : item));
   const bar = (
     <div className="tr-bar">
-      <Seg aria-label="Timeframe" className="tr-tf" items={items} onValueChange={onTimeframe} value={timeframe} />
-      {onScope ? <Seg aria-label="Coins" className="tr-scp" items={SCOPES} onValueChange={onScope} value={scope} /> : null}
+      <Seg aria-label="Timeframe" className={kitSlots.trendingTimeframe} items={items} onValueChange={onTimeframe} value={timeframe} />
+      {onScope ? <Seg aria-label="Coins" className={kitSlots.trendingScope} items={SCOPES} onValueChange={onScope} value={scope} /> : null}
     </div>
   );
   // The chip sits outside the board's bar, so a lone timeframe keeps the bar's own compact size.

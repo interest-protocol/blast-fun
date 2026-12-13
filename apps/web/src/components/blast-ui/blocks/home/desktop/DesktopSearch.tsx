@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { SOCIAL_TRADE_COINS_MAX_QUERY } from "@blast/core/web/contracts/trades.ts";
@@ -13,7 +15,7 @@ import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTrigger } from "..
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { capNumber } from "../dollar-text.ts";
-import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
+import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import type { MoneyRange } from "../money-range.ts";
 import type { DesktopSortOption } from "./home-filter-options.ts";
 import styles from "./DesktopSearch.module.css";
@@ -73,7 +75,7 @@ export function DesktopSearch({ query, onQueryChange, open, onOpenChange, onOpen
     }}>
       <KitDialogTrigger
         aria-keyshortcuts={hotkey}
-        className={`hm-srch k-field md ${styles.searchTrigger}`}
+        className={clsx(kitSlots.searchTrigger, styles.searchTrigger)}
         data-home-search-trigger={listId}
         ref={trigger}
       >
@@ -172,7 +174,7 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
           onOpenChange?.(next);
         }}>
         <KitPopoverTrigger render={
-          <IconButton aria-label={label} className="hm-flt" dot={on} title="Filters" tone="raised">
+          <IconButton aria-label={label} className={kitSlots.filterButton} dot={on} title="Filters" tone="raised">
             <FiltersIcon />
           </IconButton>
         } />
@@ -180,16 +182,16 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
           <KitPopoverTitle>Filters</KitPopoverTitle>
           {sort ? (
             <div className="flt-g">
-              <span className={`k-flabel ${styles.soft}`} id={`${id}-sort`}>Sort</span>
-              <ChipGroup aria-labelledby={`${id}-sort`} className="tr-srt" options={sort.options} value={sort.value} onValueChange={sort.onChange} />
+              <span className={clsx("k-flabel", styles.soft)} id={`${id}-sort`}>Sort</span>
+              <ChipGroup aria-labelledby={`${id}-sort`} className={kitSlots.trendingSort} options={sort.options} value={sort.value} onValueChange={sort.onChange} />
             </div>
           ) : null}
           {ranges.map((range) => (
-            <HomeMoneyRange bounds={values[range.id]} key={range.id} range={range}
+            <MoneyRangeField bounds={values[range.id]} key={range.id} range={range}
               onChange={(end, text) => onRangeChange(range.id, end, text)} />
           ))}
           <div className="k-actions" ref={actions}>
-            <KitButton className="lead" variant="text"
+            <KitButton className={kitSlots.amountTrigger} variant="text"
               onClick={() => {
                 onReset();
                 setOwn(false);
@@ -230,7 +232,7 @@ export function DesktopSortPopover<V extends string>({ options, value, onChange,
         } />
         <KitPopoverPopup>
           <KitPopoverTitle>Sort</KitPopoverTitle>
-          <ChipGroup aria-label="Sort by" className="tr-srt" options={options} value={value}
+          <ChipGroup aria-label="Sort by" className={kitSlots.trendingSort} options={options} value={value}
             onValueChange={(next) => {
               onChange(next);
               onOpenChange?.(false);

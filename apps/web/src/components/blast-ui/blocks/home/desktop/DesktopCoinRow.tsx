@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
@@ -87,7 +88,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
   const graduated = lane === "graduated";
   return (
     <div className={clsx("k-row lr2", arrived)}>
-      <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
@@ -97,7 +98,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
-          <CoinLinks className="lr2-so" coin={coin} />
+          <CoinLinks className={kitSlots.rowSocial} coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
         <CoinMeta pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />

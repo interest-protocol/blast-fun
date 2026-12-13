@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
@@ -20,7 +21,7 @@ function List({ latest, view, holdIncoming }: { latest?: readonly HomeCoin[]; vi
     {slotted ? null : <RankingControls rankings={ranking} />}
     <ol ref={ref} {...ranking.interactionProps}>{ranking.coins.map(coin => <li key={coin.presale_id} data-list-row={coin.presale_id} ref={row => {
       if (row) Object.defineProperty(row, "offsetTop", { configurable: true, get: () => Array.from(row.parentElement!.children).indexOf(row) * 60 });
-    }}><button>{coin.presale_id}:{coin.price_usd}</button></li>)}</ol>
+    }}><ButtonBase>{coin.presale_id}:{coin.price_usd}</ButtonBase></li>)}</ol>
   </>;
 }
 
@@ -32,7 +33,7 @@ async function setup(t: TestContext, slotted = false) {
   t.after(async () => { await act(() => root.unmount()); host.remove(); dom.window.history.replaceState({}, ""); dom.window.localStorage.removeItem("blast.liveRankings"); });
   const render = (latest: readonly HomeCoin[] | undefined, view = "discover", holdIncoming = false) => act(() => {
     const list = <List latest={latest} view={view} holdIncoming={holdIncoming} />;
-    root.render(slotted ? <section data-section="coins"><button role="tab" aria-selected="true">Discover</button><RankingsSlot.Provider value={store}><HeaderRankingControls store={store} />{list}</RankingsSlot.Provider></section> : list);
+    root.render(slotted ? <section data-section="coins"><ButtonBase role="tab" aria-selected="true">Discover</ButtonBase><RankingsSlot.Provider value={store}><HeaderRankingControls store={store} />{list}</RankingsSlot.Provider></section> : list);
   });
   const ids = () => Array.from(host.querySelectorAll("li")).map(row => row.dataset.listRow);
   const click = (selector: string, detail = 1) => act(() => host.querySelector(selector)!.dispatchEvent(testEvent("click", { detail })));

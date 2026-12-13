@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import { getWallets } from "@wallet-standard/app";
@@ -507,7 +508,7 @@ export function AccountRow({ value, name, address, home, pending, pendingValue, 
       {row}
       {address ? <CopyWalletAddress address={address} name={label} /> : null}
       {onDisconnect && !disconnectHidden ? (
-        <BlastMenuItem aria-label={`Disconnect ${label}`} className={clsx("mm-i", walletStyles.tool, walletStyles.disconnect)} closeOnClick={false}
+        <BlastMenuItem aria-label={`Disconnect ${label}`} className={clsx(kitSlots.menuItem, walletStyles.tool, walletStyles.disconnect)} closeOnClick={false}
           disabled={pending} onClick={onDisconnect} title={`Disconnect ${label}`}>
           <DisconnectIcon />
         </BlastMenuItem>
@@ -533,7 +534,7 @@ type PickProps = Readonly<{
  */
 function HomeWalletPick({ value, name, address, suiName, label, pending, switching, onChoose }: PickProps) {
   return (
-    <BlastMenuRadioItem className={clsx("mm-i", walletStyles.choice)} closeOnClick={false} disabled={pending}
+    <BlastMenuRadioItem className={clsx(kitSlots.menuItem, walletStyles.choice)} closeOnClick={false} disabled={pending}
       onClick={() => onChoose(value, address ?? undefined)} title={address ?? undefined} value={value}>
       {switching ? <span className={walletStyles.mark}><LoadingIndicator label={`Switching to ${label}`} /></span> : <ProviderMark name={name} />}
       {address ? <span className="sr-only">{suiName ? `${name}, ${suiName}` : name}</span> : null}
@@ -575,7 +576,7 @@ function CopyWalletAddress({ address, name }: Readonly<{ address: string; name: 
   }, COPY_FAILED, (text) => kitToast({ tone: "err", text }), COPIED_HOLD_MS);
   return (
     <>
-      <BlastMenuItem aria-label={copied ? "Copied" : `Copy ${name} address`} className={clsx("mm-i", walletStyles.tool, walletStyles.copy)}
+      <BlastMenuItem aria-label={copied ? "Copied" : `Copy ${name} address`} className={clsx(kitSlots.menuItem, walletStyles.tool, walletStyles.copy)}
         closeOnClick={false} data-copied={copied || undefined} onClick={() => { void copy(); }} title={copied ? "Copied" : "Copy address"}>
         <CopyGlyph copied={copied} />
       </BlastMenuItem>

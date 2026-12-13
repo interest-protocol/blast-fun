@@ -5,7 +5,7 @@ import { installTestDom, waitFor } from "../../../../../../test/fixtures/social/
 
 // The coin page's lists stand in as text naming what they were given; the launch and curve reads answer from tables.
 const stubs: Record<string, string> = {
-  "#web/components/launchpad/activity/CoinActivity.tsx": `export const CoinActivity = ({ source: s }) => "trades:" + s.launchId + ":" + s.units.symbol + ":" + s.units.memeDecimals + ":" + s.units.quoteSymbol + ":" + s.units.quoteDecimals + (s.units.quoteUsd ? ":usd=" + s.units.quoteUsd : "") + (s.livePools ? ":live=" + s.livePools.join(",") : "");`,
+  "#web/components/launchpad/activity/LaunchpadActivity.tsx": `export const CoinActivity = ({ source: s }) => "trades:" + s.launchId + ":" + s.units.symbol + ":" + s.units.memeDecimals + ":" + s.units.quoteSymbol + ":" + s.units.quoteDecimals + (s.units.quoteUsd ? ":usd=" + s.units.quoteUsd : "") + (s.livePools ? ":live=" + s.livePools.join(",") : "");`,
   "#web/components/launchpad/holders/CoinHolders.tsx": `export const CoinHolders = ({ source: s }) => "holders:" + s.launchId + ":" + s.coinType + ":" + s.symbol + ":" + s.decimals;`,
   "#web/components/launchpad/theses/ThesesBoard.tsx": `export const ThesesBoard = p => "theses:" + p.launchId + ":" + p.symbol + ":" + (p.composer(() => {}) ?? "read-only");`,
   "./curve-launch": `const pools = { "0x1::curve::CURVE": "0xlaunch" };

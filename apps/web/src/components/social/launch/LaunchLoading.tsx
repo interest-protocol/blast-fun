@@ -1,13 +1,15 @@
+import clsx from "clsx";
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { cx } from "../create/cx";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 import styles from "./launch-card.module.css";
 
 export function LaunchLoading() {
   return (
-    <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="">
+    <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="">
       <PageHeader title="Launch a coin" />
       <div className={cx("cr-body")}><LaunchLoadingFields /></div>
     </div>
@@ -17,9 +19,9 @@ export function LaunchLoading() {
 /** Use the form's responsive tracks while the account and rules load. */
 export function LaunchLoadingFields() {
   return (
-    <SkeletonRegion className={`k-card ${styles.card} ${lcx("lc-wait")}`} label="Loading launch settings">
+    <SkeletonRegion className={clsx(kitSlots.card, styles.card, lcx(launchSlots.wait))} label="Loading launch settings">
       <div className={styles.identity}>
-        <SkeletonBox className={`${styles.logoCol} ${styles.waitLogo}`} />
+        <SkeletonBox className={clsx(styles.logoCol, styles.waitLogo)} />
         <div className={styles.names}>
           {["Name", "Ticker"].map(label => (
             <div className={cx("cr-field")} key={label}>

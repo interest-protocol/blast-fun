@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore, type FocusEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -132,8 +133,8 @@ function PlacedToastBody(props: Parameters<typeof ToastBody>[0]) {
   return <>
     <span aria-hidden="true" data-inline-toast-placeholder />
     {createPortal(
-      <ol className={`${styles.toasts} ${styles.inline}`} data-sonner-toaster onBlur={stopToasterFocusTracking} onFocus={stopToasterFocusTracking}>
-        <li aria-atomic="true" aria-live="polite" className={`${styles.toast} ${props.options.tone === "error" ? styles.error : styles.rich}`} data-mounted="true" data-sonner-toast role="status">
+      <ol className={clsx(styles.toasts, styles.inline)} data-sonner-toaster onBlur={stopToasterFocusTracking} onFocus={stopToasterFocusTracking}>
+        <li aria-atomic="true" aria-live="polite" className={clsx(styles.toast, props.options.tone === "error" ? styles.error : styles.rich)} data-mounted="true" data-sonner-toast role="status">
           <ToastBody {...props} />
         </li>
       </ol>, target,

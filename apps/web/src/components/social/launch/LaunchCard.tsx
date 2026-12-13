@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { PayMark } from "#web/components/blast-ui/blocks/trade/PayMark.tsx";
@@ -46,7 +48,7 @@ import { launchShortfall } from "./launch-funding";
 import { UploadIcon } from "../create/create-icons";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { cx } from "../create/cx";
+import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
@@ -213,7 +215,7 @@ function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boole
   const title = useId();
   const search = useRef<HTMLInputElement>(null);
   return (
-    <Sheet className="k-glass-thick" initialFocus={() => search.current} labelledBy={title} onRequestClose={onClose} open={open}>
+    <Sheet className={kitSlots.thickGlass} initialFocus={() => search.current} labelledBy={title} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
       <SheetHeading id={title} title="Choose a pair" />
       <PairSearch form={form} onClose={onClose} search={search} />
@@ -595,7 +597,7 @@ export function LaunchCard({
   }, []);
 
   return (
-    <div className={`k-card ${styles.card}`}>
+    <div className={clsx(kitSlots.card, styles.card)}>
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       {/* Under the row, not inside a pill: three pills share one line, and a
           sentence in the third of them at 390px squeezed the handle to "@l"
@@ -615,7 +617,7 @@ export function LaunchCard({
               // it is read at some other time or not at all — and the name is
               // the whole point when two links are wrong at once. Same id and
               // role as `CrErr`, because the pills point at this id.
-              <p className={cx("cr-err") + " " + styles.linkError} data-err={link.path} id={`cr-error-${link.path}`} key={link.kind} role="status">
+              <p className={clsx(cx("cr-err"), styles.linkError)} data-err={link.path} id={`cr-error-${link.path}`} key={link.kind} role="status">
                 <b className={styles.linkErrorWho}>{`${link.label} `}</b>
                 <DiagnosticText message={message} />
               </p>
@@ -684,7 +686,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
     <div>
       <div className={styles.identity}>
         <fieldset className={styles.settings} disabled={locked}>
-          <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
+          <div className={clsx(cx("cr-logo-col"), styles.logoCol)}>
             <IconButton size="touch"
               aria-label={logoLabel}
               aria-describedby={logoError ? "cr-error-logo" : undefined}
@@ -692,7 +694,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               aria-busy={Boolean(state.logoPreview)}
               title={logoLabel}
               data-empty={!logo || undefined}
-              className={`${cx("cr-logo")} ${styles.logo}`}
+              className={clsx(cx(createSlots.logo), styles.logo)}
               data-f="logo"
               disabled={state.saveConflict}
               onClick={() => file.current?.click()}
@@ -700,7 +702,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
             >
               {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
               {state.logoPreview && <span className={styles.uploading}>Uploading…</span>}
-              {logo && !state.logoPreview && <span aria-hidden="true" className={`${cx("cr-logo-badge")} ${styles.upload}`}>
+              {logo && !state.logoPreview && <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
                 <UploadIcon />
               </span>}
             </IconButton>

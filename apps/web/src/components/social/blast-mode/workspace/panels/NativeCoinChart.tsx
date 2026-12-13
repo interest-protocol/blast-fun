@@ -535,7 +535,7 @@ function CandleReadout({
 }>) {
   if (!inspected.candle) return null;
   return (
-    <div className={visualStyles.candleReadout} aria-label="Candle values">
+    <div className={visualStyles.candleReadout} role="group" aria-label="Candle values">
       {(
         [
           ["O", inspected.candle.open],

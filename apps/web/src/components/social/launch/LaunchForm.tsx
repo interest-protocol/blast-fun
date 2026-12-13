@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { LOGO_GUIDE, walletLabel } from "#web/components/social/create/create-field-model.ts";
 
 import { useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
@@ -39,7 +40,7 @@ import {
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
 import { LockIcon, UploadIcon } from "../create/create-icons";
-import { cx } from "../create/cx";
+import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrIn, CrSeg, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "../create/fields";
 import type { FieldType } from "../create/create-field-model";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
@@ -48,7 +49,7 @@ import { splitShades } from "../create/create-colors.ts";
 import { goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
 import { edit, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 
 /** The description count appears from 90% of the limit; `maxLength` stops typing past it. */
 const DESCRIPTION_COUNT_FROM = Math.floor(LAUNCH_DESCRIPTION_MAX * 0.9);
@@ -160,7 +161,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
     <Card id="coin" title="Coin">
       <div className={cx("cr-ident")}>
         <div className={cx("cr-logo-col")}>
-          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={`${cx("cr-logo")} ${lcx("lc-logo")}`} data-f="logo" disabled={form.state.saveConflict} onClick={() => file.current?.click()} variant="ghost">
+          <IconButton aria-label={logo ? "Replace logo" : "Upload logo"} className={clsx(cx(createSlots.logo), lcx(launchSlots.logo))} data-f="logo" disabled={form.state.saveConflict} onClick={() => file.current?.click()} variant="ghost">
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}><UploadIcon /></span>
           </IconButton>
@@ -183,7 +184,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
         <TextArea
           aria-describedby={descriptionError ? "cr-error-description" : undefined}
           aria-invalid={descriptionError !== "" || undefined}
-          className={lcx("lc-desc")}
+          className={lcx(launchSlots.description)}
           data-f="description"
           id={`${ids}-desc`}
           maxLength={LAUNCH_DESCRIPTION_MAX}
@@ -195,7 +196,7 @@ export function CoinStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file:
       </CrField>
       {/* MA-5: the rarely changed supply settings fold into Advanced, so the card and Continue fit one phone screen. */}
       <div className={cx("cr-disclosure-group")}>
-        <DisclosureButton aria-controls={`${ids}-advanced`} aria-expanded={open} className={cx("cr-disclosure")} onClick={() => setAdvanced(!open)}>
+        <DisclosureButton aria-controls={`${ids}-advanced`} aria-expanded={open} className={cx(createSlots.disclosure)} onClick={() => setAdvanced(!open)}>
           <span>Advanced <span className={cx("cr-disclosure-note")}>· {draft.burnable ? "burn only" : "fixed supply"} · {draft.decimals} decimals · sell burn {pct(draft.sell_burn_bps)}</span></span>
         </DisclosureButton>
         <Collapse id={`${ids}-advanced`} open={open}>
@@ -236,7 +237,7 @@ function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form;
   };
   const append = () => launchStore.edit((draft) => ({ ...draft, [list]: [...draft[list], { label: "", address: "", bps: 0 }] }));
   return (
-    <div className={`${cx("cr-recs")} ${lcx("lc-recs")}`}>
+    <div className={clsx(cx("cr-recs"), lcx("lc-recs"))}>
       {rows.length > 0 ? <div aria-hidden="true" className={cx("cr-columns cr-tile-label")}><span /><span>Name</span><span>Wallet</span><span>Share</span><span /></div> : null}
       {keyedRows.map(({ row, rowKey }, index) => (
         <div className={cx("cr-rec-group")} key={rowKey}>
@@ -245,7 +246,7 @@ function RecipientRows({ form, list, label, add, color }: Readonly<{ form: Form;
             <Field form={form} label={`${label}: name`} maxLength={40} path={`${list}.${index}.label`} placeholder="Name" size="md" type="text" />
             <Field className="cr-addr" form={form} label={`${label}: ${walletLabel(row.label || "recipient")}`} path={`${list}.${index}.address`} size="md" type="addr" />
             <Field className="cr-pct" form={form} label={`${label}: ${row.label || "recipient"} share`} path={`${list}.${index}.bps`} size="md" suf="%" type="pct" />
-            <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx("cr-x")} onClick={() => remove(index)}><CloseIcon strokeWidth="2" /></IconButton>
+            <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)}><CloseIcon strokeWidth="2" /></IconButton>
           </div>
           <CrErr message={shown(form, `${list}.${index}.address`) ? "" : shown(form, `${list}.${index}.bps`)} path={`${list}.${index}.bps`} />
         </div>
@@ -270,13 +271,13 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
   return (
     <CrField error={<CrErr message={shown(form, "quote_type")} path="quote_type" />} label="Raise in">
       <BlastMenu
-        className={lcx("lc-quote-menu")}
+        className={lcx(launchSlots.quoteMenu)}
         label="Raise in"
         placement={() => ({ side: "bottom", align: "start", sideOffset: 6, avoid: "flip", originX: "1.5rem" })}
         trigger={
           <BlastMenuTrigger
             aria-label={`Raise in ${chosen}. Change`}
-            className={cx("cr-quote")}
+            className={cx(createSlots.quote)}
             data-f="quote_type"
             disabled={form.rules.quotes.length < 2}
             render={<DisclosureButton><QuoteMark size={24} symbol={chosen} />{chosen}</DisclosureButton>}
@@ -285,7 +286,7 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
       >
         <BlastMenuRadioGroup onValueChange={(quote_type: string) => switchLaunchQuote(quote_type, form.rules)} value={draft.quote_type}>
           {form.rules.quotes.map((quote) => (
-            <BlastMenuRadioItem closeOnClick className={lcx("lc-quote-option")} key={quote} label={quoteLabel(quote)} value={quote}>
+            <BlastMenuRadioItem closeOnClick className={lcx(launchSlots.quoteOption)} key={quote} label={quoteLabel(quote)} value={quote}>
               <QuoteMark size={28} symbol={quoteLabel(quote)} />
               <span className={lcx("lc-quote-name")}>
                 <b>{quoteLabel(quote)}</b>
@@ -392,7 +393,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
     <>
       <Card id="curve" title="Curve">
         <QuoteChoice form={form} />
-        <div className={`${cx("cr-grid")} ${lcx("lc-curve-grid")}`}>
+        <div className={clsx(cx("cr-grid"), lcx("lc-curve-grid"))}>
           <CrField error={<CrErr message={shown(form, "virtual_quote")} path="virtual_quote" />} help="Virtual, never paid in." htmlFor={`${ids}-v`} label="Starting liquidity">
             <Field form={form} id={`${ids}-v`} label="Starting liquidity" path="virtual_quote" suf={unit} type="money" />
           </CrField>
@@ -449,7 +450,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
           <p className={lcx("lc-blast-first")}>Blast takes {pct(rules.pool_fee_quote_bps)} of {unit} fees and {pct(rules.pool_fee_meme_bps)} of {draft.symbol || "token"} fees first.</p>
           <CreatorRecipientField form={form} xAvailable={creatorXAvailable} />
           <SplitSummary bps={feeTotal} parts={[[draft.creator_fee_bps, you!, creator], [draft.holders_fee_bps, holders!, "Holders"], [draft.auto_lp_fee_bps, autoLp!, "Auto-LP"], [draft.burn_fee_bps, burn!, "Buyback & burn"], [sumBps(draft.fee_recipients), feeRecipients!, "Recipients"]]} />
-          <div className={`${cx("cr-tiles")} ${lcx("lc-tiles4")}`}>
+          <div className={clsx(cx("cr-tiles"), lcx("lc-tiles4"))}>
             <Tile color={you!} label={creator} sub="Collect in Portfolio → Rewards" value={<Field className="cr-pct" form={form} label={creatorRecipient ? "Creator’s share of pool fees" : "Your share of pool fees"} path="creator_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={holders!} label="Holders" sub="Daily rewards to holders" value={<Field className="cr-pct" form={form} label="Holders' share of pool fees" path="holders_fee_bps" size="md" suf="%" type="pct" />} />
             <Tile color={autoLp!} label="Auto-LP" sub="Added back to the pool" value={<Field className="cr-pct" form={form} label="Auto-LP share of pool fees" path="auto_lp_fee_bps" size="md" suf="%" type="pct" />} />
@@ -503,7 +504,7 @@ export function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: F
         <TextArea aria-describedby={shown(form, "tagline") ? "cr-error-tagline" : undefined} aria-invalid={shown(form, "tagline") !== "" || undefined} data-f="tagline" id={`${ids}-tag`} maxLength={80} onBlur={() => launchStore.touch("tagline")} onChange={(event) => edit({ tagline: event.currentTarget.value })} placeholder="e.g. The smallest seed on Sui." rows={2} value={form.state.draft.tagline} />
       </CrField>
       <div className={cx("cr-disclosure-group")}>
-      <DisclosureButton aria-controls={`${ids}-links`} aria-expanded={showLinks} className={cx("cr-disclosure")} onClick={() => setLinksOpen(!showLinks)}>Links</DisclosureButton>
+      <DisclosureButton aria-controls={`${ids}-links`} aria-expanded={showLinks} className={cx(createSlots.disclosure)} onClick={() => setLinksOpen(!showLinks)}>Links</DisclosureButton>
       <Collapse id={`${ids}-links`} open={showLinks}>
       <div className={cx("cr-collapse-body cr-grid")}>
         <CrField error={<CrErr message={shown(form, "site")} path="site" />} htmlFor={`${ids}-site`} label="Website">

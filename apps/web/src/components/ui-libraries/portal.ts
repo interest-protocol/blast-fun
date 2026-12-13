@@ -1,6 +1,6 @@
 "use client";
 
-import { blastUiRoot } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { blastUiRoot } from "#web/components/ui-libraries/browser-prefs.ts";
 
 import { useHydrated } from "./use-hydrated";
 

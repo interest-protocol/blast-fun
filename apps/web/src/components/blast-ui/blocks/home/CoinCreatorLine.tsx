@@ -1,5 +1,6 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { useState } from "react";
 
@@ -32,7 +33,7 @@ export function CreatorBall({ creator }: Readonly<{ creator: CoinCreator }>) {
   const url = avatarSource(creator.avatar);
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <span className={`gc-av ${styles.ball}`} data-tone={creatorTone(creator.name)}>
+    <span className={clsx("gc-av", styles.ball)} data-tone={creatorTone(creator.name)}>
       {url && failed !== url ? (
         // A remote picture of any host; a failure falls back to the initial.
         // eslint-disable-next-line @next/next/no-img-element
@@ -54,7 +55,7 @@ export function CreatorLine({ creator, followers = false, className }: Readonly<
   return (
     <span className={clsx(styles.line, className)}>
       <CreatorBall creator={creator} />
-      {wallet ? <CopyAddress className={clsx(styles.wallet, "num")} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
+      {wallet ? <CopyAddress className={clsx(styles.wallet, uiSlots.number)} copyLabel="Copy creator wallet" name={creator.name} value={wallet} />
         : <span aria-hidden="true" className={styles.name}>{creator.madeFor ? `for ${creator.name}` : creator.name}</span>}
       {followers && creator.followers ? <span aria-hidden="true" className={styles.fact}><StatIcon kind="followers" />{creator.followers}</span> : null}
       <span className="vh">{creator.say ?? `by ${creator.name}`}</span>
@@ -70,5 +71,5 @@ export function CreatorLaunches({ creator, className }: Readonly<{ creator: Coin
 
 /** The creator line's same-size stand-in while the read that carries it is on the way. */
 export function CreatorPlaceholder({ className }: Readonly<{ className?: string }>) {
-  return <span aria-hidden="true" className={clsx(styles.line, className)}><span className={`gc-av ${styles.ball} ${styles.pending}`} /><FigurePlaceholder /></span>;
+  return <span aria-hidden="true" className={clsx(styles.line, className)}><span className={clsx("gc-av", styles.ball, styles.pending)} /><FigurePlaceholder /></span>;
 }

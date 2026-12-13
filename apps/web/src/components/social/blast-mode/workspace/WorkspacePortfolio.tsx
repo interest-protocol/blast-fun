@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
 import { lazy, Suspense, useId, useRef, useState } from "react";
@@ -30,7 +31,7 @@ export function WorkspacePortfolio() {
     <Button variant="secondary" size="chip" type="button" className={styles.trigger} aria-label="Portfolio" aria-haspopup="dialog" aria-expanded={open} data-header-portfolio="" onClick={() => setOpen(true)}>
       <PieIcon /><span>Portfolio</span>
     </Button>
-    <Sheet open={open} labelledBy={heading} className={`${hostStyles.tradeSheet} ${styles.drawer}`} onRequestClose={() => { pending.current = null; setOpen(false); }} onClosed={finish}
+    <Sheet open={open} labelledBy={heading} className={clsx(hostStyles.tradeSheet, styles.drawer)} onRequestClose={() => { pending.current = null; setOpen(false); }} onClosed={finish}
       initialFocus={() => document.querySelector<HTMLInputElement>('[data-workspace-portfolio-drawer] input[type="search"]')}>
       <SheetClose onClick={() => { pending.current = null; setOpen(false); }} />
       <SheetHeading id={heading} title="Portfolio" />

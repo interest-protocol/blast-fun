@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -64,7 +66,7 @@ export function WorkspaceFixture() {
   );
   return (
     <QueryProvider>
-      <div className={`${bricolage.variable} ${geist.variable} ${geistMono.variable}`} data-blast-ui="" data-theme="light" suppressHydrationWarning>
+      <div className={clsx(bricolage.variable, geist.variable, geistMono.variable)} data-blast-ui="" data-theme="light" suppressHydrationWarning>
         <ShellPrefsBoot nonce={null} />
         <WorkspaceRestoreCover />
         <AppShell
@@ -129,21 +131,19 @@ function FixturePage({
         </Link>
       </p>
       <p>
-        <button
-          className="btn btn-primary"
+        <ButtonBase
+          look="primary"
           id="fixture-open"
           onClick={() => run("toggleBlastMode")}
-          type="button"
         >
           Blast mode
-        </button>{" "}
-        <button
-          className="btn btn-quiet"
+        </ButtonBase>{" "}
+        <ButtonBase
+          look="quiet"
           onClick={() => void seedMixedSetup(() => run("toggleBlastMode"))}
-          type="button"
         >
           Seed mixed setup and enter
-        </button>
+        </ButtonBase>
       </p>
       <label>
         Simulated identity{" "}
@@ -159,13 +159,12 @@ function FixturePage({
       </label>
       <p>
         <input aria-label="Origin input" placeholder="B is text here" />{" "}
-        <button
-          className="btn btn-quiet"
+        <ButtonBase
+          look="quiet"
           onClick={() => run("openSignIn")}
-          type="button"
         >
           Open sign-in simulation
-        </button>
+        </ButtonBase>
       </p>
       <div aria-hidden="true">
         {Array.from({ length: 32 }, (_, index) => (
@@ -201,9 +200,9 @@ function SignInSimulation() {
       }}
     >
       <p>Simulated sign-in overlay · no authentication request</p>
-      <button autoFocus onClick={() => setOpen(false)} type="button">
+      <ButtonBase autoFocus onClick={() => setOpen(false)}>
         Close sign-in simulation
-      </button>
+      </ButtonBase>
     </div>
   );
 }

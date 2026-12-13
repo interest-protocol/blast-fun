@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
@@ -55,7 +56,7 @@ test("confirmed contributions toast once with or without a receipt sheet", async
   function Host() {
     const balances = useBalances(() => { refreshes++; throw new Error("refresh offline"); });
     host = useCommitHost({ presaleDeployed: true, balances });
-    return <><button onClick={() => host.overlays.openCommitTo?.(ALON_ID, null)}>Blast</button>{host.node}</>;
+    return <><ButtonBase onClick={() => host.overlays.openCommitTo?.(ALON_ID, null)}>Blast</ButtonBase>{host.node}</>;
   }
   const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
   const root = createRoot(container);

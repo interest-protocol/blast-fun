@@ -6,6 +6,7 @@ export const kitSlots = {
   action: "k-btn xl",
   amountTrigger: "lead",
   bridgeSwap: "bb-swap",
+  card: "k-card",
   coin: "k-coin",
   coinSelect: "sw-sel",
   dragHandle: "tb-h",

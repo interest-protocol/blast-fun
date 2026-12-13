@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useId, useState, type KeyboardEvent } from "react";
 
@@ -114,7 +115,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
                       <span className="tb-n">{name}</span>
                       <span className="tb-k">
                         <Chip aria-describedby={errId} aria-label={edit ? `Press a key for ${name}, Escape cancels` : `${name} hotkey, ${key}. Change`}
-                          className={`tb-kb ${keyStyles.key}`} onKeyDown={capture(id)} pressed={edit}
+                          className={clsx(kitSlots.hotkey, keyStyles.key)} onKeyDown={capture(id)} pressed={edit}
                           onClick={() => {
                             setEditing(edit ? null : id);
                             setError(null);

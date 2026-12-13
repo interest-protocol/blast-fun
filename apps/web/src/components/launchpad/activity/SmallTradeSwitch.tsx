@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { ReactNode, Ref, RefObject } from "react";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
@@ -60,9 +61,9 @@ export function SmallTradesEmpty({ filter, onShow, lead, title }: ShowSmallTrade
 /** `children`: the settled box's body, unseen, so the pending box takes its height. */
 export function SmallTradesPending({ title = HIDDEN, lead, children }: Readonly<{ title?: string; lead?: string; children?: ReactNode }>) {
   return <EmptyState compact role="status" title={<>
-    <span className={`${styles.titleSkeleton} ${styles.tradeLoading}`} aria-hidden="true">{title}</span>
+    <span className={clsx(styles.titleSkeleton, styles.tradeLoading)} aria-hidden="true">{title}</span>
     <span className={primitives.srOnly}>Reading trades</span>
-  </>} action={<span className={`${styles.smallTradeActions} ${styles.tradeLoading}`} aria-hidden="true">
+  </>} action={<span className={clsx(styles.smallTradeActions, styles.tradeLoading)} aria-hidden="true">
     {lead ? <span className={styles.buttonSkeleton}>{lead}</span> : null}
     <span className={styles.buttonSkeleton}>{SHOW}</span>
   </span>}>{children ? <span className={styles.heldBody} aria-hidden="true">{children}</span> : null}</EmptyState>;

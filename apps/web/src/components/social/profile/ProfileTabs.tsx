@@ -17,7 +17,7 @@ import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import type { ProfilePresale, SocialProfileCalls } from "@blast/core/web/contracts/profile-page.ts";
 import { socialProfileItemsPath } from "@blast/core/web/contracts/profiles.ts";
 
-import { Sparkline } from "#web/components/charts/Sparkline.tsx";
+import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 
 import { OwnProfileActivity } from "../post/own-profile-activity";
 import { FeedList } from "../FeedList";

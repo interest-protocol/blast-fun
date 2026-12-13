@@ -3,7 +3,7 @@ import clsx from "clsx";
 
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "../profile/Profile.module.css";
-import { ChevIcon } from "../profile/icons";
+import { ChevIcon } from "../profile/ProfileIcons";
 
 export function WatchlistRowsSkeleton() {
   return [0, 1, 2].map((key) => (
@@ -26,7 +26,7 @@ export function PortfolioRailLoading() {
   return (
     <div
       aria-busy="true"
-      aria-label="Loading watchlist"
+      role="status" aria-label="Loading watchlist"
       className={clsx("card", fadeCard.surface, styles.listCard)}
       data-route-loading="rail"
     >

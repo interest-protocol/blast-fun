@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import Link from "next/link";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import { claimableTokenText } from "@blast/core/modules/presale/presentation.ts";
@@ -135,7 +136,7 @@ function BuyerPosition({ sale, mine, claims, visible, refund }: Readonly<{
         <div><dt>Unclaimed</dt><dd>{amount(vesting.remaining, "Your remaining buyer vesting tokens")}</dd></div>
       </dl>
       <p className={styles.note}>Blast wallet</p>
-      <Link className={`btn btn-primary ${styles.positionAction}`} href={vestingPath(vesting.schedule_id)}>{vesting.remaining === "0" ? "View completed schedule" : "View schedule and claim"}</Link>
+      <Link className={clsx("btn btn-primary", styles.positionAction)} href={vestingPath(vesting.schedule_id)}>{vesting.remaining === "0" ? "View completed schedule" : "View schedule and claim"}</Link>
     </>
   );
   if (mine.claim_wallet_participated === false) return <p>This presale was backed by another linked wallet. Use that wallet to view and claim its vesting.</p>;

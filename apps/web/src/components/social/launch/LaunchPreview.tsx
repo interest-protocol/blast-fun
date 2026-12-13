@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { useId, useState } from "react";
 import { normalizeTelegram, normalizeXHandle, normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -10,7 +11,7 @@ import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { LinkGlyph } from "#web/components/blast-ui/blocks/home/phone/phone-icons.tsx";
 import { CoinMark } from "../create/fields";
 import { selectedPostQuantum, type LaunchState } from "./launch-store";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 
 export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
   const title = useId();
@@ -18,11 +19,11 @@ export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
   const empty = !(state.draft.name.trim() || state.draft.symbol || state.logoUrl || state.logoPreview);
   const close = () => setOpen(false);
   return <>
-    <Button aria-haspopup="dialog" className={lcx("lc-preview")} disabled={empty} onClick={() => setOpen(true)}
+    <Button aria-haspopup="dialog" className={lcx(launchSlots.preview)} disabled={empty} onClick={() => setOpen(true)}
       title={empty ? "Add a logo, name or ticker to preview" : "Preview on Home"} variant="ghost">
       <EyeIcon aria-hidden="true" />Preview
     </Button>
-    <Sheet className="k-glass-thick" labelledBy={title} onRequestClose={close} open={open}>
+    <Sheet className={kitSlots.thickGlass} labelledBy={title} onRequestClose={close} open={open}>
       <SheetClose onClick={close} />
       <SheetHeading id={title} title="Home preview" />
       <PreviewIdentity state={state} />

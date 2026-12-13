@@ -40,6 +40,10 @@
 
 /* Keep the charge glow painted at a fixed size; rungs change its opacity. */
 .charging.charging { position: relative; }
+/* Presale holds use the four default rungs. The first uses the zero fallback. */
+.charging[data-charge-level="1"] { --feel-level: 1; }
+.charging[data-charge-level="2"] { --feel-level: 2; }
+.charging[data-charge-level="3"] { --feel-level: 3; }
 .charging.charging::after {
   content: "";
   position: absolute;

@@ -69,7 +69,7 @@ export function ServiceStatus({ mobile = false, navigation = false, corner = fal
         </Popover.Trigger>
         <Popover.Portal container={container}>
           <Popover.Positioner sideOffset={8} collisionPadding={16} className={styles.layer}>
-            <Popover.Popup id={popupId} className={`k-glass-thick ${styles.popup}`} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }} finalFocus={() => {
+            <Popover.Popup id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }} finalFocus={() => {
               if (trigger.current?.getClientRects().length && (navigation || corner || tone === "degraded")) return true;
               return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-more-navigation]"))
                 .find((button) => button.getClientRects().length > 0) ?? true;

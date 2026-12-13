@@ -13,7 +13,7 @@ import { DesktopCoinCard, DesktopCoinGrid } from "../../../../../src/components/
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
 import { NEW_LANE, QUICK_BUY_2_SUI } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-coins.ts";
 import { DesktopCoinRow } from "../../../../../src/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
-import { LaneFrame } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-home.tsx";
+import { LaneFrame } from "../../../../../src/components/blast-ui/blocks/home/desktop/example-lanes.tsx";
 import { PhoneCoinCard } from "../../../../../src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { RowsExample } from "../../../../../src/components/blast-ui/blocks/home/phone/example-phone-lists.tsx";
 import { coinStatsOf, creatorView, type TraderHealth } from "../../../../../src/components/social/app-home/trader-stats.ts";
@@ -99,7 +99,7 @@ function List({ width, title }: Readonly<{ width: number; title: string }>) {
 export function HomeTraderDataProof() {
   return (
     <BlastUiRoot nonce={null}>
-      <main data-proof="home-trader-data" style={{ padding: 16, background: "var(--c-bg)", color: "var(--c-ink)", minHeight: "100vh" }}>
+      <main data-proof="home-trader-data" style={{ padding: 16, background: "var(--c-bg)", color: "var(--c-ink)", minHeight: "100dvh" }}>
         <section data-proof-section="desktop" style={{ maxWidth: 920 }}>
           <h2 style={{ ...heading, marginTop: 0 }}>Desktop cards · the 8 cases, then loading and a stale feed</h2>
           <DesktopCoinGrid label="Cards">
