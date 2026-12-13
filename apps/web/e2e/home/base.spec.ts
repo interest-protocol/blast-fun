@@ -86,6 +86,29 @@ test("desktop: the price warning stays yellow while the fallback waits for visib
   assert.ok(await dot.locator('[data-tone="degraded"]').isVisible());
 });
 
+for (const frame of FRAMES) {
+  test(`${frame}: prices recover on the first retry after three failed tickets`, async (t) => {
+    const { page, live } = await openHome(t, { frame, reducedMotion: true });
+    // Let the initial document finish connecting so all failures belong to the reload.
+    await live({ scope: "home:new" });
+    const attempts: number[] = [];
+    await page.route("**/api/launchpad/market/ticket", async (route) => {
+      attempts.push(Date.now());
+      if (attempts.length <= 3) await route.abort();
+      else await route.fallback();
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const dot = delayedPrices(page);
+    await dot.click();
+    await livePrices(page).waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Service status: Services online" }).locator('[data-tone="healthy"]').waitFor();
+    assert.equal(attempts.length, 4);
+    const wait = attempts[3]! - attempts[2]!;
+    t.diagnostic(`Next ticket after ${wait} ms. Live prices after ${Date.now() - attempts[2]!} ms.`);
+    assert.ok(wait >= 4_000 && wait < 16_000, "one early retry with room for browser scheduling");
+  });
+}
+
 test("phone: the price dot stays tappable beside the wallet on a narrow screen", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", theme: "light", signedIn: true, laneMode: "stale" });
   await page.setViewportSize({ width: 320, height: 640 });
