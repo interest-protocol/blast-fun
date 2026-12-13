@@ -90,7 +90,7 @@ function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState
   useEffect(() => {
     // No middle price is an answer: the wait ends, the fields stay empty and the card says they are the
     // creator's to set. It never reaches for the price now, which is the number these amounts came from.
-    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null, amountsUnpriced: quoteType });
+    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null, unpricedQuote: quoteType });
     else fillLaunchAmounts(quoteType, quote.rate);
   }, [quoteType, empty, quote.rate, quote.pending]);
   return null;

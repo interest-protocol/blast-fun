@@ -5,7 +5,7 @@ import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { canResetToFreshLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsUnpriced, canResetToFreshLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
@@ -51,6 +51,42 @@ test("a new draft fills from one price snapshot without saving, and waits while 
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.000000001");
   assert.deepEqual(amounts(), [0, 0]);
   assert.equal(launchStore.get().amountsFor, null, "a price with no usable amounts ends the wait");
+});
+
+test("a coin with no day of prices says so, and the line goes once a price fills the fields", () => {
+  // `DefaultAmounts` sets this when the middle-price read settles with no middle (`priceMedian`): too few
+  // prices, or prices covering too little of the day. The fields stay empty and the card names the cause.
+  launchStore.reset(fresh());
+  assert.equal(amountsUnpriced(launchStore.get()), false, "nothing to say while the read is still out");
+  launchStore.set({ amountsFor: null, unpricedQuote: CREATE_SUI_QUOTE_TYPE });
+  assert.equal(amountsUnpriced(launchStore.get()), true);
+  assert.deepEqual(amounts(), [0, 0], "and never filled from the price now");
+
+  // A price that arrives later fills them and retires the line.
+  launchStore.set({ amountsFor: CREATE_SUI_QUOTE_TYPE });
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [1_694, 4_800]);
+  assert.equal(amountsUnpriced(launchStore.get()), false);
+  assert.equal(launchStore.get().unpricedQuote, null);
+});
+
+test("the unpriced line belongs to its own coin, and a coin switch forgets the last one's verdict", () => {
+  launchStore.reset(fresh());
+  launchStore.set({ amountsFor: null, unpricedQuote: CREATE_HASHI_BTC_QUOTE_TYPE });
+  assert.equal(amountsUnpriced(launchStore.get()), false, "another coin's verdict is not this draft's");
+
+  switchLaunchQuote(CREATE_HASHI_BTC_QUOTE_TYPE, RULES);
+  assert.equal(launchStore.get().unpricedQuote, null, "the switch starts the new coin's read clean");
+  assert.equal(launchStore.get().amountsFor, CREATE_HASHI_BTC_QUOTE_TYPE);
+});
+
+test("a price with no usable amounts for the coin reads as unpriced too, not as a silent empty form", () => {
+  // Out of range for the coin ends the wait; the creator still gets told why the fields are empty.
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.000000001");
+  assert.deepEqual(amounts(), [0, 0]);
+  assert.equal(launchStore.get().amountsFor, null);
+  assert.equal(amountsUnpriced(launchStore.get()), true);
 });
 
 test("defaults never fill while loading, nor over what the creator typed", () => {
