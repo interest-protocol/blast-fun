@@ -56,6 +56,13 @@ export type LaunchState = Readonly<{
    * a stored draft with amounts loads.
    */
   amountsFor: string | null;
+  /**
+   * The quote coin whose day of prices was too thin to suggest amounts from
+   * (`priceMedian`): set when that read settles with no middle price, cleared
+   * on a coin switch and once amounts fill. The card says so where the empty
+   * fields are; the page never fills them from the price now.
+   */
+  amountsUnpriced: string | null;
   /** Latest admitted server response, including fields hidden by newer local edits. */
   stored: LaunchDraftResponse | null;
   /** Local content is not yet confirmed saved. */
@@ -154,6 +161,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     draft,
     raiseMinimum: null,
     amountsFor: quote,
+    amountsUnpriced: null,
     stored: null,
     dirty: false,
     staleDraft: false,
@@ -311,7 +319,7 @@ const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
 export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
   if (state.publishing || state.draft.quote_type === quoteType) return;
   launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
-  launchStore.set({ amountsFor: quoteType, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+  launchStore.set({ amountsFor: quoteType, amountsUnpriced: null, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
 }
 
 /** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
@@ -331,16 +339,16 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
   const { amountsFor, draft, phase, publishing } = state;
   if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
   if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
-    launchStore.set({ amountsFor: null });
+    launchStore.set({ amountsFor: null, amountsUnpriced: null });
     return;
   }
   const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
   if (!amounts) {
     // A price that gives no usable amounts (out of range for the coin) ends the wait, so the empty fields show their errors.
-    if (quoteUsd !== null) launchStore.set({ amountsFor: null });
+    if (quoteUsd !== null) launchStore.set({ amountsFor: null, amountsUnpriced: quoteType });
     return;
   }
-  launchStore.set({ amountsFor: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+  launchStore.set({ amountsFor: null, amountsUnpriced: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
 /**
@@ -466,6 +474,17 @@ export function launchCannotProceed(state: LaunchState): boolean {
 export function amountsPending(current: Pick<LaunchState, "amountsFor" | "draft" | "rules">): boolean {
   const { amountsFor, draft, rules } = current;
   return amountsFor === draft.quote_type && !!rules?.quotes.includes(amountsFor) && draft.virtual_quote === 0 && draft.graduation_target === 0;
+}
+
+/**
+ * Whether this coin's day of prices was too thin to suggest the two amounts
+ * from (`amountsUnpriced`). Only while both are still empty: once either holds
+ * a number, the line has nothing left to say, and a target typed anyway is
+ * answered by `QUOTE_PRICE_MISSING` — the same missing price, one field along.
+ */
+export function amountsUnpriced(current: Pick<LaunchState, "amountsUnpriced" | "draft">): boolean {
+  const { draft } = current;
+  return current.amountsUnpriced === draft.quote_type && draft.virtual_quote === 0 && draft.graduation_target === 0;
 }
 
 /** The issues the creator sees: an empty amount whose default is on its way is not one yet. Publishing still checks them all. */

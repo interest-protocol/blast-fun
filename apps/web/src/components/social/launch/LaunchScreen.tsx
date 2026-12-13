@@ -22,7 +22,7 @@ import { useActiveWallet } from "../use-active-wallet";
 import { cx } from "../create/cx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
+import { useQuoteUsdMedian } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
 import { LaunchCard } from "./LaunchCard";
@@ -60,8 +60,12 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
   const quoteType = draft.quote_type;
   const needsPrices = phase === "ready" && !publishing && rules?.quotes.includes(quoteType) && quotePriceType(quoteType) !== SUI_COIN_TYPE;
   const minimumQuoteType = needsPrices ? quoteType : null;
-  const suiUsd = useQuoteUsd(needsPrices ? SUI_COIN_TYPE : null);
-  const quoteUsd = useQuoteUsd(minimumQuoteType, { marketRate: true });
+  // The floor is a 500-SUI figure in the raise coin, so it converts through two prices, and both are the
+  // middle of the day — the same answers `DefaultAmounts` fills from, shared through one query. A floor on
+  // the price now against a target on the middle of the day disagree exactly when the coin moves, and the
+  // creator then sees an error on a number the page typed for them.
+  const suiUsd = useQuoteUsdMedian(needsPrices ? SUI_COIN_TYPE : null).rate;
+  const quoteUsd = useQuoteUsdMedian(minimumQuoteType).rate;
   useLayoutEffect(() => {
     const amount = minimumQuoteType ? minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(minimumQuoteType)) : null;
     launchStore.set({ raiseMinimum: minimumQuoteType && amount !== null ? { quoteType: minimumQuoteType, amount } : null });
@@ -82,9 +86,11 @@ function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState
  */
 function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft" | "rules">; quoteType: string }>) {
   const empty = amountsPending(state);
-  const quote = useQuoteUsdState(empty ? quoteType : null, { marketRate: true });
+  const quote = useQuoteUsdMedian(empty ? quoteType : null);
   useEffect(() => {
-    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null });
+    // No middle price is an answer: the wait ends, the fields stay empty and the card says they are the
+    // creator's to set. It never reaches for the price now, which is the number these amounts came from.
+    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null, amountsUnpriced: quoteType });
     else fillLaunchAmounts(quoteType, quote.rate);
   }, [quoteType, empty, quote.rate, quote.pending]);
   return null;

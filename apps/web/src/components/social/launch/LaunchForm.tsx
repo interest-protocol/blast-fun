@@ -46,7 +46,7 @@ import type { FieldType } from "../create/create-field-model";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { QuoteMark } from "../create/QuoteMark";
 import { splitShades } from "../create/create-colors.ts";
-import { goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
+import { amountsUnpriced, goToLaunchStep, launchStore, reviewLaunch, switchLaunchQuote, typeLaunchField } from "./launch-store";
 import { edit, shown, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, launchAmount, poolOpensAtGraduation, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
@@ -301,6 +301,28 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
   );
 }
 
+/**
+ * Where the two amounts above came from. They are set once and then fixed for
+ * the coin's whole life, so they are taken from the middle of the raise coin's
+ * price over a day, not the price now, which one trade moves; the rest of the
+ * page ticks live, so the card says so in passing rather than leaving the
+ * creator to guess. The same line carries the other outcome: a coin whose day
+ * of prices is too thin to take a middle from gets no suggestion, and says so
+ * where the empty fields are — it never quietly uses the price now. It names
+ * the way out, because a raise in that coin cannot be checked against the
+ * dollar floor either, so typing a target anyway meets `QUOTE_PRICE_MISSING`
+ * at Launch; this line is that refusal said early, next to the cause.
+ * Nothing once the creator has typed an amount: the numbers are then theirs.
+ */
+function CurveAmountsNote({ form, unit }: Readonly<{ form: Form; unit: string }>) {
+  const { draft, amountsTyped } = form.state;
+  if (amountsUnpriced(form.state)) {
+    return <p className={cx("cr-detail")}>Too little {unit} price history to size a launch yet — choose another raise coin or try later.</p>;
+  }
+  const suggested = !amountsTyped && draft.virtual_quote !== 0 && draft.graduation_target !== 0;
+  return suggested ? <p className={cx("cr-detail")}>Suggested from {unit}’s median price over the last day.</p> : null;
+}
+
 function TokenSplit({ form }: Readonly<{ form: Form }>) {
   const ids = useId();
   const { draft } = form.state;
@@ -410,6 +432,7 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
             <Field form={form} id={`${ids}-t`} label="Raise target" path="graduation_target" suf={unit} type="money" />
           </CrField>
         </div>
+        <CurveAmountsNote form={form} unit={unit} />
         {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. */}
         <dl ref={figureList} className={lcx("lc-figures")}>
           <div><dt>Starts at</dt><dd>{figures ? `${compact(figures.opening)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
