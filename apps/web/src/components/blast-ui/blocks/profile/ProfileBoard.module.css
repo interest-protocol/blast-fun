@@ -8,6 +8,7 @@
 /* The board's column: 57.5rem, 1rem between its cards (12 on a phone). */
 .wrap { width: 100%; max-width: 57.5rem; display: flex; flex-direction: column; gap: 1rem; }
 .kit { display: contents; }
+.wrap :is(a, button, summary, input, select, [tabindex]) { scroll-margin-block: 4rem 5rem; }
 
 @media (max-width: 47.5rem) {
   .wrap { gap: 0.75rem; }

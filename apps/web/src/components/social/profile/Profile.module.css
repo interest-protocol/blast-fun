@@ -291,7 +291,7 @@ label.epAv { cursor: pointer; }
 :is(.breakdown, .results) > summary::after { content: "+"; color: var(--muted); }
 :is(.breakdown, .results)[open] > summary::after { content: "−"; }
 :is(.breakdown, .results) > summary > span { margin-right: auto; }
-:is(.breakdown, .results) > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -0.25rem; }
+:is(.breakdown, .results) > summary:focus-visible { outline: 0.125rem solid currentColor; outline-offset: -0.25rem; }
 :is(.breakdown, .results) > summary::-webkit-details-marker { display: none; }
 
 .results { margin-top: 0.75rem; border-top: 1px solid var(--hair); }

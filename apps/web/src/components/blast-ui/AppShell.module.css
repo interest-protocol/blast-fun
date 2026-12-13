@@ -611,6 +611,15 @@
 .accountBalance b { display: flex; gap: 0.25em; min-width: 0; font-weight: 600; white-space: nowrap; }
 .accountBalance b > span { flex: none; }
 .accountBalance b > .balanceExact { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Keep the amount and its qualifier in one wallet control beside the avatar on narrow profiles. */
+@media (max-width: 24rem) {
+  .shell:has([data-profile-board]) .topbar .accountBalance b {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    line-height: 1rem;
+  }
+}
 .accountBalance[data-popup-open] { background: var(--chip); }
 .accountPlaceholder {
   width: 4rem;
