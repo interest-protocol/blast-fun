@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { Locator, Page } from "playwright-core";
+
+import { openHome } from "../lib/home.ts";
+
+const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
+const button = (page: Page, name: RegExp) => page.locator("[data-launch-page]").getByRole("button", { name });
+
+async function settled(control: Locator) {
+  await control.evaluate(async node => {
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(node.getAnimations({ subtree: true }).map(animation => animation.finished));
+  });
+}
+
+async function visibleAboveBar(control: Locator) {
+  await control.evaluate(node => new Promise<void>((resolve, reject) => {
+    const until = performance.now() + 3000;
+    function check() {
+      const field = node.getBoundingClientRect();
+      const nav = document.querySelector("[data-shell-tabbar]")?.getBoundingClientRect();
+      const bottom = nav?.height ? nav.top : innerHeight;
+      if (field.top >= 60 && field.bottom <= bottom - 15) resolve();
+      else if (performance.now() > until) reject(new Error(`Field ${field.top}–${field.bottom}, navigation at ${bottom}`));
+      else requestAnimationFrame(check);
+    }
+    check();
+  }));
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: independent launch settings, validation, and no preview rail`, async t => {
+    const { page, wallet } = await openHome(t, { frame, path: "/launch", signedIn: true, theme: frame === "phone" ? "dark" : "light" });
+    await page.setViewportSize(frame === "phone" ? { width: 390, height: 844 } : { width: 1221, height: 656 });
+    const settings = page.locator("[data-launch-page]");
+    await field(page, "name").waitFor();
+    assert.equal(await page.locator("aside[data-shell-column]").count(), 0);
+    assert.ok(await button(page, /^Preview/).isDisabled());
+    await field(page, "name").fill("Northern Lights");
+    await field(page, "symbol").fill("GLOW");
+    await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+    await button(page, /^Replace logo/).waitFor();
+    await button(page, /^Advanced/).click();
+    const graduation = button(page, /^Graduation/);
+    const fees = button(page, /^Fees/);
+    await graduation.click();
+    await visibleAboveBar(field(page, "virtual_quote"));
+    await settled(settings);
+    await field(page, "graduation_target").fill("6000");
+    await field(page, "graduation_target").blur();
+    await settings.getByText(/Target 6,000/).waitFor();
+    await fees.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    const before = (await fees.boundingBox())!;
+    assert.ok(before.height >= 52 && before.height <= 56);
+    await fees.click();
+    await settled(settings);
+    assert.equal(await graduation.getAttribute("aria-expanded"), "true");
+    assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
+    await visibleAboveBar(field(page, "creator_fee_bps"));
+    await field(page, "creator_fee_bps").fill("60");
+    await field(page, "creator_fee_bps").blur();
+    await fees.click();
+    assert.match(await fees.innerText(), /110% total/);
+    const pool = button(page, /^Pool/);
+    await pool.click();
+    await visibleAboveBar(field(page, "pool_fee"));
+    assert.equal(await settings.locator('img[src*="bluefin"]').count() > 0, true);
+    await field(page, "pool_fee").selectOption({ index: 0 });
+    await button(page, /^Advanced/).click();
+    await settled(settings);
+    assert.match(await button(page, /^Advanced/).innerText(), /110% total/);
+    // Only press on a verified invalid draft. This must reopen both nested panels.
+    await settings.getByText("Fix the fees to launch.").waitFor();
+    await settings.locator("[data-launch]").click();
+    await visibleAboveBar(settings.locator('[data-err="fee_total"]'));
+    assert.deepEqual(wallet.requests(), []);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(await settings.evaluate(node => document.documentElement.scrollWidth <= innerWidth && node.getBoundingClientRect().width <= 720), true);
+  });
+}
+
+test("keyboard and reduced motion: links, pair search, costs, preview and saved draft", async t => {
+  const { page } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, theme: "light", reducedMotion: true });
+  await page.setViewportSize({ width: 320, height: 680 });
+  const settings = page.locator("[data-launch-page]");
+  const name = field(page, "name");
+  await name.fill("N".repeat(64));
+  await field(page, "symbol").fill("G".repeat(32));
+  await button(page, /^Upload logo/).waitFor();
+  await button(page, /^Description/).press("Enter");
+  await field(page, "description").fill("Northern skies");
+  await field(page, "description").press("Shift+Tab");
+  await button(page, /^Description/).click();
+  await button(page, /^Preview/).press("Enter");
+  await page.getByRole("dialog").waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.keyboard.press("Escape");
+  await button(page, /^Preview/).and(page.locator(":focus")).waitFor();
+  await name.fill("Northern Lights");
+  await field(page, "symbol").fill("GLOW");
+  for (const [path, value] of [["x_handle", "northern"], ["telegram", "northern"], ["site", "example.org"]] as const) {
+    await field(page, path).click();
+    const editor = page.getByRole("dialog").getByRole("textbox");
+    await editor.fill(value);
+    await editor.press("Enter");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  await button(page, /^USDC$/).click();
+  for (const symbol of ["WAL", "DEEP"]) {
+    await settings.locator("[data-more]").click();
+    const search = page.getByRole("searchbox");
+    await search.fill("missing");
+    await page.getByText(/No coin matches/).waitFor();
+    await search.fill(symbol);
+    await page.getByRole("dialog").getByRole("button", { name: symbol }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.match(await settings.locator("[data-more]").innerText(), new RegExp(symbol));
+  }
+  await button(page, /^SUI$/).click();
+  await field(page, "first_buy").fill("0.1");
+  await settings.getByText(/<0.1% of the/).waitFor();
+  await field(page, "first_buy").fill("100");
+  await settings.getByText(/% of the .* SUI raise target/).waitFor();
+  const quantum = settings.getByRole("switch", { name: "Post-quantum publishing" });
+  await settings.getByText(/^\+2.5/).first().waitFor();
+  await quantum.click();
+  assert.equal(await quantum.getAttribute("aria-checked"), "true");
+  const upload = page.waitForResponse(response => response.url().includes("/logo?") && response.request().method() === "PUT");
+  await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+  assert.ok((await upload).ok());
+  await settings.getByText(/Launching locks/).waitFor();
+  await button(page, /^Preview/).click();
+  const preview = page.getByRole("dialog");
+  await preview.getByText("GLOW").waitFor();
+  assert.equal(await preview.getByRole("link").count(), 3);
+  assert.equal(await preview.getByRole("img", { name: "Post-quantum publishing" }).count(), 1);
+  assert.doesNotMatch(await preview.innerText(), /Bonding|holders|MCap/);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await button(page, /^Replace logo/).waitFor();
+  assert.equal(await name.inputValue(), "Northern Lights");
+  await button(page, /^Advanced/).click();
+  await button(page, /^Reset draft/).click();
+  await button(page, /^Upload logo/).waitFor();
+  assert.equal(await name.inputValue(), "");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await button(page, /^Replace logo/).waitFor();
+  assert.equal(await name.inputValue(), "Northern Lights");
+  await page.getByText("Restored draft saved").waitFor();
+  await page.reload();
+  await button(page, /^Replace logo/).waitFor();
+  assert.equal(await field(page, "symbol").inputValue(), "GLOW");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
+test("failed logo upload leaves the draft editable and the requirement visible", async t => {
+  const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true });
+  const action = page.locator("[data-launch]");
+  await field(page, "name").fill("Northern Lights");
+  await field(page, "symbol").fill("GLOW");
+  await page.getByText("Add a logo to launch.").waitFor();
+  await action.click();
+  await field(page, "logo").and(page.locator(":focus")).waitFor();
+  const hold = Promise.withResolvers<void>();
+  await page.route("**/api/social/me/launches/*/logo?*", async route => {
+    await hold.promise;
+    await route.fulfill({ status: 422, json: { error: { code: "invalid_logo", message: "Invalid logo" } } });
+  });
+  try {
+    await page.locator('[data-launch-page] input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+    await button(page, /^Uploading logo/).waitFor();
+    assert.ok(await action.isDisabled());
+  } finally {
+    hold.resolve();
+  }
+  await button(page, /^Upload logo/).waitFor();
+  await page.getByText("Add a logo to launch.").waitFor();
+  assert.equal(await field(page, "symbol").inputValue(), "GLOW");
+  assert.deepEqual(wallet.requests(), []);
+});
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: loading space, shell breakpoints and final action clearance`, async t => {
+    const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, reducedMotion: true });
+    const form = page.locator("[data-launch-page]");
+    const action = form.locator("[data-launch]");
+    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1014, 572], [768, 1024]];
+    await field(page, "name").waitFor();
+    const hold = Promise.withResolvers<void>();
+    const requested = Promise.withResolvers<void>();
+    await page.route("**/api/social/me/launches*", async route => {
+      requested.resolve();
+      await hold.promise;
+      await route.fallback();
+    }, { times: 1 });
+    const heights = new Map<number, number>();
+    const loading = page.locator('[data-launch-step] [aria-label="Loading launch settings"]:visible');
+    try {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await requested.promise;
+      await loading.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        heights.set(width, await loading.evaluate(node => node.getBoundingClientRect().height));
+      }
+    } finally {
+      hold.resolve();
+    }
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await form.getByText("Add a name, a ticker and a logo to launch.").waitFor();
+      const bounds = await form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") }).evaluate(node => {
+        const { width, height, y } = node.getBoundingClientRect();
+        return { width, height, y };
+      });
+      assert.ok(Math.abs(heights.get(width)! - bounds.height) < 4, `${width}: loading ${heights.get(width)}, ready ${bounds.height}`);
+      assert.ok(bounds.width <= 720 && bounds.y > 0);
+      assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (width === 320 || width === 1014) await action.scrollIntoViewIfNeeded();
+      if (width === 320) await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      const nav = await page.locator("[data-shell-tabbar]").boundingBox();
+      const rect = (await action.boundingBox())!;
+      assert.ok(rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
+    }
+  });
+}

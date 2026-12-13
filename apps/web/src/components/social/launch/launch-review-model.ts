@@ -3,8 +3,8 @@ import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { cetusPaused, CETUS_MOVED_NOTE, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
 import { amountWith } from "../coins/coin-model";
-import { launchAmount, quoteLabel } from "./launch-format";
-import { issuesOf, QUOTE_PRICE_MISSING, selectedPostQuantum, type LaunchState } from "./launch-store";
+import { INITIAL_LAUNCH_GAS_RESERVE_MIST } from "@blast/core/web/contracts/launch.ts";
+import { QUOTE_PRICE_MISSING, selectedPostQuantum, type LaunchState } from "./launch-store";
 
 /**
  * What to name in "Fix … to launch." — the places a creator can see on the
@@ -41,7 +41,7 @@ export function launchBlockedReason(state: LaunchState, issues: readonly LaunchI
   // types: "Fix the curve" sends them to fields that are already right. Its own
   // issue says what is wrong and what to do, so it is the line.
   const waiting = issues.find((issue) => issue.message === QUOTE_PRICE_MISSING);
-  if (waiting) return `${waiting.message}.`;
+  if (waiting) return "Waiting for a price. Try another pair.";
   return blockedLine(missing, places, "launch") ?? (uploading ? "Wait for the images to finish uploading." : null);
 }
 
@@ -78,31 +78,22 @@ const atLeast = (value: number) => new Intl.NumberFormat("en-US", { notation: "c
 /** The one-way door, said once, at the end of the money sentence above Launch (no separate card). */
 const LAUNCH_LOCK = "Launching locks the curve and pool.";
 
-/**
- * Launching's money, in one sentence: the first buy and the creation fee that
- * leave the wallet, and the least the first buy receives; the fee alone
- * without a first buy. Then what locks, so the one-way door sits beside
- * Launch. Null until the launch rules load or while the draft has an issue
- * (no figure is guessed).
- */
+/** The card lists each charge separately. Only a valid draft can quote a minimum return. */
 export function launchCostSentence(state: LaunchState): string | null {
   const { draft, rules } = state;
-  if (!rules || issuesOf(state).length > 0) return null;
+  if (!rules) return null;
   const postQuantum = selectedPostQuantum(state);
-  const feeMist = BigInt(rules.creation_fee) + BigInt(postQuantum?.fee_mist ?? 0);
-  const fee = amountWith(groupedExact({ n: feeMist, scale: 9 }, 9), "SUI");
-  const feeLabel = postQuantum ? "launch fee" : "creation fee";
+  const reserve = groupedExact({ n: INITIAL_LAUNCH_GAS_RESERVE_MIST, scale: 9 }, 9);
   // A wallet fee goes in the money sentence, never only in a fold: the creator
   // pays launching's network fees (owner ruling 2026-12-05), and with no
   // creation fee and no first buy this line is the only place they are named
   // before Launch. The amount is not known until the server builds each step.
   const gas = postQuantum
     ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
-    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
-  if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
+    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : `Keep ${reserve} SUI available for launch gas. `) : "";
+  if (draft.first_buy <= 0) return `${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
-  const buy = amountWith(launchAmount(draft.first_buy), quoteLabel(draft.quote_type));
-  return `You pay ${buy}${feeMist === 0n ? "" : ` plus a ${fee} fee`} and get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
+  return `You get at least ${amountWith(out, symbolOf(state))}. ${gas}${LAUNCH_LOCK}`;
 }
 
 /**

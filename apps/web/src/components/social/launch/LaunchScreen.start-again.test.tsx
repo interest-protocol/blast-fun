@@ -86,7 +86,7 @@ async function mountPage(t: import("node:test").TestContext, state: LaunchState,
     images = useLaunchImages(options.api ?? mockApi, flush);
     // The live page's fresh reset also abandons the old draft on the server.
     const resetFresh = useFreshLaunchReset(options.api ?? mockApi);
-    return <LaunchPageFrame save={options.api ? flush : options.save} state={state} {...(options.abandons ? { resetFresh } : {})}><div className="card" /></LaunchPageFrame>;
+    return <LaunchPageFrame save={options.api ? flush : options.save} state={state} {...(options.abandons ? { resetFresh } : {})}>{(reset) => <div className="card">{reset}</div>}</LaunchPageFrame>;
   }
   await act(async () => root.render(<ToastProvider><Page /></ToastProvider>));
   const unmount = async () => { await act(async () => root.unmount()); container.remove(); };

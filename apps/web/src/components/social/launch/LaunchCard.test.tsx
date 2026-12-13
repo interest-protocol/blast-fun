@@ -66,22 +66,22 @@ function lockedAt(html: string, mark: string): boolean {
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X", "Telegram", "Site", "Starts at 327.07 SUI", "Graduates at 4.8K SUI", "Pair", "Buy first", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X", "Telegram", "Site", "Opening FDV 327.07 SUI", "Graduation FDV 4.8K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
-  assert.match(text(html), /1B Coins made/);
-  assert.doesNotMatch(text(html), /Total supply/);
+  assert.match(text(html), /1B total supply Blast 2.5%/);
+  assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at|Graduates at/);
 });
 
 test("Advanced holds every parameter the contracts let a creator choose, and nothing explains itself twice", () => {
   const html = card(ready());
-  for (const row of ["About", "Graduation", "Pool", "Fees"]) assert.match(text(html), new RegExp(`${row} `), row);
-  for (const field of ["Coins to sell", "Coins in the pool", "Holders", "Back into the pool", "Burned", "Adds up to"]) {
+  for (const row of ["Description", "Graduation", "Pool", "Fees"]) assert.match(text(html), new RegExp(`${row} `), row);
+  for (const field of ["Curve allocation", "Pool allocation", "Holders", "Back into the pool", "Burned", "Adds up to"]) {
     assert.match(text(html), new RegExp(field), field);
   }
   // Every row is a real button, so a keyboard opens it.
-  assert.equal((html.match(/class="[^"]*advRow/g) ?? []).length, 4);
+  assert.equal((html.match(/class="[^"]*advRow/g) ?? []).length, 3);
   assert.match(html, /<button[^>]*aria-expanded="false"[^>]*class="[^"]*advRow/);
 });
 
@@ -99,11 +99,21 @@ test("a pair outside the row keeps its symbol on More", () => {
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
   const off = card(ready());
-  assert.match(text(off), /Post-quantum 1 SUI to launch/);
+  assert.match(text(off), /Post-quantum publishing \+2.5 SUI.*Creation fee 1 SUI/);
   assert.match(off, /aria-checked="false"[^>]*class="switch"/);
   const on = card(ready({ selectPostQuantum: true }));
-  assert.match(text(on), /Post-quantum 3.5 SUI to launch/);
+  assert.match(text(on), /Post-quantum publishing \+2.5 SUI.*Launch fee 3.5 SUI/);
   assert.match(on, /aria-checked="true"[^>]*class="switch"/);
+});
+
+test("waiting for default amounts never asks for a graduation correction", () => {
+  const state = ready();
+  const draft = { ...state.draft, graduation_target: 0, virtual_quote: 0 };
+  const pending = { ...state, draft, amountsFor: draft.quote_type };
+  assert.match(text(card(pending)), /Loading starting amounts/);
+  assert.match(text(card({ ...pending, logoUrl: null })), /Add a logo to launch/);
+  assert.match(text(card({ ...pending, amountsFor: null })), /Fix graduation/);
+  assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
 });
 
 test("a fee split over the whole fee is marked, not silently accepted", () => {
@@ -184,7 +194,7 @@ test("an unfinished draft leaves Launch pressable, and only a launch in flight c
 test("a raise coin with no price says why it cannot launch", () => {
   const base = ready();
   const priceless = card({ ...base, draft: { ...base.draft, quote_type: WAL }, raiseMinimum: null });
-  assert.match(text(priceless), /A price is needed to check the raise minimum/);
+  assert.match(text(priceless), /Waiting for a price. Try another pair/);
 });
 
 /**
@@ -218,8 +228,9 @@ test("the money sentence sits right above Launch, and one press starts the launc
   const base = ready();
   await show({ ...base, draft: { ...base.draft, first_buy: 1 } });
   const cost = container.querySelector(".cost")!;
-  assert.match(cost.textContent!, /^You pay 1 SUI plus a 1 SUI fee and get at least .+ PIP\. Launching locks the curve and pool\.$/);
-  assert.equal(cost.previousElementSibling, container.querySelector("[data-launch]"), "the sentence is directly under Launch");
+  assert.match(text(container.innerHTML), /Creation fee 1 SUI First buy 1 SUI/);
+  assert.match(cost.textContent!, /^You get at least .+ PIP\. Launching locks the curve and pool\.$/);
+  assert.equal(cost.nextElementSibling, container.querySelector("[data-launch]"), "the sentence is directly above Launch");
   // The ticker takes the shared class, so a long one wraps instead of overflowing.
   assert.deepEqual([...cost.querySelectorAll(".ticker")].map((node) => node.textContent), ["PIP"]);
 
@@ -233,13 +244,13 @@ test("the money sentence sits right above Launch, and one press starts the launc
 });
 
 test("a resuming creator can open Advanced and read what they are about to finish", () => {
-  const html = card(ready({ publishing: true, advancedOpen: true, advancedRow: "curve" }));
+  const html = card(ready({ publishing: true, advancedOpen: true, advancedRows: ["curve"] }));
   // The header is outside the lock, so it can be pressed; the fields inside it are not.
-  assert.equal(lockedAt(html, "Graduation"), false, "an Advanced header stays pressable while publishing");
+  assert.equal(lockedAt(html, "advRow"), false, "an Advanced header stays pressable while publishing");
   assert.equal(lockedAt(html, 'data-f="graduation_target"'), true, "its fields stay locked");
   assert.equal(lockedAt(html, "Advanced"), false, "the Advanced toggle itself is never locked");
   // And the figures are readable: the point of opening it.
-  assert.match(text(html), /Graduates at/);
+  assert.match(text(html), /Raise target/);
 });
 
 test("the first buy closes once the launch exists, because the server would refuse it", () => {
@@ -275,15 +286,15 @@ test("pressing Launch on a folded fee error opens the row holding it", () => {
   const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   assert.equal(broken.advancedOpen, false, "Advanced starts shut");
   reviewLaunch(issuesOf(broken));
-  const { advancedOpen, advancedRow } = launchStore.get();
+  const { advancedOpen, advancedRows } = launchStore.get();
   assert.equal(advancedOpen, true);
-  assert.equal(advancedRow, "fees", "the row with the first error, not the first row");
+  assert.deepEqual(advancedRows, ["fees"], "the row with the first error, not the first row");
 });
 
 test("a share the draft already pays is shown, not only counted", () => {
   const html = card(ready({
     draft: { ...ready().draft, creator_fee_bps: 3_000, holders_fee_bps: 3_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [{ label: "Team", address: "0xabc", bps: 2_000 }] },
-    advancedOpen: true, advancedRow: "fees",
+    advancedOpen: true, advancedRows: ["fees"],
   }));
   assert.match(text(html), /Team/, "the recipient is named");
   assert.match(text(html), /20%/, "and its share is on the page beside the four that are editable");
@@ -300,7 +311,7 @@ test("a fee error does not invent a first-buy error", () => {
 
 test("a creator resuming a launch can still copy a recipient's address", () => {
   const paid = { ...ready().draft, creator_fee_bps: 3_000, holders_fee_bps: 3_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [{ label: "Team", address: "0x" + "a".repeat(64), bps: 2_000 }] };
-  const html = card(ready({ draft: paid, publishing: true, advancedOpen: true, advancedRow: "fees" }));
+  const html = card(ready({ draft: paid, publishing: true, advancedOpen: true, advancedRows: ["fees"] }));
   const copy = html.indexOf("Copy this address");
   assert.notEqual(copy, -1, "the copy control is on the page");
   // Reading is not editing: the lock is around the fields, not around this.
@@ -335,7 +346,7 @@ test("pressing Launch brings the first bad field on screen, not the top of the p
     scrolledPage = true;
   };
 
-  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  const broken = ready({ advancedOpen: true, advancedRows: ["fees"], draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   // The reveal waits a frame for the row it just opened to render.
@@ -348,7 +359,7 @@ test("pressing Launch brings the first bad field on screen, not the top of the p
   // shares — so centring it puts the shares and the reason on screen together.
   assert.deepEqual(asked, ["fee_total"], "the error the creator has to fix, not the page top");
   assert.equal(scrolledPage, false, "and the page is not thrown back to the top");
-  assert.equal(launchStore.get().advancedRow, "fees", "with its row open");
+  assert.deepEqual(launchStore.get().advancedRows, ["fees"], "with its row open");
   await act(async () => root.unmount());
 });
 
@@ -370,7 +381,7 @@ test("two identical recipient rows render without a React key warning", async (t
   // state a creator passes through while typing the second one.
   const twin = { address: "0x" + "c".repeat(64), bps: 1_000, label: "Team" };
   const draft = { ...ready().draft, creator_fee_bps: 4_000, holders_fee_bps: 2_000, auto_lp_fee_bps: 2_000, burn_fee_bps: 0, fee_recipients: [twin, { ...twin }] };
-  const state = ready({ draft, advancedOpen: true, advancedRow: "fees" });
+  const state = ready({ draft, advancedOpen: true, advancedRows: ["fees"] });
 
   const complaints: string[] = [];
   const realError = console.error;
@@ -443,14 +454,15 @@ test("the press waits for every panel between the error and the card, not just t
     },
   });
 
-  const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000 } });
+  const broken = ready({ advancedOpen: true, advancedRows: ["fees"], draft: { ...ready().draft, creator_fee_bps: 9_000 } });
   await act(async () => root.render(<LaunchCard form={{ state: broken, issues: issuesOf(broken), rules: RULES }} onLogo={() => undefined} />));
 
-  // jsdom runs no transitions, so stand in for panels mid-open: shorter than
-  // what they hold, which is what the store reads as "still growing".
+  // Model the two simultaneous height transitions that jsdom cannot run.
   const panels: HTMLElement[] = [];
+  const finish = new Map<HTMLElement, () => void>();
   for (const panel of container.querySelectorAll<HTMLElement>("[data-advanced-panel]")) {
-    Object.defineProperty(panel, "scrollHeight", { configurable: true, value: 400 });
+    const finished = new Promise<void>(resolve => finish.set(panel, resolve));
+    Object.defineProperty(panel, "getAnimations", { configurable: true, value: () => [{ transitionProperty: "height", finished }] });
   }
   await act(async () => container.querySelector<HTMLButtonElement>("[data-launch]")!.click());
   await act(async () => {
@@ -469,21 +481,15 @@ test("the press waits for every panel between the error and the card, not just t
   // card, where the row is often already at full height inside an outer panel
   // that has not grown yet.
   const [inner, outer] = panels as [HTMLElement, HTMLElement];
-  await act(async () => grew(dom, inner));
+  await act(async () => finish.get(inner)!());
   assert.deepEqual(asked, [], "the inner row being ready is not enough: the page is still short");
 
-  await act(async () => grew(dom, outer));
+  await act(async () => finish.get(outer)!());
+  await new Promise<void>(resolve => dom.window.requestAnimationFrame(() => resolve()));
   assert.deepEqual(asked, ["fee_total"], "and the error lands once the page itself has grown");
 
   await act(async () => root.unmount());
 });
-
-/** A height transition finishing on one panel, as the browser reports it. */
-function grew(dom: { window: { Event: typeof Event } }, panel: HTMLElement): void {
-  const event = new dom.window.Event("transitionend", { bubbles: true }) as TransitionEvent & { propertyName: string };
-  Object.defineProperty(event, "propertyName", { value: "height" });
-  panel.dispatchEvent(event);
-}
 
 test("a step the card sets takes a stale wizard hash out of the URL, without a history entry", async (t) => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");

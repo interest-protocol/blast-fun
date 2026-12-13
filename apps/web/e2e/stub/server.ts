@@ -20,6 +20,7 @@ import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
 import { coinMarketRoutes } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
+import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
 import { fullnode, resetFullnode, unanswered } from "./fullnode.ts";
@@ -227,7 +228,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes()];
+const routes: Route[] = [...socialRoutes(), ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes()];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;
@@ -292,6 +293,7 @@ async function control(request: Request, path: string): Promise<Response> {
       lanesListener?.(lanesSnapshot());
       ctx.log.length = 0;
       resetReads();
+      resetLaunch();
       resetTrades();
       resetFullnode();
       setPortfolioEmpty(false);
