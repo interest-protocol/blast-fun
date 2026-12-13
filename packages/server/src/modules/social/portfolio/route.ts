@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
-import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
 import { readPortfolioCoinPage } from "@blast/server/modules/social/portfolio/coin-page.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
@@ -146,14 +146,8 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
   const { kit, wallets, database, walletVestings } = dependencies;
   const now = dependencies.now ?? Date.now;
   const addressesOf = async (accountId: string, params: URLSearchParams) => {
-    const selected = params.get("wallet");
-    if (selected !== null && (params.getAll("wallet").length !== 1 || !/^0x[0-9a-f]{64}$/.test(selected))) {
-      throw new SocialRouteError("invalid_parameter", { extra: { parameter: "wallet" } });
-    }
-    const addresses = (await wallets.wallets(accountId)).map((wallet) => wallet.address);
-    if (selected === null) return addresses;
-    if (!addresses.includes(selected)) throw new SocialRouteError("not_found");
-    return [selected];
+    const linked = await portfolioWallets(wallets, accountId, params);
+    return linked.wallets.map((wallet) => wallet.address);
   };
 
   return Object.freeze({

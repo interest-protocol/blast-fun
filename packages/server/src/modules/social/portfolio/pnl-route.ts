@@ -4,6 +4,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import { profileCallsignParameter } from "@blast/server/modules/social/profiles/route.ts";
 import { readPublicPortfolioOwner } from "@blast/server/modules/social/portfolio/public-route.ts";
+import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
 import { readLifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
 
 export type SocialPnlDependencies = Readonly<{
@@ -21,7 +22,10 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
       { name: "GET /api/social/me/pnl", auth: "account", account: "required", bucket: "social_read", cache: "private" },
       async (context) => {
         if (!context.account) throw new TypeError("The kit loads the required account.");
-        return context.json(await read(context.account.account_id));
+        const params = new URL(context.request.url).searchParams;
+        const scope = await portfolioWallets(wallets, context.account.account_id, params);
+        const pnl = await readLifetimePnl(database(), scope.wallets, now());
+        return context.json(scope.selected === null ? pnl : { ...pnl, wallet: scope.selected });
       },
     ),
     PUBLIC: kit.route(

@@ -1038,7 +1038,11 @@ test("PnL since launch includes outside-venue trades of Blast coins for external
         VALUES (gen_random_uuid(), $1, $2, $3, $3, 9999)`, [FEED_STORY_ACCOUNTS.nova, activity.kind, activity.digest]);
     }
     // A logged quote of $9,999 cannot replace the chain's $300 cost and $200 proceeds.
-    const scoped = await read(`?account_id=${FEED_STORY_ACCOUNTS.kai}&wallet=${W.kai}`);
+    await refused(await getPnl({ authorization: NOVA }, "?wallet=" + W.kai), 404, "not_found");
+    const wallet = await getPnl({ authorization: NOVA }, "?wallet=" + W.nova);
+    assert.equal(wallet.headers.get("cache-control"), PRIVATE);
+    assert.deepEqual(await wallet.json(), { ...outsideVenue, wallet: W.nova });
+    const scoped = await read("?account_id=" + FEED_STORY_ACCOUNTS.kai);
     assert.deepEqual(scoped, outsideVenue, "Blast volume records do not alter coin PnL");
     assert.deepEqual(scoped.assets.map((asset) => asset.presale_id), [TRADED]);
     assert.equal(scoped.assets[0].icon_url, "https://i.blast.test/coin.png");
