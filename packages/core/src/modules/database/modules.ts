@@ -348,6 +348,7 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.watermark",
   // The rebuilt indexer's presale and activity contract (social-feed T-001).
   "chain_read_v1.activity",
+  "chain_read_v1.curve_sell_returns",
   "chain_read_v1.dex_swap_volume",
   "chain_read_v1.dex_swap_volume_coverage",
   "chain_read_v1.dex_swap_volume_tracked_coverage",

@@ -12,6 +12,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { ChartPeopleTrades } = await import("#web/components/charts/kline/chart-people-trades.ts");
+const { WalletTradesProvider, usePublishWalletSellReturns } = await import("../activity/wallet-trades.tsx");
 const { readChartSnapshot } = await import("./chart-client.ts");
 const { CoinChart } = await import("./CoinChart.tsx");
 const { browserMarketDependencies } = await import("../blast-infra-browser.ts");
@@ -37,10 +38,16 @@ const cases = [
   { title: "opening a trader marker preserves its card and focus", scenario: "marker" },
 ] as const;
 
+function MarkerReturns() {
+  usePublishWalletSellReturns({ "15:0:1:0": { costAtoms: "100", proceedsAtoms: "300" } });
+  return null;
+}
+
 async function openTraderCard(container: HTMLElement) {
   const marker = await waitFor(() => container.querySelector<HTMLElement>("[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
+  assert.equal(card.querySelector('[data-result="gain"]')?.textContent, "Return on tokens sold 3×");
   const focus = document.activeElement;
   assert.ok(focus === marker || card.contains(focus), "focus belongs to the marker or its card");
   return () => {
@@ -141,9 +148,12 @@ for (const { title, scenario } of cases) {
     const root = createRoot(container);
     t.after(async () => { gate.resolve(); await act(async () => root.unmount()); container.remove(); });
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <ChartPeopleTrades value={scenario === "marker" ? [{ address: "0x1234", id: "marker", timestampMs: now - hour / 2, side: "buy", usd: 20, labels: [] }] : null}>
-        <CoinChart compact initialSnapshot={seed} initialControls={controls} livePreset source={source} coinType="0x1::test::TEST" />
-      </ChartPeopleTrades>
+      <WalletTradesProvider deployer={null}>
+        {scenario === "marker" && <MarkerReturns />}
+        <ChartPeopleTrades value={scenario === "marker" ? [{ address: "0x1234", id: "15:0:1:0", timestampMs: now - hour / 2, side: "sell", usd: 20, labels: [] }] : null}>
+          <CoinChart compact initialSnapshot={seed} initialControls={controls} livePreset source={source} coinType="0x1::test::TEST" />
+        </ChartPeopleTrades>
+      </WalletTradesProvider>
     </AppRouterContext>));
     const intervals = () => container.querySelector('[aria-label="Candle interval"]')!;
     const selected = () => intervals()?.querySelector('[aria-pressed="true"]')?.textContent;

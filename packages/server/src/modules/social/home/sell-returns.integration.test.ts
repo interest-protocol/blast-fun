@@ -1,0 +1,61 @@
+import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createActivityStreamFixture, activityWallets, activityOrigin, accountId, activityAssets } from "../../../../test/fixtures/workspace/activity-stream-fixture.ts";
+import { tradeTraderPath, traderProfilesPath, traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+
+const databaseUrl = process.env.MISSION_CONTROL_TEST_DATABASE_URL;
+test("Home and Trades share only the exact, visible curve sell outcome", { skip: !databaseUrl }, async () => {
+  const fixture = await createActivityStreamFixture(databaseUrl!, Date.now());
+  try {
+    const { admin, now } = fixture;
+    const timestampMs = now - 120_000;
+    const address = activityWallets.public;
+    const request = (path: string) => new Request(activityOrigin + path, { headers: { "x-forwarded-for": "203.0.113.94" } });
+    const client = testClient("203.0.113.94");
+    const tape = async (position: string, trading = true) => {
+      const result = await fixture.routes(trading).TRADE_TRADER(request(tradeTraderPath(position, true)), client);
+      assert.equal(result.status, 200);
+      return result.json();
+    };
+    const batch = async (traders: Parameters<typeof traderProfilesPath>[0], trading = true) => {
+      const result = await fixture.routes(trading).TRADER_PROFILES(request(traderProfilesPath(traders)), client);
+      assert.equal(result.status, 200);
+      return result.json();
+    };
+    const first = { address, timestampMs, position: "170:0:1:0" };
+    const second = { ...first, position: "170:0:2:0" };
+    const profile = { callsign: "maya", avatarUrl: null };
+    const gain = { costAtoms: "3002399751580331041", proceedsAtoms: "9007199254740993123" };
+    const loss = { costAtoms: "100", proceedsAtoms: "70" };
+    await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [accountId(1)]);
+    await admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint, tx_slot, event_slot, part, timestamp_ms, digest, kind, product, actor, tx_sender,
+       coin_type, quote_type, quote_amount, coin_amount, venue, curve_sell_cost)
+      SELECT 170, 0, n, 0, $1, 'sell', CASE WHEN n = 6 THEN 'trade_buy' ELSE 'trade_sell' END,
+        'market', wallet, wallet, CASE WHEN n = 9 THEN 'hidden' ELSE $2 END, $3,
+        CASE WHEN n = 1 THEN 9007199254740993123 ELSE 70 END, 5,
+        CASE WHEN n = 7 THEN 'cetus' ELSE 'blast_curve' END,
+        CASE WHEN n = 1 THEN 3002399751580331041 WHEN n IN (6,7,8) THEN NULL ELSE 100 END
+      FROM unnest($4::text[]) WITH ORDINALITY AS w(wallet,n)`,
+    [timestampMs, activityAssets.standalone, activityAssets.quote,
+      [address, address, activityWallets.anonymous, activityWallets.private, activityWallets.late, address, address, address, address]]);
+    assert.deepEqual(await tape(first.position), { profile, sellReturn: gain });
+    assert.deepEqual(await tape(second.position), { profile, sellReturn: loss });
+    assert.deepEqual(await batch([first, second]), {
+      profiles: { [traderProfileKey(first)]: profile },
+      sellReturns: { [first.position]: gain, [second.position]: loss },
+    });
+    assert.deepEqual(await tape("170:0:3:0"), { profile: null, sellReturn: loss }, "unlinked wallet");
+    for (const n of [4, 5, 9]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile: null }, "private, pre-sharing or hidden");
+    for (const n of [6, 7, 8]) assert.deepEqual(await tape(`170:0:${n}:0`), { profile }, "buy, migrated swap or unknown");
+    assert.deepEqual((await batch([{ ...first, timestampMs: now }, { ...second, address: activityWallets.anonymous }])).sellReturns, {});
+    assert.deepEqual((await batch([first], false)).sellReturns, {});
+    assert.deepEqual(await tape(first.position, false), { profile: null });
+    await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(1)]);
+    assert.deepEqual(await tape(first.position), { profile });
+    assert.deepEqual((await batch([first])).sellReturns, {});
+    await admin.query("DROP VIEW chain_read_v1.curve_sell_returns");
+    assert.deepEqual(await tape(first.position), { profile }, "older indexer keeps the name");
+  } finally { await fixture.close(); }
+});

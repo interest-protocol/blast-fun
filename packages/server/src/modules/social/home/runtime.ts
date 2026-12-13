@@ -9,7 +9,7 @@ import { getSocialConfig } from "@blast/core/modules/social/config/reader.ts";
 import type { HomeActivityStreamPage, HomeCoinsByIds, HomeCoinsPage, HomeThreadPage, HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
 import type { HomeDiscoverBase } from "@blast/server/modules/social/home/coins.ts";
-import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import type { TradeTraderResult } from "./trader-profiles.ts";
 import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import { readDiscoverRankSource } from "./discover-shadow.ts";
 import { socialFeedDatabase, socialFeedPool } from "@blast/server/modules/social/feed/runtime.ts";
@@ -122,7 +122,7 @@ function homeReadCaches() {
     holders: createReadCache<HomeHoldersPage>(HOME_PAGE_READ_TTL_MS, 128),
     // One entry per fill the tape has asked about lately. The TTL matches the edge's `s-maxage`, so a
     // name withdrawn by going private is gone from both tiers within the same window.
-    tradeTrader: createReadCache<TraderProfile | null>(HOME_PAGE_READ_TTL_MS, 256),
+    tradeTrader: createReadCache<TradeTraderResult>(HOME_PAGE_READ_TTL_MS, 256),
     trades: createReadCache<HomeChartTradesPage>(HOME_PAGE_READ_TTL_MS, 256),
     // Each coin's last good Top 10 and Dev, served when Trending's holder health read misses its budget.
     holderHealth: createHolderHealthHold({ maxReads: runtimeConfig().homeHolderHealthReads }),

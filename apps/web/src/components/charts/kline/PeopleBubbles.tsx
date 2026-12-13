@@ -7,6 +7,7 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, ty
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -16,7 +17,7 @@ import { WalletLabelIcon } from "#web/components/launchpad/activity/WalletLabelI
 import { TraderWallet, useWalletExplorer } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
-import { useLaunchWallet, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
@@ -251,6 +252,8 @@ const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, a
 
 /** The card a bubble opens: who the trader is, their wallet, what they traded and their wallet labels. */
 function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity> }>) {
+  const returns = useWalletSellReturns();
+  const only = person.trades.length === 1 ? person.trades[0] : null;
   return <>
     <Popover.Title className={who.anonymous && !person.own ? "sr-only" : styles.cardName}>
       {who.anonymous ? <span className={person.own ? "sr-only" : undefined}>{who.name}</span> : <Link href={profilePagePath(who.callsign)}>{who.name}</Link>}
@@ -259,7 +262,7 @@ function PersonCard({ person, who }: Readonly<{ person: Person; who: ReturnType<
     {person.address !== null && <TraderWallet address={person.address} />}
     <dl className={styles.cardFigures}>
       {person.buys > 0 && <div><dt>{person.buys === 1 ? "Bought" : `${person.buys} buys`}</dt><dd data-side="buy">{tradeUsd(person.bought)}</dd></div>}
-      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{tradeUsd(person.sold)}</dd></div>}
+      {person.sells > 0 && <div><dt>{person.sells === 1 ? "Sold" : `${person.sells} sells`}</dt><dd data-side="sell">{tradeUsd(person.sold)}{only?.side === "sell" && <SellReturn value={returns[only.id]} />}</dd></div>}
     </dl>
     {person.trades.length > 1 && <TradeList trades={person.trades} />}
     {person.labels.length > 0 && <p className={styles.cardLabels}>
@@ -292,11 +295,12 @@ function useBubblePage(href: string | undefined, external: boolean) {
 
 /** Each of a wallet's trades on the bar, newest first: side, time and size. Scrolls when long. */
 function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
+  const returns = useWalletSellReturns();
   return <ol className={styles.cardTrades} aria-label="Trades" tabIndex={scrollable(trades.length)}>
     {trades.map((trade) => <li key={trade.id}>
       <span data-side={trade.side}>{trade.side === "buy" ? "Buy" : "Sell"}</span>
       <time dateTime={new Date(trade.timestampMs).toISOString()}>{tradeTime(trade.timestampMs)}</time>
-      <span>{tradeUsd(trade.usd)}</span>
+      <span>{tradeUsd(trade.usd)}{trade.side === "sell" && <SellReturn value={returns[trade.id]} />}</span>
     </li>)}
   </ol>;
 }

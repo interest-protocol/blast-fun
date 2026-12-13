@@ -1,26 +1,45 @@
 "use client";
 
+import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
-import { traderProfileKey, traderProfilesPath, traderProfilesSchema, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import {
+  ACTIVITY_ID_PATTERN, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
+  type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
+} from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { recentTrades } from "./recent-trades";
 import { listDisplay, type ListState } from "./activity-model";
 
-const NO_PROFILES: TraderProfiles = {};
+const EMPTY: TraderProfilesWithReturns = { profiles: {}, sellReturns: {} };
 /** The query key prefix of the trade list's profile lookup; the chart's people read its answers. */
 export const TRADER_PROFILES_QUERY = "trader-profiles";
 
 export async function loadTraderProfiles(traders: readonly TraderProfileRequest[], signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfiles> {
-  const response = await request(traderProfilesPath(traders), { credentials: "omit", cache: "no-store", signal });
+  return (await loadTradeDetails(traders, signal, request)).profiles;
+}
+
+/** One bounded read for names and sell results. An older API rejects the optional cursor. */
+export async function loadTradeDetails(traders: readonly TraderProfileRequest[], signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfilesWithReturns> {
+  const options = { credentials: "omit", cache: "no-store", signal } as const;
+  const positions = new Set(traders.flatMap(({ position }) => position ? [position] : []));
+  let response = await request(traderProfilesPath(traders), options);
+  if (response.status === 400 && positions.size) {
+    const legacy = traders.map(({ address, timestampMs }) => ({ address, timestampMs }));
+    response = await request(traderProfilesPath(legacy), options);
+  }
   if (!response.ok) throw new Error("Trader profiles unavailable");
-  const profiles = traderProfilesSchema.parse(await response.json());
+  const body: unknown = await response.json();
+  const enriched = traderProfilesWithReturnsSchema.safeParse(body);
+  const { profiles, sellReturns } = enriched.success ? enriched.data : { profiles: traderProfilesSchema.parse(body), sellReturns: {} };
+  if (Object.keys(sellReturns).some((position) => !positions.has(position))) throw new Error("Unexpected sell return");
   const expected = new Set(traders.map(traderProfileKey));
   if (Object.keys(profiles).length !== expected.size || Object.keys(profiles).some((key) => !expected.has(key))) throw new Error("Invalid trader profiles");
-  return profiles;
+  return { profiles, sellReturns };
 }
 
 /**
@@ -31,31 +50,75 @@ export function profilesPollMs(listening: boolean, traders: readonly TraderProfi
   return listening && traders.every((trader) => answered?.[traderProfileKey(trader)] !== undefined) ? 60_000 : 15_000;
 }
 
-/** Revalidate public profiles on the existing poll. Keep the last good answer while the next one is pending. */
-export function useTraderProfiles(launchId: string, activity: ListState<ActivityRow>, enabled: boolean, shownRows?: readonly ActivityRow[], leaving?: ActivityRow | null): TraderProfiles {
+function traderRequest(row: ActivityRow): TraderProfileRequest[] {
+  if (!row.actor) return [];
+  const trader = { address: row.actor, timestampMs: row.timestampMs };
+  return row.kind === "curve_sell" && ACTIVITY_ID_PATTERN.test(row.position)
+    ? [{ ...trader, position: row.position }] : [trader];
+}
+
+type Batch = TraderProfilesWithReturns & { positions?: readonly string[] };
+
+/** A socket fill can stay off the history page. Share the tape's paced read for that cursor. */
+function useSellReturns(rows: readonly ActivityRow[], confirmed: ReadonlySet<string>, batch: Batch) {
+  const sells = useMemo(() => rows.filter((row) => row.actor && row.kind === "curve_sell" && ACTIVITY_ID_PATTERN.test(row.position)), [rows]);
+  const liveSells = useMemo(() => sells.filter(({ position }) => !confirmed.has(position)), [sells, confirmed]);
+  const answered = new Set(batch.positions);
+  const pending = sells.some(({ position }) => !answered.has(position));
+  const tape = useSyncExternalStore(subscribeTapeNames, () => pending ? tapeNamesNow() : null, () => null);
+  useEffect(() => {
+    if (!tape?.naming) return;
+    for (const { position, actor } of liveSells) {
+      if (actor) wantTapeName(position, actor, undefined, true);
+    }
+  }, [liveSells, tape?.naming]);
+
+  const sellReturns: TraderProfilesWithReturns["sellReturns"] = {};
+  for (const { position, amounts } of sells) {
+    // Bridge the transition to confirmed history until a batch covers this exact position.
+    const live = answered.has(position) ? undefined : tape?.returns?.get(position);
+    const result = batch.sellReturns[position] ?? live;
+    if (result && result.proceedsAtoms === amounts.quote?.toString()) sellReturns[position] = result;
+  }
+  return sellReturns;
+}
+
+/** Keep a failed confirmed answer empty, including for cursors the tape still remembers. */
+function useProfileBatch(launchId: string, active: boolean, traders: readonly TraderProfileRequest[]): Batch {
   const client = useAppQueryClient();
-  const display = listDisplay(activity);
-  const view = display.kind === "rows" && !display.stale ? display.view : null;
-  const rows = shownRows ?? recentTrades(view?.rows ?? []);
-  const traders = view ? rows.flatMap((row) => row.actor && view.rows.some((confirmed) => confirmed.position === row.position)
-    ? [{ address: row.actor, timestampMs: row.timestampMs }] : []) : [];
-  const active = enabled && view !== null;
   const listening = useLiveListening();
   const query = useQuery({
     queryKey: [TRADER_PROFILES_QUERY, launchId, active],
-    queryFn: ({ signal }) => loadTraderProfiles(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)])),
+    queryFn: async ({ signal }) => ({
+      ...await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)])),
+      positions: traders.flatMap(({ position }) => position ?? []),
+    }),
     enabled: active && traders.length > 0,
     retry: false,
     gcTime: 0,
     staleTime: 0,
-    refetchInterval: (query) => pollInterval(profilesPollMs(listening, traders, query.state.status === "error" ? undefined : query.state.data), query),
+    refetchInterval: (query) => pollInterval(profilesPollMs(listening, traders, query.state.status === "error" ? undefined : query.state.data?.profiles), query),
   }, client);
-  if (!active || query.isError || !query.data) return NO_PROFILES;
-  const eligible = new Set(traders.map(traderProfileKey));
-  if (leaving?.actor && view.rows.some((row) => row.position === leaving.position)) {
-    eligible.add(traderProfileKey({ address: leaving.actor, timestampMs: leaving.timestampMs }));
-  }
-  if (!eligible.size) return NO_PROFILES;
-  const profiles = Object.entries(query.data);
-  return profiles.every(([key]) => eligible.has(key)) ? query.data : Object.fromEntries(profiles.filter(([key]) => eligible.has(key)));
+  return active && !query.isError && query.data ? query.data : { ...EMPTY, positions: query.data?.positions };
+}
+
+/** Revalidate public profiles on the existing poll. Keep the last good answer while the next one is pending. */
+export function useTraderProfiles(launchId: string, activity: ListState<ActivityRow>, enabled: boolean, shownRows?: readonly ActivityRow[], leaving?: ActivityRow | null): TraderProfilesWithReturns {
+  const display = listDisplay(activity);
+  const view = display.kind === "rows" && !display.stale ? display.view : null;
+  const rows = shownRows ?? recentTrades(view?.rows ?? []);
+  const confirmed = useMemo(() => new Set(view?.rows.map((row) => row.position)), [view]);
+  const traders = rows.filter((row) => confirmed.has(row.position)).flatMap(traderRequest);
+  const active = enabled && view !== null;
+  const data = useProfileBatch(launchId, active, traders);
+  const fresh = enabled && (view !== null || display.kind === "loading");
+  const shown = leaving ? [...rows, leaving] : rows;
+  const sellReturns = useSellReturns(fresh ? shown : [], confirmed, data);
+  if (!fresh) return EMPTY;
+  const visible = leaving && confirmed.has(leaving.position) ? [...traders, ...traderRequest(leaving)] : traders;
+  const eligible = new Set(visible.map(traderProfileKey));
+  return {
+    profiles: Object.fromEntries(Object.entries(data.profiles).filter(([key]) => eligible.has(key))),
+    sellReturns,
+  };
 }

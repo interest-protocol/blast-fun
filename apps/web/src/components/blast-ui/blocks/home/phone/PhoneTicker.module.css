@@ -86,7 +86,7 @@
   }
 
   /* Give long tickers the space of the optional pictures first. */
-  [data-blast-ui] .wrap [data-long-symbol] > :is(:global(.k-av), :global(.k-tile)) {
+  [data-blast-ui] .wrap :is([data-long-symbol], [data-return]) > :is(:global(.k-av), :global(.k-tile)) {
     display: none;
   }
 }

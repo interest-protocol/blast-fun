@@ -12,7 +12,7 @@ import { useViewerStateStore } from "../ViewerState";
 import { callSocialApi, type TokenSource } from "../social-api";
 import { EXPIRE_EVERY_MS, FOLLOWING_WALLETS_STALE_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
 import { loadTraderName, TraderNameMissing, TraderNameRefused } from "./trader-name-read.ts";
-import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted } from "./tape-names";
+import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted, wantsSellReturn } from "./tape-names";
 
 /** What one read came back with. A read never throws here, so the loop below needs no try of its own. */
 type NameAnswer =
@@ -47,7 +47,7 @@ async function readOneName(tradeId: string, read: typeof loadTraderName): Promis
 
 async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<NameAnswer> {
   try {
-    return { outcome: "named", profile: await read(tradeId, AbortSignal.timeout(LOOKUP_TIMEOUT_MS)) };
+    return { outcome: "named", profile: await read(tradeId, AbortSignal.timeout(LOOKUP_TIMEOUT_MS), undefined, wantsSellReturn(tradeId)) };
   } catch (cause) {
     // A refusal is this ask being wrong, not the server being unwell: the caller settles the wallet
     // as unnamed so nothing asks again this window, instead of holding off and trying later.
@@ -62,7 +62,7 @@ async function answerOf(tradeId: string, read: typeof loadTraderName): Promise<N
  * address (`tape-names.ts`).
  *
  * Both of the map's fills live here. The followed-wallets read needs an account and answers before any
- * trade, so somebody the viewer follows is named on their first fill and costs no further read. The
+ * trade, so somebody the viewer follows is named immediately, even before a curve sell return arrives. The
  * per-fill read needs no account and names everybody else, one read per fill the tape shows by someone
  * this tab cannot already name. Nothing per viewer runs on the server when a trade lands.
  *

@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { SellReturn } from "../../SellReturn.tsx";
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "./CoinActivity.tsx";
 import { HolderChange, HolderIcon } from "./HolderCount.tsx";
@@ -269,6 +270,7 @@ function fitTradeCue(node: HTMLSpanElement) {
   if (typeof ResizeObserver === "undefined") return;
   const observer = new ResizeObserver(fit);
   observer.observe(line);
+  observer.observe(node);
   return () => observer.disconnect();
 }
 
@@ -277,6 +279,7 @@ function TradeCue({ pop }: { pop: TradePop }) {
   const side = pop.side === "buy" ? "Buy" : "Sell";
   return <span ref={fitTradeCue} className={styles.cue} data-side={pop.side} data-tier={cue.tier} aria-hidden="true">
     {cue.text !== side && <span>{side} </span>}{cue.text}
+    {pop.side === "sell" && pop.sellReturn && <> <SellReturn value={pop.sellReturn} /></>}
   </span>;
 }
 

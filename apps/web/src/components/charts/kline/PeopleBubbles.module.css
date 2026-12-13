@@ -113,6 +113,7 @@
 .cardFigures dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
 .cardFigures dd[data-side="buy"] { color: var(--coin-chart-up); }
 .cardFigures dd[data-side="sell"] { color: var(--coin-chart-down); }
+.cardFigures dd [data-result], .cardTrades [data-result] { margin-inline-start: .25rem; }
 /* Trade history and grouped wallet actions each scroll within their popover. */
 .cardTrades, .cardPeople {
   display: grid;
