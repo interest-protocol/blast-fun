@@ -131,7 +131,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
     rowTrades: launchHoldings(trading, home),
     filterPositions: switches.onlyHeld,
   });
-  const personal = useLaunchFilters(switches, portfolio.positions, useOpenSignIn());
+  const personal = useLaunchFilters(switches, portfolio, useOpenSignIn());
   // Posts draws no row pops, so it keeps its own record of trades seen: seeing one there must not stop a tab that
   // does draw pops from showing it. It still moves the shared ticker and shares the trade identities.
   const [postsSeen] = useState<HomeTradeHistory["seen"]>(() => new Map());
@@ -429,13 +429,15 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
           const key = homeCoinKey(row);
           const stat = statKey(row.coin_type);
           const inactive = isInactive(column, stat);
-          const buy = inactive ? null : rowBuy(row, home.quick, nowMs, trading, balances);
+          // An inert slot still needs its action line so the next Buy stays under the same finger.
+          const buy = rowBuy(row, home.quick, nowMs, trading, balances);
+          const sell = rowSell(buy) ? quickSell(row.coin_type) : undefined;
           return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key}
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-            quickSell: rowSell(buy) ? quickSell(row.coin_type) : undefined,
-            pop: trades.pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, onBuy: tap,
+            quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
+            pop: trades.pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, onBuy: inactive ? () => {} : tap,
           })}</div>;
         })}
       </RankMotion> : null,

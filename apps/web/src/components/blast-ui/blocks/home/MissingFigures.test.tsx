@@ -12,6 +12,7 @@ const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
 const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
+const { RankingPause, RankingProvider, usePausedOrder } = await import("./RankingPause.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
 const { popView } = await import("./desktop/coin.ts");
 const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
@@ -753,4 +754,31 @@ test("a held row spends its line on the figures, because Sell took the rest", as
   const spoken = (container.querySelector(".k-row-main")?.parentElement?.textContent ?? "").replace(/\s+/g, " ");
   // The age itself, not the word: `includes("old")` was being satisfied by "h-old-ers" on this row.
   assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
+});
+
+test("paused positions keep their order through empty and pending reads, and reset for a new wallet", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  function Lane({ rows, owner }: Readonly<{ rows: string[] | null; owner: string }>) {
+    const order = usePausedOrder(rows, owner);
+    return <output>{(order ?? rows)?.join(",")}</output>;
+  }
+  const render = async (rows: string[] | null, owner = "one") => {
+    await act(async () => root.render(<RankingProvider><RankingPause /><Lane rows={rows} owner={owner} /></RankingProvider>));
+    return container.querySelector("output")?.textContent;
+  };
+  await render(["A", "B"]);
+  await act(() => container.querySelector("button")!.click());
+  await render([]);
+  await render(null);
+  assert.equal(await render(["B", "A"]), "A,B");
+  assert.equal(await render([], "two"), "");
+  assert.equal(await render(["C", "D"], "two"), "C,D");
+  await act(() => container.querySelector("button")!.click());
+  assert.equal(await render(["D", "C"], "two"), "D,C");
 });

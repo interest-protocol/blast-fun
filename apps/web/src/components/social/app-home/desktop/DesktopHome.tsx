@@ -155,7 +155,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
     rowTrades: (trading && tab !== "posts"),
     filterPositions: switches.onlyHeld,
   });
-  const personal = useLaunchFilters(switches, portfolio.positions, signIn);
+  const personal = useLaunchFilters(switches, portfolio, signIn);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
   const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();

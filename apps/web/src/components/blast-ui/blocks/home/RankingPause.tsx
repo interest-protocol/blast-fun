@@ -19,13 +19,12 @@ export function useRankingPaused() {
 export function usePausedOrder<T>(rows: readonly T[] | null, group: string) {
   const paused = useRankingPaused();
   const [snapshot, setSnapshot] = useState<{ group: string; rows: readonly T[] } | null>(null);
-  // A sibling lane can refetch the shared response without changing this list's identity.
-  if (paused && rows === null && snapshot?.group === group) return null;
+  // Shared queries and wallet refreshes can temporarily give us null or an empty list.
+  if (paused && snapshot?.group === group) return snapshot.rows;
   if (!paused || !rows?.length) {
     if (snapshot) setSnapshot(null);
     return null;
   }
-  if (snapshot?.group === group) return snapshot.rows;
   setSnapshot({ group, rows });
   return rows;
 }
