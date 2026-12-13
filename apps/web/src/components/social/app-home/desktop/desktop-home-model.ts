@@ -363,7 +363,7 @@ export function cashCoinOf(pay: PayCoin, wallet: WalletCoin, hidden: boolean): D
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
     amount: hidden ? null : `${coinUnits(wallet.units)} ${pay}`,
     gain: null,
-    gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." },
+    ...(hidden || wallet.usd !== null ? { gainMissing: hidden ? { text: HIDDEN_AMOUNT } : { note: "Cash in your wallet, so there is no gain to measure." } } : {}),
   };
 }
 

@@ -306,7 +306,6 @@ label.epAv { cursor: pointer; }
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
-.assetRow + .assetRow { border-top: 1px solid var(--hair); }
 .assetRow > span { display: grid; color: var(--muted); font-size: 0.8125rem; }
 .assetRow b { color: var(--ink); font-size: 0.875rem; }
 .assetName { display: grid; align-content: center; min-height: 2.75rem; color: var(--muted); font-size: 0.8125rem; }
