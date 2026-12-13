@@ -111,7 +111,7 @@ export function useWalletCoinBalance(address: string | null | undefined, coinTyp
   return walletBalanceStatus(query, client.getQueryState(queryKey)?.isInvalidated);
 }
 
-function walletBalanceStatus(query: UseQueryResult<Read>, invalidated: boolean | undefined): WalletCoinBalance {
+function walletBalanceStatus(query: UseQueryResult<Read, unknown>, invalidated: boolean | undefined): WalletCoinBalance {
   // A balance that could not be verified on the latest read is not shown as a fact, whatever an older read said.
   if (query.isError) return {
     status: "unavailable",
