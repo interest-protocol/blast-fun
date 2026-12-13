@@ -64,7 +64,6 @@
 }
 
 [data-blast-ui] .sell { display: inline-flex; }
-[data-blast-ui] .sell[inert] { visibility: hidden; }
 
 [data-blast-ui] .wrap .sell :global(.k-btn) {
   height: 1.75rem;

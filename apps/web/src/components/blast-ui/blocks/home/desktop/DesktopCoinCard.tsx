@@ -20,14 +20,14 @@ import { Ticker } from "../../../Ticker.tsx";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
-import { changeTrend, holderSell } from "../card-figures.ts";
+import { changeTrend } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
-import { useRankMotion } from "../../../use-rank-motion.ts";
+import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
-import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
 import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
@@ -39,6 +39,7 @@ import type { CoinStat } from "../coin-stats.ts";
 export type DesktopCoinCardVariant = "trending" | "graduating";
 
 export type DesktopCoinCardProps = Readonly<{
+  pinned?: boolean;
   /** The trader's quick sell for this coin; shown only while they hold it. */
   quickSell?: QuickSellControl;
   coin: DesktopCoin;
@@ -64,9 +65,10 @@ const DASH = "—";
  * it, the live market cap with its change pill, then the variant's stats under a hairline. The
  * stretched coin link sits beneath the copy, link, buy and sell controls.
  */
-export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQuickBuy, arrival, pop, inactive = false, watch, variant = "trending" }: DesktopCoinCardProps) {
+export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, busy = false, onQuickBuy, arrival, pop, inactive = false, watch, variant = "trending" }: DesktopCoinCardProps) {
   // Alternating classes, as the rows do: the same class on a second arrival would not replay.
   const arrived = arrival ? (arrival % 2 ? "arr-a" : "arr-b") : undefined;
+  const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   const firstBuy: FirstBuyPress | undefined = quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
@@ -75,7 +77,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <Link aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
-        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
+        <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
           <span className={styles.heading}>
             <span className={styles.title}>
@@ -102,9 +104,9 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
 /** The grid of cards (`gc-grid`): as many 240 px-or-wider columns as fit, two on a phone. */
 export function DesktopCoinGrid({ label, children, ranking }: Readonly<{
   label: string; children: ReactNode;
-  ranking?: Readonly<{ group: string; order: string; paused: boolean; controls: HTMLAttributes<HTMLUListElement> }>;
+  ranking?: Readonly<{ group: string; order: string; anchor?: RankAnchor; controls: HTMLAttributes<HTMLUListElement> }>;
 }>) {
-  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order, paused: ranking?.paused });
+  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order, anchor: ranking?.anchor });
   return <ul aria-label={label} className={clsx("gc-grid", styles.grid)} ref={ranking ? list : undefined} role="list" {...ranking?.controls}>{children}</ul>;
 }
 
@@ -133,7 +135,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   coin: DesktopCoin;
   pop: TradePop | null;
   quickBuy: QuickBuySetting | null;
-  quickSell?: QuickSellControl;
+  quickSell: ReturnType<typeof useCardSell>;
   busy: boolean;
   onQuickBuy: QuickBuyPress;
 }>) {
@@ -168,7 +170,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
 function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
   coin: DesktopCoin;
   quickBuy: QuickBuySetting | null;
-  quickSell?: QuickSellControl;
+  quickSell: ReturnType<typeof useCardSell>;
   busy: boolean;
   onQuickBuy: QuickBuyPress;
 }>) {
@@ -180,7 +182,7 @@ function CardActions({ coin, quickBuy, quickSell, busy, onQuickBuy }: Readonly<{
           disabled={!quickBuy.amount || !quickBuy.enough} form="desktop" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
           tip={quickBuyTip(quickBuy, true)} onClick={(event) => onQuickBuy(coin, event.shiftKey)} />
       ) : null}
-      {quickSell ? <PortfolioSell card compact name={coin.name} {...quickSell} /> : null}
+      {quickSell}
     </span>
   );
 }

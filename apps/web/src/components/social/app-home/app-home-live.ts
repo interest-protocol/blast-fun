@@ -745,27 +745,6 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   };
 }
 
-/**
- * A lane held still under the reader's pointer or finger: the rows keep the order shown when the hold
- * began, each with its newest data; a coin that arrived since waits (`queued`) until the hold ends.
- */
-export function heldLane(shown: readonly AppHomeCoin[], current: readonly AppHomeCoin[]): Readonly<{
-  rows: readonly AppHomeCoin[];
-  inactive: ReadonlySet<string>;
-  queued: number;
-}> {
-  const now = new Map(current.map((coin) => [statKey(coin.coin_type), coin]));
-  const inactive = new Set<string>();
-  const rows = shown.map((coin) => {
-    const key = statKey(coin.coin_type);
-    const latest = now.get(key);
-    if (!latest) inactive.add(key);
-    return latest ?? coin;
-  });
-  const kept = new Set(shown.map((coin) => statKey(coin.coin_type)));
-  return { rows, inactive, queued: current.filter((coin) => !kept.has(statKey(coin.coin_type))).length };
-}
-
 /** A live price line from market-cap frames (supply is fixed, so its shape is the price's): one point per `TRAIL_STEP_MS`. */
 export type Trail = readonly (readonly [number, number])[];
 

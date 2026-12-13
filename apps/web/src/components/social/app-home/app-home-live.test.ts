@@ -8,7 +8,7 @@ import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/m
 import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import {
-  advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
+  advanceLifecycle, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
   rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
@@ -663,19 +663,6 @@ test("the glow: only a visible arrival, never a filtered-out coin or rank churn"
   const visible = visibleArrivals([{ key: key(1), column: "new" }, { key: key(5), column: "new" }, { key: key(2), column: "graduated" }], shown);
   assert.deepEqual([...visible], [["new", new Set([key(1)])]], "only the New copy of coin 1 glows");
   assert.equal(visibleArrivals([], shown).size, 0, "a reorder brings no arrival, so nothing glows");
-});
-
-test("held lane: keeps the order under the pointer with fresh data, and counts what waits", () => {
-  const [a, b, c] = [coin(1), coin(2), coin(3)];
-  const fresher = coin(2, { symbol: "B2" });
-  const held = heldLane([a, b], [c, fresher, a]);
-  assert.equal(held.inactive.size, 0);
-  const leaving = heldLane([a, b], [c, fresher]);
-  assert.deepEqual(leaving.rows.map((row) => row.coin_type), [a.coin_type, b.coin_type], "a removed coin leaves its slot in place");
-  assert.deepEqual([...leaving.inactive], [statKey(a.coin_type)], "the removed coin can no longer be bought");
-
-  assert.deepEqual(held.rows.map((row) => row.symbol), ["C1", "B2"]);
-  assert.equal(held.queued, 1);
 });
 
 test("trail: one point per step, positive caps only, newest 60", () => {

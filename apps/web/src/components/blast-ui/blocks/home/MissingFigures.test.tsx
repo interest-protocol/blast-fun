@@ -12,7 +12,6 @@ const { PhoneCoinCard } = await import("./phone/PhoneCoinCard.tsx");
 const { BOARD_NEW, BOARD_GRADUATED, BUSY_ACTIVITY, BUSY_HOLDER_CHANGE } = await import("./phone/example-phone-coins.ts");
 const { DesktopCoinCard } = await import("./desktop/DesktopCoinCard.tsx");
 const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
-const { RankingPause, RankingProvider, usePausedOrder } = await import("./RankingPause.tsx");
 const { DesktopTrending } = await import("./desktop/DesktopTrending.tsx");
 const { popView } = await import("./desktop/coin.ts");
 const { BOARD_TRENDING } = await import("./desktop/example-trending-data.ts");
@@ -130,7 +129,7 @@ test("Trending keeps the focused coin in place while its trade prints, then slid
   assert.equal(animations.all.length, 2, "reduced motion still adopts the new ranks");
 });
 
-test("a removed rank keeps its slot while another coin's Quick Buy is under the pointer", async (t) => {
+test("only the hovered rank holds its slot, and a departed target cannot be bought", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -152,14 +151,48 @@ test("a removed rank keeps its slot while another coin's Quick Buy is under the 
   await act(() => button.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
   await render([rest, target, next]);
   assert.equal(group.children[2], targetSlot);
-  assert.equal(group.children[0], slot);
-  assert.ok(slot!.hasAttribute("inert"));
-  await act(() => slot!.querySelector("button")!.click());
+  assert.equal(slot!.isConnected, false);
+  assert.equal(group.children[1]?.getAttribute("data-list-row"), next.coin.key);
+  await act(() => button.click());
+  assert.deepEqual(clicked, [target.coin.key]);
+  await render([next, rest, removed]);
+  assert.equal(group.children[2], targetSlot);
+  assert.ok(targetSlot!.hasAttribute("inert"));
   await act(() => button.click());
   assert.deepEqual(clicked, [target.coin.key]);
   await act(() => button.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
-  assert.equal(group.children[1], targetSlot);
-  assert.equal(slot!.isConnected, false);
+  assert.equal(targetSlot!.isConnected, false);
+  assert.equal(group.children.length, 3);
+});
+
+test("moving directly between rows transfers only the displayed slot and keeps its figures live", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  const [first, second, third] = BOARD_TRENDING;
+  assert.ok(first && second && third);
+  const render = (rows: readonly (typeof BOARD_TRENDING)[number][]) => act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" rows={rows}
+      liquidity={false} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  await render([first, second, third]);
+  const group = container.querySelector('[role="rowgroup"]')!;
+  const keys = () => [...group.children].map(node => node.getAttribute("data-list-row"));
+  const hover = (index: number) => act(() => {
+    group.children[index]!.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" }));
+  });
+  await hover(0);
+  await render([third, second, first]);
+  assert.deepEqual(keys(), [first.coin.key, third.coin.key, second.coin.key]);
+  await hover(1);
+  await render([second, first, { ...third, rank: 7, holders: "8,765" }]);
+  assert.deepEqual(keys(), [second.coin.key, third.coin.key, first.coin.key]);
+  assert.match(group.children[1]!.textContent ?? "", /8,765/);
+  assert.equal(group.children[1]!.querySelector(".tr-c0")!.textContent, "7");
 });
 
 test("a list row shows nothing for a figure nobody knows: no dash, no New, no price", async () => {
@@ -756,7 +789,7 @@ test("a held row spends its line on the figures, because Sell took the rest", as
   assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
 });
 
-test("paused positions keep their order through empty and pending reads, and reset for a new wallet", async (t) => {
+test("a pinned phone row keeps Sell space through a holdings refresh without keeping a live action", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -764,44 +797,14 @@ test("paused positions keep their order through empty and pending reads, and res
     await act(() => root.unmount());
     container.remove();
   });
-  function Lane({ rows, owner }: Readonly<{ rows: string[] | null; owner: string }>) {
-    const order = usePausedOrder(rows, owner);
-    return <output>{(order ?? rows)?.join(",")}</output>;
-  }
-  const render = async (rows: string[] | null, owner = "one") => {
-    await act(async () => root.render(<RankingProvider><RankingPause /><Lane rows={rows} owner={owner} /></RankingProvider>));
-    return container.querySelector("output")?.textContent;
-  };
-  await render(["A", "B"]);
-  await act(() => container.querySelector("button")!.click());
-  await render([]);
-  await render(null);
-  assert.equal(await render(["B", "A"]), "A,B");
-  assert.equal(await render([], "two"), "");
-  assert.equal(await render(["C", "D"], "two"), "C,D");
-  await act(() => container.querySelector("button")!.click());
-  assert.equal(await render(["D", "C"], "two"), "D,C");
-});
-
-test("a paused phone row keeps Sell space through a holdings refresh without keeping a live action", async (t) => {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    await act(() => root.unmount());
-    container.remove();
-  });
-  const render = (held: boolean) => act(async () => root.render(<RankingProvider>
-    <RankingPause />
-    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" quickBuy={null} onQuickBuy={() => {}}
+  const render = (held: boolean, pinned = true) => act(async () => root.render(
+    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" pinned={pinned} quickBuy={null} onQuickBuy={() => {}}
       quickSell={{ held, disabled: !held, onSell: () => assert.fail("unexpected sale") }} />
-  </RankingProvider>));
+  ));
   await render(true);
-  const toggle = () => act(() => container.querySelector("button")!.click());
   const sell = () => container.querySelector<HTMLButtonElement>("button[data-card]");
   const live = sell();
   assert.ok(live);
-  await toggle();
   await render(false);
   assert.equal(live.isConnected, false);
   assert.ok(sell()?.closest("[inert]"));
@@ -809,14 +812,47 @@ test("a paused phone row keeps Sell space through a holdings refresh without kee
   await render(true);
   assert.equal(sell()?.closest("[inert]"), null);
   await render(false);
-  await toggle();
+  await render(false, false);
   assert.equal(sell(), null);
   assert.equal(container.querySelector("[data-sell]"), null);
-  // Pause during the refresh, before any Sell slot exists.
-  await toggle();
+  // Pin during the refresh, before any Sell slot exists.
+  await render(false);
   await render(true);
   assert.equal(sell(), null);
   assert.equal(container.querySelector("[data-sell]"), null);
-  await toggle();
+  await render(true, false);
   assert.ok(sell());
+});
+
+test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  const render = (held: boolean, pinned = true) => {
+    const props = { pinned, quickSell: { held, onSell: () => assert.fail("stale sale") }, onQuickBuy: () => assert.fail("unexpected buy") };
+    return act(async () => root.render(<>
+      <ul><DesktopCoinCard coin={NEW_GRID[0]!} quickBuy={QUICK_BUY_2_SUI} {...props} /></ul>
+      <PhoneCoinCard coin={BOARD_NEW[0]!} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs: true }} {...props} />
+    </>));
+  };
+  const sells = () => [...container.querySelectorAll<HTMLButtonElement>("button[data-card]")];
+  await render(true);
+  const previous = sells();
+  assert.equal(previous.length, 2);
+  await render(false);
+  assert.ok(previous.every(button => !button.isConnected));
+  assert.equal(sells().length, 2);
+  for (const button of sells()) {
+    assert.ok(button.hasAttribute("inert"));
+    await act(() => button.click());
+    assert.equal(document.querySelector('[role="menu"]'), null);
+  }
+  await render(false, false);
+  assert.equal(sells().length, 0);
+  await render(false);
+  await render(true);
+  assert.equal(sells().length, 0);
+  await render(true, false);
+  assert.equal(sells().length, 2);
 });

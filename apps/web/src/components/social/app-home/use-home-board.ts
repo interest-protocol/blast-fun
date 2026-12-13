@@ -1,6 +1,6 @@
 "use client";
 
-import { usePausedOrder } from "#web/components/blast-ui/blocks/home/RankingPause.tsx";
+import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
 
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +27,7 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { heldLane, laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
+import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
@@ -484,82 +484,33 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
   return [keys, observe];
 }
 
-/** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */
-const TOUCH_RELEASE_MS = 300;
-
-type HeldLane = Readonly<{ column: AppHomeColumn; rows: readonly AppHomeCoin[] }>;
 export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>;
 
-/**
- * The lane held still under the reader's pointer or finger. A hold ends when the mouse leaves, after
- * `after` ms of rest (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
- * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
- */
-export function useLaneHold(lanes: HomeLanes, filter: string, pauseKey: (column: AppHomeColumn) => string) {
-  const [held, setHeld] = useState<HeldLane | null>(null);
-  const [previousFilter, setPreviousFilter] = useState(filter);
-  if (filter !== previousFilter) {
-    setPreviousFilter(filter);
-    setHeld(null);
-  }
-  const timer = useRef<number | null>(null);
-  const stop = () => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null;
+export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: AppHomeColumn) => string) {
+  const ranks = {
+    new: useRankHold(lanes.new ?? [], homeCoinKey, view + rankKey("new")),
+    graduating: useRankHold(lanes.graduating ?? [], homeCoinKey, view + rankKey("graduating")),
+    graduated: useRankHold(lanes.graduated ?? [], homeCoinKey, view + rankKey("graduated")),
   };
-  const release = () => {
-    stop();
-    setHeld(null);
-  };
-  /** Holds `column`; with `after`, the hold ends that long from now unless held again. */
-  const hold = (column: AppHomeColumn, after?: number) => {
-    stop();
-    const rows = lanes[column];
-    if (rows && held?.column !== column) setHeld({ column, rows });
-    if (after !== undefined) timer.current = window.setTimeout(release, after);
-  };
-  const releaseSoon = () => {
-    stop();
-    timer.current = window.setTimeout(release, TOUCH_RELEASE_MS);
-  };
-  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
-  const newOrder = usePausedOrder(lanes.new, pauseKey("new"));
-  const bondingOrder = usePausedOrder(lanes.graduating, pauseKey("graduating"));
-  const graduatedOrder = usePausedOrder(lanes.graduated, pauseKey("graduated"));
-  const orders = { new: newOrder, graduating: bondingOrder, graduated: graduatedOrder };
-  const views = new Map<AppHomeColumn, ReturnType<typeof heldLane>>();
   const shown = { ...lanes };
   for (const column of APP_HOME_COLUMNS) {
-    const order = orders[column] ?? (held?.column === column ? held.rows : null);
-    const current = lanes[column];
-    if (!order || !current) continue;
-    const view = heldLane(order, current);
-    shown[column] = view.rows;
-    views.set(column, view);
+    if (lanes[column]) shown[column] = ranks[column].rows;
   }
-  const isInactive = (column: AppHomeColumn, key: string) => views.get(column)?.inactive.has(key);
-  return { shown, isInactive, paused: (column: AppHomeColumn) => views.has(column), held, hold, release, releaseSoon };
+  return { shown, ranks };
 }
 
 export type HomeGlow = Readonly<{ rows: ReadonlyMap<AppHomeColumn, ReadonlySet<string>>; seq: number }>;
 
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
- * One sound per batch with any; rank churn and filtered-out coins never glow or sound. An arrival
- * into a held lane waits and glows when that lane's hold ends, whichever lane is held next.
+ * One sound per batch with any; rank churn and filtered-out coins never glow or sound.
  */
-export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes, held: AppHomeColumn | null): HomeGlow {
+export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes): HomeGlow {
   const [seen, setSeen] = useState(0);
-  const [waiting, setWaiting] = useState<readonly Arrival[]>([]);
   const [glow, setGlow] = useState<HomeGlow>({ rows: new Map(), seq: 0 });
-  const fresh = arrivals.seq !== seen ? arrivals.items : [];
-  const released = waiting.filter((item) => item.column !== held);
-  if (arrivals.seq !== seen || released.length) {
+  if (arrivals.seq !== seen) {
     setSeen(arrivals.seq);
-    const visible = visibleArrivals([...released, ...fresh], lanes);
-    const kept = waiting.filter((item) => item.column === held);
-    const wait = [...kept, ...fresh.filter((item) => item.column === held && !visible.get(item.column)?.has(item.key))];
-    if (wait.length !== waiting.length || released.length) setWaiting(wait);
+    const visible = visibleArrivals(arrivals.items, lanes);
     if (visible.size) setGlow({ rows: visible, seq: glow.seq + 1 });
   }
   const { play } = useFeelSound();

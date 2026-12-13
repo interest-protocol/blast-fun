@@ -152,7 +152,7 @@
   font-size: .75rem;
   line-height: 1rem;
 }
-.symbol { min-inline-size: 0; letter-spacing: .02em; }
+.symbol { min-inline-size: 0; letter-spacing: .02em; text-wrap: balance; word-break: break-all; }
 .copy { flex: none; margin-inline-start: -.25rem; }
 
 /* The card's glyphs sit at the kit's 16 px (a 26 px hit area); a coarse pointer needs 44 px targets. */
@@ -248,9 +248,9 @@
 .label {
   overflow: hidden;
   color: var(--c-muted, #8B8B96);
-  font-size: .625rem;
-  line-height: .75rem;
-  letter-spacing: .05em;
+  font-size: .75rem;
+  line-height: 1rem;
+  letter-spacing: .01em;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
@@ -292,9 +292,9 @@
   padding-inline-start: .25rem;
   background: var(--card-ground, #0a0a0d);
   color: var(--c-muted, #8B8B96);
-  font-size: .625rem;
-  line-height: .75rem;
-  letter-spacing: .05em;
+  font-size: .75rem;
+  line-height: 1rem;
+  letter-spacing: .01em;
   text-transform: uppercase;
 }
 

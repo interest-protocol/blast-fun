@@ -70,9 +70,8 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
       retry: active ? read.refetch : boardRead.refetch,
     };
   };
-  // Only release the paused lane whose filters changed or whose fallback was replaced.
-  const pauseKey = (column: AppHomeColumn) =>
+  // A new filter or fallback starts a new ranking.
+  const rankKey = (column: AppHomeColumn) =>
     JSON.stringify([personalKey, filters[column], isFiltered(column) && failed && !data]);
-  const holdKey = JSON.stringify([personalKey, path, data && read.dataUpdatedAt]);
-  return { pauseKey, holdKey, lanes, status };
+  return { rankKey, lanes, status };
 }

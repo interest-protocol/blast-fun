@@ -49,7 +49,7 @@ import {
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
-import { TrendingListEnd } from "./ListEnd";
+import { ListEnd } from "./ListEnd";
 import {
   chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
@@ -351,19 +351,20 @@ type RowContext = Readonly<{
   arrival?: number;
   showChart?: boolean;
   standout?: Standouts;
+  pinned?: boolean;
   /** The row's or card's Sell; it shows only while the trader holds the coin. */
   quickSell?: QuickSellControl;
   onBuy: QuickBuyTap;
 }>;
 
 /** One coin as a list row or a grid card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, onBuy, standout }: RowContext) {
+function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, buy, busy, bought, pop, arrival, showChart, quickSell, pinned, onBuy, standout }: RowContext) {
   const coin: PhoneCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
-    ? <PhoneCoinCard key={coin.key} quickSell={quickSell} {...shared} />
-    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} quickSell={quickSell} showChart={showChart} {...shared} />;
+    ? <PhoneCoinCard key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
+    : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} showChart={showChart} {...shared} />;
 }
 
 function phoneLaunchesGridEmpty(column: AppHomeColumn, rows: readonly AppHomeCoin[] | null, status: { current: boolean; active: boolean }) {
@@ -402,8 +403,8 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);
   const lanes = personal.filter(filtered.lanes);
 
-  const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey, filtered.pauseKey);
-  const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
+  const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
+  const glow = useVisibleArrivals(live.arrivals, shown);
   const [position, setPosition] = useState<number | null>(null);
   const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
@@ -423,12 +424,12 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
         className={home.view === "grid" ? styles.gridRank : undefined}
         group={JSON.stringify(["launches", column, home.view, choices[column], personal.key])}
         order={JSON.stringify(rows.map(homeCoinKey))}
-        paused={paused(column)}
+        anchor={ranks[column].anchor} {...ranks[column].controls}
       >
         {rows.map((row, index) => {
           const key = homeCoinKey(row);
           const stat = statKey(row.coin_type);
-          const inactive = isInactive(column, stat);
+          const inactive = ranks[column].inactive.has(key);
           // An inert slot still needs its action line so the next Buy stays under the same finger.
           const buy = rowBuy(row, home.quick, nowMs, trading, balances);
           const sell = rowSell(buy) ? quickSell(row.coin_type) : undefined;
@@ -436,7 +437,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-            quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
+            pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, onBuy: inactive ? () => {} : tap,
           })}</div>;
         })}
@@ -477,7 +478,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     {personal.notice}
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
-    {!personal.failed && <div className={styles.lanes} onTouchCancel={releaseSoon} onTouchEnd={releaseSoon} onTouchStart={() => hold(lane)}>
+    {!personal.failed && <div className={styles.lanes}>
       <PhoneListCard
         flush empty={personal.waiting ? null : empty} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={setPosition}
@@ -552,7 +553,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={order} motionVersion={page.motionVersion} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
-      more={<TrendingListEnd
+      more={<ListEnd
         key={order} label="Loading more coins"
         more={page.more}
         onMore={() => setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })}
@@ -588,7 +589,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
-      more={<TrendingListEnd
+      more={<ListEnd
         key={order} label="Loading more coins"
         more={read.all.length > want || read.unread}
         onMore={() => setMore({ order, want: want + FOLLOWED_STEP })}
@@ -621,7 +622,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   motionVersion?: number;
   showChart?: boolean;
 }>) {
-  const { rows: shown, controls, paused, inactive } = useRankHold(rows, homeCoinKey, rankGroup);
+  const { rows: shown, controls, inactive, anchor } = useRankHold(rows, homeCoinKey, rankGroup);
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string) {
     if (!("activity" in row)) {
@@ -641,7 +642,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
-    rows: <RankMotion group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>
+    rows: <RankMotion anchor={anchor} group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} {...controls}>
       {nodes}
     </RankMotion>,
   }]} />;

@@ -107,7 +107,7 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, rankGroup, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
-  const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
+  const { rows: shown, inactive, controls, anchor } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
   const waiting = wait !== undefined;
   const { tableRef, skeletonRef } = useBodyHeight(waiting, group, wait?.height ?? 0, onBodyHeight);
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
@@ -121,12 +121,12 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
     <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
-        : <RankMotion group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} paused={paused} role="rowgroup" {...controls}>
-        {shown.map((row, index) => {
+        : <RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
+        {shown.map((row) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} inert={missing} key={row.coin.key} role="presentation">
             <TrendingRow timeframe={timeframe} other={other} liquidity={liquidity} onQuickBuy={missing ? () => {} : onQuickBuy}
-              rank={paused ? (rows[0]?.rank ?? 1) + index : row.rank} row={row} />
+              row={row} />
           </div>;
         })}
       </RankMotion>}
@@ -208,15 +208,15 @@ function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: Trendin
   );
 }
 
-function TrendingRow({ row, rank, liquidity, onQuickBuy, timeframe, other }: Readonly<{
-  row: DesktopTrendingRow; rank: number; liquidity: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
+function TrendingRow({ row, liquidity, onQuickBuy, timeframe, other }: Readonly<{
+  row: DesktopTrendingRow; liquidity: boolean; onQuickBuy: QuickBuyPress; timeframe: string; other: string;
 }>) {
   const pending = row.detailsPending ?? false;
   const { coin } = row;
   const notable = coin.standout;
   return (
     <div className="tr-r" data-tr={coin.symbol} role="row">
-      <span className="tr-c0 num" role="cell"><span>{rank}</span></span>
+      <span className="tr-c0 num" role="cell"><span>{row.rank}</span></span>
       <TrendingCoinCell row={row} onQuickBuy={onQuickBuy} />
       <Figure className="tr-pr" note={row.detailsPending ? "Price unavailable" : "No price for this coin yet"} pending={row.detailsPending} say={row.price?.say} text={row.price?.text} />
       <ChangeCell change={row.c1} className="tr-n" pending={pending} notable={notable?.change} window={timeframe} other={row.c2?.note ? undefined : row.c2?.say} />

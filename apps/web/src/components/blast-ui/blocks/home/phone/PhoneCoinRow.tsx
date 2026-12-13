@@ -13,13 +13,11 @@ import { HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx"
 import { Ticker } from "../../../Ticker.tsx";
 import { bondingPercent, TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
-import { usePausedSnapshot } from "../RankingPause.tsx";
-import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
 import { readableUsdPrice } from "../../../../../lib/market-format.ts";
 import { missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
-import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
@@ -49,6 +47,7 @@ export type PhoneCoinRowProps = Readonly<{
   enter?: number;
   showChart?: boolean;
   detailsPending?: boolean;
+  pinned?: boolean;
   /** Sell beside the bolt, as on the grid card; the row shows it only while the trader holds the coin. */
   quickSell?: QuickSellControl;
 }>;
@@ -58,20 +57,8 @@ function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
   return symbol.length > 12 || (preset?.amount.length ?? 0) > 6;
 }
 
-/** A balance refresh may remove Sell. Keep its footprint without keeping the menu or its trade. */
-function useRowSell(coin: PhoneCoin, control?: QuickSellControl) {
-  const sell = holderSell(control);
-  const reserved = usePausedSnapshot(Boolean(sell), coin.key);
-  if (reserved === false) return null;
-  if (sell) return <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span>;
-  if (!reserved) return null;
-  return <span className={styles.sell} inert key="reserved">
-    <PortfolioSell card compact name={coin.name} onSell={() => {}} />
-  </span>;
-}
-
 /** A phone Home row. The quick buy is a separate button. */
-export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell }: PhoneCoinRowProps) {
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useShake(wrap, bought);
   const row = [
@@ -88,7 +75,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
     : undefined;
 
-  const sell = useRowSell(coin, quickSell);
+  const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
     <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
       onClick={() => {
@@ -100,7 +87,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={needsWideRow(coin.symbol, quickBuy) || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
-        {sell}
+        {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>
     </div>

@@ -1,3 +1,4 @@
+.sellTrigger[inert] { visibility: hidden; }
 .sellTrigger[aria-busy="true"] .sellLabel { visibility: hidden; }
 .sellTrigger > :global(.k-spin) { position: absolute; inset: 0; margin: auto; pointer-events: none; }
 
