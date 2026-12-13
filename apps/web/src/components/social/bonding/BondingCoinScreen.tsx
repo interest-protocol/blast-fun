@@ -474,7 +474,6 @@ function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNo
   const curvePolicy = graduated ? null : policy?.curve;
   if (!curve && !liveSplit) return null;
   const poolFeeRate = curve?.launch.launch.poolFeeRate ?? null;
-  const routes = curve?.split.routes.filter(({ bps }) => bps > ZERO) ?? [];
   return (
     <Card title={graduated ? "Pool fees" : "Where money goes"}>
       <dl className={styles.facts}>
@@ -488,21 +487,28 @@ function FeesCard({ view, liveSplit }: Readonly<{ view: View; liveSplit: ReactNo
           <Fact key={unit} label={`Blast’s share of pool fees (${symbol})`}>{bpsPercent(bps)}</Fact>
         )) : null}
       </dl>
-      {liveSplit ?? (routes.length ? <>
-        <p className={styles.note}>{graduated ? "Pool fee split at launch" : "Who gets the remaining pool fees"}</p>
-        <dl className={styles.facts}>
-          {routes.map(({ destination, bps }) => (
-            destination.kind === "Address" ? <div key={destination.address}>
-              <dt><CopyAddress value={destination.address} inline copyLabel="Copy fee recipient address" /></dt>
-              <dd>{bpsPercent(bps)}</dd>
-            </div> : <Fact key={destination.kind} label={feeRouteLabel(destination)}>
-              {bpsPercent(bps)}
-            </Fact>
-          ))}
-        </dl>
-      </> : null)}
+      {liveSplit ?? <LaunchFeeRoutes view={view} />}
     </Card>
   );
+}
+
+function LaunchFeeRoutes({ view }: Readonly<{ view: View }>) {
+  const graduated = view.lifecycle === "migrated";
+  const routes = view.curve?.split.routes.filter(({ bps }) => bps > ZERO);
+  if (!routes?.length) return null;
+  return <>
+    <p className={styles.note}>{graduated ? "Pool fee split at launch" : "Who gets the remaining pool fees"}</p>
+    <dl className={styles.facts}>
+      {routes.map(({ destination, bps }) => (
+        destination.kind === "Address" ? <div key={destination.address}>
+          <dt><CopyAddress value={destination.address} inline copyLabel="Copy fee recipient address" /></dt>
+          <dd>{bpsPercent(bps)}</dd>
+        </div> : <Fact key={destination.kind} label={feeRouteLabel(destination)}>
+          {bpsPercent(bps)}
+        </Fact>
+      ))}
+    </dl>
+  </>;
 }
 
 function LaunchHistory({ view }: Readonly<{ view: View }>) {

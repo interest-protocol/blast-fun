@@ -226,9 +226,14 @@ function useFeeUpdate({ config, launchId, open }: Props) {
 type FeeUpdate = ReturnType<typeof useFeeUpdate>;
 type PendingSplit = Extract<FeeSplitAction, { kind: "apply" | "cancel" }>["pending"];
 
+function feeControlsLocked({ busy, receipt, query, wallet }: FeeUpdate) {
+  return Boolean(busy || receipt || query.isFetching || query.isError || wallet?.pending);
+}
+
 function PoolFeeSplit(props: Props) {
   const { memeSymbol, quoteSymbol } = props;
-  const { deployment, query, wallet, draft, setDraft, busy, message, receipt, checkAgain, submit } = useFeeUpdate(props);
+  const update = useFeeUpdate(props);
+  const { deployment, query, wallet, draft, setDraft, busy, message, receipt, checkAgain, submit } = update;
   const vault = query.data?.vault;
   const pending = vault?.pendingFeeSplit;
   const owner = Boolean(wallet?.address && query.data?.owner === normalizeSuiAddress(wallet.address));
@@ -242,7 +247,7 @@ function PoolFeeSplit(props: Props) {
     {status}
   </div>;
 
-  const locked = Boolean(busy || receipt || query.isFetching || query.isError || wallet?.pending);
+  const locked = feeControlsLocked(update);
   const editable = splitShare(vault.feeSplit, "Owner") + splitShare(vault.feeSplit, "HolderRewards");
   const edit = draft && sameFeeSplit(draft.current, vault.feeSplit) ? draft : null;
   return (
@@ -334,8 +339,7 @@ function FeeSplitEditor({ draft, current, editable, delay, locked, busy, onDraft
   const changed = next !== null && !sameFeeSplit(next, current);
   const canSchedule = !locked && changed;
   return (
-    <form className={styles.feeChange} onSubmit={(event) => {
-      event.preventDefault();
+    <form className={styles.feeChange} action={() => {
       if (canSchedule) onSchedule(next);
     }}>
       <label htmlFor={id}>Holder rewards (%)</label>
