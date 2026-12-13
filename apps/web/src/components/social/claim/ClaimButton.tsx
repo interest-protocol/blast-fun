@@ -151,6 +151,9 @@ export function usePresaleClaims(path: ClaimPath | undefined, options?: Paramete
     enabled,
   }, useAppQueryClient());
   const claims = useToastedClaims(path, options);
-  if (!path?.requiresWallet) return claims;
-  return walletClaims(claims, enabled && !identity.isError ? identity.data?.address ?? null : null);
+  const wallet = enabled && !identity.isError ? identity.data?.address ?? null : null;
+  return {
+    ...walletClaims(claims, path?.requiresWallet ? wallet : undefined),
+    wallet, walletPending: enabled && identity.isPending,
+  };
 }

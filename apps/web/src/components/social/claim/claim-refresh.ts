@@ -8,6 +8,8 @@ import type { SocialPresaleViewerResponse } from "@blast/core/web/contracts/pres
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { watchClaimSettlement } from "#web/components/social/claim/claim-settlement.ts";
 import { queryKeys as keys } from "#web/lib/query/keys.ts";
+import { mePresalesQuery } from "../queries";
+import type { AccessTokenSource } from "../social-fetch";
 import { claimedAfter, collectionReceiptAdvanced, type ClaimRunner } from "./claim-runner";
 import { isCreatorCapsClaimTarget, isLaunchClaimTarget, type ClaimTarget } from "./claims";
 
@@ -39,7 +41,7 @@ function included(client: QueryClient, target: ClaimTarget): boolean {
 }
 
 /** Re-read pending claims on committed activity, with one fallback while the stream is down. */
-export function watchClaimReads(runner: ClaimRunner, client: QueryClient): () => void {
+export function watchClaimReads(runner: ClaimRunner, client: QueryClient, getAccessToken?: AccessTokenSource): () => void {
   const attempts = new Map<string, { digest: string; stop(): void }>();
   const check = () => {
     for (const [key, target] of runner.pending()) {
@@ -53,7 +55,16 @@ export function watchClaimReads(runner: ClaimRunner, client: QueryClient): () =>
     }
     for (const [key, target] of runner.pending()) {
       if (attempts.has(key)) continue;
-      const stop = watchClaimSettlement(() => invalidateAfter(client, { kind: "claim", presaleId: target.presaleId ?? null }));
+      const stop = watchClaimSettlement(async () => {
+        // Sale detail and Blast mode may have no mounted positions observer.
+        // Join any in-flight refresh for this signer even after navigation.
+        const refresh = invalidateAfter(client, { kind: "claim", presaleId: target.presaleId ?? null });
+        const signer = target.expectedWallet;
+        const positions = signer && getAccessToken
+          ? client.fetchQuery(mePresalesQuery(getAccessToken, true, signer))
+          : undefined;
+        await Promise.all([refresh, positions]);
+      });
       attempts.set(key, { digest: target.digest, stop });
     }
   };

@@ -15,10 +15,10 @@ import { cx } from "./cx";
 export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrowse?: () => void }>) {
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
-  const positions = useMePresales(true, true);
   const hidden = useAmountsHidden();
   const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
-  const pending = !hydrated || viewer.sessionPending || positions.status === "loading";
+  const positions = useMePresales(!claims.walletPending, true, claims.wallet ?? undefined);
+  const pending = !hydrated || viewer.sessionPending || claims.walletPending || positions.status === "loading";
   let content: ReactNode;
   if (pending) {
     content = <PresaleRowsSkeleton />;
