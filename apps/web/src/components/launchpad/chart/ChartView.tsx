@@ -36,7 +36,7 @@ import type { SectionState } from "../primitives/data-state";
 import primitives from "../primitives/primitives.module.css";
 import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
@@ -389,7 +389,7 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   );
 }
 
-function ChartFilters({ view, phone }: Readonly<{ view: ChartViewControls; phone: boolean }>) {
+function ChartFilters({ view, ranges }: Readonly<{ view: ChartViewControls; ranges: boolean }>) {
   const { range, interval } = view.controls;
   // Opening focuses the card itself, which the browser does without scrolling; focusing its first field scrolled the page.
   const card = useRef<HTMLDivElement>(null);
@@ -401,7 +401,7 @@ function ChartFilters({ view, phone }: Readonly<{ view: ChartViewControls; phone
         size="md"
         className={styles.filterTrigger}
       >
-        {phone ? <span>{range === "6h" || range === "live" ? RANGE_LABEL[range] : interval}</span> :
+        {ranges ? <span>{range === "6h" || range === "live" ? RANGE_LABEL[range] : interval}</span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
       </DisclosureButton>} />
       <PopoverSurface
@@ -410,7 +410,7 @@ function ChartFilters({ view, phone }: Readonly<{ view: ChartViewControls; phone
       >
         <Popover.Title className={primitives.srOnly}>Chart filters</Popover.Title>
         <ChartRangeFields view={view} compact />
-        {phone && view.unitChoice && <Segmented label="Chart unit" className={styles.filterUnit} size="touch"
+        {ranges && view.unitChoice && <Segmented label="Chart unit" className={styles.filterUnit} size="touch"
           options={[["market-cap", "MCap"], ["price", "Price"]] as const}
           value={view.unitChoice.value} onChange={view.unitChoice.onChange} />}
         <ChartLegend view={view} inFilters />
@@ -578,20 +578,22 @@ function useTradersShown() {
  */
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
-  const phone = usePhoneLayout() && coin !== null;
+  const phone = usePhoneLayout();
+  const pageRanges = useContext(CoinPageRanges);
+  const ranges = pageRanges || (phone && coin !== null);
   const [traders, setTraders] = useTradersShown();
   const { source, quoteUsd, marketCap, unitChoice, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
   return <CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
-      <div className={styles.compactTools} data-phone-tools={phone || undefined}>
-        {phone && <Segmented label="Chart range" size="touch" className={styles.phoneRanges} stretch
+      <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
+        {ranges && <Segmented label="Chart range" size={phone ? "touch" : "md"} className={styles.quickRanges} stretch
           options={[["1h", "1H"], ["24h", "24h"], ["7d", "7D"], ["30d", "30D"], ["all", "All"]] as const}
           value={view.controls.range}
           onChange={range => { if (range !== view.controls.range) view.onControls(fitControls({ ...view.controls, range })); }} />}
-        {!phone && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
-        <ChartFilters view={view} phone={phone} />
-        {!phone && unitChoice && <Segmented
+        {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
+        <ChartFilters view={view} ranges={ranges} />
+        {!ranges && unitChoice && <Segmented
           label="Chart unit"
           className={styles.unitChoice}
           size="touch"
@@ -600,7 +602,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           onChange={unitChoice.onChange}
         />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
-        {(geometry || loadingBars(view)) && <ChartTradersToggle phone={phone} traders={traders} setTraders={setTraders} />}
+        {(geometry || loadingBars(view)) && <ChartTradersToggle phone={phone && coin !== null} traders={traders} setTraders={setTraders} />}
       </div>
     </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />

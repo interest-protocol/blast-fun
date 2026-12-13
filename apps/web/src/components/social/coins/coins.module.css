@@ -481,3 +481,51 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .lrow { min-height:3.125rem; }
 .walletSwitchCta { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .walletSwitchStatus { grid-column: 1 / -1; min-height: 2.75rem; color: var(--down); }
+
+/* The coin page owns direction. A general swap keeps its inline flip. */
+.tradeBody[data-inline-direction], :global([data-coin-trade]) .tradeBody {
+  --trade-gap: .875rem;
+  min-inline-size: 0;
+}
+:is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair {
+  gap: .625rem;
+}
+:is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair .amtOut {
+  padding: .625rem .875rem;
+  gap: .125rem;
+  background: var(--card);
+  border-radius: var(--r-sm);
+}
+:is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .amtOut .amtVal {
+  font-size: min(var(--amount-font-size, 1.25rem), 1.25rem);
+  line-height: 1.375;
+  min-height: 0;
+}
+.tradeBody[data-inline-direction] .amtOut .amtFoot:has(> span > [aria-hidden="true"]) { display: none; }
+.tradeBody[data-inline-direction] .validationSlot { min-height: 2rem; }
+:is(.tradeBody[data-inline-direction], :global([data-coin-trade])) [data-ui-variant="primary"] {
+  --control-radius: 3rem;
+}
+:global([data-coin-trade]) .swapPair .amtOut:not(:has([data-ui-button])) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .75rem;
+  align-items: center;
+}
+:global([data-coin-trade]) .amtOut .amtRow { justify-content: flex-end; text-align: end; }
+
+.tradeBody[data-inline-direction] .swapPair .amtOut {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .25rem .625rem;
+}
+.tradeBody[data-inline-direction] .amtOut .amtRow { justify-content: flex-end; text-align: end; }
+.tradeBody[data-inline-direction] .amtOut .amtTop { flex-direction: column; align-items: start; gap: .125rem; }
+.tradeBody[data-inline-direction] .amtOut .amtFoot { grid-column: 1 / -1; }
+.tradeBody[data-inline-direction] .amtOut .amtTop:has(> :nth-child(2):not(:empty)) { grid-column: 1 / -1; flex-direction: row; }
+.tradeBody[data-inline-direction] .amtOut .amtTop:has(> :nth-child(2):not(:empty)) + .amtRow { grid-column: 1 / -1; }
+.tradeBody[data-inline-direction] .amtOut .amtRow > button { padding-inline: .375rem; }
+:is(.tradeBody[data-inline-direction], :global([data-coin-trade])) .swapPair .amt:not(.amtOut):not(:focus-within) {
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+}

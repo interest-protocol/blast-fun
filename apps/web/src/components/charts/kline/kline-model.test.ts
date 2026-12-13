@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barReader, barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { barReader, barChanges, barFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 
 const MINUTE = 60_000;
 const T0 = 1_795_188_300_000; // a 5-minute boundary
@@ -252,4 +252,13 @@ test("a rapid reversal updates just the active candle and never leaks conversion
   assert.deepEqual(after[1], bar(T0 + MINUTE, 10000, 10400, 9800, 9800, 1));
   assert.deepEqual(barChanges(before, after), { kind: "update", bars: [after[1]], kept: after });
   assert.equal(barReader(9, 9, "9000", "1m")([reversed])[0]!.close, 9000);
+});
+
+test("graduation keeps the time axis legible on a phone", () => {
+  const tick = { coord: 105, text: "07:00" };
+  assert.equal(graduationLabelX(61, 322, [tick]), 51.5);
+  assert.equal(graduationLabelX(105, 322, [tick]), null);
+  assert.equal(graduationLabelX(321, 322, [tick]), 290);
+  assert.equal(graduationLabelX(10, 52, []), null);
+  assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });

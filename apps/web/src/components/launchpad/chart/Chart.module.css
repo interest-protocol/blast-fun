@@ -389,12 +389,12 @@
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
-.compactTools[data-phone-tools] .phoneRanges[data-size][data-stretch] { gap: 0; grid-auto-columns: minmax(0, 1fr); }
-.compactTools[data-phone-tools] .phoneRanges[data-size][data-stretch] button { padding-inline: .125rem; min-inline-size: 0; }
+.compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] { gap: 0; grid-auto-columns: minmax(0, 1fr); }
+.compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] button { padding-inline: .125rem; min-inline-size: 0; }
 .compactTools[data-phone-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 44px; }
 .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { padding-inline: 0; }
-.compactTools[data-phone-tools] .phoneRanges { flex: 1 1 0; min-inline-size: 11rem; }
-.phoneRanges button { padding-inline: .125rem; font-size: .8125rem; }
+.compactTools[data-phone-tools] .quickRanges { flex: 1 1 0; min-inline-size: 11rem; }
+.quickRanges button { padding-inline: .125rem; font-size: .8125rem; }
 .compactTools[data-phone-tools] .phoneTraders, .compactTools[data-phone-tools] .filterTrigger {
   --control-pad-start: 0;
   --control-pad-end: 0;
@@ -403,3 +403,28 @@
 }
 .phoneTraders svg { width: 1.25rem; height: 1.25rem; }
 .phoneTraders[aria-pressed="true"] { color: var(--ink); background: var(--raised); }
+
+/* Pair the range control with the quote at wide widths. Keep the host at the
+   full plot width so candle density is based on the actual drawing area. */
+@media (min-width: 761px) {
+  @container (width >= 46rem) {
+    :global([data-bonding-coin]) .chartHost:has([data-range-tools]) { margin-block-start: -4rem; }
+  }
+  :global([data-bonding-coin]) .compactHead:has([data-range-tools]) {
+    justify-content: flex-end;
+    min-block-size: 3.5rem;
+  }
+  :global([data-bonding-coin]) .compactTools[data-range-tools] {
+    flex: 0 1 22rem;
+    gap: .25rem;
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  .compactTools[data-range-tools] .quickRanges { flex: 1 1 0; min-inline-size: 11rem; }
+  .compactTools[data-range-tools] .quickRanges[data-stretch] button { padding-inline: .25rem; }
+  .compactTools[data-range-tools] .filterTrigger[data-ui-disclosure] { padding-inline: .25rem; }
+  .compactTools[data-range-tools] .tradersLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .compactTools[data-range-tools] .tradersIcon { display: inline-flex; }
+  .compactTools[data-range-tools] .tradersIcon svg { width: 1.125rem; height: 1.125rem; }
+  .compactTools[data-range-tools] .tradersToggle { gap: .25rem; }
+}

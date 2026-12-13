@@ -1,7 +1,7 @@
 import { registerIndicator, registerOverlay, registerYAxis, type Chart } from "klinecharts";
 import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, readableUsd } from "#web/lib/market-format.ts";
-import { capText, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
+import { capText, graduationLabelX, floorBarHeight, FLOOR_VOLUME_SHARE } from "./kline-model.ts";
 
 export const BLAST_CONTINUITY = "blastContinuity";
 export const BLAST_GRADUATION = "blastGraduation";
@@ -10,9 +10,6 @@ export const BLAST_FLOOR_VOLUME = "blastFloorVolume";
 export const BLAST_MARKET_CAP_AXIS = "blastMarketCap";
 /** Per-token USD price with the same precision as the regular price axis. */
 export const BLAST_USD_PRICE_AXIS = "blastUsdPrice";
-/** "Graduated" at 11 px with its 4 px side padding, a little over its measured 60 px. */
-const GRADUATED_CHIP_WIDTH = 64;
-
 /** Text styles for a label drawn straight on the plot, in the axis colour. */
 function plainText(chart: Chart) {
   const { color, family } = chart.getStyles().yAxis.tickText;
@@ -112,12 +109,12 @@ export function registerStudies() {
     },
     // The event's name sits on the time axis, as charting apps mark events, clear of the candles, price marks and legends.
     // Near either edge the chip slides inward, so it is never cut.
-    createXAxisFigures: ({ chart, coordinates, bounding }) => {
+    createXAxisFigures: ({ chart, coordinates, bounding, xAxis }) => {
       const x = coordinates[0]?.x;
       if (x === undefined || x < 0 || x > bounding.width) return [];
       const styles = chart.getStyles();
-      const half = GRADUATED_CHIP_WIDTH / 2;
-      const at = Math.min(Math.max(x, half), bounding.width - half);
+      const at = graduationLabelX(x, bounding.width, xAxis?.getTicks() ?? []);
+      if (at === null) return [];
       return [{ type: "text", attrs: { x: at, y: 4, text: "Graduated", align: "center", baseline: "top" }, styles: { ...plainText(chart), color: styles.overlay.text.color, backgroundColor: styles.yAxis.tickText.color, paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 2, borderRadius: 2 }, ignoreEvent: true }];
     },
   });

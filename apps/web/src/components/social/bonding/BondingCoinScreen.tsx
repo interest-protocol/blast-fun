@@ -89,7 +89,7 @@ import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/
 import styles from "./bonding-coin.module.css";
 import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -163,7 +163,7 @@ function Identity({ page, view, details, verified, compact }: Readonly<{ page: C
     coin={{ key: identity.coinType ?? page.launchId, coinType: identity.coinType ?? undefined, iconUrl: identity.iconUrl || details?.iconUrl || null, round: false }}
     name={identity.name ?? identity.symbol}
     symbol={identity.symbol}
-    status={statusLabel(lifecycle, page.confirmed)}
+    status={compact ? "" : statusLabel(lifecycle, page.confirmed)}
     graduated={lifecycle === "migrated"}
     mark={<><CoinIdentityMarks coinName={identity.name ?? identity.symbol} verified={verified} postQuantum={details?.postQuantum} />{compact && view.venue ? <DexIdentity venue={view.venue} iconOnly size={16} /> : null}</>}
     compact={compact}
@@ -203,7 +203,7 @@ function circulatingSupply(view: View): MarketCapSupply | null {
 /** The 24h price change, from the coin's live stats: undefined while it is still read, null when there is none. */
 function dayPriceChange(changeBps: number | null | undefined): PriceMoveLabel | null | undefined {
   if (changeBps == null) return changeBps;
-  return { value: <>{formatChange(changeBps)} <span>24h price</span></>, direction: priceDirection(changeBps) };
+  return { value: <>{formatChange(changeBps)} <span>24h<span className="sr"> price</span></span></>, direction: priceDirection(changeBps) };
 }
 
 /**
@@ -286,14 +286,6 @@ function PoolMarketPrice({ coinType, streamed, streamJoining, ...price }: Omit<P
   return <MarketPrice {...price} coinType={coinType} changeBps={changeBps} />;
 }
 
-function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
-  if (!view.curve || !view.inputs) return null;
-  return <section className={clsx(styles.card, styles.progressCard, styles.marketStats)} aria-label="Launch progress">
-    <RaiseProgress view={view} tradeId={tradeId} />
-    {children}
-  </section>;
-}
-
 /** The live holder count once a frame carries one; otherwise the read's, so a frame without holders hides no count. */
 function shownHolders(stats: LiveCoinStats | null, read: number | null | undefined): number | null {
   return stats?.holders ?? read ?? null;
@@ -354,12 +346,16 @@ const NOTHING_LEFT = 0n;
  * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
  * true length in the first paint. The look is the board's.
  */
+function bondPercent(progress: number) {
+  return `${progress.toLocaleString("en-US", { maximumFractionDigits: progress > 99.9 || progress < 0.1 ? 2 : 1 })}%`;
+}
+
 function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string | null }>) {
   const { inputs, amount, progress } = view;
   const projected = useBondPreview(inputs?.quoteReserve, inputs?.graduationTarget);
   if (view.lifecycle === "migration_ready") return <div className={styles.migrationState}><strong>Graduation target reached</strong><span>Migration pending</span></div>;
   if (inputs?.quoteReserve == null || inputs.graduationTarget === null) return null;
-  const percent = progress === null ? null : `${progress.toLocaleString("en-US", { maximumFractionDigits: progress > 99.9 || progress < 0.1 ? 2 : 1 })}%`;
+  const percent = progress === null ? null : bondPercent(progress);
   const left = inputs.graduationTarget - inputs.quoteReserve;
   const filling = left > NOTHING_LEFT;
   return <div className={styles.bond}>
@@ -719,9 +715,11 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
 }
 
 function CoinHeaderMetadata({ page, view, details }: Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null }>) {
-  return <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
+  const status = statusLabel(view.lifecycle, page.confirmed);
+  return <><span className={styles.stage}>{status}{status === "Bonding" && view.progress !== null ? ` ${bondPercent(view.progress)}` : null}</span>
+    <HeaderMetadata coinType={view.identity.coinType} createdAt={view.curve?.launch.createdAtMs}
     description={details?.tagline || view.curve?.launch.metadata?.description} creator={coinCreatorAddress(page)}
-    byline={<CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} />;
+    byline={<CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />} /></>;
 }
 
 /**
@@ -775,18 +773,19 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
   streamed: LiveCoinStats | null; identity: ReactNode; metadata: ReactNode; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
-  const facts = view.curve && view.inputs ? <ProgressFacts view={view} tradeId={tradeId} stats={stats} streamed={streamed} /> : null;
-  const overview = graduated ? <GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} /> : (
-    <ProgressCard view={view} tradeId={tradeId}>{phone ? null : facts}</ProgressCard>
-  );
+  const pressure = chart && <CoinPressure view={view} streamed={streamed} compact={phone} />;
+  const overview = graduated
+    ? <><GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} />{pressure}</>
+    : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">
+        <div className={styles.marketStats}><ProgressFacts view={view} tradeId={tradeId} stats={stats} streamed={streamed} /></div>
+        {pressure}
+        <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
+      </section> : pressure;
   return <>
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} metadata={metadata} />} foot={foot}>
-      {chart}
-      {graduated && overview}
-      <CoinPressure view={view} streamed={streamed} compact={phone} />
-    </ChartCard> : price}
-    {(!chart || !graduated) && overview}
-    {phone && !graduated && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
+      <CoinPageRanges value>{chart}</CoinPageRanges>
+      {overview}
+    </ChartCard> : <>{price}{overview}</>}
     {activity}
   </>;
 }

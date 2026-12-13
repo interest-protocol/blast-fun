@@ -237,7 +237,7 @@ function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHe
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
   const headline = <>
-    <span className={coinHeader ? styles.quoteLabel : undefined}>{cap ? "Market cap" : priceLabel}</span>
+    <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={cap ? "" : undefined}>{cap ? "Market cap" : priceLabel}</span>
     <PriceSlot price={lead} reserve={leadReserve} />
     <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;

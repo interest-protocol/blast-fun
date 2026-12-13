@@ -449,8 +449,7 @@ function TradeOptions({ compactSell, holdSellNote, direction, venue, estimate, b
   const slippage = <SlippageChoices bps={bps} disabled={disabled} onChange={setSlippage} />;
   if (compactSell) return <SellQuote {...estimate} bps={bps} slippage={slippage} />;
   return <>
-    <span aria-hidden="true" className={styles.label}>{SLIPPAGE_LABEL}</span>
-    {slippage}
+    <SlippageDisclosure bps={bps}>{slippage}</SlippageDisclosure>
     <TradeEstimate {...estimate} />
     <CurveSellNote direction={direction} hold={holdSellNote} venue={venue} asset={estimate.asset} />
   </>;
@@ -468,6 +467,17 @@ function dockTradePhase(phase: ActionState<unknown>["phase"]) {
 
 function paymentNotes(ready: boolean, note: ReactNode) {
   return ready ? { details: note, notice: null } : { details: null, notice: note };
+}
+
+function SlippageDisclosure({ bps, children }: Readonly<{ bps: bigint; children: ReactNode }>) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return <div className={styles.sellQuote}>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.sellSettings} onClick={() => setOpen(!open)} variant="ghost">
+      <span>{SLIPPAGE_LABEL}</span><span>{bpsPercent(bps)}</span>
+    </DisclosureButton>
+    <Collapse id={id} open={open}>{children}</Collapse>
+  </div>;
 }
 
 function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; disabled: boolean; onChange: (bps: bigint) => void }>) {

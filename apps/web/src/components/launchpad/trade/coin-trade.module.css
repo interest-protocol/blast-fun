@@ -189,3 +189,7 @@
 .rail[data-compact-sell] .actions > .note {
   text-align: center;
 }
+
+/* Keep both directions aligned without leaving a blank status block above the action. */
+.rail:not([data-trade-dock]) .feedback:empty { min-block-size: 0; }
+.rail:not([data-trade-dock]) .curveActions:has(.feedback:empty) { gap: 0; }

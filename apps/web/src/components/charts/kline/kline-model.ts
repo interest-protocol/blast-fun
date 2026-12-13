@@ -281,6 +281,17 @@ export function ticksInside<T extends { coord: number; text: string | number }>(
   });
 }
 
+/** Slide the graduation label along the axis only while it can still touch its line.
+ * If a timestamp takes that space, keep the line and leave the timestamp readable. */
+export function graduationLabelX(x: number, width: number, ticks: readonly { coord: number; text: string | number }[]): number | null {
+  const half = 32; // 11px text with 4px padding on either side
+  const clearances = ticks.map(({ coord, text }) => ({ coord, gap: half + String(text).length * 3.5 + 4 }));
+  const edges = clearances.flatMap(({ coord, gap }) => [coord - gap, coord + gap]);
+  const candidates = [x, half, width - half, ...edges].sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+  return candidates.find(at => at >= half && at <= width - half && Math.abs(at - x) <= half
+    && clearances.every(({ coord, gap }) => Math.abs(at - coord) >= gap)) ?? null;
+}
+
 /** The price axis spans at least this share of the price in view, so a flat line reads as flat. */
 export const MIN_AXIS_SHARE = .02;
 
