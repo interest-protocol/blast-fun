@@ -30,7 +30,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { coinName, coinTickers } from "./launch-review-model";
-import { amountsPending, canStartAnotherLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canStartAnotherLaunchDraft, focusReturnedRecipient, issuesOf, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
 import { lcx, launchSlots } from "./lcx";
@@ -78,6 +78,7 @@ function creatorFeeCopy(draft: LaunchState["draft"]) {
 function creatorWalletRow(state: LaunchState): readonly (readonly [string, ReviewValue])[] {
   const recipient = launchCreatorFeeRecipient(state.draft);
   if (recipient.kind === "account") return [["Recipient", "Your Blast account"]];
+  if (recipient.kind === "x") return [["Recipient", `X · @${recipient.handle}`]];
   const wallet = recipient.kind === "address" ? recipient.address
     : recipient.kind === "publishing_wallet" ? state.selfAddress : null;
   return wallet ? [["Recipient", <CopyAddress key={wallet} copyLabel="Copy recipient address" label="Wallet" value={wallet} />]] : [];
@@ -208,8 +209,11 @@ const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise 
  * while it runs, what was kept while paused (once; the error does not repeat
  * it), the rewards once done. The money sentence sits above Launch, once.
  */
-function sheetNote(done: boolean, running: boolean, opening: boolean): string | null {
-  if (done) return "Your share of fees collects in Portfolio → Rewards.";
+function sheetNote(done: boolean, running: boolean, opening: boolean, draft: LaunchState["draft"]): string | null {
+  if (done) {
+    const recipient = creatorRecipientLabel(draft);
+    return recipient ? `${recipient} can claim creator fees.` : "Your share of fees collects in Portfolio → Rewards.";
+  }
   if (opening) return "Opening your wallet…";
   return running ? "Follow your wallet’s prompts. Each step waits for confirmation." : "Your progress is saved.";
 }
@@ -290,7 +294,7 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
   return (
-    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onClosed={focusReturnedRecipient} onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
@@ -329,7 +333,7 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
   if (!done && state.publishError && !state.saveConflict && !state.selfAddress) {
     return { current, running, note: "Verify your selected wallet to resume launching." };
   }
-  const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
+  const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening, state.draft);
   return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast is publishing and sending the launch ticket to your wallet." : note };
 }
 

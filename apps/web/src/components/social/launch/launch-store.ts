@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, launchCreatorFeeRecipient, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -105,6 +105,9 @@ export type LaunchState = Readonly<{
   publishedLaunchId: string | null;
   /** Advanced's state, here rather than in the card because pressing Launch opens the row holding the first error. */
   advancedOpen: boolean;
+  recipientOpen: boolean;
+  returnToRecipient: boolean;
+  missingCreatorX: string | null;
   advancedRows: readonly LaunchAdvancedRow[];
   descriptionOpen: boolean;
 }>;
@@ -179,6 +182,9 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     deposit: null,
     publishedLaunchId: null,
     advancedOpen: false,
+    recipientOpen: false,
+    returnToRecipient: false,
+    missingCreatorX: null,
     advancedRows: [],
     descriptionOpen: false,
   };
@@ -240,7 +246,8 @@ export const launchStore = Object.freeze({
     // Typing the stored value again is not an edit: a save it would queue
     // writes nothing, and on a publishing draft it is refused and retried.
     if (sameLaunchDraft(state.draft, draft)) return;
-    state = { ...state, draft, dirty: true, editRevision: state.editRevision + 1 };
+    const changedRecipient = draft.creator_fee_recipient !== state.draft.creator_fee_recipient || draft.creator_x_handle !== state.draft.creator_x_handle;
+    state = { ...state, draft, dirty: true, editRevision: state.editRevision + 1, missingCreatorX: changedRecipient ? null : state.missingCreatorX };
     emit();
   },
   touch(path: string): void {
@@ -374,10 +381,27 @@ export function waitingOnPausedCetus(state: Pick<LaunchState, "draft" | "publish
   return cetusPaused() && state.publishing && state.draft.venue === "cetus" && (issue.path === "venue" || issue.path === "pool_fee");
 }
 
-export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum }: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "publishing" | "raiseMinimum">): LaunchIssue[] {
+export const isCreatorRecipientIssue = (issue: LaunchIssue) => issue.path === "creator_fee_recipient" || issue.path === "creator_x_handle";
+
+function creatorXIssue(draft: LaunchDraft, available: boolean, missing: string | null): LaunchIssue[] {
+  const recipient = launchCreatorFeeRecipient(draft);
+  if (recipient.kind !== "x" || (available && missing !== recipient.handle)) return [];
+  return [{
+    section: "fees", path: draft.creator_x_handle === undefined ? "creator_fee_recipient" : "creator_x_handle",
+    message: available ? `X account @${recipient.handle} not found.` : "X unavailable. Use a wallet or try later.",
+  }];
+}
+
+export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum, context, missingCreatorX }: LaunchState): LaunchIssue[] {
   if (!rules) return [];
-  const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview }).map((issue) => pausedCetusIssue(issue, draft, publishing));
+  const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview }).map((issue) => {
+    if (isCreatorRecipientIssue(issue) && draft.creator_fee_recipient?.trim().startsWith("@")) {
+      return { ...issue, message: "Use @ plus 1–15 letters, digits or _" };
+    }
+    return pausedCetusIssue(issue, draft, publishing);
+  });
   if (publishing) return issues;
+  issues.push(...creatorXIssue(draft, context.creator_x_available === true, missingCreatorX));
   issues.push(...coinTextIssues(draft).map((issue): LaunchIssue => ({
     ...issue,
     section: issue.path === "tagline" ? "details" : "coin",
@@ -699,6 +723,7 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   launchStore.set({
     reviewed: true,
     descriptionOpen: state.descriptionOpen || issues.some(issue => issue.path === "description"),
+    recipientOpen: state.recipientOpen || issues.some(isCreatorRecipientIssue),
     ...(row ? { advancedOpen: true, advancedRows: [...new Set([...state.advancedRows, row])] } : {}),
   });
   // Not `goToLaunchStep`: that pushed `#curve` and scrolled the page to the
@@ -707,6 +732,13 @@ export function reviewLaunch(issues: readonly LaunchIssue[]): void {
   // the card is one screen. Bring the field to the creator instead.
   const first = issues.find((issue) => issue.section !== "buy") ?? issues[0];
   if (first) revealLaunchField(first.path);
+}
+
+/** The sheet restores its trigger's focus first. Only then can the recipient keep focus. */
+export function focusReturnedRecipient(): void {
+  if (!state.returnToRecipient || state.sheetOpen) return;
+  launchStore.set({ returnToRecipient: false });
+  revealLaunchField(state.draft.creator_x_handle === undefined ? "creator_fee_recipient" : "creator_x_handle");
 }
 
 /** Let React open the invalid field's section before asking the browser to scroll. */
@@ -745,6 +777,7 @@ export type LaunchAdvancedRow = "curve" | "pool" | "fees";
 
 /** Which row holds a field, so an error can open the row it is in. */
 export function advancedRowOfIssue(issue: LaunchIssue): LaunchAdvancedRow | null {
+  if (isCreatorRecipientIssue(issue)) return null;
   if (issue.section === "curve" || issue.section === "split") return "curve";
   if (issue.section === "pool") return "pool";
   if (issue.section === "fees") return "fees";

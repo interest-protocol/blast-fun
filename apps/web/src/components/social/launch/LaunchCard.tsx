@@ -25,6 +25,7 @@ import { ppmPct } from "@blast/core/web/format.ts";
 import {
   LAUNCH_DESCRIPTION_MAX,
   LAUNCH_HANDLE_MAX,
+  launchCreatorFeeRecipient,
   launchFeeTotalBps,
   LAUNCH_LINK_MAX,
   LAUNCH_VENUES,
@@ -54,7 +55,7 @@ import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
 import { CreatorRecipientField, Field } from "./LaunchForm";
 import { edit, shown, type Form } from "./launch-form-model";
-import { launchFieldsLocked, launchFirstBuyLocked, advancedRowOfIssue, visibleIssues, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
+import { launchFieldsLocked, launchFirstBuyLocked, advancedRowOfIssue, isCreatorRecipientIssue, visibleIssues, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
 import styles from "./launch-card.module.css";
@@ -339,7 +340,31 @@ function advancedWarnings(form: Form) {
   return { feeTotal, allocationIssues, feeRecipientIssues, curveWarning, poolWarning, feeWarning, warning };
 }
 
-function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readonly<{ reset?: ReactNode; form: Form; creatorXAvailable: boolean; ids: string; locked: boolean }>) {
+function CreatorFees({ form, locked }: Readonly<{ form: Form; locked: boolean }>) {
+  const { draft, recipientOpen, context } = form.state;
+  const recipient = launchCreatorFeeRecipient(draft);
+  const available = context.creator_x_available === true;
+  const fallback = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
+  const issue = form.issues.find(isCreatorRecipientIssue);
+  const mark = <><XMark /><span className="sr-only">X </span></>;
+  const value = recipient.kind === "x" ? <>{mark}@{recipient.handle}</>
+    : recipient.kind === "address" ? creatorRecipientLabel(draft)
+    : available && !locked ? <>{recipient.kind === "account" ? "Blast account" : "Your wallet"} or {mark}<span className={styles.account}>account</span></> : fallback;
+  return (
+    <AdvancedRow
+      locked={locked}
+      name="Creator fees"
+      open={recipientOpen}
+      onToggle={() => launchStore.set({ recipientOpen: !recipientOpen })}
+      value={value}
+      warning={issue ? "Check recipient" : undefined}
+    >
+      <CreatorRecipientField form={form} xAvailable={available} />
+    </AdvancedRow>
+  );
+}
+
+function AdvancedSection({ form, ids, locked, reset }: Readonly<{ reset?: ReactNode; form: Form; ids: string; locked: boolean }>) {
   const id = useId();
   const { advancedOpen: advOpen, advancedRows } = form.state;
   const { draft } = form.state;
@@ -497,7 +522,6 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
           </div>
           <CrErr message={feeTotal === 10_000 ? "" : `${feeTotal > 10_000 ? "Reduce" : "Increase"} the split by ${pct(Math.abs(10_000 - feeTotal)).slice(0, -1)} percentage points.`} path="fee_total" />
           {feeRecipientIssues.map(issue => <CrErr key={issue.path} message={issue.message} path={issue.path} />)}
-          <CreatorRecipientField form={form} xAvailable={creatorXAvailable} />
         </AdvancedRow>
         {reset}
       </Collapse>
@@ -575,12 +599,10 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
 export function LaunchCard({
   form,
   reset,
-  creatorXAvailable = false,
   onLogo,
 }: Readonly<{
   form: Form;
   reset?: ReactNode;
-  creatorXAvailable?: boolean;
   onLogo: (file: File) => void;
 }>) {
   const ids = useId();
@@ -635,10 +657,11 @@ export function LaunchCard({
         <div><dt>{creatorRecipientLabel(draft) ? "Creator fee share" : <>Your <span className={styles.detail}>pool </span>fee share</>}</dt><dd>{pct(draft.creator_fee_bps)}</dd></div>
       </dl>
       <div className={styles.options}>
+        <CreatorFees form={form} locked={locked} />
         <FirstBuy form={form} id={`${ids}-buy`} unit={unit} />
         <QuantumRow state={state} />
       </div>
-      <AdvancedSection creatorXAvailable={creatorXAvailable} form={form} ids={ids} locked={locked} reset={reset} />
+      <AdvancedSection form={form} ids={ids} locked={locked} reset={reset} />
       <LaunchAction form={form} />
     </div>
   );

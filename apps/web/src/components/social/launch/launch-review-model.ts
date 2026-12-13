@@ -1,7 +1,7 @@
 import type { LaunchIssue } from "@blast/core/modules/social/launch/model.ts";
 import { cetusPaused, CETUS_MOVED_NOTE, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
-import { QUOTE_PRICE_MISSING, type LaunchState } from "./launch-store";
+import { isCreatorRecipientIssue, QUOTE_PRICE_MISSING, type LaunchState } from "./launch-store";
 
 /**
  * What to name in "Fix … to launch." — the places a creator can see on the
@@ -12,7 +12,10 @@ import { QUOTE_PRICE_MISSING, type LaunchState } from "./launch-store";
  */
 const FIX_PLACE: Readonly<Record<LaunchIssue["section"], string>> = { coin: "the coin", curve: "graduation", split: "graduation", pool: "the pool", fees: "the fees", details: "the links", buy: "the first buy" };
 
-const fixPlace = (issue: LaunchIssue): string => (issue.path === "description" ? "the description" : FIX_PLACE[issue.section]);
+const fixPlace = (issue: LaunchIssue): string => {
+  if (isCreatorRecipientIssue(issue)) return "the fee recipient";
+  return issue.path === "description" ? "the description" : FIX_PLACE[issue.section];
+};
 
 /**
  * Why Launch is disabled, in one line that names only what is missing:

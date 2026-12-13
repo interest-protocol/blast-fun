@@ -344,9 +344,11 @@ export function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: For
   const path = draft.creator_x_handle === undefined ? "creator_fee_recipient" : "creator_x_handle";
   const value = draft.creator_fee_recipient ?? (recipient.kind === "x" ? `@${recipient.handle}` : draft.creator_x_handle ?? "");
   const error = shown(form, path);
-  const label = "Creator fee recipient (optional)";
-  // No sentence under the control (Jose, 2026-12-11): the placeholder says what to type.
-  const hint = xAvailable ? "Sui address or @handle" : "Sui address";
+  const label = xAvailable ? "Sui address or X @handle" : "Sui address";
+  const hint = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
+  const help = recipient.kind === "x" || recipient.kind === "address"
+    ? "Includes coin editing rights."
+    : !xAvailable && !form.state.publishing ? "X accounts are currently unavailable." : null;
   function edit(value: string | number) {
     const input = String(value);
     // Keep an oversized paste invalid instead of clipping it to a valid destination.
@@ -360,10 +362,10 @@ export function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: For
     });
   }
   return (
-    <CrField error={<CrErr message={error} path={path} />} htmlFor={id} label={label}>
-      <CrIn bad={Boolean(error)} id={id} label={label}
+    <CrField error={<CrErr message={error} path={path} />} help={error ? null : help} helpId={`${id}-help`} htmlFor={id} label={label}>
+      <CrIn bad={Boolean(error)} describedBy={help && !error ? `${id}-help` : undefined} id={id} label={label}
         onLeave={launchStore.touch} onValue={edit}
-        path={path} placeholder={recipient.kind === "account" ? "Your Blast account" : hint} size="lg" type="text" value={value} />
+        path={path} placeholder={hint} size="lg" type="text" value={value} />
     </CrField>
   );
 }

@@ -64,6 +64,41 @@ function lockedAt(html: string, mark: string): boolean {
   return open.some(Boolean);
 }
 
+test("creator fees use the publishing wallet by default and preserve legacy Blast accounts", () => {
+  const base = ready({ recipientOpen: true });
+  const context = { ...base.context, creator_x_available: true };
+  const draft = { ...base.draft, creator_fee_recipient: "" };
+  const html = card({ ...base, context, draft });
+  assert.match(html, /placeholder="Your wallet"/);
+  assert.match(html, /Sui address or X @handle/);
+  const { creator_fee_recipient, ...legacy } = draft;
+  assert.equal(creator_fee_recipient, "");
+  assert.match(card({ ...base, context, draft: legacy }), /placeholder="Your Blast account"/);
+  assert.match(card({ ...base, context, draft: { ...legacy, creator_x_handle: "Mira" } }), /@Mira/i);
+  assert.doesNotMatch(card(base), /Sui address or X @handle/);
+});
+
+test("a missing X recipient opens its own editor and clears only when the recipient changes", () => {
+  const base = ready();
+  const draft = { ...base.draft, creator_fee_recipient: "@Mira", x_handle: "Coin" };
+  const context = { ...base.context, creator_x_available: true };
+  const state = { ...base, context, draft, missingCreatorX: "Mira" };
+  launchStore.reset(state);
+  reviewLaunch(issuesOf(state));
+  assert.ok(launchStore.get().recipientOpen);
+  assert.equal(launchStore.get().advancedOpen, false);
+  assert.match(text(card(launchStore.get())), /X account @Mira not found/);
+  launchStore.edit(draft => ({ ...draft, x_handle: "Other" }));
+  assert.equal(launchStore.get().missingCreatorX, "Mira");
+  launchStore.edit(draft => ({ ...draft, creator_fee_recipient: "@Other" }));
+  assert.equal(launchStore.get().missingCreatorX, null);
+  assert.deepEqual(issuesOf(launchStore.get()), []);
+  const off = { ...state, context: { ...context, creator_x_available: false } };
+  assert.match(issuesOf(off)[0]!.message, /X unavailable/);
+  assert.deepEqual(issuesOf({ ...off, publishing: true }), [], "an already pinned recipient can resume");
+  launchStore.reset(base);
+});
+
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
   for (const label of ["Name", "Ticker", "X", "Telegram", "Site", "Opening FDV 327.07 SUI", "Graduation FDV 4.8K SUI", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
@@ -74,15 +109,14 @@ test("the one page asks for the picture, the name, the ticker, the links, the pa
   assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at|Graduates at/);
 });
 
-test("Advanced holds every parameter the contracts let a creator choose, and nothing explains itself twice", () => {
+test("the recipient is directly accessible before the three Advanced settings", () => {
   const html = card(ready());
   for (const row of ["Description", "Graduation", "Pool", "Fees"]) assert.match(text(html), new RegExp(`${row} `), row);
   for (const field of ["Curve allocation", "Pool allocation", "Holders", "Back into the pool", "Burned", "Adds up to"]) {
     assert.match(text(html), new RegExp(field), field);
   }
-  // Every row is a real button, so a keyboard opens it.
-  assert.equal((html.match(/class="[^"]*advRow/g) ?? []).length, 3);
-  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*class="[^"]*advRow/);
+  const rows = [...html.matchAll(/<button[^>]*aria-expanded="false"[^>]*class="[^"]*advRow[^>]*>(.*?)<\/button>/g)];
+  assert.deepEqual(rows.map(row => text(row[1]!).trim().split(" ")[0]), ["Creator", "Graduation", "Pool", "Fees"]);
 });
 
 test("the pair row shows two coins and holds the rest behind More, with its own search", () => {

@@ -16,6 +16,7 @@ export function resetLaunch() { saved = undefined; }
 export const launchRoutes: Route[] = [
   { method: "GET", path: "/api/social/launch-context", handle: () => json({
     rules: launchRules, publish: { available: true, reasons: [] },
+    creator_x_available: true,
     post_quantum: { worker: "0x" + "9".repeat(64), fee_mist: "2500000000" },
   }) },
   { method: "GET", path: "/api/social/me/launches", handle() {
