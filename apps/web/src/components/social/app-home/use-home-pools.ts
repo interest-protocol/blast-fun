@@ -27,7 +27,7 @@ export type HomePools = Readonly<{
   arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>;
   health: StreamHealth;
   poolReady: boolean;
-  tracking: boolean;
+  trackedPools: string;
   /** The pools of the rows in view. A change applies after `POOL_SET_DELAY_MS` plus jitter; the first at once. */
   setPools: (pools: readonly string[]) => void;
 }>;
@@ -224,5 +224,5 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
     }
   }
   return { curves, launches: launchState.launches, stats: flush.stats, trails: flush.trails, arrivals: flush.arrivals,
-    health: currentStatus?.health ?? "live", poolReady: currentStatus?.ready ?? false, tracking: enabled && !!poolList, setPools };
+    health: currentStatus?.health ?? "live", poolReady: currentStatus?.ready ?? false, trackedPools: enabled ? poolList : "", setPools };
 }

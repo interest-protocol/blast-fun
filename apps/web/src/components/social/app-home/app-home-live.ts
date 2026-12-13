@@ -485,22 +485,34 @@ function mergeLaneCoinStats(previous: HomeLaneStat | undefined, next: HomeLaneSt
   return older ? mergeHomeLaneStat(next, previous) : mergeHomeLaneStat(previous, next);
 }
 
-function mergeLaneView(merged: Map<string, HomeLaneStat>, view: HomeLaneView, markets?: ReadonlyMap<string, string | null>) {
+type RetainedMarket = { pool: string | null; closed: boolean };
+
+function mergeLaneView(merged: Map<string, HomeLaneStat>, view: HomeLaneView, markets?: ReadonlyMap<string, RetainedMarket>) {
   for (const coin of view.coins.values()) {
     const stat = coin.s;
-    if (stat.k === 0 && !hasLaneObservations(stat)) continue;
     const key = statKey(coin.coin);
-    if (markets && (!coin.pool || markets.get(key) !== coin.pool)) continue;
+    if (markets) {
+      const market = markets.get(key);
+      if (!market || !coin.pool || market.pool !== coin.pool) continue;
+      // The indexed stage can close a curve even before it streams a price.
+      if (coin.pool.startsWith("blast_curve:") && (curveComplete(coin.cl) || curveComplete(stat.l))) market.closed = true;
+    }
+    if (stat.k === 0 && !hasLaneObservations(stat)) continue;
     merged.set(key, mergeLaneCoinStats(merged.get(key), stat));
   }
 }
+
+const EMPTY_STAT: LiveStat = {
+  checkpoint: 0, atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null,
+  holders: null, holdersAtMs: null, progressBps: null, windows: {},
+};
 
 /** Merge observations for coins that appear in more than one lane. */
 export function laneStats(views: LaneViews, retainedFor?: Board): LiveStats {
   // While HTTP owns the rows, keep observations only for the same market.
   // A stale lane cannot move a curve to Graduated without a matching DEX row.
-  const markets = retainedFor && new Map(APP_HOME_COLUMNS.flatMap((column) =>
-    retainedFor[column].map((row) => [statKey(row.coin_type), rowPool(row)] as const)));
+  const markets = retainedFor && new Map<string, RetainedMarket>(APP_HOME_COLUMNS.flatMap((column) =>
+    retainedFor[column].map((row) => [statKey(row.coin_type), { pool: rowPool(row), closed: false }] as const)));
   const merged = new Map<string, HomeLaneStat>();
   for (const lane of APP_HOME_COLUMNS) {
     const view = views[lane];
@@ -510,6 +522,12 @@ export function laneStats(views: LaneViews, retainedFor?: Board): LiveStats {
   for (const [key, stat] of merged) {
     const live = laneStat(stat);
     if (live) stats.set(key, retainedFor ? { ...live, lifecycle: null } : live);
+  }
+  // Closure is irreversible for this pool. A retained frame cannot name its
+  // replacement, so wait in Bonding for the authoritative DEX row.
+  if (!markets) return stats;
+  for (const [key, market] of markets) {
+    if (market.closed) stats.set(key, { ...(stats.get(key) ?? EMPTY_STAT), lifecycle: "migration_ready" });
   }
   return stats;
 }
@@ -545,10 +563,7 @@ function newerPoolMarket(lane: LiveStat, pool: LiveStat): Partial<LiveStat> | nu
 export function withLegacyPoolMetrics(lanes: LiveStats, pools: LiveStats, poolOwnsMarket = false): LiveStats {
   const stats = new Map(lanes);
   for (const [key, pool] of pools) {
-    const lane = lanes.get(key) ?? {
-      checkpoint: 0, atMs: 0, lifecycle: null, marketCapUsd: null, changeBps: null,
-      holders: null, holdersAtMs: null, progressBps: null, windows: {},
-    };
+    const lane = lanes.get(key) ?? EMPTY_STAT;
     const observedPoolHolders = pool.holdersAtMs !== null && (lane.holdersAtMs === null ||
       (pool.holdersAtMs >= lane.holdersAtMs && (pool.holdersCheckpoint ?? 0) >= (lane.holdersCheckpoint ?? 0)));
     const day = newerVolume(lane.dayVolume, pool.dayVolume);

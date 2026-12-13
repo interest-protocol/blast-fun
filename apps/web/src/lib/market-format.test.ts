@@ -72,6 +72,7 @@ test("a headline market cap reads in whole dollars from $10 to $1K and never rou
 
 test("a large phone ticker leaves room for the symbol without abbreviating trade descriptions or tiny amounts", () => {
   assert.equal(tickerAmount(9_999_999_999.5, "USDC", "compact"), "10B USDC");
+  assert.equal(tickerAmount(9_999_999_999.5, "USDC", "detail"), "9,999,999,999.5 USDC");
   assert.equal(tickerAmount(1_234_567, "SUI", "compact"), "1.23M SUI");
   assert.equal(tickerAmount(1_234_567, "SUI"), "1,234,567 SUI");
   assert.equal(tickerAmount(0.000000001, "SUI", "compact"), "0.000000001 SUI");

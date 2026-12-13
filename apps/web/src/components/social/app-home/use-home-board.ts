@@ -30,9 +30,12 @@ import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, stat
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
-import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
+import { useHomeLive, type Arrival } from "./use-home-live";
+import { useStreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
+
+export type { StreamWord } from "./use-stream-word";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -267,13 +270,15 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
-  const ready = laneless ? pools.poolReady : lanesLive.laneReady;
-  const streamWord = useStreamWord(followed.length > 0 && (!laneless || pools.tracking), live.health, ready, () => void read.refetch({ cancelRefetch: false }));
-
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [inView, observeRow] = useRowsInView();
   const viewed = useMemo(() => board && usesPools ? viewedPools(board, inView) : [], [board, usesPools, inView]);
   const poolKey = viewed.join(",");
+  // The visible rows need coverage even before the subscription is applied.
+  // Readiness for the previous viewport cannot clear an active warning.
+  const source = laneless ? poolKey : followed.join(",");
+  const ready = laneless ? pools.trackedPools === poolKey && pools.poolReady : lanesLive.laneReady;
+  const streamWord = useStreamWord(source, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
   const { setPools } = pools;
   // `viewed` is read through its key: a new board with the same pools sets nothing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -474,32 +479,6 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
   }, [publish]);
   useEffect(() => () => observer.current?.disconnect(), []);
   return [keys, observe];
-}
-
-/** Brief initial joins are silent. Recovery requires published data, not just an open socket. */
-export type StreamWord = "Reconnecting" | "Syncing" | "Live" | null;
-function useStreamWord(enabled: boolean, health: StreamHealth, ready: boolean, refetch: () => void): StreamWord {
-  const phase = !enabled ? "off" : ready ? "ready" : "joining";
-  const [seen, setSeen] = useState(phase);
-  const [notice, setNotice] = useState<StreamWord>(null);
-  if (phase !== seen) {
-    setSeen(phase);
-    setNotice(phase === "ready" && notice === "Syncing" ? "Live" : null);
-  }
-  const onBack = useEffectEvent(refetch);
-  useEffect(() => {
-    if (phase === "joining" && !notice) {
-      const timer = window.setTimeout(() => setNotice("Syncing"), 1_500);
-      return () => window.clearTimeout(timer);
-    }
-    if (notice !== "Live") return;
-    onBack();
-    const timer = window.setTimeout(() => setNotice(null), 2_000);
-    return () => window.clearTimeout(timer);
-  }, [phase, notice]);
-  if (!enabled || !notice) return null;
-  if (ready) return notice === "Live" ? "Live" : null;
-  return notice === "Syncing" ? (health === "down" ? "Reconnecting" : "Syncing") : null;
 }
 
 /** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */

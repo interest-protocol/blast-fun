@@ -524,7 +524,25 @@ test("retained lane prices follow the same pool without promoting an HTTP curve 
   assert.equal(retained.get(statKey(coin(2).coin_type))?.marketCapUsd, "17000.00");
   const board = liveBoard(read, [], retained);
   assert.deepEqual(board.graduated, []);
-  assert.deepEqual(board.new.map(rowPool), read.new.map(rowPool));
+  assert.deepEqual(board.new.map(rowPool), [read.new[0]!.pool_key], "only the matching curve closed");
+});
+
+test("retained closure bars trading even when the previous HTTP board still offers the curve", () => {
+  const curve = coin(2, { venue: "blast_curve", tradable: true, decimals: 9, name: "Coin" });
+  const read = { new: [curve], graduating: [curve], graduated: [] };
+  for (const event of [
+    laneCoin(2, 0, { cl: "migration_ready", s: stat({ k: 0, h: null }) }),
+    laneCoin(2, 0, { s: stat({ l: "migration_ready", p: 10_000 }) }),
+    laneCoin(2, 0, { s: stat({ l: "migrated", p: 10_000 }) }),
+  ]) {
+    const retained = laneStats({ graduating: view([event]) }, read);
+    const board = liveBoard(read, [], retained);
+    const row = board.graduating[0]!;
+    assert.equal(rowBuy(row, { amount: "1", pay: "sui", slippageBps: 100 }, NOW, true, null), null);
+    assert.deepEqual(board.new, []);
+    assert.deepEqual(board.graduated, []);
+    assert.equal(rowPool(row), curve.pool_key);
+  }
 });
 
 test("a retained fallback can close the curve but only a confirmed DEX row can enable Swap", () => {

@@ -5,7 +5,7 @@ import { useState, type FocusEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
 
-import { tickerAmount } from "#web/lib/market-format.ts";
+import { COMPACT_TICKER_MIN, tickerAmount } from "#web/lib/market-format.ts";
 
 import { InfoIcon } from "../../../Icons.tsx";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
@@ -125,7 +125,8 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
   const roll = useRoll(buy, names);
   const age = keptAge(buy, fresh, nowMs);
   const action = buy ? tradeAction(buy) : null;
-  const trade = buy?.details && action ? { action, details: buy.details, fee: buy.fee } : null;
+  const trade = buy && action && (buy.details || buy.amount >= COMPACT_TICKER_MIN)
+    ? { action, details: buy.details, fee: buy.fee } : null;
   return (
     <div className={`${styles.wrap} ${styles.live}`} data-home-live-trade="">
       {buy && roll.current && !held ? (
@@ -224,12 +225,12 @@ function keptAge(buy: PhoneTickerBuy | null, fresh: boolean, nowMs: number | und
 }
 
 function tradeAction(buy: PhoneTickerBuy) {
-  const amount = tickerAmount(buy.amount, buy.pay);
+  const amount = tickerAmount(buy.amount, buy.pay, "detail");
   if (buy.verb === "sold") return `${buy.who.name} sold ${buy.coin.name} for ${amount}`;
   return `${buy.who.name} ${buy.verb} ${amount} of ${buy.coin.name}`;
 }
 
-type TickerDetails = Readonly<{ action: string; details: string; fee?: string }>;
+type TickerDetails = Readonly<{ action: string; details?: string; fee?: string }>;
 
 function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
   const [selected, setSelected] = useState<TickerDetails | null>(null);
@@ -241,7 +242,7 @@ function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
     <KitPopoverTrigger render={<IconButton className={styles.info} aria-label="Trade details" size="lg"><InfoIcon /></IconButton>} />
     <KitPopoverPopup className={styles.detail} aria-label="Trade details">
       <strong>{selected?.action}</strong>
-      <span>{selected?.details}</span>
+      {selected?.details ? <span>{selected.details}</span> : null}
       {selected?.fee ? <span>{selected.fee}</span> : null}
     </KitPopoverPopup>
   </KitPopover>;
@@ -254,7 +255,7 @@ function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: str
     <b className={`ticker ${styles.symbol}`} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (
-    <span aria-hidden="true" className={className}>
+    <span aria-hidden="true" className={className} data-long-symbol={buy.coin.symbol.length > 16 || undefined}>
       {/* With no picture or tone the ball would only repeat a letter ("0", "A"), so it goes. */}
       {buy.who.avatar || buy.who.tone ? <AvatarBall name={buy.who.name} size="xs" src={buy.who.avatar} tone={buy.who.tone} /> : null}
       {/* Keyed by the name so a wallet named mid-fill fades in rather than snapping (`PhoneTicker.module.css`). */}

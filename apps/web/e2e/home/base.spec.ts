@@ -181,6 +181,10 @@ test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when
     const worst = await measure("phone-ticker-worst");
     assert.ok(worst.lines <= 3, `${width}: a large amount leaves room for the ticker`);
     assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
+    await page.getByRole("button", { name: "Trade details" }).click();
+    const details = page.getByRole("dialog", { name: "Trade details" });
+    await details.getByText(/9,999,999,999\.5 USDC/).waitFor();
+    await page.keyboard.press("Escape");
   }
 });
 

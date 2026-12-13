@@ -35,7 +35,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
       curves: new Map(),
       health: "live",
       poolReady: false,
-      tracking: false,
+      trackedPools: "",
       launches: [],
       setPools: noop,
       stats: new Map(),
