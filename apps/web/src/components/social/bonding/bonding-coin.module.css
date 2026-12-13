@@ -804,3 +804,26 @@
   .page[data-bonding-coin] .tradeDock button { border-radius: 999px; }
   .details[id] { scroll-margin-block-start: 5rem; }
 }
+
+.page[data-bonding-coin] .marketChart > .marketStats { padding: .875rem .5rem; background: transparent; }
+.page[data-bonding-coin] .marketChart > .pressure { margin-inline: var(--coin-chart-heading-inset, .5rem); }
+@media (min-width: 761px) {
+  .page[data-bonding-coin] .marketChart { background: transparent; box-shadow: inset 0 0 0 1px var(--hair); }
+  .page[data-bonding-coin] .terminalHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "identity metadata" "price currency";
+    row-gap: .625rem;
+  }
+  .page[data-bonding-coin] .headerMetadata { max-inline-size: 34rem; justify-content: flex-end; }
+  .page[data-bonding-coin] .quoteLabel { flex-basis: auto; }
+  .page[data-bonding-coin] .quote { flex-basis: auto; }
+  .page[data-bonding-coin] .headerPrice .quote strong { font-size: 2.25rem; }
+  .page[data-bonding-coin] .marketChart > .marketStats .stats { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); margin: 0; }
+  .page[data-bonding-coin] .marketChart > .marketStats dd { font-size: 1.125rem; }
+}
+@media (min-width: 761px) {
+  @container (width < 44rem) {
+    .page[data-bonding-coin] .marketChart .terminalHeader { grid-template-areas: "identity currency" "metadata metadata" "price price"; }
+    .page[data-bonding-coin] .marketChart .headerMetadata { justify-content: flex-start; }
+  }
+}

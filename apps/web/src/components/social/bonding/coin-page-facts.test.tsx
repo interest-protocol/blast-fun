@@ -166,7 +166,7 @@ test("Top 10 is the ten largest wallets' share, not the dev's", () => {
  * support. Liquidity is the reason it has to be this way round and not a row with dashes in it: a
  * coin on its curve has no pool, so there is no depth to report, which is not a depth of zero.
  *
- * The chips and the pressure band are in the chart header and are drawn for both, so this is a
+ * The chips and the pressure band are in the chart card and are drawn for both, so this is a
  * statement about the row, not about live figures on a curve coin.
  */
 test("a coin still on its curve draws the progress block, not the market row", () => {
