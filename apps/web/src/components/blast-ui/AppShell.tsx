@@ -42,7 +42,7 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, SETTINGS_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, profileCallsignOf, profilePath, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
 import { CoinPageWalletContext } from "./CoinPageWallet";
@@ -438,7 +438,7 @@ function shellHeaderViewer({
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
   return {
     account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
-    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signedIn ? SETTINGS_PATH : signInHref,
+    ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signInHref,
     phoneLoading: Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending",
   };
 }
