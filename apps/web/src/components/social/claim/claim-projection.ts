@@ -4,7 +4,14 @@ import type { Claims } from "./use-claims";
 
 /** The same presale can owe independent deliveries to two linked wallets. */
 export function walletClaims(claims: Claims, address?: string | null): Claims {
-  if (!address) return claims;
+  if (address === undefined) return claims;
+  if (!address) return {
+    ...claims,
+    supports: kind => kind !== "claim_tokens" && kind !== "claim_refund" && claims.supports(kind),
+    run: target => {
+      if (target.kind !== "claim_tokens" && target.kind !== "claim_refund") claims.run(target);
+    },
+  };
   const scoped = (key: string) => key.startsWith("tokens:") || key.startsWith("refund:") ? key + ":" + address : key;
   return {
     ...claims,

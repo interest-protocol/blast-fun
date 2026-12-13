@@ -143,16 +143,19 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
-  const { currentOwner, reserve, busy, clearBusy, pendingSale, spent, nextId, enqueue, recheckPendingSale, onSettled, bindOwner, bindReplan } = usePortfolioSales();
+  const { isOwner, reconcile, reserve, busy, clearBusy, pendingSale, spent, nextId, enqueue, recheckPendingSale, onSettled, bindOwner, bindReplan } = usePortfolioSales();
   useLayoutEffect(() => bindOwner(owner), [bindOwner, owner]);
   const { amountsHidden: hidden } = useShellPrefs();
   const signedIn = viewer.signedIn;
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
   const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
-  const { state, coins, holdingsReady, positions, liveMarks, holdingsError } = usePortfolioFigures({
+  const { state, coins, holdingsReady, positions, liveMarks, holdingsError, snapshot, readAt } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
   });
+  useEffect(() => {
+    if (owner && holdingsReady && snapshot && spent.size) reconcile(owner, snapshot, readAt);
+  }, [holdingsReady, owner, readAt, reconcile, snapshot, spent]);
   const ticks = useTicks(state, coins);
 
   const { onOpenChange } = input;
@@ -202,7 +205,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const scopedKey = saleKey(owner, key);
     if (!reserve(scopedKey)) return;
     const sameViewer = captureViewer();
-    const isCurrentViewer = () => sameViewer() && currentOwner() === owner;
+    const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
     const plan = planNow(coin) ?? await resolve(coin);
@@ -241,7 +244,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       payout: quick.pay,
       amount: atomsDecimal(atoms, coin.decimals),
       slippageBps: quick.slippageBps,
-      from,
+      from, readAt,
     };
     if (plan.route === "swap") {
       void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
@@ -389,7 +392,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
-  return { state, coins, liveMarks, holdingsReady, holdingsError, positions: state.status === "unavailable" ? "unavailable" as const : positions };
+  return { state, coins, liveMarks, holdingsReady, holdingsError, snapshot: holdings?.coins, readAt: dataUpdatedAt, positions: state.status === "unavailable" ? "unavailable" as const : positions };
 }
 
 /** The phone sheet once the read is in. */

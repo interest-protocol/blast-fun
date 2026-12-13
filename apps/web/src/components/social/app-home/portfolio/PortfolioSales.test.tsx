@@ -23,17 +23,26 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
   try {
     await route("header");
     const drawer = queue!;
+    const closeHeader = drawer.bindOwner(owner);
+    const closePage = drawer.bindOwner(owner);
+    closeHeader();
+    assert.equal(drawer.isOwner(owner), true);
+    const closeOther = drawer.bindOwner("another signer");
+    assert.equal(drawer.isOwner(owner), false);
+    closeOther();
+    assert.equal(drawer.isOwner(owner), true);
     await act(() => { assert.equal(drawer.reserve(key), true); });
     const job: SellJob = {
       owner, walletAddress: "signer", isCurrentViewer: () => true, id: drawer.nextId(), key: "coin",
       coin: { coin_type: "coin", symbol: "K", decimals: 0, icon_url: null }, amount: "20",
-      atoms: 20n, from: "50", payout: "usdc", slippageBps: 100,
+      atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100,
     };
     await route("profile");
     assert.equal(queue!.busy.has(key), true);
     assert.equal(queue!.reserve(key), false);
     await act(() => drawer.onSettled(job, { kind: "ok", sent: true, digest: "fixture", recheck: async () => "failed" }));
     await route("header");
+    await act(() => queue!.reconcile(owner, [], 101));
     const pending = queue!.pendingSale(key);
     assert.ok(pending);
     assert.equal(unsold("50", queue!.spent.get(key)), "30");
@@ -41,6 +50,13 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     await act(async () => { await queue!.recheckPendingSale(key, () => true, pending); });
     assert.equal(queue!.pendingSale(key), undefined);
     assert.equal(unsold("50", queue!.spent.get(key)), "50");
+    await act(() => queue!.onSettled({ ...job, id: queue!.nextId() }, { kind: "ok", sent: false, digest: "second" }));
+    await act(() => queue!.reconcile(owner, [], 99));
+    assert.equal(unsold("50", queue!.spent.get(key)), "30");
+    await act(() => queue!.reconcile(owner, [], 101));
+    assert.equal(unsold("50", queue!.spent.get(key)), "50", "a later deposit of the original amount is fully available");
+    closePage();
+    assert.equal(drawer.isOwner(owner), false);
   } finally {
     await act(() => root.unmount());
   }

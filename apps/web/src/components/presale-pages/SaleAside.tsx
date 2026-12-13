@@ -23,7 +23,7 @@ import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { useViewerFollow, useViewerStateStore } from "#web/components/social/ViewerState.tsx";
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
-import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
+import { ClaimButton, usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { CspStyles } from "./csp-style";
 import { cx, presaleSlots } from "./cx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -402,7 +402,7 @@ export function SaleAside({
   const hostKit = useCommitKit();
   const queries = useAppQueryClient();
   const reread = useCallback(() => { setReads((count) => count + 1); void queries.invalidateQueries({ queryKey: presaleDetailQuery(detail.presale.presale_id).queryKey }); }, [queries, detail.presale.presale_id]);
-  const claims = useToastedClaims(claim ?? hostClaim, { onSettled: reread });
+  const claims = usePresaleClaims(claim ?? hostClaim, { onSettled: reread });
   const trading = detail.presale.phase === "trading";
   return (
     <>

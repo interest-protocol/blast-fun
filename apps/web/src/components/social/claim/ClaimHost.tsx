@@ -98,7 +98,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
     };
     // Refunds, tokens, vested shares (P-13), presale creator actions, launch creator fees (LP-12) and creator rights (LP-17).
     const kinds: readonly ClaimKind[] = [...SOCIAL_CLAIM_KINDS, ...LAUNCH_CLAIM_KINDS, CREATOR_CAPS_KIND];
-    return Object.assign(path, { kinds });
+    return Object.assign(path, { kinds, requiresWallet: true });
   }, [captureViewer, getAccessToken, play, presaleDeployed, queries, signedIn]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;

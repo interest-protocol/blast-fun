@@ -10,6 +10,11 @@ import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast, type ToastOptions } from "#web/components/blast-ui/Toasts.tsx";
 import { EXPLORER_NAMES, explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { claimButtonText, claimRefusalDescription, type ClaimPath, type ClaimTarget, type ClaimView } from "./claims.ts";
+import { useQuery } from "@tanstack/react-query";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSocialViewer } from "../SignInGate";
+import { walletIdentityQuery, walletIdentityScope } from "../queries";
+import { walletClaims } from "./claim-projection";
 import { useClaimsController, type Claims } from "./use-claims.tsx";
 
 import styles from "./ClaimButton.module.css";
@@ -135,4 +140,17 @@ export function useToastedClaims(
     [explorer, onSettled, toast, toastRefusals, mobileTargetId],
   );
   return useClaimsController(path, settled);
+}
+
+/** The shell runner uses the same wallet key across Profile, Backed, sale details and Blast mode. */
+export function usePresaleClaims(path: ClaimPath | undefined, options?: Parameters<typeof useToastedClaims>[1]) {
+  const viewer = useSocialViewer();
+  const enabled = Boolean(path?.requiresWallet && viewer.signedIn && !viewer.sessionPending);
+  const identity = useQuery({
+    ...walletIdentityQuery(walletIdentityScope(viewer), viewer.getAccessToken ?? (async () => null)),
+    enabled,
+  }, useAppQueryClient());
+  const claims = useToastedClaims(path, options);
+  if (!path?.requiresWallet) return claims;
+  return walletClaims(claims, enabled && !identity.isError ? identity.data?.address ?? null : null);
 }

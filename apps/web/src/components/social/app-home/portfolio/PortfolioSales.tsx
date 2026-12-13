@@ -7,6 +7,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { NOT_SOLD } from "../quick-swap";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast";
+import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner";
 import type { TradeSettlement } from "../../trade/trade-kit";
@@ -15,11 +16,16 @@ const importSellRunner = () => import("./SellRunner");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
 const pendingStatus = async (): Promise<TradeSettlement> => "pending";
 
-function releaseSale(current: ReadonlyMap<string, Spent>, job: SellJob): ReadonlyMap<string, Spent> {
+type Reservation = Spent & Readonly<{ owner: string; coin: string; readAt: number }>;
+
+function releaseSale(current: ReadonlyMap<string, Reservation>, job: SellJob): ReadonlyMap<string, Reservation> {
   const key = saleKey(job.owner, job.key);
   const previous = current.get(key);
   if (!previous || previous.from !== job.from || previous.atoms < job.atoms) return current;
-  return new Map(current).set(key, { from: previous.from, atoms: previous.atoms - job.atoms });
+  const next = new Map(current);
+  if (previous.atoms === job.atoms) next.delete(key);
+  else next.set(key, { ...previous, atoms: previous.atoms - job.atoms });
+  return next;
 }
 
 type Runner = typeof SellRunner;
@@ -63,12 +69,13 @@ function saleReceipt(job: SellJob, status: "confirmed" | "pending", digest: stri
 function useSaleQueue() {
   const { refresh } = useShellPortfolioContext();
   const showReceipt = useTradeReceiptToast();
-  const activeOwner = useRef<string | null>(null);
+  // Header and page can overlap for one commit while the drawer changes hands.
+  const surfaces = useRef(new Set<{ owner: string | null }>());
   const replan = useRef<(key: string) => void>(() => undefined);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const active = useRef(new Set<string>());
   // A second sale right after one lands is cut from what is left, not the read from before the first.
-  const [spent, setSpent] = useState<ReadonlyMap<string, Spent>>(() => new Map());
+  const [spent, setSpent] = useState<ReadonlyMap<string, Reservation>>(() => new Map());
   const pendingSales = useRef(new Map<string, PendingSale>());
   const [jobs, setJobs] = useState<readonly SellJob[]>([]);
   const [Runner, setRunner] = useState<Runner | null>(null);
@@ -102,7 +109,7 @@ function useSaleQueue() {
     if (outcome.kind === "confirmed" || outcome.kind === "reverted") {
       if (pending?.job.id !== job.id) return;
       pendingSales.current.delete(key);
-      if (outcome.kind === "reverted") setSpent((current) => releaseSale(current, job));
+      setSpent(current => outcome.kind === "reverted" ? releaseSale(current, job) : new Map(current));
       if (currentViewer) {
         refresh();
         notifyRevertedSale(job, outcome);
@@ -116,7 +123,10 @@ function useSaleQueue() {
     }
     // A pending sale reserves the amount until the existing transaction can be checked.
     if (outcome.sent) pendingSales.current.set(key, { job, digest: outcome.digest, recheck: outcome.recheck ?? pendingStatus });
-    setSpent((current) => new Map(current).set(key, spend(current.get(key), job.from, job.atoms)));
+    setSpent((current) => new Map(current).set(key, {
+      ...spend(current.get(key), job.from, job.atoms),
+      owner: job.owner, coin: job.key, readAt: job.readAt ?? 0,
+    }));
     if (!currentViewer) return;
     refresh();
     showReceipt(saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest));
@@ -138,9 +148,24 @@ function useSaleQueue() {
     }
   };
 
+  // An equal balance later may be a new deposit. Retire a confirmed debit once a newer
+  // full snapshot shows the position changed or disappeared. A pending digest still blocks it.
+  const reconcile = useCallback((owner: string, coins: readonly PortfolioCoin[], readAt: number) => {
+    const balances = new Map(coins.map(coin => [coin.coin_type, coin.balance]));
+    const pending = new Set(pendingSales.current.keys());
+    setSpent(current => {
+      const next = new Map(current);
+      for (const [key, sale] of current) {
+        if (sale.owner === owner && readAt > sale.readAt && !pending.has(key) && balances.get(sale.coin) !== sale.from) next.delete(key);
+      }
+      return next.size === current.size ? current : next;
+    });
+  }, []);
+
   const bindOwner = useCallback((owner: string | null) => {
-    activeOwner.current = owner;
-    return () => { if (activeOwner.current === owner) activeOwner.current = null; };
+    const surface = { owner };
+    surfaces.current.add(surface);
+    return () => { surfaces.current.delete(surface); };
   }, []);
   const bindReplan = useCallback((plan: (key: string) => void) => {
     replan.current = plan;
@@ -161,8 +186,8 @@ function useSaleQueue() {
 
   return {
     actions: {
-      bindOwner, bindReplan, reserve, busy, clearBusy, spent, enqueue, recheckPendingSale, onSettled,
-      currentOwner: () => activeOwner.current,
+      bindOwner, bindReplan, reconcile, reserve, busy, clearBusy, spent, enqueue, recheckPendingSale, onSettled,
+      isOwner: (owner: string) => surfaces.current.size > 0 && [...surfaces.current].every(surface => surface.owner === owner),
       pendingSale: (key: string) => pendingSales.current.get(key),
       nextId: () => ++next.current,
     },

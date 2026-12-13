@@ -8,7 +8,7 @@ import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.t
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
+import { usePresaleClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { PresaleRowsSkeleton } from "./PresalesSkeleton";
 import { cx } from "./cx";
 
@@ -17,7 +17,7 @@ export function BackedPresales({ now, onBrowse }: Readonly<{ now: number; onBrow
   const hydrated = useHydrated();
   const positions = useMePresales(true, true);
   const hidden = useAmountsHidden();
-  const claims = useToastedClaims(useShellClaimPath(), { toastRefusals: true });
+  const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
   const pending = !hydrated || viewer.sessionPending || positions.status === "loading";
   let content: ReactNode;
   if (pending) {

@@ -155,7 +155,7 @@ export type ClaimOutcome =
  * kinds it can claim, and a button of any other kind is not drawn either.
  */
 export type ClaimPath = ((target: ClaimTarget, signal: AbortSignal) => Promise<ClaimOutcome>) &
-  Readonly<{ kinds?: readonly ClaimKind[] }>;
+  Readonly<{ kinds?: readonly ClaimKind[]; requiresWallet?: boolean }>;
 
 /** Whether `path` can claim `kind` (a path that names no kinds claims every one). */
 export function claimPathSupports(path: ClaimPath | undefined, kind: ClaimKind): boolean {
