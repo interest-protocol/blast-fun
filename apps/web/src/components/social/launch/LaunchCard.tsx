@@ -555,7 +555,7 @@ export function LaunchCard({
   const figures = launchFigures(draft, rules);
 
   return (
-    <div className={styles.card}>
+    <div className={`k-card ${styles.card}`}>
       <fieldset className={styles.settings} disabled={locked}>
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       {/* Under the row, not inside a pill: three pills share one line, and a
