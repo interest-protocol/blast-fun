@@ -5,7 +5,7 @@ import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/modules/social
 import { readWalletHoldings, walletHoldingValue, type WalletHolding, type WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
-import { coinBasisFigures, costBasisBook, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { coinBasisFigures, costBasisBook, type CoinLedgerState, type CostBasisLedger } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 
 type AssetMetadata = Readonly<{ presale_id: string | null; launch_id?: string | null; coin_type: string; symbol: string; icon_url: string | null; decimals: number }>;
 export type PnlAssetMetadata = AssetMetadata;
@@ -56,9 +56,38 @@ function completeBasisUsd(figures: CostBasisFigures): string | null {
   return figures.basis_complete ? figures.basis_usd : null;
 }
 
+type Close = Readonly<{ realized: bigint; proceeds: bigint; trade: NonNullable<PnlAsset["last_closed_trade"]> }>;
+
+/** Difference from the last full exit. Remaining cost plus realized cost is the entire buy amount. */
+function tradeAmounts(coin: CoinLedgerState, previous?: Close) {
+  if (coin.unknown || coin.realised === null || !coin.exits) return undefined;
+  const gain = coin.realised - (previous?.realized ?? 0n);
+  const spent = coin.basis + coin.exits.proceeds - (previous?.proceeds ?? 0n) - gain;
+  return { invested_usd: usd(spent), realized_usd: usd(gain) };
+}
+
+/** Keep only the most recent exit per asset. No additional queries or replay. */
+function walletTrades() {
+  const closed = new Map<string, Close>();
+  const onExit = (coin: CoinLedgerState) => {
+    const trade = tradeAmounts(coin, closed.get(coin.asset_id));
+    if (trade && coin.realised !== null && coin.exits) {
+      closed.set(coin.asset_id, { realized: coin.realised, proceeds: coin.exits.proceeds, trade });
+    }
+  };
+  const amounts = (coin: CoinLedgerState, balance: bigint, realized: string | null) => {
+    if (balance !== coin.tracked || realized === null) return {};
+    const last = closed.get(coin.asset_id);
+    const open = coin.tracked > 0n ? tradeAmounts(coin, last) : undefined;
+    return { ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last.trade } : {}) };
+  };
+  return { onExit, amounts };
+}
+
 /** Pure accounting shared by the owner and opt-in profile reads. */
-export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number): SocialPnl {
-  const book = costBasisBook(ledger);
+export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, includeTrades = false): SocialPnl {
+  const trades = includeTrades ? walletTrades() : null;
+  const book = costBasisBook(ledger, trades?.onExit);
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
   const history = historyCompleteness(ledger, wallet);
   const historyComplete = history.all;
@@ -76,6 +105,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const realized = accounted && state.realised !== null ? usd(state.realised) : null;
     const unrealized = accounted ? unrealizedPnl(figures, holding, tracked, nowMs) : null;
     assets.push({
+      ...trades?.amounts(state, balance, realized),
       ...launchIdentity(item), coin_type: item.coin_type, symbol: item.symbol, icon_url: item.icon_url || null,
       tracked_balance: tracked.toString(), basis_usd: accounted ? completeBasisUsd(figures) : null,
       realized_usd: realized, unrealized_usd: unrealized, total_usd: sum([realized, unrealized]),
@@ -104,10 +134,10 @@ export async function readPnlAssets(db: ReadableDatabase, ids: readonly string[]
     FROM ${BLAST_LAUNCH_COINS} c WHERE asset_id = ANY($1::text[]) ORDER BY coin_type`, [ids])).rows;
 }
 
-export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number): Promise<SocialPnl> {
+export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number, includeTrades = false): Promise<SocialPnl> {
   const [ledger, wallet] = await Promise.all([
     readPnlLedger(db, wallets.map((wallet) => wallet.address)),
     readWalletHoldings(db, wallets.map((wallet) => wallet.address)),
   ]);
-  return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs);
+  return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs, includeTrades);
 }

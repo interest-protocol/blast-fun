@@ -28,7 +28,16 @@ export const pnlAssetSchema = pnlFiguresSchema.extend({
   ],
 });
 
-export type PnlAsset = Readonly<z.infer<typeof pnlAssetSchema>>;
+// Wallet-only. A full exit ends a trade. A subsequent buy starts a new one.
+const tradeSchema = z.strictObject({
+  invested_usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/),
+  realized_usd: pnlUsdSchema.unwrap(),
+});
+const walletAssetSchema = pnlAssetSchema.safeExtend({
+  open_trade: tradeSchema.optional(),
+  last_closed_trade: tradeSchema.optional(),
+});
+export type PnlAsset = Readonly<z.infer<typeof walletAssetSchema>>;
 
 export const pnlWalletSyncSchema = z.strictObject({
   status: z.enum(["ready", "syncing", "stale"]),
@@ -55,7 +64,7 @@ export const socialPnlSchema = z.strictObject({
 });
 
 /** The owner-only ?wallet= read echoes its scope so older account responses fail closed. */
-export const walletPnlSchema = socialPnlSchema.extend({ wallet: socialAddressSchema });
+export const walletPnlSchema = socialPnlSchema.extend({ wallet: socialAddressSchema, assets: z.array(walletAssetSchema) });
 
 export type SocialPnl = Readonly<Omit<z.infer<typeof socialPnlSchema>, "assets"> & {
   assets: readonly PnlAsset[];

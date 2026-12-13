@@ -1025,6 +1025,7 @@ test("selecting a linked wallet isolates its closed trade from the account total
       assert.equal(result.status, 200);
       const body = await result.json();
       assert.equal(body.wallet, wallet);
+      assert.deepEqual(body.assets[0].last_closed_trade, wallet ? { invested_usd: "100.00", realized_usd: expected } : undefined);
       assert.equal(body.totals.total_usd, expected);
       assert.equal(body.assets[0].tracked_balance, "0");
     }
@@ -1063,7 +1064,10 @@ test("PnL since launch includes outside-venue trades of Blast coins for external
     await refused(await getPnl({ authorization: NOVA }, "?wallet=" + W.kai), 404, "not_found");
     const wallet = await getPnl({ authorization: NOVA }, "?wallet=" + W.nova);
     assert.equal(wallet.headers.get("cache-control"), PRIVATE);
-    assert.deepEqual(await wallet.json(), { ...outsideVenue, wallet: W.nova });
+    assert.deepEqual(await wallet.json(), {
+      ...outsideVenue, wallet: W.nova,
+      assets: [{ ...outsideVenue.assets[0], last_closed_trade: { invested_usd: "300.00", realized_usd: "-100.00" } }],
+    });
     const scoped = await read("?account_id=" + FEED_STORY_ACCOUNTS.kai);
     assert.deepEqual(scoped, outsideVenue, "Blast volume records do not alter coin PnL");
     assert.deepEqual(scoped.assets.map((asset) => asset.presale_id), [TRADED]);

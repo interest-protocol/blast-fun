@@ -310,7 +310,7 @@ type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
  * account's wallets as one holding, so a transfer between them changes
  * nothing.
  */
-export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
+export function costBasisBook(ledger: CostBasisLedger, onExit?: (coin: CoinLedgerState) => void): CostBasisBook {
   const coins = new Map<string, MutableCoin>();
   const presales = new Map<string, MutableAcquisition>();
   const saleCoins = new Map<string, string>();
@@ -407,6 +407,7 @@ export function costBasisBook(ledger: CostBasisLedger): CostBasisBook {
     state.realised = state.realised === null || proceeds === null || unknownBefore || sold > held
       ? null
       : state.realised + proceeds - cost;
+    if (state.tracked === 0n) onExit?.(state);
     return;
   };
 

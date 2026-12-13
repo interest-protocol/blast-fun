@@ -7,6 +7,8 @@ export type PnlCard = Readonly<{
   callsign: string;
   figures: PnlFigures;
   wallet?: boolean;
+  period?: "Open trade" | "Last closed trade" | "Since launch";
+  returnText?: string | null;
   asset?: PnlAsset;
 }>;
 
@@ -77,8 +79,17 @@ const MEME_CAPTIONS = {
 
 const C = { canvas: "#FFFFFF", paper: "#30212B", muted: "#806372", punch: "#FF4C98", kicker: "#A63869", up: "#117A43", down: "#D32F45" };
 
-export function pnlCardDescription({ callsign, figures, asset, wallet }: PnlCard): string {
+export function pnlCardDescription({ callsign, figures, asset, wallet, period, returnText }: PnlCard): string {
+  if (asset && period) return `@${callsign} · $${asset.symbol} · ${period} · ${pnlFigure(figures.total_usd).text}${returnText ? " · " + returnText : ""}`;
   return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL since launch ${pnlFigure(figures.total_usd).text}.${asset?.tracked_balance === "0" ? " Closed position." : ""}`;
+}
+
+function cardPeriod(card: PnlCard) {
+  if (card.period && card.period !== "Since launch") {
+    const title = card.period === "Open trade" ? "OPEN TRADE" : "LAST CLOSED TRADE";
+    return title + (card.returnText ? " · " + card.returnText : "");
+  }
+  return "PnL SINCE LAUNCH" + (card.asset?.tracked_balance === "0" ? " · CLOSED" : "");
 }
 
 function cardTitle({ asset, wallet }: PnlCard) {
@@ -114,7 +125,7 @@ export function pnlCardSvg(card: PnlCard, style: PnlCardStyle = { meme: "auto" }
     ${text(64, 143, 24, ink.muted, `@${card.callsign}`, 580)}
     ${coinMark(card.asset, style.coinIcon)}
     ${text(card.asset ? 144 : 64, card.asset ? 210 : 204, 28, ink.paper, title, card.asset ? 500 : 580)}
-    ${text(64, 254, 20, ink.kicker, `PnL SINCE LAUNCH${card.asset?.tracked_balance === "0" ? " · CLOSED" : ""}`, 580)}
+    ${text(64, 254, 20, ink.kicker, cardPeriod(card), 580)}
     ${text(64, 374, 96, resultColor, total.text, 580)}
     ${card.wallet ? text(64, 422, 22, ink.paper, "Realized " + pnlFigure(card.figures.realized_usd).text + " · Unrealized " + pnlFigure(card.figures.unrealized_usd).text, 580) : ""}
     ${text(64, 496, 34, ink.kicker, headline, 580)}

@@ -268,8 +268,8 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   const pnl = {
     ...PROFILE_PNL,
     assets: PROFILE_PNL.assets.map((item) => item.symbol === "KSTL"
-      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null }
-      : { ...item, coin_type: proofCoinTypes.LUMN }),
+      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null, open_trade: { invested_usd: "400.00", realized_usd: "120.00" } }
+      : { ...item, coin_type: proofCoinTypes.LUMN, last_closed_trade: { invested_usd: "500.00", realized_usd: "-250.00" } }),
   };
   return <SignedIn><ProfileScreen
     data={{
