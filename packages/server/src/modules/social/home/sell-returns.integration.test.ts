@@ -55,6 +55,12 @@ test("Home and Trades share only the exact, visible curve sell outcome", { skip:
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [accountId(1)]);
     assert.deepEqual(await tape(first.position), { profile });
     assert.deepEqual((await batch([first])).sellReturns, {});
+    // A second, private owner removes the address from the canonical owner view.
+    // It must not be treated as an unlinked, public wallet by either route.
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did,address) VALUES ($1,$2)", ["did:privy:activity-private", address]);
+    assert.deepEqual(await tape(first.position), { profile: null }, "conflicting owners");
+    assert.deepEqual((await batch([first])).sellReturns, {}, "conflicting owners");
+    await admin.query("DELETE FROM presale_embedded_wallets WHERE address = $1", [address]);
     await admin.query("DROP VIEW chain_read_v1.curve_sell_returns");
     assert.deepEqual(await tape(first.position), { profile }, "older indexer keeps the name");
   } finally { await fixture.close(); }
