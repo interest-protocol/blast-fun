@@ -268,6 +268,32 @@ function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean
   );
 }
 
+/** Desktop has its own dock. Guests on the phone need a profile trigger beside Sign in. */
+function PhoneHeaderSound({ home, guest, handle, onToggle, open, onOpenChange, profileRef }: Readonly<{
+  home: boolean;
+  guest: boolean;
+  handle: MenuHandle<undefined>;
+  onToggle: AppShellProps["onSoundToggle"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  profileRef: RefObject<HTMLButtonElement | null>;
+}>) {
+  if (home) return null;
+  return <>
+    <AudioMenu onToggle={onToggle} profile={{ open, onOpenChange, trigger: profileRef }} />
+    {guest ? (
+      <BlastMenuTrigger
+        aria-label="Profile menu"
+        className={styles.topbarAvatar}
+        handle={handle}
+        render={<IconButton ref={profileRef} aria-label="Profile menu" size="touch" />}
+      >
+        <UserIcon />
+      </BlastMenuTrigger>
+    ) : null}
+  </>;
+}
+
 /** The top bar's right side: the wallet pill (or the account's state) and the account. Launch heads the rail. */
 function TopbarEnd({ profileRef, account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
@@ -451,10 +477,12 @@ function themeAfter(theme: ThemeSetting): ThemeSetting {
 function shellHeaderViewer({
   viewer, signedIn, viewerLoading, headerActions, signInHref,
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
+  const phoneLoading = Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending";
   return {
     account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
     ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signInHref,
-    phoneLoading: Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending",
+    phoneLoading,
+    guest: !signedIn && !phoneLoading,
   };
 }
 
@@ -515,7 +543,7 @@ function ShellFrame({
   const [missingPage, setMissingPage] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const current = missingPage ? null : currentItem !== undefined ? currentItem : shellNavKeyFor(pathname, viewer?.callsign ?? null);
-  const { account, ownProfile, phoneLoading } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
+  const { account, ownProfile, phoneLoading, guest } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
 
   // Search shortcut: `/`.
   useEffect(() => {
@@ -599,18 +627,15 @@ function ShellFrame({
             <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
               <SearchIcon />
             </IconButton>
-            {/* This bar is phone-only. Desktop owns its own mixer in the corner dock. */}
-            {home ? null : <AudioMenu onToggle={onSoundToggle} profile={{ open: soundOpen, onOpenChange: setSoundOpen, trigger: profileRef }} />}
-            {!home && !signedIn && !phoneLoading && !account ? (
-              <BlastMenuTrigger
-                aria-label="Profile menu"
-                className={styles.topbarAvatar}
-                handle={accountMenu}
-                render={<IconButton ref={profileRef} aria-label="Profile menu" size="touch" />}
-              >
-                <UserIcon />
-              </BlastMenuTrigger>
-            ) : null}
+            <PhoneHeaderSound
+              home={home}
+              guest={guest}
+              handle={accountMenu}
+              onToggle={onSoundToggle}
+              open={soundOpen}
+              onOpenChange={setSoundOpen}
+              profileRef={profileRef}
+            />
           </span>
           <NotificationsIconLink
             count={unreadCount}
