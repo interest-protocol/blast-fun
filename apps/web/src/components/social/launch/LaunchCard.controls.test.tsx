@@ -50,6 +50,8 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { SUI_COIN_TYPE, USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
+  const { onlineManager } = await import("@tanstack/react-query");
+  t.after(() => onlineManager.setOnline(true));
   const { createTestQueryClient, withQueryClient, settleQueries } = await import("#web/lib/query/test-client.ts");
   const { SocialViewerProvider } = await import("../SignInGate");
   const { ShellActionsProvider, useShellAction } = await import("#web/components/blast-ui/shell-actions.tsx");
@@ -160,9 +162,14 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   hold = retryRead.promise;
   atoms = "0";
   const failedRetry = control("Recheck balance");
+  onlineManager.setOnline(false);
   await press("Recheck balance");
-  await waitFor(() => failedRetry.getAttribute("aria-busy") === "true", "retry after a failed refresh stays busy");
+  await waitFor(() => failedRetry.getAttribute("aria-busy") === "true", "a paused retry stays busy");
   assert.equal(failedRetry.getAttribute("aria-disabled"), "true");
+  assert.equal(client.isFetching(), 0);
+  onlineManager.setOnline(true);
+  await waitFor(() => client.isFetching() > 0, "the queued retry resumes on reconnect");
+  assert.equal(failedRetry.getAttribute("aria-busy"), "true");
   assert.equal(button().disabled, true);
   retryRead.resolve();
   await act(async () => settleQueries(client));

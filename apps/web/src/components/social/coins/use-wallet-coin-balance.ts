@@ -1,6 +1,6 @@
 "use client";
 
-import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
 import { useEffect, useMemo } from "react";
 
@@ -108,17 +108,21 @@ export function useWalletCoinBalance(address: string | null | undefined, coinTyp
     return () => window.removeEventListener("focus", reread);
   }, [wanted, client, queryKey]);
   if (!wanted) return enabled && waiting ? { status: "loading" } : { status: "unavailable", retry: null };
+  return walletBalanceStatus(query, client.getQueryState(queryKey)?.isInvalidated);
+}
+
+function walletBalanceStatus(query: UseQueryResult<Read>, invalidated: boolean | undefined): WalletCoinBalance {
   // A balance that could not be verified on the latest read is not shown as a fact, whatever an older read said.
   if (query.isError) return {
     status: "unavailable",
-    retrying: query.isFetching,
+    retrying: query.fetchStatus !== "idle",
     requestId: query.error instanceof PublicError ? query.error.requestId : undefined,
     code: query.error instanceof PublicError ? query.error.code : "request_failed",
     retry: () => void query.refetch(),
   };
   // While a read of an invalidated or out-of-date entry is on its way, the old number is not a fact either.
   // A read still retrying a failure (waiting, or paused offline) has not verified the old number either.
-  const stale = client.getQueryState(queryKey)?.isInvalidated || (query.isFetching && query.isStale) || query.failureCount > 0;
+  const stale = invalidated || (query.isFetching && query.isStale) || query.failureCount > 0;
   // Retrying a failed first read has no cached data, so the query becomes pending again.
   if (!query.data && query.errorUpdatedAt > 0) return { status: "loading", retrying: true };
   return query.data && !stale ? { status: "ready", atoms: query.data.atoms } : { status: "loading", lastAtoms: query.data?.atoms };
