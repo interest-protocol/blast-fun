@@ -30,8 +30,8 @@ function readMarketJson<Body>(path: string, what: string, contract: SocialRespon
   });
 }
 
-export function fetchCoinMarket(coinType: string, signal: AbortSignal, week = false): Promise<HomeCoinMarket> {
-  return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType, week), "The coin's market", homeMarketReadSchema, signal);
+export function fetchCoinMarket(coinType: string, signal: AbortSignal, returns = false): Promise<HomeCoinMarket> {
+  return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType, returns), "The coin's market", homeMarketReadSchema, signal);
 }
 
 /**

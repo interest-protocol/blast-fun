@@ -509,7 +509,7 @@ test("phone time control separates history from candle size in a sheet", async (
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <CoinPageRanges value={{}}>
-        <ChartView compact livePreset
+        <ChartView compact
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
@@ -522,7 +522,7 @@ test("phone time control separates history from candle size in a sheet", async (
       await act(async () => tile.click());
     }
     assert.deepEqual(picked, [
-      { range: "live", interval: "1s" }, { range: "1h", interval: "1m" }, { range: "4h", interval: "5m" },
+      { range: "1h", interval: "1m" }, { range: "6h", interval: "5m" },
       { range: "24h", interval: "15m" }, { range: "7d", interval: "1h" },
     ]);
     picked.length = 0;
@@ -555,7 +555,7 @@ test("the Coin chart moves its existing plot in and out of full screen and can u
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <CoinPageRanges value={{}}>
-        <ChartView compact livePreset
+        <ChartView compact
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}

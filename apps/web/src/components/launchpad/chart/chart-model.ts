@@ -16,14 +16,14 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 export const LIVE_CHART_SPAN_MS = 5 * 60_000;
 /** How far back each range reaches; `all` is the newest page with no lower bound. */
-const RANGE_MS = { "5m": LIVE_CHART_SPAN_MS, "1h": HOUR, "4h": 4 * HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: null } as const;
+const RANGE_MS = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: null } as const;
 type HistoryRange = keyof typeof RANGE_MS;
 export type ChartRange = HistoryRange | "live";
 export const CHART_RANGES = Object.keys(RANGE_MS) as HistoryRange[];
 
 export type ChartControls = Readonly<{ interval: ChartInterval; range: ChartRange }>;
 export const DEFAULT_CHART_CONTROLS = { interval: "15m", range: "all" } as const satisfies ChartControls;
-const RANGE_INTERVALS = { "5m": "1m", "1h": "1m", "4h": "5m", "6h": "5m", "24h": "15m", "7d": "1h", "30d": "4h", all: "15m", live: "1s" } as const satisfies Record<ChartRange, ChartInterval>;
+const RANGE_INTERVALS = { "1h": "1m", "6h": "5m", "24h": "15m", "7d": "1h", "30d": "4h", all: "15m", live: "1s" } as const satisfies Record<ChartRange, ChartInterval>;
 
 /** A bounded range shows at least this many buckets. */
 const MIN_RANGE_BUCKETS = 12;
@@ -39,8 +39,6 @@ export function rangeInterval(range: ChartRange): ChartInterval {
  */
 export function rangeIntervals(range: ChartRange): readonly ChartInterval[] {
   if (range === "live") return ["1s"];
-  // Pools without second-level history can still show the last five minute bars.
-  if (range === "5m") return ["1m"];
   const span = RANGE_MS[range];
   if (span === null) return CHART_INTERVALS;
   return CHART_INTERVALS.filter((interval) => {

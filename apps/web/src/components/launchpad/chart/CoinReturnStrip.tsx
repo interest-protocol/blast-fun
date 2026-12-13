@@ -4,9 +4,10 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinPageRanges, RETURN_WINDOWS } from "#web/components/charts/kline/chart-coin.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
-import { LIVE_CHART_CONTROLS, rangeInterval, type ChartControls } from "./chart-model.ts";
+import { rangeInterval, type ChartControls } from "./chart-model.ts";
 import styles from "./Chart.module.css";
 
+const labels = { "1h": "1h", "6h": "6h", "24h": "1D", "7d": "1W", all: "Launch" } as const;
 const compactReturn = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, signDisplay: "always" });
 
 function shortMove(bps: number, full: string) {
@@ -14,9 +15,8 @@ function shortMove(bps: number, full: string) {
   return compactReturn.format(bps / 100).replace("-", "−") + "%";
 }
 
-export function CoinReturnStrip({ controls, livePreset, onControls }: Readonly<{
+export function CoinReturnStrip({ controls, onControls }: Readonly<{
   controls: ChartControls;
-  livePreset: boolean;
   onControls: (next: ChartControls) => void;
 }>) {
   const returns = useContext(CoinPageRanges);
@@ -26,14 +26,15 @@ export function CoinReturnStrip({ controls, livePreset, onControls }: Readonly<{
     {RETURN_WINDOWS.map(range => {
       const bps = amountsHidden ? null : returns[range];
       const full = bps == null ? (amountsHidden ? HIDDEN_AMOUNT : NO_VALUE) : formatChange(bps);
-      const selected = (controls.range === "live" ? "5m" : controls.range) === range;
+      const selected = controls.range === range;
+      const name = range === "all" ? "since first indexed price" : labels[range];
       const label = bps == null ? (amountsHidden ? "hidden" : "unavailable") : full;
       return <Button key={range} variant="ghost" size="lg" data-return-window={range}
-        aria-label={`Show ${range} · price change ${label}`} aria-pressed={selected}
-        title={bps == null ? undefined : full} onClick={() => {
-          if (!selected) onControls(range === "5m" && livePreset ? LIVE_CHART_CONTROLS : { range, interval: rangeInterval(range) });
+        aria-label={`Show ${name} · price change ${label}`} aria-pressed={selected}
+        title={`${name} · ${label}`} onClick={() => {
+          if (!selected) onControls({ range, interval: rangeInterval(range) });
         }}>
-        <span className={styles.returnLabel}>{range}</span>
+        <span className={styles.returnLabel}>{labels[range]}</span>
         <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>
       </Button>;
     })}

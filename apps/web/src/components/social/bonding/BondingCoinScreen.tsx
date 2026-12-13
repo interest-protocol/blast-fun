@@ -232,21 +232,21 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
 }
 
 /** Request the weekly comparison with the existing market read. Keep the legacy response cache separate. */
-function useCoinReturns(coinType: string | null, day: number | null | undefined): CoinReturns {
+function useCoinReturns(coinType: string | null, day: number | null | undefined, chart: ReactNode): CoinReturns {
   const { data, isError } = useQuery({
-    queryKey: [...queryKeys.home.all, "market", coinType, "week"],
+    queryKey: [...queryKeys.home.all, "market", coinType, "returns"],
     queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal, true),
-    enabled: coinType !== null,
+    enabled: !!chart && coinType !== null,
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: moveChipPoll(),
   }, useAppQueryClient());
   const market = !isError && coinType !== null && data?.coin_type === coinType ? data : null;
   return {
-    "5m": market?.windows["5m"].change_bps ?? null,
     "1h": market?.windows["1h"].change_bps ?? null,
-    "4h": market?.windows["4h"].change_bps ?? null,
+    "6h": market?.change_6h_bps ?? null,
     "24h": day ?? market?.windows["24h"].change_bps ?? null,
     "7d": market?.change_7d_bps ?? null,
+    all: market?.change_launch_bps ?? null,
   };
 }
 
@@ -695,7 +695,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
-  const returns = useCoinReturns(chart ? view.identity.coinType : null, changeBps);
+  const returns = useCoinReturns(view.identity.coinType, changeBps, chart);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}

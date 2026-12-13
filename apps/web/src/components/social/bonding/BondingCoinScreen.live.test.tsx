@@ -411,7 +411,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
     client.clear();
   });
   const unknown = { ...page, coin: { ...page.coin, data: { ...page.coin.data, stats: { ...page.coin.data.stats, holders: null } } } };
-  const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip controls={{ range: "all", interval: "5m" }} livePreset onControls={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <><ChartCurrencyProbe /><CoinReturnStrip controls={{ range: "all", interval: "5m" }} onControls={() => {}} /></>, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>
@@ -613,7 +613,7 @@ test("a bonding page shows the day move once in its header and keeps space only 
     publishChartPrice(CURVE_POOL_KEY, null);
     client.clear();
   });
-  const slots = { activity: null, chart: <CoinReturnStrip controls={{ range: "all", interval: "5m" }} livePreset onControls={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
+  const slots = { activity: null, chart: <CoinReturnStrip controls={{ range: "all", interval: "5m" }} onControls={() => {}} />, discovery: null, execution: null, holders: null, market: null, overview: null, theses: null };
   await act(async () => root.render(
     <AppRouterContext value={{ bfcacheId: "test", back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch: async () => {} }}>
       <QueryProvider client={client}>
@@ -634,7 +634,7 @@ test("a bonding page shows the day move once in its header and keeps space only 
   });
   // The rate is still read: the cap is a dash, and Home's known move shows beside it.
   assert.equal(lead(), "—");
-  await waitFor(() => /^24h\+8\.00%$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
+  await waitFor(() => /^1D\+8\.00%$/.test(footMove()?.textContent ?? ""), "Home's move while the rate is read", 5_000);
   assert.equal(footMove()?.getAttribute("data-held"), null);
   // The rate lands; a coin Home does not list has no move until the stream's first frame: its return waits.
   await act(async () => {
@@ -645,11 +645,11 @@ test("a bonding page shows the day move once in its header and keeps space only 
     }));
     homeRead([]);
   });
-  await waitFor(() => footMove()?.textContent === "24h—", "the held slot before the first frame", 5_000);
+  await waitFor(() => footMove()?.textContent === "1D—", "the held slot before the first frame", 5_000);
   // A frame that knows there is no day's move: keep the same dash.
   const at = read.provenance.checkpoint! + 2;
   await frame(at, { change_24h_bps: null });
-  await waitFor(() => footMove()?.textContent === "24h—", "keep the shortcut for a known-absent move", 5_000);
+  await waitFor(() => footMove()?.textContent === "1D—", "keep the shortcut for a known-absent move", 5_000);
   await frame(at + 1, { change_24h_bps: "500" });
-  await waitFor(() => /^24h\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
+  await waitFor(() => /^1D\+5\.00%$/.test(footMove()?.textContent ?? ""), "the streamed move", 5_000);
 });

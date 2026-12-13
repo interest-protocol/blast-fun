@@ -61,13 +61,13 @@ function row(coinType: string, over: Partial<HomeCoin> = {}): HomeCoin {
 
 function screen(page: CoinPage) {
   return <BondingCoinScreen page={page} verified={false} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
-    chart: <CoinReturnStrip controls={{ range: "all", interval: "5m" }} livePreset onControls={() => {}} />, execution: <CoinExecution page={page} />,
+    chart: <CoinReturnStrip controls={{ range: "all", interval: "5m" }} onControls={() => {}} />, execution: <CoinExecution page={page} />,
     activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
   }} />;
 }
 
-function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"5m" | "1h" | "4h" | "24h" | "7d", number | null>>) {
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"1h" | "6h" | "24h" | "7d" | "all", number | null>>) {
   const page = coinScreenFixture(lifecycle);
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
@@ -78,8 +78,8 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
   );
   if (moves) {
     const market = fixtureCoinMarket({ coin_type: coinType });
-    client.setQueryData([...queryKeys.home.all, "market", coinType, "week"], {
-      ...market, change_7d_bps: moves["7d"] ?? null,
+    client.setQueryData([...queryKeys.home.all, "market", coinType, "returns"], {
+      ...market, change_7d_bps: moves["7d"] ?? null, change_6h_bps: moves["6h"] ?? null, change_launch_bps: moves.all ?? null,
       windows: Object.fromEntries(Object.entries(market.windows)
         .map(([key, window]) => [key, { ...window, change_bps: moves[key as keyof typeof moves] ?? null }])),
     });
@@ -106,19 +106,19 @@ function checkRow(doc: Document, label: string): string | undefined {
 }
 
 
-test("price returns run from five minutes to a week and keep zero distinct from missing", () => {
-  const doc = paint({}, "migrated", { "5m": 120, "1h": -340, "4h": 0, "7d": 810 });
+test("price returns run from one hour to launch and keep zero distinct from missing", () => {
+  const doc = paint({}, "migrated", { "1h": 120, "6h": -340, "7d": 810, all: 0 });
   const shown = chips(doc);
-  assert.deepEqual(shown.slice(0, 3), ["5m+1.20%", "1h−3.40%", "4h0.00%"]);
-  assert.ok(shown[3]?.startsWith("24h"));
-  assert.equal(shown[4], "7d+8.10%");
+  assert.deepEqual(shown.slice(0, 2), ["1h+1.20%", "6h−3.40%"]);
+  assert.ok(shown[2]?.startsWith("1D"));
+  assert.equal(shown.slice(3).join(" "), "1W+8.10% Launch0.00%");
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
 test("missing returns keep their chart shortcuts available", () => {
-  const doc = paint({}, "migrated", { "5m": 120, "1h": null, "4h": null });
-  assert.deepEqual(chips(doc).slice(0, 3), ["5m+1.20%", "1h—", "4h—"]);
-  assert.equal(chips(paint())[4], "7d—");
+  const doc = paint({}, "migrated", { "1h": 120, "6h": null });
+  assert.deepEqual(chips(doc).slice(0, 2), ["1h+1.20%", "6h—"]);
+  assert.equal(chips(paint())[4], "Launch—");
   assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 5);
 });
 
@@ -165,12 +165,12 @@ test("Top 10 is the ten largest wallets' share, not the dev's", () => {
  * statement about the row, not about live figures on a curve coin.
  */
 test("a coin still on its curve draws the progress block, not the market row", () => {
-  const doc = paint({}, "live", { "5m": 120 });
+  const doc = paint({}, "live", { "1h": 120 });
   assert.equal(doc.querySelector('[aria-label="Market overview"]'), null);
   assert.equal(cell(doc, "Buyers"), undefined, "no row, so no cell -- not a cell with a dash in it");
   assert.ok(doc.querySelector('[aria-label="Launch progress"]'), "the progress block stands in its place");
   // The windows still move: the chips ride the chart header, which both lifecycles draw.
-  assert.ok(doc.body.textContent?.includes("5m+1.20%"), "the move chips are drawn on a curve coin too");
+  assert.ok(doc.body.textContent?.includes("1h+1.20%"), "the move chips are drawn on a curve coin too");
 });
 
 // The row, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.

@@ -12,14 +12,6 @@ import type { ChartControls } from "./chart-model.ts";
 
 const NOW = 1_790_338_482_000;
 
-test("shortcuts request the matching history when live seconds are unavailable", () => {
-  for (const [range, interval, limit] of [["5m", "1m", 6], ["4h", "5m", 49]] as const) {
-    const controls = parseChartControls({ range });
-    assert.deepEqual(controls, { range, interval });
-    assert.equal(chartRequest(controls, NOW).limit, limit);
-  }
-});
-
 test("a direct link's interval and range survive a refresh; anything else is the default", () => {
   assert.deepEqual(parseChartControls({ interval: "1h", range: "7d" }), { interval: "1h", range: "7d" });
   assert.deepEqual(parseChartControls({}), { interval: "15m", range: "all" });

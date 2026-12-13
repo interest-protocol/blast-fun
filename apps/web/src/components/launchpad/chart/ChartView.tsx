@@ -57,13 +57,11 @@ const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineC
 export type ChartSourceName = "curve" | "venue";
 type ChartViewSource = Omit<ChartSource, "curvePoolKey"> & Readonly<{ curvePoolKey: string | null }>;
 
-const RANGE_WORDS: Readonly<Record<ChartRange, string>> = { live: "Last 5 minutes", "5m": "Last 5 minutes", "1h": "Last hour", "4h": "Last 4 hours", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "All history" };
+const RANGE_WORDS: Readonly<Record<ChartRange, string>> = { live: "Last 5 minutes", "1h": "Last hour", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "All history" };
 
 const RANGE_LABEL: Readonly<Record<ChartRange, string>> = {
   live: "Live",
-  "5m": "5m",
   "1h": "1H",
-  "4h": "4H",
   "6h": "6H",
   "24h": "24H",
   "7d": "7D",
@@ -366,7 +364,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
           onControls(range === "live" ? LIVE_CHART_CONTROLS : fitControls({ ...controls, range }));
         }}>
           {view.livePreset && <option value="live">Live · 5 min</option>}
-          {CHART_RANGES.filter(option => option !== "5m" || !view.livePreset || controls.range === "5m").map((range) => (
+          {CHART_RANGES.map((range) => (
             <option key={range} value={range}>{RANGE_LABEL[range]}</option>
           ))}
         </SelectField>
@@ -402,7 +400,7 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
   return <>
     <DisclosureButton className={styles.timeframe} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="lg" aria-haspopup="dialog" aria-expanded={open}
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
-      {range === "6h" || range === "30d" ? `${range} · ` : ""}{interval}
+      {range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}
     </DisclosureButton>
     <Sheet labelledBy={title} open={open} portal={portal} onRequestClose={close} hasCta>
       <SheetClose onClick={close} />
@@ -414,7 +412,7 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
             {view.livePreset && <Button size="lg" aria-pressed={range === "live"} onClick={() => {
               if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
             }}>Live</Button>}
-            {CHART_RANGES.filter(option => option !== "5m" || !view.livePreset || controls.range === "5m").map(choice => <Button key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
+            {CHART_RANGES.map(choice => <Button key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
               if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
             }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</Button>)}
           </div>
@@ -450,7 +448,7 @@ function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewContro
         size="md"
         className={styles.filterTrigger}
       >
-        {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "6h" || range === "30d" ? `${range} · ` : ""}{interval}</span> :
+        {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}</span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
       </DisclosureButton>} />
       <PopoverSurface portal={portal}
@@ -684,7 +682,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
-    </>} footer={pageRanges && <CoinReturnStrip controls={view.controls} livePreset={view.livePreset} onControls={view.onControls} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} footer={<CoinReturnStrip controls={view.controls} onControls={view.onControls} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>
@@ -698,11 +696,7 @@ function CompactFilters({ view, ranges, phone, portal }: Readonly<{
   view: ChartViewControls; ranges: boolean; phone: boolean;
 }>) {
   const { unitChoice } = view;
-  if (ranges) return <>
-    {phone ? <PhoneChartFilters view={view} portal={portal} /> : <ChartFilters view={view} ranges portal={portal} />}
-    {view.controls.range !== "all" && <Button variant="ghost" size={phone ? "lg" : "md"} aria-label="All history"
-      onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>All</Button>}
-  </>;
+  if (ranges && phone) return <PhoneChartFilters view={view} portal={portal} />;
   return <>
     {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
     <ChartFilters view={view} ranges={ranges} portal={portal} />
