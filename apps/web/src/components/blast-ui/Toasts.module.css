@@ -192,7 +192,19 @@ ol.toasts > li.toast.error[data-sonner-toast] {
   touch-action: manipulation;
 }
 
-.toasts .rich .link:focus-visible, .toasts .rich .close:focus-visible,
+/* Keep a single action beside its title. Subtitles and links need the wider second row. */
+ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-child) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+
+  .text { padding-right: 0; }
+  .retry { border: 0; color: var(--toast-link); font-size: inherit; }
+  .close { position: static; flex: none; }
+}
+
+.toasts .rich .retry:focus-visible, .toasts .rich .link:focus-visible, .toasts .rich .close:focus-visible,
 .toasts .error .retry:focus-visible, .toasts .error .close:focus-visible { outline: 0.125rem solid var(--focus-color,var(--ink)); outline-offset: 0.1875rem; }
 .retry:active { opacity: .7; }
 

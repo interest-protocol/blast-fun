@@ -311,7 +311,17 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await button(page, /^Upload logo/).waitFor();
   await reset.waitFor({ state: "hidden" });
   assert.equal(await name.inputValue(), "");
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const toast = page.locator("[data-sonner-toast]").filter({ has: undo });
+  await settled(toast);
+  const title = await toast.getByText("Draft reset", { exact: true }).boundingBox();
+  const action = await undo.boundingBox();
+  const dismiss = await toast.getByRole("button", { name: "Dismiss" }).boundingBox();
+  assert.ok(title && action && dismiss);
+  assert.ok(title.x + title.width <= action.x && action.x + action.width <= dismiss.x);
+  assert.ok(Math.abs(title.y + title.height / 2 - action.y - action.height / 2) < 1);
+  assert.ok(Math.min(action.width, action.height, dismiss.width, dismiss.height) >= 44);
+  await undo.click();
   await button(page, /^Replace logo/).waitFor();
   assert.equal(await name.inputValue(), "Northern Lights");
   await page.getByText("Restored draft saved").waitFor();
