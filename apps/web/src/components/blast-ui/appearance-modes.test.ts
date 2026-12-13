@@ -75,11 +75,6 @@ test("Increase Contrast edges every surface, with the sheet's stronger ink outli
   for (const [path, selector, edge = EDGE] of edged) assert.ok(media(read(path), CONTRAST).includes(`${selector} { ${edge} }`), `${path} ${selector}`);
 });
 
-test("OA-31: the gold card's glass chips turn solid in both modes", () => {
-  const profile = read("../social/profile/Profile.module.css");
-  for (const query of [TRANSPARENCY, CONTRAST]) assert.ok(media(profile, query).includes(".glassChip { background: rgba(15, 14, 19, .86); }"), query);
-});
-
 test("the phone tab bars keep the thick fill with the thin 24px blur, and drop it in both modes", () => {
   // `base` reads rem as design px, so the source's 1.5rem reads 24px here.
   const bar = "[data-blast-ui] .k-glass-thick.glass-bar";

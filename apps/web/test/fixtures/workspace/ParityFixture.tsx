@@ -14,6 +14,8 @@ import { PageHeader } from "../../../src/components/blast-ui/PageHeader.tsx";
 import { bricolage, geist, geistMono } from "../../../src/components/blast-ui/fonts.ts";
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
 import { SocialViewerProvider } from "../../../src/components/social/SignInGate.tsx";
+import { PRESET_DEFAULT_PREFS } from "#web/components/blast-ui/preset-prefs.ts";
+import { PresetPrefsProvider } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { FeedOverlaysProvider } from "../../../src/components/social/feed-ui/shell-bridge.tsx";
 import { WorkspaceHost } from "../../../src/components/social/blast-mode/workspace/WorkspaceHost.tsx";
 import { useWorkspace, type WorkspaceOwnerResolver } from "../../../src/components/social/blast-mode/workspace/workspace-context.ts";
@@ -145,7 +147,12 @@ const param = (name: string, fallback: string) => () => firstParams?.get(name) ?
 const getAccessToken = async () => "fixture-token";
 /** A signed-in viewer for the surfaces that need one: a stand-in token, no server session. */
 function SignedIn({ children }: Readonly<{ children: ReactNode }>) {
-  return <SocialViewerProvider signedIn sessionPending={false} callsign="kaimoreno" getAccessToken={getAccessToken}>{children}</SocialViewerProvider>;
+  // The ⚡ preset is the shell's, and the shell wraps every route: the profile's own positions read it.
+  return (
+    <SocialViewerProvider signedIn sessionPending={false} callsign="kaimoreno" getAccessToken={getAccessToken}>
+      <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}>{children}</PresetPrefsProvider>
+    </SocialViewerProvider>
+  );
 }
 
 /* ---------- Blast mode: the coin focus board (Holders) and Discover's Presales rows ---------- */
