@@ -234,9 +234,10 @@ label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
 .switch:not(:disabled):active { transform:scale(.97); }
 /* Settings: keep the ink track inside the button so adjacent rows never share a tap. */
 .switch.settings {
-  width:2.875rem;
+  width:2.75rem;
   height:max(44px, 2.75rem);
-  padding:0 .1875rem;
+  padding:0;
+  justify-content:center;
   background:transparent;
 }
 .switch.settings::before {
@@ -248,9 +249,9 @@ label:has(> .checkbox:disabled) { color:var(--faint); cursor:not-allowed; }
   background:var(--hair-2);
   transition:background-color var(--t2) var(--ease-std);
 }
-.settings > .switchKnob { position:relative; width:1.375rem; height:1.375rem; }
+.settings > .switchKnob { position:relative; width:1.375rem; height:1.375rem; transform:translateX(-.5rem); }
 .settings[aria-checked="true"]::before { background:var(--ink); }
-.settings[aria-checked="true"] > .switchKnob { transform:translateX(1.125rem); }
+.settings[aria-checked="true"] > .switchKnob { transform:translateX(.5rem); }
 .settings:disabled { opacity:.5; }
 @media (hover:hover) and (pointer:fine) {
   .settings:not(:disabled):hover::before { background:color-mix(in srgb, var(--hair-2) 85%, var(--ink)); }
