@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { MARKET_STREAM_BUDGET, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { INDEXED_POOL_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { INDEXED_POOL_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { ActivityHints } from "#web/components/social/home/activity-hints.ts";
 import { ACTIVITY_ONLY_GRACE_MS, marketHintTransport, setHintDemand } from "#web/lib/live-stream/market-hints.ts";
 import { liveCoinStats } from "./coin/live-coin.ts";
@@ -2074,4 +2074,39 @@ test("Home lanes on a relay without them: unavailable once the hello says so, th
   await settle();
   assert.deepEqual(source.sets().at(-1)?.pools, []);
   lanes.stop();
+});
+
+test("a background ticker takes only spare slots after visible prices", async () => {
+  const s = setup();
+  const prices = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, i) => `0x${"a".repeat(64)}::coin::C${i}`);
+  const page = s.hub.subscribe({ pools: [], priceCoins: prices, expected: null, listener: { state() {}, prices() {} } });
+  const tape = s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { state() {}, tradeCue() {} } });
+  await settle();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, trade_cues: true });
+  assert.deepEqual(s.source().sets().at(-1)?.price_coins, prices);
+  tape.stop();
+  page.stop();
+});
+
+test("background cues reserve enough joins for a full board of visible pools", async () => {
+  const s = setup();
+  const prices = [SUI, ...INDEXED_POOL_COINS.map((coin) => coin.coinType)];
+  const page = s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { state() {}, prices() {} } });
+  const tape = s.hub.subscribe({ pools: [], priceCoins: prices, expected: null, listener: { state() {}, tradeCue() {} } });
+  await settle();
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, trade_cues: true });
+  const first = s.source().sets().at(-1)!;
+  const cost = first.price_coins.reduce((sum, coin) => sum + indexedPoolCoin(coin)!.poolKeys.length + 1, 0);
+  assert.ok(first.price_coins.some((type) => indexedPoolCoin(type)?.symbol === "DEEP"));
+  assert.ok(cost + MARKET_STREAM_BUDGET.maxPoolsPerClient <= 48);
+  s.source().emit("set", { seq: first.seq, ok: true, held: { pools: [], price_coins: first.price_coins, presale: null, trade_cues: true } });
+  const pools = Array.from({ length: MARKET_STREAM_BUDGET.maxPoolsPerClient }, (_, i) => `blast_curve:0x${i.toString(16).padStart(64, "0")}`);
+  const rows = s.hub.subscribe({ pools, expected: null, listener: { state() {} } });
+  await settle();
+  const next = s.source().sets().at(-1)!;
+  assert.deepEqual(next.pools, pools);
+  assert.deepEqual(next.price_coins, first.price_coins);
+  rows.stop();
+  tape.stop();
+  page.stop();
 });

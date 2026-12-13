@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeFlash } from "../TradeFlash.tsx";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -126,6 +127,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
+      <TradeFlash pop={pop} />
       <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
@@ -155,6 +157,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
+      <TradeFlash pop={pop} />
       <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>

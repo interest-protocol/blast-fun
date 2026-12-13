@@ -1,5 +1,6 @@
 "use client";
 
+import { TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -75,6 +76,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
     : undefined;
   return (
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
+      <TradeFlash pop={pop} />
       <Link aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />

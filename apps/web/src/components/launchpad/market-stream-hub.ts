@@ -9,6 +9,7 @@ import { parseDiscoveryResponse, type DiscoveryResponse } from "@blast/core/modu
 import { parsePoolTradesPage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { CREATE_QUOTE_TYPES } from "@blast/core/web/contracts/create.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
@@ -217,6 +218,28 @@ export function coinKey(value: unknown): string | null {
 
 function sameExpected(left: ExpectedDeployment | null, right: ExpectedDeployment | null): boolean {
   return left?.network === right?.network && left?.deployment === right?.deployment;
+}
+
+/** The live socket permits 48 upstream joins per minute. Leave room for a full
+ * board even if the ticker opens first. Each indexed coin costs all its pools
+ * plus one swap tape. Visible coins already consume part of that allowance. */
+function addTickerCoins(prices: Set<string>, ticker: readonly string[], swapCoin?: string) {
+  if (!ticker.length) return;
+  const cost = (type: string) => {
+    const coin = indexedPoolCoin(type);
+    return coin ? coin.poolKeys.length + 1 : 0;
+  };
+  let remaining = 48 - MARKET_STREAM_BUDGET.maxPoolsPerClient;
+  if (swapCoin) remaining--;
+  for (const type of prices) remaining -= cost(type);
+  for (const type of ticker) {
+    if (prices.size >= MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) break;
+    if (prices.has(type)) continue;
+    const joins = cost(type);
+    if (joins > remaining) continue;
+    prices.add(type);
+    remaining -= joins;
+  }
 }
 
 function nothingWanted(wanted: Wanted): boolean {
@@ -570,10 +593,13 @@ export class MarketStreamHub {
     const presale = this.subscribers.find(({ request }) => request.presale !== undefined)?.request.presale;
     const expected = this.subscribers.find(({ request }) => request.pools.length > 0 || request.expected !== null)?.request.expected ?? null;
     const coins: string[] = [];
+    const ticker: string[] = [];
     for (const { request } of this.subscribers) {
       if (!fitsExpected(request, expected)) continue;
       for (const pool of request.pools) if (pools.size < MARKET_STREAM_BUDGET.maxPoolsPerClient) pools.add(pool);
-      coins.push(...request.priceCoins ?? []);
+      // Trade-only listeners can use spare slots, never displace a displayed price.
+      const target = request.listener.tradeCue && !request.listener.prices ? ticker : coins;
+      target.push(...request.priceCoins ?? []);
     }
     // Create's quote coins first: a page's dollar rate rides one, so a long price list never pushes it out.
     const quotes = coins.filter((coin) => CREATE_QUOTE_TYPES.has(coin));
@@ -584,6 +610,7 @@ export class MarketStreamHub {
     const homeLanes = APP_HOME_COLUMNS.filter((lane) => laneSet.has(lane));
     const tradeCues = this.subscribers.some(({ request }) => request.priceCoins?.length && request.listener.tradeCue && fitsExpected(request, expected));
     const swapCoin = this.subscribers.find(({ request }) => request.swapCoin && fitsExpected(request, expected))?.request.swapCoin;
+    addTickerCoins(priceCoins, ticker, swapCoin);
     return { pools: [...pools], priceCoins, presale, discovery, homeRank, homeLanes, tradeCues, swapCoin, expected };
   }
 

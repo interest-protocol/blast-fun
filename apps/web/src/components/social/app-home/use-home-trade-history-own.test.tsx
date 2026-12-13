@@ -207,3 +207,51 @@ test("the viewer's own fill never reaches the tape, so nobody is asked who they 
     await home.close();
   }
 });
+
+test("the Home header follows DEEP off-board without stealing a visible row's flash", async (t) => {
+  const { tabMarketStream } = await import("../../launchpad/market-stream-hub.ts");
+  const { INDEXED_POOL_COINS } = await import("@blast/core/modules/social/portfolio/core-coins.ts");
+  const { useHomeMarketTicker } = await import("./use-home-board.ts");
+  const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
+  t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  const hub = tabMarketStream()!;
+  const watch = t.mock.method(hub, "subscribe", () => ({ stop() {} }));
+  const deep = INDEXED_POOL_COINS.find((c) => c.symbol === "DEEP")!.coinType;
+  let board!: ReturnType<typeof useHomeTrades>;
+  function Home({ listed }: Readonly<{ listed: boolean }>) {
+    const history = useHomeTradeHistory(MINE);
+    useHomeMarketTicker(history, true);
+    board = useHomeTrades(listed ? [{ ...coin, coin_type: deep, symbol: "DEEP" }] : [coin], true, history);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  try {
+    await act(async () => root.render(<Home listed={false} />));
+    const request = watch.mock.calls[0].arguments[0];
+    assert.ok(request);
+    assert.ok(request.priceCoins?.includes(deep));
+    const buy = cue({ coin_type: deep, actor: OTHER_ADDRESS });
+    await act(async () => request.listener.tradeCue!(buy));
+    assert.equal(board.state.latestTrade?.coin.symbol, "DEEP");
+    assert.equal(board.state.pops.size, 0);
+    await act(async () => root.render(<Home listed />));
+    const next = { ...buy, cursor: "51:1:0:0" };
+    await act(async () => {
+      request.listener.tradeCue!(next);
+      board.onTrade(next);
+      board.onTrade(next);
+    });
+    assert.equal(board.state.pops.get(deep)?.side, "buy");
+    assert.equal(board.state.seq, 1);
+    assert.equal(board.state.latestTrade?.id, next.cursor);
+    await act(async () => request.listener.tradeCue!({ ...buy, cursor: "52:1:0:0", actor: MINE_ADDRESS }));
+    assert.equal(board.state.latestTrade?.id, next.cursor);
+    const cetus = INDEXED_POOL_COINS.find((c) => c.symbol === "CETUS")!.coinType;
+    await act(async () => request.listener.tradeCue!({ ...buy, cursor: "53:1:0:0", quote_type: cetus }));
+    assert.equal(board.state.latestTrade?.pay, "CETUS");
+    assert.equal(board.state.latestTrade?.amount, 0.4);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

@@ -159,3 +159,22 @@ test("the phone card Quick Buy shows the configured amount and payment currency"
     }
   }
 });
+
+test("only the traded coin flashes across Home rows and cards", async () => {
+  const { DesktopCoinRow } = await import("./desktop/DesktopCoinRow.tsx");
+  const pop = { id: 1, side: "buy", usd: "12" } as const;
+  const props = { pop, onQuickBuy: () => {}, quickBuy: null };
+  const view = await draw(<>
+    <DesktopCoinCard coin={base} {...props} />
+    <DesktopCoinRow coin={base} lane="new" {...props} />
+    <PhoneCoinCard coin={phoneBase} {...props} />
+    <PhoneCoinRow coin={phoneBase} lane="new" {...props} />
+    <DesktopCoinCard coin={base} {...props} pop={null} />
+  </>);
+  try {
+    assert.equal(view.container.querySelectorAll('[data-home-trade-flash="buy"][aria-hidden="true"]').length, 4);
+    assert.equal(view.container.lastElementChild?.querySelector("[data-home-trade-flash]"), null);
+  } finally {
+    await view.done();
+  }
+});

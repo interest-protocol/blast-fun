@@ -111,3 +111,11 @@
   [data-blast-ui] .actions:global(.hd-r) { gap: .25rem; --header-gap: .25rem; }
   .account { grid-template-columns: 6.75rem 2.25rem; }
 }
+
+/* Keep the trade and amount visible beside wallet controls on smaller desktops.
+   The link's accessible name still includes the trader. */
+@media (max-width: 70rem) {
+  [data-blast-ui] .live .who,
+  [data-blast-ui] .live :global(.tk-av) { display: none; }
+  [data-blast-ui] .live .ticker:global(.tk) { padding-inline: 0.5rem; }
+}

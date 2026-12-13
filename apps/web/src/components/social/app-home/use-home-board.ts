@@ -12,11 +12,13 @@ import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts"
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
 import type { TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
-import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
+import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
@@ -53,11 +55,20 @@ const FRESH_TRADE_MS = 60_000;
 /** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
 const TRADE_POP_MS = 1_120;
 
-/** The latest real trade on a coin this Home lists. */
+type TickerCoin = Pick<AppHomeCoin, "coin_type" | "symbol" | "name" | "icon_url" | "decimals" | "presale_id" | "launch_id">;
+
+const MARKET_COINS: readonly TickerCoin[] = CORE_COINS.filter((coin) => indexedPoolCoin(coin.coinType))
+  .slice(0, MARKET_STREAM_BUDGET.maxPriceCoinsPerClient)
+  .map(({ coinType, symbol, name, decimals, logoUrl }) => ({
+    coin_type: coinType, symbol, name, decimals, icon_url: logoUrl, presale_id: null, launch_id: null,
+  }));
+const MARKET_TYPES = MARKET_COINS.map((coin) => coinKey(coin.coin_type)!);
+
+/** The latest real trade on the board or in an indexed market. */
 export type HomeTickerTrade = Readonly<{
   id: string;
   position?: string;
-  coin: AppHomeCoin;
+  coin: TickerCoin;
   side: MarketTradeCue["side"];
   atMs: number;
   venue?: ActivityVenue;
@@ -332,12 +343,34 @@ export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null 
   return side === "buy" && amount !== null && atLeastPow10(amount, 3) && now >= next;
 }
 
+/** Only a verified swap can be paid in a currency outside the launch quote list. */
+function tradeQuote(type: string | undefined, swap: boolean) {
+  if (!type) return null;
+  return createQuoteOf(type) ?? (swap ? coreCoin(type) : null);
+}
+
+/** One Home-wide listener on the tab's socket. Share fill identity and receipts with the
+ * visible list, but give it its own seen set so it never consumes the list's flash. */
+export function useHomeMarketTicker(history: HomeTradeHistory, enabled: boolean) {
+  const [seen] = useState((): HomeTradeSeen => new Map());
+  const { onTrade } = useHomeTrades(MARKET_COINS, enabled, { ...history, seen }, true);
+  const receive = useEffectEvent(onTrade);
+  useEffect(() => {
+    if (!enabled) return;
+    const subscription = tabMarketStream()?.subscribe({
+      pools: [], priceCoins: MARKET_TYPES, expected: null,
+      listener: { state: () => {}, tradeCue: (cue) => receive(cue) },
+    });
+    return () => subscription?.stop();
+  }, [enabled]);
+}
+
 /**
  * Pops and the ticker from Blast coins' trade hints (the tab's activity socket,
  * already open for Home's solid cues) and graduated coins' price-stream trades (pass `onTrade` to
  * `useHomePrices`). Any list of Home rows can use it (the phone's Trending does, with the Following chip on or off).
  */
-export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, history?: HomeTradeHistory) {
+export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, history?: HomeTradeHistory, tickerOnly = false) {
   const localHistory = useHomeTradeHistory();
   const { latestTrade, setTrade, seen, groups } = history ?? localHistory;
   const [state, setState] = useState(NO_POPS);
@@ -351,7 +384,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: AppHomeCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false, indexed = false }: Readonly<{
+  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, swap = false, physical = false, indexed = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
@@ -361,6 +394,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     quoteType?: string;
     quoteAtoms?: string;
     actor?: string;
+    swap?: boolean;
     physical?: boolean;
     /**
      * This fill came from an activity hint, so the indexer holds a row at `cursor` and the trader can
@@ -379,7 +413,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
       claimOwn: (tx) => takeOwnTrade(row.coin_type, side, tx),
     });
 
-    const quote = quoteType ? createQuoteOf(quoteType) : null;
+    const quote = tradeQuote(quoteType, swap);
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
     const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
@@ -395,7 +429,7 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
       return latestHomeTickerTrade(current, observed);
     });
     // Another list may have recorded this transaction's fill first (shared groups): this list still pops it once.
-    if (!pop) return;
+    if (!pop || tickerOnly) return;
     const quoteText = quote && quoteAtoms ? solidNativeAmount(quoteAtoms, quote.decimals, quote.symbol) : null;
     const value = exactDecimal(usd);
     const now = Date.now();
@@ -429,16 +463,16 @@ export function useHomeTrades(all: readonly AppHomeCoin[], enabled: boolean, his
     });
   });
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || tickerOnly) return;
     return tabActivityHints()?.subscribeHints((hint) => fromHint(hint));
-  }, [enabled]);
+  }, [enabled, tickerOnly]);
   const onTrade = (trade: MarketTradeCue) => {
     if (!enabled || Math.abs(Date.now() - trade.timestamp_ms) > FRESH_TRADE_MS) return;
     const row = all.find((coin) => coinKey(coin.coin_type) === trade.coin_type);
     const venue = trade.pool_key?.split(":", 1)[0];
     if (row) push(row, {
       ...trade, atMs: trade.timestamp_ms, venue: venue && isVenue(venue) ? venue : undefined,
-      quoteType: trade.quote_type, quoteAtoms: trade.quote_atoms, physical: true,
+      quoteType: trade.quote_type, quoteAtoms: trade.quote_atoms, swap: trade.source === "coin_swap", physical: true,
     });
   };
   return { state: { ...state, latestTrade }, onTrade };
