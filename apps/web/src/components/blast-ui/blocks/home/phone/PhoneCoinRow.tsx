@@ -52,24 +52,18 @@ export type PhoneCoinRowProps = Readonly<{
   quickSell?: QuickSellControl;
 }>;
 
-/** Reserve a separate action line for long identifiers and presets on narrow cards. */
-function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
-  return symbol.length > 12 || (preset?.amount.length ?? 0) > 6;
+function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
+  return clsx("k-row m", styles.row, lane !== "graduated" && "lr-rich",
+    enter !== undefined && ["k-new", styles.enter],
+    arrival && (arrival % 2 ? "arr-a" : "arr-b"));
 }
 
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useConfirmedBuy(wrap, bought);
-  const row = [
-    "k-row m",
-    styles.row,
-    lane === "graduated" ? "" : "lr-rich",
-    enter === undefined ? "" : `k-new ${styles.enter}`,
-    arrival ? (arrival % 2 ? "arr-a" : "arr-b") : "",
-  ].filter(Boolean).join(" ");
   const chart = showChart && hasSpark(coin.spark) ? <Sparkline form="phone-row" trend={coin.sparkTrend} values={coin.spark} /> : null;
-  const link = { coin, className: row, enter, pop, chart };
+  const link = { coin, className: rowClass(lane, enter, arrival), enter, pop, chart };
   // `First buy` uses the row's quick-buy action.
   const firstBuy: FirstBuyPress | undefined = coin.activity?.firstBuy && quickBuy
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
@@ -84,9 +78,9 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={needsWideRow(coin.symbol, quickBuy) || undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
-      <div className={styles.actions}>
+      <div className={styles.actions} data-long-amount={(quickBuy?.amount.length ?? 0) > 10 || undefined}>
         {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>

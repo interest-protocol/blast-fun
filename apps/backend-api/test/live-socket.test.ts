@@ -282,6 +282,11 @@ test("an invalid ticket cannot occupy the queue when all admission workers are w
       open("activity=true", mintLiveTicket(SECRET, ORIGIN, Date.now(), bucket).ticket);
     }
     await until(() => claims.length === 16);
+    const grant = mintLiveTicket(SECRET, ORIGIN).ticket;
+    const queued = open("activity=true", grant);
+    await queued.opened;
+    const duplicate = open("activity=true", grant);
+    assert.equal((await duplicate.closed).code, LIVE_CLOSE.ticket);
     const invalid = open("activity=true", "junk");
     assert.equal((await invalid.closed).code, LIVE_CLOSE.ticket);
     assert.equal(claims.length, 16);
@@ -1700,9 +1705,14 @@ test("paid trade cues resume once per reconnect as cues or rows even at the chur
     const resume = open(`activity=true&price_coin=${trackedCoin}`);
     await admitted(resume);
     assert.equal((await set(resume, 1, [], [trackedCoin])).ok, true);
-    assert.equal((await set(resume, 2, [], [trackedCoin], { trade_cues: true })).ok, true);
-    assert.equal((await set(resume, 3, [], [trackedCoin])).ok, true);
-    assert.equal((await set(resume, 4, [], [trackedCoin], { trade_cues: true })).reason, "churn");
+    assert.equal((await set(resume, 2, [], [coin(500)], { trade_cues: true })).ok, true);
+    assert.equal(
+      (await set(resume, 3, [], [trackedCoin], { trade_cues: true })).ok,
+      true,
+      "unindexed cues consumed no credit",
+    );
+    assert.equal((await set(resume, 4, [], [trackedCoin])).ok, true);
+    assert.equal((await set(resume, 5, [], [trackedCoin], { trade_cues: true })).reason, "churn");
     await closeAndWait(live, resume);
     const fresh = open("activity=true");
     await admitted(fresh);

@@ -35,3 +35,11 @@ test("live tickets bind a site-specific browser bucket independently of the sing
   assert.notEqual(bucket, liveBrowserBucket(SECRET, "https://dev.blast.fun", "first"));
   assert.equal(verifyLiveTicket(SECRET, mint("bad").ticket, ORIGIN), null);
 });
+
+test("a long site that fits only the original ticket keeps its address budget", () => {
+  const origin = `https://${"a".repeat(50)}.${"b".repeat(45)}.test`;
+  const bucket = liveBrowserBucket(SECRET, origin, "gate");
+  const { ticket, nonce, expiresAtMs } = mintLiveTicket(SECRET, origin, Date.now(), bucket);
+  assert.deepEqual(verifyLiveTicket(SECRET, ticket, origin), { nonce, expiresAtMs, origin });
+  assert.throws(() => mintLiveTicket(SECRET, origin + "." + "c".repeat(60), Date.now(), bucket), RangeError);
+});

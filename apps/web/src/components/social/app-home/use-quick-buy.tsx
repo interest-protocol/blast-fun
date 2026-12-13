@@ -39,6 +39,9 @@ const lockKey = (buy: RowBuy) => normalizeStructTag(buy.action.coin.coin_type);
 
 type TapCoin = Readonly<{ key: string; href: string; symbol: string; walletAddress?: string }>;
 
+/** A Home buy button, including the desktop shortcut for choosing a different amount. */
+export type HomeBuyPress = (buy: RowBuy, coin: TapCoin, dialog: boolean) => void;
+
 export type QuickBuyTap = (buy: RowBuy, coin: TapCoin, source?: QuickBuyJob["source"]) => void;
 
 function quickBuyError(id: string, text: string, code: string) {

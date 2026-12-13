@@ -1,12 +1,22 @@
 import { exactText } from "@blast/core/web/exact-amount.ts";
-import { INITIAL_LAUNCH_GAS_RESERVE_MIST, type LaunchFunding } from "@blast/core/web/contracts/launch.ts";
+import { INITIAL_LAUNCH_GAS_RESERVE_MIST, type LaunchFunding, type LaunchPostQuantumTerms } from "@blast/core/web/contracts/launch.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
 const sui = (mist: bigint) => `${exactText({ n: mist, scale: 9 })} SUI`;
 
 const launchGasLabel = sui(INITIAL_LAUNCH_GAS_RESERVE_MIST);
 
-export function launchShortfall(balance: bigint, own: bigint): string | null {
+// The creator always signs create_launch. Registration may already be done.
+// https://docs.sui.io/develop/transaction-payment/gas-in-sui#gas-budgets
+const MIN_GAS_BUDGET_MIST = 2_000n;
+
+export function launchShortfall(balance: bigint, own: bigint, quantum: LaunchPostQuantumTerms | undefined): string | null {
+  // The worker pays only for publishing. Registration and launch gas are priced at signing.
+  if (quantum) {
+    const required = own + BigInt(quantum.fee_mist);
+    if (balance < required) return `Add ${sui(required - balance)} to launch, plus gas.`;
+    return balance < required + MIN_GAS_BUDGET_MIST ? "Add SUI for gas to launch." : null;
+  }
   const total = INITIAL_LAUNCH_GAS_RESERVE_MIST + own;
   if (balance >= total) return null;
   const add = `Add ${sui(total - balance)}`;

@@ -4,8 +4,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   container-type: inline-size;
-  --launch-gap: 1rem;
-  gap: var(--launch-gap);
+  gap: var(--blast-space-4);
   padding: clamp(1rem, 3vw, 1.5rem);
   border-radius: var(--rd-f);
   font-size: .9375rem;
@@ -119,8 +118,6 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .5rem;
   margin: 0;
-  padding-block-end: 1rem;
-  border-bottom: 1px solid var(--hair);
   color: var(--muted);
   font-size: .8125rem;
   font-weight: 500;
@@ -146,8 +143,8 @@
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  padding-block-start: 1rem;
-  border-top: 1px solid var(--hair);
+  /* A second field gap separates identity (including its errors) from configuration. */
+  margin-block-start: var(--blast-space-4);
 }
 
 .pairLabel { font-size: 0.9375rem; font-weight: 650; color: var(--ink); }
@@ -239,7 +236,7 @@
 .coinTicker { font-size: 0.9375rem; font-weight: 650; overflow-wrap: anywhere; }
 
 /* post-quantum: the choice and what it costs, together */
-.options { display: grid; gap: var(--launch-gap); }
+.options { display: grid; gap: var(--blast-space-4); }
 .buy {
   display: grid;
   grid-template-columns: 1fr minmax(12rem, 42%);
@@ -266,7 +263,15 @@
 .quantumName { display: inline-flex; align-items: center; gap: .375rem; }
 .quantumFee { color: var(--muted); font-size: .875rem; margin-inline: auto .5rem; white-space: nowrap; font-weight: 600; }
 /* The cost and action below an expanding panel must not anchor the scroll. */
-.finish { overflow-anchor: none; display: grid; gap: .625rem; min-width: 0; }
+.finish {
+  overflow-anchor: none;
+  display: grid;
+  min-width: 0;
+  gap: var(--blast-space-4);
+  padding-block-start: var(--blast-space-6);
+  border-top: 1px solid var(--hair);
+  border-top-color: color-mix(in srgb, var(--hair) 72%, transparent);
+}
 .charges, .fundingActions { display: flex; flex-wrap: wrap; align-items: center; }
 .charges { justify-content: space-between; gap: .5rem 1rem; }
 .fundingActions { justify-content: center; gap: .25rem; }
@@ -284,7 +289,6 @@
   white-space: normal;
 }
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-.advanced { border-block: 1px solid var(--hair); }
 .advanced .advToggle, .card .advRow {
   --control-height: 3.375rem;
   --control-coarse-height: var(--control-height);
@@ -300,11 +304,8 @@
 .advanced .advToggle, .options .advRow { --control-pad: 0; }
 .options .section { grid-column: 1 / -1; }
 .options .advRow { --control-height: 2.75rem; --control-gap: .5rem; }
-.options .advBody { margin-inline: 0; border-top: 0; padding-block: .25rem .75rem; }
+.options .advBody { margin-inline: 0; padding-block-end: 0; }
 .options .advBody input { scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 3rem); }
-.section { border-radius: var(--rd-l); transition: background var(--t1) var(--ease-std); }
-.advanced .section[data-expanded], .advanced .section:has(> [data-ending-style]) { background: var(--raised); }
-.section + .section { border-top: 1px solid var(--hair); }
 .advName { color: var(--ink); font-size: .9375rem; font-weight: 700; }
 .advValue {
   flex: 1;
@@ -324,9 +325,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
-  padding-block: 1rem;
-  margin-inline: 1rem;
-  border-top: 1px solid var(--hair);
+  padding-block: var(--blast-space-2) var(--blast-space-6);
+  margin-inline: var(--blast-space-4);
 }
 .advBody :global(.cr-field) { row-gap: .75rem; }
 .fields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; align-items: start; }
@@ -335,7 +335,6 @@
 .fieldsLabel { align-self: center; font-size: .875rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
 .total { justify-self: end; font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (hover: hover) and (pointer: fine) {
-  .advanced .section:has(.advRow:hover) { background: var(--raised); }
   :is(.advToggle, .advRow):hover .advValue:not([data-warning]) { color: var(--ink); }
 }
 @container (max-width: 32rem) {
@@ -352,11 +351,11 @@
   .seg .segButton { --control-pad: .25rem; flex: 1; --control-gap: .25rem; }
   .seg .segButton[data-more][aria-pressed=true] { flex-grow: 1.4; }
   .seg .segButton[data-more][aria-pressed=true] [data-ui-chevron] { display: none; }
-  .pair { gap: 0; padding-block-start: .75rem; }
+  .pair { gap: 0; }
   .pairLabel { position: absolute; clip-path: inset(50%); }
   .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
   .detail { position: absolute; clip-path: inset(50%); }
-  .summary { grid-template-columns: 1fr 1.15fr 1fr; gap: .375rem; font-size: .75rem; padding-block-end: .75rem; }
+  .summary { grid-template-columns: 1fr 1.15fr 1fr; gap: .375rem; font-size: .75rem; }
   .summary > div:last-child { align-content: space-between; }
   .summary > div:nth-child(2) { text-align: center; }
   .summary .unit { font-size: .75rem; gap: .125rem; }
@@ -378,35 +377,10 @@
   .quantum > :last-child { grid-column: 2; grid-row: 1 / 3; }
   .advanced .advRow, .advanced .advToggle { --control-gap: .375rem; }
 }
-@media (max-width: 560px), (max-height: 700px) {
-  [data-blast-ui] .card:global(.k-card) { --launch-gap: .5rem; padding-block: 1rem; }
-  .finish { gap: .5rem; }
-  .identity { row-gap: 0; }
-  .pair { padding-block-start: .5rem; }
-  .summary { padding-block-end: .5rem; }
-}
-@media (max-width: 560px) and (min-height: 900px) {
-  .options { gap: .75rem; }
-  .card .pair { padding-block-start: .75rem; }
-  .identity { row-gap: .25rem; }
-  .summary { padding-block-end: .75rem; }
-}
-@media (max-width: 560px) and (max-height: 899px) {
-  .options { row-gap: .5rem; margin-block: -.5rem; }
-  .finish { gap: .25rem; }
-  .card .pair { padding-block-start: 0; border-top: 0; }
-  [data-blast-ui] .card:global(.k-card) { padding-block-start: .75rem; }
-  .advanced .advToggle, .advanced .waitRow { --control-height: 3.25rem; min-block-size: 3.25rem; }
-  .advanced .waitRow { height: 3.25rem; }
-  .summary { padding-block-end: .25rem; }
-}
-@media (max-height: 820px) and (min-width: 761px) {
-  .options { grid-template-columns: 1fr 1fr; column-gap: 2rem; align-items: start; }
+@container (min-width: 39rem) {
+  .options { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--blast-space-8); align-items: start; }
   .options .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
   .options .quantumName .detail { display: none; }
-}
-@media (max-height: 700px) and (min-width: 761px) {
-  .options, .finish { row-gap: .25rem; }
 }
 @container (max-width: 19rem) {
   .seg .segButton { font-size: .8125rem; }
@@ -427,6 +401,7 @@
 }
 
 @media (prefers-contrast: more) {
+  .finish { border-top-color: var(--ink-2); }
   .card [data-ui-field], .links .slot { --control-field-edge: inset 0 0 0 1px var(--ink-2); }
 }
 
