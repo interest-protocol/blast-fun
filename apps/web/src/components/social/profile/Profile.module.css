@@ -230,9 +230,23 @@ label.epAv { cursor: pointer; }
 
 
 .historyList { list-style: none; padding: 0; margin: 0; }
-.historyRow { display: flex; justify-content: space-between; gap: .75rem; padding: .875rem; border-top: 1px solid var(--hair); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.historyRow > span:last-child { text-align: right; }
-.historyRow small { color: var(--muted); display: block; margin-top: .25rem; }
+.historyRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(48%);
+  gap: .25rem .75rem;
+  padding: .875rem;
+  border-top: 1px solid var(--hair);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.historyRow small { color: var(--muted); display: block; }
+.historyRow > span, .historyRow > small + small { text-align: right; }
+.historyRow small span { display: inline-block; }
+@media (max-width: 40rem) {
+  .historyRow small span { display: block; }
+  .historyRow > small { grid-column: 1 / -1; }
+  .historyRow > small + small { text-align: left; }
+}
 
 [data-profile-board] .coinCardPicker { padding: .5rem; flex-wrap: nowrap; }
 .coinCardPicker > [data-ui-select] { min-width: 0; max-width: 100%; }

@@ -42,14 +42,13 @@ function eventUsd(event: HistoryEvent) {
 
 function EventRow({ event }: Readonly<{ event: HistoryEvent }>) {
   const time = new Date(Number(event.timestamp_ms));
+  const detail = event.counterparty ? (event.kind === "transfer_in" ? "From " : "To ") + shortAddress(event.counterparty)
+    : event.settlement === "gross" ? "Gross · " + (event.venue ?? "Trade") : event.venue;
   return <li className={styles.historyRow}>
-    <span><b>{labels[event.kind]} {event.symbol}</b>
-      <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> · {shortAddress(event.wallet)}</small>
-    </span>
-    <span>{eventUsd(event)}
-      <small>{event.counterparty ? (event.kind === "transfer_in" ? "From " : "To ") + shortAddress(event.counterparty)
-        : event.settlement === "gross" ? "Gross · " + (event.venue ?? "Trade") : event.venue}</small>
-    </span>
+    <b>{labels[event.kind]} {event.symbol}</b>
+    <span>{eventUsd(event)}</span>
+    <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> <span>Wallet {shortAddress(event.wallet)}</span></small>
+    {detail ? <small>{detail}</small> : null}
   </li>;
 }
 
@@ -86,29 +85,34 @@ function ExportHistory() {
 }
 
 export function ProfileHistory() {
-  const { account, status } = useSocialAccount();
+  const { account, status, refresh } = useSocialAccount();
   const hidden = useAmountsHidden();
-  const { signedIn, getAccessToken = noToken } = useSocialViewer();
+  const { signedIn } = useSocialViewer();
   const scope = account?.wallets.map((wallet) => wallet.address).sort().join(",") ?? "";
-  const enabled = signedIn && !hidden && status === "ready" && Boolean(scope);
+  if (hidden) return <ProfileListNote>Show balances to see history.</ProfileListNote>;
+  if (signedIn && status === "loading") return <ProfileListNote>Reading wallets…</ProfileListNote>;
+  if (signedIn && status === "error") return <ProfileListEnd>Wallets unavailable. <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
+  if (!signedIn || status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see history.</ProfileListNote>;
+  return <WalletHistory key={scope} scope={scope} />;
+}
+
+function WalletHistory({ scope }: Readonly<{ scope: string }>) {
+  const { getAccessToken = noToken } = useSocialViewer();
   const history = useInfiniteQuery({
     queryKey: queryKeys.me.accountHistory(scope),
     queryFn: ({ pageParam, signal }) => historyPage({ getAccessToken, signal }, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
-    staleTime: 60_000, enabled,
+    staleTime: 60_000,
   }, useAppQueryClient());
-  if (hidden) return <ProfileListNote>Show balances to see history.</ProfileListNote>;
-  if (signedIn && status === "loading") return <ProfileListNote>Reading wallets…</ProfileListNote>;
-  if (!enabled) return <ProfileListNote>Connect a wallet to see history.</ProfileListNote>;
   if (history.isError) return <ProfileListEnd>History unavailable. <KitButton size="sm" onClick={() => void history.refetch()}>Retry</KitButton></ProfileListEnd>;
   if (!history.data) return <ProfileListNote>Reading history…</ProfileListNote>;
   const events = history.data.pages.flatMap((page) => page.events);
   return <>
-    <ProfileListNote>All linked wallets · Trades, presales and paid holder rewards.
-      {history.data.pages[0]?.transfers_through ? " Includes confirmed direct transfers of Blast coins. Recent transfers may take a moment." : " Transfer history unavailable."}
+    <ProfileListNote>All linked wallets · Trades, presales and rewards.
+      {history.data.pages[0]?.transfers_through ? " Confirmed Blast coin transfers may take a moment." : " Transfer history unavailable."}
     </ProfileListNote>
-    {events.length ? <ExportHistory key={scope} /> : <ProfileListNote>No indexed activity yet.</ProfileListNote>}
+    {events.length ? <ExportHistory /> : <ProfileListNote>No indexed activity yet.</ProfileListNote>}
     <ul className={styles.historyList}>{events.map((event) => <EventRow key={event.id} event={event} />)}</ul>
     {history.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>
