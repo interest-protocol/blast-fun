@@ -109,6 +109,7 @@ export function FeelProvider({
   const soundEnabled = useSoundEnabled();
   const reducedMotion = useReducedMotion();
   const audioRef = useRef<FeelAudio | null>(null);
+  const confirmOnLoad = useRef(false);
   const scopeRef = useRef<FeelScope | null>(null);
 
   // The animation scope is always available. The synth, cue tables and delegated
@@ -125,11 +126,20 @@ export function FeelProvider({
   }, [audioContext]);
 
   const prepareAudio = useCallback((mount: typeof mountPageAudio) => {
-    if (scopeRef.current && !audioRef.current) audioRef.current = mount(scopeRef.current, audioContext);
+    if (!scopeRef.current || audioRef.current) return;
+    audioRef.current = mount(scopeRef.current, audioContext);
+    if (confirmOnLoad.current) {
+      confirmOnLoad.current = false;
+      audioRef.current.preview();
+    }
   }, [audioContext]);
 
   useEffect(() => {
-    if (!soundEnabled || audioRef.current) return;
+    if (!soundEnabled) {
+      confirmOnLoad.current = false;
+      return;
+    }
+    if (audioRef.current) return;
     let active = true;
     void loadAudio().then(({ mountPageAudio }) => {
       if (active) prepareAudio(mountPageAudio);
@@ -152,9 +162,10 @@ export function FeelProvider({
   }, []);
 
   const set = useCallback((enabled: boolean) => {
-    // The synth follows the flag at once, so the confirming tap can already sound.
+    // A cold keyboard shortcut can opt in before the mixer has ever loaded.
+    // Carry only the confirmation gesture across the import, never trade results.
+    confirmOnLoad.current = enabled && !audioRef.current;
     setSoundEnabled(enabled);
-    // Turning it on confirms itself, as the gate does; turning it off is silent.
     if (enabled) audioRef.current?.preview();
   }, []);
 
