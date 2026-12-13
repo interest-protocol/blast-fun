@@ -38,7 +38,6 @@ import { useOpenSignIn, useSocialViewer } from "../../SignInGate";
 import { ShellHeaderMoney } from "../../shell-header-money.tsx";
 import { followingWindow, LANE_WORD, NO_TAB_FILTER, type FilterTab, type TabFilter, type TrendingWindow } from "../app-home-model";
 import { openBuy } from "../buy-dialog";
-import { LaunchesStaleNotice } from "../HomeRetry";
 import { tickerTrade } from "../phone-home-model";
 import { usePortfolio } from "../portfolio";
 import { HomePosts } from "../posts";
@@ -48,7 +47,7 @@ import { SUI_COIN, USDC_COIN } from "../swap/swap-dialog-model.ts";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useSignedOut } from "../use-following-rows";
 import { useTapeNames } from "../../buy-alerts/tape-names";
-import { useHomeBoard, useHomeTradeHistory, type StreamWord } from "../use-home-board";
+import { useHomeBoard, useHomeTradeHistory } from "../use-home-board";
 import type { HomeController } from "../use-home-controller";
 import { usePayBalances } from "../use-home-rows";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -107,12 +106,6 @@ function useWalletSheet() {
   return { walletReady, sheetOpen, setSheetOpen };
 }
 
-/** Keep the status mounted for assistive technology. Only a visible notice
- * needs to take space from the desktop trade ticker. */
-function launchesHeader(visible: boolean, streamWord: StreamWord) {
-  return { priorityLead: visible || !!streamWord, lead: <LaunchesStaleNotice visible={visible} streamWord={streamWord} /> };
-}
-
 export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const viewer = useSocialViewer();
@@ -127,7 +120,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
   // A trade by any public Blast account carries their callsign and face on the pill.
   const tapeNames = useTapeNames();
   const followed = useMemo(() => streaming && launches ? APP_HOME_COLUMNS : [], [streaming, launches]);
-  const { read, board, live, stats, staleLaneBoard, streamWord, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, figuresOf, trades, announcement, observe } = useHomeBoard({ initial, initialAt: serverNowMs, nowMs, followed, tradeHistory, trackTrades: tab !== "trending" });
 
   const timeframe = home.trendingWindow;
   const filters = home.tabFilters;
@@ -186,7 +179,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       onCashSwap={(key) => swap.open({ from: cashTradeCoin(key) })} preset={popover("preset")} signedIn={signedIn} walletReady={walletReady} />
   );
   usePublishHeaderExtras({
-    ...(launches ? launchesHeader(staleLaneBoard, streamWord) : {}),
+    prices: priceStatus,
     buy: desktopBuyOf(tickerTrade(trades.latestTrade, tapeNames)),
     names: tapeNames,
     railKeys: keys.actions,

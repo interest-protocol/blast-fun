@@ -23,6 +23,10 @@ async function eventually(check: () => boolean | Promise<boolean>, what: string 
   }
 }
 
+const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
+const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Showing last available launches" });
+const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
+
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
 const checkedLane = (page: Page) => lanePill(page).locator('[role="radio"][aria-checked="true"]').getAttribute("aria-label");
 /** The selected Home list's name (a desktop tab also shows its key, on its own line); other tab rows on the screen do not count. */
@@ -41,20 +45,55 @@ test("desktop: Launches offers Retry when only one lane comes through", async (t
   await home.row("MOON").waitFor();
 });
 
+test("desktop: expired access keeps the warning and a way to reload inside Service status", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await row("MOON").waitFor();
+  await page.route(/\/api\/(social\/health|launchpad\/market\/ticket)$/, (route) => route.fulfill({ status: 401 }));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const dot = delayedPrices(page);
+  await dot.locator('[data-tone="degraded"]').waitFor();
+  await dot.press("Enter");
+  const panel = page.getByRole("dialog");
+  await panel.getByText(/Prices may be delayed/).waitFor();
+  await panel.getByText(/Access required/).waitFor();
+  await panel.getByRole("button", { name: "Reload" }).waitFor();
+});
+
+test("phone: the price dot stays tappable beside the wallet on a narrow screen", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", theme: "light", signedIn: true, laneMode: "stale" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await row("MOON").waitFor();
+  const dot = delayedPrices(page);
+  await dot.waitFor();
+  const header = page.locator("[data-phone-home] header.bar");
+  const logo = await header.getByRole("link", { name: "Blast home" }).boundingBox();
+  const button = await dot.boundingBox();
+  const account = await header.locator('[data-header-account="signed-in"]').boundingBox();
+  assert.ok(logo && button && account && button.width >= 44 && button.height >= 44);
+  assert.ok(logo.x + logo.width <= button.x && button.x + button.width <= account.x);
+  assert.ok(account.x + account.width <= 320);
+  await dot.tap();
+  const panel = page.getByRole("dialog");
+  await panel.getByText("Syncing · Prices may be delayed").waitFor();
+  const box = await panel.boundingBox();
+  assert.ok(box && box.x >= 0 && box.x + box.width <= 320);
+});
+
 test("phone: fenced pools need actual prices before the recovery notice", async (t) => {
   const home = await openHome(t, { frame: "phone", laneMode: "no-lanes", autoTicker: false });
   const moon = home.row("MOON");
   await moon.waitFor();
   await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
-  const warning = home.page.getByText("Syncing · Prices may be delayed", { exact: true });
+  const warning = delayedPrices(home.page);
   await warning.waitFor();
+  await warning.click();
   // The stub sends a live fence immediately, but the first price only on a tick.
   for (const coin of Object.values(COINS)) {
     if (coin.lane === "new" && coin.symbol !== "MOON") await stub.tick({ symbol: coin.symbol, marketOnly: true });
   }
   assert.ok(await warning.isVisible(), "the last visible pool still lacks its price");
   await stub.tick({ symbol: "MOON", cap: 12500, marketOnly: true });
-  await home.page.getByText("Prices live", { exact: true }).waitFor();
+  await livePrices(home.page).waitFor();
   assert.equal(marketCap(await rowText(moon)), 12500, "the current price publishes with recovery");
 });
 
@@ -301,7 +340,7 @@ for (const frame of FRAMES) {
     await home.context.setOffline(false);
     await fallback;
     await home.live({ scope: `pool:${poolOf(COINS.MOON!)}` });
-    await home.page.getByText("Showing last available launches", { exact: true }).waitFor();
+    await retainedBoard(home.page).waitFor();
     await expectHolders(moon, frame, 322, undefined, true);
     await moon.locator('[title="24h volume: $724"]').waitFor({ state: frame === "phone" ? "attached" : "visible" });
   });
@@ -311,11 +350,21 @@ for (const frame of FRAMES) {
     const row = home.row("MOON");
     await row.waitFor();
     const before = await row.boundingBox();
-    const warning = home.page.getByText("Syncing · Prices may be delayed", { exact: true });
+    const warning = delayedPrices(home.page);
     await warning.waitFor();
     assert.equal((await row.boundingBox())?.y, before?.y);
+    const panel = home.page.getByRole("dialog");
+    await warning.locator('[data-tone="degraded"]').waitFor();
+    assert.equal(await home.page.locator("[data-stream-notice]").count(), 0);
+    await warning.click();
+    await panel.getByText("Syncing · Prices may be delayed", { exact: true }).waitFor();
+    await panel.getByText("Services", { exact: true }).waitFor();
+    if (process.env.E2E_ARTIFACTS) await home.page.screenshot({ scale: "css", path: `${process.env.E2E_ARTIFACTS}/${frame}-price-warning.png` });
     await stub.laneMode("full");
-    await home.page.getByText("Prices live", { exact: true }).waitFor();
+    await livePrices(home.page).waitFor();
+    await home.page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await home.page.getByRole("button", { name: "Service status: Services online" }).locator('[data-tone="healthy"]').waitFor();
     await warning.waitFor({ state: "hidden" });
     await stub.tick({ symbol: "MOON", holders: 322, volume: 724 });
     await expectHolders(row, frame, 322);
@@ -328,7 +377,7 @@ for (const frame of FRAMES) {
     await warning.waitFor();
     assert.equal((await next.boundingBox())?.y, healthy.y, "the interruption does not move the next action");
     const box = await warning.boundingBox();
-    assert.ok(box && box.y >= 0 && box.y + box.height < 90, "the delayed-price warning stays in the header after scrolling");
+    assert.ok(box && box.y >= 0 && box.y + box.height <= (await home.page.evaluate(() => innerHeight)), "the status dot stays in view after scrolling");
     await stub.laneMode("full");
     await warning.waitFor({ state: "hidden" });
   });
@@ -336,7 +385,7 @@ for (const frame of FRAMES) {
   test(`${frame}: a cold retained Launches snapshot says its data is stale`, async (t) => {
     const home = await openHome(t, { frame, homeHttpUnavailable: true, laneMode: "stale" });
     await home.row("MOON").waitFor();
-    const stale = home.page.getByText("Showing last available launches", { exact: true });
+    const stale = retainedBoard(home.page);
     await stale.waitFor();
     await stub.laneMode("full");
     await stale.waitFor({ state: "hidden" });
@@ -345,7 +394,7 @@ for (const frame of FRAMES) {
 
   test(`${frame}: visible launch metrics keep moving while the lane publisher is stale`, async (t) => {
     const home = await openHome(t, { frame, homeHttpUnavailable: true, laneMode: "stale" });
-    const stale = home.page.getByText("Showing last available launches", { exact: true });
+    const stale = retainedBoard(home.page);
     await stale.waitFor();
     for (const [symbol, holders, volume] of [["MOON", 321, 723], ["SNOW", 322, 724], ["AUG", 323, 725]] as const) {
       await showRow(home.page, frame, symbol);

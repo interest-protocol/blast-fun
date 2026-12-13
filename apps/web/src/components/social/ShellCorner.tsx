@@ -37,7 +37,7 @@ function CornerDock() {
       links={{ docs: SITE_DOCS_URL, telegram: SITE_TELEGRAM_URL, x: SITE_X_URL }}
       sound={{ on: soundOn, onChange: (on) => setSound(on) }}
       soundKey={extras.soundKey}
-      status={<ServiceStatus corner />}
+      status={<ServiceStatus corner prices={extras.prices} />}
     />
   );
 }

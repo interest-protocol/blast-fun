@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import type { StreamHealth } from "./app-home-live";
 
 // Reconcile even a brief outage. A normal first join, swipe or scroll
@@ -30,7 +31,16 @@ function useRecoveryRead(source: string, health: StreamHealth, ready: boolean, d
 }
 
 /** Brief initial joins are silent. Recovery requires published data, not just an open socket. */
-export type StreamWord = "Reconnecting" | "Syncing" | "Live" | "Partial" | null;
+type StreamWord = "Reconnecting" | "Syncing" | "Live" | null;
+
+export function homePriceStatus(source: string, ready: boolean, retained: boolean, limited: boolean, word: StreamWord): PriceStatus | undefined {
+  if (retained) return "Last available";
+  if (!source) return undefined;
+  if (limited) return "Partial";
+  if (word === "Live") return "Recovered";
+  return word ?? (ready ? "Live" : "Connecting");
+}
+
 export function useStreamWord(source: string, health: StreamHealth, ready: boolean, refetch: () => void): StreamWord {
   const enabled = source !== "";
   const phase = !enabled ? "off" : ready ? "ready" : "joining";

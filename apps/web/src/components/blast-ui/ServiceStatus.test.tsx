@@ -4,7 +4,7 @@ import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { ServiceStatus } from "./ServiceStatus";
 import { serviceHealthSchema } from "@blast/core/modules/service-health/contracts.ts";
-import { connectionLabels, impactLine, type HealthRead } from "./service-status.ts";
+import { connectionLabels, impactLine, type PriceStatus, type HealthRead } from "./service-status.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -140,4 +140,41 @@ test("a poll's answer becomes the three values a row shows", async (t) => {
   assert.equal(rows.backend, "24 ms");
   assert.equal(rows.sui, "41 ms");
   assert.match(rows.you, /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
+});
+
+test("the Home dot reflects delayed prices independently of the services check", async (t) => {
+  const client = createTestQueryClient();
+  let ok = true;
+  t.mock.method(globalThis, "fetch", async () => ok
+    ? Response.json({ checkedAt: Date.now(), backend: "healthy", sui: { status: "healthy", checkpoint: "1", timestampMs: Date.now() } })
+    : new Response(null, { status: 401 }));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  async function show(prices: PriceStatus) {
+    await act(async () => root.render(withQueryClient(client, <ServiceStatus corner prices={prices} />)));
+    await act(async () => settleQueries(client));
+    return container.querySelector("button")!;
+  }
+  await show("Live");
+  const announcement = container.querySelector('[role="status"]')!;
+  assert.equal(announcement.textContent, "", "a routine join stays quiet");
+  for (const prices of ["Reconnecting", "Syncing", "Partial", "Last available"] as const) {
+    const trigger = await show(prices);
+    assert.ok(trigger.querySelector('[data-tone="degraded"]'), prices);
+    assert.match(trigger.getAttribute("aria-label")!, /prices may be delayed|last available launches/i);
+    assert.equal(trigger.textContent, "!", "no warning text next to the dot");
+  }
+  assert.ok((await show("Recovered")).querySelector('[data-tone="healthy"]'));
+  assert.equal(announcement.textContent, "Prices live");
+  assert.ok((await show("Live")).querySelector('[data-tone="healthy"]'));
+  ok = false;
+  await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
+  assert.ok((await show("Reconnecting")).querySelector('[data-tone="degraded"]'));
+  assert.ok((await show("Live")).querySelector('[data-tone="unknown"]'), "price recovery cannot clear a failed service check");
 });
