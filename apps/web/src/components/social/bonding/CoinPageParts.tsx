@@ -447,22 +447,9 @@ type CheckState = "ok" | "watch" | "risk";
 /**
  * The checks the board names, in its order, less the ones no read answers.
  *
- * Note n1 asks for six: top ten, creator, snipers, fresh wallets, liquidity, supply. Four are here.
- *
- * Snipers joined them: the coin's own live frame carries `health.sniper_bps` and always did, and
- * this page's decoder used to take six fields out of that frame and drop the rest. It now keeps the
- * whole frame, so the figure the board asks for is on the page rather than in a discarded block.
- *
- * Fresh wallets has no read at all -- it is the share of a window's buyers whose wallet traded for
- * the first time today, and nothing we receive counts a wallet's first day. Supply is answered, by
- * the market read the move chips make, but the board's row is "1B · fixed" and the fixed half is
- * the mint being closed, which this page already states in Tokenomics: one rendering for one fact.
- *
- * Neither is drawn greyed, pending or as a dash. A check with no measurement behind it is not a
- * check, and a row that only ever says "unknown" teaches people to skip the block.
- *
- * `insiders` and `bundled` ride the same frame block and are deliberately not here: the board does
- * not ask for them, and a risk row nobody designed is a risk row nobody can read.
+ * Only measured risk checks contribute to the verdict. The New to Blast
+ * buyer share is descriptive and has its own coverage and UTC boundary.
+ * Mint authority stays with supply in Tokenomics.
  */
 const CHECK_KEYS = ["top10", "dev", "snipers", "liq"] as const;
 

@@ -15,6 +15,7 @@ import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import styles from "./coin-top-traders.module.css";
 
@@ -33,7 +34,7 @@ function useCoinInsights(coinType: string, enabled = true) {
     staleTime: 30_000,
     gcTime: 0,
     retry: false,
-    refetchInterval: enabled ? 60_000 : false,
+    refetchInterval: (query) => enabled ? pollInterval(60_000, query) : false,
   }, useAppQueryClient());
 }
 
