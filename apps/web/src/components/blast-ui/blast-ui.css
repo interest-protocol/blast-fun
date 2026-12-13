@@ -966,6 +966,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --info-tint-9: color-mix(in srgb, var(--info) 9%, transparent);
   --tab-inactive: color-mix(in srgb, var(--ink-2) 32%, var(--muted));
   --tab-hover: color-mix(in srgb, var(--ink-2), var(--ink) 65%);
+  --ink-on-card-10: color-mix(in srgb, var(--ink) 10%, var(--card));
   --ink-on-card-11: color-mix(in srgb, var(--ink) 11%, var(--card));
   --ink-on-card-5: color-mix(in srgb, var(--ink) 5%, var(--card));
   --ink-on-card-7: color-mix(in srgb, var(--ink) 7%, var(--card));

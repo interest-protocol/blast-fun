@@ -4,9 +4,9 @@ import { statKey } from "../app-home-live.ts";
 
 export type BoardCoin = Readonly<{ row: AppHomeCoin; column: AppHomeColumn }>;
 
-/** The curve can be live even when its associated presale has ended. */
+/** A launch can say "migrated" as soon as the coin exists. Only the curve says when it stops trading. */
 export function liveCurve(row: AppHomeCoin) {
-  return row.venue === "blast_curve" && row.curve?.lifecycle === "live" && row.lifecycle !== "migrated";
+  return row.venue === "blast_curve" && row.curve?.lifecycle === "live";
 }
 
 /** One snapshot per active curve, using only the public Launches board. A score of zero skips a category. */

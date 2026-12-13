@@ -122,3 +122,64 @@
 [data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
 /* A Buy that cannot fire (unaffordable, disabled or in flight) keeps the chip face on press. */
 [data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt):is(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):active { background: var(--art-85); }
+
+/* Phone row actions keep a 44px hit area around the smaller visible face. */
+[data-blast-ui] .phoneActions.phoneActions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb)) {
+  position: relative;
+  isolation: isolate;
+  inset: auto;
+  margin: 0;
+  height: auto;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: .25rem;
+  font-size: .75rem;
+  font-weight: 620;
+  background: none;
+  box-shadow: none;
+}
+
+[data-blast-ui] .phoneActions.phoneActions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb))::before {
+  content: "";
+  position: absolute;
+  inset: .375rem 0;
+  z-index: -1;
+  background: var(--ink-on-card-10);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  border-radius: var(--rd-m);
+  opacity: 1;
+}
+
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) {
+  grid-column: 2;
+  min-inline-size: 3.75rem;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb)::before { background: var(--chip); }
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb)::after { content: none; }
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
+  color: var(--pink-text);
+}
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
+  background: var(--pink-text-on-card-12);
+  box-shadow: inset 0 0 0 1px var(--pink-line);
+}
+
+/* An exact preset can need three lines including “Buy”. Keep all the digits
+   inside the same action column without taking space from Sell. */
+[data-blast-ui] .phoneActions.phoneActions[data-long-amount] { max-inline-size: min(54%, 9.75rem); }
+[data-blast-ui] .phoneActions[data-long-amount] :global(.m-qb [data-row]) {
+  font-size: .75rem;
+  padding-block: .25rem;
+  word-break: break-all;
+  text-wrap: balance;
+}
+
+[data-blast-ui] .phoneActions.phoneActions[data-long-amount] > :global(.k-qbuy.m-qb)::before { inset-block: 0; }
+
+@media (width < 22.5rem) {
+  [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
+  [data-blast-ui] .phoneActions :global(.m-qb [data-row]) { gap: .125rem; }
+}

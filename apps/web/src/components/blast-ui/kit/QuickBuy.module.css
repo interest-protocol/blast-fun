@@ -109,17 +109,3 @@
   :global([data-blast-ui]) .card.card { min-width: 2.75rem; min-height: 2.75rem; }
   :global([data-blast-ui]) .card.card > span { min-height: 2.25rem; }
 }
-
-[data-blast-ui] .button.button:global(.k-qbuy.m-qb) {
-  height: auto;
-  min-height: 2rem;
-  max-inline-size: 100%;
-  font-size: .8125rem;
-  padding-inline: .5rem;
-}
-[data-blast-ui] .button.button:global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
-  color: var(--pink-text);
-  background: var(--pink-text-on-card-12);
-  box-shadow: inset 0 0 0 1px var(--pink-line);
-}
-[data-blast-ui] .button.button:global(.k-qbuy.m-qb)::after { inset: -.375rem 0; }
