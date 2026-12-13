@@ -75,9 +75,13 @@ function banner(post: Post, logo: Buffer) {
   return new Resvg(svg, { font: { loadSystemFonts: false, fontFiles: [fonts + "Inter-Black.ttf"] } }).render().asPng();
 }
 
-export async function artwork(post: Post, host?: string, request = fetch): Promise<Buffer | undefined> {
+export async function coinLogo(post: Post, host?: string, request = fetch) {
   const url = logoUrl(post.logo, host);
-  if (!url || post.kind === "trade" || !/^\$[A-Za-z0-9_]{1,16}$/.test(post.symbol)) return;
-  const logo = await download(url, request);
+  if (url) return download(url, request);
+}
+
+export async function artwork(post: Post, host?: string, request = fetch): Promise<Buffer | undefined> {
+  if (post.kind === "trade" || !/^\$[A-Za-z0-9_]{1,16}$/.test(post.symbol)) return;
+  const logo = await coinLogo(post, host, request);
   if (logo) return banner(post, logo);
 }

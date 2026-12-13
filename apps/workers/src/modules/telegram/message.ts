@@ -1,4 +1,4 @@
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { coinUrl, details } from "./context.ts";
 import { priority, type Post, type Trade } from "./events.ts";
 
 function amount(trade: Trade): string {
@@ -21,13 +21,10 @@ function buyBurst(trade?: Trade): string {
   return "🟢🟢🟢🟢\n";
 }
 
-function tradeText(trade: Trade, name?: string): string {
+function tradeText(trade: Trade): string {
   const icon = { buy: "🟢", sell: "🔴", fill: "⚡" }[trade.side];
   const label = { buy: "Bought", sell: "Sold", fill: "Opening fill" }[trade.side];
-  const value = amount(trade);
-  const burst = buyBurst(trade);
-  const marker = burst || icon + " ";
-  return `${marker}${name ? `<b>${name}</b> · ` : ""}${label}${value ? " · <b>" + value + "</b>" : ""}`;
+  return buyBurst(trade).trimEnd() || `${icon} ${label}`;
 }
 
 function meter(bps: number): string {
@@ -40,10 +37,20 @@ function milestone(post: Post, name: string, action: string) {
   if (post.level === 10000) return `🎯 <b>${name} hit 100%!</b>\n\nTarget reached · Migration pending${action}`;
   const title = post.level === 9000 ? "🔥" : "⚡";
   return `${title} <b>${name} crossed ${Number(post.level) / 100}%</b>\n\n` +
-    `${meter(post.progress!)}\n${post.level === 9000 ? "Final stretch" : "Past halfway"} to graduation${action}`;
+    `${meter(post.progress!)}\n${post.level === 9000 ? "Final stretch" : "Over halfway"} to graduation${action}`;
 }
 
-function headline(post: Post, name: string): string {
+function tradeHeadline(name: string, trade?: Trade, progress?: number): string {
+  if (!trade) throw new Error("telegram.invalid_trade");
+  const title = trade.side === "buy" && (trade.buyUsd ?? 0) >= 5000 ? "Whale buy!" :
+    { buy: "Buy!", sell: "Sell", fill: "Opening fill" }[trade.side];
+  const icon = { buy: "🟢", sell: "🔴", fill: "⚡" }[trade.side];
+  const burst = buyBurst(trade);
+  return `${burst ? "" : icon + " "}<b>${name} · ${title}</b>` + (burst ? "\n" + burst.trimEnd() : "") +
+    (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
+}
+
+function headline(post: Post, name: string, single: boolean): string {
   const { kind, trade, progress } = post;
   const action = trade ? `\n\n${tradeText(trade)}` : "";
   switch (kind) {
@@ -51,14 +58,10 @@ function headline(post: Post, name: string): string {
     case "opening":
       return `🚀 <b>${name} just launched!</b>` +
         (kind === "opening" ? "\n⚡ Opening round" : "") +
-        (trade ? `\n\n${buyBurst(trade) || "🟢 "}First buy · <b>${amount(trade) || "confirmed"}</b>` : "");
+        (trade ? `\n\n${buyBurst(trade) || "🟢 "}First buy` + (single ? "" : ` · <b>${amount(trade) || "confirmed"}</b>`) : "");
     case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 Bonding curve complete · Migration confirmed`;
     case "level": return milestone(post, name, action);
-    case "trade": {
-      if (!trade) throw new Error("telegram.invalid_trade");
-      return tradeText(trade, name) +
-        (progress !== undefined && progress < 10000 ? `\n${progress / 100}% to graduation` : "");
-    }
+    case "trade": return tradeHeadline(name, trade, progress);
   }
 }
 
@@ -98,17 +101,22 @@ export function message(posts: Post[], now: number) {
   }
   const label = ({ symbol, launch }: Post) => names.get(symbol)!.size > 1
     ? `${symbol} · ${launch.slice(0, 6)}…${launch.slice(-4)}` : symbol;
-  const content = trades && (posts.length > 1 || old) ? recap(posts, label) : posts.map((p) => headline(p, label(p))).join("\n\n");
+  const single = posts.length === 1 && !(trades && old);
+  const title = (p: Post) => `<a href="${coinUrl(p)}">${label(p)}</a>`;
+  const content = trades && !single ? recap(posts, label)
+    : posts.map((p) => headline(p, title(p), single)).join("\n\n");
+  const extra = single ? details(first, first.trade ? amount(first.trade) : "") : "";
   const links = [...new Map(posts.map((p) => [p.launch, p])).values()].slice(0, 3);
   const date = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
   return {
     parse_mode: "HTML",
-    text: (old ? `Earlier · ${date(first.ms)} UTC\n` : "") + (old ? content.replaceAll("just launched", "launched") : content),
+    text: (old ? `Earlier · ${date(first.ms)} UTC\n` : "") + (old ? content.replaceAll("just launched", "launched") : content) +
+      (extra ? "\n\n" + extra : ""),
     disable_notification: priority(first) !== 0 || old,
     link_preview_options: { is_disabled: true },
     reply_markup: {
       inline_keyboard: links.map((post) => [{
-        text: `Open ${label(post)} ↗`, url: new URL(coinPagePath(post.launch), "https://blast.fun").href,
+        text: `Open ${label(post)} ↗`, url: coinUrl(post),
       }]),
     },
   };

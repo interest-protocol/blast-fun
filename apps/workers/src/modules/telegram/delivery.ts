@@ -8,7 +8,9 @@ export type Result =
 
 type Message = ReturnType<typeof message>;
 
-function upload(destination: Destination, post: Message, photo: Buffer) {
+type Media = Buffer | { animation: Buffer };
+
+function upload(destination: Destination, post: Message, media: Media) {
   const form = new FormData();
   form.set("chat_id", destination.chat);
   if (destination.thread) form.set("message_thread_id", String(destination.thread));
@@ -16,27 +18,31 @@ function upload(destination: Destination, post: Message, photo: Buffer) {
   form.set("parse_mode", post.parse_mode);
   form.set("disable_notification", String(post.disable_notification));
   form.set("reply_markup", JSON.stringify(post.reply_markup));
-  form.set("photo", new Blob([new Uint8Array(photo)], { type: "image/png" }), "blast.png");
+  if (Buffer.isBuffer(media)) {
+    form.set("photo", new Blob([new Uint8Array(media)], { type: "image/png" }), "blast.png");
+  } else {
+    form.set("animation", new Blob([new Uint8Array(media.animation)], { type: "video/mp4" }), "blast.mp4");
+  }
   return form;
 }
 
 function refusedMedia(code: number, description: unknown) {
-  return (code === 400 || code === 403) && typeof description === "string" && /photo|media|image/i.test(description);
+  return (code === 400 || code === 403) && typeof description === "string" && /photo|media|image|animation|video|gif/i.test(description);
 }
 
 function retryDelay(seconds: unknown): number {
   return typeof seconds === "number" && Number.isSafeInteger(seconds) && seconds > 0 ? seconds * 1000 : 60_000;
 }
 
-export async function send(destination: Destination, post: Message, request = fetch, photo?: Buffer): Promise<Result> {
+export async function send(destination: Destination, post: Message, request = fetch, media?: Media): Promise<Result> {
   try {
-    const method = photo ? "sendPhoto" : "sendMessage";
+    const method = !media ? "sendMessage" : Buffer.isBuffer(media) ? "sendPhoto" : "sendAnimation";
     const response = await request(`https://api.telegram.org/bot${destination.token}/${method}`, {
       method: "POST",
-      headers: photo ? undefined : { "content-type": "application/json" },
+      headers: media ? undefined : { "content-type": "application/json" },
       redirect: "error",
       signal: AbortSignal.timeout(8000),
-      body: photo ? upload(destination, post, photo) :
+      body: media ? upload(destination, post, media) :
         JSON.stringify({ ...post, chat_id: destination.chat, message_thread_id: destination.thread }),
     });
     const data = await response.json();
@@ -46,7 +52,7 @@ export async function send(destination: Destination, post: Message, request = fe
     const code = data.error_code ?? response.status;
     if (code === 429) return { status: "retry", wait: retryDelay(data.parameters?.retry_after) };
     // Fall back only after an explicit media refusal, never on a lost response.
-    if (photo && refusedMedia(code, data.description) &&
+    if (media && refusedMedia(code, data.description) &&
         !data.parameters?.migrate_to_chat_id) return send(destination, post, request);
     if (code === 401 || code === 403 || code === 404 || data.parameters?.migrate_to_chat_id ||
         (code === 400 && /chat|thread|topic|rights/i.test(data.description))) return { status: "paused" };

@@ -1,7 +1,18 @@
 import { launchProgressBps } from "@interest-protocol/blast-launchpad-sdk";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
-export type Row = {
+type Details = {
+  coinType?: string;
+  digest?: string | null;
+  actor?: string | null;
+  coinAtoms?: string | null;
+  coinDecimals?: number | null;
+  venue?: string | null;
+  cap?: string | null;
+  usd?: string | null;
+};
+
+export type Row = Details & {
   source: string;
   ms: string;
   launch: string;
@@ -17,11 +28,12 @@ export type Row = {
   quoteType: string | null;
   decimals: number | null;
   dust: boolean;
-  usd?: string | null;
 };
 
 export type State = { peak: number; progress: number; graduated: boolean };
-export type Trade = {
+export type Trade = Details & {
+  source?: string;
+  day?: { volume: string | null; buys: number; repeat: boolean };
   side: "buy" | "sell" | "fill";
   amount: string | null;
   unit: string | null;
@@ -35,6 +47,8 @@ export type Post = {
   launch: string;
   symbol: string;
   logo?: string;
+  coinType?: string;
+  digest?: string | null;
   kind: "launch" | "opening" | "graduated" | "level" | "trade";
   level?: number;
   trade?: Trade;
@@ -60,9 +74,11 @@ export function progress(reserve: string | null, target: string | null): number 
 function tradeOf(row: Row): Trade | undefined {
   if (!row.side || row.dust) return;
   const side = row.event === "OpeningRoundDelivered" ? "fill" : row.side === "trade_buy" ? "buy" : "sell";
-  const usd = Number(row.usd);
+  const usd = row.usd && /^\d+(?:\.\d+)?$/.test(row.usd) ? Number(row.usd.split(".")[0]) : 0;
   return {
     side, buyUsd: side === "buy" && Number.isSafeInteger(usd) && usd > 0 ? usd : undefined,
+    source: row.source, actor: row.actor, cap: row.cap, usd: row.usd, venue: row.venue,
+    coinAtoms: row.coinAtoms, coinDecimals: row.coinDecimals,
     amount: row.amount, decimals: row.decimals, unit: ticker(row.quote), asset: row.quoteType,
   };
 }
@@ -92,6 +108,7 @@ function basePost(row: Row, host?: string) {
   const { launch, source } = row;
   const symbol = ticker(row.symbol);
   return {
+    coinType: row.coinType, digest: row.digest,
     logo: logoUrl(row.logo, host), source, ms: Number(row.ms), launch,
     symbol: symbol ? `$${symbol}` : `${launch.slice(0, 6)}…${launch.slice(-4)}`,
   };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/blast-deployments-sdk";
 
-import { current, progress, project, type Row, type State } from "./events.ts";
+import { current, progress, project, type Post, type Row, type State } from "./events.ts";
 import { message, choose } from "./message.ts";
 import { send } from "./delivery.ts";
 import { settings } from "./main.ts";
@@ -40,7 +40,7 @@ test("fold the first purchase, do not call the pot a buy, label fills and filter
     { ...buy(5, 9300), dust: true },
   ], new Map());
   assert.deepEqual(posts.map((p) => p.kind), ["opening", "level", "trade", "level"]);
-  assert.match(message([posts[0]], now).text, /Opening round\n\n🟢 First buy · <b>24 SUI/);
+  assert.match(message([posts[0]], now).text, /Opening round\n\n🟢 First buy\n\n💵 Spent  <b>24 SUI/);
   assert.equal(posts[1].trade, undefined);
   assert.match(message([posts[2]], now).text, /Opening fill/);
   assert.equal(posts[3].trade, undefined);
@@ -177,7 +177,7 @@ test("coin cards use only normalized logos from the configured launch store", as
 
 test("photo preserves the topic, caption and buttons and only falls back on explicit refusal", async () => {
   const post = message(project([buy(1, 9170)], new Map()), now);
-  assert.match(post.text, /🔥 <b>\$ORBIT crossed 90%<\/b>\n\n.*91.7%/);
+  assert.match(post.text, /🔥 <b><a [^>]+>\$ORBIT<\/a> crossed 90%<\/b>\n\n.*91.7%/);
   assert.ok(post.text.length < 1024);
   const calls: string[] = [];
   const photo = Buffer.from([1, 2]);
@@ -214,7 +214,7 @@ test("buy bursts scale with one confirmed USD value and fit a phone", () => {
     const body = message(project([row], new Map()), now);
     assert.equal(body.text.match(/🟢|🔥|🚀|🐋/gu)?.length, count);
     assert.ok(body.text.split("\n").every((line) => (line.match(/🟢|🔥|🚀|🐋/gu)?.length ?? 0) <= 8));
-    assert.match(body.text, /Bought · <b>24 SUI/);
+    assert.match(body.text, /Spent  <b>24 SUI/);
     assert.ok(body.disable_notification);
   }
   const large = { ...buy(1, 200), usd: "5000" };
@@ -236,4 +236,87 @@ test("recaps celebrate one large buy, never many small purchases added together"
   assert.match(recap.text, /🐋.*Large buy · <b>4,500 SUI/s);
   assert.equal(recap.text.match(/🐋/gu)?.length, 2);
   assert.ok(recap.text.length < 4096);
+});
+
+test("real event links, amounts and exact whale boundary survive projection, untrusted fields stay out", async () => {
+  const { scene } = await import("./animation.ts");
+  const row = { ...buy(1, 200), actor: launch, digest: "A".repeat(43), coinType: launch + "::orbit::ORBIT",
+    coinAtoms: "1650000000000", coinDecimals: 6, venue: "cetus", usd: "4999.999999999999999", cap: "48500" };
+  const [post] = project([row], new Map());
+  assert.equal(scene(post), "buy");
+  const text = message([post], now).text;
+  assert.match(text, /1,650,000 ORBIT.*Market cap  <b>\$48.5K.*Cetus · ORBIT\/SUI/s);
+  assert.match(text, /suivision.xyz\/account\/0x1{64}.*suivision.xyz\/txblock\/A{43}/s);
+  assert.ok(text.includes(`<code>${row.coinType}</code>`));
+  assert.ok(text.replace(/<[^>]*>/g, "").length <= 1024);
+  const bad = { ...row, actor: "https://evil", digest: "<b>evil", coinType: "</code>evil",
+    venue: "evil", cap: null, usd: null, coinDecimals: null };
+  assert.doesNotMatch(message(project([bad], new Map()), now).text, /evil|Market cap|Avg price|Got|suivision/);
+});
+
+test("ten bundled scenes, stable rare variants, no fill or sell misidentified as a whale", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { scene } = await import("./animation.ts");
+  const scenes = new Set<string>();
+  const record = (post: Post) => {
+    const name = scene(post);
+    assert.ok(name);
+    assert.equal(scene(structuredClone(post)), name);
+    scenes.add(name);
+  };
+  const [buyPost] = project([buy(0, 0)], new Map());
+  record(buyPost);
+  record({ ...buyPost, kind: "launch" });
+  for (const level of [6000, 9000, 10000]) record(project([buy(0, level)], new Map())[0]);
+  record(project([{ ...buy(0, 0), event: "Sold", side: "trade_sell", usd: "8000" }], new Map())[0]);
+  assert.equal(scene(project([{ ...buy(0, 0), event: "OpeningRoundDelivered" }], new Map())[0]), undefined);
+  for (let n = 0; n < 300; n++) {
+    const [post] = project([{ ...buy(n, 100), usd: "5000.01" }], new Map());
+    record(post);
+    record({ ...post, kind: "graduated", trade: undefined });
+  }
+  assert.deepEqual([...scenes].sort(), ["boost", "buy", "dance", "gold", "graduated", "launch", "sell", "stretch", "target", "whale"]);
+  for (const name of scenes) {
+    const file = await readFile(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
+    assert.equal(file.toString("ascii", 4, 8), "ftyp");
+    assert.ok(file.length < 2 * 1024 * 1024);
+  }
+});
+
+test("event panels change with the symbol and curve, and never render invalid ticker markup", async () => {
+  const { overlay } = await import("./overlay.ts");
+  const [post] = project([buy(0, 9180)], new Map());
+  const png = overlay(post, "stretch");
+  assert.notDeepEqual(png, overlay({ ...post, progress: 9999 }, "stretch"));
+  const grad = { ...post, kind: "graduated" as const, trade: undefined };
+  assert.notDeepEqual(overlay(grad, "dance"), overlay({ ...grad, symbol: "$BLAST" }, "dance"));
+  assert.deepEqual(overlay({ ...grad, symbol: "<script/>" }, "dance"), overlay({ ...grad, symbol: "bad" }, "dance"));
+  assert.throws(() => overlay({ ...grad, symbol: "<script/>", launch: "bad" }, "dance"));
+});
+
+test("animation is a single silent upload with caption and buttons and no duplicate on timeout", async () => {
+  const body = message(project([buy(1, 100)], new Map()), now);
+  const media = { animation: Buffer.from([1, 2, 3]) };
+  const calls: string[] = [];
+  const result = await send(destination, body, async (url, init) => {
+    calls.push(String(url).split("/").at(-1)!);
+    if (init?.body instanceof FormData) {
+      const file = init.body.get("animation") as Blob;
+      assert.equal(file.type, "video/mp4");
+      assert.equal(file.size, 3);
+      assert.equal(init.body.get("caption"), body.text);
+      assert.equal(init.body.get("disable_notification"), "true");
+      assert.deepEqual(JSON.parse(String(init.body.get("reply_markup"))), body.reply_markup);
+      return Response.json({ ok: false, description: "ANIMATION_INVALID" }, { status: 400 });
+    }
+    return Response.json({ ok: true, result: { chat: { id: -10012345 }, message_id: 14 } });
+  }, media);
+  assert.equal(result.status, "sent");
+  assert.deepEqual(calls, ["sendAnimation", "sendMessage"]);
+  let count = 0;
+  assert.equal((await send(destination, body, async () => {
+    count++;
+    throw new Error("timeout");
+  }, media)).status, "uncertain");
+  assert.equal(count, 1);
 });

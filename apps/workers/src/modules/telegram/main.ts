@@ -4,6 +4,7 @@ import { createRuntimePool, watcherPoolSettingsFromEnvironment } from "@blast/co
 import { expectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { redactingLog } from "#workers/modules/worker-runtime/log.ts";
 import { pollUntilAborted } from "#workers/modules/worker-runtime/poll.ts";
+import { animation } from "./animation.ts";
 import { send, type Destination } from "./delivery.ts";
 import type { Post } from "./events.ts";
 import { message } from "./message.ts";
@@ -40,9 +41,16 @@ export function settings(env: Environment): { config: Config; url: string; desti
   return { config: { feed, fingerprint, binding, logoHost: env.TELEGRAM_LOGO_HOST, launchpad: stack.packages.launchpad.originalPackageId }, url, destination };
 }
 
-async function decorate(posts: Post[], host: string | undefined, log: (event: string) => void) {
-  const post = posts[0];
-  if (!host || posts.length !== 1 || post.kind === "trade" || !post.logo) return;
+async function decorate(post: Post, env: Environment, log: (event: string) => void) {
+  if (env.TELEGRAM_ANIMATIONS !== "off") {
+    try {
+      return await animation(post, env.TELEGRAM_LOGO_HOST);
+    } catch {
+      log("telegram.animation_unavailable");
+    }
+  }
+  const host = env.TELEGRAM_LOGO_HOST;
+  if (!host || post.kind === "trade" || !post.logo) return;
   try {
     const { artwork } = await import("./artwork.ts");
     const photo = await artwork(post, host);
@@ -72,8 +80,10 @@ export async function runTelegram(env: Environment, signal: AbortSignal): Promis
         }
         if (claim) {
           const body = message(claim.posts, now);
-          const photo = destination ? await decorate(claim.posts, config.logoHost, log) : undefined;
-          const result = destination ? await send(destination, body, fetch, photo) : { status: "preview" as const };
+          const single = claim.posts.length === 1 && now - claim.posts[0].ms < 120_000;
+          const media = destination && single && body.text.replace(/<[^>]*>/g, "").length <= 1024
+            ? await decorate(claim.posts[0], env, log) : undefined;
+          const result = destination ? await send(destination, body, fetch, media) : { status: "preview" as const };
           const status = await finish(pool, config.feed, claim, result, Date.now());
           log("telegram.delivery", { status, count: claim.posts.length, age_ms: now - claim.posts[0].ms,
             ...(destination ? {} : { preview: body.text }) });

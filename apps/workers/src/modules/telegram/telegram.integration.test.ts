@@ -17,7 +17,7 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
   const reader = new Pool({ connectionString: db.url, options: "-c role=blast_telegram" });
   try {
     await admin.query(`CREATE TABLE launch_rows(checkpoint bigint, tx_slot bigint, event_slot bigint,
-      part bigint, timestamp_ms bigint, event_type text, payload jsonb);
+      part bigint, timestamp_ms bigint, event_type text, payload jsonb, tx_digest text DEFAULT repeat('A',43));
       CREATE VIEW chain_read_v1.launch_activity AS SELECT * FROM launch_rows;
       INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals)
         VALUES ('ORBIT','ORBIT',6),('SUI','SUI',9);
@@ -39,8 +39,8 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
           { launch_id: launch, ...(side ? { real_quote_reserve: String(reserve * 1e9) } : {}) }]);
       if (side) await admin.query(`INSERT INTO blast_infra_fixture.activity
         (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
-         coin_type,quote_type,quote_amount,venue,usd_value)
-        VALUES ($1,1,1,0,$2,'digest',$3,'market','user','user','ORBIT','SUI',24000000000,'blast_curve',500.01)`,
+         coin_type,quote_type,quote_amount,venue,usd_value,coin_amount,market_cap_usd)
+        VALUES ($1,1,1,0,$2,repeat('B',42)||$1::bigint::text,$3,'market','${launch}','user','ORBIT','SUI',24000000000,'blast_curve',500.01,100000000000,16100)`,
         [cp, now + n, side]);
     };
     const advance = async (n: number) => {
@@ -53,6 +53,14 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     };
     await add(1, "LaunchCreated", 0);
     await add(2, "Bought", 62, "trade_buy");
+    // A prior opening fill contributes volume but does not make this a repeat buy.
+    await admin.query(`INSERT INTO launch_rows VALUES ($1,1,2,0,$2,'0xabc::events::OpeningRoundDelivered',$3)`,
+      [FIXTURE_CHECKPOINT, now, { launch_id: launch }]);
+    await admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
+       coin_type,quote_type,quote_amount,venue,usd_value)
+      VALUES ($1,1,2,0,$2,'earlier','trade_buy','market','${launch}','user','ORBIT','SUI',1000000000,'blast_curve',20)`,
+      [FIXTURE_CHECKPOINT, now]);
     assert.equal((await step(1)).queued, 0);
     await advance(2);
     const parallel = await Promise.all([step(2), step(2)]);
@@ -62,8 +70,12 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     await finish(reader, config.feed, claims[0], { status: "preview" }, now + 2);
     assert.equal((await step(1000)).claim, undefined);
     const milestone = (await step(6000)).claim!;
-    assert.match(message(milestone.posts, now + 6000).text, /60%.*▰{6}▱{4}.*62%.*Bought · <b>24 SUI/s);
-    assert.match(message(milestone.posts, now + 6000).text, /🔥(?:🟢){6}🔥\nBought/);
+    assert.match(message(milestone.posts, now + 6000).text, /60%.*▰{6}▱{4}.*62%.*Spent  <b>24 SUI/s);
+    assert.match(message(milestone.posts, now + 6000).text, /🔥(?:🟢){6}🔥\n\n💵/);
+    const text = message(milestone.posts, now + 6000).text;
+    assert.match(text, /100,000 ORBIT.*Market cap  <b>\$16.1K.*Avg price  \$0.0050001.*24h  \$520.01 vol · 1 buy/s);
+    assert.match(text, /suivision.xyz\/account\/0x[a]{64}/);
+    assert.doesNotMatch(text, /Repeat buy/);
     await finish(reader, config.feed, milestone, { status: "retry", wait: 12_000 }, now + 6000);
     assert.equal((await step(17_999)).claim, undefined);
     const retry = (await step(18_000)).claim!;
@@ -77,6 +89,7 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     await advance(6);
     const graduation = (await step(24_000)).claim!;
     assert.equal(graduation.posts[0].kind, "graduated");
+    assert.match(message(graduation.posts, now + 24_000).text, /suivision.xyz\/txblock\/A{43}/);
     assert.equal((await step(25_000)).claim, undefined);
     const resumed = (await step(55_000)).claim!;
     assert.equal(resumed.posts.length, 3);
@@ -96,7 +109,7 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
       [FIXTURE_CHECKPOINT + 7, now + 7]);
     await advance(7);
     const venue = (await prepare(reader, live, now + 8000)).claim!;
-    assert.match(message(venue.posts, now + 8000).text, /Sold · <b>5 SUI/);
+    assert.match(message(venue.posts, now + 8000).text, /Sell.*Received  <b>5 SUI.*24h  3 buys.*Cetus/s);
     await finish(reader, "live", venue, { status: "paused" }, now + 8000);
     assert.equal((await prepare(reader, live, now + 20000)).paused, true);
     assert.equal((await admin.query("SELECT sum(failures)::int AS n FROM telegram_posts")).rows[0].n, 0);

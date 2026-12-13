@@ -3,6 +3,7 @@
 Run one `/app/apps/workers/start.sh telegram` process for one mainnet group.
 It reads the committed market projection, checkpoints the queue in PostgreSQL
 and sends formatted messages with Blast coin buttons via
+[sendAnimation](https://core.telegram.org/bots/api#sendanimation),
 [sendMessage](https://core.telegram.org/bots/api#sendmessage) or
 [sendPhoto](https://core.telegram.org/bots/api#sendphoto).
 It needs no public listener, client polling, signer, group administrator role or Sui node.
@@ -44,17 +45,33 @@ current pass can finish before the database pool closes.
    bot ID, group and topic on first start. A mismatched binding fails closed.
    Token rotation for the same bot preserves the binding.
 
-## Optional coin cards
+## Animation and logo settings
+
+For fresh single alerts, allow the bot to post animations. The worker combines
+one of [ten silent clips](../../packages/server/assets/telegram/) with an
+event panel rendered locally in Inter. The coin, event and available USD
+amount, market cap or actual curve percentage stay visible throughout the
+4.5-second loop. An invalid ticker falls back to the launch ID prefix.
+A trade at or above $5,000 on the buy side gets the whale scene. Roughly 1 in
+20 standalone whale buys and 1 in 20 graduations receive the golden whale
+or Victory Dance respectively. The launch and event position determine the
+variant. Launch and milestone headlines take precedence over a folded buy.
+
+The worker image includes a pinned FFmpeg binary. The encoder has a five-second
+deadline, one encoding thread, a 3 MiB output limit and no inherited credentials.
+Dry run skips the encoder and outbound requests. Set `TELEGRAM_ANIMATIONS=off`
+for text with optional static cards. Batches, old events and standalone opening
+fills stay text-only.
 
 Set `TELEGRAM_LOGO_HOST` to the exact public hostname of the Blast launch
-blob store, without a scheme or path. Allow photo posts for the bot in the group.
-Single launch, milestone and graduation posts can include the coin logo.
-Only hashed 512 × 512 WebP assets in the `create-logos` blob folder on that host qualify.
-The worker fetches at most 2 MiB with a two-second timeout and no redirects,
-then renders a PNG locally with the bundled Inter font. Dry run skips both
-the download and Telegram. Unset the host for text only. Missing artwork,
-render failures and confirmed media refusals fall back to the formatted text
-and buttons. A lost response never triggers a second send.
+blob store, without a scheme or path, to include eligible logos. Only
+hashed 512 × 512 WebP assets in the `create-logos` blob folder on that host
+qualify. Each download allows 2 MiB and two seconds with no redirects.
+Missing logos leave the ticker visible. With animations off or the encoder
+unavailable, launches, milestones and graduations can use a static PNG when
+the logo is available. Allow photos in that case. Rendering failures and
+confirmed media refusals fall back to formatted text and buttons.
+A lost response never triggers a second send.
 
 ## Post rules
 
@@ -67,6 +84,15 @@ trades. Ambiguous pool mappings are skipped. The first purchase in a launch
 transaction joins its announcement. Opening fills are identified separately.
 The settlement pot can move progress but is never a trader. Trades proven
 below the Home dust floor are hidden. Unpriced trades are still eligible.
+
+Single alerts link to the coin on Blast and, when available, the transaction
+and trader on SuiVision. The copyable coin type must be canonical. Trade
+details include amounts, the average execution price, indexed post-trade
+market cap, venue and pair when known. One bounded read for a fresh single
+trade covers the preceding 24 hours through that event. Above 10,000 indexed
+trades the summary is omitted. Volume includes dust and fills and is omitted
+if any USD value is missing. Buy counts and repeat buys exclude dust and
+opening fills. A repeat requires another transaction from that wallet.
 
 Buy alerts use the indexed USD value of a single purchase, including a first
 buy or a buy that crosses a milestone. At $100, $500, $1,000 and $5,000 the
