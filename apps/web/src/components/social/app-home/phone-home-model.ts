@@ -57,12 +57,11 @@ function dollars(usd: number): string {
 export function phoneWallet(portfolio: PortfolioSummaryState, hidden: boolean): PhoneWallet {
   const summary = portfolio.status === "ready" ? portfolio.summary : null;
   if (hidden) return { value: HIDDEN_AMOUNT, today: null };
-  const total = summary?.total_usd ?? summary?.known_value_usd ?? null;
+  const total = summary?.unpriced_assets ? null : summary?.total_usd ?? null;
   const move = portfolioMove(summary?.today?.pct ?? null);
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
   return {
     value: total === null ? null : dollars(total),
-    ...(total !== null && summary?.total_usd === null && summary.unpriced_assets ? { pricedSubtotal: true } : {}),
     today: total === null || move === null ? null : { text: `${sign}${move.amount}`, dir: move.dir },
   };
 }

@@ -61,7 +61,8 @@ test("a long list pages twenty at a time, and the dust folds behind one row unti
 test("an unpriced coin is a position, never dust: it is shown, not folded away", async (t) => {
   const container = await mount(<PublicPositions name="Kai" portfolio={portfolio([coin("LUMN", null)])} />, t);
   assert.equal(rows(container).length, 1);
-  assert.doesNotMatch(container.textContent!, /small/);
+  assert.match(rows(container)[0]!.textContent!, /1 LUMN/);
+  assert.doesNotMatch(container.textContent!, /small|Portfolio value|\$/);
 });
 
 test("the list says whose positions could not load, and shows cash even with no other coins", async (t) => {

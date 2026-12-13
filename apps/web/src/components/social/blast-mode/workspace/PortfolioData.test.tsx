@@ -161,7 +161,7 @@ test("held-coin Sell reuses absent, visible and retained panels without inventin
     assert.doesNotMatch(document.body.textContent!, /600,000\.000000001 KSTL/);
     assert.match(document.body.textContent!, /1\u00a0base units/);
     assert.doesNotMatch(document.body.textContent!, /No fresh price/);
-    assert.equal(document.querySelector('[data-workspace-portfolio="'+coinType("KSTL")+'"] [class*="figTop"]')?.textContent, "No price");
+    assert.equal(document.querySelector('[data-workspace-portfolio="'+coinType("KSTL")+'"] [class*="figTop"]')?.textContent, "");
     assert.ok(!document.querySelector('[aria-label="Sell ZERO"]'));
     assert.ok(!document.querySelector('[aria-label="Sell ODD"]'));
     await page.click("Sell KSTL");
@@ -468,17 +468,16 @@ test("portfolio separates sub-cent, zero and missing USD marks with exact inspec
   } finally { await page.dispose(); }
 });
 
-test("Blast Portfolio separates an unpriced total from the priced subtotal", async () => {
+test("Blast Portfolio keeps fully valued categories when the coins total is unknown", async () => {
   const page = await mounted(actor("A"), async () => Response.json({ ...summary(), coin_summary: { value_usd: null, known_value_usd: "0.00", today: null } }));
   try {
     const card = document.querySelector('[aria-label="Portfolio summary"]')!;
-    assert.doesNotMatch(card.textContent!, /Value unavailable|Priced subtotal/);
-    assert.match(card.textContent!, /Portfolio value\$100\.00/);
-    assert.match(card.textContent!, /Some assets have no price/);
+    assert.doesNotMatch(card.textContent!, /Portfolio value|\$100\.00/);
+    assert.match(card.textContent!, /In presales\$0\.00/);
   } finally { await page.dispose(); }
 });
 
-test("Blast Portfolio includes known commitment and refund components in an incomplete summary", async () => {
+test("Blast Portfolio omits incomplete commitment and refund amounts", async () => {
   const data = summary();
   const page = await mounted(actor("A"), async () => Response.json({ ...data,
     balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "0", usd: "0.00" } },
@@ -486,13 +485,8 @@ test("Blast Portfolio includes known commitment and refund components in an inco
   }));
   try {
     const card = document.querySelector('[aria-label="Portfolio summary"]')!;
-    assert.doesNotMatch(card.textContent!, /Value unavailable|Priced subtotal/);
-    assert.match(card.textContent!, /Portfolio value\$105\.00/);
-    assert.match(card.textContent!, /Some assets have no price/);
-    // F35: the tiles write cents as the top bar's balance does, and the marker is whole on its own line.
-    const tiles = [...card.querySelectorAll("dl > div")].map((tile) => [tile.querySelector("dt")!.textContent, tile.querySelector("dd")!.textContent]);
-    assert.deepEqual(tiles.find(([label]) => label === "In presales"), ["In presales", "$100.00"]);
-    assert.ok(tiles.every(([, value]) => !/\+$/.test(value!)), "no stray plus");
+    assert.doesNotMatch(card.textContent!, /Portfolio value/);
+    assert.deepEqual([...card.querySelectorAll("dl > div")].map(tile => tile.textContent), ["Coins$0.00"]);
   } finally { await page.dispose(); }
 });
 

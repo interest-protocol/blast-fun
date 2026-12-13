@@ -17,7 +17,7 @@ import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import { portfolioTrend, trendCaption } from "./portfolio-trend";
 import { useSocialAccount } from "../use-social-account";
 import { portfolioQuery, walletIdentityQuery } from "../queries";
-import { figureText, todayChange } from "../portfolio/portfolio-model";
+import { figureText, heroFigures, todayChange } from "../portfolio/portfolio-model";
 import { ClaimsLoadError } from "../portfolio/ClaimsLoadError";
 import { PositionList } from "./PositionList";
 import { useMarkedHoldings } from "./use-marked-holdings";
@@ -27,27 +27,23 @@ const ValueHistory = lazy(() => import("./ValueHistory"));
 const TrendPlot = lazy(() => import("./TrendPlot"));
 
 function label(summary: PortfolioSummary, hidden: boolean) {
-  const part = summary.total_usd === null && summary.unpriced_assets;
-  const amount = figureText(part ? summary.known_value_usd ?? null : summary.total_usd, hidden, true);
-  return <><span>{part ? "Priced subtotal" : "Portfolio value"}</span>{amount || "—"}</>;
+  const amount = figureText(summary.total_usd, hidden, true);
+  return <><span>{amount ? "Portfolio value" : "Portfolio"}</span>{amount}</>;
 }
 
 function Allocation({ summary, active = false }: Readonly<{ summary: PortfolioSummary; active?: boolean }>) {
   const run = useShellActions();
-  const pieces = summary.total_usd === null && summary.unpriced_assets ? summary.known_breakdown : summary.breakdown;
+  const pieces = summary.breakdown ? heroFigures({ ...summary.breakdown, total: summary.total_usd }, false, true) : [];
   const today = todayChange(summary.today, false);
   return <>
     {today ? <div className={styles.profilePair}>24h <b>{today.text}</b></div> : null}
-    {summary.unpriced_assets ? <div className={styles.profilePair}>Assets without a price are excluded.</div> : null}
-    {pieces ? <div className={styles.profilePair}>
-      <span>Coins <b>{figureText(pieces.coins, false, true) || "—"}</b></span>
-      <span>In presales <b>{figureText(pieces.committed, false, true) || "—"}</b></span>
-      <span>To claim <b>{figureText(pieces.claimable, false, true) || "—"}</b></span>
+    {pieces.length ? <div className={styles.profilePair}>
+      {pieces.map(piece => <span key={piece.key}>{piece.label} <b>{piece.value}</b></span>)}
     </div> : null}
     {summary.wallet ? <div className={styles.profilePair}>
       {(["sui", "usdc"] as const).map(key => {
         const coin = summary.wallet![key];
-        const text = <>{coin.units.toLocaleString("en-US", { maximumFractionDigits: 9 })} {key.toUpperCase()} <b>{figureText(coin.usd, false, true)}</b></>;
+        const text = <>{coin.units.toLocaleString("en-US", { maximumFractionDigits: 9 })} {key.toUpperCase()} {coin.usd !== null ? <b>{figureText(coin.usd, false, true)}</b> : null}</>;
         return active ? <KitButton key={key} size="sm" variant="text" onClick={() => run("openCoin", key)}>{text}</KitButton> : <span key={key}>{text}</span>;
       })}
     </div> : null}
@@ -57,9 +53,9 @@ function Allocation({ summary, active = false }: Readonly<{ summary: PortfolioSu
 export function PublicBalance({ summary, snapshot }: Readonly<{ summary: PortfolioSummary; snapshot: SocialPortfolio }>) {
   const trend = portfolioTrend(snapshot);
   const caption = trend && trendCaption(trend);
+  if (summary.total_usd === null && !caption) return null;
   return <section aria-label="Public portfolio value">
-    <div className={styles.profilePair}>{label(summary, false)}</div>
-    {summary.unpriced_assets ? <div className={styles.profilePair}>Assets without a price are excluded.</div> : null}
+    {summary.total_usd !== null ? <div className={styles.profilePair}>{label(summary, false)}</div> : null}
     {trend && caption ? <>
       <div className={styles.profilePair}>{caption.label} {caption.value}</div>
       <div className={styles.balancePlot}><Suspense fallback={<PendingPanel label="Drawing value history" />}><TrendPlot trend={trend} /></Suspense></div>
@@ -68,12 +64,10 @@ export function PublicBalance({ summary, snapshot }: Readonly<{ summary: Portfol
 }
 
 function combined(a: PortfolioSummary, b: PortfolioSummary) {
-  const left = a.total_usd ?? a.known_value_usd;
-  const right = b.total_usd ?? b.known_value_usd;
-  const partial = a.total_usd === null || b.total_usd === null;
+  if (a.total_usd === null || b.total_usd === null) return null;
   return <div className={styles.profilePair}>
-    <b>Both wallets · {partial ? "Priced subtotal" : "Total"}</b>
-    {left === undefined || right === undefined ? "—" : figureText(left + right, false, true)}
+    <b>Both wallets · Total</b>
+    {figureText(a.total_usd + b.total_usd, false, true)}
   </div>;
 }
 

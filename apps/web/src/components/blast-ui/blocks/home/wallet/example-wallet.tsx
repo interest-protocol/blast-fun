@@ -198,9 +198,8 @@ const PHONE_WALLET: PortfolioWalletProps = {
  * every row the same height.
  */
 const PHONE_WALLET_FULL: PortfolioWalletProps = {
-  total: "$171.36",
+  total: null,
   today: null,
-  pricedSubtotal: true,
   activeWallet: { label: "Main", address: "0x0169a7e4b36f1d2c8e5a4f9b1c7d3e8a5b2c6d4e9f0a1b2c3d4e5f60718665" },
   balances: [
     { key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" },

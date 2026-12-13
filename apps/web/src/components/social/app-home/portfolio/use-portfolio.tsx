@@ -319,7 +319,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const todayMark = ticks.marks.today;
   const desktop: Portfolio["desktop"] = figures ? {
     total: figures.total,
-    pricedSubtotal: hasPricedSubtotal(state, hidden),
     sellSlippagePct,
     today: figures.today && todayMark ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     todayUsd: figures.todayUsd,
@@ -362,10 +361,6 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
   return portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null;
 }
 
-function hasPricedSubtotal(state: PortfolioSummaryState, hidden: boolean): boolean {
-  return !hidden && state.status === "ready" && state.summary.total_usd === null && state.summary.unpriced_assets === true;
-}
-
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
@@ -403,7 +398,6 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? wallet.value,
     activeWallet,
-    pricedSubtotal: wallet.pricedSubtotal,
     today: wallet.today,
     presaleFunds: presaleFundsNote(state, hidden),
     balances: walletBalances(state.summary, coins, hidden),

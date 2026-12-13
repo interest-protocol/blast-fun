@@ -174,6 +174,10 @@ test("the holdings list explains presale funds included in the headline, preserv
   assert.match(presaleFundsNote(state, false) ?? "", /850.00 committed and \$250.00 claimable/);
   assert.equal(presaleFundsNote(state, true), "Total includes presale funds not listed as coins.");
   assert.equal(presaleFundsNote(READY, false), undefined);
+  const unpriced = { ...state, summary: { ...state.summary, total_usd: null, breakdown: { coins: null, committed: 850, claimable: null },
+    known_breakdown: { coins: 10, committed: 850, claimable: 30 } } };
+  assert.equal(presaleFundsNote(unpriced, false), "Presales · $850.00 committed");
+  assert.equal(presaleFundsNote(unpriced, true), undefined);
   const unknown = { ...COIN, basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null };
   const priced = liveCoin(unknown, 1.1);
   assert.deepEqual([priced.value_usd, priced.pnl_usd, priced.pnl_multiple], ["1100.00", null, null]);

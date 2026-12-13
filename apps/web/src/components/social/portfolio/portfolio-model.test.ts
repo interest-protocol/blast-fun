@@ -73,11 +73,8 @@ test("R3-74: an unread or unpriced part is unknown, never a smaller number", () 
   assert.equal(unpriced.total, null);
   assert.equal(totalParts(null, false), null);
   assert.deepEqual(heroFigures(unpriced, false).map((f) => f.value), ["$850", "$250"]);
-  // A category without a priced part shows no price. A priced part keeps its value.
-  const priced = { total: 1_100, coins: 0, committed: 850, claimable: 250 };
-  assert.deepEqual(heroFigures(unpriced, false, true, priced).map((f) => f.value), ["No price", "$850.00", "$250.00"]);
-  assert.deepEqual(heroFigures(unpriced, false, true, { ...priced, coins: 600 }).map((f) => f.value), ["$600.00", "$850.00", "$250.00"]);
-  assert.deepEqual(heroFigures(unpriced, true, true, priced).map((f) => f.value), ["••••", "••••", "••••"]);
+  assert.deepEqual(heroFigures(unpriced, false, true).map((f) => f.value), ["$850.00", "$250.00"]);
+  assert.deepEqual(heroFigures(unpriced, true, true).map((f) => f.value), ["••••", "••••", "••••"]);
   assert.deepEqual(portfolioFigures({ ...PORTFOLIO, coins: null, unavailable: ["coins"] }), {
     total: null, coins: null, committed: 850, claimable: 250,
   });

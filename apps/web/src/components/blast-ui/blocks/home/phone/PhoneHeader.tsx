@@ -8,7 +8,6 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
-import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
 import { HelmetLogo } from "./phone-icons.tsx";
 import { touchPress } from "./touch-press.ts";
@@ -18,7 +17,6 @@ import styles from "./PhoneHeader.module.css";
 export type PhoneWallet = Readonly<{
   /** The wallet's total in dollars, e.g. "$14,251"; null until it is known (the pill says "Wallet"). */
   value: string | null;
-  pricedSubtotal?: boolean;
   /** Today's move, e.g. { text: "+$96", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
@@ -67,7 +65,7 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountS
         ) : wallet ? (
           <>
             {walletSwitcher}
-            <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
+            <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} className="mp press num" onClick={onWallet}>
               <span className="mp-v">{wallet.value ?? "Wallet"}</span>
               {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
             </Button>

@@ -136,7 +136,7 @@ const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "
  * one rather than the page building a different string per width.
  */
 function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null }>) {
-  const paid = coin.cost ? `Cost ${coin.cost}` : null;
+  const paid = coin.value && coin.cost ? `Cost ${coin.cost}` : null;
   const body = (
     <>
       <b>{coin.symbol}</b>
@@ -153,11 +153,7 @@ function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holdi
     : <span className={styles.rowMain}>{body}</span>;
 }
 
-/**
- * Your gain on the row, rolling the digits that changed since the last tick. A coin with no price,
- * or no gain to measure, says so in the drawer's own words, with a pressable explanation: the
- * same row never explains the same gap two ways.
- */
+/** A priced position can still have an unknown cost basis. */
 function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   const { gain } = coin;
   const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
@@ -190,8 +186,7 @@ export function ProfilePositionRow({ coin, action, holding }: Readonly<{
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
       <RowName coin={coin} holding={holding} />
       <span className={styles.fig}>
-        {coin.value ? <b>{coin.value}</b> : <b className={styles.none}>No price</b>}
-        <RowGain coin={coin} />
+        {coin.value ? <><b>{coin.value}</b><RowGain coin={coin} /></> : null}
       </span>
       {action ? <span className={styles.rowAct}>{action}</span> : null}
     </div>

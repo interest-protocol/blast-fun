@@ -21,14 +21,13 @@ export type WalletActions = Readonly<{ onDeposit: () => void; onWithdraw: () => 
 /** The wallet: total, SUI and USDC from the shell's one portfolio read, and the money moves. The top bar's chip by default; phones' page wallet passes `sm`. */
 export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "chip", headerSlot = false, switchingWallet = false }: Readonly<{ hidden: boolean; portfolio: PortfolioSummaryState; onRetry?: () => void; actions?: WalletActions; headerSlot?: boolean; switchingWallet?: boolean; size?: Extract<ControlSize, "chip" | "sm"> }>) {
   const container = usePortalContainer();
-  const { amount, compactAmount, note, partialNote, showLoading, showPartial } = balancePresentation(portfolio, hidden);
+  const { amount, compactAmount, note, showLoading } = balancePresentation(portfolio, hidden);
   const retry = note?.retry ? onRetry : undefined;
   return (
     <Popover.Root>
       <Popover.Trigger
-        render={<DisclosureButton focusableDisabled={switchingWallet} size={size}><BalanceChip amount={amount} compactAmount={compactAmount} loading={showLoading} partial={showPartial} />{switchingWallet ? <LoadingIndicator className={styles.balanceSwitching} label="Switching wallets" /> : null}</DisclosureButton>}
-        title={partialNote === null ? undefined : "Some coins have no USD price"}
-        aria-label={balanceTriggerLabel(amount, hidden, partialNote)}
+        render={<DisclosureButton focusableDisabled={switchingWallet} size={size}><BalanceChip amount={amount} compactAmount={compactAmount} loading={showLoading} />{switchingWallet ? <LoadingIndicator className={styles.balanceSwitching} label="Switching wallets" /> : null}</DisclosureButton>}
+        aria-label={balanceTriggerLabel(amount, hidden)}
         disabled={switchingWallet}
         data-header-wallet={headerSlot ? "" : undefined}
         aria-busy={switchingWallet || portfolio.status === "loading" || undefined}
@@ -50,9 +49,8 @@ export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "ch
   );
 }
 
-function balanceTriggerLabel(amount: string, hidden: boolean, partialNote: string | null): string {
-  const label = amount === "Portfolio" ? "Open wallet" : `Portfolio value, ${hidden ? "hidden" : amount}. Open wallet`;
-  return partialNote === null ? label : `${label}. ${partialNote}`;
+function balanceTriggerLabel(amount: string, hidden: boolean): string {
+  return amount === "Portfolio" ? "Open wallet" : `Portfolio value, ${hidden ? "hidden" : amount}. Open wallet`;
 }
 
 function BalanceValues({ portfolio, hidden, amount, loading }: Readonly<{ portfolio: PortfolioSummaryState; hidden: boolean; amount: string; loading: boolean }>) {
@@ -88,13 +86,12 @@ function WalletMoves({ actions }: Readonly<{ actions: WalletActions }>) {
   );
 }
 
-function BalanceChip({ amount, compactAmount, loading, partial }: Readonly<{ amount: string; compactAmount: string; loading: boolean; partial: boolean }>) {
+function BalanceChip({ amount, compactAmount, loading }: Readonly<{ amount: string; compactAmount: string; loading: boolean }>) {
   return (
     <b className="num" data-nav-bal="">
       {loading ? <span aria-hidden="true" className={styles.balancePlaceholder} /> : <>
         <span className={styles.balanceExact}>{amount}</span>
         <span className={styles.balanceCompact}>{compactAmount}</span>
-        {partial ? <span> · Partial</span> : null}
       </>}
     </b>
   );

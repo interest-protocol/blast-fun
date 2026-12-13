@@ -239,10 +239,9 @@ function examplePortfolio(empty: boolean, view: Readonly<{
   const { trade, unpriced, ...rest } = view;
   return {
     ...rest,
-    pricedSubtotal: !empty && unpriced,
-    total: empty ? "$0.00" : view.total,
-    today: empty ? null : view.today,
-    todayUsd: empty || !view.today ? null : "$96.40",
+    total: empty ? "$0.00" : unpriced ? null : view.total,
+    today: empty || unpriced ? null : view.today,
+    todayUsd: empty || unpriced || !view.today ? null : "$96.40",
     empty,
     coins: empty ? [] : view.coins,
     pageBody: () => (view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null),

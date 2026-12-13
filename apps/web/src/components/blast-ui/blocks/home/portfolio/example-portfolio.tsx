@@ -65,10 +65,7 @@ type SheetStart = Readonly<{
   unpriced?: boolean;
 }>;
 
-/**
- * A coin nothing prices: no value, no cost, no gain. Its row says "No price" where the figure goes
- * and the dash in Gain says why, and the total above carries the mark that it leaves money out.
- */
+/** An unpriced holding still shows its quantity. */
 const NO_PRICE: DesktopPortfolioCoin = {
   key: "FOG",
   symbol: "FOG",
@@ -79,7 +76,6 @@ const NO_PRICE: DesktopPortfolioCoin = {
   cost: null,
   amount: "2.4M FOG",
   gain: null,
-  gainMissing: { note: "No price for this coin yet, so there is no gain." },
   buy: { label: "Quick buy 2 SUI of Fogline", amount: "2", coin: "SUI" },
 };
 

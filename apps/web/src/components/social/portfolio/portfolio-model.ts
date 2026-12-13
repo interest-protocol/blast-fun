@@ -33,15 +33,7 @@ export function portfolioFigures(portfolio: SocialPortfolio | null): PortfolioFi
   return { total: valuationHoldingsReady(portfolio) ? gold.total : null, coins, committed: gold.committed, claimable: gold.claimable };
 }
 
-/**
- * The hero's figures while the total is incomplete (every holding read, some
- * without a price): each figure's priced part, from the priced rows and the
- * server's known parts beside its null totals (`coin_summary.known_value_usd`,
- * `commitments.known_committed_usd` and `known_claimable_usd`); `total` is
- * their sum, the priced subtotal. Under "Priced subtotal" the tiles and the
- * allocation bar read these, so they add up to it. Null when the total is
- * complete or a holding is unread.
- */
+/** Internal priced components for live updates. An incomplete valuation has no display total. */
 export function pricedFigures(portfolio: SocialPortfolio | null): Readonly<{ total: number; coins: number; committed: number; claimable: number }> | null {
   if (!valuationHoldingsReady(portfolio) || portfolioFigures(portfolio).total !== null) return null;
   const amount = (value: string | number | null | undefined) => Number(value ?? 0);
@@ -76,16 +68,13 @@ export function totalParts(total: number | null, hidden: boolean): Readonly<{ wh
 
 export type PortfolioFigureKey = "coins" | "presales" | "claim";
 
-/** The three categories show their priced value when a complete total is unavailable. */
-export function heroFigures(figures: PortfolioFigures, hidden: boolean, precise = false, priced: PortfolioFigures | null = null): readonly Readonly<{ key: PortfolioFigureKey; label: string; value: string }>[] {
-  const row = (key: PortfolioFigureKey, label: string, value: number | null, known: number | null | undefined) => {
-    if (hidden || value !== null || known == null) return { key, label, value: figureText(value, hidden, precise) };
-    return known > 0 ? { key, label, value: figureText(known, false, precise) } : { key, label, value: "No price" };
-  };
+/** Only complete categories have a dollar value. */
+export function heroFigures(figures: PortfolioFigures, hidden: boolean, precise = false): readonly Readonly<{ key: PortfolioFigureKey; label: string; value: string }>[] {
+  const row = (key: PortfolioFigureKey, label: string, value: number | null) => ({ key, label, value: figureText(value, hidden, precise) });
   const rows = [
-    row("coins", "Coins", figures.coins, priced?.coins),
-    row("presales", "In presales", figures.committed, priced?.committed),
-    row("claim", "To claim", figures.claimable, priced?.claimable),
+    row("coins", "Coins", figures.coins),
+    row("presales", "In presales", figures.committed),
+    row("claim", "To claim", figures.claimable),
   ];
   return rows.filter(row => row.value !== "");
 }

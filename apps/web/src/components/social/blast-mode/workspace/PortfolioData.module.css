@@ -197,12 +197,6 @@
   justify-content: flex-end;
   gap: 0.375rem;
 }
-.unpriced {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
 @media (pointer: coarse) {
   .tools :global(button.btn.btn-sm),
   .pager :global(button.btn.btn-sm),
@@ -259,7 +253,7 @@
  .quickHolding .holdingFigures { justify-self:end; }
 }
 
-.pnlUnavailable,.unpriced { white-space:nowrap; }
+.pnlUnavailable { white-space:nowrap; }
 /* The ticker stays whole when it fits and breaks inside itself only when it cannot (blast-ui `.ticker`). */
 .holdingTicker.holdingTicker { flex:0 1 auto; min-width:0; white-space:normal; }
 /* The ticker sits right above, so the balance is the figure alone; it is never cut and wraps inside itself only when its cell is too narrow. */
