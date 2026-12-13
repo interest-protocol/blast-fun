@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import { useState } from "react";
 
@@ -38,17 +39,16 @@ export function PostFollow({ callsign }: Readonly<{ callsign: string }>) {
   }
 
   return (
-    <button
+    <ButtonBase
       aria-label={on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`}
       aria-pressed={on}
       className={clsx(styles.follow, on && styles.on)}
       data-feel-follow=""
       onClick={toggle}
-      type="button"
     >
       <span aria-hidden="true" className={styles.lOff}>Follow</span>
       <span aria-hidden="true" className={styles.lOn}>Following</span>
       <span aria-hidden="true" className={styles.lHover}>Unfollow</span>
-    </button>
+    </ButtonBase>
   );
 }

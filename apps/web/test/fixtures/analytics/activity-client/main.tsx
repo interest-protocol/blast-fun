@@ -1,3 +1,4 @@
+import { ButtonBase } from "../../../../src/components/blast-ui/ButtonBase.tsx";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AccountActivity } from "#web/components/analytics/AccountActivity.tsx";
@@ -23,7 +24,7 @@ function render(enabled: boolean) {
   root.render(
     <StrictMode>
       <h1>Account activity fixture</h1>
-      <button type="button">Activity target</button>
+      <ButtonBase>Activity target</ButtonBase>
       <label>
         Keyboard target
         <input aria-label="Keyboard target" />

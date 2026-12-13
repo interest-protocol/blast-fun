@@ -236,7 +236,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
       <KitDefs />
     </div>
     <div className={styles.column}>
-      <div className={`gut ${styles.gut}`}>
+      <div className={clsx("gut", styles.gut)}>
         <h1 className="vh">Home</h1>
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">

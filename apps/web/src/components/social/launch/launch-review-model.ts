@@ -3,6 +3,7 @@ import { groupedExact } from "@blast/core/lib/exact-amount.ts";
 import { cetusPaused, CETUS_MOVED_NOTE, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import { blockedLine } from "../create/create-review-model";
 import { amountWith } from "../coins/coin-model";
+import { launchGasLabel } from "./launch-funding";
 import { launchAmount, quoteLabel } from "./launch-format";
 import { issuesOf, QUOTE_PRICE_MISSING, selectedPostQuantum, type LaunchState } from "./launch-store";
 
@@ -98,7 +99,7 @@ export function launchCostSentence(state: LaunchState): string | null {
   // before Launch. The amount is not known until the server builds each step.
   const gas = postQuantum
     ? "Blast covers publishing gas. Your wallet pays registration and launch gas. "
-    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : "Keep 2 SUI available for launch gas. ") : "";
+    : state.networkFees === "wallet" ? (state.publishing ? "Network fees come from your wallet. " : `Keep ${launchGasLabel} available for launch gas. Unused SUI stays in your wallet. `) : "";
   if (draft.first_buy <= 0) return feeMist === 0n ? `${gas}${LAUNCH_LOCK}` : `You pay a ${fee} ${feeLabel}. ${gas}${LAUNCH_LOCK}`;
   const out = atLeast(Number(firstBuyMemeOut(draft, rules)) / 10 ** draft.decimals);
   const buy = amountWith(launchAmount(draft.first_buy), quoteLabel(draft.quote_type));

@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { decimalText, keepCaret } from "#web/lib/decimal-input.ts";
 import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -122,9 +124,9 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     // name the chart's room before the lane runs out, and drops the chart under 366px.
     // `k-card m list` is the board's module surface at its 4px padding: 8px would move every
     // row-level container query by that much and cost the third lane its 1220px window.
-    <div className={`lane-col k-card m list ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
-      <div className={`lane-hd ${styles.header}`} data-stage={lane}>
-        <h3 className={`lane-h ${styles.title}`} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
+    <div className={clsx("lane-col k-card m list", styles.lane, dancing ? styles.danceLane : "")}>
+      <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
+        <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
           <svg aria-hidden="true" fill="none" height="19" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="19">
             <path d={STAGE_ICON[lane]} />
           </svg>
@@ -133,7 +135,7 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
             row already speaks "market cap" and "24 hours" in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
-        <span aria-hidden="true" className={`lane-tf ${styles.metrics}`}>MCap · 24h</span>
+        <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>MCap · 24h</span>
         <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
       </div>
       {notice}
@@ -164,9 +166,9 @@ export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden
     <div className={styles.anchor}>
       <KitPopover onOpenChange={onOpenChange} open={open}>
         <KitPopoverTrigger render={place === "lane"
-          ? <IconButton aria-label={label} className="lane-flt" dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
-          : <IconButton aria-label={label} className="hm-flt" dot={on} title="Filters" tone="raised"><FiltersIcon /></IconButton>} />
-        <KitPopoverPopup aria-label={`Filters for ${title}`} className="lane-pop">
+          ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
+          : <IconButton aria-label={label} className={kitSlots.filterButton} dot={on} title="Filters" tone="raised"><FiltersIcon /></IconButton>} />
+        <KitPopoverPopup aria-label={`Filters for ${title}`} className={kitSlots.lanePopup}>
           <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
         </KitPopoverPopup>
       </KitPopover>
@@ -181,7 +183,7 @@ function LaneEmpty({ dancing, filtered, line }: Readonly<{ dancing: boolean; fil
       <BlastGirlDance />
     </div>;
   }
-  return <p className={`k-row-sub ${styles.empty}`}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
+  return <p className={clsx("k-row-sub", styles.empty)}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
 }
 
 /** Any filter set. */
@@ -272,8 +274,8 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         <span><span className="flt-t" id={`${id}-ver`}>Verified</span></span>
         <Switch aria-labelledby={`${id}-ver`} checked={filter.verified ?? false} onCheckedChange={(verified) => set({ verified })} />
       </div>
-      <div className={`k-actions ${styles.actions}`}>
-        <KitButton aria-disabled={!on} className="lead" variant="text" onClick={() => { setDraft(null); setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
+      <div className={clsx("k-actions", styles.actions)}>
+        <KitButton aria-disabled={!on} className={kitSlots.amountTrigger} variant="text" onClick={() => { setDraft(null); setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
       </div>
     </>
   );

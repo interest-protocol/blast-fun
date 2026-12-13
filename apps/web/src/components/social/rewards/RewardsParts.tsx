@@ -23,7 +23,7 @@ import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ChevIcon } from "../profile/icons";
+import { ChevIcon } from "../profile/ProfileIcons";
 import {
   amountsText,
   coinPart,

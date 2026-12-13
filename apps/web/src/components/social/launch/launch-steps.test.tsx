@@ -17,7 +17,7 @@ import { LaunchLoadingFields } from "./LaunchLoading";
 import { LOGO_GUIDE } from "../create/create-field-model";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LaunchCard } from "./LaunchCard";
-import { launchBlockedReason } from "./launch-review-model";
+import { launchBlockedReason, launchCostSentence } from "./launch-review-model";
 import { admittedLaunchDraft, compatibleLaunchPool, initialLaunchState, issuesOf, LAUNCH_STEPS, minimumQuoteTarget, stepOfIssue, type LaunchState, type LaunchStep } from "./launch-store";
 
 const USDC = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
@@ -251,7 +251,9 @@ test("Review lists every group and Launch waits for a finished draft", () => {
   // creation fee and no first buy the fold would otherwise be the only place
   // the creator learns they pay before Launch.
   const paid = launchCard({ ...done, networkFees: "wallet" });
-  assert.match(text(paid), /Keep 2 SUI available for launch gas\./);
+  assert.match(text(paid), /2 SUI gas reserve/);
+  assert.match(text(paid), /Verify your selected wallet to check your SUI balance/);
+  assert.match(launchCostSentence({ ...done, networkFees: "wallet" })!, /Keep 2 SUI available for launch gas\. Unused SUI stays in your wallet\./);
   const blast = launchCard({ ...done, networkFees: "blast" });
   assert.doesNotMatch(text(blast), /Keep 2 SUI available for launch gas/);
   assert.doesNotMatch(text(aside), /Three signatures/);

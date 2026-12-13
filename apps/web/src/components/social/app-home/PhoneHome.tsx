@@ -1,6 +1,6 @@
 "use client";
 
-import { Dialog } from "@base-ui/react/dialog";
+import { useKitSheetHandle } from "#web/components/blast-ui/kit/KitSheet.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -405,7 +405,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey, filtered.pauseKey);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const [position, setPosition] = useState<number | null>(null);
-  const [handle] = useState(() => Dialog.createHandle());
+  const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
 
   const choice = home.choice(lane);
@@ -493,7 +493,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
-  const [handle] = useState(() => Dialog.createHandle());
+  const handle = useKitSheetHandle();
   const [sheet, setSheet] = useState(false);
   const sort = chipSort(home.sort);
   const signedOut = useSignedOut();

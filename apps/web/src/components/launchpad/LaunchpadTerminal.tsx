@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import {
   useId,
   useRef,
@@ -136,14 +137,13 @@ export function LaunchpadTerminal({
 
   const mobileViewButton = (view: MobileView, label: string) => (
     <li>
-      <button
+      <ButtonBase
         className={styles.mobileNavButton}
-        type="button"
         aria-current={mobileView === view ? "true" : undefined}
         onClick={() => setMobileView(view)}
       >
         {label}
-      </button>
+      </ButtonBase>
     </li>
   );
 
@@ -155,16 +155,15 @@ export function LaunchpadTerminal({
       <aside className={styles.discovery} aria-labelledby={`${id}-discovery`} {...regionProps("discovery")}>
         <div className={styles.discoveryHeader}>
           <h2 className={styles.regionLabel} id={`${id}-discovery`}>Discover</h2>
-          <button
+          <ButtonBase
             className={styles.collapseToggle}
-            type="button"
             aria-expanded={!discoveryCollapsed}
             aria-controls={`${id}-discovery-body`}
             aria-label={discoveryCollapsed ? "Expand discovery" : "Collapse discovery"}
             onClick={() => setDiscoveryCollapsed((collapsed) => !collapsed)}
           >
             <span aria-hidden="true">{discoveryCollapsed ? "»" : "«"}</span>
-          </button>
+          </ButtonBase>
         </div>
         <div className={styles.discoveryBody} id={`${id}-discovery-body`}>
           {slot("discovery")}
@@ -182,14 +181,13 @@ export function LaunchpadTerminal({
         </section>
         <div className={styles.tabs} role="tablist" aria-label="Market details">
           {DESKTOP_DESTINATIONS.map((tab) => (
-            <button
+            <ButtonBase
               key={tab}
               ref={(element) => {
                 if (element) tabRefs.current.set(tab, element);
                 else tabRefs.current.delete(tab);
               }}
               className={styles.tab}
-              type="button"
               role="tab"
               id={`${id}-tab-${tab}`}
               aria-selected={tab === destination}
@@ -199,7 +197,7 @@ export function LaunchpadTerminal({
               onKeyDown={(event) => onTabKeyDown(event, tab)}
             >
               {DESTINATION_LABELS[tab]}
-            </button>
+            </ButtonBase>
           ))}
         </div>
         {DESKTOP_DESTINATIONS.map((panel) => (
@@ -259,16 +257,15 @@ export function LaunchpadTerminal({
           {mobileViewButton("discover", "Discover")}
           {mobileViewButton("chart", "Chart")}
           <li>
-            <button
+            <ButtonBase
               ref={tradeButtonRef}
               className={styles.mobileNavButton}
-              type="button"
               aria-haspopup="dialog"
               aria-expanded={tradeOpen}
               onClick={() => setTradeOpen(true)}
             >
               Trade
-            </button>
+            </ButtonBase>
           </li>
           {mobileViewButton("theses", "Thesis")}
         </ul>

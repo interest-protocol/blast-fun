@@ -7,7 +7,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import type { CreateIssue } from "@blast/core/web/contracts/create.ts";
 
 import { createStore, usePublishAction, type CreateState } from "./create-store";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { authenticatedAction } from "../sign-in-gate";
 import { useSocialViewer } from "../SignInGate";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -64,7 +64,7 @@ export function PublishAction({ control }: Readonly<{ control: PublishControl }>
       {cost ? <p className={cx("cr-cost")} id={`${ids}-cost`}>{cost}</p> : null}
       <Button
         aria-describedby={off ? `${ids}-off` : blocked ? `${ids}-checks` : cost ? `${ids}-cost` : undefined}
-        className={cx("cr-publish-btn")}
+        className={cx(createSlots.publishBtn)}
         disabled={action.disabled}
         loading={viewer.sessionPending === true}
         loadingLabel="Restoring session…"
@@ -91,7 +91,7 @@ export function CreateReview({ state, onPublish }: Readonly<{ state: CreateState
   };
   const publishing = state.publishProgress !== null || state.publishError !== null || state.publishLocked || state.publishedPresaleId !== null;
   return (
-    <Sheet className={cx("cr-sheet")} hasCta labelledBy="cr-review-title" onRequestClose={close} open={state.reviewOpen && publishing}>
+    <Sheet className={cx(createSlots.sheet)} hasCta labelledBy="cr-review-title" onRequestClose={close} open={state.reviewOpen && publishing}>
       <SheetClose onClick={close} />
       {publishing ? <CreatePublishProgress onRetry={onPublish} state={state} /> : null}
     </Sheet>

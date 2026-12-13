@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import type { ReactNode } from "react";
 
@@ -68,8 +69,8 @@ export type CoinActionSlots = Readonly<{
 function ClosedTrading() {
   return (
     <div className={styles.closedTrade} role="group" aria-label="Buy and sell (closed)">
-      <button type="button" disabled>Buy</button>
-      <button type="button" disabled>Sell</button>
+      <ButtonBase disabled>Buy</ButtonBase>
+      <ButtonBase disabled>Sell</ButtonBase>
     </div>
   );
 }

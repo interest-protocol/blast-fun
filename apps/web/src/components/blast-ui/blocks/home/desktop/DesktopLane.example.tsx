@@ -2,7 +2,7 @@ import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { DesktopCoin } from "./coin.ts";
 import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
 import { GRADUATED_LANE, GRADUATING_LANE, NEW_LANE } from "./example-coins.ts";
-import { LaneExample } from "./example-home.tsx";
+import { LaneExample } from "./example-lanes.tsx";
 
 /** What an unpaginated lane looks like after a busy hour: 400 rows, the worst data repeating. */
 const WORST_MANY: readonly DesktopCoin[] = Array.from({ length: 400 }, (_, n) => {

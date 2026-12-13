@@ -4,6 +4,7 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
 import { useEffect, useMemo } from "react";
 
+import { PublicError } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { QueryTransientError, retryOnce, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -23,7 +24,7 @@ export type WalletCoinBalance =
   /** `lastAtoms`: the number being read again, which a screen may keep up but never spend from. */
   | Readonly<{ status: "loading"; lastAtoms?: bigint }>
   /** `retry` reads again; null when there is nothing to read (no wallet or session). */
-  | Readonly<{ status: "unavailable"; retry: (() => void) | null }>
+  | Readonly<{ status: "unavailable"; code?: string; requestId?: string; retrying?: boolean; retry: (() => void) | null }>
   | Readonly<{ status: "ready"; atoms: bigint }>;
 
 export function walletCoinBalanceQuery(address: string, coinType: string, getAccessToken: SocialApiOptions["getAccessToken"]) {
@@ -108,7 +109,13 @@ export function useWalletCoinBalance(address: string | null | undefined, coinTyp
   }, [wanted, client, queryKey]);
   if (!wanted) return enabled && waiting ? { status: "loading" } : { status: "unavailable", retry: null };
   // A balance that could not be verified on the latest read is not shown as a fact, whatever an older read said.
-  if (query.isError) return { status: "unavailable", retry: () => void query.refetch() };
+  if (query.isError) return {
+    status: "unavailable",
+    retrying: query.isFetching,
+    requestId: query.error instanceof PublicError ? query.error.requestId : undefined,
+    code: query.error instanceof PublicError ? query.error.code : "request_failed",
+    retry: () => void query.refetch(),
+  };
   // While a read of an invalidated or out-of-date entry is on its way, the old number is not a fact either.
   // A read still retrying a failure (waiting, or paused offline) has not verified the old number either.
   const stale = client.getQueryState(queryKey)?.isInvalidated || (query.isFetching && query.isStale) || query.failureCount > 0;

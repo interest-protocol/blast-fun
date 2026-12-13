@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
@@ -72,7 +73,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
     : undefined;
   return (
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
-      <Link aria-label={cardLabel(coin)} className="gc-a" href={coin.href} />
+      <Link aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
@@ -86,7 +87,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
             <span className={styles.tickerLine}>
               <span aria-hidden="true" className={clsx("mono", styles.symbol)}><Ticker bare symbol={coin.symbol} /></span>
               <CopyControl aria-label={`Copy ${coin.name} address`} className={styles.copy} value={coin.address} />
-              <CoinLinks className={clsx("gc-so", styles.social)} coin={coin} />
+              <CoinLinks className={clsx(kitSlots.gridSocial, styles.social)} coin={coin} />
             </span>
           </span>
           <CardCreator coin={coin} />

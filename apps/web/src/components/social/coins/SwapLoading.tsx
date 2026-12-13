@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { SELL_PRESETS } from "../trade/trade-ticket.ts";
@@ -22,11 +23,11 @@ export function SwapLoading() {
   return <div className={clsx(styles.screen, styles.swapDialog)}><div aria-busy="true" aria-label="Loading trading form" className={clsx(styles.tradeBody, styles.swapLoading)} role="status">
     <div aria-hidden="true" className={styles.swapPair}>
       <LoadingAmount label="Pay" />
-      <div className={styles.presets}>{SELL_PRESETS.map(([, label]) => <button className={styles.preset} disabled key={label} type="button">{label}</button>)}</div>
+      <div className={styles.presets}>{SELL_PRESETS.map(([, label]) => <ButtonBase className={styles.preset} disabled key={label}>{label}</ButtonBase>)}</div>
       <div className={styles.flipSlot}><span className={styles.swapFlip} /></div>
       <LoadingAmount label="Receive" out />
     </div>
     <div aria-hidden="true" className={styles.validationSlot} />
-    <div aria-hidden="true"><button className="btn btn-primary btn-lg btn-block" data-trade="" disabled type="button"><SkeletonText>Swap</SkeletonText></button></div>
+    <div aria-hidden="true"><ButtonBase look="widePrimary" data-trade="" disabled><SkeletonText>Swap</SkeletonText></ButtonBase></div>
   </div></div>;
 }

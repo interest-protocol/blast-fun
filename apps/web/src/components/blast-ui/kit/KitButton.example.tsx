@@ -1,3 +1,4 @@
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
 import { CheckIcon, PlusIcon, SwapIcon } from "./icons.tsx";
 import styles from "./KitButton.example.module.css";
@@ -36,7 +37,7 @@ const examples: KitExample[] = [
         <KitButton
           aria-haspopup="dialog"
           aria-keyshortcuts="S"
-          className="bb-swap"
+          className={kitSlots.bridgeSwap}
           hotkey="S"
           icon={<SwapIcon />}
           size="xs"

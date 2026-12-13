@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { COIN_VERIFIED_LABEL } from "./Icons.tsx";
 import { HoverTip } from "./kit/HoverTip.tsx";
 import { VERIFIED_CHECK_PATH } from "./kit/icons-coin.tsx";
@@ -17,7 +18,7 @@ export function CoinVerifiedMark({ size = "md", decorative = false, community = 
     <svg
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : label}
-      className={`coinVerified ${size}`}
+      className={clsx("coinVerified", size)}
       role={decorative ? undefined : "img"}
       viewBox="-3 -3 30 30"
     >

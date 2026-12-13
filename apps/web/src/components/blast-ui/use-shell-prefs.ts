@@ -1,5 +1,7 @@
 "use client";
 
+import { blastUiRoot, mediaStore, prefersReducedMotion } from "../ui-libraries/browser-prefs.ts";
+export { blastUiRoot, prefersReducedMotion, useReducedMotion } from "../ui-libraries/browser-prefs.ts";
 import { reportViewTransitionError } from "./view-transition-error.ts";
 import { useSyncExternalStore } from "react";
 
@@ -26,11 +28,6 @@ import {
 
 const listeners = new Set<() => void>();
 let cached: Readonly<{ key: string; prefs: ShellPrefs }> | null = null;
-
-/** The page root the boot script wrote to, or null outside a Blast UI page. */
-export function blastUiRoot(): HTMLElement | null {
-  return typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-blast-ui]");
-}
 
 function snapshot(): ShellPrefs {
   const root = blastUiRoot();
@@ -118,30 +115,11 @@ export function setShellPref<K extends ShellPrefName>(name: K, value: ShellPrefs
 }
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function mediaStore(query: string) {
-  return {
-    subscribe(listener: () => void) {
-      const list = window.matchMedia?.(query);
-      list?.addEventListener("change", listener);
-      return () => list?.removeEventListener("change", listener);
-    },
-    snapshot: () => window.matchMedia?.(query).matches ?? false,
-  };
-}
-
 const darkMedia = mediaStore(DARK_QUERY);
-const reducedMedia = mediaStore(REDUCED_MOTION_QUERY);
 const phoneMedia = mediaStore(SHELL_PHONE_QUERY);
 
 export function usePhoneLayout(): boolean {
   return useSyncExternalStore(phoneMedia.subscribe, phoneMedia.snapshot, () => false);
-}
-
-/** Tracks reduced motion, including changes while the interface is open. */
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(reducedMedia.subscribe, reducedMedia.snapshot, () => false);
 }
 
 /** Whether the page currently renders dark (the stored choice, or the system's under `system`). */
@@ -149,11 +127,6 @@ export function useIsDark(): boolean {
   const prefs = useShellPrefs();
   const systemDark = useSyncExternalStore(darkMedia.subscribe, darkMedia.snapshot, () => false);
   return prefs.theme === "dark" || (prefs.theme === "system" && systemDark);
-}
-
-/** True when the reader asked for reduced motion (always false on the server). */
-export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
 /** The theme cross-fade under reduced motion: an opacity change, within --t2. */

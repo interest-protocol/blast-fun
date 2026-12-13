@@ -27,7 +27,7 @@ import {
 } from "./activity-model";
 import { WalletTradesProvider, useLatestActivityTrade } from "./wallet-trades";
 import { ActivityView, type ActivityViewProps } from "./ActivityView";
-import { CoinActivity } from "./CoinActivity";
+import { CoinActivity } from "./LaunchpadActivity";
 
 const NOW = 1_790_235_061_630;
 const UNITS = {

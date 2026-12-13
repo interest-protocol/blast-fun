@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Slider } from "@base-ui/react/slider";
 import { useId, useRef, useState, type Ref } from "react";
@@ -7,7 +8,7 @@ import { useId, useRef, useState, type Ref } from "react";
 import { FieldGroup, FieldInput } from "../../kit/Field.tsx";
 import { capNumber, exactRangeText, rangeInputText } from "./dollar-text.ts";
 import { boundedStep, type MoneyRange } from "./money-range.ts";
-import styles from "./HomeMoneyRange.module.css";
+import styles from "./MoneyRangeField.module.css";
 
 const ENDS = ["min", "max"] as const;
 type End = typeof ENDS[number];
@@ -44,7 +45,7 @@ function rangeLabel(min: number | null, max: number | null) {
 }
 
 /** Preview the drag in place. Update the list on release or with either exact input. */
-export function HomeMoneyRange({ range, bounds, onChange, error, maxRef }: Readonly<{
+export function MoneyRangeField({ range, bounds, onChange, error, maxRef }: Readonly<{
   range: MoneyRange;
   bounds?: Bounds;
   error?: string;
@@ -72,7 +73,7 @@ export function HomeMoneyRange({ range, bounds, onChange, error, maxRef }: Reado
     <div aria-labelledby={id} className={styles.range} role="group">
       <div className={styles.header}>
         <span className={styles.label} id={id}>{range.label}</span>
-        <span className={`num ${styles.value}`}>{error ? null : rangeLabel(...amounts)}</span>
+        <span className={clsx("num", styles.value)}>{error ? null : rangeLabel(...amounts)}</span>
       </div>
       <Slider.Root className={styles.slider} max={STEPS} thumbCollisionBehavior="none" value={preview?.positions ?? positions}
         onValueChange={(next, { activeThumbIndex }) => {
@@ -87,7 +88,7 @@ export function HomeMoneyRange({ range, bounds, onChange, error, maxRef }: Reado
           const amount = draggedAmount(index, next[index]!);
           if (amount !== (end === "min" ? min : max)) onChange(end, exactRangeText(amount));
         }}>
-        <Slider.Control className={`no-drag ${styles.control}`}>
+        <Slider.Control className={clsx("no-drag", styles.control)}>
           <Slider.Track className={styles.track}>
             <Slider.Indicator className={styles.fill} />
             {ENDS.map((end, index) => (
@@ -101,7 +102,7 @@ export function HomeMoneyRange({ range, bounds, onChange, error, maxRef }: Reado
           </Slider.Track>
         </Slider.Control>
       </Slider.Root>
-      <div aria-hidden="true" className={`num ${styles.ends}`}><span>{dollars(range.low)}</span><span>{dollars(range.high)}</span></div>
+      <div aria-hidden="true" className={clsx("num", styles.ends)}><span>{dollars(range.low)}</span><span>{dollars(range.high)}</span></div>
       <div className={styles.pair}>
         {ENDS.map((end) => (
           <MoneyInput errorId={end === "max" && error ? id + "-error" : undefined} inputRef={end === "max" ? maxRef : undefined} id={`${id}-${end}`} key={end} label={end === "min" ? "Min" : "Max"}

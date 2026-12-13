@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import type { HomeActivity } from "@blast/core/web/contracts/home.ts";
@@ -15,7 +16,7 @@ export function CoinParticipants({ symbol, activity, sale, className }: Readonly
   const identities = people.map(person => actorIdentity(person.actor));
   const label = `${symbol} ${sale ? "backers" : "buyers"}${activity.scope === "followed" ? " you follow" : ""} · ${activity.window}`;
   return <Popover.Root>
-    <Popover.Trigger render={<Button variant="ghost" size="sm" />} openOnHover delay={180} closeDelay={100} className={`${styles.trigger} ${className ?? ""}`} aria-label={`View ${label}`}>
+    <Popover.Trigger render={<Button variant="ghost" size="sm" />} openOnHover delay={180} closeDelay={100} className={clsx(styles.trigger, className)} aria-label={`View ${label}`}>
       <Facepile identities={identities} max={3} size={22} />
     </Popover.Trigger>
     <PopoverSurface

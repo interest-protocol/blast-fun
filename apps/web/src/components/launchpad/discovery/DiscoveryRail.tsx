@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 
@@ -87,29 +88,27 @@ export function DiscoveryRail({ selectedLaunchId }: Readonly<{ selectedLaunchId:
     <div className={styles.rail} ref={root}>
       <div className={styles.views} role="group" aria-label="Discovery views">
         {DISCOVERY_VIEW_NAMES.map((name) => (
-          <button
+          <ButtonBase
             key={name}
             className={styles.view}
-            type="button"
             aria-pressed={name === view}
             aria-controls={`${id}-list`}
             onClick={() => show(name)}
           >
             {VIEW_INFO[name].label}
-          </button>
+          </ButtonBase>
         ))}
       </div>
       <div className={styles.orderLine}>
         <p className={styles.order}>{VIEW_INFO[view].order}</p>
-        <button
+        <ButtonBase
           className={styles.textButton}
-          type="button"
           onClick={() => load(view, "first")}
           disabled={busy !== undefined}
           aria-busy={busy === "first" || undefined}
         >
           {busy === "first" && states[view].status !== "loading" ? <LoadingIndicator label="Refreshing launches">Refresh</LoadingIndicator> : "Refresh"}
-        </button>
+        </ButtonBase>
       </div>
       <div id={`${id}-list`} className={styles.listRegion}>
         <DiscoveryList

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Dialog } from "@base-ui/react/dialog";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -154,7 +155,7 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
   useSideDrawerFlag(isOpen);
   const viaDepositRef = usePageReset(isOpen, portfolio?.page ?? null, portfolio?.onPage);
   if (!portfolio) {
-    if (loading) return <span aria-hidden="true" className={`k-sk k-sk-visual ${styles.pillSkeleton}`} data-header-balance="loading" />;
+    if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
       <KitButton data-header-balance="wallet" icon={<WalletIcon />} onClick={onWallet} size="sm" variant="line">Wallet</KitButton>
     );
@@ -185,12 +186,12 @@ export function DesktopBalance({ portfolio, loading = false, onWallet }: Desktop
           Deposit
         </KitButton>
       ) : (
-        <Dialog.Trigger {...pillName(portfolio, shown)} className={`k-chip num ${styles.pill}`} data-header-balance="ready" ref={pill}>
+        <Dialog.Trigger {...pillName(portfolio, shown)} className={clsx("k-chip num", styles.pill)} data-header-balance="ready" ref={pill}>
           <BalanceFace portfolio={portfolio} />
         </Dialog.Trigger>
       )}
       <Dialog.Portal container={container}>
-        <Dialog.Backdrop className={`k-scrim fixed ${scrimStyles.scrim}`} data-kit="" />
+        <Dialog.Backdrop className={clsx("k-scrim fixed", scrimStyles.scrim)} data-kit="" />
         <Drawer finalFocus={pill} onClose={() => setOpen(false)} portfolio={portfolio} />
       </Dialog.Portal>
     </Dialog.Root>
@@ -251,7 +252,7 @@ function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps 
     <>
       <span aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
       {today ? (
-        <span aria-hidden="true" className={`k-delta num ${styles.move}`} data-dir={today.dir} data-fx={flash(today)}>
+        <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {today.amount}
         </span>
       ) : null}
@@ -267,11 +268,11 @@ function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   return (
     <div className={styles.hero}>
       <span className={styles.bigRow}>
-        <span aria-hidden="true" className={`num ${styles.big}`}>{whole}<small>{cents}</small></span>
+        <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small></span>
         {portfolio.pricedSubtotal ? <PartialMark /> : null}
       </span>
       {today ? (
-        <span aria-hidden="true" className={`k-delta num ${styles.today}`} data-dir={today.dir} data-fx={flash(today)}>
+        <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
         </span>
       ) : null}
@@ -379,9 +380,9 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
   // The coins and the money page are two layers that only trade places: the coins keep their scroll, the
   // close button never moves, and a press partway through a slide turns it around where it is.
   return (
-    <Dialog.Popup className={`k-glass-thick ${styles.drawer}`} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
+    <Dialog.Popup className={clsx("k-glass-thick", styles.drawer)} finalFocus={returnFocus} id="pf-sheet" initialFocus={() => (shown ? pickedTab(root.current) : close.current)} onKeyDown={onKeyDown} ref={root} render={<section />}>
       <Dialog.Title className="vh">{shown ? WALLET_TAB_LABEL[shown] : "Portfolio"}</Dialog.Title>
-      <Dialog.Close aria-label="Close portfolio" className={`pf-x ${styles.close}`} ref={close}>
+      <Dialog.Close aria-label="Close portfolio" className={clsx("pf-x", styles.close)} ref={close}>
         <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </Dialog.Close>
       <div className={styles.coins} data-behind={shown ? "" : undefined} inert={Boolean(shown)}>
@@ -404,7 +405,7 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
         <IconButton aria-label="Back to your coins" onClick={() => onPage(null)} square tone="raised"><BackIcon weight="bold" /></IconButton>
         <SegTabs aria-label="Move money" className={styles.pageTabs} items={PAGES} onValueChange={onPage} value={page} />
       </div>
-      <div aria-labelledby={`pf-tab-${page}`} className={`ws-pn ${styles.pageBody}`} id="pf-panel" ref={panel} role="tabpanel">
+      <div aria-labelledby={`pf-tab-${page}`} className={clsx("ws-pn", styles.pageBody)} id="pf-panel" ref={panel} role="tabpanel">
         {body?.(live)}
       </div>
     </>
@@ -418,13 +419,13 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   return (
     <>
       <div className={styles.head}><Hero portfolio={portfolio} /></div>
-      {portfolio.presaleFunds ? <p className={`k-row-sub ${styles.note}`}>{portfolio.presaleFunds}</p> : null}
+      {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
       <div className={styles.io}>
         {PAGES.map((each) => (
           <KitButton data-pf-io={each.value} icon={IO_ICON[each.value]} key={each.value} onClick={() => onPage(each.value)} size="md" variant="line">{each.label}</KitButton>
         ))}
       </div>
-      <div aria-hidden="true" className={`pf-th ${styles.th}`}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
+      <div aria-hidden="true" className={clsx("pf-th", styles.th)}><span>Coin</span><span>Value</span><span>Gain</span><span /></div>
       <CoinList coins={coins} firstHeld={firstHeld} onSwap={onSwap} portfolio={portfolio} />
     </>
   );
@@ -433,10 +434,10 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
 function CoinList({ coins, firstHeld, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
-  else if (coins.length === 0) body = <li className={`pf-r k-row-sub ${styles.state}`}>Your first buy lands here.</li>;
+  else if (coins.length === 0) body = <li className={clsx("pf-r k-row-sub", styles.state)}>Your first buy lands here.</li>;
   else body = coins.map((coin, index) => <Row coin={coin} gap={index > 0 && index === firstHeld} key={coin.key} onSwap={onSwap} portfolio={portfolio} />);
   return (
-    <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={`pf-list ${styles.list}${coins === null ? " k-sk-list" : ""}`}>
+    <ul aria-busy={coins === null || undefined} aria-label="Your coins" className={clsx("pf-list", styles.list, coins === null ? "k-sk-list" : "")}>
       {body}
     </ul>
   );
@@ -452,7 +453,7 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
     <>
       {Array.from({ length: count }, (_, index) => (
         <li aria-hidden="true" className="pf-r k-sk-visual" key={index}>
-          <div className={`pf-row ${styles.row}`}>
+          <div className={clsx("pf-row", styles.row)}>
             <span className="pf-c"><span className="k-sk k-sk-tile" /><span className="k-sk k-sk-l1" /></span>
             <span className="k-sk k-sk-fig" />
             <span className="k-sk k-sk-fig" />
@@ -519,7 +520,7 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
   const { gain } = coin;
   if (!gain) {
     const cell = (
-      <span className={`pf-g num ${styles.noGain}`}>
+      <span className={clsx("pf-g num", styles.noGain)}>
         <b aria-hidden="true" className={styles.none}>{missing.text ?? "—"}</b>
       </span>
     );
@@ -537,13 +538,13 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
   const { buy } = coin;
   if (!buy) {
     return (
-      <span className={`pf-a ${styles.actions}`}>
+      <span className={clsx("pf-a", styles.actions)}>
         {onSwap ? <KitButton aria-haspopup="dialog" aria-label={`Swap ${coin.symbol}`} icon={<SwapIcon />} onClick={() => onSwap(coin.key)} size="xs" variant="line">Swap</KitButton> : null}
       </span>
     );
   }
   return (
-    <span className={`pf-a ${styles.actions}`}>
+    <span className={clsx("pf-a", styles.actions)}>
       <PortfolioSell busy={coin.sellBusy} disabled={coin.sellDisabled} name={coin.name} onSell={(pct) => portfolio.onSell(coin.key, pct)} slippagePct={portfolio.sellSlippagePct} out={coin.sellOut} />
       <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form="desktop" label={buy.label}
         onClick={() => portfolio.onBuy(coin.key)} signs={buy.signs} tip={buy.tip} />
@@ -554,8 +555,8 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
 function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key: string) => void }>) {
   const missing = coin.gainMissing ?? {};
   return (
-    <li className={`pf-r${gap ? ` ${styles.gap}` : ""}`} data-pt={coin.symbol}>
-      <div className={`pf-row ${styles.row}`}>
+    <li className={clsx("pf-r", gap ? styles.gap : "")} data-pt={coin.symbol}>
+      <div className={clsx("pf-row", styles.row)}>
         <CoinCell coin={coin} said={rowSaid(coin, missing)} />
         <ValueCell coin={coin} />
         <GainCell coin={coin} missing={missing} />

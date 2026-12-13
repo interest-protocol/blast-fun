@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
@@ -63,9 +64,9 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
   const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
-    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</InspectValue>}
     <small className="coinNamed">
-      {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
+      {symbol && !tickerOnly ? <span className={clsx("ticker", styles.secondaryCoinSymbol)}>${symbol}</span> : null}
       {mark}
     </small>
   </span>;
@@ -255,7 +256,7 @@ export function MarketOverview({
   // DEX it has no venue for, and what the screens built on it are written against.
   const available = given ? given.filter(({ value }) => value !== null) : facts.filter(({ value }) => value != null);
   if (available.length === 0) return null;
-  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
+  return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
       {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
@@ -430,10 +431,10 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
   const judged = rows.filter(([, , state]) => state !== undefined);
   const states = judged.map(([, , state]) => state);
   const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
-  return <section className={`${styles.card} ${styles.checks}`} aria-labelledby="coin-checks">
+  return <section className={clsx(styles.card, styles.checks)} aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
@@ -448,7 +449,7 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={`${styles.card} ${styles.marketChart} ${fadeCard.surface}`} data-coin-surface="" aria-label="Price chart">
+  return <section className={clsx(styles.card, styles.marketChart, fadeCard.surface)} data-coin-surface="" aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;

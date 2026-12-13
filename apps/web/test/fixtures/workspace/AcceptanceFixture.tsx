@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useState } from "react";
 import { QueryClient } from "@tanstack/react-query";
 import { QueryProvider } from "../../../src/lib/query/provider.tsx";
@@ -27,7 +28,7 @@ export function AcceptanceFixture({ initial }: { initial: Record<string, string 
     cache.setQueryData(queryKeys.me.wallet(), { address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: [] });
     return cache;
   });
-  return <QueryProvider client={client}><div className={`${bricolage.variable} ${geist.variable} ${geistMono.variable}`} data-blast-ui="" data-theme={initial.theme ?? "dark"} suppressHydrationWarning>
+  return <QueryProvider client={client}><div className={clsx(bricolage.variable, geist.variable, geistMono.variable)} data-blast-ui="" data-theme={initial.theme ?? "dark"} suppressHydrationWarning>
     <ShellPrefsBoot nonce={null} />
     <SocialViewerProvider signedIn={phase !== "pending" && phase !== "visitor"} sessionPending={phase === "pending"} callsign={phase === "pending" ? null : "fixture-reader"} getAccessToken={token}>
       <AppShell portfolio={{ status: "unavailable" }} signInHref="/sign-in" signedIn viewer={{ accountId: "fixture-reader", callsign: "fixture-reader", displayName: "Fixture reader", avatarUrl: null, verified: false }}>

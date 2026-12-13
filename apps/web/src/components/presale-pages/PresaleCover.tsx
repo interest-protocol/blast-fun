@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useState } from "react";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { coverPalette } from "./cover-palette";
@@ -14,7 +15,7 @@ export function PresaleCover({ cover, presaleId, className, eager = false }: Rea
 }>) {
   const [failed, setFailed] = useState<string | null>(null);
   const shown = cover && /^(https:|data:image\/)/.test(cover.url) && failed !== cover.url;
-  return <span aria-hidden="true" className={`${styles.cover} ${className ?? ""}`} data-cover-palette={coverPalette(presaleId)}>
+  return <span aria-hidden="true" className={clsx(styles.cover, className)} data-cover-palette={coverPalette(presaleId)}>
     {shown ? (
       // eslint-disable-next-line @next/next/no-img-element -- creator uploads can use any public asset host
       <img alt="" decoding="async" fetchPriority={eager ? "high" : undefined} height={cover.height} loading={eager ? "eager" : "lazy"} onError={() => setFailed(cover.url)} ref={(image) => {

@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -150,7 +151,7 @@ test("the pill speaks the page's unit: dollars while the page shows USD, the quo
   t.after(async () => { await act(() => root.unmount()); });
   function Picker() {
     const currency = useCoinPriceCurrency();
-    return <button data-pick="quote" onClick={() => currency?.setCurrency("quote")} type="button" />;
+    return <ButtonBase data-pick="quote" onClick={() => currency?.setCurrency("quote")} />;
   }
   const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 12_400_000n } as MarketTrade["trade"];
   await act(async () => root.render(<CoinPriceCurrencyProvider quoteType={CREATE_QUOTE_TYPE} quoteSymbol="USDC">

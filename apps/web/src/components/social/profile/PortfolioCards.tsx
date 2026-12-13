@@ -8,7 +8,7 @@ import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import TrendPlot from "./TrendPlot";
 import styles from "./Profile.module.css";
-import { GlobeIcon } from "./icons";
+import { GlobeIcon } from "./ProfileIcons";
 import { moneyParts, type GoldFigures } from "./profile-model";
 import { trendCaption, type PortfolioTrendView } from "./portfolio-trend";
 import type { Loadable } from "./use-profile-data";

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -288,7 +289,7 @@ function FiltersButton({ controls, count, open, onToggle }: Readonly<{ controls:
       aria-controls={controls}
       aria-expanded={open}
       aria-label={count ? `Filters, ${count} active` : "Filters"}
-      className={`${styles.iconButton} ${styles.filtersButton}`}
+      className={clsx(styles.iconButton, styles.filtersButton)}
       data-active={count > 0 || undefined}
       onClick={onToggle}
       title="Filters"
@@ -827,7 +828,7 @@ function RankedCoins({
   return (
     <>
       {!live && (
-        <div className={`${styles.controls} ${styles.paused}`}>
+        <div className={clsx(styles.controls, styles.paused)}>
           <span className={styles.note}>Ranking paused</span>
           <Button variant="secondary" size="sm"
 

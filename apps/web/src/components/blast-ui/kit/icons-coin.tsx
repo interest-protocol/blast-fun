@@ -1,3 +1,4 @@
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import styles from "./icons-coin.module.css";
 
 export { PAY_COIN_ICON, type PayCoin } from "../coin-brand.ts";
@@ -16,21 +17,21 @@ export function KitDefs() {
     <svg aria-hidden="true" className={styles.defs} height="0" width="0">
       <defs>
         <linearGradient gradientUnits="userSpaceOnUse" id="lr-gold" x1="0" x2="40" y1="0" y2="40">
-          <stop offset="0" stopColor="#FFB23E" />
-          <stop offset=".5" stopColor="#FFF1B8" />
-          <stop offset="1" stopColor="#FFD45C" />
+          <stop offset="0" stopColor={artworkColors.goldStart} />
+          <stop offset=".5" stopColor={artworkColors.goldLight} />
+          <stop offset="1" stopColor={artworkColors.goldEnd} />
         </linearGradient>
         <linearGradient id="k-sf" x1="0" x2="0" y1="0" y2="1">
-          <stop className="th-stop-color-muted" offset="0" stopColor="#98989F" stopOpacity="0.24" />
-          <stop className="th-stop-color-muted" offset="1" stopColor="#98989F" stopOpacity="0" />
+          <stop className="th-stop-color-muted" offset="0" stopColor={artworkColors.muted} stopOpacity="0.24" />
+          <stop className="th-stop-color-muted" offset="1" stopColor={artworkColors.muted} stopOpacity="0" />
         </linearGradient>
         <linearGradient id="hm-sf-up" x1="0" x2="0" y1="0" y2="1">
-          <stop className="th-stop-color-up" offset="0" stopColor="#3FD38B" stopOpacity="0.22" />
-          <stop className="th-stop-color-up" offset="1" stopColor="#3FD38B" stopOpacity="0" />
+          <stop className="th-stop-color-up" offset="0" stopColor={artworkColors.gain} stopOpacity="0.22" />
+          <stop className="th-stop-color-up" offset="1" stopColor={artworkColors.gain} stopOpacity="0" />
         </linearGradient>
         <linearGradient id="hm-sf-dn" x1="0" x2="0" y1="0" y2="1">
-          <stop className="th-stop-color-down" offset="0" stopColor="#FF6B7E" stopOpacity="0.22" />
-          <stop className="th-stop-color-down" offset="1" stopColor="#FF6B7E" stopOpacity="0" />
+          <stop className="th-stop-color-down" offset="0" stopColor={artworkColors.loss} stopOpacity="0.22" />
+          <stop className="th-stop-color-down" offset="1" stopColor={artworkColors.loss} stopOpacity="0" />
         </linearGradient>
       </defs>
     </svg>
@@ -55,8 +56,8 @@ export function Flame({ size }: Readonly<{ size?: number }>) {
   return (
     <svg aria-hidden="true" className="hf" height={size} viewBox="0 0 24 24" width={size}>
       <path className="hf-o" d="M12 2c.6 3.2-1.2 5-2.8 6.8C7.7 10.5 6 12.4 6 15.4A6 6 0 0 0 18 15.4c0-2-.8-3.6-1.8-4.9.1 1.5-.5 2.8-1.6 3.3.5-3.8-.8-7.4-2.6-11.8Z" fill="currentColor" />
-      <path className="hf-m" d="M12 9.5c.3 1.8-.7 2.8-1.6 3.8-.8.9-1.4 1.8-1.4 3.2a3 3 0 0 0 6 0c0-1.3-.5-2.3-1.1-3.1 0 .8-.3 1.4-.8 1.7.2-2-.4-3.8-1.1-5.6Z" fill="#FF8A3D" />
-      <path className="hf-c" d="M12 14.2c-.9 1-1.6 1.7-1.6 2.7a1.6 1.6 0 0 0 3.2 0c0-1-.7-1.7-1.6-2.7Z" fill="#FFE08A" />
+      <path className="hf-m" d="M12 9.5c.3 1.8-.7 2.8-1.6 3.8-.8.9-1.4 1.8-1.4 3.2a3 3 0 0 0 6 0c0-1.3-.5-2.3-1.1-3.1 0 .8-.3 1.4-.8 1.7.2-2-.4-3.8-1.1-5.6Z" fill={artworkColors.flame} />
+      <path className="hf-c" d="M12 14.2c-.9 1-1.6 1.7-1.6 2.7a1.6 1.6 0 0 0 3.2 0c0-1-.7-1.7-1.6-2.7Z" fill={artworkColors.flameCore} />
     </svg>
   );
 }

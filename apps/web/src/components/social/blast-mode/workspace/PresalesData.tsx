@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { useEffect } from "react";
@@ -128,7 +129,7 @@ function PresalesContent() {
   }, [controls, dispatch, pages, read.data, read.isFetching]);
   return (
     <>
-      <div className={`${styles.pills} ${styles.listTools}`}>
+      <div className={clsx(styles.pills, styles.listTools)}>
         {/* The window sets the rows' figures, not which presales are open: with none open it cannot help (audit inventory). */}
         {read.data && coins.length === 0 ? null : <Pick
           label="Window"

@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { cardRingPath, type CardIdentity } from "@blast/core/web/contracts/card-identity.ts";
 import type { ReactNode } from "react";
 
@@ -28,7 +30,7 @@ function PhotoFace({ src, children }: FaceProps) {
   return (
     <span className={styles.frame}>
       <AvatarPhoto
-        className={`acc-face ${styles.photo}`}
+        className={clsx(kitSlots.accountPhoto, styles.photo)}
         key={image}
         onFailed={onFailed}
         placeholder={<SkeletonBox className={styles.placeholder} round />}

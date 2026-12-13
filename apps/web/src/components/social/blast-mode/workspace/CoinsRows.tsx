@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -14,7 +15,7 @@ import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { Sparkline } from "#web/components/charts/Sparkline.tsx";
+import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import type {
   HomeActivity,
   HomeCoin,
@@ -29,7 +30,7 @@ import {
 import { QuoteMark } from "../../coin-home/glyphs";
 import { saleLifecycleAt } from "@blast/core/web/contracts/presales.ts";
 import { CoinParticipants } from "./CoinParticipants";
-import { ProgressRing } from "./panels/Figures";
+import { ProgressRing } from "./panels/PanelFigures";
 import { useWorkspace } from "./workspace-context";
 import { BLAST_MODE_SORT_LABELS, SOURCE_LABELS } from "../../coin-home/home-state";
 import styles from "./CoinsData.module.css";
@@ -307,9 +308,9 @@ function RowPeople({ coin, followed, nowMs, shared = false }: Readonly<{ coin: H
       {sale ? (
         <span className={styles.mark}><QuoteMark symbol={coin.quote.symbol} /></span>
       ) : coin.venue ? (
-        <span className={`${styles.mark} ${styles.venueMark}`} data-named={shared || undefined}><DexIdentity iconOnly={!shared} venue={coin.venue} /></span>
+        <span className={clsx(styles.mark, styles.venueMark)} data-named={shared || undefined}><DexIdentity iconOnly={!shared} venue={coin.venue} /></span>
       ) : null}
-      {shared && address ? <span className={`${styles.rowIdentity} ${styles.rowContract}`}><InspectValue label={`full ${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</InspectValue></span> : null}
+      {shared && address ? <span className={clsx(styles.rowIdentity, styles.rowContract)}><InspectValue label={`full ${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</InspectValue></span> : null}
       {!sale && !shared && <RowMarket coin={coin} />}
       {(sale || followed) && count !== null && <span className={styles.count}>{count}</span>}
     </span>

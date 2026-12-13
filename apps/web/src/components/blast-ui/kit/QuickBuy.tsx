@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useId, type MouseEventHandler, type ReactNode } from "react";
 
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
@@ -41,8 +42,8 @@ export type QuickBuyProps = Readonly<{
 
 const AMOUNT_BUTTON_VARIANTS = {
   desktop: "",
-  phone: " m-qb",
-  "phone-post": " hp-qb",
+  phone: "m-qb",
+  "phone-post": "hp-qb",
 } satisfies Record<QuickBuyProps["form"], string>;
 
 /**
@@ -51,7 +52,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
-  const variant = amount === undefined ? " hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
+  const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
   // While the signing wallet loads, the tip says so instead.
   const shown = form === "desktop" ? (wait ? { say: wait.text } : tip ?? { say: label }) : null;
   // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
@@ -61,7 +62,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
     <button aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
       data-unavailable={wait !== null || disabled || undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
+      aria-label={label} className={clsx("k-qbuy ct-bolt", variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
       <QuickBuyContent amount={amount} coin={coin} form={form} />
       <Spinner />
     </button>

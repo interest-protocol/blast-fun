@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
@@ -695,8 +696,8 @@ function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
   const alert = view.geometry ? compactSourceAlert(view) : null;
   const hint = view.geometry && !alert ? chartHint(view) : null;
   return <div className={styles.alertSlot} role="status">
-    {alert ? <p className={`${styles.note} ${styles.alertCard}`}>{alert}</p>
-      : hint ? <p className={`${styles.note} ${styles.alertCard}`} data-chart-hint="">{hint}</p> : null}
+    {alert ? <p className={clsx(styles.note, styles.alertCard)}>{alert}</p>
+      : hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
   </div>;
 }
 

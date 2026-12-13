@@ -4,7 +4,7 @@ import clsx from "clsx";
 import type { HappeningCoin } from "@blast/core/web/contracts/happening.ts";
 import { usePrice } from "../prices/price-client";
 import styles from "./Happening.module.css";
-import { Sparkline } from "#web/components/charts/Sparkline.tsx";
+import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { trendingSparkPoints } from "./trending-spark";
 
 /** The move's colour: green up, red down, the slot's own colour without a move. */

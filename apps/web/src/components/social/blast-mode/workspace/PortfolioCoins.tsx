@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -158,7 +159,7 @@ function PortfolioCoin({ coin, read, grouped, onTrade, pnl, pnlLoading }: Readon
   const input = canonical ? { chain: "sui" as const, network: "mainnet" as const, coin_type: canonical, presale_id: coin.presale_id ?? supported?.presale_id ?? null } : null;
   const open = assetOnScreen(snapshot, canonical);
   const reason = failed && grouped ? null : tradeReason(!!onTrade, coin.balance, !!supported, pending, failed);
-  return <li className={`${styles.row} ${portfolioStyles.holding} ${onTrade ? portfolioStyles.quickHolding : ""}`} data-on-screen={open} data-quick-trade={!!onTrade} data-workspace-portfolio={coin.coin_type}>
+  return <li className={clsx(styles.row, portfolioStyles.holding, onTrade ? portfolioStyles.quickHolding : "")} data-on-screen={open} data-quick-trade={!!onTrade} data-workspace-portfolio={coin.coin_type}>
     <div className={styles.head} data-cols="holding">
       <PortfolioCoinFigures coin={coin} canonical={canonical} quickTrade={!!onTrade} pnl={pnl} pnlLoading={pnlLoading} />
       <PortfolioCoinActions coin={coin} input={input} supported={!!supported} pending={pending} open={open} onTrade={onTrade} reason={reason} retry={failed && !!reason ? () => void read.refetch() : undefined} />
@@ -178,11 +179,11 @@ function PortfolioCoinFigures({ coin, canonical, quickTrade, pnl, pnlLoading }: 
   const coinType = canonical ?? coin.coin_type;
   return <>
     <span className={styles.tile}><CoinMark coin={{ key: coinType, coinType, symbol: coin.symbol, iconUrl: coin.icon_url ?? null, round: true }} size={28} /></span>
-    <span className={`${styles.text} ${portfolioStyles.holdingText}`}>
-      <span className={styles.t1}><InspectValue label={`${coin.symbol} coin type`} value={coin.coin_type}><strong className={`ticker ${portfolioStyles.holdingTicker}`}>{coin.symbol}</strong></InspectValue><CoinIdentityMarks coinName={coin.symbol} size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} /></span>
-      <span className={`${styles.t2} ${portfolioStyles.balance}`}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${coin.symbol} balance`} value={amount}>{(coin.decimals == null ? null : compactFigure(coin.balance, coin.decimals)) ?? walletAmount(coin.balance, coin.decimals)}</InspectValue>}</span>
+    <span className={clsx(styles.text, portfolioStyles.holdingText)}>
+      <span className={styles.t1}><InspectValue label={`${coin.symbol} coin type`} value={coin.coin_type}><strong className={clsx("ticker", portfolioStyles.holdingTicker)}>{coin.symbol}</strong></InspectValue><CoinIdentityMarks coinName={coin.symbol} size="sm" verified={coin.verified_team} postQuantum={coin.post_quantum} /></span>
+      <span className={clsx(styles.t2, portfolioStyles.balance)}>{hidden ? HIDDEN_AMOUNT : <InspectValue label={`${coin.symbol} balance`} value={amount}>{(coin.decimals == null ? null : compactFigure(coin.balance, coin.decimals)) ?? walletAmount(coin.balance, coin.decimals)}</InspectValue>}</span>
     </span>
-    <span className={`${styles.figs} ${portfolioStyles.holdingFigures}`}>
+    <span className={clsx(styles.figs, portfolioStyles.holdingFigures)}>
       <span className={styles.figTop}><PortfolioCoinValue coin={coin} hidden={hidden} /></span>
       {quickTrade && <PortfolioPnl value={pnl ?? null} hidden={hidden} loading={pnlLoading} />}
     </span>

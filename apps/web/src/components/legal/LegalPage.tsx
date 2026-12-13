@@ -48,7 +48,7 @@ export function LegalPage({
               <div className={styles.headerInner}>
                 <div
                   className={styles.brand}
-                  aria-label="BLAST.FUN legal archive"
+                  role="group" aria-label="BLAST.FUN legal archive"
                 >
                   <Image
                     src="/blast-helmet.svg"

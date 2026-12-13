@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Accessibility, PointerActivationConstraints, PointerSensor } from "@dnd-kit/dom";
 import { DragOverlay, type DragDropEventHandlers } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
@@ -77,15 +79,15 @@ function observeTabHeight(node: HTMLDivElement | null) {
 
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilters, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
-    <div className={`hm-lhd ${styles.toolbar}`} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
-      <SegTabs aria-label="Home lists" className={`hm-tabs ${styles.tabs}`} onValueChange={onTab} value={tab}
+    <div className={clsx("hm-lhd", styles.toolbar)} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
+      <SegTabs aria-label="Home lists" className={clsx(kitSlots.homeTabs, styles.tabs)} onValueChange={onTab} value={tab}
         items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], keyshortcuts: keys[id], dot: id !== tab && !!unread?.[id] }))} />
       {launchFilters}
       {search}
-      <div className={`hm-lhd-r ${styles.actions}`}>
+      <div className={clsx("hm-lhd-r", styles.actions)}>
         {tab !== "posts" && <RankingPause />}
         {view ? (
-          <Seg aria-keyshortcuts={viewKey} aria-label="View" className="hm-view" fit
+          <Seg aria-keyshortcuts={viewKey} aria-label="View" className={kitSlots.viewSwitch} fit
             onValueChange={(next) => onView?.(next)} value={view}
             items={[
               { value: "list", label: <span>List</span>, icon: <ListIcon /> },
@@ -139,7 +141,7 @@ function TabOrder({ tabs, onMove, onReset, changed, open, onOpenChange }: Deskto
         <KitPopoverTrigger render={
           <IconButton aria-label="Tabs" title="Tabs" tone="raised"><SortIcon /></IconButton>
         } />
-        <KitPopoverPopup className="tb-pop">
+        <KitPopoverPopup className={kitSlots.tabPopup}>
           <div className="tb-hd">
             <KitPopoverTitle>Tabs</KitPopoverTitle>
             <KitButton aria-disabled={!changed} size="sm" variant="text"
@@ -159,7 +161,7 @@ function TabOrder({ tabs, onMove, onReset, changed, open, onOpenChange }: Deskto
               {(source) => {
                 const id = tabs.find((tab) => tab === source.id);
                 return id ? (
-                  <div aria-hidden="true" className={`tb-r ${styles.lifted}`}>
+                  <div aria-hidden="true" className={clsx("tb-r", styles.lifted)}>
                     <span className="tb-h"><GripIcon /></span>
                     <span className="tb-n">{DESKTOP_TAB_NAME[id]}</span>
                   </div>
@@ -185,9 +187,9 @@ function TabOrderRow({ id, index, instructions, onKeyDown, total }: Readonly<{
   const { handleRef, isDragSource, ref } = useSortable({ id, index });
   const name = DESKTOP_TAB_NAME[id];
   return (
-    <li className={`tb-r ${styles.row}`} data-drag-source={isDragSource || undefined} data-tb={id} ref={ref}>
+    <li className={clsx("tb-r", styles.row)} data-drag-source={isDragSource || undefined} data-tb={id} ref={ref}>
       <IconButton aria-describedby={instructions} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        aria-label={`Move ${name}, position ${index + 1} of ${total}`} className={`tb-h ${styles.handle}`}
+        aria-label={`Move ${name}, position ${index + 1} of ${total}`} className={clsx(kitSlots.dragHandle, styles.handle)}
         onKeyDown={onKeyDown} ref={handleRef}>
         <GripIcon />
       </IconButton>

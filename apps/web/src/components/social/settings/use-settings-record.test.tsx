@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -16,7 +17,7 @@ const { useSettingsSaver } = await import("./use-settings-saver.ts");
 const { useSoundSwitch } = await import("./use-sound-switch.ts");
 const { FeelProvider, useFeelSound } = await import("#web/components/blast-feel/FeelProvider.tsx");
 const { resetSoundEnabledCache, soundEnabledNow } = await import("#web/components/blast-feel/feel-sound-pref.ts");
-const { Switch } = await import("./Switch.tsx");
+const { Switch } = await import("./SettingsSwitch.tsx");
 
 const ANSWER = {
   privacy: "public",
@@ -65,7 +66,7 @@ test("Settings reuses the authenticated menu read and switches to the correct ac
     const { getAccessToken } = useSocialViewer();
     const warm = useAccountSettingsSync(accountId, getAccessToken);
     return <>
-      <button onClick={warm}>Open account menu</button>
+      <ButtonBase onClick={warm}>Open account menu</ButtonBase>
       {onSettings && <SettingsControl accountId={accountId} />}
     </>;
   }
@@ -168,7 +169,7 @@ test("a menu-warmed settings read preserves a later device sound choice during a
     const toggle = useSoundSwitch();
     const { soundEnabled } = useFeelSound();
     return <>
-      <button onClick={warm}>Open account menu</button>
+      <ButtonBase onClick={warm}>Open account menu</ButtonBase>
       <Switch label="Sound" on={soundEnabled} onChange={toggle} busy={false} />
       {onSettings && <SettingsPage />}
     </>;

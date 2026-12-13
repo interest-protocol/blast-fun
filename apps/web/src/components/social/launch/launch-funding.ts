@@ -1,8 +1,25 @@
 import { exactText } from "@blast/core/web/exact-amount.ts";
-import type { LaunchFunding } from "@blast/core/web/contracts/launch.ts";
+import { INITIAL_LAUNCH_GAS_RESERVE_MIST, type LaunchFunding } from "@blast/core/web/contracts/launch.ts";
 import { PublicError } from "#web/lib/errors.ts";
 
 const sui = (mist: bigint) => `${exactText({ n: mist, scale: 9 })} SUI`;
+
+export const launchGasLabel = sui(INITIAL_LAUNCH_GAS_RESERVE_MIST);
+
+export function launchFeeLabel(fees: bigint, initialReserve: boolean): string {
+  const gas = initialReserve ? `${launchGasLabel} gas reserve` : "gas";
+  if (fees === 0n) return initialReserve ? gas : "Wallet pays gas";
+  return `${sui(fees)} fee + ${gas}`;
+}
+
+export function launchShortfall(balance: bigint, own: bigint): string | null {
+  const total = INITIAL_LAUNCH_GAS_RESERVE_MIST + own;
+  if (balance >= total) return null;
+  const add = `Add ${sui(total - balance)}`;
+  return own === 0n
+    ? `${add} to cover the ${launchGasLabel} gas reserve.`
+    : `${add} to launch. You need ${sui(total)} including the ${launchGasLabel} gas reserve.`;
+}
 
 /** The address belongs to the signer that attempted this step. */
 export class LaunchFundingError extends PublicError {

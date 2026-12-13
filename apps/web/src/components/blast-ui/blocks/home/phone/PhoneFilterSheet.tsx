@@ -1,14 +1,15 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
-import type { Dialog } from "@base-ui/react/dialog";
 import { useId, useRef, useState } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
-import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
+import { type KitSheetHandle, KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { capRangeError, capNumber, exactRangeText } from "../dollar-text.ts";
-import { HomeMoneyRange } from "../HomeMoneyRange.tsx";
+import { MoneyRangeField } from "../MoneyRangeField.tsx";
 import { MARKET_CAP_RANGE } from "../money-range.ts";
 import { ANY, chipOptions, type LaneFilterGroup, type LaneFilterOption } from "./home-filters.ts";
 import { ListGlyph, RowChevron } from "./phone-icons.tsx";
@@ -21,7 +22,7 @@ export type PhoneFilterRow = LaneFilterGroup & Readonly<{ value: string }>;
 export type PhoneFilterToggle = Readonly<{ on: boolean; onChange: (on: boolean) => void }>;
 
 export type PhoneFilterSheetProps = Readonly<{
-  handle?: Dialog.Handle<unknown>;
+  handle?: KitSheetHandle;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The Home lists in the user's order: the Tabs row shows their glyphs. */
@@ -97,11 +98,11 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
           ) : null}
           {sort ? (
             <div className="flt-g">
-              <span className={`k-flabel ${styles.label}`} id={sortLabel}>Sort by</span>
-              <ChipGroup aria-labelledby={sortLabel} className="tr-srt" onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
+              <span className={clsx("k-flabel", styles.label)} id={sortLabel}>Sort by</span>
+              <ChipGroup aria-labelledby={sortLabel} className={kitSlots.trendingSort} onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
             </div>
           ) : null}
-          {marketCap ? <HomeMoneyRange error={error} maxRef={maxRef} bounds={{ min: laneCapText(caps?.mcMin), max: laneCapText(caps?.mcMax) }} range={MARKET_CAP_RANGE}
+          {marketCap ? <MoneyRangeField error={error} maxRef={maxRef} bounds={{ min: laneCapText(caps?.mcMin), max: laneCapText(caps?.mcMax) }} range={MARKET_CAP_RANGE}
             onChange={(end, text) => {
               const key = end === "min" ? "mcMin" : "mcMax";
               const amount = capNumber(text);
@@ -122,10 +123,10 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
             }} /> : null}
           {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (
             <div className="flt-g" key={row.key}>
-              <span aria-hidden="true" className={`k-flabel ${styles.label}`}><span>{row.label}</span></span>
+              <span aria-hidden="true" className={clsx("k-flabel", styles.label)}><span>{row.label}</span></span>
               <ChipGroup
                 aria-label={row.label}
-                className="flt-opts"
+                className={kitSlots.filterOptions}
                 onValueChange={(value) => onRow?.(row.key, value)}
                 options={chips(chipOptions(row, [opened.held[row.key] ?? ANY, row.value]))}
                 value={row.value}
@@ -141,8 +142,8 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
         </div>
         <div className="k-actions">
           {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}
-          <KitSheetClose className="k-btn xl" disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
-          <Button ref={applyRef} className="k-btn pri xl" onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</Button>
+          <KitSheetClose className={kitSlots.action} disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
+          <Button ref={applyRef} className={kitSlots.primaryAction} onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</Button>
         </div>
       </KitSheetPopup>
     </KitSheet>

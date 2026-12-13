@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { signPct } from "@blast/core/web/format.ts";
 import clsx from "clsx";
 import type { ReactNode } from "react";
@@ -54,7 +55,7 @@ function coinLabel(coin: HappeningCoin): string {
 function OpenCoin({ coin, expanded, className, onOpen, children }: Readonly<{ coin: HappeningCoin; expanded: boolean; className: string; onOpen: (key: string) => void; children: ReactNode }>) {
   const name = coin.name && coin.name !== coin.symbol ? coin.name : null;
   const title = expanded ? name : name ? `${coin.symbol} · ${name}` : coin.symbol;
-  return <button aria-haspopup="dialog" aria-label={coinLabel(coin)} className={className} onClick={() => onOpen(coinKey(coin))} title={title ? hoverExcerpt(title) : undefined} type="button">{children}</button>;
+  return <ButtonBase aria-haspopup="dialog" aria-label={coinLabel(coin)} className={className} onClick={() => onOpen(coinKey(coin))} title={title ? hoverExcerpt(title) : undefined}>{children}</ButtonBase>;
 }
 
 const coinKey = (coin: HappeningCoin) => coin.presale_id ?? "sui";

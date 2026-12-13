@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -7,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
 import type { AllowlistErrorCategory, AllowlistRowError, ParsedAllowlist } from "./allowlist-csv";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 
 const PAGE_SIZE = 50;
 const CATEGORY_LABELS: Readonly<Record<AllowlistErrorCategory, string>> = {
@@ -57,7 +59,7 @@ export function AllowlistReview({ parsed, fileName, symbol, busy, errors, upload
   }, [page, uploadError]);
   const close = () => { if (!busy) setOpen(false); };
   return (
-    <Sheet className={cx("cr-sheet", invalid ? "cr-csv-sheet" : "cr-list-sheet")} hasCta initialFocus={() => {
+    <Sheet className={cx(createSlots.sheet, invalid ? createSlots.csvSheet : createSlots.listSheet)} hasCta initialFocus={() => {
       returnFocus.current = document.querySelector<HTMLButtonElement>('[data-cr-upload][data-f="allowlist"]') ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       return focus.current;
     }} labelledBy="cr-list-title" onClosed={onClose} onRequestClose={close} open={open}>
@@ -91,9 +93,9 @@ export function AllowlistReview({ parsed, fileName, symbol, busy, errors, upload
 function ReviewActions({ busy, invalid, onAccept, onClose, saved }: Readonly<{
   busy: boolean; invalid: boolean; onAccept(): void; onClose(): void; saved: boolean;
 }>) {
-  return <SheetCta className={cx("cr-cta")}>
-    {invalid || saved ? null : <button className="btn btn-primary" disabled={busy} onClick={onAccept} type="button">{busy ? <LoadingIndicator label="Uploading allowlist">Accept allowlist</LoadingIndicator> : "Accept allowlist"}</button>}
-    <button className={invalid ? "btn btn-primary" : "btn btn-quiet"} disabled={busy} onClick={onClose} type="button">{invalid ? "Back to upload" : saved ? "Done" : "Cancel"}</button>
+  return <SheetCta className={cx(createSlots.action)}>
+    {invalid || saved ? null : <ButtonBase look="primary" disabled={busy} onClick={onAccept}>{busy ? <LoadingIndicator label="Uploading allowlist">Accept allowlist</LoadingIndicator> : "Accept allowlist"}</ButtonBase>}
+    <ButtonBase className={invalid ? actionClasses.primary : actionClasses.quiet} disabled={busy} onClick={onClose}>{invalid ? "Back to upload" : saved ? "Done" : "Cancel"}</ButtonBase>
   </SheetCta>;
 }
 

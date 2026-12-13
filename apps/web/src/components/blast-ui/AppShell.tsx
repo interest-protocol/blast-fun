@@ -1,5 +1,6 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
@@ -8,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
-import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
+import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "./HeaderAccountSlots";
 import { AccountMenu } from "./AccountMenu";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
@@ -698,7 +699,7 @@ function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, on
       ) : <button className={clsx("btn btn-quiet", styles.topbarSignin)} onClick={onRetry} type="button">Try again</button>;
     }
     return (
-      <Link aria-disabled={signingIn || undefined} className={clsx("btn btn-ink", styles.topbarSignin)} data-header-sign-in={stable ? "" : undefined} href={signInHref} onClick={signingIn ? (event) => event.preventDefault() : onSignIn} prefetch={false}>
+      <Link aria-disabled={signingIn || undefined} className={clsx(actionClasses.ink, styles.topbarSignin)} data-header-sign-in={stable ? "" : undefined} href={signInHref} onClick={signingIn ? (event) => event.preventDefault() : onSignIn} prefetch={false}>
         Sign in
       </Link>
     );

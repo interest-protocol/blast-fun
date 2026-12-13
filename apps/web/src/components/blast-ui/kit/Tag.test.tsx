@@ -1,3 +1,4 @@
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -86,7 +87,7 @@ test("the verified mask, the Known deployer mark and an account's badge draw the
   assert.ok(deployer.includes(`d="${VERIFIED_CHECK_PATH}"`));
   // An account's badge draws the same circle, in the padded box that keeps the old rosette's
   // footprint and centre, so the seven rules that size this mark need no change.
-  const account = renderToStaticMarkup(<VerifiedBadge className="verified" />);
+  const account = renderToStaticMarkup(<VerifiedBadge className={uiSlots.verified} />);
   assert.ok(account.includes(`d="${VERIFIED_CHECK_PATH}"`), "an account's badge is the shared check");
   assert.match(account, /viewBox="-3 -3 30 30"/);
 });

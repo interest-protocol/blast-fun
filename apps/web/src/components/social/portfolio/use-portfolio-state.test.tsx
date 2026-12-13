@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
@@ -18,7 +19,7 @@ const { createRoot } = await import("react-dom/client");
 function Controls() {
   const [filter, setFilter] = usePortfolioState("vesting-filter", "Receiving");
   const [period, setPeriod] = usePortfolioState("history-period", "1w");
-  return <><button onClick={() => setFilter("Created")}>{filter}</button><button onClick={() => setPeriod("1d")}>{period}</button></>;
+  return <><ButtonBase onClick={() => setFilter("Created")}>{filter}</ButtonBase><ButtonBase onClick={() => setPeriod("1d")}>{period}</ButtonBase></>;
 }
 
 test("reload retains selections without needing unload capture; viewer changes and Back stay scoped", async t => {
