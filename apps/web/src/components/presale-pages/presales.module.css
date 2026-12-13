@@ -18,7 +18,6 @@
 @media (hover: hover) { :global([data-blast-ui]) .follow.on:hover .l-on { display: none; } }
 @media (hover: hover) { :global([data-blast-ui]) .follow.on:hover .l-hover { display: inline; } }
 /* The `.status` chip is defined once, in `blast-ui.css` (R3-04). */
-:global([data-blast-ui]) .chev { width: 1.125rem; height: 1.125rem; color: var(--faint); transition: transform var(--t2) var(--ease), color var(--t2) var(--ease-std); }
 :global([data-blast-ui]) .sale-tag { margin: 0; color: var(--ink-2); font-size: .9375rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .sale-sec { margin-top: 0.8125rem; padding: 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; }
 :global([data-blast-ui]) .sec-title { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8125rem; }

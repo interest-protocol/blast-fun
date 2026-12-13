@@ -1,4 +1,4 @@
-import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 
 import styles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
@@ -35,8 +35,16 @@ export function ListEnd({ more, shown, label, pending = false, retry, waiting = 
   const blocked = pending || waiting;
   const end = useEndReached(more && !blocked && !retry ? onMore : null, shown);
   if (retry) {
-    return <MoreButton aria-disabled={blocked || undefined} aria-label={waiting ? "Try again (waiting)" : undefined}
-      busy={pending && !waiting} className={styles.delayedSpinner} label="Try again" onClick={blocked ? undefined : retry} />;
+    return <KitButton
+      aria-disabled={blocked || undefined}
+      aria-label={waiting ? "Try again (waiting)" : undefined}
+      block
+      className={styles.delayedSpinner}
+      onClick={retry}
+      size="lg"
+      status={pending && !waiting ? "busy" : undefined}
+      variant="text"
+    >Try again</KitButton>;
   }
   if (!more) return null;
   return <SpinnerRow label={label} ref={end} />;
