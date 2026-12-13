@@ -37,6 +37,7 @@ import type { HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
+import type { HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
 import { useFollowingRows } from "../use-following-rows";
 import { FollowingEmpty, FollowingFailed } from "../FollowingEmpty";
@@ -65,7 +66,7 @@ export type DesktopListContext = Readonly<{
   nowMs: number;
   trading: boolean;
   balances: Readonly<Record<QuickPay, string>> | null;
-  tap: (buy: RowBuy, coin: DesktopCoin, dialog: boolean) => void;
+  tap: HomeBuyPress;
   quickSell: (coinType: string) => QuickSellControl;
 }>;
 
@@ -297,8 +298,9 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, motionVersion, showEmptyDance = false }: Readonly<{
+function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, motionVersion, showEmptyDance = false }: Readonly<{
   label: string;
+  observe?: Board["observe"];
   rows: readonly TrendingCoin[];
   view: DesktopView;
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
@@ -324,7 +326,7 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
         ? <DesktopCoinCard coin={coin} inactive={held.inactive.has(key)} key={key} onQuickBuy={() => {}} quickBuy={null} />
         : <DesktopCoinRow coin={coin} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
-    return coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row),
+    return coinNode(row, view, { ...ctx, observe, column: followingColumn(row), figures: figuresOf(row),
       pinned: held.anchor?.key === key, inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null, standout: standouts.get(key) });
   });
   if (shown.length === 0) {
@@ -394,7 +396,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   const limit = Math.min(HOME_PAGE_MAX, shownRows("trending", presses));
   const page = useTrendingPage(window, sort, limit, live, ctx.trading);
   const { rows, entries } = page;
-  const { figuresOf, pops } = useRowFigures(rows, { window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
+  const { figuresOf, pops, observe } = useRowFigures(rows, { trending: true, window, nowMs: ctx.nowMs, rankMetrics: page.rankMetrics, tradeHistory });
   const kept = entries.filter((row) => passesTrendingFilter(filter, row, figuresOf));
   // Gainers and the List's header sorts rank by the figure the column shows: a coin with none (no move
   // in this window, no stat yet) sorts last, and a column where no coin has one falls back to Trending.
@@ -403,7 +405,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   const ordered = trendingRows(kept, shownSort, figure);
   return <>
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
-    <TrendingList board={board} ctx={ctx} empty={trendingEmpty(entries.length > 0, page.failed && !page.shownRank)} figuresOf={figuresOf}
+    <TrendingList board={board} ctx={ctx} observe={observe} empty={trendingEmpty(entries.length > 0, page.failed && !page.shownRank)} figuresOf={figuresOf}
       label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
       rankGroup={JSON.stringify([window, sort, filter])} showEmptyDance={!page.retry && !page.pending} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
@@ -424,7 +426,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const sort = viewSort(view, ctx.home.sort, ctx.home.headerSort);
   const want = shownRows("trending", presses);
   const read = useFollowingRows(followingWindow(window));
-  const { figuresOf, pops } = useRowFigures(read.all, { window, nowMs: ctx.nowMs, tradeHistory });
+  const { figuresOf, pops, observe } = useRowFigures(read.all, { trending: true, window, nowMs: ctx.nowMs, tradeHistory });
   const kept = read.all.filter((row) => passesTabFilter(filter, rangeFigures(row, figuresOf(row))));
   const figure = (row: (typeof kept)[number], by: string) => followedFigure(row, figuresOf(row), by, window, ctx.nowMs);
   const shownSort = shownTrendingSort(kept, sort, figure);
@@ -432,7 +434,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
     {empty ? <FollowingEmpty onAll={onAll} why={empty} />
-      : <TrendingList board={board} ctx={ctx} empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : "No match"} figuresOf={figuresOf}
+      : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : "No match"} figuresOf={figuresOf}
         label={`Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
         rankGroup={JSON.stringify(["following", read.callsign, window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
@@ -442,8 +444,9 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
 }
 
 /** Trending's rows as the board's table (List) or cards (Grid), the same for every coin and for the followed ones. */
-function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, label, loading, empty, rankGroup, sort, sortable, motionVersion = 0, showEmptyDance = false }: Readonly<{
+function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, ctx, label, loading, empty, rankGroup, sort, sortable, motionVersion = 0, showEmptyDance = false }: Readonly<{
   ordered: readonly TrendingCoin[];
+  observe?: Board["observe"];
   board: Board["board"];
   view: DesktopView;
   window: TrendingWindow;
@@ -482,6 +485,7 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
     const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
     if (buy) buys.set(coin.key, buy);
     return {
+      watch: observe ? { key: statKey(row.coin_type), ref: observe } : undefined,
       ...trendingRow({
         row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
         quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
@@ -496,7 +500,7 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   }
-  return <CoinList motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
+  return <CoinList observe={observe} motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
     rows={cards} showEmptyDance={showEmptyDance} view={view} />;
 }
 

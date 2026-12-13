@@ -46,7 +46,7 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
   assert.equal(launchStore.get().draft.quote_type, quotes.at(-1));
 });
 
-test("standard Launch checks the selected wallet, rechecks a top-up and includes only SUI costs", async (t) => {
+test("Launch checks the selected wallet, rechecks a top-up and includes only SUI costs", async (t) => {
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { SUI_COIN_TYPE, USDC_COIN_TYPE } = await import("@blast/core/lib/sui/coin-types.ts");
@@ -174,9 +174,35 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   retryRead.resolve();
   await act(async () => settleQueries(client));
   assert.match(container.textContent!, /Add 2 SUI to cover/);
-  await show({ selectPostQuantum: true });
+  // Blast pays for publishing, but the selected wallet still pays the launch fee.
+  const quantum = { selectPostQuantum: true, rules: { ...rules, creation_fee: "500000000" } };
+  await show(quantum);
   assert.doesNotMatch(container.textContent!, /gas reserve/);
+  assert.equal(button().disabled, true);
+  atoms = "1440000000";
+  await recheck();
+  assert.equal(button().disabled, true);
+  assert.match(document.getElementById(button().getAttribute("aria-describedby")!)!.textContent!, /Add 1\.56 SUI to launch, plus gas/);
+  await press("Add funds");
+  assert.equal(deposits, 2);
+  for (const balance of ["3000000000", "3000000001", "3000001999"]) {
+    atoms = balance;
+    await recheck();
+    assert.equal(button().disabled, true);
+    assert.match(container.textContent!, /Add SUI for gas/);
+  }
+  atoms = "3499999999";
+  await recheck();
   assert.equal(button().disabled, false);
+  await show({ ...quantum, draft: { ...base.draft, quote_type: CREATE_SUI_QUOTE_TYPE, first_buy: 0.5 } });
+  assert.equal(button().disabled, true);
+  assert.match(container.textContent!, /Add 0\.000000001 SUI to launch, plus gas/);
+  await show({ ...quantum, draft: { ...base.draft, quote_type: USDC_COIN_TYPE, first_buy: 100 } });
+  assert.equal(button().disabled, false);
+  atoms = "0";
+  await show({ ...quantum, draft: { ...base.draft, first_buy: 1 } });
+  await recheck();
+  assert.equal(button().disabled, true);
   await show({ publishing: true });
   assert.equal(button().disabled, false);
   assert.doesNotMatch(container.textContent!, /gas reserve/);

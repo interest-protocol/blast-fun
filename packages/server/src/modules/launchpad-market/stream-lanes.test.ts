@@ -902,3 +902,71 @@ test("a window a read took is the stream's again once a frame gives it a volume;
     lanes.stop();
   }
 });
+
+test("a quiet live curve gets its dated tape counts from the pool snapshot, even at zero", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { sockets, join, hello, publish, laneUp } = harness();
+  const tab = join();
+  hello(sockets[0]!);
+  publish(membership(1, [1, 2]));
+  const wanted = { pools: [], priceCoins: [], presale: null, homeLanes: ["new"] as const, homeLaneRowStats: true };
+  tab.sub.set(wanted);
+  const up = laneUp();
+  const snapshot = (checkpoint: number, buys: number, n = 1) => ({
+    type: "snapshot", topic: `pool:${poolOf(n)}`, ...envelope(checkpoint, "8:0:1:0"),
+    summary: { pool_key: poolOf(n), coin: coinOf(n), lifecycle: "live", windows: { "24h": { buys, sells: 0 } } },
+  });
+  const take = () => tab.frames("home_lane").at(-1);
+  const initial = take().seq;
+  const good = snapshot(20, 0);
+  up.receive({ ...good, summary: null });
+  up.receive({ ...good, topic: `pool:${poolOf(2)}` });
+  up.receive({ ...good, summary: { ...good.summary, coin: coinOf(2) } });
+  up.receive({ ...good, summary: { ...good.summary, lifecycle: "migrated" } });
+  up.receive({ ...good, summary: { ...good.summary, windows: { "24h": { buys: 0 } } } });
+  up.receive({ ...good, timestamp_ms: 99 });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.equal(take().seq, initial, "missing, partial, mismatched and foreign-time counts stay unknown");
+
+  up.receive(good);
+  up.receive(snapshot(20, 4, 2));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.equal(take().stat?.length, 2, "both observed rows update before a trade arrives");
+  const [zero, active] = take().stat;
+  assert.deepEqual([zero.n["24h"], zero.nt, zero.k, zero.t, zero.m], [[0, 0], 20_000, 0, 1, "10.00"]);
+  assert.deepEqual(active.n["24h"], [4, 0]);
+  publish(membership(2, [1, 2]));
+  const later = join();
+  later.sub.set(wanted);
+  const baseline = later.frames("home_lane")[0].add[0].s;
+  assert.deepEqual([baseline.n["24h"], baseline.nt], [[0, 0], 20_000], "the next read and a late join retain the baseline");
+  const moved = membership(3, [1]);
+  publish({ ...moved, lanes: { ...moved.lanes, graduating: lane([2]) } });
+  const graduating = join();
+  graduating.sub.set({ ...wanted, homeLanes: ["graduating"] });
+  assert.deepEqual(graduating.frames("home_lane")[0].add[0].s.n["24h"], [4, 0], "the pool never unsubscribed during a lane change");
+  graduating.sub.stop();
+  const changed = { ...laneCoin(2, 0), pool: poolOf(3) };
+  publish({ ...moved, revision: 4, lanes: { ...moved.lanes, graduating: { ...lane([2]), coins: [changed] } } });
+  const changedTab = join();
+  changedTab.sub.set({ ...wanted, homeLanes: ["graduating"] });
+  assert.equal(changedTab.frames("home_lane")[0].add[0].s.n, undefined, "a different pool needs its own observation");
+  changedTab.sub.stop();
+  const olderPrice = mergeHomeLaneStat({ ...laneCoin(1, 0).s, t: 99_000 }, zero);
+  assert.deepEqual([olderPrice.t, olderPrice.n?.["24h"], olderPrice.nt], [99_000, [0, 0], 20_000]);
+  up.receive({ ...stats(1, 19, "9.00"), window_24h: { buys: 4, sells: 1 } });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const old = take().stat[0];
+  assert.deepEqual([old.n["24h"], old.nt, old.m], [[0, 0], 20_000, "9.00"], "an earlier count cannot overwrite a later snapshot");
+  up.receive({ ...stats(1, 21, "11.00"), window_24h: { buys: 1, sells: 0 } });
+  up.receive(snapshot(19, 0));
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  const live = take().stat[0];
+  assert.deepEqual([live.n["24h"], live.nt, live.k, live.m], [[1, 0], 21_000, 21, "11.00"]);
+  const replacement = { ...laneCoin(1, 0), pool: poolOf(4) };
+  publish({ ...moved, revision: 5, lanes: { ...moved.lanes, new: { ...lane([1]), coins: [replacement] } } });
+  t.mock.timers.tick(HOME_LANE_FLUSH_MS);
+  assert.equal(take().add[0].s.n, undefined, "a prior market checkpoint cannot restore another pool's counts");
+  later.sub.stop();
+  tab.sub.stop();
+});

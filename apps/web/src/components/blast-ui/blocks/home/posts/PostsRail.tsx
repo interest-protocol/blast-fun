@@ -5,14 +5,9 @@ import Link from "next/link";
 
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
-import type { RailCall, RailTalk } from "./post.ts";
+import { postsWords, type RailCall, type RailTalk } from "./post.ts";
 import { PostArt } from "./PostArt.tsx";
 import standout from "../Standout.module.css";
-
-/** "1 post", "3 posts". */
-export function postsWords(count: number): string {
-  return `${count} ${count === 1 ? "post" : "posts"}`;
-}
 
 /**
  * The desktop Posts tab's right rail (`hp-rail`, hidden by kit.css under 960 px): "Talked about",
@@ -29,13 +24,13 @@ export function PostsRail({ talk, calls, onOpenCall }: Readonly<{
     <aside aria-label="Post highlights" className="hp-rail">
       {talk.length ? (
         <section className="hp-rc">
-          <h3 className="hp-rh">Talked about</h3>
+          <h3 className="hp-rh">{talk.every((coin) => coin.trades === coin.posts) ? "Trade activity" : "Talked about"}</h3>
           {talk.map((coin) => (
             <Link aria-label={coin.label} className="hp-rr" href={coin.href} key={coin.key}>
               <PostArt logo={coin.logo} small symbol={coin.symbol} />
               <span aria-hidden="true" className="hp-rn">
                 <b>{`$${coin.symbol}`}</b>
-                <small>{postsWords(coin.posts)}</small>
+                <small>{postsWords(coin.posts, coin.trades)}</small>
               </span>
               <span aria-hidden="true" className="hp-rv num">
                 <span className={coin.marketCap && coin.standout?.marketCap ? standout.emphasis : undefined}>{coin.marketCap ?? ""}</span>

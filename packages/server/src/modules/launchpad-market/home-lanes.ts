@@ -7,7 +7,7 @@ import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.
 import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, compareBondingProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneVariants,
-  HOME_ROLLING_WINDOWS, homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf,
+  HOME_ROLLING_WINDOWS, homeLaneBucketsOf, homeLaneLaunchOf, homeLaneRollAt, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLanesStateKey, homeLaneStatOf, homeLaneTradeCounts,
   isOlderHomeLaneStat, lastTrade, mergeHomeLaneStat, rollHomeLaneStat, withHomeLaneObservations, type HomeLaneBuckets, type HomeLaneCoin, type HomeLaneFormat,
   type HomeLaneFrames, type HomeLaneMembership, type HomeLaneOrder, type HomeLanesSnapshot, type HomeLaneStat,
 } from "@blast/core/modules/social/contracts/home-lanes.ts";
@@ -173,6 +173,9 @@ const keyOf = (coinType: string) => {
     return coinType;
   }
 };
+const liveCurve = (coin: HomeLaneCoin) => coin.pool?.startsWith("blast_curve:") && coin.cl === "live" && coin.s.l === "live";
+const curveSummary = coinStatsFrameSchema.pick({ coin: true, pool_key: true, lifecycle: true, windows: true });
+
 const shown = (stat: HomeLaneStat) => JSON.stringify([stat.l, stat.m, stat.c, stat.h, stat.ht, stat.hk, stat.hs, stat.hb, stat.p, stat.w, stat.wu, stat.a, stat.dv, stat.rv, stat.n, stat.nt, stat.dw, stat.t10, stat.sn, stat.ib, stat.bb, stat.lq, stat.fe, stat.fl, stat.flt]);
 // Everything but the id and the numbers (JSON drops the undefined keys).
 const identity = (coin: HomeLaneCoin) => JSON.stringify({ ...coin, s: undefined, i: undefined });
@@ -312,7 +315,15 @@ export class HomeLanes {
   apply(snapshot: HomeLanesSnapshot): void {
     const graduating = this.#lanes.graduating;
     const { order, orderChanged } = graduating;
-    for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms);
+    // A curve can move between lanes without a new subscription. Keep only the prior
+    // membership's counts, and carry them across a read only for the same live curve.
+    const curves = new Map<string, HomeLaneCoin>();
+    for (const lane of Object.values(this.#lanes)) for (const coin of lane.coins.values()) {
+      if (!coin.s.n || coin.s.nt === undefined || !liveCurve(coin)) continue;
+      const key = keyOf(coin.coin);
+      if (coin.s.nt > (curves.get(key)?.s.nt ?? -1)) curves.set(key, coin);
+    }
+    for (const name of APP_HOME_COLUMNS) this.#applyLane(this.#lanes[name], snapshot.lanes[name], snapshot.clock_ms, curves);
     // The read ranked with its own numbers; streamed ones may be newer. Ranked now, so a tab joining
     // before the flush and the next delta both carry the live order, and an order tabs have is not resent.
     this.#rank(graduating);
@@ -321,6 +332,26 @@ export class HomeLanes {
     const early = this.#earlyLaunches;
     this.#earlyLaunches = undefined;
     if (early) this.launches(early.rows, early.atMs);
+  }
+
+  /**
+   * A live curve is the coin's only tape until migration. Its opening snapshot covers quiet
+   * coins that may never send another coin_stats. DEX pool totals are not coin totals.
+   */
+  curveSnapshot(pool: string, summary: unknown, checkpoint: number, atMs: number): void {
+    const parsed = curveSummary.safeParse(summary);
+    if (!parsed.success || parsed.data.pool_key !== pool || parsed.data.lifecycle !== "live") return;
+    const n = homeLaneTradeCounts(parsed.data);
+    if (!n["24h"]) return;
+    const key = keyOf(parsed.data.coin);
+    for (const name of APP_HOME_COLUMNS) {
+      const lane = this.#lanes[name];
+      const id = lane.ids.get(key);
+      const coin = id === undefined ? undefined : lane.coins.get(id);
+      if (!coin || coin.pool !== pool || !liveCurve(coin)) continue;
+      if (checkpoint < coin.s.k || atMs <= (coin.s.nt ?? -1)) continue;
+      this.#setStat(lane, coin, { ...coin.s, n, nt: atMs });
+    }
   }
 
   /** A `coin_stats` frame from a held pool: each lane holding the coin takes it when it is newer. */
@@ -511,14 +542,14 @@ export class HomeLanes {
     }
   }
 
-  #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number): void {
+  #applyLane(lane: Lane, membership: HomeLaneMembership, clockMs: number, curves: ReadonlyMap<string, HomeLaneCoin>): void {
     if (lane.next + membership.coins.length > MAX_ID) {
       Object.assign(lane, { coins: new Map(), ids: new Map(), next: 0, launched: new Map(), rolls: new Map(), readOwned: new Map() });
       lane.whole = true;
     }
     if (!lane.loaded) lane.whole = true;
     lane.loaded = true;
-    const { ids, byIndex } = this.#merge(lane, membership, clockMs);
+    const { ids, byIndex } = this.#merge(lane, membership, clockMs, curves);
     const kept = this.#keepLaunches(lane, ids, clockMs);
     lane.ids = ids;
     const order = Object.fromEntries(HOME_WINDOWS.map((window) => [
@@ -537,7 +568,7 @@ export class HomeLanes {
   }
 
   /** The read's coins under their ids (new ones get the next), marked added or changed. */
-  #merge(lane: Lane, membership: HomeLaneMembership, clockMs: number): { ids: Map<string, number>; byIndex: number[] } {
+  #merge(lane: Lane, membership: HomeLaneMembership, clockMs: number, curves: ReadonlyMap<string, HomeLaneCoin>): { ids: Map<string, number>; byIndex: number[] } {
     const ids = new Map<string, number>();
     const byIndex: number[] = [];
     for (const read of membership.coins) {
@@ -547,7 +578,15 @@ export class HomeLanes {
       const merged = known ? withRead(known.s, read.s, clockMs, lane.readOwned.get(id)) : undefined;
       if (merged?.owned.size) lane.readOwned.set(id, new Set(merged.owned));
       else lane.readOwned.delete(id);
-      const coin: HomeLaneCoin = { ...read, i: id, s: merged?.stat ?? read.s };
+      const prior = curves.get(key);
+      let stat = merged?.stat ?? read.s;
+      // withRead keeps streamed fields after a market checkpoint. A changed curve
+      // must not inherit its predecessor's tally, even after a lifecycle advance.
+      if (known?.pool?.startsWith("blast_curve:") && known.cl === "live" && (known.pool !== read.pool || !liveCurve(read))) {
+        stat = { ...stat, n: read.s.n, nt: read.s.nt };
+      }
+      const carry = prior && prior.pool === read.pool && liveCurve(read) && stat.l === "live" && (prior.s.nt ?? -1) > (stat.nt ?? -1);
+      const coin: HomeLaneCoin = { ...read, i: id, s: carry ? { ...stat, n: prior.s.n, nt: prior.s.nt } : stat };
       if (!known || identity(known) !== identity(coin)) lane.added.add(id);
       else if (shown(known.s) !== shown(coin.s)) lane.changed.add(id);
       lane.coins.set(id, coin);

@@ -16,6 +16,7 @@ import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, t
 import { PostArt } from "./PostArt.tsx";
 import styles from "./DesktopPost.module.css";
 import standout from "../Standout.module.css";
+import { TradeDisclosure } from "./TradeDisclosure.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /**
@@ -50,8 +51,9 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
           ) : null}
           {post.text ? <span className="hp-text">{post.text}</span> : null}
         </BoardAction>
-        {post.coin ? <CoinWell coin={post.coin} post={post} onBuy={() => handlers.onBuy(post.id)} /> : null}
+        {post.coin ? <CoinWell coin={post.coin} post={post} onBuy={(dialog) => handlers.onBuy(post.id, dialog)} /> : null}
         <PostActions handlers={handlers} post={post} />
+        <TradeDisclosure handlers={handlers} post={post} />
         {post.open && post.replies ? <PostRepliesRegion form="desktop" handlers={handlers} id={post.id} replies={post.replies} /> : null}
       </div>
     </article>
@@ -80,7 +82,7 @@ function PostActions({ post, handlers }: Readonly<{ post: PostView; handlers: Po
 }
 
 /** The coin well (`hp-q`): the coin's link with its line and figures, the buy, and the curve while it fills. */
-function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostView; onBuy: () => void }>) {
+export function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: Pick<PostView, "quickBuy">; onBuy: (dialog: boolean) => void }>) {
   return (
     <div className="hp-q">
       <Link aria-label={coinWords(coin, "desktop")} className="hp-qa" href={coin.href}>
@@ -93,7 +95,7 @@ function CoinWell({ coin, post, onBuy }: Readonly<{ coin: PostCoin; post: PostVi
         <CoinFigures coin={coin} />
       </Link>
       {post.quickBuy ? (
-        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={onBuy} signs={post.quickBuy.signs}
+        <QuickBuy amount={post.quickBuy.amount} coin={post.quickBuy.coin} busy={post.quickBuy.busy} disabled={post.quickBuy.disabled} form="desktop" label={post.quickBuy.label} onClick={(event) => onBuy(event.shiftKey)} signs={post.quickBuy.signs}
           tip={post.quickBuy.tip} />
       ) : null}
       {coin.curve === null ? null : <Curve percent={coin.curve} />}
@@ -136,11 +138,11 @@ export function curveColor(percent: number): string {
 }
 
 /** The curve bar (`hp-cv`); its width and colour are set on the element (no inline style attribute). */
-function Curve({ percent }: Readonly<{ percent: number }>) {
-  const value = Math.max(0, Math.min(100, Math.round(percent)));
+export function Curve({ percent }: Readonly<{ percent: number }>) {
+  const value = Math.max(0, Math.min(100, Math.floor(percent)));
   return (
     <div aria-label={`Curve ${value}% filled`} className="hp-cv" role="img">
-      <span aria-hidden="true">Curve</span>
+      <span aria-hidden="true">Bonding curve</span>
       <span aria-hidden="true" className="hp-bar">
         <i className={styles.fill} ref={(node) => {
           node?.style.setProperty("--w", `${value}%`);

@@ -15,6 +15,7 @@ import {
 } from "@mysten/wallet-standard";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
+import { connectLinkedWallet } from "../social/wallet-switch-recovery.ts";
 import { walletSessionSigner } from "../social/coins/signers-model.ts";
 import { walletCommitSigner } from "../social/commit/commit-signers.ts";
 import type { LinkWalletChoice } from "../social/settings/link-wallet-flow.ts";
@@ -224,6 +225,19 @@ test("equivalent address formats do not cause a mismatch", async (t) => {
   await signer.signTransaction(bytes);
   assert.deepEqual(f.signed, [ADDRESS]);
   assert.equal(f.connects(), 1);
+});
+
+test("switching offers unlink for the wrong address, never for a cancellation or temporary failure", async (t) => {
+  const f = walletFixture();
+  t.after(f.cleanup);
+  f.change([f.other]);
+  await f.kit.connectWallet({ wallet: f.uiWallet });
+  assert.equal(await connectLinkedWallet(ADDRESS, "slush"), "unavailable");
+  const connect = t.mock.method(f.kit, "connectWallet", async () => { throw new Error("User rejected the request"); });
+  assert.equal(await connectLinkedWallet(ADDRESS, "slush"), "rejected");
+  connect.mock.mockImplementation(async () => { throw new Error("Network timeout"); });
+  assert.equal(await connectLinkedWallet(ADDRESS, "slush"), "failed");
+  assert.deepEqual(f.signed, []);
 });
 
 test("an account not authorized by Slush is refused before signing", async (t) => {

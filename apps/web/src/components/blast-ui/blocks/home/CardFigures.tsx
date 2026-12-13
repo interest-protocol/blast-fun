@@ -57,7 +57,7 @@ export function CardBonding({ progress }: Readonly<{ progress: number }>) {
 }
 
 /**
- * `SYMBOL · 👥 1.2K +3 5m · 3h · @creator`: the gray line under the name. The holder count is
+ * `SYMBOL · 👥 1.2K +3 in 5m · 3h · @creator`: the gray line under the name. The holder count is
  * bold ink so it stands out (Jose, 2026-12-08); a zero or unknown count drops out, while a real
  * change (holders leaving down to zero) still shows. `end` takes the
  * desktop card's links. `notableHolders` marks a count at the top of its Home list (`laneStandouts`).

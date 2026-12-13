@@ -34,7 +34,7 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { findEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { hasWalletSessionHint } from "#web/components/sign-in/wallet-sign-in-client.ts";
-import { isWalletRejection } from "#web/lib/sui-signing.ts";
+import { connectLinkedWallet, showUnavailableWallet } from "./wallet-switch-recovery";
 import { PublicError } from "#web/lib/errors.ts";
 import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -64,13 +64,13 @@ import { fetchWalletIdentity } from "./coins/coins-client";
 import { openLinkedWallet } from "./settings/settings-client";
 import { withdrawalSwitchBlock, type WithdrawalSwitchBlock } from "./coins/withdraw-attempt";
 import { walletIdentityQuery, walletIdentityScope } from "./queries";
-import { useSocialViewer } from "./SignInGate";
+import { loadWalletSigner, useExternalWalletApp } from "./use-external-wallet-app";
+import { useCaptureViewerScope, useSocialViewer } from "./SignInGate";
 import { requirePrivyAccessToken } from "./use-active-privy-session";
 import { useAccountSwitchPending } from "./use-header-account-state";
 import { useSocialAccount } from "./use-social-account";
 import { useWalletSession } from "./WalletSession";
 import { viewerSession } from "./viewer-session";
-import type { SocialWalletKind } from "@blast/core/web/contracts/me.ts";
 
 const VERIFICATION_TIMEOUT_MS = 10_000;
 const SWITCH_FAILED = "Could not switch accounts. Try again.";
@@ -90,22 +90,6 @@ const OPEN_REFUSAL_NOTICE: ReadonlyMap<string, string> = new Map([
   ["wallet_unlink_changed", WALLET_UNLINKED],
   ["rate_limited", SWITCH_RATE_LIMITED],
 ]);
-const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer.ts");
-
-type Connected = Readonly<{ status: "ok" } | { status: "rejected" } | { status: "failed"; message: string }>;
-
-/** Connects a linked wallet: silently, or one connect popup; never a signed message. */
-async function connectLinkedWallet(address: string, kind: SocialWalletKind | null): Promise<Connected> {
-  try {
-    const signer = await loadWalletSigner();
-    await signer.suiSigningAccount(address, kind);
-    return { status: "ok" };
-  } catch (cause) {
-    if (isWalletRejection(cause)) return { status: "rejected" };
-    // Our own words say what to do; a wallet's or the browser's own error text is not ours to show.
-    return { status: "failed", message: cause instanceof Error && cause.name === "WalletAccountError" ? cause.message : SWITCH_FAILED };
-  }
-}
 
 /** Opens a linked wallet's session from the Privy session; on failure, the server's refusal code when it gave one. */
 async function openLinkedSession(getAccessToken: () => Promise<string>, address: string): Promise<Readonly<{ ok: true } | { ok: false; refusal: string | null }>> {
@@ -133,24 +117,6 @@ function usePreloadWalletSigner(when: boolean): void {
   useEffect(() => {
     if (when) void loadWalletSigner().catch(() => undefined);
   }, [when]);
-}
-
-/** Watch installed apps and authorized accounts only while the choices are mounted. */
-function useExternalWalletApp(enabled: boolean) {
-  const [resolve, setResolve] = useState<(address: string) => string | null>(() => () => null);
-  useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    let unsubscribe: (() => void) | undefined;
-    void loadWalletSigner().then(({ subscribeExternalWalletApps, externalWalletApp }) => {
-      if (cancelled) return;
-      unsubscribe = subscribeExternalWalletApps(() => {
-        setResolve(() => (address: string) => externalWalletApp(address));
-      });
-    }).catch(() => undefined);
-    return () => { cancelled = true; unsubscribe?.(); };
-  }, [enabled]);
-  return resolve;
 }
 
 export function AccountSwitchItems({ closeMenu }: Readonly<{ closeMenu: () => void }>) {
@@ -263,6 +229,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const client = useAppQueryClient();
   const run = useShellActions();
   const shellToast = useToast();
+  const captureViewer = useCaptureViewerScope();
   // Home uses its kit toast (the shell's after Home has gone); the V1 account submenu keeps the shell's toasts.
   function notifyError(message: string): void {
     if (home) kitToast({ tone: "err", text: message }, { id: switchNotice.id });
@@ -281,7 +248,7 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
     readAddress: walletRead.data?.address,
     readPending: walletRead.isPending,
     privySignedIn: privy.authenticated,
-    resolveExternal,
+    resolveExternal: resolveExternal ?? (() => null),
     wallets: account?.wallets ?? [],
     privyAddress,
   });
@@ -367,11 +334,16 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   async function openLinked(value: RowValue, address: string) {
     setPendingValue(value);
     setAccountSwitchVerifying(true);
+    const sameViewer = captureViewer();
     const connected = await connectLinkedWallet(address, outside.find((row) => row.address === address)?.kind ?? null);
     // A withdrawal may have started during the connect popup: check again before the server replaces the cookie.
-    if (connected.status !== "ok" || reportWithdrawalBlock()) {
+    if (connected !== "ok" || reportWithdrawalBlock()) {
       settle();
-      if (connected.status === "failed") notifyError(connected.message);
+      if (!sameViewer()) return;
+      if (connected === "unavailable") {
+        closeMenu();
+        showUnavailableWallet(shellToast, address, sameViewer, run);
+      } else if (connected === "failed") reportSwitchFailure();
       return;
     }
     const opened = await openLinkedSession(() => requirePrivyAccessToken(privy.getAccessToken), address);
