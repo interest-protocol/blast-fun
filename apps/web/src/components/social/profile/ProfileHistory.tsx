@@ -54,6 +54,16 @@ function EventRow({ event }: Readonly<{ event: HistoryEvent }>) {
   </li>;
 }
 
+async function downloadHistory(client: Parameters<typeof historyPage>[0], active: () => boolean) {
+  try {
+    const file = await historyCsv((cursor) => historyPage(client, cursor), active);
+    if (active()) downloadBlob(file, "blast-history.csv");
+    return null;
+  } catch (error) {
+    return publicErrorMessage(error, "Export failed. Try again.");
+  }
+}
+
 function ExportHistory() {
   const capture = useCaptureViewerScope();
   const controller = useRef<AbortController | null>(null);
@@ -69,14 +79,11 @@ function ExportHistory() {
     const active = () => current() && !job.signal.aborted;
     setFailure(null);
     setRunning(true);
-    try {
-      const file = await historyCsv((cursor) => historyPage({ getAccessToken, signal: job.signal }, cursor), active);
-      if (active()) downloadBlob(file, "blast-history.csv");
-    } catch (error) {
-      if (active()) setFailure(publicErrorMessage(error, "Export failed. Try again."));
-    } finally {
-      if (active()) setRunning(false);
-      controller.current = null;
+    const message = await downloadHistory({ getAccessToken, signal: job.signal }, active);
+    controller.current = null;
+    if (active()) {
+      setFailure(message);
+      setRunning(false);
     }
   }
   return <ProfileListEnd>
