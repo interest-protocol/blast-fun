@@ -21,7 +21,7 @@ export type PhoneFilterRow = LaneFilterGroup & Readonly<{ value: string }>;
 export type PhoneFilterToggle = Readonly<{ on: boolean; onChange: (on: boolean) => void }>;
 
 export type PhoneFilterSheetProps = Readonly<{
-  handle?: Dialog.Handle;
+  handle?: Dialog.Handle<unknown>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The Home lists in the user's order: the Tabs row shows their glyphs. */

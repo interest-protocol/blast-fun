@@ -49,7 +49,7 @@ import {
 } from "./app-home-model";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
-import { ListEnd } from "./ListEnd";
+import { TrendingListEnd } from "./ListEnd";
 import {
   chipSort, filterLabel, launchHoldings, phoneWallet, quickBuySheetView, rowBuy, rowSell, TICKER_MOVERS_FRESH_MS, tickerMovers, tickerTrade, trendingRows,
   type RowBuy,
@@ -550,7 +550,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={order} motionVersion={page.motionVersion} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
-      more={<ListEnd
+      more={<TrendingListEnd
         key={order} label="Loading more coins"
         more={page.more}
         onMore={() => setMore({ order, limit: Math.min(HOME_PAGE_MAX, limit + HOME_PAGE_DEFAULT) })}
@@ -586,7 +586,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
       rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
-      more={<ListEnd
+      more={<TrendingListEnd
         key={order} label="Loading more coins"
         more={read.all.length > want || read.unread}
         onMore={() => setMore({ order, want: want + FOLLOWED_STEP })}

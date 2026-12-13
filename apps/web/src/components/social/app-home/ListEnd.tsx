@@ -1,3 +1,4 @@
+import { useRankingPaused } from "#web/components/blast-ui/blocks/home/RankingPause.tsx";
 import { MoreButton } from "#web/components/blast-ui/kit/MoreButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 
@@ -40,4 +41,10 @@ export function ListEnd({ more, shown, label, pending = false, retry, waiting = 
   }
   if (!more) return null;
   return <SpinnerRow label={label} ref={end} />;
+}
+
+/** A paused Trending list has a fixed length. Re-arm pagination on resume, keeping retry available. */
+export function TrendingListEnd(props: ListEndProps) {
+  const paused = useRankingPaused();
+  return paused && !props.retry ? null : <ListEnd {...props} />;
 }

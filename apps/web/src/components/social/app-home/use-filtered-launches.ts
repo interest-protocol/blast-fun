@@ -70,5 +70,7 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
       retry: active ? read.refetch : boardRead.refetch,
     };
   };
-  return { pauseKey: path, holdKey: data ? `${path}:${read.dataUpdatedAt}` : path, lanes, status };
+  // A successful retry must replace the unfiltered fallback even while ranking is paused.
+  const pauseKey = failed && !data ? `fallback:${path}` : path;
+  return { pauseKey, holdKey: data ? `${path}:${read.dataUpdatedAt}` : path, lanes, status };
 }

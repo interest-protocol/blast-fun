@@ -5,8 +5,7 @@ import styles from "./RowProgress.module.css";
 export function progressLead(bonding: boolean, progress: number | null, firstBuy?: boolean) {
   if (!bonding || progress === null || firstBuy) return null;
   const percent = bondingPercent(progress);
-  return <span aria-hidden="true" className={styles.progress} data-gold={percent >= 90 || undefined}>
-    <progress max={100} value={percent} />
-    <span className="num">{percent}%</span>
+  return <span aria-hidden="true" className={`num ${styles.progress}`} data-gold={percent >= 90 || undefined}>
+    {percent}%
   </span>;
 }

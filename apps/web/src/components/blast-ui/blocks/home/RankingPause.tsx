@@ -11,9 +11,13 @@ export function RankingProvider({ children }: Readonly<{ children: ReactNode }>)
   return <Ranking value={{ paused, toggle: () => setPaused(value => !value) }}>{children}</Ranking>;
 }
 
+export function useRankingPaused() {
+  return use(Ranking).paused;
+}
+
 /** Keep only the order for this result set. A changed filter or a new list starts a fresh snapshot. */
 export function usePausedOrder<T>(rows: readonly T[] | null, group: string) {
-  const { paused } = use(Ranking);
+  const paused = useRankingPaused();
   const [snapshot, setSnapshot] = useState<{ group: string; rows: readonly T[] } | null>(null);
   if (!paused || !rows?.length) {
     if (snapshot) setSnapshot(null);
