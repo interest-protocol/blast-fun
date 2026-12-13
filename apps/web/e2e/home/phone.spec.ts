@@ -410,3 +410,33 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
+
+test("phone: Sound keeps its header, separates previews from preferences and restores focus", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  await row("MOON").first().waitFor();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const speaker = page.getByRole("button", { name: "Sound, effects off, music off" });
+  await speaker.click();
+  const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
+  const close = sheet.getByRole("button", { name: "Close", exact: true });
+  const rewards = sheet.getByRole("switch", { name: "Rewards", exact: true });
+  await rewards.waitFor();
+  assert.equal(await sheet.getByRole("switch").count(), 9);
+  assert.equal(await sheet.getByRole("checkbox").count(), 0);
+  assert.equal(await sheet.getByRole("button", { name: /^Preview / }).count(), 7);
+  const top = await close.boundingBox();
+  await sheet.getByRole("button", { name: "Preview Rewards" }).click();
+  assert.equal(await rewards.getAttribute("aria-checked"), "false");
+  await rewards.click();
+  assert.equal(await rewards.getAttribute("aria-checked"), "true");
+  assert.equal(await sheet.getByRole("switch", { name: "Sound effects" }).getAttribute("aria-checked"), "false");
+  assert.deepEqual(await close.boundingBox(), top);
+  assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  await speaker.evaluate(node => { if (node !== document.activeElement) throw new Error("Speaker lost focus"); });
+  await speaker.press("Enter");
+  await rewards.waitFor();
+  assert.equal(await rewards.getAttribute("aria-checked"), "true");
+  await close.click();
+});

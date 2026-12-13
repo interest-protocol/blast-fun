@@ -9,21 +9,23 @@ export function Checkbox({ className, ...props }: Omit<ComponentPropsWithRef<"in
 
 export type SwitchProps = Omit<ComponentPropsWithRef<"button">, "style" | "type" | "role" | "onChange" | "children" | "aria-checked"> & {
   checked: boolean;
+  /** Settings geometry with a full-height touch target. */
+  variant?: "default" | "settings";
   /** Called with the next state; the switch is controlled. */
   onCheckedChange: (checked: boolean) => void;
 };
 
 /**
- * The one on/off switch (System board): a 46 × 28 pill whose 22px knob slides; on is
+ * The System board switch: a 48 × 28 pill with a 20px knob. On is
  * the ink track, never pink. A native `role="switch"` button, so Space and Enter toggle
  * it. Name it with `aria-label` or by wrapping it in a `<label>` with its text.
  */
-export function Switch({ checked, onCheckedChange, className, onClick, ...props }: SwitchProps) {
+export function Switch({ checked, onCheckedChange, variant, className, onClick, ...props }: SwitchProps) {
   return (
     <button
       {...props}
       aria-checked={checked}
-      className={clsx(styles.switch, className)}
+      className={clsx(styles.switch, variant === "settings" && styles.settings, className)}
       data-ui-switch=""
       onClick={(event) => {
         onClick?.(event);

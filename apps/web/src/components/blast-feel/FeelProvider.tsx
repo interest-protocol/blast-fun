@@ -169,8 +169,8 @@ export function FeelProvider({
     if (enabled) audioRef.current?.preview();
   }, []);
 
-  const audition = useCallback<FeelAudio["audition"]>((pack, signals) => {
-    audioRef.current?.audition(pack, signals);
+  const audition = useCallback<FeelAudio["audition"]>((...args) => {
+    audioRef.current?.audition(...args);
   }, []);
 
   const value = useMemo<FeelContextValue>(

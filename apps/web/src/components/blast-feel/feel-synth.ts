@@ -35,6 +35,7 @@ export type FeelOscillatorNode = FeelAudioNode & {
   frequency: FeelAudioParam;
   start(when: number): unknown;
   stop(when: number): unknown;
+  onended?: ((event: Event) => void) | null;
 };
 
 export type FeelAudioContext = {
@@ -72,7 +73,7 @@ export class FeelSynth {
   readonly #factory: FeelAudioContextFactory;
   #context: FeelAudioContext | null = null;
   #master: FeelGainNode | null = null;
-  #audition: FeelGainNode | null = null;
+  #audition: { output: FeelGainNode; playing?: (active: boolean) => void } | null = null;
   #enabled: boolean;
   #disposed = false;
 
@@ -101,12 +102,12 @@ export class FeelSynth {
   }
 
   /** Reuse the same context on each gesture, including after an iOS interruption. */
-  wake(preview = false): void {
+  wake(preview = false): Promise<unknown> | undefined {
     if ((!this.#enabled && !preview) || this.#disposed) return;
     const context = this.#open();
     if (context && context.state !== "running") {
       try {
-        void Promise.resolve(context.resume()).catch(() => undefined);
+        return Promise.resolve(context.resume()).catch(() => undefined);
       } catch {
         // A later gesture can retry.
       }
@@ -127,30 +128,57 @@ export class FeelSynth {
   }
 
   stopPreview(): void {
-    this.#audition?.disconnect();
+    const preview = this.#audition;
     this.#audition = null;
+    preview?.output.disconnect();
+    preview?.playing?.(false);
   }
 
   /** A direct Play press can audition a muted channel without unmuting live events. */
-  audition(pack: Pack, signals: readonly FeelSignal[]): void {
+  audition(pack: Pack, signals: readonly FeelSignal[], playing?: (active: boolean) => void): void {
     this.stopPreview();
     if (this.#disposed || !signals.length) return;
-    this.wake(true);
+    const waking = this.wake(true);
     const context = this.#context;
-    if (!context) return;
+    if (!context || (!this.running && !waking)) return;
     const output = context.createGain();
     output.gain.value = FEEL_MASTER_GAIN;
     output.connect(context.destination);
-    this.#audition = output;
+    this.#audition = { output };
+    const start = () => {
+      if (this.#audition?.output !== output) return;
+      if (!this.running) return this.stopPreview();
+      const last = this.#phrase(context, output, pack, signals);
+      if (!last) return this.stopPreview();
+      last.onended = () => {
+        if (this.#audition?.output === output) this.stopPreview();
+      };
+      this.#audition.playing = playing;
+      playing?.(true);
+    };
+    if (waking) void waking.then(start);
+    else start();
+  }
+
+  /** A long voice may outlast one that starts later. Follow the actual tail. */
+  #phrase(context: FeelAudioContext, output: FeelGainNode, pack: Pack, signals: readonly FeelSignal[]) {
+    let last: FeelOscillatorNode | undefined;
+    let end = 0;
     let at = context.currentTime;
     for (const signal of signals) {
       let spacing = 360;
       for (const voice of packVoices(pack, signal)) {
-        this.#note(context, output, voice, at);
-        spacing = Math.max(spacing, (voice.atMs ?? 0) + voice.durationMs);
+        const oscillator = this.#note(context, output, voice, at);
+        const length = (voice.atMs ?? 0) + voice.durationMs;
+        spacing = Math.max(spacing, length);
+        if (oscillator && at + length / 1000 > end) {
+          last = oscillator;
+          end = at + length / 1000;
+        }
       }
       at += spacing / 1000;
     }
+    return last;
   }
 
   /** Closes the context and drops every node. Safe to call twice. */
@@ -201,7 +229,7 @@ export class FeelSynth {
     return this.#context;
   }
 
-  #note(context: FeelAudioContext, master: FeelGainNode, voice: FeelVoice, phraseStart: number): void {
+  #note(context: FeelAudioContext, master: FeelGainNode, voice: FeelVoice, phraseStart: number): FeelOscillatorNode | undefined {
     const at = phraseStart + (voice.atMs ?? 0) / 1000;
     const duration = voice.durationMs / 1000;
     try {
@@ -217,6 +245,7 @@ export class FeelSynth {
       gain.connect(master);
       oscillator.start(at);
       oscillator.stop(at + duration + FEEL_RELEASE_TAIL_MS / 1000);
+      return oscillator;
     } catch {
       // Sound never breaks the action it followed.
     }
