@@ -28,17 +28,16 @@ test("Snipers draws its share, and draws no row at all without one", () => {
   assert.equal(row(panel(CLEAN), "Snipers"), undefined, "no figure is no row, not a dash");
 });
 
-// A share of zero: Snipers draws nothing, Top 10 says "0%". Not a choice made here -- Top 10 has
-// its own path in `coinStatsOf` that answers zero, while Snipers, Insiders and Bundled go through
-// the shared `share()`, and `shareText` returns null at or below zero. So the two already differ on
-// Home, and this row inherits the behaviour of the family it belongs to.
+// A share of zero is a figure, on every row that carries one. Zero snipers is good news a trader
+// wants to see and the board bands it clean; a blank reads as "we do not know", which is a
+// different and worse claim than "none". Home's Insiders and Bundled answer it the same way now,
+// because one figure should not mean two things in two places.
 //
-// It is worth a decision rather than a quiet fix. The board draws zero snipers as "0.0%" and bands
-// it clean, which is good news a reader would want; making it so means changing `shareText` for
-// Insiders and Bundled on Home too. Pinned here so the next person sees the split rather than
-// discovering it from a coin with no snipers.
-test("a share of zero: Snipers draws no row, Top 10 says 0%", () => {
-  assert.equal(row(panel({ ...CLEAN, sniperBps: 0 }), "Snipers"), undefined);
+// A *floored* zero is a different question and is not this one: the holders read floors a share,
+// so 0 there means "under 0.01%", and the tape says so before it asks `shareText`.
+test("a share of zero is drawn, not left blank", () => {
+  assert.equal(row(panel({ ...CLEAN, sniperBps: 0 }), "Snipers"), "Snipers0%Snipers hold 0%");
+  assert.equal(verdict(panel({ ...CLEAN, sniperBps: 0 })), "Clean");
   assert.equal(row(panel({ ...CLEAN, top10Bps: 0 }), "Top 10"), "Top 100%Top 10 holders own less than 0.01%");
 });
 

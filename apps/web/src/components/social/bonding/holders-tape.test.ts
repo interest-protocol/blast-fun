@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { holderProfit, holderRows, holderThesis, tapeColumns } from "./holders-tape.ts";
+import { holderProfit, holderRows, holderThesis, sameColumns, settledColumns, tapeColumns } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 
 const NOW = 1_770_000_000_000;
+
+// A billion coins at 6 decimals: the supply the page's own headline and chart axis measure against.
+const SUPPLY = { atoms: 1_000_000_000_000_000n, decimals: 6 } as const;
+
 
 function holder(over: Partial<HomeHolderPosition> = {}): HomeHolderPosition {
   return {
@@ -30,9 +34,13 @@ test("a gain reads as the app's signed percentage, and as a multiple once that s
   assert.equal(holderProfit("4.3800", null, null)?.text, "+338%");
   // Past 10x a percentage is a figure nobody takes in, and it runs out of the column and over the
   // thesis beside it. A win that big reads as the multiple, compacted.
-  assert.equal(holderProfit("84.2500", null, null)?.text, "+84.3\u00d7");
-  assert.equal(holderProfit("8230452.1", null, null)?.text, "+8.2M\u00d7");
+  // Unsigned: a multiple is a count, not a change. The app writes `4.2x` everywhere else, and
+  // "+10x" reads as eleven times to anybody who reads the plus. The direction is still carried.
+  assert.deepEqual(holderProfit("84.2500", null, null), { text: "84.3\u00d7", direction: "up" });
+  assert.equal(holderProfit("8230452.1", null, null)?.text, "8.2M\u00d7");
+  // The boundary: just under 10x is still a percentage, exactly 10x is the multiple.
   assert.equal(holderProfit("9.9000", null, null)?.text, "+890%");
+  assert.equal(holderProfit("10.0000", null, null)?.text, "10\u00d7");
 });
 
 test("a loss renders in full and in red, with nothing softening it", () => {
@@ -144,17 +152,27 @@ test("one holder short of a figure keeps the column, because the others answer i
   const mixed = holderRows([
     holder(),
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null }),
-  ], NOW);
+  ], NOW, SUPPLY);
   assert.equal(tapeColumns(mixed).entry, true, "a dash belongs in a row, not over a whole column");
   assert.equal(mixed[1]?.averageEntry, null);
   assert.equal(mixed[1]?.profit, null);
 });
 
-test("the two cost-basis columns stand or fall together", () => {
+/*
+ * These two used to stand or fall together, because both were the cost basis answered twice. Bought
+ * at now needs a second thing -- the supply, because it is a market cap and not a price per coin --
+ * so they can part, and each has to answer for itself. Coupled, a page with the basis and no cap
+ * drew the heading over eight dashes, which is the fault `tapeColumns` exists to prevent.
+ */
+test("each cost-basis column answers for itself, now that they need different things", () => {
   // The basis is complete and the P&L is answered, but this read carries no average entry.
-  const half = holderRows([holder({ average_entry_usd: null })], NOW);
+  const half = holderRows([holder({ average_entry_usd: null })], NOW, SUPPLY);
   assert.equal(half[0]?.averageEntry, null);
-  assert.deepEqual(tapeColumns(half), { entry: true, profit: true, thesis: false });
+  assert.deepEqual(tapeColumns(half), { entry: false, profit: true, thesis: false });
+  // The other direction cannot happen: a cap with no profit would need the basis for one and not
+  // the other, and both still need the basis before either needs anything else.
+  const whole = holderRows([holder()], NOW, SUPPLY);
+  assert.deepEqual(tapeColumns(whole), { entry: true, profit: true, thesis: false });
 });
 
 test("the thesis column is independent of the figures", () => {
@@ -162,4 +180,70 @@ test("the thesis column is independent of the figures", () => {
     holder({ basis_complete: false, basis_usd: null, pnl_usd: null, pnl_multiple: null, average_entry_usd: null, why: "Still early." }),
   ], NOW);
   assert.deepEqual(tapeColumns(spoken), { entry: false, profit: false, thesis: true });
+});
+
+/*
+ * The board asks for the market cap the holder bought in at, and the read answers a price per coin.
+ * Nothing else on the page is a price per coin: the viewer's own line above the tape reads
+ * "In at $12K" and the chart defaults to market cap, so a per-coin price here cannot be read
+ * against either. The column states one quantity, the way `holder-line.ts` states it.
+ */
+test("Bought at is the market cap at entry, not the price per coin", () => {
+  // 0.0000482 a coin against a billion coins is a $48.2K cap.
+  assert.equal(holderRows([holder()], NOW, SUPPLY)[0]?.averageEntry, "$48.2K");
+  // Exact arithmetic, not floating point: these are token atoms times a decimal price, and a cap a
+  // trader sizes a buy against must not drift a dollar because the price had seven decimals.
+  assert.equal(holderRows([holder({ average_entry_usd: "0.000000019" })], NOW, SUPPLY)[0]?.averageEntry, "$19");
+});
+
+test("without a supply the cap is drawn for nobody, rather than guessed for everybody", () => {
+  const rows = holderRows([holder()], NOW, null);
+  assert.equal(rows[0]?.averageEntry, null);
+  // And so the column drops, exactly as it does when the basis is unanswered: no row shows a figure
+  // where another shows a dash.
+  assert.equal(tapeColumns(rows).entry, false);
+});
+
+test("an incomplete basis answers nothing, supply or no supply", () => {
+  assert.equal(holderRows([holder({ basis_complete: false })], NOW, SUPPLY)[0]?.averageEntry, null);
+});
+
+/*
+ * The server floors `share_bps`, so anybody under a hundredth of a percent arrives as 0 -- and they
+ * are in the top eight, so they hold something. A dash says "we do not know", which is the one
+ * thing that is not true. Live today HEAR's eighth holder is 1 basis point, one trade from zero.
+ */
+test("a floored share reads as smaller than we show, not as a dash and not as none", () => {
+  assert.equal(holderRows([holder({ share_bps: 0 })], NOW, SUPPLY)[0]?.share, "<0.01%");
+  assert.equal(holderRows([holder({ share_bps: 1 })], NOW, SUPPLY)[0]?.share, "<0.1%");
+  // Genuinely unanswered is still a dash, because then we really do not know.
+  assert.equal(holderRows([holder({ share_bps: null })], NOW, SUPPLY)[0]?.share, null);
+});
+
+test("a value that rounds to nothing reads as under a cent, not as zero", () => {
+  // The holder owns atoms worth less than a cent. "$0" claims they own nothing.
+  assert.equal(holderRows([holder({ value_usd: "0.00", balance: "1" })], NOW, SUPPLY)[0]?.value, "<$0.01");
+  // A holder with no balance at all and no value is the honest zero.
+  assert.equal(holderRows([holder({ value_usd: "0.00", balance: "0" })], NOW, SUPPLY)[0]?.value, "$0");
+});
+
+/*
+ * A column may arrive and may not leave. `tapeColumns` answers what this read has, and the thesis
+ * column is drawn when any of the top eight wrote one -- so the day the one writer is outbid out of
+ * eighth place, three columns leave the table and Value slides 366px in today's four-column set.
+ * That is a column vanishing under the eyes of someone reading it.
+ */
+test("the column set widens with a read and never narrows", () => {
+  const quiet = { entry: false, profit: false, thesis: false } as const;
+  const thesis = { entry: false, profit: false, thesis: true } as const;
+  assert.deepEqual(settledColumns(quiet, thesis), thesis, "a column arrives when its data does");
+  assert.deepEqual(settledColumns(thesis, quiet), thesis, "and does not leave when the data does");
+  // Each column settles on its own: the basis arriving must not drag the thesis in with it.
+  assert.deepEqual(settledColumns(thesis, { entry: true, profit: true, thesis: false }),
+    { entry: true, profit: true, thesis: true });
+});
+
+test("sameColumns is what stops the widening from writing state on every poll", () => {
+  assert.equal(sameColumns({ entry: true, profit: true, thesis: false }, { entry: true, profit: true, thesis: false }), true);
+  assert.equal(sameColumns({ entry: true, profit: true, thesis: false }, { entry: true, profit: true, thesis: true }), false);
 });

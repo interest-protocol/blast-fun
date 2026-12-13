@@ -1,10 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { RocketIcon } from "#web/components/blast-ui/blocks/home/posts/post-icons.tsx";
-import { holderRows, tapeColumns, type HolderRow, type TapeColumns } from "./holders-tape.ts";
+import { holderRows, sameColumns, settledColumns, tapeColumns, type HolderRow, type TapeColumns, type TapeSupply } from "./holders-tape.ts";
 import type { HomeHolderPosition } from "@blast/core/web/contracts/coin-market.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -20,13 +21,28 @@ import styles from "./bonding-coin.module.css";
  * Rockets and the thesis's age ride the same read, behind `?why=1`. A row whose caller did not ask
  * shows the why without them rather than a zero nobody counted.
  */
-export function HoldersTape({ holders, nowMs, emptyNote }: Readonly<{
+export function HoldersTape({ holders, nowMs, emptyNote, supply = null, stale = false }: Readonly<{
   holders: readonly HomeHolderPosition[];
+  /** The supply the entry market cap is measured against; without it that column is drawn for nobody. */
+  supply?: TapeSupply | null;
   /** Fixed per render pass, so every age on the card is measured from one clock. */
   nowMs: number;
   emptyNote: string;
+  /** The newest read failed and these rows are the last good answer; say so rather than hide it. */
+  stale?: boolean;
 }>) {
-  const rows = holderRows(holders, nowMs);
+  const rows = holderRows(holders, nowMs, supply);
+  /*
+   * Held above the empty return, because hooks cannot sit behind one: a coin whose first read
+   * answers no holders and whose second answers eight would change this component's hook order
+   * mid-life if the state were declared after it.
+   */
+  const answered = tapeColumns(rows);
+  const [settled, setSettled] = useState(answered);
+  const columns = settledColumns(settled, answered);
+  // React's own "adjust state when props change": a set that widened is written during the render
+  // that widened it, so nothing paints the narrower table first.
+  if (!sameColumns(settled, columns)) setSettled(columns);
   if (rows.length === 0) return <p className={styles.tapeEmpty}>{emptyNote}</p>;
   /*
    * Real table elements, and no ARIA roles on top of them. Overriding a table's `display` (grid,
@@ -36,9 +52,11 @@ export function HoldersTape({ holders, nowMs, emptyNote }: Readonly<{
    * Chromium's tree reads table → rowgroup → row → columnheader here, with the roles and without
    * them alike. Checked in headless Chromium against this component's own markup.
    */
-  const columns = tapeColumns(rows);
-  return <table className={styles.holdersTape} data-columns={columnsAttribute(columns)}>
-    <caption className="sr">Holders of this coin, largest first</caption>
+  return <table className={styles.holdersTape} data-columns={columnsAttribute(columns)} data-stale={stale || undefined}>
+    <caption className="sr">
+      Holders of this coin, largest first
+      {stale ? ". The last read failed; these are from the read before it." : null}
+    </caption>
     <thead className={styles.tapeGroup}>
       <tr className={`${styles.holderGrid} ${styles.tapeHead}`}>
         {/* "#" is a glyph, not a word: the column is called Rank where it is read aloud. */}
@@ -46,7 +64,7 @@ export function HoldersTape({ holders, nowMs, emptyNote }: Readonly<{
         <th className={styles.cWho} scope="col">Holder</th>
         <th className={styles.cShare} scope="col">Share</th>
         <th className={`${styles.cValue} ${styles.toEnd}`} scope="col">Value</th>
-        {columns.entry ? <th className={`${styles.cEntry} ${styles.toEnd}`} scope="col">Average buy</th> : null}
+        {columns.entry ? <th className={`${styles.cEntry} ${styles.toEnd}`} scope="col">Bought at</th> : null}
         {columns.profit ? <th className={`${styles.cProfit} ${styles.toEnd}`} scope="col">Profit</th> : null}
         {columns.thesis ? <th className={styles.cThesis} scope="col">Thesis</th> : null}
       </tr>
@@ -92,7 +110,9 @@ const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No fi
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
   if (row.address !== null) {
-    return <CopyAddress value={row.address} name={row.name} copyLabel={`Copy ${row.name}`} inline />;
+    // "Copy address", not "Copy 0xab…cd": `CopyAddress` already reads the name first, so naming it
+    // again in the action made the button announce the same address twice in a row.
+    return <CopyAddress value={row.address} name={row.name} copyLabel="Copy address" inline />;
   }
   const name = <>{row.name}{row.verified ? <VerifiedBadge className="verified" /> : null}</>;
   return row.path === null ? <span className={styles.holderName}>{name}</span>

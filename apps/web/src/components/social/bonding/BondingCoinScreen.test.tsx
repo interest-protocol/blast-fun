@@ -19,8 +19,8 @@ import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-clie
 import { priceQuery } from "#web/components/social/prices/price-client.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 
-function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string) {
-  return <BondingCoinScreen page={page} verified={verified} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
+function coinScreen(page: CoinPage, verified = false, charted = true, postQuantum?: string, activityAnchored = false) {
+  return <BondingCoinScreen page={page} verified={verified} activityAnchored={activityAnchored} details={{ tagline: "A permanent coin", iconUrl: "https://example.com/launch.webp", cover: null, links: [], postQuantum }} slots={{
     chart: charted ? <p>Chart fixture</p> : null, execution: <CoinExecution page={page} />,
     activity: <p>Recent trades fixture</p>, holders: <p>Top holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
@@ -462,4 +462,51 @@ test("a coin missing from Home uses coin-wide volume, and a chartless page retai
     assert.doesNotMatch(overview.textContent!, /DEX/);
     assert.equal(doc.querySelector("[data-coin-chart-header]"), null);
   } finally { client.clear(); }
+});
+
+
+/** The tape's panels, in the order they are drawn, with which one is showing. */
+function panels(doc: Document) {
+  return [...doc.querySelectorAll('[role="tabpanel"]')].map((panel) => ({
+    shown: !panel.hasAttribute("hidden"),
+    reserved: panel.hasAttribute("data-reserve"),
+    text: panel.textContent,
+  }));
+}
+
+/*
+ * Theses reads the theses list AND mounts the wallet-signing provider when it mounts. Before Holders
+ * led, it sat in a closed disclosure and never mounted its contents; as a hidden mounted tab it cost
+ * every visitor a request and a signing provider for a tab they did not open.
+ */
+test("Theses is not mounted until it is asked for, and the other two are", () => {
+  const drawn = panels(render(coinScreenFixture()));
+  assert.equal(drawn.length, 3, "three tabs: Holders, Trades, Theses");
+  assert.match(drawn[0]!.text!, /Top holders fixture/, "Holders leads and is mounted");
+  assert.match(drawn[1]!.text!, /Recent trades fixture/, "Trades is mounted behind hidden: it publishes the last trade");
+  assert.equal(drawn[2]!.text, "", "Theses is an empty panel until selected");
+});
+
+/*
+ * Measured on the real card: the skeleton stood 448px, eight holders made it 540px and a coin with
+ * four made it 269px, so it moved twice on every visit and by a different amount per coin. The
+ * phone used to drop the reserve, which is where it was needed most. Jose ruled it directly:
+ * reserve unconditionally, an empty band is fine.
+ */
+test("every panel reserves its height, at every width", () => {
+  for (const panel of panels(render(coinScreenFixture()))) assert.equal(panel.reserved, true);
+});
+
+/*
+ * `?activity=<position>` puts one trade at the top of the Trades list and scrolls it into view. It
+ * used to do both inside a hidden panel, so the link landed on Holders and the trade it named was
+ * nowhere on screen. A permalink opens where the thing it names is.
+ */
+test("a trade permalink opens Trades, and without one Holders still leads", () => {
+  const linked = panels(new JSDOM(renderToStaticMarkup(coinScreen(coinScreenFixture(), false, true, undefined, true))).window.document);
+  assert.equal(linked[1]!.shown, true, "Trades is the open tab");
+  assert.equal(linked[0]!.shown, false);
+  const plain = panels(render(coinScreenFixture()));
+  assert.equal(plain[0]!.shown, true, "and Holders leads for everyone else");
+  assert.equal(plain[1]!.shown, false);
 });

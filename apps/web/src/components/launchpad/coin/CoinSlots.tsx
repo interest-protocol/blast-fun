@@ -6,6 +6,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
+import { liveSupplyAtoms } from "@blast/core/modules/social/prices/valuation.ts";
 import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.tsx";
 
 import type { TerminalSlots } from "../LaunchpadTerminal";
@@ -183,7 +184,19 @@ function CoinHoldersSlot({ page }: Readonly<{ page: CoinPage }>) {
   // Still gated on a confirmed launch, as the native snapshot was: an empty read of a coin nobody
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
-  if (page.confirmed && coinType) return <CoinHoldersTape coinType={coinType} />;
+  /*
+   * The supply the tape needs to read an average buy as a market cap rather than a price per coin.
+   * The same `liveSupplyAtoms` the page's own headline and chart axis use, so the three agree: the
+   * holders row would otherwise state in price-per-coin terms the quantity the viewer's own line
+   * right above it states as "In at $12K".
+   */
+  const curve = sectionData(page.curve);
+  const supplyAtoms = liveSupplyAtoms(curve?.launch.economics.inputs);
+  const memeDecimals = coinIdentity(page).memeDecimals;
+  if (page.confirmed && coinType) {
+    return <CoinHoldersTape coinType={coinType}
+      supply={supplyAtoms !== null && memeDecimals !== null ? { atoms: supplyAtoms, decimals: memeDecimals } : null} />;
+  }
   const reason = page.confirmed ? describeReason("coin type unknown") : "neither blast-infra nor the node confirms this launch";
   return (
     <DataState state={{ status: "unavailable", reason }} subject="holders" recovery="">
