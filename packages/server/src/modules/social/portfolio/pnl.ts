@@ -56,12 +56,35 @@ function completeBasisUsd(figures: CostBasisFigures): string | null {
   return figures.basis_complete ? figures.basis_usd : null;
 }
 
+type Line = { prices: number[]; bought: boolean };
+
+/** Downsample by execution order, keeping the real entry and exit. Never synthesize ticks. */
+function lineOf(line?: Line) {
+  if (!line || line.prices.length === 0) return {};
+  const prices = line.prices;
+  if (prices.length <= 44) return line;
+  return { bought: line.bought, prices: Array.from({ length: 44 }, (_, i) => prices[Math.round(i * (prices.length - 1) / 43)]!) };
+}
+
+function purchaseCost(coin: CoinLedgerState) {
+  if (coin.unknown || coin.realised === null || !coin.exits) return {};
+  return { invested_usd: usd(coin.basis + coin.exits.proceeds - coin.realised) };
+}
+
 /** Each full exit ends a trade even when its cost was unknown. Lifetime accounting stays separate. */
 function walletTrades() {
   const sold = new Map<string, { cost: bigint; gain: bigint | null }>();
   const closed = new Map<string, NonNullable<PnlAsset["last_closed_trade"]>>();
-  const onSale = (coin: CoinLedgerState, cost: bigint, gain: bigint | null) => {
+  const lines = new Map<string, Line>();
+  const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
+    const line = lines.get(id) ?? { prices: [], bought };
+    if (cost !== null) line.prices.push(Number(cost) / 1e18 / Number(atoms));
+    lines.set(id, line);
+  };
+  const onSale = (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => {
     const id = coin.asset_id;
+    const line = lines.get(id);
+    if (gain !== null && atoms > 0n) line?.prices.push(Number(cost + gain) / 1e18 / Number(atoms));
     const previous = sold.get(id);
     const spent = (previous?.cost ?? 0n) + cost;
     const realized = gain === null || previous?.gain === null ? null : (previous?.gain ?? 0n) + gain;
@@ -70,25 +93,26 @@ function walletTrades() {
       return;
     }
     sold.delete(id);
+    lines.delete(id);
     if (realized === null) closed.delete(id);
-    else closed.set(id, { invested_usd: usd(spent), realized_usd: usd(realized) });
+    else closed.set(id, { ...lineOf(line), invested_usd: usd(spent), realized_usd: usd(realized) });
   };
   const amounts = (coin: CoinLedgerState, balance: bigint, accounted: boolean) => {
     if (!accounted || balance !== coin.tracked) return {};
     const last = closed.get(coin.asset_id);
     const partial = sold.get(coin.asset_id);
     const open = coin.tracked > 0n && !coin.unknown && partial?.gain !== null
-      ? { invested_usd: usd(coin.basis + (partial?.cost ?? 0n)), realized_usd: usd(partial?.gain ?? 0n) }
+      ? { ...lineOf(lines.get(coin.asset_id)), invested_usd: usd(coin.basis + (partial?.cost ?? 0n)), realized_usd: usd(partial?.gain ?? 0n) }
       : undefined;
-    return { ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last } : {}) };
+    return { ...purchaseCost(coin), ...(open ? { open_trade: open } : {}), ...(last ? { last_closed_trade: last } : {}) };
   };
-  return { onSale, amounts };
+  return { onBuy, onSale, amounts };
 }
 
 /** Pure accounting shared by the owner and opt-in profile reads. */
 export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, includeTrades = false): SocialPnl {
   const trades = includeTrades ? walletTrades() : null;
-  const book = costBasisBook(ledger, trades?.onSale);
+  const book = costBasisBook(ledger, trades ?? undefined);
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
   const history = historyCompleteness(ledger, wallet);
   const historyComplete = history.all;

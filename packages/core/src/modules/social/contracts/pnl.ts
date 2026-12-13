@@ -32,8 +32,12 @@ export const pnlAssetSchema = pnlFiguresSchema.extend({
 const tradeSchema = z.strictObject({
   invested_usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/),
   realized_usd: pnlUsdSchema.unwrap(),
+  // Ordered execution prices in USD per atom. Only plotted, never used for accounting.
+  prices: z.array(z.number().nonnegative()).max(44).readonly().optional(),
+  bought: z.boolean().optional(),
 });
 const walletAssetSchema = pnlAssetSchema.safeExtend({
+  invested_usd: tradeSchema.shape.invested_usd.optional(),
   open_trade: tradeSchema.optional(),
   last_closed_trade: tradeSchema.optional(),
 });

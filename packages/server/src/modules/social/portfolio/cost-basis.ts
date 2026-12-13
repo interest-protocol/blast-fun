@@ -310,7 +310,10 @@ type Commitments = { quote: bigint; usd: bigint; unpriced: boolean };
  * account's wallets as one holding, so a transfer between them changes
  * nothing.
  */
-export function costBasisBook(ledger: CostBasisLedger, onSale?: (coin: CoinLedgerState, cost: bigint, gain: bigint | null) => void): CostBasisBook {
+export function costBasisBook(ledger: CostBasisLedger, observer?: {
+  onBuy: (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => void;
+  onSale: (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => void;
+}): CostBasisBook {
   const coins = new Map<string, MutableCoin>();
   const presales = new Map<string, MutableAcquisition>();
   const saleCoins = new Map<string, string>();
@@ -320,7 +323,8 @@ export function costBasisBook(ledger: CostBasisLedger, onSale?: (coin: CoinLedge
     if (!state) coins.set(assetId, (state = { asset_id: assetId, tracked: 0n, basis: 0n, unknown: false, realised: 0n, exits: { sold: 0n, proceeds: 0n } }));
     return state;
   };
-  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null) => {
+  const acquire = (state: MutableCoin, atoms: bigint, usd: bigint | null, bought = false) => {
+    observer?.onBuy(state.asset_id, atoms, usd, bought);
     state.tracked += atoms;
     if (usd === null) state.unknown = true;
     else state.basis += usd;
@@ -368,7 +372,7 @@ export function costBasisBook(ledger: CostBasisLedger, onSale?: (coin: CoinLedge
   const buyTokens = (row: CostBasisRow) => {
     const tokens = atomsOf(row.coin_amount);
     if (tokens === null || tokens === 0n) return;
-    acquire(coin(row.asset_id), tokens, usdOf(row.usd_value));
+    acquire(coin(row.asset_id), tokens, usdOf(row.usd_value), true);
   };
 
   const sellTokens = (row: CostBasisRow) => {
@@ -381,13 +385,13 @@ export function costBasisBook(ledger: CostBasisLedger, onSale?: (coin: CoinLedge
       : { sold: state.exits.sold + sold, proceeds: state.exits.proceeds + proceeds };
     if (sold === null) {
       state.realised = null;
-      onSale?.(state, 0n, null);
+      observer?.onSale(state, 0n, null, 0n);
       return;
     }
     if (state.tracked === 0n) {
       // Tokens the ledger never saw arrive (a transfer in): what they cost is unknown.
       state.realised = null;
-      onSale?.(state, 0n, null);
+      observer?.onSale(state, 0n, null, 0n);
       return;
     }
     const held = state.tracked;
@@ -408,7 +412,7 @@ export function costBasisBook(ledger: CostBasisLedger, onSale?: (coin: CoinLedge
     // Selling more than the ledger saw arrive: some of it came by a transfer in, at no known cost.
     const gain = proceeds === null || unknownBefore || sold > held ? null : proceeds - cost;
     state.realised = state.realised === null || gain === null ? null : state.realised + gain;
-    onSale?.(state, cost, gain);
+    observer?.onSale(state, cost, gain, sold);
     return;
   };
 
