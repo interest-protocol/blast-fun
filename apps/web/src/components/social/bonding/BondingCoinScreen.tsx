@@ -301,17 +301,19 @@ function shownHolders(stats: LiveCoinStats | null, read: number | null | undefin
  * `stats` is the coin's live `coin_stats`, newer than the page's read: its holder count moves on each trade.
  * `streamed` is every frame, so the 24h volume Home shows takes the newest one over Home's read.
  */
-function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null }>) {
-  const { economics, coin, venue, lifecycle } = view;
+// The chart close prices both supplies. Before the chart answers, keep the
+// curve's own quote or the venue's latest indexed valuation.
+function useDisplayedFdv(view: View, price: string | null | undefined) {
+  const rate = exactDecimal(useCoinPriceCurrency()?.rate);
+  const inputs = view.economics?.inputs;
+  const quoted = fdvInQuote(price, inputs?.currencySupply, inputs?.quoteDecimals);
+  return quoted && rate ? exactText(multiplyExact(quoted, rate)) : null;
+}
+
+function ProgressFacts({ view, tradeId, stats, streamed, displayedFdv }: Readonly<{ view: View; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null; displayedFdv: string | null }>) {
+  const { coin, venue, lifecycle } = view;
   const holders = shownHolders(stats, coin?.stats.holders);
   const market = useHomeCoinMarket(view.identity.coinType, streamed);
-  // A coin on its curve is often one Home does not list yet, so its FDV is worked out here from the
-  // curve's own price and supply at the viewer's rate, and Home's figure is only the fallback. Read
-  // the other way round, a curve coin shows no FDV at all until Home has seen it.
-  const currency = useCoinPriceCurrency();
-  const rate = exactDecimal(currency?.rate);
-  const quoted = fdvInQuote(economics?.price, economics?.inputs.currencySupply, economics?.inputs.quoteDecimals);
-  const ownFdv = quoted && rate ? exactText(multiplyExact(quoted, rate)) : null;
   // The same five the graduated page reads, so one coin does not describe itself two ways as it
   // crosses.
   //
@@ -320,7 +322,7 @@ function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const facts = marketFacts(market, holders, poolFacts(view), ownFdv ?? market.fdvUsd ?? null).filter((fact) => fact.value !== null);
+  const facts = marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null).filter((fact) => fact.value !== null);
   if (facts.length === 0 && !venue) return null;
   return <dl className={styles.stats}>
     {facts.map(({ label, value, timing }) => (
@@ -703,6 +705,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const priceRead = useChartPriceRead(poolKey, null, page.launchId);
   const price = priceRead?.price != null ? priceRead : null;
   const units = priceUnits(view);
+  const displayedFdv = useDisplayedFdv(view, price?.price ?? (graduated ? null : view.economics?.price));
   const changeBps = useHomeDayChange(snapshot.identity.coinType, live.stats, units, price, live.joining);
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
@@ -711,7 +714,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
-      <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={<>
+      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={<>
           {phone && <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
           {activity}
         </>}
@@ -819,8 +822,8 @@ function HeaderInfo({ creator, createdAt, description, held }: Readonly<{
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
-function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, identity, metadata, chart, activity, price, foot }: Readonly<{
-  graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
+function CoinMarketCards({ displayedFdv, graduated, view, tick, tradeId, stats, streamed, identity, metadata, chart, activity, price, foot }: Readonly<{
+  displayedFdv: string | null; graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
   streamed: LiveCoinStats | null; identity: ReactNode; metadata: ReactNode; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
@@ -829,9 +832,9 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
     {chart && <CoinPressure view={view} streamed={streamed} compact={phone} />}
   </>;
   const overview = graduated
-    ? <><GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} />{pressure}</>
+    ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} />{pressure}</>
     : view.curve && view.inputs ? <section className={styles.curveMetrics} aria-label="Launch progress">
-        <div className={styles.marketStats}><ProgressFacts view={view} tradeId={tradeId} stats={stats} streamed={streamed} /></div>
+        <div className={styles.marketStats}><ProgressFacts displayedFdv={displayedFdv} view={view} tradeId={tradeId} stats={stats} streamed={streamed} /></div>
         {pressure}
         <div className={styles.progressCard}><RaiseProgress view={view} tradeId={tradeId} /></div>
       </section> : pressure;
@@ -1104,14 +1107,15 @@ function CoinPressure({ view, streamed, compact }: Readonly<{ view: View; stream
   return <PressureBar pressure={market.pressure} />;
 }
 
-function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed }: Readonly<{
+function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, displayedFdv }: Readonly<{
+  displayedFdv: string | null;
   view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null; streamed: LiveCoinStats | null;
 }>) {
   // Without the venue's read (an outage) the page shows no market figures, the day's volume among them.
   const market = useHomeCoinMarket(view.pool ? view.identity.coinType : null, streamed);
-  // The newest FDV wins: the live stat frame, then the trade that just printed, then the pool's own.
+  // Until the chart answers, prefer live statistics, then trades and the pool read.
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
-  const fdv = stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
+  const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
   return <MarketOverview facts={marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), fdv)}
     timing={market} tradeId={tradeId} />;
 }
