@@ -37,6 +37,17 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "name").waitFor();
     assert.equal(await page.locator("aside[data-shell-column]").count(), 0);
     assert.ok(await button(page, /^Preview/).isDisabled());
+    for (const symbol of ["SUI", "USDC"]) {
+      const pair = settings.getByRole("button", { name: symbol, exact: true });
+      assert.equal(await pair.getAttribute("title"), symbol);
+      assert.ok(await pair.locator("svg").isVisible());
+      assert.equal(await pair.locator(".sr-only").textContent(), symbol);
+    }
+    const units = settings.locator('dd [title="SUI"]');
+    await units.nth(1).waitFor();
+    assert.equal(await units.locator("svg").count(), 2);
+    assert.deepEqual(await units.locator(".sr-only").allTextContents(), ["SUI", "SUI"]);
+    assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in SUI");
     await field(page, "name").fill("Northern Lights");
     await field(page, "symbol").fill("GLOW");
     await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
@@ -107,6 +118,7 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await button(page, /^USDC$/).click();
+  assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in USDC");
   for (const symbol of ["WAL", "DEEP"]) {
     await settings.locator("[data-more]").click();
     const search = page.getByRole("searchbox");

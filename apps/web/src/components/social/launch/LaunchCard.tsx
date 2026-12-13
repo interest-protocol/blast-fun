@@ -2,6 +2,7 @@
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { PayMark } from "#web/components/blast-ui/blocks/trade/PayMark.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
@@ -271,7 +272,15 @@ function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: stri
 }
 
 function Unit({ symbol }: Readonly<{ symbol: string }>) {
-  return <span className={styles.unit} title={symbol}><QuoteMark size={18} symbol={symbol} />{symbol}</span>;
+  return (
+    <span className={styles.unit} title={symbol}>
+      {symbol === "SUI" ? (
+        <><PayMark pay="sui" size={16} /><span className="sr-only">SUI</span></>
+      ) : (
+        <><QuoteMark size={18} symbol={symbol} />{symbol}</>
+      )}
+    </span>
+  );
 }
 
 /** Only the body locks while publishing. Reading a setting or copying a recipient stays available. */
@@ -356,10 +365,10 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
         >
           <div className={styles.fields}>
             <CrField error={<CrErr message={shown(form, "virtual_quote")} path="virtual_quote" />} htmlFor={`${ids}-v`} label="Starting liquidity">
-              <Field form={form} id={`${ids}-v`} label="Starting liquidity" path="virtual_quote" suf={<Unit symbol={unit} />} type="money" />
+              <Field form={form} id={`${ids}-v`} label={`Starting liquidity in ${unit}`} path="virtual_quote" suf={<Unit symbol={unit} />} type="money" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "graduation_target")} path="graduation_target" />} htmlFor={`${ids}-t`} label="Raise target">
-              <Field form={form} id={`${ids}-t`} label="Raise target" path="graduation_target" suf={<Unit symbol={unit} />} type="money" />
+              <Field form={form} id={`${ids}-t`} label={`Raise target in ${unit}`} path="graduation_target" suf={<Unit symbol={unit} />} type="money" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "curve_bps")} path="curve_bps" />} htmlFor={`${ids}-curve`} label="Curve allocation">
               <Field form={form} id={`${ids}-curve`} label="Share of supply on the curve" path="curve_bps" suf="%" type="pct" />
@@ -480,6 +489,16 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
   );
 }
 
+function PairMark({ symbol }: Readonly<{ symbol: string }>) {
+  const iconOnly = symbol === "SUI" || symbol === "USDC";
+  return (
+    <>
+      <QuoteMark size={symbol === "SUI" ? 28 : 24} symbol={symbol} />
+      <span className={iconOnly ? "sr-only" : undefined}>{symbol}</span>
+    </>
+  );
+}
+
 /**
  * The coin a creator raises in: the two we expect in the row, every other one
  * the deployment admits behind More, searchable — we support more than fit.
@@ -498,7 +517,6 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
         <Glass className={styles.seg}>
           {shortlist.map((quote) => (
             <Button
-              aria-label={quoteLabel(quote)}
               title={quoteLabel(quote)}
               aria-pressed={quote === draft.quote_type}
               className={styles.segButton}
@@ -506,8 +524,7 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
               onClick={() => switchLaunchQuote(quote, rules)}
               variant="segment"
             >
-              <QuoteMark size={24} symbol={quoteLabel(quote)} />
-              {quoteLabel(quote)}
+              <PairMark symbol={quoteLabel(quote)} />
             </Button>
           ))}
           {rules.quotes.length > shortlist.length ? (
@@ -517,17 +534,11 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
               aria-pressed={picked !== null}
               className={styles.segButton}
               data-more=""
+              title={picked ? quoteLabel(picked) : "More trading pairs"}
               onClick={() => setPicking(true)}
               variant="segment"
             >
-              {picked ? (
-                <>
-                  <QuoteMark size={24} symbol={quoteLabel(picked)} />
-                  {quoteLabel(picked)}
-                </>
-              ) : (
-                "More"
-              )}
+              {picked ? <PairMark symbol={quoteLabel(picked)} /> : "More"}
               <ControlChevron />
             </Button>
           ) : null}
@@ -624,10 +635,10 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
     <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
       <div className={styles.buy}>
         <label htmlFor={id}>First buy <span>Optional</span></label>
-        <Field describedBy={progress ? id + "-progress" : undefined} form={form} id={id} label="Your first buy" path="first_buy" suf={<Unit symbol={unit} />} type="money" />
+        <Field describedBy={progress ? id + "-progress" : undefined} form={form} id={id} label={`Your first buy in ${unit}`} path="first_buy" suf={<Unit symbol={unit} />} type="money" />
         <CrErr message={shown(form, "first_buy")} path="first_buy" />
         <span className={styles.progress} id={id + "-progress"} role="status">
-          {progress && <>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of the {launchAmount(target)} {unit} raise target</>}
+          {progress && <>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of the {launchAmount(target)} {unit === "SUI" ? <Unit symbol={unit} /> : unit} raise target</>}
         </span>
       </div>
     </fieldset>
