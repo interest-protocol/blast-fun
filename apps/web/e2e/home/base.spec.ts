@@ -41,6 +41,23 @@ test("desktop: Launches offers Retry when only one lane comes through", async (t
   await home.row("MOON").waitFor();
 });
 
+test("phone: Back from a followed coin restores Following and focus on that coin", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await page.getByRole("tab", { name: "Trending", exact: true }).click();
+  await page.getByRole("button", { name: "Following", exact: true }).click();
+  const following = page.getByRole("button", { name: "Following", pressed: true });
+  await following.waitFor();
+  const link = home.row("MOON").locator('a[href^="/coin/"]').first();
+  await link.press("Enter");
+  await page.waitForURL((url) => decodeURIComponent(url.pathname) === `/coin/${COINS.MOON!.coinType}`, { timeout: 30_000 });
+  await page.locator("[data-coin-page]").waitFor();
+  await page.goBack({ waitUntil: "commit" });
+  await following.waitFor();
+  await eventually(() => link.evaluate((node) => document.activeElement === node), "focus returns to Paper Moon");
+});
+
 test("phone: Trending explains missing figures and leaves the chart clear on a narrow screen", async (t) => {
   const { page } = await openHome(t, { frame: "phone" });
   await page.setViewportSize({ width: 320, height: 640 });

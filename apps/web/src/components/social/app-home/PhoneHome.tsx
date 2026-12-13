@@ -607,7 +607,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   heading: string;
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
-  /** The timeframe whose move pink ranks; a fallback from the other window never turns pink. */
+  /** Rank moves only within the selected timeframe. */
   window: TrendingWindow;
   pops: ReadonlyMap<string, TradePop>;
   home: HomeController;
@@ -624,8 +624,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
   const shown = rankGroup ? held : rows;
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
-  const nodes = shown.map((row) => {
-    const key = homeCoinKey(row);
+  function content(row: TrendingCoin, key: string) {
     if (!("activity" in row)) {
       return <PhoneCoinRow coin={rankedHomeCoinView(row, nowMs)} detailsPending key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
@@ -635,16 +634,16 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
       buy: rowBuy(row, home.quick, nowMs, trading, balances), busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
       pop: pops.get(key) ?? null, onBuy: inactive.has(key) ? () => {} : onBuy, standout: standouts.get(key),
     });
+  }
+  const nodes = shown.map((row) => {
+    const key = homeCoinKey(row);
+    return <div data-list-row={key} inert={inactive.has(key)} key={key}>{content(row, key)}</div>;
   });
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
     rows: rankGroup ? <RankMotion group={rankGroup} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>
-      {nodes.map((node, index) => {
-        const key = homeCoinKey(shown[index]!);
-        const missing = inactive.has(key);
-        return <div data-list-row={key} inert={missing} key={key}>{node}</div>;
-      })}
+      {nodes}
     </RankMotion> : nodes,
   }]} />;
 }

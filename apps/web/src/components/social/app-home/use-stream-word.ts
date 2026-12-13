@@ -7,17 +7,22 @@ import type { StreamHealth } from "./app-home-live";
 // Reconcile even a brief outage. A normal first join, swipe or scroll
 // changes subscriptions without invalidating the HTTP board.
 function useRecoveryRead(source: string, health: StreamHealth, ready: boolean, delayed: boolean, refetch: () => void) {
-  const lastReady = useRef("");
+  const activeSource = useRef("");
+  const hasJoined = useRef(false);
   const interrupted = useRef(false);
   const onBack = useEffectEvent(refetch);
   useEffect(() => {
+    // Only losing the immediately preceding subscription counts as a drop.
+    // A quick swipe away and back can rejoin before the other lane is ready.
+    const lostSource = !ready && activeSource.current === source;
+    activeSource.current = ready ? source : "";
     if (!source) {
-      lastReady.current = "";
+      hasJoined.current = false;
       interrupted.current = false;
     } else if (!ready) {
-      if (health !== "live" || lastReady.current === source || (delayed && !lastReady.current)) interrupted.current = true;
+      if (health !== "live" || lostSource || (delayed && !hasJoined.current)) interrupted.current = true;
     } else {
-      lastReady.current = source;
+      hasJoined.current = true;
       if (interrupted.current) onBack();
       interrupted.current = false;
     }

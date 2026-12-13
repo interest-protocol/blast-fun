@@ -15,6 +15,10 @@ test("a short outage reconciles once without a flash, while routine joins stay q
   assert.equal(await show("new", false), "");
   assert.equal(await show("new", true), "");
   await show("graduated", false);
+  await show("new", false);
+  await show("new", true);
+  assert.equal(reads(), 0, "returning before the other lane joins is still a swipe");
+  await show("graduated", false);
   await show("graduated", true);
   assert.equal(reads(), 0);
   assert.equal(await show("graduated", false), "");
