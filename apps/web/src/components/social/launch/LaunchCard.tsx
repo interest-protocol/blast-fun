@@ -307,7 +307,7 @@ function AdvancedRow({ aside, children, locked, name, open, onToggle, value, war
 }>) {
   const id = useId();
   return (
-    <div className={styles.section} data-expanded={open || undefined}>
+    <div className={styles.section}>
       <Button aria-controls={id} aria-expanded={open} className={styles.advRow} size="lg" onClick={() => {
         onToggle();
         if (!open) revealControl(id);

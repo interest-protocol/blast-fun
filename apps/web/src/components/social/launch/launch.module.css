@@ -14,9 +14,6 @@
 .lc-coin > b { min-width: 0; overflow-wrap: anywhere; }
 .lc-coin a { display: grid; place-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--muted); border-radius: var(--rd-m); }
 .lc-coin a:hover, .lc-coin a:focus-visible { color: var(--ink); background: var(--chip); }
-@media (max-width: 560px), (max-height: 700px) {
-  :global([data-blast-ui]) .lc-page > :global([data-page-head]) { min-height: 3.25rem; padding-block: .25rem; }
-}
 .lc-social { display: flex; margin-inline-start: auto; }
 @media (max-width: 400px) {
   .lc-coin { flex-wrap: wrap; padding-inline: .5rem; }
