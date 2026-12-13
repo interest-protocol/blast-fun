@@ -260,16 +260,17 @@ test("a public curve keeps its market windows and public and private chart trade
     });
     const query = `?coin=${encodeURIComponent(CURVE)}`;
     const span = `${query}&from_ms=${now - HOUR}&to_ms=${now}`;
-    const check = async () => {
+    const check = async (afterPoolBuy = false) => {
       const answer = await ok<HomeCoinMarket>(await market(query), "home-coin-market");
       assert.deepEqual([answer.coin_type, answer.presale_id, answer.quote.symbol, answer.price_usd], [CURVE, null, "USDC", "0.05"]);
       assert.equal(answer.windows["4h"].change_bps, 2500);
       const recent = answer.windows["5m"];
-      assert.deepEqual([recent.buys, recent.sells, recent.bought_usd, recent.sold_usd, recent.change_bps], [1, 1, "20.00", "1500.00", null]);
+      assert.deepEqual([recent.buys, recent.sells, recent.bought_usd, recent.sold_usd, recent.change_bps], [afterPoolBuy ? 2 : 1, 1, afterPoolBuy ? "1220.00" : "20.00", "1500.00", null]);
+      const latest = afterPoolBuy ? ["1200.00"] : [];
       const big = await ok<HomeChartTradesPage>(await trades(span), "home-chart-trades-page");
-      assert.deepEqual(big.trades.map((fill) => fill.usd), ["1500.00"]);
+      assert.deepEqual(big.trades.map((fill) => fill.usd), [...latest, "1500.00"]);
       const own = await ok<HomeChartTradesPage>(await mine("maya", span), "home-chart-trades-page", "private, no-store");
-      assert.deepEqual(own.trades.map((fill) => fill.usd), ["20.00"]);
+      assert.deepEqual(own.trades.map((fill) => fill.usd), [...latest, "20.00"]);
     };
     const setLifecycle = (state: string) => admin.query("UPDATE pools SET lifecycle = $2 WHERE pool_key = $1", [CURVE_POOL, state]);
     await setLifecycle("opening_round");
@@ -280,7 +281,8 @@ test("a public curve keeps its market windows and public and private chart trade
     await setLifecycle("migration_ready");
     await check();
     await graduateCurve(admin);
-    await check();
+    await seedChainRead(admin, { activity: [offCurve(now - 15_000, "buy", W.mayaA, 1_200, 57_002)] });
+    await check(true);
     const tracked = `?coin=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}`;
     assert.equal((await market(tracked)).status, 404);
     assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
