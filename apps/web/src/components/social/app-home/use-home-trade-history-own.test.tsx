@@ -229,6 +229,7 @@ test("the Home header follows DEEP off-board without stealing a visible row's fl
   try {
     await act(async () => root.render(<Home listed={false} />));
     const request = watch.mock.calls[0].arguments[0];
+    assert.ok(request);
     assert.ok(request.priceCoins?.includes(deep));
     const buy = cue({ coin_type: deep, actor: OTHER_ADDRESS });
     await act(async () => request.listener.tradeCue!(buy));
