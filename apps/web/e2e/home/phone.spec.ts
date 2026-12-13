@@ -437,8 +437,9 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
-  await profile.evaluate(node => { if (node !== document.activeElement) throw new Error("Profile lost focus"); });
-  await profile.press("Enter");
+  // The dialog returns focus after its exit transition, once the profile button is interactive again.
+  await profile.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
   await sound.click();
   await rewards.waitFor();
   assert.equal(await rewards.getAttribute("aria-checked"), "true");
