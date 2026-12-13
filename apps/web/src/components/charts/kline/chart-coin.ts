@@ -3,5 +3,8 @@ import { createContext } from "react";
 /** The coin the chart draws, for its floating trades; null draws none. */
 export const ChartCoin = createContext<string | null>(null);
 
-/** The Coin page shares its market headline with the range picker on desktop. */
-export const CoinPageRanges = createContext(false);
+export const RETURN_WINDOWS = ["5m", "1h", "4h", "24h", "7d"] as const;
+export type CoinReturns = Readonly<Partial<Record<(typeof RETURN_WINDOWS)[number], number | null>>>;
+
+/** Only the launch page has rolling USD returns. An empty object still keeps all five ranges usable. */
+export const CoinPageRanges = createContext<CoinReturns | null>(null);

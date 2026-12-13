@@ -258,7 +258,7 @@ test("delayed history with no known candles does not claim that there were no tr
 test("a transient coin page outage recovers without prompting for a manual reload", () => {
   const section = { state: "unavailable", reason: "stream-history-unavailable" } as const;
   const html = renderToStaticMarkup(
-    <CoinPageRanges value>
+    <CoinPageRanges value={{}}>
       <ChartView compact state={{ ...MIGRATED, curve: section, venue: section }} source={SOURCE} controls={CONTROLS}
         request={chartRequest(CONTROLS, T0 + 12 * MINUTE)} hidden={[]} pending={false}
         onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />

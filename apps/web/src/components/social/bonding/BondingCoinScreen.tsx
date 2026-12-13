@@ -93,9 +93,9 @@ import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/pan
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
 import { BuyerCheck, CoinTopTraders } from "./CoinTopTraders.tsx";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PoolFeeSkeleton, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
-import { ChartCoin, CoinPageRanges } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, CoinPageRanges, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
@@ -231,40 +231,24 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
-/**
- * The short windows the headline hides, for the chips beside it.
- *
- * `GET /api/social/home/market` is the read that answers them, and the board names it: 5m, 1h and
- * 4h, with 24h in the headline. The live frame carries short windows too, but its set is 5m, 1h,
- * 6h and 24h -- 6h is Dexscreener's window and the board asks for 4h instead, so the chips come
- * from the read that has one rather than from the one that is already open.
- *
- * It is the page's one added request: a coin page makes it at the market reads' own pace (60 s with
- * the stream live, 15 s without), shared by key with any other part of the page that asks for it,
- * and it is the same read the presale screen has made since #534.
- *
- * A window the read leaves null draws no chip rather than a zero: on a coin minutes old the hour
- * has not happened, and "0.00%" over an hour that does not exist is a figure, not a blank.
- */
-function useMoveChips(coinType: string | null): readonly MoveChip[] {
+/** Request the weekly comparison with the existing market read. Keep the legacy response cache separate. */
+function useCoinReturns(coinType: string | null, day: number | null | undefined): CoinReturns {
   const { data, isError } = useQuery({
-    // The same key every caller of this read uses, so a page with two of them makes one request.
-    queryKey: [...queryKeys.home.all, "market", coinType],
-    queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal),
+    queryKey: [...queryKeys.home.all, "market", coinType, "week"],
+    queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal, true),
     enabled: coinType !== null,
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: moveChipPoll(),
   }, useAppQueryClient());
   const market = !isError && coinType !== null && data?.coin_type === coinType ? data : null;
-  if (!market) return [];
-  return MOVE_CHIP_WINDOWS.flatMap((window) => {
-    const changeBps = market.windows[window].change_bps;
-    return changeBps === null ? [] : [{ window, changeBps }];
-  });
+  return {
+    "5m": market?.windows["5m"].change_bps ?? null,
+    "1h": market?.windows["1h"].change_bps ?? null,
+    "4h": market?.windows["4h"].change_bps ?? null,
+    "24h": day ?? market?.windows["24h"].change_bps ?? null,
+    "7d": market?.change_7d_bps ?? null,
+  };
 }
-
-/** The board's three, in the board's order; 24h is the headline's and is not repeated here. */
-const MOVE_CHIP_WINDOWS = ["5m", "1h", "4h"] as const;
 
 function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
@@ -693,12 +677,6 @@ function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey:
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
-/** Keep the price and the coin name together on phones with a chart. */
-function useMarketMoves(coinType: string | null, phone: boolean, chart: ReactNode) {
-  const moves = <MoveChips chips={useMoveChips(coinType)} />;
-  return phone && chart ? { headlineMoves: null, chartMoves: moves } : { headlineMoves: moves, chartMoves: null };
-}
-
 function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKey, checkpoint, expected }: Readonly<{
   snapshot: View; page: CoinPage; details: LaunchPageDetails | null; identity: ReactNode; chart: ReactNode; activity: ReactNode; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
@@ -717,18 +695,18 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
-  const { headlineMoves, chartMoves } = useMarketMoves(view.identity.coinType, phone, chart);
+  const returns = useCoinReturns(chart ? view.identity.coinType : null, changeBps);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
-      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} chartMoves={chartMoves} activity={<>
+      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} returns={returns} activity={<>
           {phone && <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
           {activity}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
-          showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} coinType={view.identity.coinType}
-          activity={<>{headlineMoves}{recent}</>} />}
+          showCurrency={!chart && view.identity.quoteType !== null} changeBps={chart ? null : changeBps} coinType={view.identity.coinType}
+          activity={recent} />}
         foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
@@ -829,8 +807,8 @@ function HeaderInfo({ creator, createdAt, description, held }: Readonly<{
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
-function CoinMarketCards({ chartMoves, displayedFdv, graduated, view, tick, tradeId, stats, streamed, identity, metadata, chart, activity, price, foot }: Readonly<{
-  chartMoves: ReactNode; displayedFdv: string | null; graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
+function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId, stats, streamed, identity, metadata, chart, activity, price, foot }: Readonly<{
+  returns: CoinReturns; displayedFdv: string | null; graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
   streamed: LiveCoinStats | null; identity: ReactNode; metadata: ReactNode; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
@@ -847,8 +825,7 @@ function CoinMarketCards({ chartMoves, displayedFdv, graduated, view, tick, trad
       </section> : pressure;
   return <>
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} metadata={metadata} />} foot={foot}>
-      <CoinPageRanges value>{chart}</CoinPageRanges>
-      {chartMoves}
+      <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       {overview}
     </ChartCard> : <>{price}{overview}</>}
     {activity}

@@ -508,7 +508,7 @@ test("phone time control separates history from candle size in a sheet", async (
   const root = createRoot(container);
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <CoinPageRanges value>
+      <CoinPageRanges value={{}}>
         <ChartView compact
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
@@ -546,7 +546,7 @@ test("the Coin chart moves its existing plot in and out of full screen and can u
   const root = createRoot(container);
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
-      <CoinPageRanges value>
+      <CoinPageRanges value={{}}>
         <ChartView compact
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}

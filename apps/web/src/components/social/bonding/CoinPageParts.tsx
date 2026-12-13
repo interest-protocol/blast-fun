@@ -19,7 +19,7 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
+import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import styles from "./bonding-coin.module.css";
@@ -151,35 +151,6 @@ export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel
   const hold = held || !change ? true : undefined;
   const shown = change ?? HELD_CHANGE;
   return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} aria-hidden={hold}>{shown.value}</span>;
-}
-
-/** One move chip: the window it covers, and the move over it in basis points. */
-export type MoveChip = Readonly<{ window: string; changeBps: number }>;
-
-/**
- * The short windows beside the headline: the board's `mom` chips.
- *
- * The headline carries 24h, so these carry what 24h hides -- a coin up 40% on the day and down 12%
- * in the last hour is the same coin, and only one of those two facts is on the screen without them.
- *
- * A window the frame has not answered draws no chip rather than a zero: on a coin minutes old the
- * hour has not happened, and "0.00%" over an hour that does not exist yet is a figure, not a blank.
- * The chips are one line of text at the headline's own line height, so a chip arriving with a later
- * frame widens the row and never moves what is under it.
- *
- * The board asks for 5m, 1h and 4h and says the market read answers 4h. It does not: the frame
- * carries 5m, 1h, 6h and 24h (`coinStatsFrameSchema`), so 6h stands where the board drew 4h. With
- * the headline that is still four windows at a glance, which is what the board was after.
- */
-export function MoveChips({ chips }: Readonly<{ chips: readonly MoveChip[] }>) {
-  const { amountsHidden } = useShellPrefs();
-  if (amountsHidden || chips.length === 0) return null;
-  return <span className={styles.moveChips}>
-    {chips.map((chip) => <span className={styles.moveChip} key={chip.window}>
-      <span className={styles.moveWindow}>{chip.window}</span>
-      <span className={styles.priceChange} data-direction={priceDirection(chip.changeBps)}>{formatChange(chip.changeBps)}</span>
-    </span>)}
-  </span>;
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */

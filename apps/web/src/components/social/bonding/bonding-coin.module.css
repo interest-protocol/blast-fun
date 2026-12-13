@@ -85,9 +85,6 @@
 
 /* The short windows beside the headline. `white-space: nowrap` per chip, not on the strip: three
    chips may wrap to a second line on a narrow card, but "1h" must never be parted from its move. */
-.moveChips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; font-size: .875rem; line-height: 1.125rem; }
-.moveChip { display: inline-flex; align-items: baseline; gap: .25rem; white-space: nowrap; }
-.moveWindow { color: var(--muted); }
 
 /* The checks: a label and a share per row, and one word for the lot. */
 .checks { display: grid; gap: .75rem; }
@@ -839,8 +836,6 @@
 .page[data-bonding-coin] .quoteLabel[data-cap-label]::after { content: "MC"; font-size: 1rem; }
 .page[data-bonding-coin] .quote > :is(strong, .priceHold) { order: -1; }
 .page[data-bonding-coin] .headerMetadata { gap: .25rem .625rem; }
-.page[data-bonding-coin] .moveChips { gap: .5rem; font-size: .8125rem; }
-.page[data-bonding-coin] .moveChip { gap: .1875rem; }
 
 @media (min-width: 761px) {
   .page[data-bonding-coin] { --coin-banner: 5.5rem; }
@@ -911,7 +906,6 @@
     margin: 2.125rem .5rem .5rem;
   }
   .page[data-bonding-coin] .headerPrice .marketPrice { align-items: baseline; gap: .25rem .75rem; }
-  .page[data-bonding-coin] .headerPrice .marketPrice .moveChips { order: -1; }
   .page[data-bonding-coin] .headerPrice .marketPrice .quote { order: -2; }
   .page[data-bonding-coin] .headerPrice .quote { flex-basis: auto; }
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 2.25rem; }
@@ -939,7 +933,7 @@
     .page[data-bonding-coin] .layout { grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 1.5rem; }
   }
   @container (width >= 46rem) {
-    .page[data-bonding-coin] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 23rem; }
+    .page[data-bonding-coin] .marketChart:has([data-range-tools]) .headerPrice { margin-inline-end: 14rem; }
   }
   @container (width < 55rem) {
     .page[data-bonding-coin] .headerMetadata .createdDate { display: none; }
@@ -966,13 +960,6 @@
   .page[data-bonding-coin] .headerPrice .quote { display: grid; grid-template-columns: auto auto; align-items: baseline; }
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 1.625rem; }
   .page[data-bonding-coin] .headerPrice .quote .priceChange { grid-column: 1 / -1; }
-  .page[data-bonding-coin] .marketChart .moveChips {
-    display: flex;
-    justify-content: space-between;
-    gap: .5rem;
-    font-variant-numeric: tabular-nums;
-    padding: .875rem .625rem .25rem;
-  }
   .page[data-bonding-coin] .headerPrice .marketPrice > [data-chart-last-trade] { gap: .3125rem; flex-wrap: wrap; }
   .page[data-bonding-coin] .headerPrice .marketPrice > [data-chart-last-trade] > span:first-child:not([data-solid-activity]) {
     position: absolute;
@@ -1115,7 +1102,6 @@
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 2.375rem; }
   .page[data-bonding-coin] .details [role="tablist"] { max-width: 25rem; }
   @container (46rem <= width < 51rem) {
-    .page[data-bonding-coin] .headerPrice .marketPrice .moveChips { flex-basis: 100%; }
   }
   @container (width < 51rem) {
     .page[data-bonding-coin] .headerMetadata .projectLink { display: none; }
