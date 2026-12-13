@@ -26,7 +26,8 @@ export type ClaimsMode = "loading" | "visitor" | "no-account" | "ready";
 
 export type ClaimsViewData = Readonly<{
   mode: ClaimsMode;
-  portfolio: "loading" | "ready" | "error";
+  scheduleScope?: string;
+  retrySchedules?: () => void;
   holdingsErrorMessage?: string;
   retryHoldings?: () => void;
   vesting?: PortfolioVesting | null;
@@ -61,9 +62,6 @@ function launchWalletsOf(data: ClaimsViewData): readonly string[] | null {
 
 function LaunchesBody({ data }: Readonly<{ data: ClaimsViewData }>) {
   const wallets = launchWalletsOf(data);
-  if (data.portfolio === "error" && data.launchWallets === undefined) {
-    return <EmptyState action={data.retryHoldings ? <Button onClick={data.retryHoldings} size="sm">Try again</Button> : null} role="alert" title="Couldn’t load your launches" />;
-  }
   return wallets === null ? <PendingPanel label="Loading your launches" /> : <WalletLaunches addresses={wallets} />;
 }
 
@@ -77,7 +75,9 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
   const earnings = data.creatorEarnings;
   return <div className={styles.claims}>
     <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
-    <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} nowMs={nowMs} />
+    {data.retrySchedules ? (
+      <EmptyState action={<Button onClick={data.retrySchedules}>Try again</Button>} role="alert" title="Couldn’t load your schedules" />
+    ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
     <ClaimsSection fold={organize} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
       <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
     </ClaimsSection>

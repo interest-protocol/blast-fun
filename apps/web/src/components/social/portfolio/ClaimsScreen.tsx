@@ -2,18 +2,19 @@
 
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
-import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
-import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { useHomeWalletPortfolio } from "../app-home/use-trading-portfolio";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden, useHydrated, useMePresales } from "../profile/use-profile-data";
-import { creatorCommitmentQuery, portfolioQuery, walletQuery } from "../queries";
+import { creatorCommitmentQuery, walletQuery } from "../queries";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { useCreatorEarnings } from "../creator-earnings/use-creator-earnings";
 import { usePayoutToasts, useRewards } from "../rewards/use-rewards";
 import { useSocialAccount, type UseSocialAccount } from "../use-social-account";
 import type { CreatorAccountRead, CreatorWalletRead } from "../launch-rewards/LaunchRewards";
 import { RewardRoundsProvider } from "../rewards/RewardsPage";
-import { ClaimsView, type ClaimsViewData, type ClaimsMode } from "./ClaimsView";
+import { ClaimsView, type ClaimsMode } from "./ClaimsView";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { BackBar } from "../profile/BackBar.tsx";
@@ -24,12 +25,12 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const currentTime = useNow(nowMs, 30_000);
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
-  const { status, account: liveAccount } = useSocialAccount();
+  const { status, refresh, account: liveAccount } = useSocialAccount();
   const account = viewer.signedIn ? liveAccount : null;
   const client = useAppQueryClient();
   const getAccessToken = viewer.getAccessToken ?? noToken;
-  const active = hydrated && account !== null;
-  const balance = useQuery({ ...portfolioQuery(getAccessToken), enabled: active }, client);
+  const active = hydrated && !viewer.sessionPending && account !== null;
+  const balance = useHomeWalletPortfolio(active);
   const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active }, client);
   const commitment = useQuery({ ...creatorCommitmentQuery(getAccessToken), enabled: active }, client);
   const me = useMePresales(active, true);
@@ -38,17 +39,23 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const creatorEarnings = useCreatorEarnings(active);
   usePayoutToasts(rewards.view?.latest ?? null);
   const holdings = me.status === "ready" ? me.value : null;
-  const state = portfolioState({ hydrated, signedIn: viewer.signedIn, status, account, portfolio: balance.data ?? null, failed: balance.isError });
+  const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
+  if (mode === "error") {
+    return <EmptyState action={<Button onClick={refresh}>Try again</Button>} role="alert" title="Your account could not load" />;
+  }
+  const schedulesFailed = balance.shellState || balance.portfolio?.unavailable.includes("vesting");
 
   return (
     <>
       {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} pageHead={false} />}
       <PageHeader title="Claims" />
-      {state.mode === "visitor" ? <SignIn /> : null}
+      {mode === "visitor" ? <SignIn /> : null}
       <RewardRoundsProvider meta={rewards.meta}><ClaimsView
         data={{
-          ...state,
-          vesting: balance.data?.vesting,
+          mode,
+          scheduleScope: balance.address,
+          retrySchedules: schedulesFailed ? balance.retryHoldings : undefined,
+          vesting: balance.portfolio?.vesting,
           holdingsErrorMessage: me.status === "error" ? me.message : undefined,
           retryHoldings: me.retry,
           holdings,
@@ -67,21 +74,11 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   );
 }
 
-function portfolioState({ hydrated, signedIn, status, account, portfolio, failed }: Readonly<{
-  hydrated: boolean;
-  signedIn: boolean;
-  status: UseSocialAccount["status"];
-  account: UseSocialAccount["account"];
-  portfolio: SocialPortfolio | null;
-  failed: boolean;
-}>): Pick<ClaimsViewData, "mode" | "portfolio"> {
-  let mode: ClaimsMode;
-  if ((!hydrated && !portfolio) || status === "loading") mode = "loading";
-  else if (!signedIn || status === "signed_out") mode = "visitor";
-  else if (!account && status !== "error") mode = "no-account";
-  else mode = "ready";
-  // An account or portfolio read failure must not leave the page waiting forever.
-  return { mode, portfolio: status === "error" || (failed && !portfolio) ? "error" : portfolio ? "ready" : "loading" };
+function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount["status"], account: UseSocialAccount["account"]): ClaimsMode | "error" {
+  if (!ready || status === "loading") return "loading";
+  if (!signedIn || status === "signed_out") return "visitor";
+  if (account) return "ready";
+  return status === "error" ? "error" : "no-account";
 }
 
 /** A visitor's sign-in, returning here; nothing while signed in or while the session is pending. */

@@ -143,7 +143,7 @@ export function ProfileScreen({
   const name = personName(profile);
   const recordAllowed = own || (!profile.private && profile.portfolio_public);
   const closed = profile.private && !own;
-  const tool = useProfileTool(own);
+  const tool = useProfileTool(own && !loading);
   return (
     <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       <Identity loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />

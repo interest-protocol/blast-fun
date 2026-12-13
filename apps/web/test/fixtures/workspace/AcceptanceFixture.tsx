@@ -37,5 +37,5 @@ export function AcceptanceFixture({ initial }: { initial: Record<string, string 
 }
 function Claims() {
   const hidden = useShellPrefs().amountsHidden;
-  return <ClaimsView nowMs={NOW} data={{ mode: "ready", portfolio: "ready", holdingsFailed: false, rewards: { status: "ready", coins: [], latest: [], retry: () => undefined }, holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] }, hidden }} />;
+  return <ClaimsView nowMs={NOW} data={{ mode: "ready", holdingsFailed: false, rewards: { status: "ready", coins: [], latest: [], retry: () => undefined }, holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] }, hidden }} />;
 }

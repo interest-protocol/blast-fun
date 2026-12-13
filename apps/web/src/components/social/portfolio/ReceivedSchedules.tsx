@@ -1,3 +1,5 @@
+import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { Button } from "#web/components/blast-ui/Button.tsx";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
@@ -29,12 +31,12 @@ import styles from "./Claims.module.css";
  * unlock curve is a function of time, and the rows draw it from the schedule's
  * own start, cliff and end.
  */
-export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: number; hasSchedule: boolean }>) {
+export function ReceivedSchedules({ nowMs, hasSchedule, hidden, scope }: Readonly<{ nowMs: number; hasSchedule: boolean; hidden: boolean; scope?: string }>) {
   const viewer = useSocialViewer();
   const client = useAppQueryClient();
   const read = useQuery({
-    queryKey: ["blast", "me", "vesting"],
-    enabled: hasSchedule && viewer.signedIn && !viewer.sessionPending,
+    queryKey: ["blast", "me", "vesting", scope],
+    enabled: !!scope && hasSchedule && viewer.signedIn && !viewer.sessionPending,
     queryFn: async () => {
       const result = await callSocialApi(
         { getAccessToken: viewer.getAccessToken ?? (async () => null) },
@@ -52,17 +54,17 @@ export function ReceivedSchedules({ nowMs, hasSchedule }: Readonly<{ nowMs: numb
   const schedules = read.data === undefined ? undefined : schedulesPaying(read.data);
   return <section aria-labelledby="pf-received" className={styles.claimsPart}>
     <h3 className={styles.claimsH} id="pf-received">Schedules paying you</h3>
-    {read.isError ? <EmptyState compact heading={3} role="alert" title="Your schedules could not load" /> : null}
+    {read.isError ? <EmptyState action={<Button onClick={() => void read.refetch()}>Try again</Button>} compact heading={3} role="alert" title="Your schedules could not load" /> : null}
     {read.isError || schedules !== undefined ? null : <PendingPanel label="Loading your schedules" />}
     {schedules?.length === 0 ? <EmptyState compact heading={3} title="Nothing vesting to you" /> : null}
     {schedules?.length ? <div className={rowStyles.pfList}>
-      {schedules.map((schedule) => <ScheduleRow key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}
+      {schedules.map((schedule) => <ScheduleRow hidden={hidden} key={schedule.schedule_id} nowMs={nowMs} schedule={schedule} />)}
     </div> : null}
   </section>;
 }
 
 
-function ScheduleRow({ schedule, nowMs }: Readonly<{ schedule: PublicVesting; nowMs: number }>) {
+function ScheduleRow({ schedule, nowMs, hidden }: Readonly<{ hidden: boolean; schedule: PublicVesting; nowMs: number }>) {
   const symbol = schedule.coin_symbol ?? "Coin";
   // The same row shape the presale lists use: the mark, one identifier in bold, and
   // the facts on the sub line. The bold symbol already names the coin, so the amount
@@ -72,7 +74,7 @@ function ScheduleRow({ schedule, nowMs }: Readonly<{ schedule: PublicVesting; no
       <CoinMark coin={{ key: schedule.coin_type, coinType: schedule.coin_type, iconUrl: schedule.coin_icon_url }} size={28} />
       <span className={rowStyles.t}>
         <b>{symbol}</b>
-        <span className="num">{displayVestingAmount(schedule.total, schedule.coin_decimals)} · {scheduleState(schedule, BigInt(nowMs))}</span>
+        <span className="num">{hidden ? HIDDEN_AMOUNT : displayVestingAmount(schedule.total, schedule.coin_decimals)} · {scheduleState(schedule, BigInt(nowMs))}</span>
       </span>
     </Link>
   </div>;

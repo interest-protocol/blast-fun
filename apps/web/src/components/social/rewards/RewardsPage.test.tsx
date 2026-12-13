@@ -139,7 +139,6 @@ test("reward panels retain closing content but immediately remove keyboard acces
 test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
   const data: ClaimsViewData = {
     mode: "ready",
-    portfolio: "ready",
     holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
     holdingsFailed: false,
     hidden: false,

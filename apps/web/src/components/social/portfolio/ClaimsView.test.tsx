@@ -23,7 +23,6 @@ vestingHooks.deregister();
 const HOLDINGS: SocialMePresales = { created: [], positions: [], watchlist: [], coins: [], vestings: [] };
 const DATA: ClaimsViewData = {
   mode: "ready",
-  portfolio: "ready",
   holdings: HOLDINGS,
   holdingsFailed: false,
   hidden: false,
