@@ -138,10 +138,11 @@ async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLed
     const walletsByAccount = ledger.wallets.walletsForAccounts ? await ledger.wallets.walletsForAccounts(batch) : null;
     const wallets = new Map(await Promise.all(batch.map(async (id) =>
       [id, walletsByAccount?.get(id) ?? await ledger.wallets.wallets(id)] as const)));
-    const [ledgers, holdings] = await Promise.all([
-      Promise.all(batch.map(async (id) => ({ id, rows: await readPnlLedger(ledger.db, wallets.get(id)!.map((wallet) => wallet.address)) }))),
-      readWalletHoldingsBatch(db, new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]))),
-    ]);
+    const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
+    const holdings = await readWalletHoldingsBatch(db, addresses);
+    const ledgers = await Promise.all(batch.map(async (id) => ({
+      id, rows: await readPnlLedger(ledger.db, addresses.get(id)!, holdings.get(id)),
+    })));
     const assets = await readPnlAssets(db, [...new Set(ledgers.flatMap((read) => pnlAssetIds(read.rows)))]);
     const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
     for (const read of ledgers) {

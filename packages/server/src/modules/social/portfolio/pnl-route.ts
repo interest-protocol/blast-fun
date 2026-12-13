@@ -5,6 +5,7 @@ import type { SocialAccountWalletLister } from "@blast/server/modules/social/acc
 import { profileCallsignParameter } from "@blast/server/modules/social/profiles/route.ts";
 import { readPublicPortfolioOwner } from "@blast/server/modules/social/portfolio/public-route.ts";
 import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
+import { readPeriodPnl } from "./pnl-period.ts";
 import { readLifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
 
 export type SocialPnlDependencies = Readonly<{
@@ -24,6 +25,13 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
         if (!context.account) throw new TypeError("The kit loads the required account.");
         const params = new URL(context.request.url).searchParams;
         const scope = await portfolioWallets(wallets, context.account.account_id, params);
+        if (params.has("period")) {
+          const period = params.get("period");
+          if (scope.selected || params.has("card") || params.getAll("period").length !== 1 || (period !== "1w" && period !== "1m")) {
+            throw new SocialRouteError("invalid_parameter", { extra: { parameter: "period" } });
+          }
+          return context.json(await readPeriodPnl(database(), scope.wallets.map(wallet => wallet.address), now(), period));
+        }
         if (params.has("card")) {
           if (scope.selected !== null || params.getAll("card").length !== 1 || params.get("card") !== "portfolio") {
             throw new SocialRouteError("invalid_parameter", { extra: { parameter: "card" } });

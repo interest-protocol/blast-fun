@@ -22,6 +22,7 @@ import { walletSessionTokenHash } from "@blast/core/modules/social/wallet-sign-i
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
 import { seedPresaleStory } from "../../../packages/core/test/fixtures/modules/social/presales/presale-story.ts";
+import { seedTradeReceipts } from "../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { seedChainRead } from "../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { freshTestDatabase } from "../../../packages/core/test/fixtures/modules/database/template.ts";
 import { capacityFixture } from "./capacity-fixture.ts";
@@ -184,6 +185,7 @@ async function seedCurvePnl(pool: Pool, address: string): Promise<void> {
     "INSERT INTO blast_infra_fixture.wallet_sync(owner,timestamp_ms) VALUES($1,$2)",
     [address, now],
   );
+  await seedTradeReceipts(pool);
 }
 
 async function verifyPortfolio(call: SocialCall, curvePnl = false): Promise<void> {

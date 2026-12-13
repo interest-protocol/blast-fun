@@ -18,8 +18,9 @@ import {
 } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { SocialAccountWalletLister } from "@blast/server/modules/social/accounts/me-route.ts";
 import type { SocialCaller, SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { costBasisFiguresOf, readCostBasisLedgerOrNull, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { costBasisFiguresOf, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { readPortfolioVesting } from "@blast/server/modules/social/portfolio/holdings.ts";
+import { readPnlLedger } from "./pnl-ledger.ts";
 import { readWalletHoldings, walletCash, walletHoldingExactValue, walletHoldingValue } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { valueCommitments } from "@blast/server/modules/social/portfolio/position-value.ts";
@@ -78,11 +79,19 @@ export async function assemblePortfolio(
   // The public portfolio shares this read; its owner's view is the one that waits on the private reads.
   const step = readSteps(read, { public: input.trendPublicSinceMs !== undefined });
   const positionsRead = step("positions", () => readPortfolioPositions(db, addresses, nowMs));
-  const ledgerRead = input.view === "summary"
-    ? positionsRead.then((positions) => step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses, positions.map((position) => position.presale_id))))
-    : step("cost_basis", () => readCostBasisLedgerOrNull(db, addresses));
+  const walletRead = step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses)));
+  const ledgerRead = walletRead.then(wallet => step("cost_basis", () => optionalPart("coins", async () => {
+      if (input.view === "summary" && !(await positionsRead).length) return { rows: [], truncated: false };
+      if (!wallet || wallet.sync.status !== "ready") return null;
+      const settled = await readPnlLedger(db, addresses, wallet);
+      // The book keys each Blast coin by launch. Portfolio rows use its token type.
+      const ids = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h.coin_type]));
+      const key = (id: string) => ids.get(id) ?? id;
+      return { ...settled, rows: settled.rows.map(row => ({ ...row, asset_id: key(row.asset_id) })),
+        uncoveredAssets: new Set(Array.from(settled.uncoveredAssets ?? [], key)) };
+    })));
   const [wallet, prices, positions, totals, vesting, ledger, trend] = await step("parts", () => Promise.all([
-    step("coins", () => optionalPart("coins", () => readWalletHoldings(db, addresses))),
+    walletRead,
     step("prices", () => readPortfolioPrices(db)),
     positionsRead,
     step("totals", () => readPortfolioTotals(db, accountId)),

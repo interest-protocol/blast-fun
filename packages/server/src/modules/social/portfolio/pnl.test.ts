@@ -4,6 +4,7 @@ import test from "node:test";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import type { WalletHoldings } from "@blast/server/modules/social/portfolio/wallet-holdings.ts";
 import type { CostBasisRow } from "@blast/server/modules/social/portfolio/cost-basis.ts";
+import { periodResult } from "./pnl-period.ts";
 import { lifetimePnl } from "@blast/server/modules/social/portfolio/pnl.ts";
 import { readPnlLedger } from "@blast/server/modules/social/portfolio/pnl-ledger.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -261,4 +262,58 @@ test("claim costs count towards ROI but never become market prices", () => {
   const result = lifetimePnl({ rows, truncated: false }, wallet("0", "1.40"), metadata, NOW, "wallet").assets[0]!;
   assert.equal(result.invested_usd, "180.00");
   assert.deepEqual(result.last_closed_trade?.prices, [1, 2]);
+});
+
+const week = 7 * 86_400_000;
+const openingBuy = (usd: string) => row("trade_buy", "1", usd, { timestamp_ms: String(NOW - week - 1) });
+
+function historical(price?: string) {
+  return { read: async () => ({ rows: price ? [{ coin: COIN, cut: String(NOW - week), price }] : [] }) } as unknown as ReadableDatabase;
+}
+
+test("weekly realized gains include original cost while the total counts only in-period gains", async () => {
+  const rows = [openingBuy("100"), row("trade_sell", "1", "200", { timestamp_ms: String(NOW - 1) })];
+  const result = await periodResult(historical("150"), { rows, truncated: false }, wallet("0"), metadata, NOW, "1w");
+  assert.equal(result.realized_usd, "100.00");
+  assert.equal(result.unrealized_change_usd, "-50.00");
+  assert.equal(result.total_usd, "50.00");
+  assert.equal(result.capital_usd, "150.00");
+  assert.deepEqual(result.daily_usd, ["0.00", null, null, null, null, null, null, "50.00"]);
+  const missing = await periodResult(historical(), { rows, truncated: false }, wallet("0"), metadata, NOW, "1w");
+  assert.equal(missing.total_usd, null);
+  assert.equal(missing.realized_usd, "100.00");
+});
+
+test("period change subtracts before rounding, and a withdrawal cannot become a loss", async () => {
+  const rows = [openingBuy("1.004")];
+  const read = (held: string) => periodResult(historical("1.006"), { rows, truncated: false }, wallet(held, "1.006"), metadata, NOW, "1w");
+  assert.equal((await read("1")).total_usd, "0.00");
+  rows.push(row("pnl_transfer_out", "1", null, { timestamp_ms: String(NOW - 1) }));
+  assert.equal((await read("0")).total_usd, null);
+});
+
+test("a partial withdrawal keeps acquisition spend and prorates the cost of the remainder", () => {
+  const rows = [row("trade_buy", "100", "100"), row("pnl_transfer_out", "50", null)];
+  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held), metadata, NOW, "wallet").assets[0]!;
+  assert.equal(read("50").basis_usd, "50.00");
+  assert.equal(read("50").open_trade?.invested_usd, "100.00");
+  rows.push(row("trade_sell", "50", "100"));
+  const closed = read("0");
+  assert.equal(closed.invested_usd, "100.00");
+  assert.equal(closed.last_closed_trade?.invested_usd, "100.00");
+  assert.equal(closed.realized_usd, "50.00");
+});
+
+test("an equal replacement of outgoing inventory has unknown acquisition cost", () => {
+  const rows = [row("trade_buy", "10", "50"), row("pnl_transfer_out", "10", null), row("pnl_transfer_in", "10", null)];
+  assert.equal(pnl(rows, "10").totals.total_usd, null);
+  assert.equal(pnl([...rows, row("trade_sell", "10", "80")], "0").totals.realized_usd, null);
+});
+
+test("the final period mark rounds both gain components together", async () => {
+  const rows = [row("trade_buy", "2", "2", { timestamp_ms: String(NOW - week + 1) }),
+    row("trade_sell", "1", "1.004", { timestamp_ms: String(NOW - week + 2) })];
+  const result = await periodResult(historical(), { rows, truncated: false }, wallet("1", "1.004"), metadata, NOW, "1w");
+  assert.equal(result.total_usd, "0.01");
+  assert.equal(result.daily_usd.at(-1), "0.01");
 });

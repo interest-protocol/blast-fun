@@ -78,6 +78,19 @@ export type SocialPnl = Readonly<Omit<z.infer<typeof socialPnlSchema>, "assets">
 // The generator keeps the published local references and allOf presentation.
 export const pnlSchemaDefinitions = { usd: pnlUsdSchema, figures: pnlFiguresSchema };
 
+/** Owner-only. Open profit is the change in unrealized profit over the selected interval. */
+export const periodPnlSchema = z.strictObject({
+  period: z.enum(["1w", "1m"]),
+  start_ms: z.number().int().nonnegative(),
+  end_ms: z.number().int().nonnegative(),
+  realized_usd: pnlUsdSchema,
+  unrealized_change_usd: pnlUsdSchema,
+  total_usd: pnlUsdSchema,
+  capital_usd: pnlUsdSchema,
+  daily_usd: z.array(pnlUsdSchema).max(31),
+});
+export type PeriodPnl = z.infer<typeof periodPnlSchema>;
+
 export const SOCIAL_PNL_PATH = "/api/social/me/pnl";
 
 export function socialPublicPnlPath(callsign: string): string {
