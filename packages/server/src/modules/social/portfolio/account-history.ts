@@ -63,6 +63,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
     q.symbol AS quote_symbol, q.decimals AS quote_decimals,
     coalesce(s.quote_type, a.quote_type) AS quote_type, coalesce(s.quote_amount, a.quote_amount)::text AS quote_atoms,
     CASE WHEN s.checkpoint IS NOT NULL THEN 'wallet' WHEN a.kind IN ('trade_buy','trade_sell') THEN 'gross' END AS settlement, a.quote_refund::text AS refund_atoms,
+    coverage.first_checkpoint::text AS transfers_from,
     a.venue, a.counterparty, (CASE WHEN s.checkpoint IS NOT NULL THEN s.usd_value ELSE a.usd_value END)::text AS usd_value,
     concat_ws(':', a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part) || '.' || md5(a.activity_id) AS cursor
   FROM unnest($1::text[]) AS w(address)
@@ -98,6 +99,7 @@ export async function accountHistory(db: ReadableDatabase, addresses: readonly s
   LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s ON a.kind IN ('trade_buy','trade_sell')
     AND a.checkpoint <= $5::bigint
     AND (a.checkpoint,a.tx_slot,a.event_slot,a.part)=(s.checkpoint,s.tx_slot,s.event_slot,s.part)
+  LEFT JOIN chain_read_v1.blast_pnl_receipt_coverage coverage ON coverage.coin_type = a.coin_type AND coverage.first_checkpoint <= $5::bigint
   LEFT JOIN chain_read_v1.coins q ON q.coin_type=coalesce(s.quote_type, a.quote_type)
   ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC, md5(a.activity_id) DESC
   LIMIT $4`, [wallets, market, presale, HISTORY_LIMIT + 1, receipts,
