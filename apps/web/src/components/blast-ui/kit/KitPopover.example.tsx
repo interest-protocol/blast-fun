@@ -1,3 +1,4 @@
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { KitExample } from "./catalog/example.ts";
 import {
   FeedbackIcon,
@@ -21,10 +22,10 @@ const examples: KitExample[] = [
       <div className={styles.bar}>
         <div className="am-host">
           <KitMenu defaultOpen>
-            <KitMenuTrigger aria-label="Account" className="am-b press">
+            <KitMenuTrigger aria-label="Account" className={kitSlots.accountTrigger}>
               <ProfileIcon />
             </KitMenuTrigger>
-            <KitMenuPopup aria-label="Account" className="am" id="acct-menu">
+            <KitMenuPopup aria-label="Account" className={kitSlots.accountMenu} id="acct-menu">
               <KitMenuLinkItem href="/profile" icon={<ProfileIcon />}>
                 Profile
               </KitMenuLinkItem>
@@ -41,7 +42,7 @@ const examples: KitExample[] = [
                 Feedback
               </KitMenuLinkItem>
               <KitMenuSeparator />
-              <KitMenuItem className="am-out" icon={<LogOutIcon />}>
+              <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />}>
                 Log out
               </KitMenuItem>
             </KitMenuPopup>

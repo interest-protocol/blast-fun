@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { coinBrand } from "../coin-brand.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
 import { ringPath } from "./ring-geometry.ts";
@@ -193,7 +194,7 @@ export function TileRing({ form, progress, ...tile }: TileRingProps) {
     <span aria-hidden={line || undefined} className={ring.wrap}>
       <Tile {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed />
       {fill !== null ? (
-        <svg {...label} {...ringColor(fill)} className={`lr-rsvg ${ringColor(fill).className}`} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
+        <svg {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />
           {fill > 0 ? <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} /> : null}
         </svg>

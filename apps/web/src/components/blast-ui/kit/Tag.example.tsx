@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./Tag.example.module.css";
 import { BlastTag, HotTag, Tag, VerifiedMark } from "./Tag.tsx";
@@ -33,7 +34,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 80,
     render: () => (
-      <div className={`k-card m list ${styles.lane}`}>
+      <div className={clsx("k-card m list", styles.lane)}>
         <a className="k-row m lr-rich" href="#rad">
           <span className="k-row-main">
             <span className="lr-l1">
@@ -52,7 +53,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={`k-card list ${styles.lane}`}>
+      <div className={clsx("k-card list", styles.lane)}>
         <div className="k-row lr2">
           <span className="k-row-main">
             <span className="lr2-l1">
@@ -73,7 +74,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 80,
     render: () => (
-      <div className={`k-card m list ${styles.lane}`}>
+      <div className={clsx("k-card m list", styles.lane)}>
         <a className="k-row m lr-rich" href="#ember">
           <span className="k-row-main">
             <span className="lr-l1">
@@ -92,7 +93,7 @@ const examples: KitExample[] = [
     frame: "desktop",
     height: 80,
     render: () => (
-      <div className={`k-card list ${styles.lane}`}>
+      <div className={clsx("k-card list", styles.lane)}>
         <div className="k-row lr2">
           <span className="k-row-main">
             <span className="lr2-l1">

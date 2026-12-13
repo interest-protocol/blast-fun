@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { useRef, useState } from "react";
 
 import { FieldBox, FieldBoxInput } from "./Field.tsx";
@@ -11,7 +12,7 @@ export function AddressPasteExample({ initial = "" }: Readonly<{ initial?: strin
   const [to, setTo] = useState(initial);
   const input = useRef<HTMLInputElement>(null);
   return (
-    <FieldBox className="ws-to" element="div">
+    <FieldBox className={kitSlots.walletRecipient} element="div">
       <FieldBoxInput aria-label="To address or name.sui" autoComplete="off" onChange={(event) => setTo(event.currentTarget.value)}
         placeholder="To: 0x… or name.sui" ref={input} spellCheck={false} value={to} />
       <PasteChip target={input} value={to} />

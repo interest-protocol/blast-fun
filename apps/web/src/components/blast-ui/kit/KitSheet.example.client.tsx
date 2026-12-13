@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "./KitSheet.tsx";
 
 // As on the board, a wallet sheet opens with focus on its main action.
@@ -20,7 +21,7 @@ export function DepositSheetExample() {
           title="Deposit"
         />
         <div className="k-actions">
-          <KitSheetClose className="k-btn pri xl">
+          <KitSheetClose className={kitSlots.primaryAction}>
             <svg aria-hidden="true" fill="none" height="18" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" viewBox="0 0 24 24" width="18">
               <path d="m5 12.5 4.5 4.5L19 7.5" />
             </svg>
