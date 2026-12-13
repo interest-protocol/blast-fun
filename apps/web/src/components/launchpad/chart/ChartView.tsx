@@ -572,18 +572,7 @@ function useTradersShown() {
   }] as const;
 }
 
-/**
- * The coin page's chart: one row of controls, including the unit, range and Traders.
- * Status messages sit below the plot so they leave candles and volume visible.
- */
-function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
-  const coin = useContext(ChartCoin);
-  const phone = usePhoneLayout();
-  const pageRanges = useContext(CoinPageRanges);
-  const ranges = pageRanges || (phone && coin !== null);
-  const [traders, setTraders] = useTradersShown();
-  const { source, quoteUsd, marketCap, geometry } = view;
-  const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
+function useChartExpansion() {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState<HTMLDialogElement | null>(null);
@@ -602,17 +591,46 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
       expanded.close();
     };
   }, [expanded]);
+  const toggle = () => setExpanded(expanded ? null : dialog.current);
+  const closed = () => {
+    // The trigger travels with the toolbar. On Escape the browser tries to
+    // restore focus before the toolbar is back in the page.
+    if (dialog.current?.open) return;
+    setExpanded(null);
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  };
+  return { dialog, trigger, expanded, toggle, closed };
+}
+
+function ExpandChartButton({ expansion, phone }: Readonly<{ expansion: ReturnType<typeof useChartExpansion>; phone: boolean }>) {
+  const { expanded, trigger, toggle } = expansion;
+  return <IconButton ref={trigger} size={phone ? "touch" : "md"} className={styles.expand}
+    aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
+    onClick={toggle}>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} />
+    </svg>
+  </IconButton>;
+}
+
+/**
+ * The coin page's chart: one row of controls, including the unit, range and Traders.
+ * Status messages sit below the plot so they leave candles and volume visible.
+ */
+function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
+  const coin = useContext(ChartCoin);
+  const phone = usePhoneLayout();
+  const pageRanges = useContext(CoinPageRanges);
+  const ranges = pageRanges || (phone && coin !== null);
+  const [traders, setTraders] = useTradersShown();
+  const { source, quoteUsd, marketCap, geometry } = view;
+  const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
+  const expansion = useChartExpansion();
   return <><CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        <CompactFilters view={view} ranges={ranges} phone={phone} portal={expanded} />
-        {pageRanges && <IconButton ref={trigger} size={phone ? "touch" : "md"} className={styles.expand}
-          aria-label={expanded ? "Exit full screen" : "Full screen"} aria-haspopup="dialog"
-          onClick={() => setExpanded(expanded ? null : dialog.current)}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d={expanded ? "M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" : "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"} />
-          </svg>
-        </IconButton>}
+        <CompactFilters view={view} ranges={ranges} phone={phone} portal={expansion.expanded} />
+        {pageRanges && <ExpandChartButton expansion={expansion} phone={phone} />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
@@ -620,13 +638,8 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>
-    {pageRanges && <dialog ref={dialog} className={styles.fullChart} aria-label={source.symbol + " chart"}
-      onClose={() => {
-        // The invoker is part of the moved toolbar. Native focus return fires
-        // before it is back in the page on an Escape dismissal.
-        setExpanded(null);
-        requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
-      }} />}
+    {pageRanges && <dialog ref={expansion.dialog} className={styles.fullChart}
+      aria-label={source.symbol + " chart"} onClose={expansion.closed} />}
   </>;
 }
 
@@ -714,7 +727,8 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     // mid-delivery. Batch dock and warning changes in the next frame.
     let pending: number | undefined;
     const resize = new ResizeObserver(() => {
-      pending ??= window.requestAnimationFrame(() => {
+      if (pending !== undefined) return;
+      pending = window.requestAnimationFrame(() => {
         pending = undefined;
         measure();
       });

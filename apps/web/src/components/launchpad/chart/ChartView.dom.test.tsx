@@ -495,3 +495,41 @@ test("a phone measures a resized trade dock without adding a connection notice",
   }
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });
+
+test("the Coin chart moves its existing plot in and out of full screen and can unmount there", async () => {
+  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <CoinPageRanges value>
+        <ChartView compact
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges>
+    </AppRouterContext>));
+    const dialog = container.querySelector("dialog")!;
+    const frame = container.querySelector("[data-compact-chart]")!;
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Full screen"]')!;
+    const parent = frame.parentElement;
+    // jsdom does not implement the browser's top layer.
+    dialog.showModal = () => { dialog.open = true; };
+    dialog.close = () => { dialog.open = false; };
+    await act(async () => trigger.click());
+    assert.equal(dialog.open, true);
+    assert.equal(dialog.querySelector("[data-compact-chart]"), frame);
+    assert.equal(trigger.getAttribute("aria-label"), "Exit full screen");
+    await act(async () => trigger.click());
+    assert.equal(dialog.open, false);
+    assert.equal(frame.parentElement, parent);
+    await act(async () => trigger.click());
+    assert.equal(dialog.open, true);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
