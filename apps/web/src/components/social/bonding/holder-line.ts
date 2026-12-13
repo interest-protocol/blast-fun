@@ -6,7 +6,9 @@ import { readableUsd } from "#web/lib/market-format.ts";
 export type HeldCoin = Pick<PnlAsset, "basis_usd" | "tracked_balance">;
 
 /** "Entry cap $12K · +$340 · +600%": the entry price scaled to today’s supply, and the P&L at today's. */
-export type HolderLine = Readonly<{ value: string; basis: null; entry?: never; pnl?: never; percent?: never; tone?: never }> | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
+export type HolderLine =
+  | Readonly<{ value: string; basis: null; entry?: never; pnl?: never; percent?: never; tone?: never }>
+  | Readonly<{ value: string; basis: string; entry: string; pnl: string; percent: string; tone: "up" | "down" | "flat" }>;
 
 /**
  * The holder's entry and P&L in market-cap terms. The average cost per coin times the supply in
@@ -25,6 +27,10 @@ export function holderLine(held: HeldCoin | null | undefined, supplyAtoms: bigin
   if (!basis?.n) return { value: readableUsd(exactText(value)), basis: null };
   const entry = divideExact(multiplyExact(basis, supply), balance);
   if (!entry) return null;
+  return openPosition(value, basis, entry);
+}
+
+function openPosition(value: Exact, basis: Exact, entry: Exact): HolderLine | null {
   const gain = subtractExact(value, basis);
   const loss = gain ? null : subtractExact(basis, value);
   const move = gain ?? loss;
