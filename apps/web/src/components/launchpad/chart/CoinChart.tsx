@@ -105,7 +105,7 @@ export function CoinChart({
     stream.current?.stop();
     stream.current = null;
     handoff.current = undefined;
-    const next = commit(choice);
+    const next = commit(choice, true, overview ?? controls);
     setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
 

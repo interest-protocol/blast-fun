@@ -108,7 +108,10 @@ export function useCoinChartControls(compact: boolean | undefined, initialContro
     }
     return next;
   }
-  function commit(choice: ChartControls, remember = true): ChartControls {
+  function commit(choice: ChartControls, remember = true, displayed = controls): ChartControls {
+    // Launch should return to this coin's visible overview, which can be coarser than
+    // the underlying read. Keep that fit local to the visit, out of shared preferences.
+    if (remember && displayed.range === "all" && choice.range !== "all") overrides.current.set("all", displayed.interval);
     const next = resolve(choice, remember);
     if (remember && live && next.range === controls.range && next.range !== "live") overrides.current.set(next.range, next.interval);
     if (remember && compact && next.range !== "live") saveChartControls(controls, next, live);
