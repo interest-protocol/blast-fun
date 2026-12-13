@@ -80,6 +80,11 @@ export function pnlCardDescription({ callsign, figures, asset, wallet }: PnlCard
   return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL since launch ${pnlFigure(figures.total_usd).text}.${asset?.tracked_balance === "0" ? " Closed position." : ""}`;
 }
 
+function cardTitle({ asset, wallet }: PnlCard) {
+  if (asset) return `$${asset.symbol}`;
+  return wallet ? "BLAST LAUNCHES · WALLET PnL" : "ACCOUNT PnL";
+}
+
 /** Social artwork stays focused on the result; the profile holds the accounting detail. */
 export function pnlCardSvg(card: PnlCard, style: PnlCardStyle = { meme: "auto" }): string {
   if (!canCreatePnlCard(card.figures)) throw new Error("PnL is incomplete. Wait for prices and history to update.");
@@ -91,7 +96,7 @@ export function pnlCardSvg(card: PnlCard, style: PnlCardStyle = { meme: "auto" }
   const resultColor = ink[total.tone ?? "paper"];
   const meme = cardMeme(total.tone, template.value, style.meme);
   const headline = MEME_CAPTIONS[meme];
-  const title = card.asset ? `$${card.asset.symbol}` : card.wallet ? "WALLET PnL" : "ACCOUNT PnL";
+  const title = cardTitle(card);
   const callsign = referralCallsign(card.callsign);
   const text = (x: number, y: number, size: number, fill: string, value: string, width = 1060) => svgText(x, y, size, fill, value, {
     weight: 700, length: [...value].length * size * 0.65 > width ? width : undefined,

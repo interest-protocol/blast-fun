@@ -43,7 +43,6 @@ import { SaleView } from "../../../src/components/presale-pages/SaleView.tsx";
 import { SaleAside } from "../../../src/components/presale-pages/SaleAside.tsx";
 import { PresalesList } from "../../../src/components/presale-pages/PresalesList.tsx";
 import { ProfileSectionsCard } from "../../../src/components/social/profile/ProfileTabs.tsx";
-import profileStyles from "../../../src/components/social/profile/Profile.module.css";
 import { InvitesPage } from "../../../src/components/social/referrals/InvitesPage.tsx";
 import { ProfileFollow } from "../../../src/components/social/profile/ProfileFollow.tsx";
 import { CompetitionHero } from "../../../src/components/social/competitions/CompetitionHeader.tsx";
@@ -259,7 +258,18 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
     portfolio_public: !own,
   };
   if (variant === "loading") return <SignedIn><ProfileSkeleton callsign={profile.callsign} nowMs={NOW} own={own} profile={profile} /></SignedIn>;
-  const portfolio = variant === "empty" ? { ...PORTFOLIO, coins: [] } as typeof PORTFOLIO : PORTFOLIO;
+  const portfolio = {
+    ...PORTFOLIO,
+    coins: variant === "empty" ? [] : PORTFOLIO.coins?.map((coin) => coin.symbol === "KSTL"
+      ? { ...coin, value_usd: "200.00" }
+      : { ...coin, symbol: "EXT", coin_type: "0xe::coin::EXT" }) ?? [],
+  };
+  const pnl = {
+    ...PROFILE_PNL,
+    assets: PROFILE_PNL.assets.map((item) => item.symbol === "KSTL"
+      ? { ...item, coin_type: proofCoinTypes.KSTL, tracked_balance: "649500000000000", icon_url: null }
+      : { ...item, coin_type: proofCoinTypes.LUMN }),
+  };
   return <SignedIn><ProfileScreen
     data={{
       own,
@@ -271,7 +281,7 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
         quickSell: () => ({ held: true, disabled: true, onSell: noop }),
       } : undefined,
       claimable: own && variant !== "empty" ? "32.00" : null,
-      pnl: { status: "ready", value: PROFILE_PNL },
+      pnl: variant === "error" ? { status: "error" } : { status: "ready", value: variant === "empty" ? { ...pnl, assets: [], totals: { realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" } } : pnl },
       publicPortfolio: own ? { status: "none" } : { status: "ready", value: portfolio },
     }}
     nowMs={NOW}

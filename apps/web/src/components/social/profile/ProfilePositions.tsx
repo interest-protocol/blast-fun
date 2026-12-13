@@ -57,7 +57,9 @@ function PositionList({ coins, action, empty }: Readonly<{
   const { big, small } = useMemo(() => split(coins.filter((coin) =>
     (coin.symbol + " " + coin.name).toLowerCase().includes(query.toLowerCase().trim()))), [coins, query]);
   if (coins.length === 0) return <>{empty}</>;
-  const visible = dust || query.trim() ? [...big, ...small] : big;
+  const expanded = dust || Boolean(query.trim());
+  const showSmall = small.length > 0 && !expanded;
+  const visible = expanded ? [...big, ...small] : big;
   const page = visible.slice(0, shown);
   return (
     <>
@@ -67,10 +69,10 @@ function PositionList({ coins, action, empty }: Readonly<{
       }} /> : null}
       {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
       {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} />)}
-      {visible.length > shown || (small.length > 0 && !dust && !query.trim()) ? (
+      {visible.length > shown || showSmall ? (
         <ProfileListEnd>
           {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
-          {small.length > 0 && !dust && !query.trim()
+          {showSmall
             ? <KitButton onClick={() => setDust(true)} size="sm" variant="text">Show {small.length} small</KitButton>
             : null}
         </ProfileListEnd>

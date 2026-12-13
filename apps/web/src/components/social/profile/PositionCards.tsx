@@ -1,7 +1,8 @@
 "use client";
 
 import { lazy, Suspense, useState } from "react";
-import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { PnlCard } from "./pnl-card";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
@@ -25,7 +26,7 @@ export function PositionCards({ callsign, pnl, coins }: Readonly<{
   coins: readonly PortfolioCoin[];
 }>) {
   const [selected, setSelected] = useState("");
-  const [card, setCard] = useState<PnlAsset | null>(null);
+  const [card, setCard] = useState<PnlCard | null>(null);
   const assets = cardPositions(pnl, coins);
   const current = assets.find((asset) => asset.coin_type === selected) ?? assets[0];
   if (!current) return null;
@@ -36,9 +37,9 @@ export function PositionCards({ callsign, pnl, coins }: Readonly<{
         {asset.symbol} · {asset.tracked_balance === "0" ? "Closed" : "Open"} · {pnlFigure(asset.total_usd).text}
       </option>)}
     </SelectField>
-    <KitButton aria-haspopup="dialog" size="sm" onClick={() => setCard(current)}>Coin card</KitButton>
+    <KitButton aria-haspopup="dialog" size="sm" onClick={() => setCard({ callsign, asset: current, figures: current, wallet: true })}>Coin card</KitButton>
     {card ? <Suspense fallback={<PnlCardLoading onClose={close} />}>
-      <PnlCardSheet card={{ callsign, asset: card, figures: card, wallet: true }} onClose={close} />
+      <PnlCardSheet card={card} onClose={close} />
     </Suspense> : null}
   </ProfileListEnd>;
 }

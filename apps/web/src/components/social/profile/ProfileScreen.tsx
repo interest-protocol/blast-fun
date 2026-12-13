@@ -35,7 +35,7 @@ import { LockIcon } from "./ProfileIcons";
 import { ProfileConnectionStats } from "./ProfileConnectionStats";
 import { ProfileFollow } from "./ProfileFollow";
 import { ProfileRecordCard } from "./ProfileRecordCard";
-import { ProfileSectionsCard } from "./ProfileTabs";
+import { ProfileSectionsCard, type ProfileHoldings } from "./ProfileTabs";
 import styles from "./Profile.module.css";
 import type { Loadable } from "./use-profile-data";
 
@@ -124,6 +124,12 @@ function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
   );
 }
 
+function holdingsFor(profile: ProfileScreenProfile, data: ProfileScreenData, pnl: Loadable<SocialPnl>): ProfileHoldings | null {
+  if (data.own) return { kind: "own", portfolio: data.ownerPortfolio, pnl, callsign: profile.callsign };
+  if (!profile.portfolio_public) return null;
+  return { kind: "public", name: personName(profile), portfolio: data.publicPortfolio ?? { status: "none" } };
+}
+
 export function ProfileScreen({
   profile,
   data,
@@ -155,9 +161,7 @@ export function ProfileScreen({
           {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
           <ProfileSectionsCard
             callsign={profile.callsign}
-            holdings={own
-              ? { kind: "own", portfolio: data.ownerPortfolio, pnl, callsign: profile.callsign }
-              : profile.portfolio_public ? { kind: "public", name, portfolio: data.publicPortfolio ?? { status: "none" } } : null}
+            holdings={holdingsFor(profile, data, pnl)}
             loading={loading}
             nowMs={nowMs}
             own={own}

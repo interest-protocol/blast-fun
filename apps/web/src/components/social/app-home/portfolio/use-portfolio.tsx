@@ -469,7 +469,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     hidden,
     address,
     coins,
-    commitments: portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null,
+    commitments: readyCommitments(portfolio),
     retryHoldings: () => { void refresh(); void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() }); },
     desktop,
     phone,
@@ -479,6 +479,10 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     setOpen,
     toggle: () => setOpen(!open),
   };
+}
+
+function readyCommitments(portfolio: SocialPortfolio | null) {
+  return portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null;
 }
 
 function hasPricedSubtotal(state: PortfolioSummaryState, hidden: boolean): boolean {
