@@ -417,6 +417,47 @@ async function assertEventually(check: () => boolean, what: string | (() => stri
   }
 }
 
+test("phone: the shared header puts Sound in the account menu and keeps bare, tappable controls", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "/settings", signedIn: true, reducedMotion: true });
+  const header = page.locator("[data-shell-topbar]");
+  const profile = header.getByRole("button", { name: "Account menu" });
+  await profile.waitFor();
+  assert.equal(await header.getByRole("button", { name: /^Sound,/ }).count(), 0);
+  for (const control of [profile, header.getByLabel(/^Notifications/)]) {
+    const appearance = await control.evaluate(node => {
+      const style = getComputedStyle(node);
+      const { width, height } = node.getBoundingClientRect();
+      return [style.backgroundColor, style.backgroundImage, style.boxShadow, width >= 44, height >= 44];
+    });
+    assert.deepEqual(appearance, ["rgba(0, 0, 0, 0)", "none", "none", true, true]);
+  }
+  await profile.tap();
+  await page.getByRole("menuitem", { name: "Sound", exact: true }).tap();
+  const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
+  await sheet.getByRole("switch", { name: "Sound effects" }).waitFor();
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await profile.and(page.locator(":focus")).waitFor();
+});
+
+test("phone: the shared header offers guest Sound on narrow screens with a mouse", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", path: "/settings", reducedMotion: true });
+  const header = page.locator("[data-shell-topbar]");
+  const speaker = page.getByRole("button", { name: /^Sound,/ });
+  const profile = header.getByRole("button", { name: "Profile menu" });
+  await speaker.waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await profile.waitFor();
+  assert.equal(await speaker.count(), 0);
+  await profile.click();
+  assert.equal(await page.getByRole("menuitem", { name: "Log out" }).count(), 0);
+  await page.getByRole("menuitem", { name: "Sound", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await profile.and(page.locator(":focus")).waitFor();
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await speaker.waitFor();
+});
+
 test("phone: Sound keeps its header, separates previews from preferences and restores focus", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").first().waitFor();
