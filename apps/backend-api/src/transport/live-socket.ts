@@ -459,6 +459,9 @@ const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | 
 export function createLiveSocket(options: LiveSocketOptions) {
   const sockets = new Set<Socket>();
   const waiting = new Map<Socket, LiveTicket>();
+  // Only one pending claim per signed nonce on this process. Redis still enforces
+  // single use across instances, including after this in-flight entry is released.
+  const pendingNonces = new Set<string>();
   let admitting = 0;
   const addresses = new Map<string, Address>();
   let draining = false;
@@ -682,7 +685,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const data = ws.data;
     // A socket closed while Redis answers frees its reservation now, not when the claim settles.
     unreserve(data);
-    waiting.delete(ws);
+    const queued = waiting.get(ws);
+    if (queued) {
+      waiting.delete(ws);
+      pendingNonces.delete(queued.nonce);
+    }
     if (!sockets.delete(ws)) {
       return;
     }
@@ -806,7 +813,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.homeLaneTraderStats = next.homeLaneTraderStats;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
-    if (next.pools.length || next.tradeCues || next.swapCoin) {
+    if (nextHeld.size || next.swapCoin) {
       data.canResumeCues = false;
     }
   };
@@ -1073,6 +1080,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     void admit(ws, ticket)
       .catch(() => shut(ws, LIVE_CLOSE.busy))
       .finally(() => {
+        pendingNonces.delete(ticket.nonce);
         admitting--;
         const next = waiting.entries().next().value;
         if (next && !draining) {
@@ -1097,15 +1105,17 @@ export function createLiveSocket(options: LiveSocketOptions) {
         ws.data.site.siteOrigin,
       );
       ws.data.ticket = "";
-      if (!ticket) {
+      if (!ticket || pendingNonces.has(ticket.nonce)) {
         return shut(ws, LIVE_CLOSE.ticket);
       }
+      if (waiting.size >= ACTIVITY_HINT_STREAM_BUDGET.maxClients) {
+        return shut(ws, LIVE_CLOSE.busy);
+      }
+      pendingNonces.add(ticket.nonce);
       if (admitting < 16) {
         startAdmission(ws, ticket);
-      } else if (waiting.size < ACTIVITY_HINT_STREAM_BUDGET.maxClients) {
-        waiting.set(ws, ticket);
       } else {
-        shut(ws, LIVE_CLOSE.busy);
+        waiting.set(ws, ticket);
       }
     },
     message(ws, message) {

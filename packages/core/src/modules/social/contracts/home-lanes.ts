@@ -110,7 +110,7 @@ export const homeLaneStatSchema = z.object({
   dv: volumeObservation.optional(),
   /** Covered five-minute market volume, in the same format as dv. */
   rv: volumeObservation.optional(),
-  /** Each window's committed [buys, sells], from the coin's `coin_stats`. */
+  /** Each window's committed [buys, sells], from `coin_stats` or the live curve's opening snapshot. */
   n: z.object({ "5m": trades, "1h": trades, "6h": trades, "24h": trades }).partial().optional(),
   /** When `n` was counted: a stat whose time moves on without new counts keeps this one. */
   nt: ms.optional(),
@@ -330,7 +330,7 @@ const stage = (value: string | null) => CURVE_STAGES.indexOf(value as CurveStage
 const later = (a: HomeLaneStat["l"], b: HomeLaneStat["l"]) => stage(b) > stage(a) ? b : a;
 
 /** Each window's [buys, sells] the frame counts; 24h falls back to the day window. */
-function tradeCounts(frame: CoinStatsFrame): Partial<Record<HomeWindow, [number, number]>> {
+export function homeLaneTradeCounts(frame: Pick<CoinStatsFrame, "windows" | "window_24h">): Partial<Record<HomeWindow, [number, number]>> {
   const n: Partial<Record<HomeWindow, [number, number]>> = {};
   for (const window of HOME_WINDOWS) {
     const each = frame.windows?.[window];
@@ -505,7 +505,7 @@ export function homeLaneStatOf(frame: CoinStatsFrame, buckets: HomeLaneBuckets =
   const volume = frame.volume_24h;
   const dayUsd = coveredUsd.nullable().safeParse(volume?.usd);
   const recentUsd = coveredUsd.nullable().safeParse(frame.volume_5m?.usd);
-  const n = tradeCounts(frame);
+  const n = homeLaneTradeCounts(frame);
   const dev = frame.health;
   const hasDev = dev?.dev_bps !== undefined || dev?.dev_sold !== undefined;
   return {
@@ -575,9 +575,18 @@ export function isOlderHomeLaneStat(current: HomeLaneStat, next: HomeLaneStat): 
  */
 export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeLaneStat): HomeLaneStat {
   if (!current) return ringed(next);
-  if (isOlderHomeLaneStat(current, next)) return ringed(withHomeLaneObservations(current, next));
+  if (isOlderHomeLaneStat(current, next)) {
+    const kept = withHomeLaneObservations(current, next);
+    // A read's price time can move backwards as a real price replaces the clock fallback.
+    if (!current.k && !next.k && current.l === "live" && next.l === "live" && next.n && (next.nt ?? -1) > (current.nt ?? -1)) {
+      return ringed({ ...kept, n: next.n, nt: next.nt });
+    }
+    return ringed(kept);
+  }
   const l = later(current.l, next.l);
   const { w, wu } = mergedWindows(current, next);
+  // A curve snapshot dates the counts independently of the market checkpoint.
+  const counted = next.n && (!current.n || (next.nt ?? -1) >= (current.nt ?? -1)) ? next : current;
   const newer = { ...withHomeLaneObservations(next, current) };
   delete newer.wu;
   return {
@@ -591,7 +600,7 @@ export function mergeHomeLaneStat(current: HomeLaneStat | undefined, next: HomeL
     m: next.m ?? current.m,
     w,
     ...lastTrade(current.a, next.a),
-    ...(next.n ? { n: next.n, nt: next.nt } : current.n ? { n: current.n, nt: current.nt } : {}),
+    ...(counted.n ? { n: counted.n, nt: counted.nt } : {}),
     ...(next.dw || current.dw ? { dw: [next.dw?.[0] ?? current.dw?.[0] ?? null, next.dw?.[1] ?? current.dw?.[1] ?? null] } : {}),
     ...latestTraderStats(current, next),
   };

@@ -27,7 +27,12 @@ export function liveBrowserBucket(secret: string, origin: string, cookie: string
 
 export function mintLiveTicket(secret: string, origin: string, now = Date.now(), browser?: string) {
   const ticket: LiveTicket = { nonce: randomBytes(16).toString("base64url"), expiresAtMs: now + LIVE_TICKET_TTL_MS, origin };
-  const payload = Buffer.from(JSON.stringify({ v: 1, exp: ticket.expiresAtMs, n: ticket.nonce, o: origin, b: browser })).toString("base64url");
+  const encode = (b?: string) => Buffer.from(JSON.stringify({ v: 1, exp: ticket.expiresAtMs, n: ticket.nonce, o: origin, b })).toString("base64url");
+  // Preserve the wire bound used by older browsers and relays. A long site origin
+  // that fits only without the browser field keeps the original address budget.
+  const scoped = encode(browser);
+  const payload = scoped.length > 256 && browser ? encode() : scoped;
+  if (payload.length > 256) throw new RangeError("Site origin exceeds the live ticket limit.");
   return { ...ticket, ticket: `${payload}.${sign(secret, payload).toString("base64url")}` };
 }
 
