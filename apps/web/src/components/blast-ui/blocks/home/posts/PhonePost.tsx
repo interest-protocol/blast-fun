@@ -13,6 +13,8 @@ import { ReplyIcon, RocketIcon, ShareIcon, SharedIcon } from "./post-icons.tsx";
 import { coinWords, rocketWords, replyWords, type PostCoin, type PostHandlers, type PostView } from "./post.ts";
 import styles from "./PostsPanel.module.css";
 import standout from "../Standout.module.css";
+import { Curve } from "./DesktopPost.tsx";
+import { TradeDisclosure } from "./TradeDisclosure.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
 
 /** A tile takes only the four tile tints; a buyer tint falls back to the key's own. */
@@ -49,7 +51,9 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
           {post.text ?? post.head ?? ""}
         </Button>
         {post.coin ? <CoinLine coin={post.coin} /> : null}
+        {post.coin?.curve != null ? <Curve percent={post.coin.curve} /> : null}
         <PhoneActions handlers={handlers} post={post} />
+        <TradeDisclosure handlers={handlers} post={post} />
         {post.open && post.replies ? <PostRepliesRegion form="phone" handlers={handlers} id={post.id} replies={post.replies} /> : null}
       </div>
     </article>
@@ -81,7 +85,7 @@ function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: P
 }
 
 /** The coin line (`hp-coin`): tile, ticker, market cap (its digits roll on a live update) and the day's change. */
-function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
+export function CoinLine({ coin }: Readonly<{ coin: PostCoin }>) {
   const figure = coin.marketCap ?? coin.price;
   return (
     <Link aria-label={coinWords(coin, "phone")} className="hp-coin" href={coin.href}>
