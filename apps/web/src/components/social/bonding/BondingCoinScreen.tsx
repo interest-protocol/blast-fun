@@ -616,10 +616,19 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
   };
 }
 
-function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
+/**
+ * The coin's live stats, and whether the page is listening for them.
+ *
+ * `report` is the one caller that owns the page's listening flag. `useReportListening` sets a
+ * single boolean and clears it on unmount -- it does not count its callers -- so a second reporter
+ * on the same page would clear the flag when it unmounted while the first was still listening, and
+ * every market read on the page would fall from its 60 s pace to 15 s. Other callers take the same
+ * stats from the same tab socket with `report: false`.
+ */
+function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null, report = true) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
   const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
-  useReportListening(live.live);
+  useReportListening(report && live.live);
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
@@ -1010,7 +1019,9 @@ function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
   // The same subscription `CoinMarket` makes, on the tab's one socket: `tabMarketStream` keeps a
   // single hub per tab, so a second listener for the same coin costs a callback, not a connection.
   // Gated the same way too, so the panel and the header never disagree about whether the feed is on.
-  const { stats } = useConfirmedCoinStats(view.identity.coinType, page.confirmed, poolKey, checkpoint, expected);
+  // It does not report the listening flag: the header owns that, and two reporters would clear it
+  // between them (see `useConfirmedCoinStats`).
+  const { stats } = useConfirmedCoinStats(view.identity.coinType, page.confirmed, poolKey, checkpoint, expected, false);
   const { coin } = useHomeCoin(view.identity.coinType, null);
   const market = useHomeCoinMarket(view.identity.coinType, null);
   if (!coin) return null;
