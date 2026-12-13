@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { bpsOrNull } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 
@@ -80,15 +81,6 @@ export type LiveCoinStats = Readonly<{
  * Keeping the frame's own shape is also why nothing here needs changing when the reader adds a
  * field -- the schema already carries it.
  */
-/**
- * A move in basis points, which the reader sends as a signed string ("-2124") and the schema keeps
- * as one. The conversion is arithmetic, not validation: `signedAtomicSchema` has already settled
- * that it is a signed whole number of at most 80 characters.
- */
-function bps(value: string | null | undefined): number | null {
-  return value === null || value === undefined ? null : Number(value);
-}
-
 export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
   /** The frame's own window type, so a field the reader adds needs no second declaration here. */
   const windowOf = (window: NonNullable<CoinStatsFrame["windows"]>["5m"]): LiveWindow => ({
@@ -98,7 +90,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     sells: window?.sells ?? null,
     trades: window?.trades ?? null,
     volumeUsd: window?.volume_usd ?? null,
-    changeBps: bps(window?.change_bps),
+    changeBps: bpsOrNull(window?.change_bps),
   });
   const windows = frame.windows ?? null;
   const health = frame.health ?? null;
@@ -123,7 +115,7 @@ export function liveCoinStats(frame: CoinStatsFrame): LiveCoinStats {
     windows: { "5m": windowOf(windows?.["5m"]), "1h": windowOf(windows?.["1h"]), "24h": windowOf(windows?.["24h"]) },
     volumeUsd: frame.volume_24h?.usd ?? null,
     volumeComplete: frame.volume_24h?.usd_complete !== false,
-    changeBps: bps(frame.market?.change_24h_bps),
+    changeBps: bpsOrNull(frame.market?.change_24h_bps),
   };
 }
 

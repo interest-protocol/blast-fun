@@ -23,6 +23,23 @@ function frame(checkpoint: number, extra: Record<string, unknown> = {}): CoinSta
 const EMPTY_WINDOW = { buyers: null, sellers: null, buys: null, sells: null, trades: null, volumeUsd: null, changeBps: null };
 const EMPTY_HEALTH = { top10Bps: null, devBps: null, devSold: null, sniperBps: null, insiderBps: null, bundledBps: null, curveBps: null };
 
+// The wire type for a signed figure allows 80 characters, and the page draws these as percentages.
+// `bpsOrNull` -- the same helper Home's lanes decode with -- rejects anything past a safe integer or
+// outside the contract's own range, so a reader that sends nonsense draws no figure rather than an
+// absurd one. The bound was a regex here before the frame decoder replaced it, and for a while
+// nothing replaced the regex.
+test("a move outside the contract's range is no move at all, not a number the page would draw", () => {
+  const change = (value: string) => liveCoinStats(frame(7, { market: { change_24h_bps: value } })).changeBps;
+  assert.equal(change("-2124"), -2124);
+  assert.equal(change("1000000000"), 1_000_000_000, "the contract's own ceiling still reads");
+  assert.equal(change("1000000001"), null, "one past it does not");
+  assert.equal(change("9".repeat(80)), null, "and neither does a figure past a safe integer");
+  // A string that is not a number at all is the schema's job, not this one, and it does it: the
+  // frame is rejected whole before any of it reaches the page. That is the right layer for a
+  // malformed field, which is why the decoder is only asked about range here.
+  assert.throws(() => change("not-a-number"), /Invalid string/);
+});
+
 test("a coin_stats frame gives the page its numbers, the whole frame's worth", () => {
   // The day's volume is `volume_24h` (curve trades plus DEX swaps) with its completeness; the tape's own sum never stands in.
   const stats = liveCoinStats(frame(7, {

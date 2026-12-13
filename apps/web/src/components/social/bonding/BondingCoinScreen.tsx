@@ -619,16 +619,17 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
 /**
  * The coin's live stats, and whether the page is listening for them.
  *
- * `report` is the one caller that owns the page's listening flag. `useReportListening` sets a
- * single boolean and clears it on unmount -- it does not count its callers -- so a second reporter
- * on the same page would clear the flag when it unmounted while the first was still listening, and
- * every market read on the page would fall from its 60 s pace to 15 s. Other callers take the same
- * stats from the same tab socket with `report: false`.
+ * This is the one caller that reports the page's listening flag, and it stays the only one.
+ * `useReportListening` sets a single boolean and clears it on unmount -- it does not count its
+ * callers -- so a second reporter would clear the flag when it unmounted while this one was still
+ * listening, and every market read on the page would fall from its 60 s pace to 15 s. Anything else
+ * that wants the same stats takes them from the same tab socket with `useLiveCoin` directly, as the
+ * Checks panel does.
  */
-function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null, report = true) {
+function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
   const live = useLiveCoin({ coin, pools: poolKey ? [poolKey] : [], expected, enabled: liveOn });
-  useReportListening(report && live.live);
+  useReportListening(live.live);
   return { liveOn, live, stats: statsAfterRead(live.stats, checkpoint) };
 }
 
@@ -859,8 +860,22 @@ function rowFigures(coin: HomeCoin | null, stats: LiveCoinStats | null) {
   return {
     /** The pool's depth, what the day's buyers were worth, and how much the biggest holders hold. */
     liquidityUsd: coin?.pool_liquidity?.usd ?? null,
-    /** Wallets that bought in the window, not buys: ten buys by one wallet is one buyer. */
-    buyers: stats?.windows["24h"].buyers ?? coin?.activity?.buyers ?? null,
+    /**
+     * Wallets that bought in the window, not buys: ten buys by one wallet is one buyer.
+     *
+     * The read answers this and the frame does not get a say, even though the frame has a `buyers`
+     * field for the same window. Two reasons, and the second is why `??` cannot paper over it.
+     * A graduated coin's curve stops trading, so its frame reports `0` buyers for 24h while the
+     * read still counts the 37 wallets that bought on the pool -- and `0 ?? 37` is `0`, because
+     * nullish coalescing falls through for null and not for zero. The page showed "Buyers 0", and
+     * flickered to 37 and back on every poll, because `statsAfterRead` withholds a frame older than
+     * the read and the figure swapped source each time it did.
+     *
+     * Treating zero as absent would hide the honest zero of a coin nobody has bought yet, so the
+     * fix is not a looser fallback: the two are different counts over different venues, and the
+     * read is the one that spans the coin's whole life.
+     */
+    buyers: coin?.activity?.buyers ?? null,
     /**
      * The ten largest wallets' share, from the trader stats rather than from `top_holders.share_bps`.
      * The latter is the share of however many holders the preview happened to return, so it moves with
@@ -940,6 +955,10 @@ function marketFacts(
   // skeleton rather than nothing: the row is five cells wide before the figures arrive and five
   // after, and the cards under it do not move when they land. A coin still on its curve has no pool
   // at all, so Liquidity is absent there -- a blank where a number can never come is not a wait.
+  //
+  // Top is answered by the frame as well now, which shortens its wait on a live coin but does not
+  // remove it: the first frame arrives after the first paint like the read does, and until one of
+  // the two lands the cell still holds its place.
   const waiting = market.launchPending ? market.figurePending : undefined;
   const liquidity = market.liquidityUsd === null ? (pool.exists ? waiting : null) : readableUsd(market.liquidityUsd);
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
@@ -998,15 +1017,23 @@ function coinPageMarket(page: CoinPage, view: View) {
 }
 
 /**
- * The checks, built from the row the facts row already paid for and the coin's own live frame.
+ * The checks, built from the row the facts row already paid for and the frame it already receives.
  *
  * `traderHealthOf` and `coinStatsOf` are Home's own: the same share reads the same on both screens,
  * carries the same "old" marker when the feed is behind, and says the same sentence aloud.
  *
  * The frame's `health` block is laid over the read's figures rather than passed as a lane stat,
- * because `traderHealthOf` takes Home's `LiveStat` and this page's frame is not one. Only the
- * fields the frame actually answered are laid over: a block the relay left out is `null` here and
- * must not overwrite a figure the read did answer.
+ * because `traderHealthOf` takes Home's `LiveStat` and a coin page's frame is not one. It matters
+ * most for Top 10, which the facts row was already drawing live: for as long as only the row had
+ * the frame, the row and the panel disagreed about the same share on the same screen, the row live
+ * and the panel on a 60 s poll.
+ *
+ * It subscribes with `useLiveCoin` rather than `useConfirmedCoinStats` because that hook also
+ * reports the page's listening flag, and that flag has one owner. It is a boolean, not a count: a
+ * second reporter clears it when it unmounts while the first is still listening, and `marketPoll`
+ * reads it to choose between a 60 s pace and a 15 s one. The subscription itself is free -- the hub
+ * keeps one socket per tab, so this is a second callback on the header's connection, not a second
+ * connection.
  *
  * Every share in the frame is measured against a live supply the bonding curve is part of
  * (`homeTraderStatsSchema` says so), so on a coin still filling the curve its own share sits in
@@ -1016,12 +1043,13 @@ function coinPageMarket(page: CoinPage, view: View) {
 function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
   view: View; page: CoinPage; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
 }>) {
-  // The same subscription `CoinMarket` makes, on the tab's one socket: `tabMarketStream` keeps a
-  // single hub per tab, so a second listener for the same coin costs a callback, not a connection.
-  // Gated the same way too, so the panel and the header never disagree about whether the feed is on.
-  // It does not report the listening flag: the header owns that, and two reporters would clear it
-  // between them (see `useConfirmedCoinStats`).
-  const { stats } = useConfirmedCoinStats(view.identity.coinType, page.confirmed, poolKey, checkpoint, expected, false);
+  const live = useLiveCoin({
+    coin: view.identity.coinType,
+    pools: poolKey ? [poolKey] : [],
+    expected,
+    enabled: useLiveScreen() && expected !== null && page.confirmed,
+  });
+  const stats = statsAfterRead(live.stats, checkpoint);
   const { coin } = useHomeCoin(view.identity.coinType, null);
   const market = useHomeCoinMarket(view.identity.coinType, null);
   if (!coin) return null;

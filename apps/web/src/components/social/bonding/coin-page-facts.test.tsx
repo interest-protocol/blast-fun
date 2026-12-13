@@ -138,6 +138,11 @@ test("Liquidity is the pool's depth, and never the valuation standing next to it
 });
 
 // Breakage 2: Buyers drawn from the sellers. Both are small whole numbers; only distinct ones catch it.
+//
+// It is also the cell that must stay on the read. The frame carries a `buyers` field for the same
+// window, but a graduated coin's curve has stopped trading and reports 0 there while the read still
+// counts the wallets that bought on the pool -- and `0 ?? 37` is `0`. The two are different counts
+// over different venues; this one spans the coin's whole life.
 test("Buyers counts the wallets that bought, not the ones that sold", () => {
   const doc = paint();
   assert.equal(cell(doc, "Buyers"), "Buyers3");
