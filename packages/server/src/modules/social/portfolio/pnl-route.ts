@@ -24,7 +24,13 @@ export function createSocialPnlRoutes({ kit, wallets, database, now = Date.now }
         if (!context.account) throw new TypeError("The kit loads the required account.");
         const params = new URL(context.request.url).searchParams;
         const scope = await portfolioWallets(wallets, context.account.account_id, params);
-        const pnl = await readLifetimePnl(database(), scope.wallets, now(), scope.selected !== null);
+        if (params.has("card")) {
+          if (scope.selected !== null || params.getAll("card").length !== 1 || params.get("card") !== "portfolio") {
+            throw new SocialRouteError("invalid_parameter", { extra: { parameter: "card" } });
+          }
+          return context.json({ ...await readLifetimePnl(database(), scope.wallets, now(), "portfolio"), card: "portfolio" });
+        }
+        const pnl = await readLifetimePnl(database(), scope.wallets, now(), scope.selected ? "wallet" : "summary");
         return context.json(scope.selected === null ? pnl : { ...pnl, wallet: scope.selected });
       },
     ),

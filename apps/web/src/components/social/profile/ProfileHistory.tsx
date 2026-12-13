@@ -31,7 +31,7 @@ function EventRow({ event }: Readonly<{ event: HistoryEvent }>) {
   const time = new Date(Number(event.timestamp_ms));
   return <li className={styles.historyRow}>
     <span><b>{labels[event.kind]} {event.symbol}</b>
-      <small><time dateTime={time.toISOString()}>{time.toLocaleString()}</time> · {shortAddress(event.wallet)}</small>
+      <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> · {shortAddress(event.wallet)}</small>
     </span>
     <span>{eventUsd(event)}<small>{event.venue}</small></span>
   </li>;
@@ -52,14 +52,14 @@ function ExportHistory() {
     setStatus("running");
     try {
       const file = await historyCsv((cursor) => historyPage({ getAccessToken, signal: job.signal }, cursor), active);
-      if (!active()) return;
-      downloadBlob(file, "blast-trades-and-presales.csv");
-      setStatus("ready");
+      if (active()) {
+        downloadBlob(file, "blast-trades-and-presales.csv");
+        setStatus("ready");
+      }
     } catch {
       if (active()) setStatus("failed");
-    } finally {
-      controller.current = null;
     }
+    controller.current = null;
   }
   return <ProfileListEnd>
     {status === "failed" ? <span role="alert">Export failed. Try again.</span> : null}

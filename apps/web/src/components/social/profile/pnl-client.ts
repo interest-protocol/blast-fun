@@ -1,4 +1,4 @@
-import { SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { SOCIAL_PNL_PATH, socialPublicPnlPath, socialPnlSchema, portfolioPnlSchema, walletPnlSchema, type SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { callSocialApi, type SocialApiOptions } from "#web/components/social/social-api.ts";
 
 export function isSocialPnl(value: unknown): value is SocialPnl {
@@ -7,6 +7,10 @@ export function isSocialPnl(value: unknown): value is SocialPnl {
 
 export function fetchPnl(options: SocialApiOptions) {
   return callSocialApi(options, SOCIAL_PNL_PATH, { method: "GET" }, socialPnlSchema);
+}
+
+export function fetchPortfolioPnl(options: SocialApiOptions) {
+  return callSocialApi(options, SOCIAL_PNL_PATH + "?card=portfolio", { method: "GET" }, portfolioPnlSchema);
 }
 
 export function fetchWalletPnl(options: SocialApiOptions, address: string) {

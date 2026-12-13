@@ -193,7 +193,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const kit = useTradeKit();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, walletCount, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
+  const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings } = useHomeWalletPortfolio();
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
@@ -471,8 +471,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     address,
     coins,
     commitments: readyCommitments(portfolio),
-    // Snapshots cover the account. Never attach a linked wallet’s values to another address.
-    valueTrend: walletCount === 1 ? portfolio?.trend?.points.map(point => Number(point.value_usd)) : undefined,
+    // This series belongs only to the whole-account card, including days before a wallet change.
+    valueTrend: portfolio?.trend?.points.map(point => Number(point.value_usd)),
     liveMarks,
     retryHoldings,
     desktop,
@@ -648,6 +648,7 @@ function portfolioQuotes(subscriptionKey: string) {
   function subscribe(notify: () => void) {
     if (!subscriptionKey) return () => {};
     const priceCoins = subscriptionKey.split("|");
+    const subscribed = new Set(priceCoins);
     const times = new Map<string, number>();
     const expire = () => {
       const oldest = Date.now() - PORTFOLIO_PRICE_MAX_AGE_MS;
@@ -666,7 +667,7 @@ function portfolioQuotes(subscriptionKey: string) {
       notify();
     };
     const receive = (frame: DisplayPriceFrame) => {
-      const next = withFrame(prices, priceCoins, frame, times);
+      const next = withFrame(prices, subscribed, frame, times);
       if (next === prices) return;
       prices = next;
       notify();
@@ -681,13 +682,13 @@ function portfolioQuotes(subscriptionKey: string) {
   return { subscribe, read: () => prices };
 }
 
-function withFrame(previous: LivePrices, priceCoins: readonly string[], frame: DisplayPriceFrame, times: Map<string, number>): LivePrices {
+function withFrame(previous: LivePrices, priceCoins: ReadonlySet<string>, frame: DisplayPriceFrame, times: Map<string, number>): LivePrices {
   let next: Map<string, number> | null = null;
   const oldest = Date.now() - PORTFOLIO_PRICE_MAX_AGE_MS;
   for (const price of frame.prices) {
     const type = coinKey(price.coin_type);
     const usd = Number(price.usd_price);
-    if (!type || !priceCoins.includes(type) || !(usd > 0) || !Number.isFinite(usd)) continue;
+    if (!type || !priceCoins.has(type) || !(usd > 0) || !Number.isFinite(usd)) continue;
     if (price.as_of_ms < oldest || price.as_of_ms < (times.get(type) ?? 0)) continue;
     times.set(type, price.as_of_ms);
     if (previous.get(type) === usd) continue;

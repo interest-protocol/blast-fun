@@ -13,7 +13,8 @@ import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
-import { ProfileTools, openProfileTool, useProfileTool } from "./ProfileTools";
+import { ProfileTools } from "./ProfileTools";
+import { openProfileTool, useProfileTool } from "./profile-tool";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -38,6 +39,7 @@ export type ProfileScreenData = Readonly<{
   /** Another account's opt-in public portfolio; `none` on one's own profile, which reads its own. */
   publicPortfolio?: Loadable<SocialPortfolio>;
   pnl?: Loadable<SocialPnl>;
+  walletPnl?: Loadable<SocialPnl>;
   retryPnl?: () => void;
   retryPublic?: () => void;
   /** What is owed and not yet claimed, in dollars; null when nothing is owed or it cannot be read. */
@@ -117,7 +119,7 @@ function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
 }
 
 function holdingsFor(profile: ProfileScreenProfile, data: ProfileScreenData, pnl: Loadable<SocialPnl>): ProfileHoldings | null {
-  if (data.own) return { kind: "own", portfolio: data.ownerPortfolio, pnl, callsign: profile.callsign };
+  if (data.own) return { kind: "own", portfolio: data.ownerPortfolio, pnl: data.walletPnl ?? pnl, callsign: profile.callsign };
   if (!profile.portfolio_public) return null;
   return { kind: "public", retry: data.retryPublic, hidden: data.hidden, name: personName(profile), portfolio: data.publicPortfolio ?? { status: "none" } };
 }

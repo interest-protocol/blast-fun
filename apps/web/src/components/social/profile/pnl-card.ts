@@ -13,6 +13,7 @@ export type PnlCard = Readonly<{
   period?: "Open trade" | "Last closed trade" | "Since launch";
   returnText?: string | null;
   asset?: PnlAsset;
+  mark?: number;
 }>;
 
 export function pnlCardDescription({ callsign, figures, asset, wallet, period, returnText }: PnlCard): string {
@@ -49,7 +50,7 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: 
   const pct = card.returnText ?? "—";
   const size = Math.min(204, Math.floor((total.tone === "up" ? 840 : 490) / width(pct)));
   const dollars = Math.min(52, Math.floor(456 / (width(total.text) + .04 * total.text.length)));
-  const line = card.asset ? executionSeries(card.asset, card.period) : { portfolio: true, values: card.values ?? [] };
+  const line = card.asset ? executionSeries(card.asset, card.period, card.mark) : { portfolio: true, values: card.values ?? [] };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="#F5F5F7">
     <defs>${fontCss(options.fonts)}${CARD_DEFS}${card.asset ? COIN_FADE : PORTFOLIO_FADE}</defs>
     ${FIELD}${chart(line, color, 44 + size * width(pct))}${LOCKUP}

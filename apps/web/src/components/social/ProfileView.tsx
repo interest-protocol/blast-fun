@@ -15,7 +15,7 @@ import { shareProfile } from "./profile/share-profile";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useShellMoney } from "./ShellDesktopHeader";
-import { useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
+import { useAccountRecord, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
 import { ProfileSkeleton } from "./profile/ProfileSkeleton";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -129,13 +129,15 @@ function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
   usePublishHeaderExtras({ buy: null, money });
   const snapshot = useWalletPnl(portfolio.address);
   const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.liveMarks) } : snapshot;
+  const record = useAccountRecord(portfolio.address, pnl);
   const rewards = portfolio.commitments;
   if (switchingWallet) return <ProfileSkeleton callsign={props.profile.callsign} nowMs={props.nowMs} own profile={props.profile} />;
   return <>
     <ProfileScreen {...props} key={portfolio.positionOwner} data={{
       ...props.data, ownerPortfolio: portfolio,
-      pnl: portfolio.positions === "unavailable" && !portfolio.address ? { status: "error" } : pnl,
-      retryPnl: portfolio.address ? pnl.retry : portfolio.retryHoldings,
+      walletPnl: pnl,
+      pnl: portfolio.positions === "unavailable" && !portfolio.address && record.status === "none" ? { status: "error" } : record,
+      retryPnl: record.status === "none" ? portfolio.retryHoldings : record.retry,
       claimable: rewards?.claimable_usd ?? null, subcent: rewards?.claimable_usd_subcent,
     }} />
     {runners}

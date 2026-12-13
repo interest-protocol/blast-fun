@@ -11,7 +11,8 @@ import type { SocialMePresales, SocialProfileCalls, SocialProfileMutuals } from 
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import { mePresalesQuery, mutualsQuery, profileCallsQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "../queries";
+import { mePresalesQuery, mutualsQuery, profileCallsQuery, portfolioPnlQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "../queries";
+import { useSocialAccount } from "../use-social-account";
 import { useSocialViewer } from "../SignInGate";
 
 /**
@@ -61,6 +62,19 @@ export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{
   const query = useQuery({ ...walletPnlQuery(viewer.getAccessToken ?? noToken, address ?? ""), enabled }, useAppQueryClient());
   const retry = () => { if (enabled) void query.refetch(); };
   return { ...loadableOf(query, enabled), retry };
+}
+
+/** The account record may reuse the selected wallet only when it is the entire linked set. */
+export function useAccountRecord(address: string | undefined, wallet: ReturnType<typeof useWalletPnl>): ReturnType<typeof useWalletPnl> {
+  const { account, status } = useSocialAccount();
+  const viewer = useSocialViewer();
+  const linked = account?.wallets ?? [];
+  const single = linked.length === 1 && linked[0]?.address === address;
+  const enabled = useHydrated() && !single && viewer.signedIn && !viewer.sessionPending && status === "ready" && linked.length > 0;
+  const scope = linked.map(item => item.address).sort().join(",");
+  const query = useQuery({ ...portfolioPnlQuery(viewer.getAccessToken ?? noToken, scope), enabled }, useAppQueryClient());
+  if (!enabled) return wallet;
+  return { ...loadableOf(query, true), retry: () => void query.refetch() };
 }
 
 export function usePublicPnl(callsign: string, isPublic: boolean): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {

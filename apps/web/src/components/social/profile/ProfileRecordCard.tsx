@@ -5,7 +5,7 @@ import { lazy, Suspense, useState } from "react";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { openProfileTool } from "./ProfileTools";
+import { openProfileTool } from "./profile-tool";
 import { ProfileClaimRow, ProfileRecord } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
@@ -80,7 +80,7 @@ export function ProfileRecordCard({ pnl, valueTrend, hidden, own, ownerCallsign,
   return (
     <ProfileRecord
       action={shareable ? (
-        <KitButton aria-haspopup="dialog" onClick={() => setCard({ callsign: ownerCallsign, figures: value.totals, wallet: true, values: valueTrend, returnText: portfolioReturn(value) })} size="sm" variant="line">PnL card</KitButton>
+        <KitButton aria-haspopup="dialog" onClick={() => setCard({ callsign: ownerCallsign, figures: value.totals, values: valueTrend, returnText: portfolioReturn(value) })} size="sm" variant="line">PnL card</KitButton>
       ) : null}
       amount={waiting ? <SkeletonText>••••••</SkeletonText> : total.text}
       claim={claim ? (
@@ -89,7 +89,7 @@ export function ProfileRecordCard({ pnl, valueTrend, hidden, own, ownerCallsign,
           total={claim}
         />
       ) : null}
-      label={LABEL}
+      label={own ? LABEL + " · All wallets" : LABEL}
       note={<RecordNote failed={failed} partial={value !== null && !value.history_complete} retry={retry} syncing={syncing} />}
       second={waiting ? <SkeletonText>Realized · Unrealized</SkeletonText> : <><b>Realized {realized.text}</b> · <b>Unrealized {unrealized.text}</b></>}
       sheet={shareable && card ? (

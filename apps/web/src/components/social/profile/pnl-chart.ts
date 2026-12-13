@@ -3,16 +3,13 @@ import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 type Point = readonly [number, number];
 type Series = Readonly<{ values: readonly number[]; buy?: boolean; sell?: boolean; portfolio?: boolean }>;
 
-export function executionSeries(asset: PnlAsset, period?: string): Series | null {
+export function executionSeries(asset: PnlAsset, period?: string, mark?: number): Series | null {
   const closed = period === "Last closed trade";
   const trade = closed ? asset.last_closed_trade : asset.open_trade;
   if (!trade?.prices || period === "Since launch") return null;
   const values = [...trade.prices];
-  if (!closed && asset.basis_usd !== null && asset.unrealized_usd !== null && asset.tracked_balance !== "0") {
-    const current = BigInt(asset.basis_usd.replace(".", "")) + BigInt(asset.unrealized_usd.replace(".", ""));
-    // A sub-cent holding rounds to zero. Do not plot a crash from rounding.
-    if (current > 0n) values.push(Number(current) / 100 / Number(asset.tracked_balance));
-  }
+  // Cents divided by a tiny balance can invent an enormous move. Only plot a matched, precise mark.
+  if (!closed && mark !== undefined && Number.isFinite(mark) && mark >= 0) values.push(mark);
   return { values, buy: trade.bought, sell: closed };
 }
 
@@ -46,11 +43,12 @@ export function chart(series: Series | null, color: string, right: number) {
   const { values, portfolio } = series;
   const high = Math.max(...values);
   const low = Math.min(...values);
+  const flat = high - low <= Math.max(Math.abs(high), Math.abs(low)) * 1e-12;
   const start = portfolio ? 568 : Math.max(698, right + 56);
-  const end = portfolio ? 1214 : 1116;
+  const end = portfolio ? 1214 : 1076;
   const points = values.map((value, i): Point => [
     round(start + (end - start) * i / (values.length - 1)),
-    high === low ? 418 : round(233 + 370 * (high - value) / (high - low)),
+    flat ? 418 : round(233 + 370 * (high - value) / (high - low)),
   ]);
   const first = points[0]!;
   const last = points.at(-1)!;

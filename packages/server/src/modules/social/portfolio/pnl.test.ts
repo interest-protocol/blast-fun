@@ -221,7 +221,7 @@ test("a sale of an unknown amount leaves the realised P&L unknown, never zero", 
 
 test("wallet trades isolate a full exit and the subsequent repurchase, preserving lifetime totals", () => {
   const rows = [row("trade_buy", "100", "100"), row("trade_sell", "50", "80")];
-  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held, "1.40"), metadata, NOW, true);
+  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held, "1.40"), metadata, NOW, "wallet");
   assert.deepEqual(read("50").assets[0].open_trade, { invested_usd: "100.00", realized_usd: "30.00", prices: [1, 1.6], bought: true });
   assert.equal(read("50").totals.total_usd, "50.00");
   rows.push(row("trade_sell", "50", "65"));
@@ -243,10 +243,22 @@ test("wallet trades isolate a full exit and the subsequent repurchase, preservin
 
 test("a known trade after an unpriced full exit can be shared without guessing lifetime PnL", () => {
   const rows = [row("pnl_opening_balance", "20", null), row("trade_sell", "20", "90"), row("trade_buy", "100", "100")];
-  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held, "1.40"), metadata, NOW, true).assets[0];
+  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held, "1.40"), metadata, NOW, "wallet").assets[0];
   assert.deepEqual(read("100").open_trade, { invested_usd: "100.00", realized_usd: "0.00", prices: [1], bought: true });
   assert.equal(read("100").last_closed_trade, undefined);
   rows.push(row("trade_sell", "100", "130"));
   assert.deepEqual(read("0").last_closed_trade, { invested_usd: "100.00", realized_usd: "30.00", prices: [1, 1.3], bought: true });
   assert.equal(read("0").realized_usd, null);
+});
+
+test("claim costs count towards ROI but never become market prices", () => {
+  const rows = [
+    row("trade_buy", "100", "100"),
+    row("presale_commit", "0", "100", { quote_amount: "100" }),
+    row("presale_claim", "80", null, { quote_refund: "20" }),
+    row("trade_sell", "180", "360"),
+  ];
+  const result = lifetimePnl({ rows, truncated: false }, wallet("0", "1.40"), metadata, NOW, "wallet").assets[0]!;
+  assert.equal(result.invested_usd, "180.00");
+  assert.deepEqual(result.last_closed_trade?.prices, [1, 2]);
 });

@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useSyncExternalStore, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import type { useProfileTool } from "./profile-tool";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 
@@ -8,28 +9,7 @@ const Settings = lazy(() => import("../settings/SettingsScreen").then(m => ({ de
 const Invites = lazy(() => import("../referrals/InvitesPage").then(m => ({ default: m.InvitesPage })));
 const Claims = lazy(() => import("../portfolio/ClaimsScreen").then(m => ({ default: m.ClaimsScreen })));
 
-function subscribe(change: () => void) {
-  window.addEventListener("hashchange", change);
-  return () => window.removeEventListener("hashchange", change);
-}
-
-function currentTool() {
-  const section = window.location.hash;
-  return section === "#settings" || section === "#invites" || section === "#claims" ? section : null;
-}
-
-export function useProfileTool(own: boolean) {
-  const section = useSyncExternalStore(subscribe, currentTool, () => null);
-  return own ? section : null;
-}
-
-export function openProfileTool(event: MouseEvent<HTMLAnchorElement>) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-  event.preventDefault();
-  window.location.hash = event.currentTarget.hash;
-}
-
-export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<ReturnType<typeof currentTool>>; nowMs: number }>) {
+export function ProfileTools({ tool, nowMs }: Readonly<{ tool: NonNullable<ReturnType<typeof useProfileTool>>; nowMs: number }>) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });

@@ -28,6 +28,13 @@ test("coin artwork plots only confirmed actions and fits four-digit returns", ()
   assert.ok(escaped.includes("@&lt;x&gt;&amp;"));
 });
 
+test("an open card never reconstructs a price from a rounded dollar amount", () => {
+  const asset = { ...PROFILE_PNL.assets[0]!, open_trade: { invested_usd: "0.01", realized_usd: "0.00", prices: [0.004], bought: true } };
+  const open = { ...card, asset, period: "Open trade" as const };
+  assert.doesNotMatch(pnlCardSvg(open), />BUY</);
+  assert.match(pnlCardSvg({ ...open, mark: 0.004 }), />BUY</);
+});
+
 test("coin identity survives export, including closed positions and unavailable icons", async (t) => {
   const asset = PROFILE_PNL.assets[1];
   const coinCard = { ...card, figures: asset, asset };
