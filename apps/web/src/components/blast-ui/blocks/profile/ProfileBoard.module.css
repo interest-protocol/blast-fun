@@ -37,7 +37,7 @@
 @media (max-width: 47.5rem) {
   .acts { margin-top: 0.5rem; }
   .doors { margin-inline-start: 0; width: 100%; justify-content: space-between; gap: .25rem; }
-  [data-blast-ui] .doors :global(.k-btn.sm) { --px: .25rem; --h: 2.75rem; gap: .25rem; }
+  [data-blast-ui] .doors :global(.k-btn.sm) { --px: .25rem; min-height: 2.75rem; gap: .25rem; }
   .kit .claim { padding: .5rem; }
   .name { font-size: 1.3125rem; }
 }
