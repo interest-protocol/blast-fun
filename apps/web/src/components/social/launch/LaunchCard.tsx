@@ -616,8 +616,7 @@ export function LaunchCard({
   }, []);
 
   return (
-    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={event => {
-      event.preventDefault();
+    <form className={clsx(kitSlots.card, styles.card)} noValidate action={() => {
       if ((payment.eligible || payment.finish) && !state.sheetOpen) launchPublishAction.get()?.();
     }}>
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
@@ -695,6 +694,11 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
  * The three things a coin cannot launch without, in reach of each other: the
  * picture that carries it in a feed, its name, and its ticker.
  */
+function logoAction(state: LaunchState) {
+  if (state.logoPreview) return "Uploading logo";
+  return state.logoUrl ? "Replace logo" : "Upload logo (required)";
+}
+
 function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; onLogo: (file: File) => void }>) {
   const { state } = form;
   const { draft } = state;
@@ -702,7 +706,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
   const locked = launchFieldsLocked(state);
   const file = useRef<HTMLInputElement>(null);
   const logo = state.logoPreview ?? state.logoUrl;
-  const logoLabel = state.logoPreview ? "Uploading logo" : logo ? "Replace logo" : "Upload logo (required)";
+  const logoLabel = logoAction(state);
   const logoError = state.logoFailed ? "Upload the logo again." : shown(form, "logo");
   const descriptionError = shown(form, "description");
   return (
@@ -818,11 +822,7 @@ function PaymentRow({ label, children, total }: Readonly<{ label: string; childr
   return <div className={styles.charge} data-total={total || undefined}><dt>{label}</dt><dd>{children}</dd></div>;
 }
 
-function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
-  const { costs, available, other } = payment;
-  const { amountsHidden } = useShellPrefs();
-  const quantum = selectedPostQuantum(state);
-  const atSigning = Boolean(quantum || costs?.minimum);
+function paymentAmounts(costs: LaunchPayment["costs"]) {
   const number = (atoms: bigint | null | undefined, scale = 9, symbol = "SUI", holding = false) => {
     if (atoms == null) return "—";
     const exact = groupedExact({ n: atoms, scale }, scale);
@@ -830,6 +830,22 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
   };
   const buyAmount = (atoms: bigint | null, holding = false) =>
     number(atoms, costs?.quote.decimals, costs?.quote.symbol, holding);
+  return { number, buyAmount, hasBuy: costs && costs.buy > 0n };
+}
+
+function AvailableBalance({ payment }: Readonly<{ payment: LaunchPayment }>) {
+  const { amountsHidden } = useShellPrefs();
+  const { costs, available, other } = payment;
+  if (amountsHidden) return <>Hidden</>;
+  const { number, buyAmount } = paymentAmounts(costs);
+  return <>{number(available, 9, "SUI", true)}{costs?.separate && <> + {buyAmount(other, true)}</>}</>;
+}
+
+function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
+  const { costs } = payment;
+  const { number, buyAmount, hasBuy } = paymentAmounts(costs);
+  const quantum = selectedPostQuantum(state);
+  const atSigning = Boolean(quantum || costs?.minimum);
   const total = atSigning ? costs?.own : costs?.required;
   return (
     <div>
@@ -838,14 +854,14 @@ function PaymentSummary({ state, payment }: Readonly<{ state: LaunchState; payme
         <PaymentRow label={atSigning ? "Network gas" : "Gas reserve"}>
           {atSigning ? "At signing" : number(payment.restoring ? null : costs?.gas)}
         </PaymentRow>
-        {costs && costs.buy > 0n && <PaymentRow label="First buy">{buyAmount(costs.buy)}</PaymentRow>}
+        {costs && hasBuy && <PaymentRow label="First buy">{buyAmount(costs.buy)}</PaymentRow>}
         <PaymentRow label="Required balance" total>
           {number(payment.restoring ? null : total)}
           {costs?.separate && <> + {buyAmount(costs.buy)}</>}
           {!payment.restoring && costs && atSigning && " + gas"}
         </PaymentRow>
         <PaymentRow label="Available balance">
-          {amountsHidden ? "Hidden" : <>{number(available, 9, "SUI", true)}{costs?.separate && <> + {buyAmount(other, true)}</>}</>}
+          <AvailableBalance payment={payment} />
         </PaymentRow>
       </dl>
       {!atSigning && <p className={styles.gas}>Unused gas stays in your wallet.</p>}
@@ -893,21 +909,34 @@ function paymentAction(state: LaunchState, payment: LaunchPayment) {
   const retry = !locked && !fund && payment.costs ? payment.failed?.retry : null;
   const loading = payment.busy || (!fund && !retry && (payment.loading || state.checkingDraftEdit || !!state.pendingReset || !!state.pendingImages));
   const label = fund ? "Add funds" : retry ? "Retry balance" : launchButtonLabel(state);
-  return { locked, fund, retry, loading, label };
+  const disabled = locked || (!fund && !retry && !payment.eligible);
+  return { locked, fund, retry, loading, label, disabled };
 }
 
 function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
-  const { state, issues } = form;
-  const run = useShellActions();
+  const { state } = form;
   const id = useId();
+  if (state.receiptFailed && state.publishing) return (
+    <div className={styles.finish}>
+      <p className={styles.note} id={id} role="status">Couldn’t check launch progress.</p>
+      <Button aria-describedby={id} className={styles.launch} data-launch="" onClick={() => launchStore.set({ receiptFailed: false })} size="lg" variant="primary">Retry progress</Button>
+    </div>
+  );
   if (payment.finish) return (
     <div className={styles.finish}>
       <p className={styles.note} id={id}>Your coin is live. Save its cover and links.</p>
       <Button aria-describedby={id} className={styles.launch} data-launch="" type="submit" size="lg" variant="primary">Finish saving</Button>
     </div>
   );
+  return <PaymentAction form={form} payment={payment} />;
+}
+
+function PaymentAction({ form, payment }: Readonly<{ form: Form; payment: LaunchPayment }>) {
+  const { state, issues } = form;
+  const id = useId();
+  const run = useShellActions();
   const message = state.publishedLaunchId ? null : paymentMessage(state, payment);
-  const { locked, fund, retry, loading, label } = paymentAction(state, payment);
+  const { locked, fund, retry, loading, label, disabled } = paymentAction(state, payment);
   return (
     <div className={styles.finish}>
       <PaymentSummary state={state} payment={payment} />
@@ -918,7 +947,7 @@ function LaunchAction({ form, payment }: Readonly<{ form: Form; payment: LaunchP
         aria-describedby={message ? `${id}-payment ${id}` : id}
         className={styles.launch}
         data-launch=""
-        disabled={locked || (!fund && !retry && !payment.eligible)}
+        disabled={disabled}
         loading={loading}
         loadingLabel={payment.busy ? "Launching" : message ?? "Checking draft"}
         type={fund || retry ? "button" : "submit"}

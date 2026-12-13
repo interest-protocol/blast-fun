@@ -7,7 +7,7 @@ import { match } from "ts-pattern";
 import { z } from "zod";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
+import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchDraftResponse, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
 import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
@@ -99,11 +99,21 @@ export async function publishLaunch(input: LaunchPublishInput): Promise<string> 
 type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage">;
 
 /** A saved plan alone cannot prove the wallet paid for a step. */
-export async function launchReceipt(input: Pick<LaunchPublishInput, "client" | "creator" | "draftId" | "storage" | "version">) {
-  const { transactions } = loadProgress(input);
-  const confirmed = async (step?: Saved) => {
+export async function launchReceipt(
+  input: Pick<LaunchPublishInput, "client" | "creator" | "draftId" | "storage" | "version">,
+  progress?: LaunchDraftResponse["launch_progress"],
+) {
+  // A new device can recover the same digests from the account-owned draft.
+  if (progress && progress.creator !== input.creator) throw new PublicError("Use the original launching wallet.");
+  const transactions = progress ?? loadProgress(input).transactions;
+  const confirmed = async (step?: Pick<Saved, "digest">) => {
     if (!step) return null;
-    const result = await findTransaction(input.client, step.digest);
+    let result = await findTransaction(input.client, step.digest);
+    if (!result) {
+      // A submitted transaction may take a moment to appear on another node.
+      await new Promise(resolve => setTimeout(resolve, 1_000));
+      result = await findTransaction(input.client, step.digest);
+    }
     return result?.$kind === "Transaction" && result.Transaction.digest === step.digest ? result.Transaction : null;
   };
   const creation = await confirmed(transactions.create_launch);

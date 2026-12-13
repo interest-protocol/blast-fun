@@ -8,9 +8,34 @@ import { toBase64 } from "@mysten/sui/utils";
 import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
 
 import { LaunchFundingError } from "./launch-funding.ts";
-import { assertGasCovered, refusalMessage } from "./launch-publish-flow.ts";
+import { assertGasCovered, launchReceipt, refusalMessage } from "./launch-publish-flow.ts";
 
 const CREATOR = `0x${"c1".repeat(32)}`;
+
+test("a new device verifies the owning draft’s creation digest without preparing another transaction", async () => {
+  const pkg = `0x${"a1".repeat(32)}`;
+  const launchId = `0x${"b1".repeat(32)}`;
+  const progress = { creator: CREATOR, create_launch: { digest: "saved", package: pkg } };
+  const transaction = {
+    digest: "saved",
+    effects: { status: { success: true }, changedObjects: [{
+      idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+    }] },
+    objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
+  };
+  let online = false;
+  const client = { core: { async getTransaction({ digest }: { digest: string }) {
+    assert.equal(digest, progress.create_launch.digest);
+    if (!online) throw new Error("offline");
+    return { $kind: "Transaction", Transaction: transaction };
+  } } } as unknown as ClientWithCoreApi;
+  const storage = { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() };
+  const input = { creator: CREATOR, draftId: "draft", version: 1, storage, client };
+  await assert.rejects(launchReceipt(input, progress), /offline/);
+  online = true;
+  await assert.rejects(launchReceipt({ ...input, creator: pkg }, progress), /original launching wallet/);
+  assert.deepEqual(await launchReceipt(input, progress), { launchId });
+});
 
 /** A transaction already resolved by the server: only its gas budget matters here. */
 function planned(budget: bigint | null): Transaction {

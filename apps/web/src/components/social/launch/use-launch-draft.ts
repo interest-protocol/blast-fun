@@ -915,26 +915,39 @@ function reviewSavedRecipient(attempted: LaunchState["draft"], error: unknown): 
   return true;
 }
 
+async function checkLaunchProgress(creator: string, draftId: string, version: number, progress: LaunchDraftResponse["launch_progress"]) {
+  const [{ launchReceipt }, { createMainnetClient }] = await Promise.all([
+    import("./launch-publish-flow.ts"), import("../sponsored-transaction.ts"),
+  ]);
+  return launchReceipt({ storage: window.localStorage, client: createMainnetClient(), draftId, version, creator }, progress);
+}
+
 export function useLaunchReceipt(state: LaunchState) {
-  const { publishing, publishedLaunchId, draftId, draftEpoch, version, selfAddress, receipt } = state;
+  const { publishing, publishedLaunchId, draftId, draftEpoch, version, selfAddress, receipt, receiptFailed } = state;
+  const progress = state.stored?.launch_progress;
   useEffect(() => {
-    if (!publishing || publishedLaunchId || receipt !== undefined || !draftId || !selfAddress) return;
+    if (!publishing || publishedLaunchId || receipt !== undefined || receiptFailed || !draftId || !selfAddress) return;
     let cancelled = false;
-    async function check(creator: string, id: string) {
-      const { launchReceipt } = await import("./launch-publish-flow.ts");
-      const { createMainnetClient } = await import("../sponsored-transaction.ts");
-      if (cancelled) return null;
-      return launchReceipt({ storage: window.localStorage, client: createMainnetClient(), draftId: id, version, creator });
-    }
-    // Without proof of publication the standard reserve still applies.
-    void check(selfAddress, draftId).catch(() => null).then(result => {
+    const apply = (change: Partial<LaunchState>) => {
       const latest = launchStore.get();
       if (!cancelled && latest.draftEpoch === draftEpoch && latest.version === version && latest.selfAddress === selfAddress && latest.draftId === draftId) {
-        launchStore.set({ receipt: result });
+        launchStore.set(change);
       }
-    });
+    };
+    void checkLaunchProgress(selfAddress, draftId, version, progress).then(
+      result => apply({ receipt: result }),
+      () => apply({ receiptFailed: true }),
+    );
     return () => { cancelled = true; };
-  }, [publishing, publishedLaunchId, receipt, draftId, draftEpoch, version, selfAddress]);
+  }, [publishing, publishedLaunchId, receipt, receiptFailed, progress, draftId, draftEpoch, version, selfAddress]);
+}
+
+async function finishConfirmedLaunch(current: LaunchState, api: Api, sameDraft: () => boolean) {
+  const { recordConfirmedLaunch } = await import("./launch-publish-flow.ts");
+  if (!sameDraft() || launchStore.get().receipt !== current.receipt || !current.draftId || !current.selfAddress || !current.receipt?.launchId) {
+    throw draftSaveConflict();
+  }
+  return recordConfirmedLaunch({ storage: window.localStorage, api: api(), draftId: current.draftId, creator: current.selfAddress }, current.receipt.launchId);
 }
 
 export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: RefObject<PrivyCoinSigner | null>): () => void {
@@ -977,10 +990,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     });
     const keepUnsavedDraft = () => saveFailedBeforeLaunch && launchStore.get().dirty && !launchStore.get().saveConflict;
     const submit = payment.finish
-      ? import("./launch-publish-flow.ts").then(({ recordConfirmedLaunch }) => {
-          if (!sameDraft() || launchStore.get().receipt !== current.receipt) throw draftSaveConflict();
-          return recordConfirmedLaunch({ storage: window.localStorage, api: api(), draftId: draftId!, creator: current.selfAddress! }, current.receipt!.launchId!);
-        })
+      ? finishConfirmedLaunch(current, api, sameDraft)
       : runLaunch(api, saveForLaunch, privy.current, sameDraft, current, queries, captureConfirmation());
     void submit
       .then((launchId) => {

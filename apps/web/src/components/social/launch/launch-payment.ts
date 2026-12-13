@@ -21,7 +21,7 @@ export function launchCosts(state: LaunchState) {
 
   const worker = BigInt(quantum?.fee_mist ?? 0);
   const fee = BigInt(rules.creation_fee) + worker;
-  const minimum = Boolean(quantum || (state.publishing && state.receipt));
+  const minimum = Boolean(quantum || (state.publishing && (state.receipt || state.stored?.coin_published)));
   const gas = minimum ? MIN_GAS_BUDGET_MIST : INITIAL_LAUNCH_GAS_RESERVE_MIST;
   // A malformed edit must not discount the base fee or hide a known shortfall.
   const valid = validFirstBuy(draft);
@@ -51,7 +51,7 @@ function launchPayment(state: LaunchState, issues: readonly LaunchIssue[], costs
   if (!restoring && costs && available !== null && available < costs.required) shortfall = shortfallText(costs.required - available, 9, "SUI");
   else if (!restoring && costs && other !== null && other < costs.buy) shortfall = shortfallText(costs.buy - other, costs.quote.decimals, costs.quote.symbol);
   const busy = state.sheetOpen && !state.publishError;
-  const active = Boolean(!busy && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
+  const active = Boolean(!busy && !state.receiptFailed && state.phase === "ready" && state.context.publish.available && state.accountId && state.draftId
     && state.selfAddress && state.networkFees === "wallet" && !state.publishedLaunchId
     && !state.saveConflict && !state.staleDraft && !state.reopening && !state.checkingDraftEdit);
   const finish = active && state.publishing && !!state.receipt?.launchId;

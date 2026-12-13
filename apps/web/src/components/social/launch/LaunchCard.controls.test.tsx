@@ -130,6 +130,12 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   await press("Add funds");
   assert.equal(deposits, 1);
   assert.deepEqual(launchStore.get().draft, base.draft);
+  await show({ ...complete, publishing: true, receiptFailed: true });
+  assert.equal(button().textContent, "Retry progress");
+  submit();
+  assert.equal(launches, 0);
+  await press("Retry progress");
+  assert.equal(launchStore.get().receiptFailed, false);
   await show({ ...complete, publishing: true, receipt: null });
   assert.equal(button().textContent, "Add funds", "an unsigned publish plan still needs the reserve");
   await show({ ...complete, publishing: true, receipt: { launchId: null } });

@@ -417,6 +417,14 @@ test("the existing deployment builds the coin, registration and launch with a 0x
       version: draft.version, step: "create_launch", creator: KAI.wallet,
       coin: { coin_type: COIN, sealed_treasury_cap: SEALED_TREASURY_CAP, ticket: { object_id: OBJECT("7c"), version: "12", digest: DIGEST }, currency: { object_id: OBJECT("cc"), initial_shared_version: "13" } },
     } }), testClient()));
+    const original = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id)), testClient()));
+    assert.equal(original.launch_progress, undefined);
+    const recovery = await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, path(id) + "&launch_progress=1"), testClient()));
+    assert.deepEqual(recovery.launch_progress, {
+      creator: KAI.wallet,
+      publish_coin: { digest: DIGEST, package: coin.launchpad_original_package_id, corePackage: coin.core_original_package_id },
+      create_launch: { digest: DIGEST, package: creation.launchpad_original_package_id, corePackage: creation.core_original_package_id },
+    });
     const calls = commands(creation).commands.filter((command) => command.MoveCall).map((command) => `${command.MoveCall!.module}::${command.MoveCall!.function}`);
     for (const call of ["launch_config::venue_admission", "cetus::prepare", "launch::new", "launch::set_virtual_quote", "launch::set_graduation_target", "launch::set_allocation_plan", "launch::set_lp_fee_split", "launch::finalize", "launch::buy", "launch::share"]) {
       assert.ok(calls.includes(call), `${call} in ${calls.join(", ")}`);
