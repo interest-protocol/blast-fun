@@ -82,9 +82,10 @@ test("unlink when the picker reloads: it keeps its place instead of flipping bac
 });
 
 test("unlink when the linked app no longer holds the address: every wallet is offered", async (t) => {
-  await mount(t, { app: "Suiet", known: SUIET, name: "Suiet", onConfirm: async () => "Switch Suiet to 0x8888…8888", wallets: [SUIET] });
+  await mount(t, { app: "Suiet", known: SUIET, name: "Suiet", onConfirm: async () => "Switch Suiet to 0x8888…8888. Code: request_failed. Reference: sample.", wallets: [SUIET] });
   await act(async () => button("Unlink wallet")?.click());
   assert.ok(dialog()?.textContent.includes("Switch Suiet"));
+  assert.doesNotMatch(dialog()?.textContent ?? "", /Code:|Reference:|request_failed/);
   assert.equal(button("Unlink wallet"), undefined);
   assert.ok(button("Suiet"));
 });
