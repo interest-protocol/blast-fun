@@ -17,16 +17,21 @@ export function useRankingPaused() {
 
 /** Keep only the order for this result set. A changed filter or a new list starts a fresh snapshot. */
 export function usePausedOrder<T>(rows: readonly T[] | null, group: string) {
-  const paused = useRankingPaused();
-  const [snapshot, setSnapshot] = useState<{ group: string; rows: readonly T[] } | null>(null);
   // Shared queries and wallet refreshes can temporarily give us null or an empty list.
-  if (paused && snapshot?.group === group) return snapshot.rows;
-  if (!paused || !rows?.length) {
+  return usePausedSnapshot(rows?.length ? rows : null, group);
+}
+
+/** Keep the first known value for this group until Resume. Never save a trade callback. */
+export function usePausedSnapshot<T>(value: T | null, group: string) {
+  const paused = useRankingPaused();
+  const [snapshot, setSnapshot] = useState<{ group: string; value: T } | null>(null);
+  if (paused && snapshot?.group === group) return snapshot.value;
+  if (!paused || value === null) {
     if (snapshot) setSnapshot(null);
     return null;
   }
-  setSnapshot({ group, rows });
-  return rows;
+  setSnapshot({ group, value });
+  return value;
 }
 
 export function RankingPause() {

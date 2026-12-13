@@ -64,6 +64,7 @@
 }
 
 [data-blast-ui] .sell { display: inline-flex; }
+[data-blast-ui] .sell[inert] { visibility: hidden; }
 
 [data-blast-ui] .wrap .sell :global(.k-btn) {
   height: 1.75rem;
@@ -94,7 +95,7 @@
   [data-blast-ui] .wrap .actions { padding-inline-end: .125rem; }
 }
 @media (hover: none) and (pointer: coarse) {
-  [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
+  [data-blast-ui] .sell:not([inert]):has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
 }
 
 [data-blast-ui] .rowLink {

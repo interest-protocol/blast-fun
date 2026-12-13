@@ -782,3 +782,34 @@ test("paused positions keep their order through empty and pending reads, and res
   await act(() => container.querySelector("button")!.click());
   assert.equal(await render(["D", "C"], "two"), "D,C");
 });
+
+test("a paused phone row keeps Sell space through a holdings refresh without keeping a live action", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  const render = (held: boolean) => act(async () => root.render(<RankingProvider>
+    <RankingPause />
+    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" quickBuy={null} onQuickBuy={() => {}}
+      quickSell={{ held, disabled: !held, onSell: () => assert.fail("unexpected sale") }} />
+  </RankingProvider>));
+  await render(true);
+  const toggle = () => act(() => container.querySelector("button")!.click());
+  const sell = () => container.querySelector<HTMLButtonElement>("button[data-card]");
+  const live = sell();
+  assert.ok(live);
+  await toggle();
+  await render(false);
+  assert.equal(live.isConnected, false);
+  assert.ok(sell()?.closest("[inert]"));
+  assert.ok(container.querySelector("[data-sell]"));
+  await render(true);
+  assert.equal(sell()?.closest("[inert]"), null);
+  await render(false);
+  await toggle();
+  assert.equal(sell(), null);
+  assert.equal(container.querySelector("[data-sell]"), null);
+});
