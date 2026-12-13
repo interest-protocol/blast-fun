@@ -1,5 +1,7 @@
 "use client";
 
+import { CopyGlyph } from "#web/components/blast-ui/CopyButton.tsx";
+import { copyProfileLink } from "./share-profile";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
 import { use, type ReactNode } from "react";
@@ -65,6 +67,7 @@ function Actions({ own, callsign, onEdit, onShare }: Readonly<{
         ? <KitButton icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
         : <ProfileFollow callsign={callsign} />}
       <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
+      <KitButton aria-label="Copy profile link" title="Copy profile link" onClick={() => void copyProfileLink(callsign)} size="sm" variant="line"><CopyGlyph copied={false} /></KitButton>
     </>
   );
 }
@@ -74,9 +77,9 @@ function Doors() {
   const warm = use(WarmAccountSettingsContext);
   return (
     <>
-      <KitButtonLink href="#settings" onClick={openProfileTool} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
-      <KitButtonLink href="#invites" onClick={openProfileTool} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
-      <KitButtonLink href="#claims" onClick={openProfileTool} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
+      <KitButtonLink id="profile-link-settings" href="#settings" onClick={openProfileTool} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
+      <KitButtonLink id="profile-link-invites" href="#invites" onClick={openProfileTool} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
+      <KitButtonLink id="profile-link-claims" href="#claims" onClick={openProfileTool} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
     </>
   );
 }

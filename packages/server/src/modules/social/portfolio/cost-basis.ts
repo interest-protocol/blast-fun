@@ -313,6 +313,8 @@ function moveCustody(state: MutableCoin, row: CostBasisRow) {
     state.basis = mulDiv(state.basis, state.tracked - atoms, state.tracked);
     state.tracked -= atoms;
   } else {
+    // An unordered movement can replace the entire inventory, even at the same balance.
+    if (row.kind !== "pnl_transfer_in") state.basis = 0n;
     state.tracked = row.kind === "pnl_transfer_in" ? state.tracked + atoms : atoms;
     state.unknown = true;
   }

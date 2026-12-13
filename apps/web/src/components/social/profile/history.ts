@@ -13,18 +13,19 @@ function csvCell(value: string | null) {
   return '"' + safe.replaceAll('"', '""') + '"';
 }
 
-function row(event: HistoryEvent) {
+function row(event: HistoryEvent, coverage: string) {
   return [
     new Date(Number(event.timestamp_ms)).toISOString(), event.kind, event.wallet, event.symbol,
     event.coin_type, event.coin_atoms, event.decimals?.toString() ?? null, event.quote_type, event.quote_atoms, event.quote_decimals?.toString() ?? null, event.quote_symbol ?? null,
-    event.refund_atoms, event.usd_value, event.venue, event.digest, event.counterparty ?? null, event.settlement ?? null, event.id,
+    event.refund_atoms, event.usd_value, event.venue, event.digest, event.counterparty ?? null, event.settlement ?? null, coverage, event.id,
   ].map(csvCell).join(",");
 }
 
 /** Build only complete exports. Discard all pages on a refusal, an account switch or a repeated cursor. */
 export async function historyCsv(read: (before: string | null) => Promise<AccountHistory>, active: () => boolean) {
-  const chunks = ["Time UTC,Event,Wallet,Symbol,Coin type,Coin atoms,Coin decimals,Quote type,Quote atoms,Quote decimals,Quote symbol,Refund atoms,Event USD,Venue,Transaction,Counterparty,Settlement,Event ID\r\n"];
+  const chunks = ["Time UTC,Event,Wallet,Symbol,Coin type,Coin atoms,Coin decimals,Quote type,Quote atoms,Quote decimals,Quote symbol,Refund atoms,Event USD,Venue,Transaction,Counterparty,Settlement,Direct transfers through checkpoint,Event ID\r\n"];
   let cursor: string | null = null;
+  let coverage: string | undefined;
   const seen = new Set<string>();
   do {
     if (!active()) throw new Error("Account changed");
@@ -32,7 +33,10 @@ export async function historyCsv(read: (before: string | null) => Promise<Accoun
     if (!active()) throw new Error("Account changed");
     if (page.next && (!page.events.length || seen.has(page.next))) throw new Error("History page did not advance");
     if (page.next) seen.add(page.next);
-    chunks.push(...page.events.map((event) => row(event) + "\r\n"));
+    const through = page.transfers_through ?? "Unavailable";
+    coverage ??= through;
+    if (coverage !== through) throw new Error("Transfer coverage changed");
+    chunks.push(...page.events.map((event) => row(event, through) + "\r\n"));
     cursor = page.next;
   } while (cursor !== null);
   return new Blob(chunks, { type: "text/csv;charset=utf-8" });

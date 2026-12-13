@@ -26,7 +26,7 @@ test("export follows each page and preserves atoms, unsafe symbols, missing valu
   assert.ok(lines[1]?.includes('"1970-01-01T00:00:01.000Z"'));
   assert.ok(lines[1]?.includes('"\' =sum(1,2)"""'));
   assert.ok(lines[1]?.includes('"12345678909876543210999","9","USDC","2000000","","","","","cetus"'));
-  assert.ok(lines[2]?.endsWith('"last"'));
+  assert.ok(lines[2]?.endsWith('"Unavailable","last"'));
 });
 
 test("a missing page, repeated cursor or viewer switch discards the export", async () => {
@@ -40,4 +40,11 @@ test("a missing page, repeated cursor or viewer switch discards the export", asy
     current = false;
     return page(null, "row");
   }, () => current), /Account changed/);
+});
+
+test("CSV records the transfer checkpoint and refuses to mix coverage across pages", async () => {
+  const covered = { ...page(null, "paid"), transfers_through: "85000" };
+  const csv = await historyCsv(async () => covered, () => true);
+  assert.ok((await csv.text()).includes('"85000","paid"'));
+  await assert.rejects(historyCsv(async cursor => cursor ? covered : page("older", "first"), () => true), /coverage/);
 });

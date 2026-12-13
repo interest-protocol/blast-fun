@@ -1,9 +1,9 @@
 "use client";
 
+import { ClaimsLoadError } from "./ClaimsLoadError";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { useHomeWalletPortfolio } from "../app-home/use-trading-portfolio";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useAmountsHidden, useHydrated, useMePresales } from "../profile/use-profile-data";
@@ -25,7 +25,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const currentTime = useNow(nowMs, 30_000);
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
-  const { status, refresh, account: liveAccount } = useSocialAccount();
+  const { status, refresh, message, account: liveAccount } = useSocialAccount();
   const account = viewer.signedIn ? liveAccount : null;
   const client = useAppQueryClient();
   const getAccessToken = viewer.getAccessToken ?? noToken;
@@ -41,7 +41,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const holdings = me.status === "ready" ? me.value : null;
   const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
   if (mode === "error") {
-    return <EmptyState action={<Button onClick={refresh}>Try again</Button>} role="alert" title="Your account could not load" />;
+    return <ClaimsLoadError message={message} retry={refresh} title="Your account could not load" />;
   }
 
 
@@ -55,6 +55,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
           mode,
           scheduleScope: balance.address,
           retrySchedules: scheduleRetry(balance),
+          scheduleMessage: balance.holdingsMessage,
           vesting: balance.portfolio?.vesting,
           holdingsErrorMessage: me.status === "error" ? me.message : undefined,
           retryHoldings: me.retry,

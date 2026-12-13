@@ -1,5 +1,7 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
@@ -56,7 +58,8 @@ function ExportHistory() {
   const capture = useCaptureViewerScope();
   const controller = useRef<AbortController | null>(null);
   const { getAccessToken = noToken } = useSocialViewer();
-  const [status, setStatus] = useState<"ready" | "running" | "failed">("ready");
+  const [running, setRunning] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   async function save() {
     if (controller.current) return;
@@ -64,34 +67,34 @@ function ExportHistory() {
     const job = new AbortController();
     controller.current = job;
     const active = () => current() && !job.signal.aborted;
-    setStatus("running");
+    setFailure(null);
+    setRunning(true);
     try {
       const file = await historyCsv((cursor) => historyPage({ getAccessToken, signal: job.signal }, cursor), active);
-      if (active()) {
-        downloadBlob(file, "blast-history.csv");
-        setStatus("ready");
-      }
-    } catch {
-      if (active()) setStatus("failed");
+      if (active()) downloadBlob(file, "blast-history.csv");
+    } catch (error) {
+      if (active()) setFailure(publicErrorMessage(error, "Export failed. Try again."));
+    } finally {
+      if (active()) setRunning(false);
+      controller.current = null;
     }
-    controller.current = null;
   }
   return <ProfileListEnd>
-    {status === "failed" ? <span role="alert">Export failed. Try again.</span> : null}
-    <KitButton disabled={status === "running"} onClick={() => void save()} size="sm" variant="line">
-      {status === "running" ? "Preparing CSV…" : "Export CSV"}
+    {failure ? <span role="alert"><DiagnosticText message={failure} /></span> : null}
+    <KitButton disabled={running} onClick={() => void save()} size="sm" variant="line">
+      {running ? "Preparing CSV…" : "Export CSV"}
     </KitButton>
   </ProfileListEnd>;
 }
 
 export function ProfileHistory() {
-  const { account, status, refresh } = useSocialAccount();
+  const { account, status, refresh, message } = useSocialAccount();
   const hidden = useAmountsHidden();
   const { signedIn } = useSocialViewer();
   const scope = account?.wallets.map((wallet) => wallet.address).sort().join(",") ?? "";
   if (hidden) return <ProfileListNote>Show balances to see history.</ProfileListNote>;
   if (signedIn && status === "loading") return <ProfileListNote>Reading wallets…</ProfileListNote>;
-  if (signedIn && status === "error") return <ProfileListEnd>Wallets unavailable. <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
+  if (signedIn && status === "error") return <ProfileListEnd><DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /> <KitButton size="sm" onClick={refresh}>Retry</KitButton></ProfileListEnd>;
   if (!signedIn || status !== "ready" || !scope) return <ProfileListNote>Connect a wallet to see history.</ProfileListNote>;
   return <WalletHistory key={scope} scope={scope} />;
 }
@@ -105,7 +108,12 @@ function WalletHistory({ scope }: Readonly<{ scope: string }>) {
     getNextPageParam: (last) => last.next,
     staleTime: 60_000,
   }, useAppQueryClient());
-  if (history.isError) return <ProfileListEnd>History unavailable. <KitButton size="sm" onClick={() => void history.refetch()}>Retry</KitButton></ProfileListEnd>;
+  const failure = history.isError ? <ProfileListEnd>
+    <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} />
+    {!history.isFetchNextPageError || !history.hasNextPage
+      ? <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.refetch()}>Retry</KitButton> : null}
+  </ProfileListEnd> : null;
+  if (!history.data && failure) return failure;
   if (!history.data) return <ProfileListNote>Reading history…</ProfileListNote>;
   const events = history.data.pages.flatMap((page) => page.events);
   return <>
@@ -114,6 +122,7 @@ function WalletHistory({ scope }: Readonly<{ scope: string }>) {
     </ProfileListNote>
     {events.length ? <ExportHistory /> : <ProfileListNote>No indexed activity yet.</ProfileListNote>}
     <ul className={styles.historyList}>{events.map((event) => <EventRow key={event.id} event={event} />)}</ul>
+    {failure}
     {history.hasNextPage ? <ProfileListEnd>
       <KitButton size="sm" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>Show more</KitButton>
     </ProfileListEnd> : null}

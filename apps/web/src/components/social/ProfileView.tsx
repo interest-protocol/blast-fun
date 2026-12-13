@@ -68,7 +68,8 @@ export function ProfileView({
   const reading = !pending && !own && !profile.private && profile.portfolio_public;
   const portfolio = usePublicPortfolio(profile.callsign, reading);
   const pnl = usePublicPnl(profile.callsign, reading);
-  const unavailable = portfolio.status === "error" || pnl.status === "error";
+  const failure = portfolio.status === "error" ? portfolio : pnl.status === "error" ? pnl : null;
+  const retryPublic = () => { portfolio.retry(); pnl.retry(); };
   const hidden = useAmountsHidden();
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
   const Screen = own ? OwnerProfile : ProfileScreen;
@@ -80,10 +81,10 @@ export function ProfileView({
     <Screen
       data={{
         own,
-        retryPublic: portfolio.retry,
-        publicPortfolio: unavailable ? { status: "error" } : portfolio,
-        pnl: unavailable ? { status: "error" } : pnl,
-        retryPnl: () => { portfolio.retry(); pnl.retry(); },
+        retryPublic,
+        publicPortfolio: failure ?? portfolio,
+        pnl: failure ?? pnl,
+        retryPnl: retryPublic,
         hidden,
         trading,
       }}

@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
+import { ClaimsLoadError } from "./ClaimsLoadError";
+import { DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ReactNode } from "react";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -28,6 +28,7 @@ export type ClaimsViewData = Readonly<{
   mode: ClaimsMode;
   scheduleScope?: string;
   retrySchedules?: () => void;
+  scheduleMessage?: string;
   holdingsErrorMessage?: string;
   retryHoldings?: () => void;
   vesting?: PortfolioVesting | null;
@@ -84,7 +85,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
   return <div className={styles.claims}>
     <ClaimsVesting claims={claims} data={data} nowMs={nowMs} organize={organize} />
     {data.retrySchedules ? (
-      <EmptyState action={<Button onClick={data.retrySchedules}>Try again</Button>} role="alert" title="Couldn’t load your schedules" />
+      <ClaimsLoadError message={data.scheduleMessage} retry={data.retrySchedules} title="Couldn’t load your schedules" />
     ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
     <HolderRewards data={data} nowMs={nowMs} />
     {earnings ? <ClaimsSection fold={organize} title="Creator earnings" count={earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined}>
@@ -104,7 +105,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
 }
 
 function WaitingTotals({ coins, complete }: Readonly<{ coins: readonly RewardCoinView[]; complete?: boolean }>) {
-  if (complete === false) return <p>Pending reward totals unavailable.</p>;
+  if (complete === false) return null;
   const queued = waitingTotal(coins, "next");
   const manual = waitingTotal(coins, "unpayable");
   if (!queued && !manual) return null;
@@ -165,8 +166,6 @@ function presaleAllocations(data: ClaimsViewData, nowMs: number, claims: ReturnT
 
 function PendingHoldings({ failed, message, retry }: Readonly<{ failed: boolean; message?: string; retry?: () => void }>) {
   return failed ? (
-    <EmptyState action={retry ? <Button onClick={retry}>Try again</Button> : null} role="alert" title="Your holdings could not load">
-      {message ?? diagnosticMessage("Nothing changed. Try again in a moment.")}
-    </EmptyState>
+    <ClaimsLoadError message={message} retry={retry} title="Your holdings could not load" />
   ) : <PendingPanel label="Loading your holdings" />;
 }

@@ -270,7 +270,7 @@ export function waitingTotal(coins: readonly RewardCoinView[], kind: WaitKind) {
   let sum = { n: 0n, scale: 0 };
   for (const coin of waiting) {
     const value = exactDecimal(coin.currentUsd?.[kind]);
-    if (value === null) return "USD unavailable";
+    if (value === null) return null;
     sum = addExact(sum, value);
   }
   const text = fixedExact(sum, 2);

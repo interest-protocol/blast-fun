@@ -25,6 +25,7 @@ import {
   rewardsTabSum,
   waitReason,
   whenText,
+  waitingTotal,
 } from "./rewards-model";
 import { REWARDS_FIXTURE_NOW, rewardsFixture } from "../../../../test/fixtures/social/rewards/rewards-fixture.ts";
 import { PAYOUT_TOAST_MAX_AGE_MS, newPayouts } from "./use-rewards";
@@ -183,6 +184,9 @@ test("OA-45: paid and waiting coins are drawn; owed amounts split by delivery", 
     coins.map((c) => c.symbol),
     ["KSTL", "LUMN"],
   );
+  const priced = { ...coins[0]!, currentUsd: { next: "0.001", received: null, unpayable: null } };
+  assert.equal(waitingTotal([priced], "next"), "<$0.01");
+  assert.equal(waitingTotal([priced, coins[1]!], "next"), null);
   // A zero share draws no line.
   assert.deepEqual(coins[0]!.waiting, {
     next: { coin: 410, quote: 1.02, exactCoin: "410", exactQuote: "1.02" },

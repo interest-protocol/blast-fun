@@ -5,6 +5,8 @@
  * everywhere else. The link is the canonical `/@<callsign>`, so whoever opens it lands on the page
  * that now holds everything.
  */
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
 
@@ -21,10 +23,16 @@ export async function shareProfile(callsign: string, displayName?: string | null
       if (error instanceof DOMException && error.name === "AbortError") return;
     }
   }
+  await copyProfileLink(callsign);
+}
+
+export async function copyProfileLink(callsign: string) {
+  const url = new URL(profilePath(callsign), window.location.origin).toString();
   try {
     await navigator.clipboard.writeText(url);
     kitToast({ tone: "ok", text: "Profile link copied" });
   } catch {
-    kitToast({ tone: "err", text: "Copying is blocked here. Copy the address from the bar." });
+    const message = diagnosticMessage("Copying is blocked here. Copy the address from the bar.", { code: "clipboard_blocked" });
+    kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
   }
 }

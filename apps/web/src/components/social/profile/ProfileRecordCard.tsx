@@ -1,5 +1,8 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -32,12 +35,12 @@ function claimText(total: string | null, subcent?: number): string | null {
  * history is still arriving, or part of it is still missing, in that order.
  */
 function RecordNote({ failed, syncing, partial, retry }: Readonly<{
-  failed: boolean;
+  failed: string | null;
   syncing: boolean;
   partial: boolean;
   retry?: () => void;
 }>) {
-  if (failed) return <>Trading record unavailable. {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
+  if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
   if (syncing) return <>Syncing wallet history…</>;
   return partial ? <>Waiting for complete wallet history.</> : null;
 }
@@ -49,6 +52,10 @@ function canShare(value: SocialPnl | null): value is SocialPnl {
 type Period = ReturnType<typeof usePeriodPnl>;
 const ranges = [["1w", "1W"], ["1m", "1M"], ["all", "All"]] as const;
 
+function readFailure(read: Loadable<unknown>) {
+  return read.status === "error" ? read.message ?? diagnosticMessage("Trading record unavailable.") : null;
+}
+
 function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period) {
   if (period && period.range !== "all") {
     const { result } = period;
@@ -57,7 +64,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
     const realized = pnlFigure(slice?.realized_usd ?? null, hidden);
     const unrealized = pnlFigure(slice?.unrealized_change_usd ?? null, hidden);
     return { slice, total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
-      failed: result.status === "error" || (!hidden && result.status === "none"), value: null };
+      failed: readFailure(result), value: null };
   }
   const value = pnl.status === "ready" ? pnl.value : null;
   const total = pnlFigure(value?.totals.total_usd ?? null, hidden);
@@ -65,7 +72,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: Period)
   const unrealized = pnlFigure(value?.totals.unrealized_usd ?? null, hidden);
   const syncing = value?.wallet_sync.status === "syncing";
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
-  const failed = pnl.status === "error";
+  const failed = readFailure(pnl);
   return { value, total, realized, unrealized, syncing, waiting, failed, slice: null };
 }
 
@@ -101,6 +108,18 @@ function periodControls(period: Period | undefined, share: ReturnType<typeof car
   </div>;
 }
 
+function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordState>, ranged: boolean) {
+  if (waiting) return <SkeletonText>Realized · Unrealized</SkeletonText>;
+  const booked = realized.text !== NO_VALUE;
+  const open = unrealized.text !== NO_VALUE;
+  if (!booked && !open) return null;
+  return <>
+    {booked ? <b>Realized {realized.text}</b> : null}
+    {booked && open ? " · " : null}
+    {open ? <b>{ranged ? "Change in unrealized" : "Unrealized"} {unrealized.text}</b> : null}
+  </>;
+}
+
 export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
   pnl: Loadable<SocialPnl>;
   period?: Period;
@@ -114,7 +133,7 @@ export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, cla
   retry?: () => void;
 }>) {
   const record = recordState(pnl, hidden, period);
-  const { total, realized, unrealized, waiting } = record;
+  const { total, waiting } = record;
   const ranged = period && period.range !== "all";
   const share = own && !hidden ? cardAction(record, ownerCallsign) : null;
   // The claim row is yours alone, and only while something is owed.
@@ -126,13 +145,13 @@ export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, cla
       amount={waiting ? <SkeletonText>••••••</SkeletonText> : total.text}
       claim={claim ? (
         <ProfileClaimRow
-          action={<KitButtonLink href="#claims" onClick={openProfileTool} size="sm" variant="primary">Claim</KitButtonLink>}
+          action={<KitButtonLink id="profile-record-claim" href="#claims" onClick={openProfileTool} size="sm" variant="primary">Claim</KitButtonLink>}
           total={claim}
         />
       ) : null}
       label={recordLabel(own, period)}
       note={hidden ? null : recordNote(record, ranged ? period.retry : retry, period)}
-      second={waiting ? <SkeletonText>Realized · Unrealized</SkeletonText> : <><b>Realized {realized.text}</b> · <b>{ranged ? "Change in unrealized" : "Unrealized"} {unrealized.text}</b></>}
+      second={breakdown(record, Boolean(ranged))}
       tone={waiting ? null : total.tone}
     />
   );

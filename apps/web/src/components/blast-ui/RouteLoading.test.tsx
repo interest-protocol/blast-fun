@@ -44,10 +44,10 @@ test("profile loading preserves the destination's own and other-account headers 
   }
 
   const labels = (page: DocumentFragment, selector: string) =>
-    [...page.querySelectorAll(selector)].map((element) => element.textContent);
+    [...page.querySelectorAll(selector)].map((element) => element.textContent || element.getAttribute("aria-label"));
   // Your own profile opens with Edit and Share, the three sections, and the three doors the board
   // puts on it. The sections take no press until the viewer is known.
-  assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Positions", "History", "Posts"]);
+  assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Copy profile link", "Positions", "History", "Posts"]);
   const tabs = [...own.querySelectorAll('[role="tab"]')];
   assert.equal(tabs.length, 3);
   // `:disabled` rather than the attribute: a locked control reports its own attribute as false (AGENTS.md).

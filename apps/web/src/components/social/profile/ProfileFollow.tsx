@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useState, type MouseEvent } from "react";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -85,7 +86,7 @@ export function ProfileFollowView({
       </KitButton>
       {error ? (
         <p className={styles.followError} role="alert">
-          {error} <KitButton size="xs" variant="text" className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</KitButton>
+          <DiagnosticText message={error} /> <KitButton size="xs" variant="text" className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</KitButton>
         </p>
       ) : null}
     </div>

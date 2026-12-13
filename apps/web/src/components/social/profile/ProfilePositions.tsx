@@ -9,6 +9,8 @@
  * Someone else's profile shows the same rows from their opt-in public portfolio, without Sell: the
  * holdings are not yours to spend.
  */
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { diagnosticMessage } from "#web/lib/errors.ts";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -84,7 +86,7 @@ function PositionList({ coins, action, empty }: Readonly<{
 }
 
 
-export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell">;
+export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell" | "holdingsMessage">;
 
 function SellPosition({ name, control }: Readonly<{ name: string; control: ReturnType<Portfolio["quickSell"]> }>) {
   const run = useShellActions();
@@ -96,7 +98,7 @@ function SellPosition({ name, control }: Readonly<{ name: string; control: Retur
 export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>) {
   if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
   if (portfolio.positions === "unavailable") return <ProfileListNote>
-    Positions unavailable. <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
+    <DiagnosticText message={portfolio.holdingsMessage ?? diagnosticMessage("Positions unavailable.")} /> <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
   </ProfileListNote>;
   if (portfolio.positions === "pending" || !portfolio.coins) return <ProfileListNote>Reading your positions…</ProfileListNote>;
   return <>
@@ -114,7 +116,7 @@ export function PublicPositions({ name, portfolio, retry, hidden = false }: Read
   const prices = usePortfolioPrices(sync === "ready" ? snapshot : null);
   if (sync === "syncing") return <ProfileListNote>Syncing their positions…</ProfileListNote>;
   if (portfolio.status === "error" || snapshot?.coins === null || (snapshot && sync !== "ready")) return <ProfileListNote>
-    Their positions could not load. {retry ? <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton> : null}
+    <DiagnosticText message={(portfolio.status === "error" && portfolio.message) || diagnosticMessage("Their positions could not load.")} /> {retry ? <KitButton size="xs" variant="text" onClick={retry}>Try again</KitButton> : null}
   </ProfileListNote>;
   if (!snapshot?.coins) return <ProfileListNote>Reading their positions…</ProfileListNote>;
   const coins = snapshot.coins.map((coin) => position(liveCoin(coin, priceOf(prices, coin)), hidden));

@@ -1,5 +1,7 @@
+import { ClaimsLoadError } from "./ClaimsLoadError";
+import { publicErrorMessage } from "#web/lib/errors.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
@@ -44,8 +46,7 @@ export function ReceivedSchedules({ nowMs, hasSchedule, hidden, scope }: Readonl
         { method: "GET" },
         walletVestingSchedulesSchema,
       );
-      if (result.status !== "ok") throw new Error("Your schedules are temporarily unavailable.");
-      return result.body;
+      return unwrapApiResult(result);
     },
     staleTime: 30_000,
   }, client);
@@ -54,7 +55,7 @@ export function ReceivedSchedules({ nowMs, hasSchedule, hidden, scope }: Readonl
   const schedules = read.data === undefined ? undefined : schedulesPaying(read.data);
   return <section aria-labelledby="pf-received" className={styles.claimsPart}>
     <h3 className={styles.claimsH} id="pf-received">Schedules paying you</h3>
-    {read.isError ? <EmptyState action={<Button onClick={() => void read.refetch()}>Try again</Button>} compact heading={3} role="alert" title="Your schedules could not load" /> : null}
+    {read.isError ? <ClaimsLoadError compact message={publicErrorMessage(read.error)} retry={() => void read.refetch()} title="Your schedules could not load" /> : null}
     {read.isError || schedules !== undefined ? null : <PendingPanel label="Loading your schedules" />}
     {schedules?.length === 0 ? <EmptyState compact heading={3} title="Nothing vesting to you" /> : null}
     {schedules?.length ? <div className={rowStyles.pfList}>

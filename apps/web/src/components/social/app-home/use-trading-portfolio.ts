@@ -1,5 +1,6 @@
 "use client";
 
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -185,6 +186,7 @@ export function useHomeWalletPortfolio(enabled = true) {
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
     summaryUpdatedAt: scoped.dataUpdatedAt,
+    holdingsMessage: scoped.isError ? publicErrorMessage(scoped.error, "Portfolio unavailable.") : undefined,
     retryHoldings: () => {
       if (!address) return reconnect();
       void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() });

@@ -385,7 +385,7 @@ export function ParityFixture({ initial }: Readonly<{ initial?: { surface: strin
   }, [initial?.transition]);
   // The server renders light settings; the client reads ?theme=, ?surface= and ?variant= without a hydration mismatch.
   const theme = useSyncExternalStore(noSubscription, param("theme", "light"), () => initial?.theme ?? "light");
-  const surface = useSyncExternalStore(noSubscription, param("surface", "holders"), () => initial?.surface ?? "");
+  const surface = useSyncExternalStore(noSubscription, param("surface", initial?.surface ?? "own-profile"), () => initial?.surface ?? "");
   const requestedVariant = useSyncExternalStore(noSubscription, param("variant", ""), () => initial?.variant ?? "");
   const variant = initial?.transition ? resolved ? initial.transition : "loading" : requestedVariant;
   const shell = useSyncExternalStore(noSubscription, param("shell", "visitor"), () => initial?.shell ?? "visitor");

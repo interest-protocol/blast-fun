@@ -145,6 +145,10 @@ test("the record headline carries the PnL with its scope, and the claim row only
     const html = at(<ProfileScreen data={{ ...OWN, pnl, ...data }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
     assert.doesNotMatch(text(html), /Presale claims|32\.00/);
   }
+  const partial = { ...pnl, value: { ...pnl.value, totals: { total_usd: null, realized_usd: "0.00", unrealized_usd: null } } };
+  const unknown = at(<ProfileScreen data={{ ...OWN, pnl: partial }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+  assert.match(text(unknown), /—.*Realized \$0\.00/);
+  assert.doesNotMatch(text(unknown), /Unrealized|Realized Unavailable/);
   const nothing = at(<ProfileScreen data={{ ...OWN, pnl }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.doesNotMatch(text(nothing), /Presale claims/);
 });
