@@ -161,6 +161,31 @@ test("lane numbers: trade counts are dated when counted, not when the stat last 
   assert.deepEqual(live.dev, { bps: 1_250, sold: true });
 });
 
+test("opening curve counts reach Launches before its first price and expire on their own clock", () => {
+  const count = stat({ k: 0, n: { "24h": [0, 0] }, nt: NOW });
+  const row = { ...coin(1), last_trade_ms: null, holders: 7, holders_as_of_ms: null, holder_observation: undefined, activity: { ...coin(1).activity, window: "24h" as const, to_ms: NOW, bought: [], sold: [], committed: [] } };
+  const entry = laneStats({ new: view([laneCoin(1, 0, { s: count })]) }).get(statKey(row.coin_type));
+  assert.ok(entry);
+  assert.deepEqual([entry.checkpoint, entry.atMs, entry.marketCapUsd, entry.windows], [0, 0, null, {}]);
+  const figures = (nowMs: number) => liveFigures(row, { window: "24h", stat: entry, nowMs });
+  assert.equal(figures(NOW).holders, 7, "the opening count does not date an unrelated holder value");
+  assert.deepEqual(figures(NOW).tapeTrades, { buys: 0, sells: 0, atMs: NOW });
+  assert.equal(figures(NOW + 60_000).tapeTrades, undefined);
+  assert.equal(laneStat({ ...count, nt: undefined }), null);
+  assert.equal(laneStat({ ...count, n: undefined }), null);
+  assert.deepEqual(laneStat({ ...count, ht: NOW })?.tapeTrades?.["24h"], figures(NOW).tapeTrades);
+});
+
+test("a shared curve keeps its newest dated counts independently of which lane has a price", () => {
+  const price = view([laneCoin(1, 0, { s: stat({ k: 7, h: null, n: { "24h": [1, 0] }, nt: NOW - 1 }) })]);
+  const counted = view([laneCoin(1, 0, { s: stat({ k: 0, n: { "24h": [2, 0] }, nt: NOW }) })]);
+  for (const views of [{ new: price, graduating: counted }, { new: counted, graduating: price }]) {
+    const row = laneStats(views).get(statKey(coin(1).coin_type));
+    assert.equal(row?.holders, null);
+    assert.deepEqual([row?.checkpoint, row?.tapeTrades?.["24h"]], [7, { buys: 2, sells: 0, atMs: NOW }]);
+  }
+});
+
 test("a coin shared between lanes keeps its own latest holder and volume observations", () => {
   const old = stat({ k: 5, t: NOW, m: "1.00", h: 12, ht: NOW, hs: 4, dv: ["3", true, 5, NOW] });
   const next = stat({ k: 9, t: NOW + 100, m: "2.00", h: null });
