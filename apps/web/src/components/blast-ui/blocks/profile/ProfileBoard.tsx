@@ -7,7 +7,7 @@
  * the shipped kit's, so the page is Home's own material, type and pink.
  */
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import type { FocusEvent, ReactNode } from "react";
 
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
@@ -16,6 +16,17 @@ import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
 import styles from "./ProfileBoard.module.css";
+
+/** The shell can cover a focused control that the browser still considers in view. */
+function revealFocus({ currentTarget, target }: FocusEvent<HTMLElement>) {
+  if (!currentTarget.contains(target) || !target.matches(":focus-visible")) return;
+  const { top, bottom } = target.getBoundingClientRect();
+  const margin = getComputedStyle(target);
+  const above = top < parseFloat(margin.scrollMarginBlockStart);
+  if (above || bottom > window.innerHeight - parseFloat(margin.scrollMarginBlockEnd)) {
+    target.scrollIntoView?.({ block: above ? "start" : "end", inline: "nearest" });
+  }
+}
 
 /** The board's column: the page's cards, up to 920 px wide, inside the kit's own reset. */
 export function ProfileBoard({ children, label, busy = false }: Readonly<{
@@ -26,7 +37,7 @@ export function ProfileBoard({ children, label, busy = false }: Readonly<{
 }>) {
   return (
     <div className={styles.kit} data-kit="" data-profile-board="">
-      <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap}>{children}</article>
+      <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap} onFocusCapture={revealFocus}>{children}</article>
     </div>
   );
 }
