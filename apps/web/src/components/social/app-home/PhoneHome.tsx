@@ -297,13 +297,16 @@ function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter,
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
-      status={<><ServiceStatus corner prices={priceStatus} /><AudioMenu onToggle={setSound} /></>}
+      status={<ServiceStatus corner prices={priceStatus} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
-    {ticker}
+    <div className={styles.tickerRow}>
+      <div>{ticker}</div>
+      <AudioMenu onToggle={setSound} />
+    </div>
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
       <PhoneTabs

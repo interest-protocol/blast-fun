@@ -243,7 +243,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   await page.keyboard.press("Escape");
   await page.getByRole("heading", { name: "Hotkeys", exact: true }).waitFor({ state: "hidden" });
 
-  assert.equal(await cornerSound(page).getAttribute("aria-keyshortcuts"), "K");
+  assert.equal(await cornerSound(page).getAttribute("title"), "Sound · Toggle effects (K)");
 
   // Every key fires.
   const soundWas = await cornerSound(page).getAttribute("aria-label");
@@ -450,14 +450,18 @@ for (const [pay, currency, amount, balance] of [
   assert.deepEqual(tradeRequests, []);
 });
 
-test("desktop: Sound toggles in one click and stays off after a reload", async (t) => {
+test("desktop: Sound opens the mixer and remembers both the set and mute after reload", async (t) => {
   const home = await openHome(t, { frame: "desktop", storage: { [FEEL_SOUND_KEY]: "true" } });
   await home.row("MOON").waitFor();
   await corner(home.page).getByRole("button", { name: "Sound, on" }).click();
+  const dialog = home.page.getByRole("dialog", { name: "Sound", exact: true });
+  await dialog.getByRole("button", { name: "Velvet", exact: true }).click();
+  await dialog.getByRole("switch", { name: "Sound effects" }).click();
+  await home.page.keyboard.press("Escape");
   await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
-  assert.equal(await home.page.getByRole("heading", { name: "Sound", exact: true }).count(), 0);
   await home.page.reload({ waitUntil: "domcontentloaded" });
-  await corner(home.page).getByRole("button", { name: "Sound, off" }).waitFor();
+  await corner(home.page).getByRole("button", { name: "Sound, off" }).click();
+  assert.equal(await dialog.getByRole("button", { name: "Velvet", exact: true }).getAttribute("aria-pressed"), "true");
 });
 
 test("desktop: the corner retains its utilities", async (t) => {

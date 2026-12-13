@@ -28,13 +28,12 @@ export function AudioMenu({ className, enabled, onToggle, shortcut, dock = false
   const effects = enabled ?? soundEnabled;
   const on = effects || music === "playing";
   const trigger = <IconButton
-    aria-keyshortcuts={shortcut}
     aria-label={dock ? `Sound, ${on ? "on" : "off"}` : "Audio"}
     className={className}
     data-feel-sound=""
     data-kit=""
     size={dock ? "xs" : phone ? "lg" : "sm"}
-    title="Sound"
+    title={shortcut ? `Sound · Toggle effects (${shortcut})` : "Sound"}
     tone={dock ? "muted" : "plain"}
   >
     {on ? <SoundIcon /> : <SoundOffIcon />}

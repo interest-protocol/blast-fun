@@ -1,6 +1,6 @@
 # Blast web audio
 
-Open Sound from the speaker in the desktop dock or phone Home header. Touch devices can also open it in Settings under Feel. The Home sound shortcut toggles effects. Music is independent.
+Open Sound from the speaker in the desktop dock or beside the phone Home ticker. Touch devices can also open it in Settings under Feel. The Home sound shortcut toggles effects. Music is independent.
 
 Choose Classic (the original), Velvet (mallets), Arcade (stepped notes) or Turbo (bass). Selecting a set saves it and previews buy, sell, click and movement in order. A play button tests its own sounds, even while muted. Previews never submit actions, change the master switch or use a live trade’s sound budget. A new preview interrupts the last one.
 
