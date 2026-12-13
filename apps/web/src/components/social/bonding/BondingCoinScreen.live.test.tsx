@@ -435,7 +435,7 @@ test("a bonding coin's holders and dollar rate follow the stream, and an unknown
       listener.stats?.({ type: "coin_stats", coin: read.data.launch.coinType, pool_key: CURVE_POOL_KEY, checkpoint: quiet, timestamp_ms: Date.now(), cursor: `${quiet}:0:0:0`, provenance: {}, market: { change_24h_bps: "1250" } });
     }
   });
-  await waitFor(() => /\+12\.50%/.test(row()), "the replayed frame's 24h move", 5_000);
+  await waitFor(() => /\+12\.5%/.test(row()), "the replayed frame's 24h move", 5_000);
   const checkpoint = read.provenance.checkpoint! + 5;
   const quoteKey = coinKey(quote);
   assert.ok(quoteKey);
@@ -579,7 +579,7 @@ test("the market cap leads in USD whichever currency the price line shows", asyn
   assert.equal(fdv(), "$3M", "FDV stays in dollars and follows the chart while the unit price is in SUI");
 });
 
-test("a bonding page shows the day move once in its header and keeps space only while it is pending", async (t) => {
+test("a bonding page keeps one day tile across pending, missing and streaming prices", async (t) => {
   const page = { ...coinScreenFixture("live"), launchId: "move-slot-launch" };
   assert.ok(page.curve.state === "available");
   const read = page.curve;
