@@ -239,3 +239,13 @@ test("wallet trades isolate a full exit and the subsequent repurchase, preservin
   rows.push(row("trade_buy", "1", null));
   assert.equal(read("1").assets[0].open_trade, undefined);
 });
+
+test("a known trade after an unpriced full exit can be shared without guessing lifetime PnL", () => {
+  const rows = [row("pnl_opening_balance", "20", null), row("trade_sell", "20", "90"), row("trade_buy", "100", "100")];
+  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held, "1.40"), metadata, NOW, true).assets[0];
+  assert.deepEqual(read("100").open_trade, { invested_usd: "100.00", realized_usd: "0.00" });
+  assert.equal(read("100").last_closed_trade, undefined);
+  rows.push(row("trade_sell", "100", "130"));
+  assert.deepEqual(read("0").last_closed_trade, { invested_usd: "100.00", realized_usd: "30.00" });
+  assert.equal(read("0").realized_usd, null);
+});
