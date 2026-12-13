@@ -766,8 +766,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
       // A lazy canvas replaces an equal-height placeholder without resizing the stage.
       // Measure the status directly so a warning already present at mount still fits.
-      const after = strip ? Math.max(0, strip.getBoundingClientRect().bottom - plotBounds.bottom)
-        : Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom)
+      const after = Math.max(0, (strip ?? toolbar).getBoundingClientRect().bottom - plotBounds.bottom)
         + (status?.getBoundingClientRect().height ?? 0);
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
