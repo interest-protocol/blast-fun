@@ -53,7 +53,7 @@
   align-items: stretch;
   justify-content: center;
   gap: 1rem;
-  padding: .5rem .375rem .5rem 0;
+  padding: .5rem .25rem .5rem 0;
 }
 
 /* Relative, not static: the pill still anchors its own busy spinner. */
@@ -73,7 +73,7 @@
   inline-size: 100%;
 }
 
-[data-blast-ui] .wrap > .row { padding-inline-end: .375rem; min-height: 4.5rem; padding-block: .25rem; }
+[data-blast-ui] .wrap > .row { padding-inline-end: .25rem; min-height: 4.5rem; padding-block: .25rem; }
 [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
   height: auto;
   min-height: 2rem;
@@ -130,7 +130,7 @@
     justify-content: flex-start;
     align-items: center;
     gap: .5rem;
-    padding-block-start: .375rem;
+    padding-block-start: .5rem;
   }
 }
 @container phone-coin (width < 17rem) {

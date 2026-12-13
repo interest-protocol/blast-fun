@@ -33,6 +33,6 @@
   [data-blast-ui] .filters .chip { min-width:44px; }
 }
 @media (max-width:760px) {
-  .filters { justify-content: center; padding-block: .375rem; gap: .5rem; }
+  .filters { justify-content: center; padding-block: .5rem; gap: .5rem; }
   [data-blast-ui] .filters .chip { flex: none; padding-inline: .75rem; gap: .5rem; }
 }

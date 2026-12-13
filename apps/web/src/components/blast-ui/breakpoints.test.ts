@@ -32,6 +32,7 @@ const CONTENT: ReadonlyMap<number, string> = new Map([
   [700, "the board's own preview rail; unreachable in the app, which reads the desk sheet from 761 up"],
   [860, "the dock's portfolio tiles, which stack rather than cut a figure"],
   [900, "the desktop row's positions cell"],
+  [1000, "Home search has under 100px beside the personal filters, so search and view use icons"],
 ]);
 
 /** Home screens, Home blocks and their ported kit sheet. */

@@ -10,7 +10,7 @@
   color: var(--pink-text);
   background: var(--pink-soft);
 }
-@media (max-width: 1080px) {
+@media (max-width: 1219px) {
   [data-blast-ui] .pause.pause { width: var(--toolbar-control-height, 44px); }
   .pause.pause > span { display: none; }
 }
