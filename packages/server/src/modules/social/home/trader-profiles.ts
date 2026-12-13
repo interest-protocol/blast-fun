@@ -2,8 +2,9 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { traderProfileKey, type TraderProfile, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { traderProfileKey, type TraderProfile, type TradeTraderWithReturn, type TraderProfileRequest, type TraderProfiles } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 
+import { readSellReturns } from "./sell-returns.ts";
 import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 
 /** Public identities only, named at each trade's time; one bounded indexed lookup. */
@@ -59,14 +60,15 @@ type TradeRow = Readonly<{ kind: string; actor: string; presale_id: string | nul
 /** The kinds the tape shows as a buy or a sell. A presale commitment or a launchpad buy is neither. */
 export const TAPE_TRADE_KINDS: ReadonlySet<string> = new Set(["trade_buy", "trade_sell"]);
 
+export type TradeTraderResult = TraderProfile | TradeTraderWithReturn | null;
+
 /**
  * Who made one trade, for the live tape. `null` when nothing names its trader; `not_found` when the
  * reader has no row at that cursor at all.
  *
  * The trade decides both the wallet and the moment, so the naming rule is applied at the trade's own
- * time without a caller saying when that was. Up to three indexed reads: the row, whether its coin is
- * one Home shows, then the same naming lookup the batch above uses, so there is one rule and one
- * query to keep right.
+ * time without a caller saying when that was. The row and its coin are checked first. The profile
+ * and optional sale result then use the same lookups as the batch route.
  *
  * **The line between `null` and `not_found` is drawn by whether the answer can still change.** A row
  * the reader has is a settled answer, so `null` says "nobody to name here" and is worth sharing at
@@ -95,17 +97,24 @@ export const TAPE_TRADE_KINDS: ReadonlySet<string> = new Set(["trade_buy", "trad
  * on screen by the time anything asks who made it, so withholding the name would only leave an
  * address under a trade the viewer is looking at. Say so if you disagree.
  */
-export async function readTradeTrader(db: ReadableDatabase, activityId: string): Promise<TraderProfile | null> {
+export async function readTradeTrader(db: ReadableDatabase, activityId: string, withReturn = false): Promise<TradeTraderResult> {
+  const empty = withReturn ? { profile: null } : null;
   const key = activityId.split(":");
   const row = (await db.read<TradeRow>(TRADE_ACTOR_SQL, key)).rows[0];
   // Nothing at that cursor: not an answer, and the caller should be able to ask again.
   if (!row) throw new SocialRouteError("not_found");
-  if (!TAPE_TRADE_KINDS.has(row.kind)) return null;
+  if (!TAPE_TRADE_KINDS.has(row.kind)) return empty;
   const coinKey = row.presale_id ?? row.coin_type;
-  if (coinKey === null) return null;
+  if (coinKey === null) return empty;
   const shown = (await db.read(SHOWN_COIN_SQL, [coinKey])).rows[0];
-  if (!shown) return null;
+  if (!shown) return empty;
   const trader: TraderProfileRequest = { address: row.actor, timestampMs: Number(row.timestamp_ms) };
-  const profiles = await readTraderProfiles(db, [trader]);
-  return profiles[traderProfileKey(trader)] ?? null;
+  const [profiles, returns] = await Promise.all([
+    readTraderProfiles(db, [trader]),
+    withReturn && row.kind === "trade_sell" ? readSellReturns(db, [{ ...trader, position: activityId }]) : null,
+  ]);
+  const profile = profiles[traderProfileKey(trader)] ?? null;
+  if (!withReturn) return profile;
+  const sellReturn = returns?.[activityId];
+  return sellReturn ? { profile, sellReturn } : { profile };
 }
