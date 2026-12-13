@@ -65,12 +65,14 @@ function MixerSkeleton() {
 }
 
 /** The dock, header and Settings all open the same mixer. No player on first paint. */
-export function AudioMenu({ className, enabled, onToggle, shortcut, dock = false }: Readonly<{
+export function AudioMenu({ className, enabled, onToggle, shortcut, dock = false, profile }: Readonly<{
   className?: string;
   enabled?: boolean;
   onToggle?: (on: boolean) => void;
   shortcut?: string;
   dock?: boolean;
+  /** A profile menu item unmounts on selection. Return focus to the persistent profile button. */
+  profile?: Readonly<{ open: boolean; onOpenChange: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null> }>;
 }>) {
   const { soundEnabled, setSoundEnabled } = useFeelSound();
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
@@ -98,18 +100,18 @@ export function AudioMenu({ className, enabled, onToggle, shortcut, dock = false
     </Suspense>
   </div>;
   // Both popups use Dialog.Root. Keep its trigger and open state through hydration and resizing.
-  return <KitSheet onOpenChangeComplete={open => {
+  return <KitSheet open={profile?.open} onOpenChange={profile?.onOpenChange} onOpenChangeComplete={open => {
     // The glass popup starts hidden. Retry focus only if the opening frame missed it.
     const button = control.current;
     if (open && button && !button.closest('[role="dialog"]')?.contains(document.activeElement)) {
       button.focus({ preventScroll: true });
     }
   }}>
-    <KitSheetTrigger ref={speaker} render={trigger} />
+    {profile ? null : <KitSheetTrigger ref={speaker} render={trigger} />}
     {phone ? (
-      <KitSheetPopup className={styles.panel} initialFocus={control} finalFocus={speaker}><KitSheetHeader title="Sound" />{body}</KitSheetPopup>
+      <KitSheetPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker}><KitSheetHeader title="Sound" />{body}</KitSheetPopup>
     ) : (
-      <KitDialogPopup className={styles.panel} initialFocus={control} finalFocus={speaker}><KitDialogHeader title="Sound" />{body}</KitDialogPopup>
+      <KitDialogPopup className={styles.panel} initialFocus={control} finalFocus={profile?.trigger ?? speaker}><KitDialogHeader title="Sound" />{body}</KitDialogPopup>
     )}
   </KitSheet>;
 }

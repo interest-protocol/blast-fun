@@ -1,3 +1,4 @@
+import { HomeEmpty } from "../BlastGirlDance.tsx";
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import { TabsExample } from "./example-phone-live.tsx";
 import { PhoneStage, StageSection } from "./example-phone-stage.tsx";
@@ -25,7 +26,7 @@ const examples: KitExample[] = [
     title: "List card, filters leave nothing",
     frame: "phone",
     height: 844,
-    render: () => card({ empty: "Widen the filters", pages: [{ key: "trending", label: "Trending", rows: null }] }),
+    render: () => card({ pages: [{ key: "trending", label: "Trending", empty: <HomeEmpty title="No coins fit these filters" />, rows: null }] }),
   },
 ];
 

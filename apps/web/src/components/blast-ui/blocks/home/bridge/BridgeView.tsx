@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -325,7 +326,8 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
           </li>
         ))}
       </ul>
-      {view.none ? <p className="ws-note">{view.none}</p> : null}
+      {view.none ? <EmptyState compact icon={<SearchIcon />} role="status" title={view.none}
+        action={view.search?.query.trim() && <KitButton onClick={() => { on.onQuery(""); focusBridgeField("query"); }} size="lg">Clear search</KitButton>} /> : null}
     </>
   );
 }

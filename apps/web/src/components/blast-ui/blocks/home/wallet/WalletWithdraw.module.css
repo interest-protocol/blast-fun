@@ -12,11 +12,6 @@
   overflow: visible;
 }
 
-[data-blast-ui] .results .note {
-  margin-block-start: 1rem;
-}
-
-
 /*
  * The same rule as the bridge: nothing between the amount and the button moves. The resolved name keeps
  * its row before one is known, and the sentence keeps two lines, which is what a long .sui name takes.

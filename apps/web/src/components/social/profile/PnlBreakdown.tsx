@@ -1,6 +1,7 @@
 "use client";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { PnlCardLoading } from "./PnlCardLoading";
 import clsx from "clsx";
@@ -154,6 +155,11 @@ export function PnlBreakdown({ pnl, hidden, retry, ownerCallsign }: Readonly<{ p
   return <PnlBreakdownReady hidden={hidden} ownerCallsign={ownerCallsign} value={pnl.value} />;
 }
 
+function EmptyPositions({ value, filter, reset }: Readonly<{ value: SocialPnl; filter: string; reset: () => void }>) {
+  return <EmptyState compact icon={<PieIcon />} title={emptyPositions(value, filter)}
+    action={filter !== "all" && value.assets.length > 0 && <KitButton onClick={reset}>Show all positions</KitButton>} />;
+}
+
 function PnlBreakdownReady({ value, hidden, ownerCallsign }: Readonly<{ value: SocialPnl; hidden: boolean; ownerCallsign?: string }>) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [card, setCard] = useState<PnlCard | null>(null);
@@ -181,7 +187,7 @@ function PnlBreakdownReady({ value, hidden, ownerCallsign }: Readonly<{ value: S
     {assets.length > 0 ? <ul className={styles.pnlAssets}>
       {assets.map((asset) => <PnlCoinRow asset={asset} hidden={hidden} historyComplete={value.history_complete} key={asset.coin_type} onCreate={onCreate} />)}
     </ul> : null}
-    {matchingAssets.length === 0 ? <p className={styles.pnlNote}>{emptyPositions(value, filter)}</p> : null}
+    {matchingAssets.length === 0 ? <EmptyPositions value={value} filter={filter} reset={() => setFilter("all")} /> : null}
     {canCreate && card ? <Suspense fallback={<PnlCardLoading onClose={() => setCard(null)} />}><PnlCardSheet card={card} onClose={() => setCard(null)} /></Suspense> : null}
   </section>;
 }

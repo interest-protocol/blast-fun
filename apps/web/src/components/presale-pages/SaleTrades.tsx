@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { hashKey, keepPreviousData, replaceEqualDeep, useQuery, type QueryClient } from "@tanstack/react-query";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
@@ -348,7 +349,7 @@ export const SaleTrades = memo(function SaleTrades({ sale }: Readonly<{ sale: So
   const switching = isPlaceholderData || isPending;
   const failure = { retry, error };
   const view = saleTradesView(data, rows.length > 0, switching, visibility.hideSmallTrades);
-  if (view === "quiet") return <EmptyState title={NO_TRADES} />;
+  if (view === "quiet") return <EmptyState compact icon={<ChartLineIcon />} title={NO_TRADES}>New trades will appear here.</EmptyState>;
 
   return <CompactTradeList visibility={visibility} filteredRead allSmall={data?.traded === true && data.complete} switching={switching}
     failure={view === "retry" ? failure : undefined} emptyTitle={NO_TRADES} entering={entering} leaving={leaving} slide={slide} hold={hold}>

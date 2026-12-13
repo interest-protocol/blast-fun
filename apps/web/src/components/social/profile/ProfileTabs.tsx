@@ -1,6 +1,7 @@
 "use client";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -63,7 +64,7 @@ export function CallsList({ calls, onRetry }: Readonly<{ calls: Loadable<SocialP
       </EmptyState>
     );
   }
-  if (calls.value.calls.length === 0) return <EmptyState title="No presales backed yet" />;
+  if (calls.value.calls.length === 0) return <EmptyState icon={<HelmetMark />} action={<KitButtonLink href="/presale">Browse presales</KitButtonLink>} title="No presales backed yet" />;
   return (
     <div className={styles.rows}>
       {calls.value.calls.map((call) => {
@@ -107,7 +108,7 @@ export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: 
     );
   }
   if (presales.value.length === 0) {
-    return <EmptyState action={<KitButtonLink href="/create" size="sm">Create a presale</KitButtonLink>} title="No created presales yet" />;
+    return <EmptyState icon={<HelmetMark />} action={<KitButtonLink href="/create" size="sm">Create a presale</KitButtonLink>} title="No created presales yet" />;
   }
   return (
     <div className={styles.rows}>
@@ -178,7 +179,7 @@ export function ProfileTabs({
           <CallsList calls={calls} onRetry={onRetryCalls} />
         ) : (
           <OwnProfileActivity value={own}><FeedList
-            empty={<EmptyState title="No public activity yet" />}
+            empty={<EmptyState icon={<HelmetMark />} title="No public activity yet">Public posts from this trader will appear here.</EmptyState>}
             endpoint={socialProfileItemsPath(callsign)}
             heading={`@${callsign}'s activity`}
             initial={null}

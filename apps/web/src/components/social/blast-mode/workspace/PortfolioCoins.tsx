@@ -1,4 +1,5 @@
 "use client";
+import { SearchIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -115,9 +116,9 @@ function PortfolioCoinPagination({ data, pending, changePage }: Readonly<{ data:
 }
 
 function EmptyPortfolioCoins({ search, balancesHidden, clearSearch, showSmall }: Readonly<{ search: string; balancesHidden: boolean; clearSearch: () => void; showSmall: () => void }>) {
-  if (search.trim()) return <EmptyState action={<Button onClick={clearSearch} size="sm">Clear search</Button>} compact role="status" title="No matching coins" />;
-  if (balancesHidden) return <EmptyState action={<Button onClick={showSmall} size="sm">Show small balances</Button>} compact title="Small balances are hidden" />;
-  return <EmptyState compact title="No coins in your linked wallets" />;
+  if (search.trim()) return <EmptyState icon={<SearchIcon />} action={<Button onClick={clearSearch} size="sm">Clear search</Button>} compact role="status" title="No matching coins" />;
+  if (balancesHidden) return <EmptyState icon={<WalletIcon />} action={<Button onClick={showSmall} size="sm">Show small balances</Button>} compact title="Small balances are hidden" />;
+  return <EmptyState compact icon={<WalletIcon />} title="No coins in your linked wallets">Balances appear here once your wallet holds coins.</EmptyState>;
 }
 
 function PortfolioCoinList({ coins, onTrade, pnlRows, pnlLoading }: Readonly<{

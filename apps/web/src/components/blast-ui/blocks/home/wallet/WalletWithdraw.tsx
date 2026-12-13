@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -181,7 +182,8 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
             ))}
           </ul>
         )}
-        {view.note ? <p className={clsx("ws-note", styles.note)} role="status">{view.note}</p> : null}
+        {view.note ? <EmptyState compact icon={view.query.trim() && <SearchIcon />} role="status" title={view.note}
+          action={view.query.trim() && <KitButton onClick={() => { view.onQuery(""); focusWithdrawField("query"); }} size="lg">Clear search</KitButton>} /> : null}
       </div>
     </>
   );

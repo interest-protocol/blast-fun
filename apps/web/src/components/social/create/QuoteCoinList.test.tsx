@@ -72,9 +72,12 @@ test("typing narrows the rows, and a search that matches nothing says so", async
 
   await type("nothing here");
   assert.deepEqual(rows(), []);
-  assert.equal(host.querySelector('[role="status"]')?.textContent, quoteNoMatch("nothing here"));
-
-  await type("");
+  assert.equal(host.querySelector('[role="status"] p')?.textContent, quoteNoMatch("nothing here"));
+  const clear = host.querySelector<HTMLButtonElement>('[role="status"] button')!;
+  assert.equal(clear.textContent, "Clear search");
+  await act(async () => clear.click());
+  assert.equal(search.value, "");
+  assert.equal(dom.window.document.activeElement, search);
   await act(async () => {
     host.querySelector<HTMLButtonElement>('[role="radio"][data-q="BLUB"]')!.click();
   });

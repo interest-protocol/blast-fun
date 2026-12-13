@@ -7,12 +7,6 @@
   margin-top: 0;
 }
 
-[data-blast-ui] .empty.empty {
-  margin: 0;
-  padding: 16px;
-  color: var(--muted);
-}
-
 /*
  * Before the pager is placed (the server's paint, until hydration), the chosen lane is shown by
  * shifting every page left, so a remembered lane is the first frame; placing it drops the shift.

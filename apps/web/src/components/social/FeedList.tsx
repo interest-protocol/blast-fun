@@ -1,5 +1,6 @@
 "use client";
 
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -240,7 +241,7 @@ function FeedRows({ asOf, empty, loaded, status, items, now, firstPageRows }: Re
       ) : null}
       {loaded && items.length === 0 ? (
         empty ?? (
-          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed title="Nothing here yet" />
+          <EmptyState action={<Link className="btn btn-line" href="/presale">Browse presales</Link>} framed icon={<PeopleIcon />} title="No posts yet">Explore presales to find conversations.</EmptyState>
         )
       ) : null}
       {items.length === 0 ? null : hydrated ? (

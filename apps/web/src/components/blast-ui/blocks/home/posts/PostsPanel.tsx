@@ -6,6 +6,8 @@ import clsx from "clsx";
 import fadeCard from "../../../FadeCard.module.css";
 import type { ReactNode, Ref } from "react";
 
+import { EmptyState } from "../../../EmptyState.tsx";
+import { HomeEmpty } from "../BlastGirlDance.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
@@ -46,6 +48,7 @@ export type PostsPanelProps = Readonly<{
   loading?: boolean;
   /** Said in place of the list when it has no posts ("No posts yet", "Posts did not load"). */
   empty?: string | null;
+  onBrowse?: () => void;
   onRetry?: (() => void) | null;
   /** Desktop rail. */
   talk?: readonly RailTalk[];
@@ -101,30 +104,28 @@ export function PostsPanel({ moreRef, ...props }: PostsPanelProps) {
   return <DesktopPanel {...props} head={head} list={list} moreRows={more} />;
 }
 
-/** Sort above the feed, then the first post and the highlights in the same grid row. */
-function DesktopPanel({ calls, talk, onOpenCall, head, list, moreRows }:
+/** Once posts exist, reserve the rail so new highlights never reflow the feed mid-scroll. */
+function DesktopPanel({ posts, signals, empty, calls, talk, onOpenCall, head, list, moreRows }:
   PostsPanelProps & Readonly<{ head: ReactNode; list: ReactNode; moreRows: ReactNode }>) {
-  // The rail keeps its track whether or not it has anything in it. Giving the space back when it
-  // is empty re-measures every post the moment a later page adds a call or a second post about
-  // one coin, and that read lands mid-scroll.
+  const standalone = empty && !posts.length && !signals?.length && !calls?.length && !talk?.length;
   return (
     <div aria-label="Posts" className={styles.panel} role="tabpanel">
       <div className="hp-cq">
-        <div className="hp-wrap">
+        <div className={clsx("hp-wrap", standalone && styles.standalone)}>
           {head}
           {/* Desktop cards have their own surfaces. Leave the gaps open to the page. */}
           <div className="hp-feed">
             {list}
             {moreRows}
           </div>
-          <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />
+          {standalone ? null : <PostsRail calls={calls ?? []} onOpenCall={onOpenCall ?? (() => undefined)} talk={talk ?? []} />}
         </div>
       </div>
     </div>
   );
 }
 
-function PostList({ frame, grid, posts, signals = [], handlers, loading, empty, onRetry }: PostsPanelProps & Readonly<{ grid: boolean }>) {
+function PostList({ frame, grid, posts, signals = [], handlers, loading, empty, onRetry, onBrowse }: PostsPanelProps & Readonly<{ grid: boolean }>) {
   if (posts.length || signals.length) {
     return (
       <div className={clsx("hp-grid", grid && styles.grid)}>
@@ -134,12 +135,11 @@ function PostList({ frame, grid, posts, signals = [], handlers, loading, empty, 
     );
   }
   if (loading) return <SkeletonRows count={4} label="Loading posts" />;
-  return empty ? (
-    <div className={styles.empty}>
-      <p className="k-row-sub">{empty}</p>
-      {onRetry ? <KitButton onClick={onRetry} size="sm">Retry</KitButton> : null}
-    </div>
-  ) : null;
+  if (!empty) return null;
+  if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Retry</KitButton>} role="alert" title={empty} />;
+  return <HomeEmpty title={empty} action={onBrowse && <KitButton onClick={onBrowse} size="lg" variant="primary">Browse launches</KitButton>}>
+    Open a coin to see what traders are saying.
+  </HomeEmpty>;
 }
 
 function postCards(frame: PostsPanelProps["frame"], posts: readonly PostView[], signals: readonly CurveSignal[], handlers: PostHandlers) {

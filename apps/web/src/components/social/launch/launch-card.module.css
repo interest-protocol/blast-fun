@@ -181,7 +181,7 @@
 .segButton:disabled { opacity: 0.5; cursor: default; }
 
 .picker { display: grid; gap: 1rem; min-block-size: 0; grid-template-rows: auto minmax(0, 1fr); }
-.pickerList { block-size: min(45dvh, 9.5rem); align-content: start; }
+.pickerList { block-size: min(45dvh, 11rem); align-content: start; }
 .picker[data-large] .pickerList { block-size: min(45dvh, 19.25rem); }
 .search {
   display: flex;
@@ -209,7 +209,7 @@
   overscroll-behavior: contain;
 }
 
-.pickerNone { grid-column: 1/-1; overflow-wrap: anywhere; margin: 0; color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+.pickerNone { grid-column: 1/-1; }
 
 .coin {
   box-sizing: border-box;

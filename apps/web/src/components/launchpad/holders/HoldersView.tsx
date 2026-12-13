@@ -1,3 +1,5 @@
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import type { ReactNode } from "react";
@@ -206,7 +208,7 @@ function CompactHolders({ display, symbol, decimals, newer, onShowNewer, childre
   return <>
     {newer ? <p className={styles.note} role="status">Newer holder balances are available. <Button size="sm" variant="ghost" onClick={onShowNewer}>Show latest</Button></p> : null}
     {display.stale ? <p className={styles.note} role="status">Holder balances may be out of date.</p> : null}
-    {totals.holderCount === NO_HOLDERS ? <p className={styles.note}>No wallets hold this coin.</p> : null}
+    {totals.holderCount === NO_HOLDERS ? <EmptyState compact icon={<WalletIcon />} title="No wallets hold this coin." /> : null}
     <HolderSummary shareNote={HOLDER_SHARE} rows={rows.slice(0, 4).map((row) => ({
       key: row.address,
       holder: <WalletAddress address={row.address} label="holder address" />,

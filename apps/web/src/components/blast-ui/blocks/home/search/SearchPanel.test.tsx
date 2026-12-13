@@ -63,7 +63,7 @@ test("the Hot cards are the listbox's first options, and only before a term", as
   assert.ok(card.closest('[role="listbox"]'), "the card is one of the list's options");
 
   // A strip of cards is not "nothing matched", whatever the rows say.
-  assert.equal(container.querySelector(".sr-none"), null);
+  assert.equal(container.querySelector('[role="status"]'), null);
 
   // The rows are numbered after the cards, so the highlight never lands on two things at once.
   await render(false, [{ id: "people", title: "People", rows: [row("alice")] }], 1);
@@ -73,7 +73,9 @@ test("the Hot cards are the listbox's first options, and only before a term", as
   // With a term the results are the answer: the cards stand down.
   await render(true, [], 0);
   assert.equal(container.querySelector(`[aria-label="${label}"]`), null);
-  assert.ok(container.querySelector(".sr-none"), "an empty result set still says to try a ticker or a name");
+  const feedback = container.querySelector('[role="status"]');
+  assert.match(feedback?.textContent ?? "", /No results found.*Try a ticker or a name/);
+  assert.equal(feedback?.closest('[role="listbox"]'), null, "status and actions are not listbox options");
 });
 
 test("a picker's card is a button that hands over the coin, with no option role", async (t) => {

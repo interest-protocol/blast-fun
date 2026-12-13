@@ -48,9 +48,9 @@ export function createSearchClient(
   const coinMemory = new Map<string, { at: number; coins: readonly SocialTradeCoin[] }>();
   const failures = new Map<string, unknown>();
   return {
-    failure(raw: string): unknown {
-      const term = normalizeSearchQuery(raw);
-      const coin = coinTerm(raw);
+    failure(raw: string, scope: "people" | "coins" | "all" = "all"): unknown {
+      const term = scope === "coins" ? null : normalizeSearchQuery(raw);
+      const coin = scope === "people" ? null : coinTerm(raw);
       return (term === null ? undefined : cache?.getQueryState(queryKeys.search(term))?.error)
         ?? (coin === null ? undefined : cache?.getQueryState(coinsKey(coin))?.error)
         ?? (term === null ? null : failures.get(term));

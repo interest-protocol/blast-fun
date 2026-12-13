@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
@@ -397,8 +398,14 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
             ))}
           </section>
         ))}
-        {browsing && groups.length === 0 && hot.length === 0 ? <p className="sw-none">No eligible coins</p> : null}
-        {picker.empty ? <p className="sw-none">Try a ticker or a name</p> : null}
+        {browsing && groups.length === 0 && hot.length === 0 ? <EmptyState compact icon={<WalletIcon />} role="status" title="No eligible coins"
+          action={scope !== "all" && <KitButton onClick={() => setScope("all")} size="lg">Show all coins</KitButton>}>
+          Try a different group or search by ticker.
+        </EmptyState> : null}
+        {picker.empty ? <EmptyState compact icon={<SearchIcon />} role="status" title="No matching coins"
+          action={<KitButton onClick={() => { onQuery(""); queryRef.current?.focus(); }} size="lg">Clear search</KitButton>}>
+          Try a ticker or a name.
+        </EmptyState> : null}
       </div>
     </div>
   );
