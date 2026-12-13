@@ -303,8 +303,13 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const limit = parseHoldersLimit(params);
-      const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params), why: parseHoldersWhy(params), insights: parseCoinInsights(params) };
-      return cachedResponse(ctx, dependencies.caches?.holders, JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.why, ctxRead.insights]), () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      const ctxRead = { ...context(ctx), trackedPoolMarket, exits: parseHoldersExits(params), why: parseHoldersWhy(params), insights: parseCoinInsights(params), boundedRead: dependencies.boundedRead };
+      const day = ctxRead.insights ? Math.floor(ctxRead.nowMs / 86_400_000) : null;
+      const key = JSON.stringify([coin, limit, ctxRead.hiddenKinds, ctxRead.exits, ctxRead.why, day]);
+      const response = await cachedResponse(ctx, dependencies.caches?.holders, key, () => readHomeHolders(database(), coin, limit, ctxRead), { fresh: true });
+      // Do not cache yesterday’s cohort at the edge across midnight UTC.
+      if (day !== null && now() >= (day + 1) * 86_400_000 - 10_000) response.headers.set("cache-control", "no-store");
+      return response;
     }),
     TRADES: kit.route({ name: SOCIAL_HOME_TRADES_ROUTE, ...publicRead }, async (ctx) => {
       const query = parseChartTradesQuery(new URL(ctx.request.url).searchParams);

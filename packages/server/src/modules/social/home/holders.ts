@@ -23,7 +23,7 @@ import { optionalSource } from "@blast/server/modules/social/optional-source.ts"
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { actorOf, shareBps } from "@blast/server/modules/social/home/aggregate.ts";
-import { readPeople, readTopHolders, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
+import { readPeople, readTopHolders, type BoundedRead, type HolderRow } from "@blast/server/modules/social/home/coins.ts";
 import { HOME_LIST_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
 import { readCoinInsights } from "./coin-insights.ts";
 import { readHomeBounds } from "@blast/server/modules/social/home/sql.ts";
@@ -260,6 +260,7 @@ export type HoldersReadContext = Readonly<{
   /** Add the why's post, time and rockets (`HOME_HOLDER_WHY_PARAM`). */
   why?: boolean;
   insights?: boolean;
+  boundedRead?: BoundedRead;
 }>;
 
 /**
@@ -354,6 +355,12 @@ async function chainSupplyOf(coin: CoinRow, context: HoldersReadContext): Promis
   return markets[coin.coin_type]?.circulatingSupplyAtoms ?? null;
 }
 
+function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<ReturnType<typeof readHomeBounds>>, context: HoldersReadContext) {
+  if (!context.insights || coin.presale_id || !coin.launch_id || coin.tracked_pool_only) return null;
+  if (context.hiddenKinds.some(kind => kind === "trade_buy" || kind === "trade_sell")) return null;
+  return readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead);
+}
+
 /** The coin's holders with their figures, or `not_found` when Home lists no such coin (`COIN_SQL`). */
 export async function readHomeHolders(db: ReadableDatabase, coinType: string, limit: number, context: HoldersReadContext): Promise<HomeHoldersPage> {
   const [bounds, asOf, coins] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db), db.read<CoinRow>(COIN_SQL, [coinType])]);
@@ -367,10 +374,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     readTopHolders(db, [facts], bounds.clockMs, limit),
     presaleId !== null && context.terms ? context.terms(presaleId) : Promise.resolve(null),
     chainSupplyOf(coin, context),
-    context.insights && !presaleId && coin.launch_id && !coin.tracked_pool_only &&
-      !context.hiddenKinds.some(kind => kind === "trade_buy" || kind === "trade_sell")
-      ? optionalSource("coin_insights", () => readCoinInsights(db, coin, bounds, context.nowMs), null)
-      : null,
+    insightsOf(db, coin, bounds, context),
   ]);
   const rows: readonly HolderRow[] = holders.get(coin.coin_type) ?? [];
   const accountIds = [...new Set(rows.flatMap((row) => (row.account_id === null ? [] : [row.account_id])))];

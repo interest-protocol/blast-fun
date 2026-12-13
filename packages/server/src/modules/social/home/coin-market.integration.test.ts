@@ -602,6 +602,7 @@ test("coin insights count distinct first-day buyers and rank public accounts eve
         { ...trade("sell", W.mayaA, 4, start - 1), checkpoint: 56_999 },
         onCurve(start, "buy", W.mayaA, 4, 57_000),
         onCurve(start, "sell", W.mayaB, 8, 57_001, { coin_amount: "100000000000" }),
+        { ...trade("buy", fresh, 7, start - 1), checkpoint: 56_998, presale_id: null, coin_type: QUOTE },
         onCurve(start, "buy", fresh, 3, 57_002),
         onCurve(start, "buy", fresh, 2, 57_003),
         onCurve(start - 2, "buy", W.leo, 1, 57_004),
@@ -633,6 +634,10 @@ test("public trader totals include live holdings and omit missing costs, unclass
       coin_balances: [{ coin_type: CURVE, owner: W.mayaB, balance: "250000000000", updated_checkpoint: 57_000 }],
     });
     assert.deepEqual((await read())?.map(t => [t.actor.callsign, t.holding_usd, t.pnl_usd]), [["maya", "5.00", "-5.00"]]);
+    await graduateCurve(admin);
+    await seedChainRead(admin, { activity: [offCurve(now - 50, "sell", W.mayaB, 18, 57_001, { coin_amount: "250000000000" })] });
+    await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type = $1", [CURVE]);
+    assert.deepEqual((await read())?.map(t => [t.holding_usd, t.sold_usd, t.pnl_usd]), [["0.00", "18.00", "8.00"]]);
     await admin.query("UPDATE social_accounts SET portfolio_public = false WHERE account_id = $1", [A.maya]);
     assert.deepEqual(await read(), []);
     await admin.query("UPDATE social_accounts SET portfolio_public = true WHERE account_id = $1", [A.maya]);

@@ -4,10 +4,11 @@ import type { HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-
 import { isFreshPrice } from "@blast/core/modules/social/portfolio/read.ts";
 import { addressesOfAccountsSql } from "@blast/core/modules/social/presales/sql.ts";
 import { namedWalletsOfSql } from "@blast/core/modules/social/read-model/naming.ts";
-import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
+import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
+import { optionalSource, withinBudget } from "@blast/server/modules/social/optional-source.ts";
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { actorOf } from "./aggregate.ts";
-import { readPeople } from "./coins.ts";
+import { readPeople, type BoundedRead } from "./coins.ts";
 import type { HomeBounds } from "./sql.ts";
 
 type Insights = NonNullable<HomeHoldersPage["insights"]>;
@@ -18,7 +19,7 @@ const MAX_BUYERS = 1_000;
 const TRADE_KINDS = ["trade_buy", "trade_sell", "trade_unresolved"];
 
 // One day of this coin, then one existence probe per distinct buying wallet
-// against the actor/time index, across all Blast coins. No identity joins.
+// against the actor/time index, across indexed Blast launches. No identity joins.
 const BUYERS = `SELECT summary.* FROM (WITH buys AS MATERIALIZED (
   SELECT a.actor FROM chain_read_v1.activity a
   WHERE a.coin_type = $1 AND a.kind = 'trade_buy' AND a.timestamp_ms BETWEEN $2 AND $3 AND a.checkpoint <= $4
@@ -29,6 +30,7 @@ const BUYERS = `SELECT summary.* FROM (WITH buys AS MATERIALIZED (
 SELECT count(*)::int AS wallets, count(*) FILTER (WHERE NOT EXISTS (
   SELECT 1 FROM chain_read_v1.activity prev
   WHERE prev.actor = w.actor AND prev.timestamp_ms < $2 AND prev.checkpoint <= $4 AND prev.kind = ANY($5::text[])
+    AND EXISTS (SELECT 1 FROM ${BLAST_LAUNCH_COINS} launch WHERE launch.coin_type = prev.coin_type)
 ))::int AS first_time
 FROM wallets w HAVING count(*) <= ${MAX_BUYERS} AND (SELECT count(*) FROM buys) <= ${MAX_ROWS}) summary`;
 assertChainReadThroughViews(BUYERS);
@@ -97,17 +99,24 @@ async function rank(db: ReadableDatabase, coin: Coin, bounds: HomeBounds, throug
   });
 }
 
-export async function readCoinInsights(db: ReadableDatabase, coin: Coin, bounds: HomeBounds, nowMs: number): Promise<Insights> {
+// Do not let an optional, cold leaderboard consume the holders request's
+// timeout. The runtime supplies the same transaction budget as Home stats.
+function part<T>(db: ReadableDatabase, bounded: BoundedRead | undefined, name: string, read: (source: ReadableDatabase) => Promise<T>) {
+  return withinBudget(name, signal => optionalSource(name,
+    () => bounded ? bounded(650, read, signal) : read(db), null), 750, null);
+}
+
+export async function readCoinInsights(db: ReadableDatabase, coin: Coin, bounds: HomeBounds, nowMs: number, bounded?: BoundedRead): Promise<Insights> {
   const through = bounds.marketClockMs ?? bounds.clockMs;
   const since = Math.floor(nowMs / DAY_MS) * DAY_MS;
   const [public_traders, buyers_today] = await Promise.all([
-    optionalSource("coin_traders", () => rank(db, coin, bounds, through, nowMs), null),
-    through < since ? null : optionalSource("coin_buyers", async () => {
-      const { rows } = await db.read<{ wallets: number; first_time: number }>(BUYERS,
+    part(db, bounded, "coin_traders", source => rank(source, coin, bounds, through, nowMs)),
+    through < since ? null : part(db, bounded, "coin_buyers", async source => {
+      const { rows } = await source.read<{ wallets: number; first_time: number }>(BUYERS,
         [coin.coin_type, since, through, bounds.marketCheckpoint, TRADE_KINDS]);
       const row = rows[0];
       return row ? { since_ms: since, wallets: row.wallets, new_to_blast: row.first_time } : null;
-    }, null),
+    }),
   ]);
   return { through_ms: through, public_traders, buyers_today };
 }
