@@ -1,3 +1,4 @@
+import { CoinReturnStrip } from "../../launchpad/chart/CoinReturnStrip.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -60,13 +61,13 @@ function row(coinType: string, over: Partial<HomeCoin> = {}): HomeCoin {
 
 function screen(page: CoinPage) {
   return <BondingCoinScreen page={page} verified={false} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
-    chart: <p>Chart fixture</p>, execution: <CoinExecution page={page} />,
+    chart: <CoinReturnStrip controls={{ range: "all", interval: "5m" }} livePreset onControls={() => {}} />, execution: <CoinExecution page={page} />,
     activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
   }} />;
 }
 
-function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"5m" | "1h" | "4h" | "24h", number | null>>) {
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"5m" | "1h" | "4h" | "24h" | "7d", number | null>>) {
   const page = coinScreenFixture(lifecycle);
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
@@ -77,8 +78,8 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
   );
   if (moves) {
     const market = fixtureCoinMarket({ coin_type: coinType });
-    client.setQueryData([...queryKeys.home.all, "market", coinType], {
-      ...market,
+    client.setQueryData([...queryKeys.home.all, "market", coinType, "week"], {
+      ...market, change_7d_bps: moves["7d"] ?? null,
       windows: Object.fromEntries(Object.entries(market.windows)
         .map(([key, window]) => [key, { ...window, change_bps: moves[key as keyof typeof moves] ?? null }])),
     });
@@ -87,7 +88,7 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
 }
 
 function chips(doc: Document): readonly string[] {
-  return [...doc.querySelectorAll('[class*="moveChip"]:not([class*="moveChips"])')].map((one) => one.textContent ?? "");
+  return [...doc.querySelectorAll('[data-return-window]')].map((one) => one.textContent ?? "");
 }
 
 function cell(doc: Document, label: string): string | undefined {
@@ -105,26 +106,20 @@ function checkRow(doc: Document, label: string): string | undefined {
 }
 
 
-// The board's chips: the short windows the 24h headline hides. A coin up on the day and down in the
-// last hour is the same coin, and without these only one of those two facts is on the screen.
-test("the move chips carry the board's three windows, in the board's order", () => {
-  const shown = chips(paint({}, "migrated", { "5m": 120, "1h": -340, "4h": 900 }));
-  assert.deepEqual(shown, ["5m+1.20%", "1h\u22123.40%", "4h+9.00%"]);
+test("price returns run from five minutes to a week and keep zero distinct from missing", () => {
+  const doc = paint({}, "migrated", { "5m": 120, "1h": -340, "4h": 0, "7d": 810 });
+  const shown = chips(doc);
+  assert.deepEqual(shown.slice(0, 3), ["5m+1.20%", "1h−3.40%", "4h0.00%"]);
+  assert.ok(shown[3]?.startsWith("24h"));
+  assert.equal(shown[4], "7d+8.10%");
+  assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
-// A window the read has not answered draws no chip at all. On a coin minutes old the hour has not
-// happened yet, and a chip reading "1h 0.00%" states a move over a window that does not exist.
-test("a window the read cannot answer draws no chip", () => {
-  assert.deepEqual(chips(paint({}, "migrated", { "5m": 120, "1h": null, "4h": null })), ["5m+1.20%"]);
-  assert.deepEqual(chips(paint()), [], "with no market read there are no chips, not three zeros");
-});
-
-// 24h is the headline's own figure and is not said twice: the read answers it, and the chips leave
-// it out on purpose.
-test("24h stays in the headline and is not repeated as a chip", () => {
-  const shown = chips(paint({}, "migrated", { "5m": 120, "1h": 120, "4h": 120, "24h": 5_000 }));
-  assert.equal(shown.length, 3);
-  assert.ok(!shown.some((one) => one.startsWith("24h")), "the headline already carries the day");
+test("missing returns keep their chart shortcuts available", () => {
+  const doc = paint({}, "migrated", { "5m": 120, "1h": null, "4h": null });
+  assert.deepEqual(chips(doc).slice(0, 3), ["5m+1.20%", "1h—", "4h—"]);
+  assert.equal(chips(paint())[4], "7d—");
+  assert.equal(doc.querySelectorAll("button[data-return-window]:enabled").length, 5);
 });
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a

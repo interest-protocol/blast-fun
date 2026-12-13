@@ -13,7 +13,8 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { Checkbox, Switch } from "#web/components/blast-ui/Checkbox.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
-import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinReturnStrip } from "./CoinReturnStrip.tsx";
+import { ChartCandlesIcon, PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
@@ -56,11 +57,13 @@ const KLineCoinChart = dynamic(() => import("#web/components/charts/kline/KLineC
 export type ChartSourceName = "curve" | "venue";
 type ChartViewSource = Omit<ChartSource, "curvePoolKey"> & Readonly<{ curvePoolKey: string | null }>;
 
-const RANGE_WORDS: Readonly<Record<ChartRange, string>> = { live: "Last 5 minutes", "1h": "Last hour", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "All history" };
+const RANGE_WORDS: Readonly<Record<ChartRange, string>> = { live: "Last 5 minutes", "5m": "Last 5 minutes", "1h": "Last hour", "4h": "Last 4 hours", "6h": "Last 6 hours", "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", all: "All history" };
 
 const RANGE_LABEL: Readonly<Record<ChartRange, string>> = {
   live: "Live",
+  "5m": "5m",
   "1h": "1H",
+  "4h": "4H",
   "6h": "6H",
   "24h": "24H",
   "7d": "7D",
@@ -363,7 +366,7 @@ function ChartRangeFields({ view, compact = false }: Readonly<{ view: ReturnType
           onControls(range === "live" ? LIVE_CHART_CONTROLS : fitControls({ ...controls, range }));
         }}>
           {view.livePreset && <option value="live">Live · 5 min</option>}
-          {CHART_RANGES.map((range) => (
+          {CHART_RANGES.filter(option => option !== "5m" || !view.livePreset || controls.range === "5m").map((range) => (
             <option key={range} value={range}>{RANGE_LABEL[range]}</option>
           ))}
         </SelectField>
@@ -397,10 +400,9 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
   const { controls, unitChoice } = view;
   const { range, interval } = controls;
   return <>
-    <DisclosureButton className={styles.timeframe} size="lg" aria-haspopup="dialog" aria-expanded={open}
+    <DisclosureButton className={styles.timeframe} variant="ghost" leadingIcon={<ChartCandlesIcon />} size="lg" aria-haspopup="dialog" aria-expanded={open}
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
-      <span>{range === "all" || range === "live" ? RANGE_LABEL[range] : range}</span>
-      <span className={styles.candleSize}>· {interval} candles</span>
+      {range === "6h" || range === "30d" ? `${range} · ` : ""}{interval}
     </DisclosureButton>
     <Sheet labelledBy={title} open={open} portal={portal} onRequestClose={close} hasCta>
       <SheetClose onClick={close} />
@@ -412,7 +414,7 @@ function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls;
             {view.livePreset && <Button size="lg" aria-pressed={range === "live"} onClick={() => {
               if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
             }}>Live</Button>}
-            {CHART_RANGES.map(choice => <Button key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
+            {CHART_RANGES.filter(option => option !== "5m" || !view.livePreset || controls.range === "5m").map(choice => <Button key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
               if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
             }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</Button>)}
           </div>
@@ -448,7 +450,7 @@ function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewContro
         size="md"
         className={styles.filterTrigger}
       >
-        {ranges ? <span>{range === "6h" || range === "live" ? RANGE_LABEL[range] : interval}</span> :
+        {ranges ? <span className={styles.interval}><ChartCandlesIcon />{range === "6h" || range === "30d" ? `${range} · ` : ""}{interval}</span> :
           <span>{RANGE_LABEL[range]}{range !== "live" && <span className={styles.filterInterval} aria-hidden="true"> · {interval}</span>}</span>}
       </DisclosureButton>} />
       <PopoverSurface portal={portal}
@@ -668,7 +670,7 @@ function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout();
-  const pageRanges = useContext(CoinPageRanges);
+  const pageRanges = useContext(CoinPageRanges) !== null;
   const ranges = pageRanges || (phone && coin !== null);
   const [traders, setTraders] = useTradersShown();
   const { source, quoteUsd, marketCap, geometry } = view;
@@ -682,7 +684,7 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle iconOnly={ranges} traders={traders} setTraders={setTraders} />}
       </div>
-    </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
+    </>} footer={pageRanges && <CoinReturnStrip controls={view.controls} livePreset={view.livePreset} onControls={view.onControls} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>
@@ -696,12 +698,12 @@ function CompactFilters({ view, ranges, phone, portal }: Readonly<{
   view: ChartViewControls; ranges: boolean; phone: boolean;
 }>) {
   const { unitChoice } = view;
-  if (ranges && phone) return <PhoneChartFilters view={view} portal={portal} />;
+  if (ranges) return <>
+    {phone ? <PhoneChartFilters view={view} portal={portal} /> : <ChartFilters view={view} ranges portal={portal} />}
+    {view.controls.range !== "all" && <Button variant="ghost" size={phone ? "lg" : "md"} aria-label="All history"
+      onClick={() => view.onControls(fitControls({ ...view.controls, range: "all" }))}>All</Button>}
+  </>;
   return <>
-    {ranges && <Segmented label="Chart range" size="md" className={styles.quickRanges} stretch
-      options={[["1h", "1H"], ["24h", "24h"], ["7d", "7D"], ["30d", "30D"], ["all", "All"]] as const}
-      value={view.controls.range}
-      onChange={range => { if (range !== view.controls.range) view.onControls(fitControls({ ...view.controls, range })); }} />}
     {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
     <ChartFilters view={view} ranges={ranges} portal={portal} />
     {!ranges && unitChoice && <Segmented
@@ -728,8 +730,8 @@ function ChartTradersToggle({ iconOnly, traders, setTraders }: Readonly<{
   </label>;
 }
 
-function CompactChartFrame({ head, notices, timing, children }: Readonly<{
-  head?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
+function CompactChartFrame({ head, notices, timing, footer, children }: Readonly<{
+  head?: ReactNode; footer?: ReactNode; notices?: ReactNode; timing?: Partial<ChartViewControls["timing"]>; children: ReactNode;
 }>) {
   const chart = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -742,6 +744,7 @@ function CompactChartFrame({ head, notices, timing, children }: Readonly<{
       <div className={styles.plotStage} ref={plot} {...timing}>{children}</div>
       <div className={styles.plotNotices}>{notices}</div>
     </div>
+    {footer}
   </div>;
 }
 
@@ -758,6 +761,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     let dock: HTMLElement | null = null;
 
     const property = "--coin-chart-dock-chrome";
+    const strip = frame.querySelector("[data-coin-returns]");
     const status = stage.querySelector("[data-plot-status]");
     const measure = () => {
       if (!dock || frame.closest("dialog[open]")) return;
@@ -768,7 +772,8 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
       // A lazy canvas replaces an equal-height placeholder without resizing the stage.
       // Measure the status directly so a warning already present at mount still fits.
-      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom)
+      const after = strip ? Math.max(0, strip.getBoundingClientRect().bottom - plotBounds.bottom)
+        : Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom)
         + (status?.getBoundingClientRect().height ?? 0);
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
@@ -793,6 +798,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     const waiting = new MutationObserver(attachDock);
     waiting.observe(page, { childList: true, subtree: true });
     attachDock();
+    if (strip) resize.observe(strip);
     resize.observe(toolbar);
     resize.observe(stage);
     if (status) resize.observe(status);
@@ -868,7 +874,7 @@ function CompactChartBody({ view, traders }: Readonly<{ view: ChartViewControls;
 
 function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   const { amountsHidden } = useShellPrefs();
-  const autoRecover = useContext(CoinPageRanges);
+  const autoRecover = useContext(CoinPageRanges) !== null;
   const opening = compactOpeningPrice(view);
   const visible = view.sources.filter(({ name }) => view.shown(name));
   const state = `${klineStyles.sized} ${styles.chartEmpty}`;

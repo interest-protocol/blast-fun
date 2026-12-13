@@ -1,0 +1,41 @@
+import { useContext } from "react";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
+import { Button } from "#web/components/blast-ui/Button.tsx";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { CoinPageRanges, RETURN_WINDOWS } from "#web/components/charts/kline/chart-coin.ts";
+import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
+import { LIVE_CHART_CONTROLS, rangeInterval, type ChartControls } from "./chart-model.ts";
+import styles from "./Chart.module.css";
+
+const compactReturn = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1, signDisplay: "always" });
+
+function shortMove(bps: number, full: string) {
+  if (Math.abs(bps) < 1000) return full;
+  return compactReturn.format(bps / 100).replace("-", "−") + "%";
+}
+
+export function CoinReturnStrip({ controls, livePreset, onControls }: Readonly<{
+  controls: ChartControls;
+  livePreset: boolean;
+  onControls: (next: ChartControls) => void;
+}>) {
+  const returns = useContext(CoinPageRanges);
+  const { amountsHidden } = useShellPrefs();
+  if (!returns) return null;
+  return <div role="group" aria-label="Price returns" data-coin-returns="" className={styles.returns}>
+    {RETURN_WINDOWS.map(range => {
+      const bps = amountsHidden ? null : returns[range];
+      const full = bps == null ? (amountsHidden ? HIDDEN_AMOUNT : NO_VALUE) : formatChange(bps);
+      const selected = (controls.range === "live" ? "5m" : controls.range) === range;
+      const label = bps == null ? (amountsHidden ? "hidden" : "unavailable") : full;
+      return <Button key={range} variant="ghost" size="lg" data-return-window={range}
+        aria-label={`Show ${range} · price change ${label}`} aria-pressed={selected}
+        title={bps == null ? undefined : full} onClick={() => {
+          if (!selected) onControls(range === "5m" && livePreset ? LIVE_CHART_CONTROLS : { range, interval: rangeInterval(range) });
+        }}>
+        <span className={styles.returnLabel}>{range}</span>
+        <span data-direction={bps == null ? undefined : priceDirection(bps)}>{bps == null ? full : shortMove(bps, full)}</span>
+      </Button>;
+    })}
+  </div>;
+}
