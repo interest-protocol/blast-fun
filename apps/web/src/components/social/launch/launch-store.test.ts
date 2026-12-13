@@ -5,7 +5,7 @@ import { CREATE_HASHI_BTC_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import type { LaunchDraftResponse } from "@blast/core/web/contracts/launch.ts";
 
-import { amountsUnpriced, canResetToFreshLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsOpen, amountsUnpriced, canResetToFreshLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchDraftStarted, launchStore, minimumQuoteTarget, shownIssue, switchLaunchQuote, typeLaunchField, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { adoptLaunchDraft } from "./use-launch-draft";
 
 const RULES: LaunchRules = {
@@ -173,6 +173,40 @@ test("the card claims only its own fill, never the amounts a reloaded draft brin
   fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
   typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: 9_000 }));
   assert.equal(launchStore.get().suggestedQuote, null);
+});
+
+test("the suggestion is never below the raise floor the same page checks it against", () => {
+  // $3,000 is under the 500-SUI floor once SUI passes $6, so the page would have suggested a target its
+  // own validation rejects, and the creator would see an error on a number they never typed.
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "10");
+  const { draft } = launchStore.get();
+  assert.equal(draft.graduation_target, 500, "raised to the floor, not left at $3,000 worth");
+  assert.deepEqual(issuesOf(launchStore.get()).filter((issue) => issue.path === "graduation_target"), []);
+  // Still a curve, not a bare number: the starting liquidity follows the same shape.
+  assert.equal(draft.virtual_quote, 176.5);
+  // And the page still owns the pair, so it is not mistaken for the creator's own work.
+  assert.equal(launchStore.get().suggestedQuote, CREATE_SUI_QUOTE_TYPE);
+  assert.equal(launchDraftStarted(launchStore.get()), false, "a pair the floor raised is still the page's");
+
+  // Under $6 nothing is clamped.
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.equal(launchStore.get().draft.graduation_target, 4_800);
+});
+
+test("a day that failed to load is tried again, not left claiming we have no price", () => {
+  // `retry: false` on the shared read means one 429 or offline mount answers with nothing. The coin stays
+  // open to a later answer, so the line is not the last word for the rest of the session.
+  launchStore.reset(fresh());
+  launchStore.set({ amountsFor: null, unpricedQuote: CREATE_SUI_QUOTE_TYPE });
+  assert.equal(amountsUnpriced(launchStore.get()), true);
+  assert.equal(amountsOpen(launchStore.get()), true, "the read stays mounted over the line");
+
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.deepEqual(amounts(), [1_694, 4_800], "a later answer fills them");
+  assert.equal(amountsUnpriced(launchStore.get()), false, "and retires the line");
+  assert.equal(amountsOpen(launchStore.get()), false, "and closes the read");
 });
 
 test("amount errors stay hidden while their defaults are on the way", () => {

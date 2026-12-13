@@ -29,7 +29,7 @@ import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchPreview } from "./LaunchPreview";
 import { LaunchSheet } from "./LaunchReview";
-import { amountsPending, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
+import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
@@ -72,9 +72,9 @@ function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, 
   }, [minimumQuoteType, suiUsd, quoteUsd]);
 }
 
-/** The raise coin whose default amounts this page waits for, while the form can take them. */
-function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState, "amountsFor" | "phase" | "publishing" | "rules">): string | null {
-  return phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
+/** The raise coin whose default amounts this page is still open to, while the form can take them. */
+function defaultsWait(state: Pick<LaunchState, "amountsFor" | "unpricedQuote" | "draft" | "phase" | "publishing" | "rules">): string | null {
+  return state.phase === "ready" && !state.publishing && amountsOpen(state) ? state.draft.quote_type : null;
 }
 
 /**
@@ -84,8 +84,8 @@ function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState
  * page mounts this once per wait, so each wait's read starts pending, even for
  * a price this page had before.
  */
-function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft" | "rules">; quoteType: string }>) {
-  const empty = amountsPending(state);
+function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "unpricedQuote" | "draft" | "rules">; quoteType: string }>) {
+  const empty = amountsOpen(state);
   const quote = useQuoteUsdMedian(empty ? quoteType : null);
   useEffect(() => {
     // No middle price is an answer: the wait ends, the fields stay empty and the card says they are the

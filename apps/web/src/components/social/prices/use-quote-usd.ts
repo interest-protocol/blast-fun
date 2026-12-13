@@ -144,7 +144,7 @@ export type QuoteUsdState = Readonly<{ rate: string | null; pending: boolean }>;
  * subscription each per tab. The 60 s read runs whenever the stream has no fresh rate; while it has no
  * price either, the last streamed rate stands in, and USDC falls back to par only when neither exists.
  */
-export function useQuoteUsd(quoteType: string | null, options: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): string | null {
+export function useQuoteUsd(quoteType: string | null, options: Readonly<{ live?: boolean }> = {}): string | null {
   return useQuoteUsdState(quoteType, options).rate;
 }
 
@@ -153,10 +153,10 @@ export function useQuoteUsd(quoteType: string | null, options: Readonly<{ market
  * empty or stale answer ends it with no rate, so the page falls back to the quote coin, and later polls never reopen it.
  * Once the mount has had a rate, losing it falls back at once too.
  */
-export function useQuoteUsdState(quoteType: string | null, { marketRate = false, live = false }: Readonly<{ marketRate?: boolean; live?: boolean }> = {}): QuoteUsdState {
+export function useQuoteUsdState(quoteType: string | null, { live = false }: Readonly<{ live?: boolean }> = {}): QuoteUsdState {
   const type = quoteType ? quotePriceType(quoteType) : null;
   const par = type === CREATE_QUOTE_TYPE;
-  const atPar = par && !marketRate && !live;
+  const atPar = par && !live;
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
   const read = useFallbackRead(type, !atPar && !currentRate(streamed));
   const rate = chooseRate(atPar, live && par, streamed, read.price);
@@ -213,6 +213,10 @@ export function useQuoteUsdMedian(quoteType: string | null): QuoteUsdMedianState
     enabled: !!type,
     staleTime: MEDIAN_REUSE_MS,
     refetchOnWindowFocus: false,
+    // The shared read keeps nothing on a failure (`retry: false`), and this one holds a line that claims we
+    // have no price for the coin. A 429, a 5xx or a mount while offline is not that, so it is tried again,
+    // and the caller keeps this mounted while the fields are empty so reconnecting reads it once more.
+    retry: 2,
     notifyOnChangeProps: ["data", "isFetching", "isFetchedAfterMount"],
   }, useAppQueryClient());
   const median = useMemo(() => (data ? priceMedian(data.points, PRICE_WINDOW_MS[MEDIAN_WINDOW]) : null), [data]);

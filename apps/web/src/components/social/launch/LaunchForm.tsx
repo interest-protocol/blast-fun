@@ -322,12 +322,14 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
  */
 function CurveAmountsNote({ form, unit }: Readonly<{ form: Form; unit: string }>) {
   const { draft, suggestedQuote } = form.state;
-  if (amountsUnpriced(form.state)) {
-    return <p className={cx("cr-detail")}>No {unit} price to suggest these from — set them yourself.</p>;
-  }
   // Only a fill this page made, for the coin on screen. A saved draft coming back carries the creator's
   // own figures, and claiming those as a suggestion is worse than saying nothing.
-  return suggestedQuote === draft.quote_type ? <p className={cx("cr-detail")}>Suggested from {unit}’s median price over the last day.</p> : null;
+  const line = amountsUnpriced(form.state)
+    ? <>No {unit} price to suggest these from — set them yourself.</>
+    : suggestedQuote === draft.quote_type ? <>Suggested from {unit}’s median price over the last day.</> : null;
+  // The row is always rendered, so the figures below do not move when the amounts fill or the creator
+  // types over them. Its height is reserved in CSS rather than by a blank character.
+  return <p className={clsx(cx("cr-detail"), lcx("lc-amounts-note"))}>{line}</p>;
 }
 
 function TokenSplit({ form }: Readonly<{ form: Form }>) {
@@ -440,7 +442,8 @@ export function CurveStep({ form, creatorXAvailable = false }: Readonly<{ form: 
           </CrField>
         </div>
         <CurveAmountsNote form={form} unit={unit} />
-        {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. */}
+        {/* Held in place while amounts are empty, so filling them or switching coin moves nothing. The
+            note above reserves its own row for the same reason. */}
         <dl ref={figureList} className={lcx("lc-figures")}>
           <div><dt>Starts at</dt><dd>{figures ? `${compact(figures.opening)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
           <div><dt>Graduates at</dt><dd>{figures ? `${compact(figures.terminal)}\u00a0${unit}` : NO_VALUE}</dd><dd>FDV</dd></div>
