@@ -1706,7 +1706,11 @@ test("paid trade cues resume once per reconnect as cues or rows even at the chur
     await admitted(resume);
     assert.equal((await set(resume, 1, [], [trackedCoin])).ok, true);
     assert.equal((await set(resume, 2, [], [coin(500)], { trade_cues: true })).ok, true);
-    assert.equal((await set(resume, 3, [], [trackedCoin], { trade_cues: true })).ok, true, "unindexed cues consumed no credit");
+    assert.equal(
+      (await set(resume, 3, [], [trackedCoin], { trade_cues: true })).ok,
+      true,
+      "unindexed cues consumed no credit",
+    );
     assert.equal((await set(resume, 4, [], [trackedCoin])).ok, true);
     assert.equal((await set(resume, 5, [], [trackedCoin], { trade_cues: true })).reason, "churn");
     await closeAndWait(live, resume);
