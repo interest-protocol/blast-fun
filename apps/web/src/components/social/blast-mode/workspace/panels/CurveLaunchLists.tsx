@@ -7,7 +7,7 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { POLL_MS } from "#web/components/launchpad/blast-infra-browser.ts";
-import { CoinActivity } from "#web/components/launchpad/activity/CoinActivity.tsx";
+import { CoinActivity } from "#web/components/launchpad/activity/LaunchpadActivity.tsx";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { typeSymbol } from "#web/components/launchpad/coin/coin-view.ts";
 import { CoinHolders } from "#web/components/launchpad/holders/CoinHolders.tsx";

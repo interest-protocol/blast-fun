@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import { useShellActions } from "../../../src/components/blast-ui/shell-actions.tsx";
@@ -100,7 +102,7 @@ export function RedesignFixture() {
   // The server renders light; the client reads ?theme= without a hydration mismatch.
   const theme = useSyncExternalStore(noSubscription, urlTheme, () => "light");
   return (
-    <div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme={theme}>
+    <div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme={theme}>
       <QueryProvider>
         <AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in" overlays={<BlastModeHost resolveOwner={resolve} ownerKey="redesign-guest" slots={slots} />}>
           <Entry seed={() => {
@@ -119,8 +121,8 @@ function Entry({ seed }: Readonly<{ seed: () => void }>) {
     <div id="view">
       <h1>Blast mode redesign proof</h1>
       <p>Invented sample people and coins · production components · no financial provider or send path.</p>
-      <button className="btn btn-primary" id="proof-seed" type="button" onClick={() => { seed(); run("toggleBlastMode"); window.location.reload(); }}>Seed proof workspace</button>
-      <button className="btn btn-quiet" id="proof-open" type="button" onClick={() => run("toggleBlastMode")}>Open Blast mode</button>
+      <ButtonBase look="primary" id="proof-seed" onClick={() => { seed(); run("toggleBlastMode"); window.location.reload(); }}>Seed proof workspace</ButtonBase>
+      <ButtonBase look="quiet" id="proof-open" onClick={() => run("toggleBlastMode")}>Open Blast mode</ButtonBase>
     </div>
   );
 }

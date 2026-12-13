@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import {
   createContext,
   useCallback,
@@ -206,19 +207,18 @@ function Entry({
         Controlled read/provider fixture · financial send observer only · no
         network transaction
       </p>
-      <button
-        className="btn btn-primary"
-        type="button"
+      <ButtonBase
+        look="primary"
         onClick={() => run("toggleBlastMode")}
       >
         Open coin workspace
-      </button>
-      <button className="btn btn-quiet" type="button" onClick={onGuest}>
+      </ButtonBase>
+      <ButtonBase look="quiet" onClick={onGuest}>
         Use confirmed guest journal
-      </button>
-      <button className="btn btn-quiet" type="button" onClick={onResumeGuest}>
+      </ButtonBase>
+      <ButtonBase look="quiet" onClick={onResumeGuest}>
         Resume confirmed guest journal
-      </button>
+      </ButtonBase>
       <p>
         Observer sends {state.sends} · sign-in requests {state.signIns}
       </p>
@@ -281,16 +281,14 @@ function FixtureControls() {
           ))}
         </select>
       </label>
-      <button
-        className="btn btn-quiet btn-sm"
-        type="button"
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => dispatch.setDataCollapsed(!snapshot.data.collapsed)}
       >
         Toggle Data coverage
-      </button>
-      <button
-        className="btn btn-quiet btn-sm"
-        type="button"
+      </ButtonBase>
+      <ButtonBase
+        look="smallQuiet"
         onClick={() =>
           dispatch.patchPanel("A", {
             coin: {
@@ -307,7 +305,7 @@ function FixtureControls() {
         }
       >
         Toggle A holders tab
-      </button>
+      </ButtonBase>
       <output
         data-presentation=""
         style={{ display: "block", overflowWrap: "anywhere" }}

@@ -1,11 +1,12 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
-import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
+import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
@@ -114,8 +115,8 @@ export function DesktopHeader({
   const live = useRef<HTMLDivElement>(null);
   useInertWhenWrapped(live, ticker.current?.id);
   return (
-    <header className={`bar ${styles.bar}`}>
-      <div className={`gut wrap-s ${styles.in}`} data-notice={priorityLead || undefined}>
+    <header className={clsx("bar", styles.bar)}>
+      <div className={clsx("gut wrap-s", styles.in)} data-notice={priorityLead || undefined}>
         <div className={styles.lead}>{lead}</div>
         {/*
           * The live buy pill, centred on the bar. The zero-width first item keeps the line, so a pill too
@@ -174,17 +175,17 @@ function AccountMenu({
           aria-label={label}
           data-header-profile={guest ? undefined : ""}
           disabled={switchingWallet}
-          className={clsx("am-b press", styles.ball)}
+          className={clsx(kitSlots.accountTrigger, styles.ball)}
         >
           {guest ? <SettingsIcon /> : <AccountFace card={account.avatarCard} size={36} src={account.avatar}><ProfileIcon /></AccountFace>}
         </KitMenuTrigger>
-        <KitMenuPopup aria-label={label} className="am" id={id}>
+        <KitMenuPopup aria-label={label} className={kitSlots.accountMenu} id={id}>
           {account.menu.map((item) => "onPress" in item
             ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
             : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
           {account.onLogOut ? <>
             <KitMenuSeparator />
-            <KitMenuItem className="am-out" icon={<LogOutIcon />} onClick={account.onLogOut}>
+            <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>
               Log out
             </KitMenuItem>
           </> : null}
@@ -236,14 +237,14 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
     ? `sold ${buy.coin.name} for ${buy.amount}`
     : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
   const token = <>
-    <Tile className="tk-c" size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.symbol} />
+    <Tile className={kitSlots.tickerCoin} size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.symbol} />
     <b className="tk-t">{buy.coin.symbol}</b>
   </>;
   return (
     <Link
       aria-description={details.join(". ") || undefined}
       aria-label={`${buy.who.name} ${action}. Open ${buy.coin.symbol}`}
-      className={clsx("tk press", styles.ticker)}
+      className={clsx(kitSlots.ticker, styles.ticker)}
       data-home-live-trade=""
       data-fx={count && !buy.sell ? `${buy.big ? "gold" : "up"}-${half}` : ""}
       href={buy.href}
@@ -264,12 +265,12 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
           tone={buy.who.tone}
         />
         {buy.sell ? <>
-          <span className="tk-tx"><b className={`tk-who ${styles.who}`} key={buy.who.name}>{buy.who.name}</b> sold</span>
+          <span className="tk-tx"><b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
-          <span className="tk-tx">for <b className={`num ${styles.sellAmount}`}>{buy.amount}</b></span>
+          <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>
         </> : <>
           <span className="tk-tx">
-            <b className={`tk-who ${styles.who}`} key={buy.who.name}>{buy.who.name}</b>{" "}
+            <b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b>{" "}
             {buy.presale ? "put in" : "bought"}{" "}
             <b className="num tk-amt">{buy.amount}</b>
           </span>

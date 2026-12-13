@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 
@@ -31,7 +32,7 @@ const clients = new Set<ReturnType<typeof createTestQueryClient>>();
 afterEach(async () => { for (const close of cleanup.splice(0)) await close(); for (const client of clients) client.clear(); clients.clear(); });
 function OpenSearch() {
   const run = useShellActions();
-  return <button data-open-search type="button" onClick={() => run("openSearch")}>Open search</button>;
+  return <ButtonBase data-open-search onClick={() => run("openSearch")}>Open search</ButtonBase>;
 }
 type SearchSetup = Readonly<{ client?: SearchClient; initialQuery?: string; initialRecents?: readonly string[]; initiallyOpen?: boolean }>;
 const render = async (setup: SearchSetup, callsign: string | null = "kaimoreno", queries = createTestQueryClient({queries: {gcTime: 60_000}})) => {

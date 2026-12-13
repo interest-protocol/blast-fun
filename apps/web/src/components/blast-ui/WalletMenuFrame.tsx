@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { useRef } from "react";
 import type { Menu } from "@base-ui/react/menu";
 
@@ -73,7 +75,7 @@ export function WalletMenuFrame({ state }: Readonly<{ state: WalletMenuState }>)
             ))}
           </BlastMenuRadioGroup>
           <BlastMenuSeparator className={walletStyles.actionRule} />
-          <BlastMenuItem className={`mm-i ${walletStyles.action}`} closeOnClick={false} onClick={nothing}>
+          <BlastMenuItem className={clsx(kitSlots.menuItem, walletStyles.action)} closeOnClick={false} onClick={nothing}>
             <PlusIcon /> {action === "connect" ? "Connect wallet" : "Add Blast account"}
           </BlastMenuItem>
         </BlastMenu>

@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { useId } from "react";
@@ -61,7 +63,7 @@ export function FeaturedSale({ sale, now, viewer, className, timing, commitment 
     "data-timing-as-of": timing.asOf,
     "data-timing-max-age-ms": WORKLOAD_ROUTES.market.maxLagMs,
   };
-  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={`card ${styles.hero} ${className ?? ""}`} href={`/presale/${sale.presale_id}`}>
+  return <Link aria-describedby={followed ? `${id}-funding ${id}-social` : `${id}-funding`} aria-labelledby={`${id}-name`} className={clsx(uiSlots.card, styles.hero, className)} href={`/presale/${sale.presale_id}`}>
     <PresaleCover className={styles.heroCover} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
     <span className={styles.heroBody}>
       <span className={styles.heroIdentity}>

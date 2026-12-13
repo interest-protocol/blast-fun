@@ -8,7 +8,7 @@ export function ProfileRailLoading() {
   return (
     <div
       aria-busy="true"
-      aria-label={`Loading ${title}`}
+      role="status" aria-label={`Loading ${title}`}
       className={clsx("card", profile.listCard)}
       data-route-loading="rail"
     >

@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
@@ -50,7 +52,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { PIN_MAX, pinLabel, pinSort, toggleCoinPin, useCoinPins } from "./coin-pins";
 import styles from "./coins.module.css";
-import { KnowCheckIcon, StarIcon, SwapIcon } from "./icons";
+import { KnowCheckIcon, StarIcon, SwapIcon } from "./CoinPickerIcons";
 import { qrMatrix } from "./qr";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
@@ -265,7 +267,7 @@ function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
  */
 function WalletFailure({ wallet, onRetry }: Readonly<{ wallet: Extract<CoinSheetWallet, { status: "error" }>; onRetry: () => void }>) {
   const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet could not load.", { code: "service_unavailable" }));
-  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <button className="btn btn-quiet btn-sm" onClick={onRetry} type="button">Try again</button></p>;
+  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <ButtonBase look="smallQuiet" onClick={onRetry}>Try again</ButtonBase></p>;
 }
 
 function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {
@@ -385,9 +387,9 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string; onCon
       <>
         <div className={styles.coinTop}>
           {canBack ? (
-            <button aria-label="Back" className={clsx("icon-btn", styles.back)} onClick={() => back()} type="button">
+            <ButtonBase aria-label="Back" className={clsx(uiSlots.iconButton, styles.back)} onClick={() => back()}>
               <PreviousIcon />
-            </button>
+            </ButtonBase>
           ) : null}
           <CoinMark coin={coin} size={44} />
           <div className={styles.t}>
@@ -601,19 +603,18 @@ export function AllCoins({
       {favourites.length > 0 ? (
         <div aria-label="Favourites" className={styles.coinFavs} role="group">
           {favourites.map((coin) => (
-            <button
+            <ButtonBase
               aria-label={`${coin.name}, ${value(coin)}`}
               className={styles.coinFav}
               key={coin.key}
               onClick={() => onOpen(coin.key, coin)}
-              type="button"
             >
               <CoinMark coin={coin} />
               <span>
                 <b>{coin.symbol}</b>
                 <span className="num">{value(coin)}</span>
               </span>
-            </button>
+            </ButtonBase>
           ))}
         </div>
       ) : null}
@@ -624,7 +625,7 @@ export function AllCoins({
           const label = pinLabel(coin.name, pinned, full);
           return (
             <div className={clsx(styles.coinPinrow, pinned && styles.on)} key={coin.key}>
-              <button className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)} type="button">
+              <ButtonBase className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)}>
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
                   <b>{coin.name}</b>
@@ -635,18 +636,17 @@ export function AllCoins({
                   <b className="num">{value(coin)}</b>
                 </span>
                 {/* OA-24: no chevron here; the star is the row's trailing control, and a chevron before it read as a second action. */}
-              </button>
-              <button
+              </ButtonBase>
+              <ButtonBase
                 aria-label={label}
                 aria-pressed={pinned}
-                className={clsx("icon-btn", styles.coinPin)}
+                className={clsx(uiSlots.iconButton, styles.coinPin)}
                 disabled={!pinned && full}
                 onClick={() => toggleCoinPin(coin.key)}
                 title={label}
-                type="button"
               >
                 <StarIcon />
-              </button>
+              </ButtonBase>
             </div>
           );
         })}
@@ -669,9 +669,9 @@ function CoinHead({
   return (
     <div className={unseen ? "sr-only" : styles.head}>
       {canBack ? (
-        <button aria-label="Back" className={clsx("icon-btn", styles.back)} disabled={pending} onClick={onBack} type="button">
+        <ButtonBase aria-label="Back" className={clsx(uiSlots.iconButton, styles.back)} disabled={pending} onClick={onBack}>
           <PreviousIcon />
-        </button>
+        </ButtonBase>
       ) : null}
       <div className={styles.headText}>
         <h2 id={id}>{title}</h2>
@@ -808,14 +808,13 @@ function WithdrawAmount({ id, coin, amount, value, locked, balanceKnown, balance
     <div className={styles.amt}>
       <div className={styles.amtTop}>
         <label htmlFor={`${id}-amount`}>Amount</label>
-        <button
-          className="btn btn-quiet btn-sm"
+        <ButtonBase
+          look="smallQuiet"
           disabled={!balanceKnown || locked}
           onClick={onMax}
-          type="button"
         >
           Max
-        </button>
+        </ButtonBase>
       </div>
       <div className={styles.amtRow}>
         {usdc ? <span className={styles.cur}>$</span> : null}
@@ -1019,14 +1018,14 @@ function WithdrawActions({
     <>
       {retryBalance && !checking ? <Button onClick={retryBalance} size="sm" variant="secondary">Retry balance</Button> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
-      <button className="btn btn-primary btn-lg btn-block" disabled={action.disabled} onClick={onSend} type="button">
+      <ButtonBase look="widePrimary" disabled={action.disabled} onClick={onSend}>
         {busy ? (
           <>
             <span className={styles.spin} />
             Sending
           </>
         ) : <LoadingIndicator label="Restoring session…" loading={restoringSession}>{action.label}</LoadingIndicator>}
-      </button>
+      </ButtonBase>
     </>
   );
 }

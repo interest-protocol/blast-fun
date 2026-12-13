@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { type BoardLength, type Band, boardBands, boardSizes, clampLength, narrowWorkspaceBoard, withLength } from "./workspace-board.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
@@ -45,7 +46,7 @@ export function WorkspaceLayoutTools({ disabled = false, className, trigger: Tri
   const trigger = useRef<HTMLButtonElement>(null);
   if (!context) return null;
   const { layout, setLayout } = context;
-  return <div className={`${styles.tools} ${className ?? ""}`}>
+  return <div className={clsx(styles.tools, className)}>
     <Trigger
       layoutDisabled={disabled}
       triggerRef={trigger}

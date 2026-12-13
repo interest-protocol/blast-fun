@@ -36,10 +36,3 @@ export const AddIcon = (p: IconProps) => (
     <path d="M12 5v14M5 12h14" />
   </Line>
 );
-
-export const ChevronIcon = (p: IconProps) => (
-  <Line {...p}>
-    <path d="m9 6 6 6-6 6" />
-  </Line>
-);
-

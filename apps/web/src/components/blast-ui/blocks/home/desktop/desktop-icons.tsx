@@ -1,3 +1,4 @@
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 /*
  * The desktop Home board's glyphs that neither the kit (kit/icons.tsx) nor the shared Icons.tsx
  * draws, path for path from the board. Decorative: the control around each carries the name.
@@ -24,7 +25,7 @@ export function BlastModeBolt({ className }: IconProps) {
           <feComponentTransfer in="SourceAlpha"><feFuncA tableValues="1 0" type="table" /></feComponentTransfer>
           <feGaussianBlur stdDeviation="9" />
           <feOffset dy="12" result="sh" />
-          <feFlood floodColor="#000" floodOpacity="0.75" />
+          <feFlood floodColor={artworkColors.black} floodOpacity="0.75" />
           <feComposite in2="sh" operator="in" />
           <feComposite in2="SourceAlpha" operator="in" result="in" />
           <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="in" /></feMerge>

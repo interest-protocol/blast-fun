@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
@@ -40,7 +41,7 @@ function Probe() {
   return (
     <>
       <output data-quote={session.balances === null ? "unknown" : String(session.balances.quote)} data-pending={String(session.balancesPending)} />
-      <button type="button" data-role="refresh" onClick={() => session.refresh()} />
+      <ButtonBase data-role="refresh" onClick={() => session.refresh()} />
     </>
   );
 }

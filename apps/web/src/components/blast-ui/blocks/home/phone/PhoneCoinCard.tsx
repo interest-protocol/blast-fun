@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { Button } from "@base-ui/react/button";
@@ -54,23 +56,23 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
   const [explainedAtEntry] = useState(explained);
   const headline = <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} standout={coin.standout} tick={coin.tick ?? 0} />;
   return (
-    <div className={`lg-cw ${styles.card}`} ref={wrap}>
-      <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
+    <div className={clsx("lg-cw", styles.card)} ref={wrap}>
+      <Link className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
         <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
-        <span className={`lg-nm k-name ${styles.identity}`}>
+        <span className={clsx("lg-nm k-name", styles.identity)}>
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
-          {coin.age ? <span aria-hidden="true" className={`num ${styles.age}`}>{coin.age}</span> : null}
+          {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
         </span>
         {explained ? null : headline}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
-      {explained ? <div className={`${styles.explained}${enter === undefined || !explainedAtEntry ? "" : ` k-new ${styles.enter}`}`} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
+      {explained ? <div className={clsx(styles.explained, enter === undefined || !explainedAtEntry ? "" : clsx("k-new", styles.enter))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
     </div>
@@ -93,7 +95,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   return (
     <span className={styles.actions}>
       {quickBuy ? (
-        <Button aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={`lg-qb ${styles.buy}`}
+        <Button aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={clsx("lg-qb", styles.buy)}
           data-unavailable={wait !== null || !quickBuy.enough || undefined}
           onClick={() => {
             if (!busy) onQuickBuy(coin);
@@ -121,7 +123,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
   const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
   const bubble = pop ? popView(pop) : null;
   return (
-    <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
+    <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
         // eslint-disable-next-line @next/next/no-img-element

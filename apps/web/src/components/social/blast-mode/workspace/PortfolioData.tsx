@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { RefreshButton } from "./CoinsRows";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -55,7 +56,7 @@ function PortfolioContent({ scope, getAccessToken }: Readonly<{ scope: string; g
   const controls = snapshot.data.controls.Portfolio;
   const select = (tab: typeof controls.tab) => dispatch.patchDataControls("Portfolio", { ...controls, tab, navigation: { ...controls.navigation, scroll_top: 0, anchor: null } });
   return <>
-    <div className={`${styles.controls} ${portfolioStyles.tabs}`}>
+    <div className={clsx(styles.controls, portfolioStyles.tabs)}>
       <Segmented tabs stretch size="sm" label="Portfolio sections" options={PORTFOLIO_SECTIONS} value={controls.tab} onChange={select} />
     </div>
     {controls.tab === "summary" && <PortfolioSummary getAccessToken={getAccessToken} />}
@@ -112,7 +113,7 @@ function PortfolioSummaryDetails({ data, hidden, refreshing, failed, refresh }: 
       </div>
       {total !== null && <div>
         <p className={portfolioStyles.label}>Portfolio value</p>
-        <p className={`${portfolioStyles.total} num`}><TotalFigure whole={total.whole} cents={total.cents} /></p>
+        <p className={clsx(portfolioStyles.total, "num")}><TotalFigure whole={total.whole} cents={total.cents} /></p>
       </div>}
       {total === null && <p className={portfolioStyles.label} role="status">USD value unavailable</p>}
       {priced && !hidden && <p className={portfolioStyles.label}>{PARTIAL_BALANCE_NOTE}</p>}
@@ -128,7 +129,7 @@ function PortfolioSummaryDetails({ data, hidden, refreshing, failed, refresh }: 
 function PortfolioDayChange({ data, hidden }: Readonly<{ data: SocialPortfolio; hidden: boolean }>) {
   const change = todayChange(dockToday(data, [], null), hidden);
   if (!change) return null;
-  return <span className={`${portfolioStyles.day} num`} data-tone={change.tone ?? undefined}>
+  return <span className={clsx(portfolioStyles.day, "num")} data-tone={change.tone ?? undefined}>
     {change.tone ? <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24"><path d={change.tone === "up" ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} /></svg> : null}
     {change.text} today
   </span>;

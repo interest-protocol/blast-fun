@@ -53,7 +53,7 @@ function PendingPresales() {
   return (
     <div
       aria-busy="true"
-      aria-label="Loading presales"
+      role="status" aria-label="Loading presales"
       data-route-loading="presales"
     >
       <PresalesControls layout={layout} scope={scope} sort={sort} status={status} view={view}>

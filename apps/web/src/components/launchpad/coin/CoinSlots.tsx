@@ -11,7 +11,7 @@ import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
 import { CoinHeader } from "./CoinHeader";
 import { CoinOverview } from "./CoinOverview";
 import { coinIdentity, describeReason, pageLifecycle, sectionData, venueRoute } from "./coin-view";
-import { CoinActivity, TradeListSkeleton, type ActivitySource } from "../activity/CoinActivity";
+import { CoinActivity, TradeListSkeleton, type ActivitySource } from "../activity/LaunchpadActivity";
 import type { PageOutcome } from "../activity/activity-model";
 import type { TransactionExplorer } from "../activity/ActivityView";
 import { CoinChart, CompactChartLoading } from "../chart/CoinChart";

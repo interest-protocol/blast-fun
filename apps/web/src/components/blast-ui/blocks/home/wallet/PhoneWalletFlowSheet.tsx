@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import type { ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
@@ -39,7 +40,7 @@ export function PhoneWalletFlowSheet({ open, onOpenChange, tab, children, active
         </div>
         {done ? (
           <div className="k-actions">
-            <KitSheetClose className="k-btn pri xl">
+            <KitSheetClose className={kitSlots.primaryAction}>
               <CheckIcon />
               Done
             </KitSheetClose>

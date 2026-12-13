@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { PublicError, publicErrorMessage, responseError, responseDiagnostic, diagnosticMessage } from "#web/lib/errors.ts";
 
@@ -90,7 +92,7 @@ export function ProfileCrewCard({ callsign, own, loading = false }: Readonly<{ c
         {image ? <RetryingCardImage alt={`Season Zero ${CARD_EDITION_NAMES[card.edition]} card for @${callsign}, crew ${card.crew}`} className={styles.crewCardImage} height={1500} onGiveUp={() => setStatus(diagnosticMessage("Card preview unavailable. Try again.", { code: "invalid_response" }))} src={image} unoptimized width={2100} /> : null}
         <p aria-live="polite" hidden={!status} role="status">{status}</p>
         {own && image ? <a className="btn btn-ink" download={ownerCardFilename(callsign)} href={image}>Download PNG</a> : null}
-        {!busy && status ? <button className="btn btn-line" onClick={() => void viewCard()} type="button">Retry card</button> : null}
+        {!busy && status ? <ButtonBase look="outline" onClick={() => void viewCard()}>Retry card</ButtonBase> : null}
       </Sheet>
     </div>
   );
@@ -102,7 +104,7 @@ function ProfileCrewCardSkeleton({ own }: Readonly<{ own: boolean }>) {
       <span className={styles.crewCardTitle}><SkeletonText>Edition card</SkeletonText></span>
       <span className={styles.crewCardNumber}><SkeletonText>Season Zero · Crew #0000</SkeletonText></span>
     </div>
-    {own ? <span className={`btn btn-quiet ${styles.crewCardAction}`}><SkeletonText>View card</SkeletonText><ChevronIcon /></span> : null}
+    {own ? <span className={clsx("btn btn-quiet", styles.crewCardAction)}><SkeletonText>View card</SkeletonText><ChevronIcon /></span> : null}
   </div>;
 }
 

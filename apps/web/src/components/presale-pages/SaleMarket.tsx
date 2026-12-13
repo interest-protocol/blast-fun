@@ -53,7 +53,7 @@ import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.t
 import { CoinPriceCurrencyProvider, useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { useLiveListening, useLiveScreen, useReportListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { statsAfterRead, useLiveCoin, type LiveCoinStats } from "#web/components/launchpad/coin/live-coin.ts";
-import { cx } from "./cx";
+import { cx, presaleSlots } from "./cx";
 import { marketPoll } from "./sale-market-poll";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { atomsText, NO_VALUE } from "@blast/core/web/format.ts";
@@ -97,7 +97,7 @@ function HolderIdentity({ holder }: Readonly<{ holder: HomeHolder }>) {
     );
   }
   return (
-    <Link className={cx("sale-holder-account")} href={actor.path}>
+    <Link className={cx(presaleSlots.saleHolderAccount)} href={actor.path}>
       <Avatar callsign={actor.callsign} src={actor.avatar_url} size={30} />
       <span>
         <b>{actorName(actor)}</b>

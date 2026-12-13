@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
@@ -164,7 +165,7 @@ export function SwapDialog({ open, onOpenChange, view, ...on }: SwapDialogProps)
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
       <KitDialogPopup
-        className={clsx("sw-dlg", styles.dialog, picking && styles.picking)}
+        className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
         initialFocus={picking ? queryRef : (type) => type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current}
       >
         <KitDialogHeader
@@ -238,7 +239,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         </Button>
       </div>
       <AmountOutput
-        className={clsx("sw-get", styles.receive)}
+        className={clsx(kitSlots.swapReceive, styles.receive)}
         fit
         key={get.coin?.key ?? ""}
         label="You receive"
@@ -255,7 +256,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         trailing={get.coin ? (
           <CoinButton coin={get.coin} off={view.locked} label={`Receive ${get.coin.symbol}. Change coin`} onClick={() => on.onPick("get")} verified={get.coin.verified} />
         ) : (
-          <KitButton aria-haspopup="dialog" className="sw-sel" onClick={() => on.onPick("get")} variant="primary">
+          <KitButton aria-haspopup="dialog" className={kitSlots.coinSelect} onClick={() => on.onPick("get")} variant="primary">
             <span>Select coin</span>
             <CoinCaretIcon />
           </KitButton>
@@ -348,7 +349,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
   };
   return (
     <div className={clsx("sw-pk", styles.picker)}>
-      <FieldBox className="sw-q" element="div" size="md">
+      <FieldBox className={kitSlots.swapSearch} element="div" size="md">
         <FieldBoxIcon htmlFor={queryId}><SearchIcon /></FieldBoxIcon>
         <FieldBoxInput aria-label="Search coins" autoComplete="off" id={queryId} onChange={(event) => onQuery(event.target.value)} onKeyDown={onKeyDown}
           placeholder="Search coins" ref={queryRef} spellCheck={false} value={picker.query} />
@@ -356,7 +357,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
       </FieldBox>
       <div aria-label="Base coins" className={clsx("sw-chips", styles.baseCoins)} role="group">
         {picker.chips.map(({ coin, current }) => (
-          <Chip className="sw-chip" key={coin.key} onClick={() => onChoose(coin.key, picker.side)} pressed={current}>
+          <Chip className={kitSlots.swapChip} key={coin.key} onClick={() => onChoose(coin.key, picker.side)} pressed={current}>
             <CoinFace coin={coin} />
             <span>{coin.symbol}</span>
           </Chip>
@@ -439,7 +440,7 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
 
 function CoinButton({ coin, label, off, onClick, verified }: Readonly<{ coin: SwapCoin; label: string; off: boolean; onClick: () => void; verified?: boolean }>) {
   return (
-    <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb" onClick={onClick}>
+    <KitButton aria-disabled={off} aria-haspopup="dialog" aria-label={label} className={kitSlots.swapCoin} onClick={onClick}>
       <CoinFace coin={coin} />
       <span>{coin.symbol}</span>
       {verified ? <VerifiedMark size="l" /> : null}

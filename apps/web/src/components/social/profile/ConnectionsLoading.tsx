@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 import { useParams, usePathname } from "next/navigation";
@@ -27,7 +28,7 @@ export function ConnectionsLoading() {
   const params = useParams<{ callsign: string }>();
   const callsign = params?.callsign ?? "";
   const tab = pathname?.endsWith("/following") ? "following" : "followers";
-  return <><BackBar href={`/@${callsign}`} label={`@${callsign}`} pageHead={false} /><PageHeader title={tab === "following" ? "Following" : "Followers"} sub={`@${callsign}`} /><section className={`card ${styles.panel}`} aria-label={`${callsign} connections`}>
+  return <><BackBar href={`/@${callsign}`} label={`@${callsign}`} pageHead={false} /><PageHeader title={tab === "following" ? "Following" : "Followers"} sub={`@${callsign}`} /><section className={clsx("card", styles.panel)} aria-label={`${callsign} connections`}>
     <ConnectionTabs callsign={callsign} countsLoading tab={tab} />
     <FieldGroup className={styles.search}><SearchIcon /><TextField aria-label={`Search ${tab}`} placeholder={`Search ${tab}`} disabled type="search" /></FieldGroup>
     <ConnectionRowsLoading tab={tab} />

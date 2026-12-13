@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Fragment, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -44,7 +46,7 @@ import { launchFeeLabel, launchShortfall } from "./launch-funding";
 import { UploadIcon } from "../create/create-icons";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { cx } from "../create/cx";
+import { cx, createSlots } from "../create/cx";
 import { CoinMark, CrErr, CrField, CrSeg } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { CreatorRecipientField, Field } from "./LaunchForm";
@@ -52,7 +54,7 @@ import { edit, shown, type Form } from "./launch-form-model";
 import { launchFieldsLocked, launchFirstBuyLocked, setLaunchAdvancedOpen, toggleLaunchAdvancedRow, launchStore, launchPublishAction, selectedPostQuantum, switchLaunchQuote, reviewLaunch, type LaunchState } from "./launch-store";
 import { launchBlockedReason, launchCostSentence, launchPublishBlocked } from "./launch-review-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 import styles from "./launch-card.module.css";
 
 /**
@@ -211,7 +213,7 @@ function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boole
   const title = useId();
   const search = useRef<HTMLInputElement>(null);
   return (
-    <Sheet className="k-glass-thick" initialFocus={() => search.current} labelledBy={title} onRequestClose={onClose} open={open}>
+    <Sheet className={kitSlots.thickGlass} initialFocus={() => search.current} labelledBy={title} onRequestClose={onClose} open={open}>
       <SheetClose onClick={onClose} />
       <SheetHeading id={title} title="Choose a pair" />
       <PairSearch form={form} onClose={onClose} search={search} />
@@ -563,7 +565,7 @@ export function LaunchCard({
   const figures = launchFigures(draft, rules);
 
   return (
-    <div className={`k-card ${styles.card}`}>
+    <div className={clsx("k-card", styles.card)}>
       <fieldset className={styles.settings} disabled={locked}>
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       {/* Under the row, not inside a pill: three pills share one line, and a
@@ -655,18 +657,18 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
   const logo = state.logoPreview ?? state.logoUrl;
   return (
     <div className={styles.identity}>
-      <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
+      <div className={clsx(cx("cr-logo-col"), styles.logoCol)}>
         <IconButton
           aria-label={logo ? "Replace the coin picture" : "Add the coin picture"}
           data-empty={(!logo && !draft.name.trim()) || undefined}
-          className={`${cx("cr-logo")} ${lcx("lc-logo")} ${styles.logo}`}
+          className={clsx(cx(createSlots.logo), lcx(launchSlots.logo), styles.logo)}
           data-f="logo"
           disabled={state.saveConflict}
           onClick={() => file.current?.click()}
           variant="ghost"
         >
           <CoinMark draft={{ name: draft.name }} logo={logo} size="s112" />
-          <span aria-hidden="true" className={`${cx("cr-logo-badge")} ${styles.upload}`}>
+          <span aria-hidden="true" className={clsx(cx("cr-logo-badge"), styles.upload)}>
             <UploadIcon />
           </span>
         </IconButton>

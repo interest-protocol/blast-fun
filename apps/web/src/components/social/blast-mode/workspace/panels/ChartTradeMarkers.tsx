@@ -1,3 +1,4 @@
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -83,7 +84,7 @@ function TradeMarker({ trades, coin, left, top }: Readonly<{ trades: readonly Ch
           <Popover.Title className={styles.title}>{trades.length} {calls || theses ? "chart events" : trades.length === 1 ? "trade" : "trades"}</Popover.Title>
           <p className={styles.note}>{top === null ? "Time only · price unavailable" : "Execution price unavailable"}</p>
           <ul className={styles.trades}>{trades.map(trade => "event" in trade ? <TradeDetail key={annotationId(trade)} trade={trade} coin={coin} /> : <PostDetail key={annotationId(trade)} post={trade.post} />)}</ul>
-          <Popover.Close render={<Button variant="ghost" size="sm" />} className="btn btn-quiet btn-sm">Close</Popover.Close>
+          <Popover.Close render={<Button variant="ghost" size="sm" />} className={actionClasses.smallQuiet}>Close</Popover.Close>
         </PopoverSurface>
     </Popover.Root>
   </div>;

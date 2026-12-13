@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
@@ -42,10 +43,10 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
   const finalFocus = useReturnFocus(open);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup className="wsd" finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
+      <KitDialogPopup className={kitSlots.walletDialog} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
         <KitDialogTitle hidden>{WALLET_TAB_LABEL[tab]}</KitDialogTitle>
-        <KitDialogHeader className="ws-hd">
-          <SegTabs aria-label="Wallet" className="ws-tabs" items={TABS} onValueChange={onTab} value={tab} />
+        <KitDialogHeader className={kitSlots.walletHeader}>
+          <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
         <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
           {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" label="Sui wallet ·" name={activeWallet.label} value={activeWallet.address} /> : null}

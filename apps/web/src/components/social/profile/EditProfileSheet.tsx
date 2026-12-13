@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -16,7 +17,7 @@ import { CallsignField } from "../onboarding/CallsignField";
 import { useCallsignInput } from "../onboarding/use-callsign-input";
 import type { ApiResult, SocialApiOptions } from "#web/components/social/social-api.ts";
 import styles from "./Profile.module.css";
-import { UploadIcon } from "./icons";
+import { UploadIcon } from "./ProfileIcons";
 import { Avatar } from "./parts";
 import { editRefusalMessage, nameCheck, preparePicture, type PictureChange } from "./edit-profile";
 import { saveProfileEdit, uploadProfilePicture } from "./profile-client";
@@ -289,7 +290,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
         </p>
       </div>
       {message ? <p className={styles.msg} data-tone="bad" role="alert">{message}</p> : null}
-      <button aria-describedby={badBio ? "edit-profile-bio-hint" : undefined} className="btn btn-primary btn-lg btn-block" disabled={!canSave} onClick={() => void save()} type="button">
+      <ButtonBase aria-describedby={badBio ? "edit-profile-bio-hint" : undefined} look="widePrimary" disabled={!canSave} onClick={() => void save()}>
         {saving ? (
           <>
             <span aria-hidden="true" className={styles.spin} />
@@ -298,7 +299,7 @@ export function EditSheetView(props: Parameters<typeof useEditSheetViewControls>
         ) : (
           "Save"
         )}
-      </button>
+      </ButtonBase>
     </Sheet>
   );
 }
@@ -451,14 +452,14 @@ function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, pickin
           {canUseSource || canRemove ? (
             <div className={styles.epActs}>
               {canUseSource ? (
-                <button className="btn btn-quiet btn-sm" disabled={saving} onClick={() => setPicture({ kind: "source" })} type="button">
+                <ButtonBase look="smallQuiet" disabled={saving} onClick={() => setPicture({ kind: "source" })}>
                   Use X photo
-                </button>
+                </ButtonBase>
               ) : null}
               {canRemove ? (
-                <button className="btn btn-quiet btn-sm" disabled={saving} onClick={() => setPicture({ kind: "none" })} type="button">
+                <ButtonBase look="smallQuiet" disabled={saving} onClick={() => setPicture({ kind: "none" })}>
                   Remove photo
-                </button>
+                </ButtonBase>
               ) : null}
             </div>
           ) : null}

@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Dialog } from "@base-ui/react/dialog";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -33,7 +35,7 @@ export type PhoneWalletSheetProps = Readonly<{
  */
 export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: PhoneWalletSheetProps) {
   const actions = (
-    <div className={`wl-acts ${styles.actions}`}>
+    <div className={clsx("wl-acts", styles.actions)}>
       {ACTIONS.map((tab) => (
         <KitButton aria-haspopup="dialog" key={tab} onClick={() => onAction(tab)} variant="line">
           <ActionGlyph tab={tab} />
@@ -44,7 +46,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: Phone
   );
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup aria-label={wallet ? "Wallet" : undefined} className={`wl-sheet ${styles.sheet}`} id="wl-sheet" initialFocus={focusFirstAction}>
+      <KitSheetPopup aria-label={wallet ? "Wallet" : undefined} className={clsx(kitSlots.walletSheet, styles.sheet)} id="wl-sheet" initialFocus={focusFirstAction}>
         {wallet ? <PortfolioWallet {...wallet}>{actions}</PortfolioWallet> : (
           <>
             <Dialog.Title className="vh">Wallet</Dialog.Title>

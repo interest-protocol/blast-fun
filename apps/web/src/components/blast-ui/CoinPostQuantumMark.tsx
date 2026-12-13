@@ -1,3 +1,4 @@
+import clsx from "clsx";
 export const COIN_POST_QUANTUM_LABEL = "Post-quantum publishing";
 
 const BADGE_SIZE_PX = { sm: 12, md: 15, lg: 20 };
@@ -8,7 +9,7 @@ export function CoinPostQuantumMark({ size = "md", decorative = false }: Readonl
     <svg
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : COIN_POST_QUANTUM_LABEL}
-      className={`coinVerified coinPostQuantum ${size}`}
+      className={clsx("coinVerified coinPostQuantum", size)}
       fill={BADGE_COLOR}
       height={BADGE_SIZE_PX[size]}
       role={decorative ? undefined : "img"}

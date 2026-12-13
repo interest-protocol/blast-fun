@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PanelSetup } from "@blast/core/modules/social/blast-workspace/setup.ts";
@@ -423,9 +424,9 @@ test("an open popover owns Escape: a visible dismiss button behind it stays open
   let dismissed = 0;
   try {
     await act(async () => root.render(<WorkspaceFrame onExit={() => { exits++; }}>
-      <button type="button" data-workspace-escape onClick={() => { dismissed++; }}>Close drawer</button>
-      <div role="dialog" data-open="">Popover</div>
-      <button type="button">Elsewhere</button>
+      <ButtonBase data-workspace-escape onClick={() => { dismissed++; }}>Close drawer</ButtonBase>
+      <div aria-label="Popover" role="dialog" data-open="">Popover</div>
+      <ButtonBase>Elsewhere</ButtonBase>
     </WorkspaceFrame>));
     const outside = [...document.querySelectorAll("button")].find((button) => button.textContent === "Elsewhere")!;
     outside.focus();

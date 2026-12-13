@@ -1,4 +1,5 @@
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useId } from "react";
@@ -100,9 +101,9 @@ export function ThesesView({
         subject="thesis"
         empty="No thesis on this launch yet. Post the first one below."
         recovery={
-          <button className={styles.textButton} type="button" onClick={onRetry}>
+          <ButtonBase className={styles.textButton} onClick={onRetry}>
             Try again
-          </button>
+          </ButtonBase>
         }
       >
         {(page: ThesisListPage) => (
@@ -113,9 +114,8 @@ export function ThesesView({
             {state.moreError ? <p className={styles.problem}>{state.moreError}</p> : null}
             {page.nextCursor ? (
               // aria-disabled, not disabled: a focused button that is disabled drops focus to the page.
-              <button
+              <ButtonBase
                 className={styles.button}
-                type="button"
                 aria-disabled={state.loadingMore || undefined}
                 aria-busy={state.loadingMore || undefined}
                 onClick={() => {
@@ -123,7 +123,7 @@ export function ThesesView({
                 }}
               >
                 {state.loadingMore ? <LoadingIndicator label="Loading more thesis">Show more thesis</LoadingIndicator> : "Show more thesis"}
-              </button>
+              </ButtonBase>
             ) : null}
           </>
         )}

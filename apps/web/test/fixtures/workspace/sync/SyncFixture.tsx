@@ -1,4 +1,5 @@
 "use client";
+import { ButtonBase } from "../../../../src/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "../../../../src/components/blast-ui/AppShell.tsx";
 import { useShellActions } from "../../../../src/components/blast-ui/shell-actions.tsx";
@@ -159,39 +160,39 @@ function Entry({
         {identity.status} · {identity.account?.account_id ?? "guest"}
       </p>
       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => (
-        <button
-          className="btn btn-quiet"
+        <ButtonBase
+          look="quiet"
           key={n}
           onClick={() => {
             void login(n);
           }}
         >
           Account {n}
-        </button>
+        </ButtonBase>
       ))}
-      <button
-        className="btn btn-quiet"
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           sessionStorage.removeItem("t013-token");
           void refresh();
         }}
       >
         Guest / logout
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           sessionStorage.setItem("t013-wallet", "changed-wallet");
           void refresh();
         }}
       >
         Change wallet hint
-      </button>
-      <button className="btn btn-quiet" onClick={() => run("toggleBlastMode")}>
+      </ButtonBase>
+      <ButtonBase look="quiet" onClick={() => run("toggleBlastMode")}>
         Open workspace
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           localStorage.setItem(
             workspaceJournalKey({
@@ -205,9 +206,9 @@ function Entry({
         }}
       >
         Seed guest mixed setup
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={async () => {
           const value = await (
             await fetch("/api/fixture/sync?account=1&expired")
@@ -216,7 +217,7 @@ function Entry({
         }}
       >
         Expire token
-      </button>
+      </ButtonBase>
     </div>
   );
 }
@@ -227,10 +228,10 @@ function Controls() {
     <div style={{ maxHeight: 120, overflow: "auto" }}>
       <p>
         Simulated market adapters · Financial send observer:{" "}
-        <span aria-label="Financial sends">{sends}</span>
+        <span role="group" aria-label="Financial sends">{sends}</span>
       </p>
-      <button
-        className="btn btn-quiet"
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           for (let n = 0; n < 35; n++)
             dispatch.add({
@@ -243,9 +244,9 @@ function Controls() {
         }}
       >
         Add 35 mixed panels
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           for (const panel of Object.values(snapshot.panels))
             dispatch.patchPanel(panel.panel_id, {
@@ -271,9 +272,9 @@ function Controls() {
         }}
       >
         Set mixed namespace drafts
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           const controls = snapshot.data.controls;
           dispatch.patchDataControls("Coins", {
@@ -331,18 +332,18 @@ function Controls() {
         }}
       >
         Set all Data controls
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           for (const view of snapshot.data.enabled_views)
             dispatch.setDataViewEnabled(view, false);
         }}
       >
         Hide all Data views
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() =>
           dispatch.patchDataControls("Portfolio", {
             ...snapshot.data.controls.Portfolio,
@@ -352,18 +353,18 @@ function Controls() {
         }
       >
         Set Portfolio controls
-      </button>
-      <button
-        className="btn btn-quiet"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => {
           for (const id of Object.keys(snapshot.panels)) dispatch.remove(id);
         }}
       >
         Remove all panels
-      </button>
-      <button className="btn btn-quiet" onClick={() => setSends((n) => n + 1)}>
+      </ButtonBase>
+      <ButtonBase look="quiet" onClick={() => setSends((n) => n + 1)}>
         Explicit simulated financial action
-      </button>
+      </ButtonBase>
       <output aria-label="Workspace owner">{JSON.stringify(owner)}</output>
       <details>
         <summary>Fixture setup evidence</summary>
