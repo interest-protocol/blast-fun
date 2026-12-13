@@ -18,8 +18,8 @@ for (const phone of [false, true]) {
     dom.document.body.append(mount);
     const root = createRoot(mount);
     t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
-    const render = (cap: string | null) => {
-      const line = holderLine({ tracked_balance: "10", basis_usd: "10" }, "100", cap);
+    const render = (cap: string | null, cost: string | null = "10") => {
+      const line = holderLine({ tracked_balance: "10", basis_usd: cost }, "100", cap);
       return act(async () => root.render(<CoinPositionProvider>
         <header>{line && <CoinPosition line={line} label="Your position">Inline</CoinPosition>}</header>
         <aside><CoinPositionSlot /></aside>
@@ -35,6 +35,10 @@ for (const phone of [false, true]) {
     await render("50");
     assert.equal(card.querySelectorAll("dd")[1]?.textContent, "−$5");
     assert.equal(card.hasAttribute("open"), phone);
+    await render("150", null);
+    assert.match(mount.textContent ?? "", /\$15Cost unavailable/);
+    assert.equal(mount.querySelector("dd, summary"), null);
+    assert.doesNotMatch(mount.textContent ?? "", /%|Profit|P&L/);
     await render(null);
     assert.equal(mount.textContent, "");
   });

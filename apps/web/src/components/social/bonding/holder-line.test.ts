@@ -25,10 +25,14 @@ test("a gain or loss keeps its sign and never rounds up to a milestone", () => {
   assert.equal(holderLine(HELD, SUPPLY, "23999")?.percent, "+99.9%");
 });
 
-test("a non-holder, an incomplete cost basis or no market cap shows nothing", () => {
+test("a non-holder, inconsistent supply or no market cap shows nothing", () => {
   assert.equal(holderLine(null, SUPPLY, "84000"), null);
-  assert.equal(holderLine({ ...HELD, basis_usd: null }, SUPPLY, "84000"), null);
+  assert.equal(holderLine(HELD, 9999999999n, "84000"), null);
   assert.equal(holderLine({ ...HELD, tracked_balance: "0" }, SUPPLY, "84000"), null);
   assert.equal(holderLine(HELD, SUPPLY, null), null);
   assert.equal(holderLine(HELD, 0n, "84000"), null);
+});
+
+test("an unknown entry never turns market value into profit", () => {
+  assert.deepEqual(holderLine({ ...HELD, basis_usd: null }, SUPPLY, "84000"), { value: "$840", basis: null });
 });

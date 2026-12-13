@@ -27,6 +27,12 @@ export function CoinPosition({ line, label, children }: Readonly<{ line: HolderL
   const phone = usePhoneLayout();
   if (host === undefined) return children;
   if (!host) return null;
+  if (line.basis === null) return createPortal(
+    <section className={styles.positionCard} data-coin-position="" data-value-only="" aria-label={label}>
+      <h2>{phone ? "You hold" : label}</h2>
+      <span className={styles.positionValue}><strong>{line.value}</strong></span>
+      <span className={styles.unknownCost}>Cost unavailable</span>
+    </section>, host);
   const headline = <span className={styles.positionValue}>
     <strong>{line.value}</strong>
     <span className={styles.priceChange} data-direction={line.tone}>{line.percent}</span>

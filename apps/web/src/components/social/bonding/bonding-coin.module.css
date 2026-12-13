@@ -1049,6 +1049,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.unknownCost { color: var(--muted); font-size: .8125rem; }
 .positionCard h2 {
   margin: 0;
   font-size: .75rem;
@@ -1119,6 +1120,8 @@
   .detailsMetadata .coinActions > button, .detailsMetadata .projectLink { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
 }
 @media (max-width: 760px) {
+  .positionCard[data-value-only] { justify-items: center; inline-size: fit-content; padding: .5rem; gap: .125rem; box-shadow: none; }
+  .positionCard[data-value-only] strong { font-size: 1.25rem; }
   details.positionCard { display: block; margin: 0 .5rem; padding: 0; background: transparent; box-shadow: none; }
   .positionCard summary {
     display: grid;

@@ -60,6 +60,9 @@ export function HolderLine({ coinType, capUsd }: Readonly<{ coinType: string | n
   if (!canRead || !holding) return null;
   const line = mismatch ? null : holderLine(asset, supply.atoms, capUsd);
   if (!line) return isFetching ? <span className={styles.holderLine} data-holder-line="" aria-hidden /> : null;
+  if (line.basis === null) return <CoinPosition line={line} label="Your position">
+    <span className={styles.holderLine} data-holder-line="">You hold {line.value} · Cost unavailable</span>
+  </CoinPosition>;
   return <CoinPosition line={line} label="Your position"><span className={styles.holderLine} data-holder-line="">
     <span className={styles.positionLabel}>Your position </span>
     <span>Entry at current supply {line.entry} </span>
