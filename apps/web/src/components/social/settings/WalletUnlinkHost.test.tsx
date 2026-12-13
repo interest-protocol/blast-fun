@@ -30,7 +30,7 @@ test("a missing wallet offers confirmation for the exact linked address without 
   const sent: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     if (init?.method && init.method !== "GET") sent.push(url);
-    return Response.json({}, { status: 404 });
+    return Response.json({ id: "com.mystenlabs.suiwallet.web", walletName: "Slush", icon: "data:image/svg+xml;base64,PHN2Zy8+", enabled: true });
   });
   assert.equal(await connectLinkedWallet(external, "external"), "unavailable");
   const container = document.body.appendChild(document.createElement("div"));
