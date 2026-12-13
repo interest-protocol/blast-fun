@@ -11,6 +11,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
+import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
 import { openHome, stub } from "../lib/home.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -68,6 +69,11 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await home.row("AUG").waitFor();
   assert.equal(await checkedLane(home.page), "Graduated");
+});
+
+test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-states", reducedMotion: true });
+  await assertLaunchRowLayout(page);
 });
 
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
