@@ -16,7 +16,7 @@ import {
   type ChainPresaleRow,
 } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -1233,8 +1233,15 @@ test("history pages equal-time events across linked wallets without leaking anot
       assert.equal(result.status, 200, JSON.stringify(body));
       return body;
     };
+    assert.deepEqual((await read()).events, []);
+    await admin.query(advanceWatermark(ledgerCheckpoint));
     const first = await read();
     assert.equal(first.events.length, 100);
+    // A later-indexed event with an earlier timestamp must not slip into a running export.
+    await seedChainRead(admin, { activity: [
+      { ...tradeRow("buy", TRADED, "1000000000", "100"), actor: W.kai, tx_sender: W.kai, timestamp_ms: NOW - 2000 },
+    ] });
+    await admin.query(advanceWatermark(ledgerCheckpoint));
     const cursor = "?before=" + encodeURIComponent(first.next);
     const last = await read(cursor);
     assert.equal(last.events.length, 2);
