@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import clsx from "clsx";
 import { useEffect, useEffectEvent, useId, useState } from "react";
@@ -124,7 +125,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {amount === null ? null : <img alt="" className={styles.coin} height={16} src={PAY_COIN_ICON[pay]} width={16} />}
         </KitPopoverTrigger>
-        <KitPopoverPopup className={clsx("lane-pop", styles.pop)} id={popId} placement="below-end">
+        <KitPopoverPopup className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement="below-end">
           <KitPopoverTitle>Preset</KitPopoverTitle>
           <div className={styles.group}>
             <span className={styles.label} id={payId}>Buy with, sell to</span>
@@ -158,7 +159,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
                 value: preset.label, label: preset.label, disabled: preset.amount === null,
                 "aria-label": presetSaid(preset, pay, amountsHidden),
               }))} />
-            <FieldBox className={clsx("lane-amt", styles.amount)} element="div" num size="md">
+            <FieldBox className={clsx(kitSlots.laneAmount, styles.amount)} element="div" num size="md">
               <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24"><path d={BOLT_PATH} /></svg>
               <FieldBoxInput aria-describedby={invalid ? errorId : undefined} aria-invalid={invalid} aria-label={`Custom buy amount in ${pay}`} autoComplete="off" inputMode="decimal" placeholder={custom} value={draft}
                 {...decimalFieldProps(updateDraft)}

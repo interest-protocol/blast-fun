@@ -8,10 +8,11 @@ import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/m
 import { homeLaneCoinOf, type HomeLaneCoin, type HomeLaneStat, type HomeLaneView } from "@blast/core/modules/social/contracts/home-lanes.ts";
 
 import {
-  advanceLifecycle, GRADUATED_ARRIVAL_MS, heldLane, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
-  statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
+  advanceLifecycle, GRADUATED_ARRIVAL_MS, extendTrail, laneArrivals, laneBoard, laneHealth, laneRowOf, laneStat, laneStats, launchRowOf, liveBoard, mergeStat, noteHomeTrade, reconcileHomeTrade,
+  rowPool, statArrival, streamHealth, trackPoolFeed, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
+import { rowBuy } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
 const ID = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -445,7 +446,11 @@ test("streamed pools: the rows in view, at most 24, one per pool", () => {
   const lane = (from: number) => Array.from({ length: 20 }, (_, i) => coin(from + i));
   const board = { new: lane(0), graduating: lane(100), graduated: lane(200) };
   const all = new Set([...board.new, ...board.graduating, ...board.graduated].map((row) => statKey(row.coin_type)));
-  assert.equal(viewedPools(board, all).length, 24);
+  const selected = viewedPools(board, all);
+  assert.equal(selected.length, 24);
+  for (const rows of Object.values(board)) {
+    assert.ok(rows.slice(0, 7).every((row) => selected.includes(row.pool_key!)), "a tall window keeps every lane subscribed");
+  }
   const seen = new Set(board.graduating.slice(5, 9).map((row) => statKey(row.coin_type)));
   assert.deepEqual(viewedPools(board, seen), board.graduating.slice(5, 9).map((row) => row.pool_key).toSorted());
   assert.deepEqual(viewedPools(board, new Set()), []);
@@ -460,6 +465,67 @@ test("stream health follows the socket and the stream's freshness, not one pool"
   assert.equal(streamHealth(["unavailable", "unavailable"]), "down", "a refused set refuses every pool");
   assert.equal(streamHealth(["connecting", "recovering"]), "live", "joining is not a drop");
   assert.equal(streamHealth([]), "live");
+});
+
+test("a pool fence alone cannot publish a price, even on a healthy socket", () => {
+  const first = frame(1);
+  const key = first.pool_key;
+  const feed = trackPoolFeed([key]);
+  assert.equal(feed.fence(key, 100).ready, false);
+  assert.equal(feed.pool(key, "live").ready, false);
+  feed.observe(frame(1, { market: undefined }));
+  feed.observe(frame(1, { market: { change_24h_bps: "45" } }));
+  assert.equal(feed.publish().ready, false, "counters and change alone do not price a row");
+  feed.observe(first);
+  assert.equal(feed.pool(key, "live").ready, false, "the new price has not rendered yet");
+  const batch = feed.publish();
+  assert.ok(batch.ready && batch.livePools.has(key));
+  assert.equal(feed.fence(key, 102, true).ready, false);
+  feed.observe(first);
+  assert.equal(feed.publish().ready, false, "a missing price cannot use an older replay");
+  feed.observe(frame(1, { checkpoint: 102 }));
+  assert.equal(feed.publish().ready, true);
+  assert.equal(batch.livePools.has(key), true, "published snapshots stay immutable");
+  assert.equal(trackPoolFeed([key]).pool(key, "live").ready, false, "a new subscription starts empty");
+});
+
+test("an interrupted pool discards both pending and published observations", () => {
+  const one = frame(1);
+  const two = frame(2);
+  const feed = trackPoolFeed([one.pool_key, two.pool_key]);
+  feed.pool(one.pool_key, "live");
+  feed.observe(one);
+  assert.equal(feed.publish().ready, false, "the second pool has not reported its state");
+  for (const state of ["connecting", "recovering", "paused", "stale", "reconnecting"] as const) {
+    feed.pool(two.pool_key, "live");
+    feed.observe(two);
+    assert.equal(feed.pool(two.pool_key, state).ready, false);
+    assert.equal(feed.pool(two.pool_key, "live").ready, false);
+    assert.equal(feed.publish().ready, false, "a tick queued before the drop cannot restore the price");
+    feed.observe(two);
+    assert.equal(feed.publish().ready, true);
+  }
+  assert.equal(feed.pool(two.pool_key, "unavailable").ready, true, "one refused pool is nonblocking");
+  assert.equal(feed.pool(one.pool_key, "unavailable").ready, false, "no live pool has recovered");
+});
+
+test("a full subscription budget limits coverage without interrupting admitted pools", () => {
+  const one = frame(1);
+  const two = frame(2);
+  const feed = trackPoolFeed([one.pool_key, two.pool_key]);
+  feed.pool(one.pool_key, "live");
+  feed.pool(two.pool_key, "over_budget");
+  feed.observe(one);
+  const partial = feed.publish();
+  assert.deepEqual([...partial.livePools], [one.pool_key]);
+  assert.ok(partial.ready && partial.limited && partial.health === "live");
+  assert.equal(feed.pool(two.pool_key, "live").ready, false, "a freed slot still needs a price");
+  feed.observe(two);
+  const full = feed.publish();
+  assert.ok(full.ready && !full.limited);
+  feed.pool(one.pool_key, "over_budget");
+  const none = feed.pool(two.pool_key, "over_budget");
+  assert.ok(none.limited && !none.ready);
 });
 
 test("lane arrivals: new launches and fresh graduations", () => {
@@ -493,6 +559,58 @@ test("live board: buys and sells re-rank Bonding while New stays in launch order
   assert.deepEqual(sold.new.map((row) => row.symbol), ["C9", "C1", "C2"]);
   assert.deepEqual(sold.graduating.map((row) => row.symbol), ["C3", "C2"]);
   assert.deepEqual(columns(0).graduating.map((row) => row.symbol), ["C3"]);
+});
+
+test("retained lane prices follow the same pool without promoting an HTTP curve to a DEX", () => {
+  const read = { new: [coin(1), coin(2)], graduating: [], graduated: [] };
+  const migrated = stat({ l: "migrated", h: 44, m: "17000.00", p: 10_000 });
+  const retained = laneStats({ graduated: view([
+    laneCoin(1, 0, { s: migrated, pool: `cetus:${ID(7)}` }),
+    laneCoin(2, 1, { s: migrated }),
+  ]) }, read);
+  assert.equal(retained.has(statKey(coin(1).coin_type)), false);
+  assert.equal(retained.get(statKey(coin(2).coin_type))?.holders, 44);
+  assert.equal(retained.get(statKey(coin(2).coin_type))?.marketCapUsd, "17000.00");
+  const board = liveBoard(read, [], retained);
+  assert.deepEqual(board.graduated, []);
+  assert.deepEqual(board.new.map(rowPool), [read.new[0]!.pool_key], "only the matching curve closed");
+});
+
+test("retained closure bars trading even when the previous HTTP board still offers the curve", () => {
+  const curve = coin(2, { venue: "blast_curve", tradable: true, decimals: 9, name: "Coin" });
+  const read = { new: [curve], graduating: [curve], graduated: [] };
+  for (const event of [
+    laneCoin(2, 0, { cl: "migration_ready", s: stat({ k: 0, h: null }) }),
+    laneCoin(2, 0, { s: stat({ l: "migration_ready", p: 10_000 }) }),
+    laneCoin(2, 0, { s: stat({ l: "migrated", p: 10_000 }) }),
+  ]) {
+    const retained = laneStats({ graduating: view([event]) }, read);
+    const board = liveBoard(read, [], retained);
+    const row = board.graduating[0]!;
+    assert.equal(rowBuy(row, { amount: "1", pay: "sui", slippageBps: 100 }, NOW, true, null), null);
+    assert.deepEqual(board.new, []);
+    assert.deepEqual(board.graduated, []);
+    assert.equal(rowPool(row), curve.pool_key);
+  }
+});
+
+test("a retained fallback can close the curve but only a confirmed DEX row can enable Swap", () => {
+  const curve = coin(2, { venue: "blast_curve", tradable: true, decimals: 9, name: "Coin" });
+  const read = { new: [curve], graduating: [curve], graduated: [] };
+  const buy = (row: AppHomeCoin) => rowBuy(row, { amount: "1", pay: "sui", slippageBps: 100 }, NOW, true, null);
+  const event = (lifecycle: string) => withLegacyPoolMetrics(new Map(), stats([[2, live({ lifecycle, progressBps: 10_000 })]]), true);
+  assert.equal(buy(curve)?.route, "curve");
+  const ready = liveBoard(read, [], event("migration_ready")).graduating[0]!;
+  assert.equal(buy(ready), null);
+  assert.equal(rowPool(ready), curve.pool_key, "keep listening for the migration");
+  const moved = event("migrated");
+  const waiting = liveBoard(read, [], moved).graduated[0]!;
+  assert.equal(rowPool(waiting), null, "never subscribe to the retired curve as the swap pool");
+  assert.equal(buy(waiting), null);
+  const confirmed = { ...curve, venue: "cetus", curve: null, lifecycle: "migrated", pool_key: `cetus:${ID(7)}` } as AppHomeCoin;
+  const joined = liveBoard({ ...read, graduated: [confirmed] }, [], moved);
+  assert.deepEqual(joined.graduated, [confirmed]);
+  assert.equal(buy(joined.graduated[0]!)?.route, "swap");
 });
 
 test("live board: migration-ready stays in Bonding and migration removes both copies", () => {
@@ -545,19 +663,6 @@ test("the glow: only a visible arrival, never a filtered-out coin or rank churn"
   const visible = visibleArrivals([{ key: key(1), column: "new" }, { key: key(5), column: "new" }, { key: key(2), column: "graduated" }], shown);
   assert.deepEqual([...visible], [["new", new Set([key(1)])]], "only the New copy of coin 1 glows");
   assert.equal(visibleArrivals([], shown).size, 0, "a reorder brings no arrival, so nothing glows");
-});
-
-test("held lane: keeps the order under the pointer with fresh data, and counts what waits", () => {
-  const [a, b, c] = [coin(1), coin(2), coin(3)];
-  const fresher = coin(2, { symbol: "B2" });
-  const held = heldLane([a, b], [c, fresher, a]);
-  assert.equal(held.inactive.size, 0);
-  const leaving = heldLane([a, b], [c, fresher]);
-  assert.deepEqual(leaving.rows.map((row) => row.coin_type), [a.coin_type, b.coin_type], "a removed coin leaves its slot in place");
-  assert.deepEqual([...leaving.inactive], [statKey(a.coin_type)], "the removed coin can no longer be bought");
-
-  assert.deepEqual(held.rows.map((row) => row.symbol), ["C1", "B2"]);
-  assert.equal(held.queued, 1);
 });
 
 test("trail: one point per step, positive caps only, newest 60", () => {

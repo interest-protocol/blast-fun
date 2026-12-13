@@ -45,8 +45,8 @@ export function HolderChange({ change }: Readonly<{ change?: RecentHolderChange 
   return change ? <HolderChangeChip {...change} /> : null;
 }
 
-/** `pink` marks a count at the top of its Home list (`laneStandouts`). */
-export function HolderCount({ change, className, count, hidden = false, pink = false }: Readonly<{ change?: RecentHolderChange; className?: string; count?: number | null; hidden?: boolean; pink?: boolean }>) {
+/** `notable` marks a count at the top of its Home list (`laneStandouts`). */
+export function HolderCount({ change, className, count, hidden = false, notable = false }: Readonly<{ change?: RecentHolderChange; className?: string; count?: number | null; hidden?: boolean; notable?: boolean }>) {
   if (count === undefined) return null;
   const label = count === null ? undefined : holdersLabel(count);
   return (
@@ -54,7 +54,7 @@ export function HolderCount({ change, className, count, hidden = false, pink = f
       {count === null ? null : (
         <>
           <HolderIcon />
-          <span aria-hidden="true" className={pink ? standout.pink : undefined}><LiveRollText text={holdersText(count)} /></span>
+          <span aria-hidden="true" className={notable ? standout.emphasis : undefined}><LiveRollText text={holdersText(count)} /></span>
           {hidden ? null : <span className="vh">{label}</span>}
           <HolderChange change={change} />
         </>

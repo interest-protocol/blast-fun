@@ -56,6 +56,29 @@ test("launch step keeps byte decoding in the signing verifier and accepts additi
   if (result.status === "ok") assert.equal(result.body.steps[0].sponsorship?.transaction_bytes, "%not base64%");
 });
 
+for (const step of ["publish_coin", "post_quantum"]) {
+  test(`${step} distinguishes an unknown X recipient from an outage before signing`, async () => {
+    for (const [code, status, message] of [
+      ["creator_x_not_found", 422, /find that X account/],
+      ["creator_x_unavailable", 503, /X is temporarily unavailable/],
+    ] as const) {
+      const requested: string[] = [];
+      await assert.rejects(publishLaunch({
+        api: { getAccessToken: async () => "token", fetch: async (_url, init) => {
+          requested.push(JSON.parse(String(init?.body)).step);
+          return Response.json({ error: { code } }, { status });
+        } },
+        client: {} as ClientWithCoreApi,
+        storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+        draftId: id, version: 1, creator: address, fee: "wallet", progress: () => {},
+        postQuantum: step === "post_quantum" ? { worker: address, fee_mist: "1000" } : undefined,
+        sign: () => assert.fail("An unresolved recipient cannot be signed"),
+      }), { code, message });
+      assert.deepEqual(requested, [step]);
+    }
+  });
+}
+
 test("the launch refusal gives the signer an exact deposit before any signature", async () => {
   const funding = { kind: "gas", balance_mist: "20000000", gas_mist: "2000000001", launch_mist: "1000000000" };
   await assert.rejects(publishLaunch({

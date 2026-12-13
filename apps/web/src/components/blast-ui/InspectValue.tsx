@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
 import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -47,7 +49,7 @@ export function InspectValue({
           collisionPadding={16}
           className={styles.layer}
         >
-          <Popover.Popup className={`k-glass-thick ${styles.popup}`} aria-label={`Full ${label}`}>
+          <Popover.Popup className={clsx("k-glass-thick", styles.popup)} aria-label={`Full ${label}`}>
             <Popover.Title className={styles.caption}>{label}</Popover.Title>
             <code className={styles.value} tabIndex={0}>
               {value}
@@ -55,7 +57,7 @@ export function InspectValue({
             {description && <p className={styles.description}>{description}</p>}
             <div className={styles.actions}>
               <CopyButton
-                className="btn btn-quiet btn-sm"
+                className={actionClasses.smallQuiet}
                 label={`Copy full ${label}`}
                 failureMessage={copyValue === undefined ? undefined : "Could not copy."}
                 onCopy={async () => {

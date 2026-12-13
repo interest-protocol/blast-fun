@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLinkStatus } from "next/link";
 
@@ -20,19 +21,19 @@ import { launchCreatorFeeRecipient, launchFigures, launchSplit, pct, poolQuoteBp
 import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
 
 import { CheckIcon } from "../create/create-icons";
-import { cx } from "../create/cx";
+import { cx, createSlots } from "../create/cx";
 import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
-import { CoinMark, CrErr, CrField, FoldList, FoldSection, MobilePreview, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
+import { CoinMark, CrErr, CrField, FoldList, FoldSection, ReviewFold, SignaturesFold, SignLabelText, useFold } from "../create/fields";
 import { walletLabel } from "../create/create-field-model";
 import { detailsSummary, listed, reviewAttention } from "../create/create-review-model";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LaunchField, type LaunchForm } from "./LaunchForm";
 import { launchSignLabel } from "./launch-publish-labels";
 import { coinName, coinTickers } from "./launch-review-model";
-import { amountsPending, canStartAnotherLaunchDraft, issuesOf, launchStore, selectedPostQuantum, shownIssue, useLaunchState, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
+import { amountsPending, canStartAnotherLaunchDraft, focusReturnedRecipient, issuesOf, launchStore, selectedPostQuantum, shownIssue, visibleIssues, waitingOnPausedCetus, type LaunchState } from "./launch-store";
 import { amountWith } from "../coins/coin-model";
 import { compact, creatorRecipientLabel, launchAmount, poolPriceDifference, quoteLabel } from "./launch-format";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 
 
 function Row({ k, children }: Readonly<{ k: string; children: ReactNode }>) {
@@ -50,52 +51,6 @@ function ReviewValueText({ value }: Readonly<{ value: ReviewValue }>) {
   return <><span>{value.text}</span><span className={cx("cr-detail")}>{value.detail}</span></>;
 }
 
-
-/** The coin as cards show it: cover, identity and tagline. Figures stay on Review. */
-export function LaunchPreview({ state }: Readonly<{ state: LaunchState }>) {
-  const cover = state.coverPreview ?? state.cover?.url ?? null;
-  return (
-    <section aria-label="How it appears" className={lcx("lc-preview")}>
-      <h2>How it appears</h2>
-      <div className={cx("card cr-preview")}>
-      {cover ? (
-        <div className={cx("cr-cover-slot has-cover")}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded cover, any https host */}
-          <img alt="" height={512} src={cover} width={1_536} />
-        </div>
-      ) : null}
-      <div className={cx("cr-id")}>
-        <CoinMark draft={state.draft} logo={state.logoPreview ?? state.logoUrl} size="s46" />
-        <span className={cx("t")}>
-          {state.draft.name.trim() ? <b>{state.draft.name.trim()}</b> : <b className={cx("cr-none")}>{NO_VALUE}</b>}
-          {state.draft.symbol ? <span><Ticker symbol={state.draft.symbol} /></span> : <span className={cx("cr-none")}>{NO_VALUE}</span>}
-        </span>
-        <span className="status" data-tone="neutral">Bonding</span>
-      </div>
-      {state.draft.tagline.trim() ? <p className={lcx("lc-tagline")}>{state.draft.tagline.trim()}</p> : null}
-      </div>
-    </section>
-  );
-}
-
-
-/** The right column for the open step. */
-export function LaunchAside({ state, placement }: Readonly<{ state: LaunchState; placement: "rail" | "page" }>) {
-  // A draft that could not load has no column (KA-1, as presale): its error card stands in for the step.
-  if (state.phase === "error") return null;
-  // One Launch on the screen, and it is the card's (`LaunchCard`): the page's
-  // one-page form owns the action and its cost line, so no column draws a
-  // second one — `#review` in the URL used to produce two of each.
-  const column = (content: ReactNode) => <div aria-busy={state.phase === "loading" || undefined} className={cx("cr-aside")} data-aside-card="" data-step={state.step}>{content}</div>;
-  if (placement === "rail") return column(<LaunchPreview state={state} />);
-  return <aside aria-label="Launch preview" className={cx("cr-aside-inline")}>{column(<MobilePreview key={state.step}><LaunchPreview state={state} /></MobilePreview>)}</aside>;
-}
-
-/** The page's right column (a separate route slot): reads the page's draft. */
-export function LaunchRail() {
-  const state = useLaunchState();
-  return state.phase === "off" || state.reopening ? null : <LaunchAside placement="rail" state={state} />;
-}
 
 /**
  * The token split in at most three shares, each as set (Blast's 2.5% reads
@@ -123,6 +78,7 @@ function creatorFeeCopy(draft: LaunchState["draft"]) {
 function creatorWalletRow(state: LaunchState): readonly (readonly [string, ReviewValue])[] {
   const recipient = launchCreatorFeeRecipient(state.draft);
   if (recipient.kind === "account") return [["Recipient", "Your Blast account"]];
+  if (recipient.kind === "x") return [["Recipient", `X · @${recipient.handle}`]];
   const wallet = recipient.kind === "address" ? recipient.address
     : recipient.kind === "publishing_wallet" ? state.selfAddress : null;
   return wallet ? [["Recipient", <CopyAddress key={wallet} copyLabel="Copy recipient address" label="Wallet" value={wallet} />]] : [];
@@ -212,7 +168,7 @@ export function ReviewStep({ state }: Readonly<{ state: LaunchState }>) {
   const cover = state.coverPreview ?? state.cover?.url;
   return (
     <div aria-label="Launch settings to review" className={cx("cr-review")} role="region" tabIndex={-1}>
-      <div className={`${cx("cr-hero", cover && "has-cover")} ${lcx("lc-review-hero")}`} data-surface="">
+      <div className={clsx(cx("cr-hero", cover && "has-cover"), lcx("lc-review-hero"))} data-surface="">
         {/* eslint-disable-next-line @next/next/no-img-element -- the creator's uploaded cover */}
         {cover ? <img alt="Coin cover preview" height={512} src={cover} width={1536} /> : null}
         <div className={cx("cr-hero-id")}>
@@ -253,8 +209,11 @@ const PENDING_ROWS: ReadonlySet<string> = new Set(["Starting liquidity", "Raise 
  * while it runs, what was kept while paused (once; the error does not repeat
  * it), the rewards once done. The money sentence sits above Launch, once.
  */
-function sheetNote(done: boolean, running: boolean, opening: boolean): string | null {
-  if (done) return "Your share of fees collects in Portfolio → Rewards.";
+function sheetNote(done: boolean, running: boolean, opening: boolean, draft: LaunchState["draft"]): string | null {
+  if (done) {
+    const recipient = creatorRecipientLabel(draft);
+    return recipient ? `${recipient} can claim creator fees.` : "Your share of fees collects in Portfolio → Rewards.";
+  }
   if (opening) return "Opening your wallet…";
   return running ? "Follow your wallet’s prompts. Each step waits for confirmation." : "Your progress is saved.";
 }
@@ -335,7 +294,7 @@ export function LaunchSheet({ state, onLaunch, onReset }: Readonly<{ state: Laun
   const [celebration, land] = useLaunchCelebration({ celebrate, done, reducedMotion, running, open: state.sheetOpen });
   const reset = resetWords(state);
   return (
-    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onRequestClose={close} open={state.sheetOpen}>
+    <Sheet className={launchSheetClass(state)} hasCta labelledBy="lc-sheet-title" onClosed={focusReturnedRecipient} onRequestClose={close} open={state.sheetOpen}>
       <LaunchFlight active={celebration === "flight"} onLanded={land} portal={portal} />
       {running ? null : <SheetClose onClick={close} />}
       <LaunchSheetBody celebration={celebration} current={current} done={done} state={state} titleRef={titleRef} />
@@ -374,7 +333,7 @@ function launchSheetProgress(state: LaunchState, done: boolean) {
   if (!done && state.publishError && !state.saveConflict && !state.selfAddress) {
     return { current, running, note: "Verify your selected wallet to resume launching." };
   }
-  const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening);
+  const note = state.deposit || state.saveConflict || (state.dirty && state.publishError !== null) ? null : sheetNote(done, running, opening, state.draft);
   return { current, running, note: running && current === 0 && selectedPostQuantum(state) ? "Blast is publishing and sending the launch ticket to your wallet." : note };
 }
 
@@ -388,8 +347,8 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   const deposit = !done && state.publishError ? state.deposit : null;
   const body = useLaunchSheetTransition(deposit !== null, state.sheetOpen);
   if (deposit && state.publishError) {
-    return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-deposit-body")}`} data-paused="true">
-      <h2 aria-live="polite" className={`${cx("cr-launch-title")} ${lcx("lc-deposit-title")}`} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
+    return <div ref={body} className={clsx(cx("cr-launch"), lcx("lc-deposit-body"))} data-paused="true">
+      <h2 aria-live="polite" className={clsx(cx("cr-launch-title"), lcx("lc-deposit-title"))} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{deposit.title}</h2>
       <p className={lcx("lc-deposit-summary")} role="alert"><DiagnosticText message={state.publishError} /></p>
       <AddressQrCode address={deposit.address} />
       {deposit.quoted ? <p className={cx("snote")}>Scan to deposit SUI on the Sui network.</p> : null}
@@ -398,7 +357,7 @@ function LaunchSheetBody({ celebration, current, done, state, titleRef }: Readon
   }
   // The presale's scene, one pose per step: publish coin (0), register currency (1), create the curve with its quote (2), then the seal.
   const stage = done ? 3 : Math.max(current, 0);
-  return <div ref={body} className={`${cx("cr-launch")} ${lcx("lc-sheet-body", celebration && "lc-celebration-body")}`} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
+  return <div ref={body} className={clsx(cx("cr-launch"), lcx("lc-sheet-body", celebration && "lc-celebration-body"))} data-paused={state.publishError !== null} data-published={done} data-stage={stage}>
     <CreateLaunchScene logo={state.logoUrl} name={state.draft.name} published={done} quoteSymbol={quoteLabel(state.draft.quote_type)} stage={stage} symbol={state.draft.symbol} venue={state.draft.venue} />
     <div className={lcx("lc-sheet-head")}>
       <h2 aria-live="polite" className={cx("cr-launch-title")} id="lc-sheet-title" ref={titleRef} tabIndex={-1}>{celebration ? "Launch confirmed" : sheetTitle(done, state.draft.symbol)}</h2>
@@ -413,13 +372,13 @@ function LaunchSheetFooter({ done, error, recheck, launchId, note, onLaunch, onR
   recheck: boolean; done: boolean; error: string | null; launchId: string | null; note: string | null;
   onLaunch?: () => void; onReset?: () => void; resetLabel: string; resetNote: ReactNode; returnToDraft: boolean;
 }>) {
-  return <SheetCta className={`${cx("cr-cta cr-launch-cta")} ${lcx("lc-sheet-cta")}`}>
+  return <SheetCta className={clsx(cx(createSlots.launchAction), lcx(launchSlots.sheetCta))}>
     {note && (!onReset || !onLaunch) ? <p className={cx("snote")}>{note}</p> : null}
-    {done ? <ButtonLink className={lcx("lc-block")} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
-      : error ? <Button className={lcx("lc-block")} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
+    {done ? <ButtonLink className={lcx(launchSlots.block)} href={`/coin/${launchId}`} size="lg" variant="primary"><ViewCoinLabel /></ButtonLink>
+      : error ? <Button className={lcx(launchSlots.block)} disabled={!onLaunch} onClick={onLaunch} size="lg" variant="primary">{returnToDraft ? "Back to draft" : recheck ? "Recheck gas budget" : "Resume launching"}</Button> : null}
     {onReset ? <>
       <p className={cx("snote")}>{resetNote}</p>
-      <Button className={lcx("lc-block")} onClick={onReset} size="md" variant="secondary">{resetLabel}</Button>
+      <Button className={lcx(launchSlots.block)} onClick={onReset} size="md" variant="secondary">{resetLabel}</Button>
     </> : null}
   </SheetCta>;
 }

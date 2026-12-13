@@ -4,7 +4,7 @@ import clsx from "clsx";
 
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
-import { Sparkline } from "#web/components/charts/Sparkline.tsx";
+import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 
 import { sparkOf, usePrice } from "../prices/price-client";
 import styles from "./PostCard.module.css";

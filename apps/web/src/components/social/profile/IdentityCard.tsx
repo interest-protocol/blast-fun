@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses, uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import clsx from "clsx";
@@ -77,14 +79,13 @@ export function ProfileFollowView({
   const on = following;
   return (
     <div>
-      <button
+      <ButtonBase
         aria-label={followActionLabel(callsign, on, undo)}
         aria-pressed={on}
-        className={clsx("btn btn-ink", styles.follow)}
+        className={clsx(actionClasses.ink, styles.follow)}
         data-feel-follow=""
         data-state={on ? "following" : "not-following"}
         onClick={onToggle}
-        type="button"
       >
         {undo ? "Undo" : on ? (
           <>
@@ -95,10 +96,10 @@ export function ProfileFollowView({
           "Follow"
         )}
         <span className="sr"> @{callsign}</span>
-      </button>
+      </ButtonBase>
       {error ? (
         <p className={styles.followError} role="alert">
-          {error} <button className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</button>
+          {error} <ButtonBase className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle}>Retry</ButtonBase>
         </p>
       ) : null}
     </div>
@@ -235,7 +236,7 @@ function ProfileName({ loading, profile, unverified }: Readonly<{ loading: boole
   return (
     <h2 id="profile-name">
       <span>{loading ? <SkeletonText>{name || "Display name"}</SkeletonText> : name}</span>
-      {profile.verified && !unverified ? <VerifiedBadge className="verified" /> : null}
+      {profile.verified && !unverified ? <VerifiedBadge className={uiSlots.verified} /> : null}
     </h2>
   );
 }

@@ -1,3 +1,4 @@
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { QueryClient } from "@tanstack/react-query";
@@ -49,7 +50,7 @@ function Fixture() {
   const [account, setAccount] = useState(probe.account);
   const state = useCreateState();
   return <div data-blast-ui data-theme={theme}>
-    <header className="fixture-controls"><strong>Controlled audit fixture · zero financial effects</strong><label>Surface <select value={view} onChange={event => { setView(event.target.value); history.replaceState({}, "", `?view=${event.target.value}`); }}>{["settings", "settings-ready", "portfolio", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position", "position-open"].map(value => <option key={value}>{value}</option>)}</select></label><button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Toggle theme</button><label>Signing observer <select defaultValue={probe.mode} onChange={event => { probe.mode = event.target.value; }}><option>pending</option><option>reject</option><option>lost</option></select></label></header>
+    <header className="fixture-controls"><strong>Controlled audit fixture · zero financial effects</strong><label>Surface <select value={view} onChange={event => { setView(event.target.value); history.replaceState({}, "", `?view=${event.target.value}`); }}>{["settings", "settings-ready", "portfolio", "create", "detail", "picker-unknown", "picker-known", "chart", "unknown", "legal", "position", "position-open"].map(value => <option key={value}>{value}</option>)}</select></label><ButtonBase onClick={() => setTheme(theme === "light" ? "dark" : "light")}>Toggle theme</ButtonBase><label>Signing observer <select defaultValue={probe.mode} onChange={event => { probe.mode = event.target.value; }}><option>pending</option><option>reject</option><option>lost</option></select></label></header>
     <label>Fixture account <select value={account} onChange={event => { probe.account = event.target.value; setAccount(probe.account); }}><option>A</option><option>B</option><option>signed-out</option></select></label>
     <main className="fixture-main">
       {view === "settings" ? <SettingsView {...settings} /> : null}

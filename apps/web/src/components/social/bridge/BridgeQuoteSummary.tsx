@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { groupDigits } from "@blast/core/lib/exact-amount.ts";
@@ -72,7 +73,7 @@ export function bridgeReceiptLabel(estimate: boolean) {
 
 export function BridgeQuoteLoading() {
   return (
-    <SkeletonRegion className={`${styles.quoteSummary} ${styles.loadingWait}`} label="Getting rate">
+    <SkeletonRegion className={clsx(styles.quoteSummary, styles.loadingWait)} label="Getting rate">
       <dl aria-hidden="true" className={styles.quoteFacts}>
         <div className={styles.receiptFact}>
           <dt><SkeletonText>Minimum received</SkeletonText></dt>

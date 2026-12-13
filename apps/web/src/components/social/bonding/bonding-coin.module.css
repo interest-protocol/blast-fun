@@ -53,14 +53,23 @@
 .aside { grid-area: aside; }
 
 /* Which way the window leaned: one bar of dollars, with the wallets on each side under it. */
-.pressure { display: grid; gap: .375rem; }
+.pressure { display: grid; gap: .375rem; container-type: inline-size; }
 .pressureTrack { display: block; inline-size: 100%; block-size: .375rem; border-radius: var(--r-inner); overflow: hidden; }
 .pressureBuy { fill: var(--up); }
 .pressureSell { fill: var(--down); }
 .pressureRow { display: flex; justify-content: space-between; gap: .75rem; margin: 0; font-size: .75rem; color: var(--muted); }
 .pressureRow b { color: var(--ink); font-weight: 650; }
 .pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
-.pressureWallets { color: var(--muted); }
+.pressureWallets { color: var(--muted); overflow-wrap: anywhere; }
+.pressureReserve { display: none; }
+/* Keep each wallet count under its side when the quote or a narrow phone
+   leaves too little room to read both halves on one line. */
+@container (width < 21rem) {
+  .pressureBuySide, .pressureSellSide { flex-wrap: wrap; row-gap: 0; }
+  .pressureSellSide { justify-content: flex-end; text-align: end; }
+  .pressureWallets { order: 1; flex-basis: 100%; }
+  .pressureReserve { display: block; }
+}
 .pressureNote { margin: 0; font-size: .6875rem; color: var(--muted); }
 
 /* The checks: a label and a share per row, and one word for the lot. */
@@ -126,8 +135,7 @@
 .marketPrice .capPrice { flex-basis: 100%; min-height: 1.375rem; font-size: .9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .marketPrice .capPrice strong { font-family: var(--font); font-size: inherit; font-weight: 500; letter-spacing: 0; line-height: inherit; color: inherit; }
 .holderLine { display: inline-flex; flex-wrap: wrap; gap: .25rem .5rem; min-height: 1.375rem; font-size: .9375rem; font-variant-numeric: tabular-nums; color: var(--ink); }
-/* In the small price's kept row, so the line arriving moves nothing. */
-.capPrice .holderLine { margin-inline-start: .75rem; min-height: 0; }
+
 .stats .amount { max-inline-size: 100%; overflow-wrap: anywhere; }
 .migrationState { display: grid; gap: .5rem; }
 .migrationState > strong { font-size: 1.0625rem; font-weight: 650; }
@@ -307,12 +315,12 @@
   .pair { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 1rem; }
   .marketChart { padding: .5rem; --coin-chart-heading-inset: .5rem; }
-  /* A coin's candle chart runs edge to edge: no card padding or corners, its rows keep the page's gutter. */
+  /* The chart reaches the shell inset. Keep the top corners of the shared surface. */
   .marketChart:has([data-compact-chart]) {
     --coin-chart-heading-inset: max(var(--page-gutter), env(safe-area-inset-left, 0px));
     margin-inline: calc(-1 * var(--coin-chart-heading-inset)) calc(-1 * max(var(--page-gutter), env(safe-area-inset-right, 0px)));
-    padding: .5rem 0;
-    border-radius: 0;
+    padding: .75rem 0 .5rem;
+    border-radius: var(--r-sm) var(--r-sm) 0 0;
   }
   .page:has(.tradeDock) { padding-bottom: 6rem; }
   .tradeDock {
@@ -400,12 +408,35 @@
 .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
 .terminalHeader .byline { padding-block-start: .125rem; }
 .headerPrice .marketPriceRow { padding: 0; background: none; gap: .5rem; }
-.headerPrice .marketPrice { flex: 1; }
-.headerPrice .marketPrice strong { font-size: 1.5rem; }
-.headerPrice .capPrice strong { font-size: inherit; }
-.headerPrice .capPrice { order: 2; }
-.headerPrice .priceChange { order: 3; }
-.headerPrice .holderLine { display: flex; margin-inline-start: 0; font-size: .8125rem; }
+
+.headerPrice .marketPrice {
+  flex: 1;
+  gap: .25rem .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; min-width: 0; flex-basis: 100%; }
+.quoteLabel { color: var(--muted); font-size: .75rem; flex-basis: 100%; }
+.headerPrice .quote strong { color: var(--market-value); font-size: 1.875rem; font-weight: 700; line-height: 1.12; letter-spacing: -.035em; }
+.headerPrice .quote .priceChange { white-space: nowrap; font-size: .9375rem; font-weight: 600; color: var(--muted); }
+.headerPrice .quote .priceChange[data-direction="up"] { color: var(--up); }
+.headerPrice .quote .priceChange[data-direction="down"] { color: var(--down); }
+.headerPrice .quote .priceChange > span { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.headerPrice .marketPrice .capPrice { flex-basis: auto; font-size: .8125rem; line-height: 1.25rem; min-height: 1.25rem; }
+.headerPrice .marketPrice .capPrice strong { color: var(--market-value); font: inherit; font-weight: 550; letter-spacing: 0; }
+.headerPrice .holderLine {
+  display: flex; align-items: baseline; gap: .125rem .5rem; min-width: 0;
+  color: var(--ink); font-size: .8125rem; order: 2;
+}
+.holderLine > span { overflow-wrap: anywhere; }
+.holderLine .priceChange { font-size: inherit; font-weight: 600; }
+.positionLabel { color: var(--muted); }
+.headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .375rem;
+  min-width: 0; max-width: 100%; color: var(--muted); font-size: .75rem;
+}
+.headerPrice :global([data-solid-activity]) { overflow-wrap: anywhere; white-space: normal; }
+.headerPrice :global([data-chart-last-trade]) > time { white-space: nowrap; }
+
 .headerStats .marketStats { padding: 0; background: none; border-radius: 0; }
 /* As many columns as fit, so the row holds its six facts on one line where there is room for six and
    wraps on its own where there is not. The four fixed fractions it had were cut for a four-fact row;
@@ -421,11 +452,18 @@
 .createdDate, .headerDescription :global([data-inspect-value]) { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .headerMetadata svg { width: 1rem; height: 1rem; }
 .marketChart > .terminalHeader ~ .chartFoot { display: none; }
-@container (width >= 30rem) {
-  .terminalHeader { grid-template-columns: minmax(10rem, 1fr) minmax(0, 1.5fr) auto; grid-template-areas: "identity identity currency" "metadata metadata metadata" "price stats stats"; }
+@container (width >= 42rem) {
+  .terminalHeader {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "identity identity currency" "metadata metadata metadata" "price stats stats";
+  }
 }
 @container (width >= 48rem) {
-  .terminalHeader { grid-template-columns: minmax(11rem, .85fr) minmax(0, 1.8fr) auto; grid-template-areas: "identity metadata metadata" "price stats currency"; column-gap: 1rem; }
+  .terminalHeader {
+    grid-template-columns: minmax(20rem, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas: "identity metadata metadata" "price stats currency";
+    column-gap: 1rem;
+  }
 }
 
 .headerExtra, .headerDescription, .explorerLabel { display: none; }
@@ -445,12 +483,6 @@
   .terminalHeader .coinName { column-gap: .25rem; }
 }
 
-/* The age stays on the caption line while the trade amount sits beside the headline figure. */
-.headerPrice .marketPrice > span:first-child { flex-basis: auto; order: -2; }
-.headerPrice .marketPrice > :global([data-chart-last-trade="headline"]) { display: contents; }
-.headerPrice :global([data-chart-last-trade="headline"]) > time { order: -1; }
-.headerPrice .marketPrice::before { content: ""; flex-basis: 100%; order: 0; }
-.headerPrice .marketPrice > strong, .headerPrice .priceHold, .headerPrice .marketPrice :global([data-solid-activity]) { order: 1; }
 @container (width >= 30rem) and (width < 48rem) {
   .headerExtra .creator { display: none; }
   .headerDescription { display: none; }
@@ -473,7 +505,7 @@
 @media (max-width: 760px) {
   .terminalHeader {
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    grid-template-areas: "identity price" "metadata price" "stats stats";
+    grid-template-areas: "identity price" "metadata unit" "trade trade" "position position" "stats stats";
     gap: .125rem .5rem;
     padding-block-end: .25rem;
   }
@@ -483,16 +515,16 @@
   .terminalHeader .secondaryCoinSymbol { display: none; }
   .terminalHeader .mobileCoinSymbol { display: inline; white-space: normal; overflow-wrap: anywhere; }
   .terminalHeader .heroMark > span { width: 2.25rem; height: 2.25rem; }
-  .headerPrice .marketPrice { display: grid; justify-items: end; gap: .125rem; text-align: end; }
-  .headerPrice .marketPrice::before { display: none; }
-  .headerPrice .marketPrice > span:first-child { font-size: .75rem; }
-  .headerPrice .marketPrice strong { font-size: 1.375rem; }
-  .headerPrice .capPrice { display: inline-flex; flex-direction: column; align-items: flex-end; max-inline-size: 100%; gap: .25rem; font-size: .75rem; }
-  .headerPrice .holderLine { justify-content: flex-end; max-inline-size: 100%; }
-  .headerPrice .capPrice strong { font-size: inherit; }
-  .headerPrice .priceChange { order: 2; }
-  .headerPrice .marketPrice > :global([data-chart-last-trade]) { order: 3; min-block-size: 0; }
-  .headerPrice :global([data-chart-last-trade]) > span:first-child { font-size: .75rem; }
+  /* The quote shares the identity row. Event and wallet facts get the whole
+     width, so even at 320px the trade time never masquerades as a price age. */
+  .headerPrice, .headerPrice .marketPriceRow, .headerPrice .marketPrice { display: contents; }
+  .headerPrice .quote { grid-area: price; justify-content: flex-end; text-align: end; gap: .125rem .375rem; }
+  .headerPrice .quote strong { font-size: 1.5rem; }
+  .headerPrice .quote .priceChange { flex-basis: 100%; font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
+  .headerPrice .marketPrice .capPrice { grid-area: unit; text-align: end; overflow-wrap: anywhere; font-size: .75rem; }
+  .headerPrice .holderLine { grid-area: position; justify-content: space-between; }
+  .headerPrice .marketPrice > :global([data-chart-last-trade]) { grid-area: trade; }
+  .headerPrice :global([data-chart-last-trade]) > time { margin-inline-start: auto; }
   .headerMetadata { flex-wrap: nowrap; gap: 0; }
   .headerCurrency, .headerMetadata .headerInfo { display: none; }
   .mobileDetails { display: inline-flex; }

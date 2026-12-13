@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { QueryClient } from "@tanstack/react-query";
@@ -80,7 +81,7 @@ async function mount(t: TestContext, { initialOpen = true, autoClose = false, pr
   const root = createRoot(container);
   const page = (open: boolean) => (
       <QueryProvider client={queries}><ToastProvider>
-        <button data-edit-profile="" onClick={() => root.render(page(true))} type="button">Edit profile</button>
+        <ButtonBase data-edit-profile="" onClick={() => root.render(page(true))}>Edit profile</ButtonBase>
         <EditProfileSheet api={{ getAccessToken: async () => "fixture-owner-token" }} avatarUrl={OLD_PHOTO} callsign="kaimoreno" onClose={() => {
           fixture.closes++;
           if (autoClose) root.render(page(false));

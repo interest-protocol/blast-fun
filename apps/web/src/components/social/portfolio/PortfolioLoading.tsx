@@ -1,12 +1,14 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { EyeIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
-import { LockIcon } from "../profile/icons";
+import { LockIcon } from "../profile/ProfileIcons";
 import { CreatorEarningsSkeleton } from "../creator-earnings/CreatorEarningsSkeleton";
 import creator from "../creator-earnings/CreatorEarnings.module.css";
 import { RewardsSkeleton } from "../rewards/RewardsSkeleton";
@@ -71,7 +73,7 @@ export function PortfolioLoading() {
       <PageHeader actions={<PortfolioActions />} title="Portfolio" />
       <section
         aria-label="Your portfolio"
-        className={clsx("card", portfolio.hero)}
+        className={clsx("card", fadeCard.surface, portfolio.hero)}
         id="pfHero"
       >
         <div className={portfolio.head}>
@@ -95,12 +97,12 @@ export function PortfolioLoading() {
           <div aria-hidden="true" className={portfolio.alloc} />
           <div className={portfolio.split}>
             {heroFigures({ total: null, coins: null, committed: null, claimable: null }, true).map((figure) => (
-              <button className={portfolio.st} disabled key={figure.key} type="button">
+              <ButtonBase className={portfolio.st} disabled key={figure.key}>
                 <span>{figure.label}</span>
                 <b className="num">
                   <Text>Amount</Text>
                 </b>
-              </button>
+              </ButtonBase>
             ))}
           </div>
         </div>
@@ -109,10 +111,10 @@ export function PortfolioLoading() {
       <div className={portfolio.secs}>
         <section
           aria-label="Your holdings"
-          className={clsx("card", portfolio.hold)}
+          className={clsx("card", fadeCard.surface, portfolio.hold)}
           id="pfHold"
         >
-          <div className={portfolio.tabs}>
+          <div className={clsx(portfolio.tabs, fadeCard.heading)}>
             <Segmented disabled label="Holdings" onChange={() => undefined} options={tabs} value={tab} />
           </div>
           <div className={portfolio.body}>

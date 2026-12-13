@@ -11,7 +11,7 @@ import type { ProfilePresale, SocialProfileCalls, SocialProfileMutuals } from "@
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import { LockIcon } from "./icons";
+import { LockIcon } from "./ProfileIcons";
 import { IdentityCard } from "./IdentityCard";
 import { GoldCard } from "./PortfolioCards";
 import styles from "./Profile.module.css";

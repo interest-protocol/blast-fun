@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { balancePresentation, todayText, walletRows } from "./account-balance-model.ts";
 
 import { Popover } from "@base-ui/react/popover";
@@ -36,7 +37,7 @@ export function AccountBalance({ hidden, portfolio, onRetry, actions, size = "ch
       />
       <Popover.Portal container={container}>
         <Popover.Positioner align="end" className={styles.balancePositioner} collisionPadding={16} sideOffset={8} positionMethod="fixed">
-          <Popover.Popup className={`k-glass-thick ${styles.balancePopup}`}>
+          <Popover.Popup className={clsx("k-glass-thick", styles.balancePopup)}>
             <Popover.Title className={styles.balanceTitle}>{note?.title ?? "Wallet"}</Popover.Title>
             {note ? <Popover.Description className={styles.balanceDescription}>{note.text}</Popover.Description> : null}
             {/* A failed read says so once (WS-4, TS-2): no total or rows that would each repeat "Unavailable". */}

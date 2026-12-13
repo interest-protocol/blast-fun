@@ -1,5 +1,8 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
+import { KitSheetTrigger, type KitSheetHandle } from "../../../kit/KitSheet.tsx";
 import { Tabs } from "@base-ui/react/tabs";
 import { useLayoutEffect, useRef } from "react";
 
@@ -19,6 +22,7 @@ export const PHONE_TAB_NAME: Readonly<Record<PhoneHomeTab, string>> = {
 
 /** The filter button at the end of the row. */
 export type PhoneTabsFilter = Readonly<{
+  handle?: KitSheetHandle;
   /** Its name, e.g. "New filters, set" or "Filters: sorted by Market cap". */
   "aria-label": string;
   /** Any filter on: the pink dot. */
@@ -93,8 +97,8 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
 
   return (
     <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
-      <Tabs.Root className="mn-row" onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
-        <Tabs.List aria-label="Home lists" className={`mn-tabs ${styles.tabs}`} ref={list}>
+      <Tabs.Root className={clsx("mn-row", styles.bar)} onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
+        <Tabs.List aria-label="Home lists" className={clsx("mn-tabs", styles.tabs)} ref={list}>
           {tabs.map((id) => {
             const dot = id !== tab && !!unread?.[id];
             return (
@@ -117,12 +121,14 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
         ) : (
           <span aria-hidden="true" className="mn-sp" />
         )}
-        {filter ? (
+        {filter?.handle ? (
+          <KitSheetTrigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className={kitSlots.filterButton} dot={filter.on} size="sm"><FiltersIcon /></IconButton>} />
+        ) : filter ? (
           <IconButton
             aria-expanded={filter.open}
             aria-haspopup="dialog"
             aria-label={filter["aria-label"]}
-            className="hm-flt"
+            className={kitSlots.filterButton}
             dot={filter.on}
             onClick={onFilter}
             size="sm"

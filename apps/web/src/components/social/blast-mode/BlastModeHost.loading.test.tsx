@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
@@ -93,7 +94,7 @@ test("the workspace stays closed on phones and loads on demand on wider screens"
                   viewer={null}
                 >
                   <div id="view">
-                    <button id="opener">Origin</button>
+                    <ButtonBase id="opener">Origin</ButtonBase>
                   </div>
                 </AppShell>
               </div>

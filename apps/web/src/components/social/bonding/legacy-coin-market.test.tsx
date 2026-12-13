@@ -447,7 +447,7 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
     socket.emit("market", frame);
   });
   assert.equal(rows().length, 1, "the streamed row is visible before either secondary history read completes");
-  assert.match(pill()?.textContent ?? "", /\+2\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
   assert.equal(flashes().length, 1, "the foreground trade flashes once");
   await act(async () => {
     history.resolve();
@@ -455,7 +455,7 @@ test("a fresh secondary WAL swap updates the tape and Solid once while history i
     socket.emit("market", frame);
   });
   assert.equal(rows().length, 1, "history and repeat receipt keep the same trade once");
-  assert.match(pill()?.textContent ?? "", /\+2\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
   assert.equal(flashes().length, 1, "catch-up does not flash the amount again");
 });
 
@@ -581,7 +581,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   await snapshot(41, []);
   await act(async () => { await settleQueries(client); });
   await waitFor(() => rows().length === 1, "the older pinned trade survives an empty shared window", 2_000);
-  assert.match(pill()?.textContent ?? "", /\+2\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 2\.5\sSUI/);
   const startedReads = poolReads.length;
   const before = notes;
 
@@ -590,7 +590,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   }));
   await snapshot(42, [shared(42, "2500000"), ...older]);
   assert.equal(rows().length, 4);
-  assert.match(pill()?.textContent ?? "", /−2\.5\sDEEP/);
+  assert.match(pill()?.textContent ?? "", /Sell 2\.5\sDEEP/);
   assert.equal(notes, before);
   assert.equal(flashes().length, 0);
   const delayed = shared(43, "2750000", 1);
@@ -600,7 +600,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
 
   const fresh = shared(44, "3250000");
   await emit({ kind: "swap", swap: fresh });
-  assert.match(pill()?.textContent ?? "", /−3\.25\sDEEP/);
+  assert.match(pill()?.textContent ?? "", /Sell 3\.25\sDEEP/);
   assert.equal(rows().length, 4);
   assert.equal(flashes().length, 1);
   assert.equal(notes, before + 1);
@@ -626,7 +626,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   assert.ok(rows().length > 0, "confirmed trades remain on screen while the gap needs a retry");
   refuseGapRead = false;
   await act(async () => { retryHistory.click(); await settleQueries(client); });
-  await waitFor(() => /\+4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
+  await waitFor(() => /Buy 4\.25\sSUI/.test(pill()?.textContent ?? ""), "the newest pinned gap fill reaches the pill quietly", 5_000);
   const recent = () => rows().map((row) => row.textContent).join(" ");
   assert.equal(rows().length, 4, "the gap fill and all three previous canonical fills stay visible");
   assert.match(recent(), /4\.25\sSUI/);
@@ -644,7 +644,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
   const resumed = shared(47, "3500000");
   await emit({ kind: "swap", swap: resumed });
   await emit({ kind: "swap", swap: resumed });
-  assert.match(pill()?.textContent ?? "", /−3\.5\sDEEP/);
+  assert.match(pill()?.textContent ?? "", /Sell 3\.5\sDEEP/);
   assert.equal(flashes().length, 2, "the next genuine fill flashes once");
   assert.equal(notes, before + 2, "the next genuine fill plays once");
   assert.equal(poolReads.length, startedReads + pinnedReads.length);
@@ -659,7 +659,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
     socket.emit("status", { state: "live", pool_key: primary, checkpoint: 47, cursor: unfinished.cursor, provenance: provenance(47) });
     socket.emit("status", { state: "live", pool_key: secondary, checkpoint: 47, cursor: markedAlternate.cursor, provenance: provenance(47) });
   });
-  await waitFor(() => /\+4\.4\sSUI/.test(pill()?.textContent ?? ""), "the unreceived slot in the partial checkpoint reaches the pill quietly", 3_000);
+  await waitFor(() => /Buy 4\.4\sSUI/.test(pill()?.textContent ?? ""), "the unreceived slot in the partial checkpoint reaches the pill quietly", 3_000);
   await act(async () => { await settleQueries(client); });
   assert.match(recent(), /3\.5\sDEEP/, "the received fill from that checkpoint stays visible");
   assert.match(recent(), /4\.4\sSUI/, "the distinct missed fill is recovered");
@@ -674,7 +674,7 @@ test("the shared WAL tape keeps canonical fills and quietly recovers a pinned fi
       provenance: { ...provenance(48), timestamp_ms: pinned.timestamp_ms }, summary: { coin: wal.coinType }, trade: pinned,
     });
   });
-  assert.match(pill()?.textContent ?? "", /\+4\.5\sSUI/);
+  assert.match(pill()?.textContent ?? "", /Buy 4\.5\sSUI/);
   assert.match(rows().map((row) => row.textContent).join(" "), /3\.5\sDEEP/);
   assert.equal(flashes().length, 3, "a genuinely new live pinned fill can flash during fallback");
   assert.equal(notes, before + 2);

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -134,9 +135,9 @@ export function CompetitionHero({
       <Stats competition={competition} rank={rank} traders={traders} />
     </>
   );
-  if (!href) return <section aria-labelledby="competition-title" className={`card ${styles.hero}`}>{body}</section>;
+  if (!href) return <section aria-labelledby="competition-title" className={clsx("card", styles.hero)}>{body}</section>;
   return (
-    <Link className={`card ${styles.hero} ${styles.heroLink}`} data-ended={status === "Ended" || undefined} href={href}>
+    <Link className={clsx("card", styles.hero, styles.heroLink)} data-ended={status === "Ended" || undefined} href={href}>
       {body}
     </Link>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
@@ -15,7 +17,7 @@ import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
 import { CheckIcon, ImageIcon } from "./create-icons";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { COVER_GUIDE, fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
 import { signLabelText, type SignLabel } from "./create-review-model";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
@@ -36,7 +38,7 @@ export function MobilePreview({ children }: Readonly<{ children: ReactNode }>) {
     <DisclosureButton
       aria-controls={id}
       aria-expanded={open}
-      className={cx("cr-preview-toggle")}
+      className={cx(createSlots.previewToggle)}
       onClick={() => setOpen(!open)}
       variant="ghost"
     >Preview</DisclosureButton>
@@ -66,6 +68,7 @@ export type CrInProps = Readonly<{
   bad: boolean;
   addressError?: string;
   label: string;
+  required?: boolean;
   placeholder?: string;
   maxLength?: number;
   max?: number;
@@ -96,7 +99,7 @@ export function CrIn(props: CrInProps) {
   return props.type === "addr" ? <CrAddressIn {...props} /> : <CrStandardIn {...props} />;
 }
 
-function CrAddressIn({ value, onValue, onLeave, addressError, label, path, className, id, size, describedBy }: CrInProps) {
+function CrAddressIn({ value, onValue, onLeave, addressError, label, required, path, className, id, size, describedBy }: CrInProps) {
   const [longInput, setLongInput] = useState<string | null>(null);
   const text = value === "" ? (longInput ?? "") : String(value);
   const destination = useSuiAddressLookup(text, (address) => {
@@ -107,11 +110,12 @@ function CrAddressIn({ value, onValue, onLeave, addressError, label, path, class
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 
   return <div className={cx(className)}>
-    <FieldGroup className={cx("cr-in", "addr", error && "bad")} size={size}>
+    <FieldGroup className={cx(createSlots.input, createSlots.address, error && createSlots.invalid)} size={size}>
       <TextField
         aria-describedby={description}
         aria-invalid={!!error || undefined}
         aria-label={label}
+        aria-required={required}
         autoCapitalize="off"
         autoComplete="off"
         data-allocation-address=""
@@ -158,12 +162,13 @@ function CrStandardIn(props: CrInProps) {
   const text = textual ? String(value) : (typing ?? (Number(value) === 0 ? "" : fieldText(type, value, props.precision)));
   const describedBy = [bad ? `cr-error-${path}` : null, props.describedBy ?? null].filter(Boolean).join(" ") || undefined;
   return (
-    <FieldGroup className={cx("cr-in", type, props.className, bad && "bad")} size={props.size}>
+    <FieldGroup className={cx(createSlots.input, type, props.className, bad && createSlots.invalid)} size={props.size}>
       {props.pre ? <span className={cx("pre")}>{props.pre}</span> : null}
       <TextField
         aria-describedby={describedBy}
         aria-invalid={bad || undefined}
         aria-label={label}
+        aria-required={props.required}
         autoComplete="off"
         data-f={path}
         id={props.id}
@@ -225,12 +230,12 @@ export function CrSeg<Value extends string | number | boolean>({
   disabled,
   stretch = true,
 }: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void; stretch?: boolean }>) {
-  return <Segmented className={cx("cr-seg")} label={label} onChange={onChange} optionDisabled={disabled} options={options} stretch={stretch} value={value} />;
+  return <Segmented className={cx(createSlots.segment)} label={label} onChange={onChange} optionDisabled={disabled} options={options} stretch={stretch} value={value} />;
 }
 
 /** An on/off switch (`.switch`, `role=switch`, the System board's 46 × 28): on is ink, never pink. */
 export function CrSwitch({ label, checked, onChange, disabled, controls, path, describedBy }: Readonly<{ label: string; checked: boolean; disabled?: boolean; controls?: string; path?: string; describedBy?: string; onChange: (value: boolean) => void }>) {
-  return <button disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx("switch")} onClick={() => onChange(!checked)} role="switch" type="button" />;
+  return <ButtonBase disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx(createSlots.toggle)} onClick={() => onChange(!checked)} role="switch" />;
 }
 
 export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
@@ -271,7 +276,7 @@ export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDra
           </linearGradient>
         </defs>
         <rect fill={`url(#${id})`} height="48" width="48" />
-        <text dy=".36em" fill="#fff" fontFamily="Geist, -apple-system, system-ui, sans-serif" fontSize="22" fontWeight="700" letterSpacing="-1" textAnchor="middle" x="24" y="24">
+        <text dy=".36em" fill={artworkColors.white} fontFamily="Geist, -apple-system, system-ui, sans-serif" fontSize="22" fontWeight="700" letterSpacing="-1" textAnchor="middle" x="24" y="24">
           {name[0]!.toUpperCase()}
         </text>
       </svg>
@@ -363,7 +368,7 @@ export function FoldSection({ id, sectionId, title, value, fold, children }: Rea
   return (
     <section aria-labelledby={heading} className={cx("cr-fold cr-g")} data-sec={id} id={sectionId} tabIndex={-1}>
       <h2 className={cx("cr-fold-h")}>
-        <DisclosureButton aria-controls={panel} aria-expanded={fold.open} className={cx("cr-disclosure cr-fold-row")} onClick={fold.toggle} variant="ghost">
+        <DisclosureButton aria-controls={panel} aria-expanded={fold.open} className={cx(createSlots.foldRow)} onClick={fold.toggle} variant="ghost">
           <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}>· {value}</span></span>
         </DisclosureButton>
       </h2>

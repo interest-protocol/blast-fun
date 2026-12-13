@@ -9,7 +9,7 @@ import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 import { draftQuote, switchDraftQuote } from "@blast/core/modules/social/create/model.ts";
 
 import { createStore, type CreateState } from "./create-store";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { QuoteCoinList } from "./QuotePicker";
 import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteSwitchMessage, quoteUnavailableReason } from "./quote-coins";
 
@@ -84,7 +84,7 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
   if (quotes.length === 0 || quotes.length === 1 && quotes[0]?.quote_type === current.quote_type) return null;
   return (
     <Sheet
-      className={cx("cr-qsheet")}
+      className={cx(createSlots.quoteSheet)}
       initialFocus={() => focus.current}
       labelledBy={titleId}
       onRequestClose={close}

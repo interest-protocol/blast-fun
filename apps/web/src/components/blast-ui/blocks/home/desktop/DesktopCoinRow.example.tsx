@@ -1,7 +1,7 @@
 import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { DesktopCoin } from "./coin.ts";
 import { EDGE_COINS, GRADUATED_LANE, GRADUATING_LANE, NEW_LANE } from "./example-coins.ts";
-import { LiveRowExample, RowsExample } from "./example-home.tsx";
+import { LiveRowExample, RowsExample } from "./example-lanes.tsx";
 
 /**
  * The worst data a real coin can carry, shared by the stress examples here and in the card and

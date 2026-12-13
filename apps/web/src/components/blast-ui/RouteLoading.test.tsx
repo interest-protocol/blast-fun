@@ -118,7 +118,7 @@ test("an unknown sale reserves its lower sections and a neutral disabled action;
   assert.doesNotMatch(cold, />Buy</);
   client.setQueryData(queryKeys.presales.detail(fixtureId("kstl")), fixtureDetail("kstl"));
   const cached = at("kstl");
-  assert.match(cached, /Refreshing presale.*inert=""/);
+  assert.match(cached, /role="status" aria-label="Refreshing presale" aria-busy="true"><div inert=""/);
   assert.match(cached, /Kestrel/);
   assert.match(cached, /Since launch/);
   assert.doesNotMatch(cached, /Loading presale…/);

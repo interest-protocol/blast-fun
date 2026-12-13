@@ -33,8 +33,7 @@
   },
   "apps/web/src/components/presale-pages/SaleView.tsx": {
     "dyn": 3,
-    "style": 1,
-    "why": "Three dyn spreads sit under the sale page's mounted CspStyles; the button style is held.style, set only while the user holds the button."
+    "why": "Three dyn spreads sit under the sale page's mounted CspStyles."
   },
   "apps/web/src/components/presale-pages/bits.tsx": {
     "dyn": 1,

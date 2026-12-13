@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 
@@ -85,7 +86,7 @@ function CopyButton({ held, label, done, className, onCopy, onRest }: Readonly<{
     return () => window.clearTimeout(timer);
   }, [held, onRest]);
   return (
-    <KitButton aria-label={on ? done : label} className={clsx("ws-cp", className)} data-on={on ? "true" : "false"} onClick={onCopy} size="sm">
+    <KitButton aria-label={on ? done : label} className={clsx(kitSlots.walletCopy, className)} data-on={on ? "true" : "false"} onClick={onCopy} size="sm">
       {on ? (
         <svg aria-hidden="true" className="ok-in" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24" width="16">
           <path d="m5 12.5 4.5 4.5L19 7.5" />

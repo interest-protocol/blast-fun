@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { holderRows } from "./holder-rows.ts";
 import { Button } from "#web/components/blast-ui/Button.tsx";
@@ -229,7 +230,7 @@ function HolderTable({ page, symbol, store, withThesis }: Readonly<{
   if (empty !== null) return followingOnly && !withThesis && clearFollowingOnly && page.holders.length > 0
     ? <EmptyState compact role="status" title={empty} action={<Button variant="ghost" size="sm" type="button" onClick={clearFollowingOnly}>Show all holders</Button>} />
     : <PanelEmptyState title={empty} />;
-  return <table className={`${styles.holderTable} ${holderStyles.table}`} aria-label={`Largest ${symbol ?? ""} holders`.replace("  ", " ")}>
+  return <table className={clsx(styles.holderTable, holderStyles.table)} aria-label={`Largest ${symbol ?? ""} holders`.replace("  ", " ")}>
     <thead><tr className={styles.holderHead}>
       <th scope="col">Trader</th><th scope="col">Position</th><th scope="col">PnL</th><th scope="col">Avg entry</th><th scope="col" className={holderStyles.thesis}>Thesis</th>
     </tr></thead>
@@ -319,7 +320,7 @@ type Position = ReturnType<typeof useCoinPosition>;
 export function CoinTicketSummary({ position, asset, actions, visible, symbol }: Pick<CoinPanelProps, "asset" | "actions"> & Readonly<{ position: Position; visible: boolean; symbol?: string }>) {
   return <>
     {position.status !== "guest" && position.hasHolding !== false && <section className={styles.ticketPosition} aria-label="Your position">
-      <dl aria-label="Your holdings" className={`${styles.metrics} ${styles.positionMetrics}`}>
+      <dl aria-label="Your holdings" className={clsx(styles.metrics, styles.positionMetrics)}>
         <CoinPositionMetrics position={position} signIn={actions.signIn} />
         <CoinPnlMetric asset={asset} actions={actions} visible={visible} symbol={symbol} />
       </dl>

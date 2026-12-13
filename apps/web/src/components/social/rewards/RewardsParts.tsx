@@ -1,5 +1,6 @@
 "use client";
 
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { rewardsHeadline } from "./rewards-headline.ts";
 
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -22,7 +23,7 @@ import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { EASE_OUT, staggerDelay } from "#web/components/blast-ui/motion-tokens.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ChevIcon } from "../profile/icons";
+import { ChevIcon } from "../profile/ProfileIcons";
 import {
   amountsText,
   coinPart,
@@ -456,7 +457,7 @@ export function RewardsSideCard({
   return (
     <section
       aria-labelledby="rewards-side-heading"
-      className={clsx("card", styles.side)}
+      className={clsx("card", fadeCard.surface, styles.side)}
       data-aside-card=""
     >
       <h3 className={styles.sideH} id="rewards-side-heading">Rewards</h3>

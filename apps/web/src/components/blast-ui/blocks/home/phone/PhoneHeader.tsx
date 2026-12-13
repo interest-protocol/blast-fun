@@ -1,10 +1,12 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import type { ReactNode } from "react";
-import type { HeaderAccountState } from "#web/components/social/use-header-account-state";
+import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
 import { Delta } from "../../../kit/Delta.tsx";
@@ -52,8 +54,8 @@ function walletLabel(wallet: PhoneWallet): string {
  */
 export function PhoneHeader({ homeHref, wallet, walletSwitcher, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
   return (
-    <header className={`bar ${styles.bar}`}>
-      <Link aria-label="Blast home" className="press hm-prod" href={homeHref}>
+    <header className={clsx("bar", styles.bar)}>
+      <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
         <HelmetLogo />
       </Link>
       <span className={styles.spacer} />
@@ -65,7 +67,7 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, accountState, sw
             {walletSwitcher}
             <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
               <span className="mp-v">{wallet.value ?? "Wallet"}</span>
-              {wallet.today ? <Delta className="mp-d" dir={wallet.today.dir} text={wallet.today.text} /> : null}
+              {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
             </Button>
           </>
         ) : (

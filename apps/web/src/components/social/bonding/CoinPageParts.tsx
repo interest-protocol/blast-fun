@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -62,9 +64,9 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
   const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
-    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</InspectValue>}
     <small className="coinNamed">
-      {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
+      {symbol && !tickerOnly ? <span className={clsx("ticker", styles.secondaryCoinSymbol)}>${symbol}</span> : null}
       {mark}
     </small>
   </span>;
@@ -148,11 +150,12 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
  * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
  * a page with no supply, or none in circulation: the price alone.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
- * `holder`: the viewer's entry and P&L, on its own line under the figures (a phone shows it under the chart).
+ * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
+ * holder but keeps the price and holder together beside its independent currency controls.
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, timing, reserveCurrency }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, coinHeader = false, timing, reserveCurrency }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
-  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; timing?: NumberTiming; reserveCurrency?: string;
+  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
@@ -163,7 +166,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
     {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(amountsHidden ? undefined : timing)}>
-      {hasPrice && <MarketFigures price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
+      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
     {quoteSymbol != null && <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
@@ -178,20 +181,35 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   </div>;
 }
 
-/** The headline figure (the market cap, or the price without one), its move, and the small price with the holder's line in its kept row. */
-function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Readonly<{
+/** Reserve a pending move beside a cap. A confirmed absence (null) needs no space. */
+function HeadlineChange({ cap, change, reserve }: Readonly<{
+  cap?: CapFigure | null; change?: PriceMoveLabel | null; reserve?: ReactNode;
+}>) {
+  if (!change && !(cap && change === undefined)) return null;
+  return <PriceChange change={change} held={reserve == null ? undefined : true} />;
+}
+
+/** The headline figure, its move and the secondary price. */
+function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHeader }: Readonly<{
+  coinHeader: boolean;
   price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode;
 }>) {
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
-  return <>
-    <span>{cap ? "Market cap" : priceLabel}</span><PriceSlot price={lead} reserve={leadReserve} />
-    {/* Beside a market cap, a move still on its way (undefined) keeps its space unseen, so the line does not wrap late; a known-absent one (null) holds none. */}
-    {(change || (cap && change === undefined)) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
-    {cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
-      {cap && <><span className="sr-only">Price </span><PriceSlot price={price} reserve={reserve} />{holder}</>}
-    </span>}
+  const headline = <>
+    <span className={coinHeader ? styles.quoteLabel : undefined}>{cap ? "Market cap" : priceLabel}</span>
+    <PriceSlot price={lead} reserve={leadReserve} />
+    <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
+  const detail = cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
+    {cap && <>
+      <span className={coinHeader ? undefined : "sr-only"}>Price </span>
+      <PriceSlot price={price} reserve={reserve} />
+      {!coinHeader && holder}
+    </>}
+  </span>;
+  if (!coinHeader) return <>{headline}{detail}</>;
+  return <><div className={styles.quote}>{headline}</div>{detail}{cap && holder}</>;
 }
 
 export function Fact({ label, children, timing }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming }>) {
@@ -238,7 +256,7 @@ export function MarketOverview({
   // DEX it has no venue for, and what the screens built on it are written against.
   const available = given ? given.filter(({ value }) => value !== null) : facts.filter(({ value }) => value != null);
   if (available.length === 0) return null;
-  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
+  return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
       {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
@@ -312,7 +330,9 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   // whatever the font does.
   if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
     <div className={styles.pressureTrack} />
-    <p className={styles.pressureRow}><span>&nbsp;</span></p>
+    <p className={styles.pressureRow}>
+      <span>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
+    </p>
   </div>;
   const total = pressure.bought + pressure.sold;
   const buyShare = Math.round((pressure.bought / total) * 100);
@@ -411,10 +431,10 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
   const judged = rows.filter(([, , state]) => state !== undefined);
   const states = judged.map(([, , state]) => state);
   const worst: CheckState | undefined = states.includes("risk") ? "risk" : states.includes("watch") ? "watch" : states[0] ? "ok" : undefined;
-  return <section className={`${styles.card} ${styles.checks}`} aria-labelledby="coin-checks">
+  return <section className={clsx(styles.card, styles.checks)} aria-labelledby="coin-checks">
     <div className={styles.checksHead}>
       <h2 id="coin-checks">Checks</h2>
-      {worst ? <span aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
+      {worst ? <span role="group" aria-label={`${VERDICT[worst]} on ${listed(judged.map(([key]) => STAT_WORD[key].toLowerCase()))}`} className={styles.verdict} data-state={worst}>{VERDICT[worst]}</span> : null}
     </div>
     <dl className={styles.checkRows}>
       {rows.map(([key, stat, state]) => <div key={key} data-state={state ?? "none"}>
@@ -429,7 +449,7 @@ export function ChecksPanel({ stats }: Readonly<{ stats: CoinStats }>) {
 }
 
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={`${styles.card} ${styles.marketChart}`} aria-label="Price chart">
+  return <section className={clsx(styles.card, styles.marketChart, fadeCard.surface)} data-coin-surface="" aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;

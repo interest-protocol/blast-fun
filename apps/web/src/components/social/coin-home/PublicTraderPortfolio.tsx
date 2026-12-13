@@ -1,5 +1,7 @@
 "use client";
 
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -40,12 +42,12 @@ function Commitments({ positions }: Readonly<{ positions: SocialPortfolio["posit
 
 function Portfolio({ data }: Readonly<{ data: SocialPortfolio }>) {
   return <>
-    {data.coins !== null ? <section className={`card ${styles.card}`}><h2 className={styles.previewHeading}>Holdings</h2>
+    {data.coins !== null ? <section className={clsx("card", styles.card)}><h2 className={styles.previewHeading}>Holdings</h2>
       <div className={styles.holdingHead}><span>Token / amount</span><span>{data.coins.some((coin) => coin.value_usd !== null) ? "Value · USD" : null}</span><span /><span>{data.coins.some((coin) => coin.pnl_usd !== null) ? "Unrealized PnL" : null}</span></div>
       <Holdings coins={data.coins} />
     </section> : null}
-    {data.balances !== null ? <section className={`card ${styles.card}`}><h2 className={styles.previewHeading}>Cash</h2><p>SUI: {coinFigure(data.balances.sui.atoms, "SUI", 9)} · USDC: {coinFigure(data.balances.usdc.atoms, "USDC", 6)}</p></section> : null}
-    {data.positions !== null ? <section className={`card ${styles.card}`}><h2 className={styles.previewHeading}>Presales</h2><Commitments positions={data.positions} /></section> : null}
+    {data.balances !== null ? <section className={clsx("card", styles.card)}><h2 className={styles.previewHeading}>Cash</h2><p>SUI: {coinFigure(data.balances.sui.atoms, "SUI", 9)} · USDC: {coinFigure(data.balances.usdc.atoms, "USDC", 6)}</p></section> : null}
+    {data.positions !== null ? <section className={clsx("card", styles.card)}><h2 className={styles.previewHeading}>Presales</h2><Commitments positions={data.positions} /></section> : null}
   </>;
 }
 
@@ -56,7 +58,7 @@ export function PublicTraderPortfolio({ callsign }: Readonly<{ callsign: string 
   return <div className={styles.portfolio}>
     <PageHeader title={`@${callsign} · Portfolio`} actions={<ButtonLink href={`/@${callsign}`} size="sm">View profile</ButtonLink>} />
     {query.isPending ? <p role="status">Loading portfolio…</p> : null}
-    {query.isError ? <p role="alert">{privatePortfolio ? "This portfolio is private." : "This portfolio couldn’t load."} <button className="btn btn-line btn-sm" type="button" onClick={() => void query.refetch()}>Retry</button></p> : null}
+    {query.isError ? <p role="alert">{privatePortfolio ? "This portfolio is private." : "This portfolio couldn’t load."} <ButtonBase look="smallOutline" onClick={() => void query.refetch()}>Retry</ButtonBase></p> : null}
     {query.data && !query.isError ? <Portfolio data={query.data} /> : null}
   </div>;
 }

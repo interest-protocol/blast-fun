@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
@@ -117,7 +118,7 @@ test("unsaving a followed presale removes it from the Watchlist card", async (t)
 
   function Star() {
     const star = useWatchStar(presale);
-    return <button aria-pressed={star.on} onClick={star.toggle}>Save presale</button>;
+    return <ButtonBase aria-pressed={star.on} onClick={star.toggle}>Save presale</ButtonBase>;
   }
 
   await act(async () => root.render(<QueryProvider client={client}><AppRouterContext value={router}>

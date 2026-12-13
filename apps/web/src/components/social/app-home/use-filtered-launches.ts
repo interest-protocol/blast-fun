@@ -34,7 +34,7 @@ function launchFilter(column: AppHomeColumn, choice: LaneChoice): AppHomeLaneFil
 
 type BoardRead = Pick<ReturnType<typeof useHomeBoard>, "board" | "live" | "read" | "stats">;
 
-export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices) {
+export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices, personalKey: string) {
   const client = useAppQueryClient();
   const filters: AppHomeFilters = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     const filter = launchFilter(column, choices[column]);
@@ -70,5 +70,8 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
       retry: active ? read.refetch : boardRead.refetch,
     };
   };
-  return { holdKey: data ? `${path}:${read.dataUpdatedAt}` : path, lanes, status };
+  // A new filter or fallback starts a new ranking.
+  const rankKey = (column: AppHomeColumn) =>
+    JSON.stringify([personalKey, filters[column], isFiltered(column) && failed && !data]);
+  return { rankKey, lanes, status };
 }

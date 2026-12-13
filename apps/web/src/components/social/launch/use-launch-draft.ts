@@ -8,7 +8,7 @@ import { diagnosticMessage, PublicError, publicErrorCopy, publicErrorMessage, ty
 import { publishStopped } from "#web/components/social/publish-transaction.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { launchOwnSui, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
+import { launchCreatorFeeRecipient, launchOwnSui, parseLaunchDraft, sameLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 import { CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES } from "@blast/core/web/contracts/create.ts";
 import type { LaunchDraftResponse, LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
@@ -92,7 +92,10 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     // It is also somebody else's work — the first load, or another tab's draft —
     // so nothing in it counts as typed here. An autosave answer (`keepTyping`)
     // is this page's own draft coming back, and keeps the mark.
-    ...(keepTyping ? {} : { amountsTyped: false, amountsFor: !frozen && readAwaitsAmounts(draft, current, sameDraft) ? draft.quote_type : null }),
+    ...(keepTyping ? {} : {
+      amountsTyped: false, amountsFor: !frozen && readAwaitsAmounts(draft, current, sameDraft) ? draft.quote_type : null,
+      missingCreatorX: null, returnToRecipient: false,
+    }),
   });
   return true;
 }
@@ -865,6 +868,21 @@ function launchStopped(error: unknown): Pick<LaunchState, "publishError" | "publ
   return { publishError: stopped.message, publishCancelled: stopped.cancelled };
 }
 
+/** A retry must never silently use another tab's new fee recipient. */
+function reviewSavedRecipient(attempted: LaunchState["draft"], error: unknown): boolean {
+  const { draft, publishing, publishedLaunchId } = launchStore.get();
+  if (publishing || publishedLaunchId) return false;
+  const changed = draft.creator_fee_recipient !== attempted.creator_fee_recipient || draft.creator_x_handle !== attempted.creator_x_handle;
+  const recipient = launchCreatorFeeRecipient(draft);
+  const missing = !changed && recipient.kind === "x" && error instanceof PublicError && error.code === "creator_x_not_found";
+  if (!changed && !missing) return false;
+  launchStore.set({
+    recipientOpen: true, returnToRecipient: true, sheetOpen: false, publishStep: null,
+    missingCreatorX: missing ? recipient.handle : null, reviewed: true,
+  });
+  return true;
+}
+
 export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: RefObject<PrivyCoinSigner | null>): () => void {
   const queries = useAppQueryClient();
   const launching = useRef(false);
@@ -912,6 +930,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
           return;
         }
         const reconciled = answer?.status === "ok" && adoptLaunchDraft(answer.body, "read");
+        if (reconciled && reviewSavedRecipient(current.draft, error)) return;
         launchStore.set({
           // A failed publish may already have changed server state.
           ...(draftId && !reconciled ? { staleDraft: true } : {}),

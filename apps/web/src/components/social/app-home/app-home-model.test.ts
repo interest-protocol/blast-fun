@@ -164,6 +164,13 @@ test("a stored filter the board cannot show or answer is dropped, so it never em
   assert.deepEqual(chips.phone.new, { rows: { win: "15" }, known: false });
 });
 
+test("a saved inverted cap range keeps its minimum and unrelated filters", () => {
+  const prefs = parseAppHomePrefs(JSON.stringify({ phone: {
+    new: { rows: { mcMin: "100000", mcMax: "10000", win: "15" }, known: true },
+  } }));
+  assert.deepEqual(prefs.phone.new, { rows: { mcMin: "100000", win: "15" }, known: true });
+});
+
 test("a lane chip put back to Any leaves no cookie behind", () => {
   // Launches → Filters → Holders 10+, then Any: the sheet stores the row as "any".
   const any = { ...APP_HOME_DEFAULT_PREFS, phone: { ...APP_HOME_DEFAULT_PREFS.phone, new: { rows: { hold: "any", mcMin: "any" }, known: false } } };

@@ -168,7 +168,11 @@ function storedLaneChoice(column: AppHomeColumn, value: unknown): LaneChoice {
   const rows = typeof raw.rows === "object" && raw.rows !== null ? raw.rows as Record<string, unknown> : {};
   const kept = PHONE_FILTER_KEYS[column].flatMap((key) => typeof rows[key] === "string" && CHIP_VALUE.test(rows[key]) ? [[key, rows[key]]] : []);
   const known = raw.known === true;
-  return kept.length === 0 && !known ? NO_CHOICE : { rows: Object.fromEntries(kept), known };
+  if (!kept.length && !known) return NO_CHOICE;
+  const bounds = Object.fromEntries(kept);
+  // Older clients could save an impossible range. Keep its lower bound and other filters.
+  if (Number(bounds.mcMin) > Number(bounds.mcMax)) delete bounds.mcMax;
+  return { rows: bounds, known };
 }
 
 function choicesOf(value: unknown): PhoneChoices {

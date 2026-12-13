@@ -5,7 +5,7 @@
   align-items: center;
   gap: 0.125rem 0.25rem;
   min-width: 0;
-  color: var(--c-muted, #98989F);
+  color: color-mix(in srgb, var(--muted) 76%, var(--ink));
   font-size: 0.8125rem;
   line-height: 1.25rem;
   white-space: normal;
@@ -30,7 +30,7 @@
 [data-blast-ui] .part + .part::before {
   content: "·";
   margin-right: 0.3125rem;
-  color: var(--c-muted, #98989F);
+  color: color-mix(in srgb, var(--muted) 76%, var(--ink));
 }
 
 /* One row: parts that do not fit wrap onto a second line that is clipped away, so none is cut mid-figure. */
@@ -161,10 +161,9 @@
   font-weight: 600;
 }
 
-/* A volume well above the lane's usual (`standoutVolumes`): pink, the one colour that calls the eye. */
 [data-blast-ui] .standout {
-  color: var(--c-pink-text, #FF80B8);
-  font-weight: 600;
+  color: var(--market-value);
+  font-weight: var(--market-emphasis);
 }
 
 /* Keep the same line box and the same accessible facts throughout a print. */
@@ -180,19 +179,23 @@
 [data-blast-ui] .cue[data-tier=big], [data-blast-ui] .cue[data-tier=huge] {
   background: var(--c-up, #52dfa4); color: var(--c-bg, #0a0a0d); border-radius: 0.375rem; padding-inline: .5rem;
 }
-[data-blast-ui] .cue[data-tier=huge] { background: var(--c-pink-text, #ff80b8); }
+[data-blast-ui] .cue[data-tier=huge] { background: var(--warn); }
 [data-blast-ui] .cue ~ .part { opacity: 0; pointer-events: none; }
 [data-blast-ui] .meta:focus-within .cue { display: none; }
 [data-blast-ui] .meta:focus-within .part { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion:no-preference) {
   :global(html:not([data-blast-input=keyboard])) [data-blast-ui] .cue { animation: trade-in .165s cubic-bezier(.23,1,.32,1) both; }
   [data-blast-ui] .meta:not(:has(.cue)) .part { transition:opacity .15s ease-out; }
-  [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=big]) :global(.k-tile) { animation: tile-hit .33s ease-out; }
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]) :global(.k-tile) { animation: tile-hit .44s ease-out; --hit-scale:1.09; }
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue):not(:hover,:focus-within) { animation: trade-light .85s ease-out; --wash-color:var(--c-up, #52dfa4); }
   [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-side=sell]):not(:hover,:focus-within) { --wash-color:var(--c-down, #ff788e); }
-  [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]):not(:hover,:focus-within) { --wash-color:var(--c-pink-text, #ff80b8); }
+  [data-blast-ui] :global(:is(.lr2, .m-qbw)):has(.cue[data-tier=huge]):not(:hover,:focus-within) { --wash-color:var(--warn); }
 }
 @keyframes trade-in { from { opacity:.3; transform:translateY(.1875rem); } to { opacity:1; transform:none; } }
 @keyframes tile-hit { 32% { scale:var(--hit-scale,1.04); } }
-@keyframes trade-light { 14% { background-color:color-mix(in srgb, var(--wash-color) 10%, transparent); } }
+@keyframes trade-light {
+  14%, 48% {
+    background-color: color-mix(in srgb, var(--wash-color) 10%, transparent);
+    box-shadow: inset .1875rem 0 var(--wash-color);
+  }
+}

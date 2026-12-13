@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
@@ -45,7 +46,7 @@ export function PresaleSocialProof({ following }: Readonly<{ following: readonly
     <div className={styles.avatars}>
       {people.slice(0, 3).map(person => <BackerAvatar key={person.callsign} person={person} />)}
       {remaining.length ? <Popover.Root>
-        <Popover.Trigger aria-label={`Show ${remaining.length} more ${remaining.length === 1 ? "backer" : "backers"} you follow`} className={`${styles.trigger} ${styles.overflow}`} type="button">+{remaining.length}</Popover.Trigger>
+        <Popover.Trigger aria-label={`Show ${remaining.length} more ${remaining.length === 1 ? "backer" : "backers"} you follow`} className={clsx(styles.trigger, styles.overflow)} type="button">+{remaining.length}</Popover.Trigger>
         <PopoverSurface
           positioner={{ align: "end", className: styles.positioner, collisionPadding: 12, positionMethod: "fixed", side: "top", sideOffset: 6 }}
           popup={{ className: styles.popup }}

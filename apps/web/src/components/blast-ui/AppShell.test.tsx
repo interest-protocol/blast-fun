@@ -278,7 +278,7 @@ test("UI-01 (OA-8): the shell's viewer from `me`: verified means X is linked", (
 
 
 test("the collapsed expand button precedes the coin stack in DOM order", () => {
-  const html = shell({ aside: <div className="card">x</div>, asideMini: <div aria-label="Your coins">coins</div> });
+  const html = shell({ aside: <div className="card">x</div>, asideMini: <div role="group" aria-label="Your coins">coins</div> });
   assert.ok(html.indexOf('aria-label="Expand trending coins"') < html.indexOf('aria-label="Your coins"'));
 });
 

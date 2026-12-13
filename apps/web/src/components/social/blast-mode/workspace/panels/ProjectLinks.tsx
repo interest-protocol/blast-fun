@@ -3,7 +3,7 @@
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { LinkIcon, TelegramIcon, XMark } from "#web/components/presale-pages/icons.tsx";
+import { LinkIcon, TelegramIcon, XMark } from "#web/components/presale-pages/PresaleIcons.tsx";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import type { CoinAsset, CoinReads } from "./coin-reads";
 import styles from "./PanelChrome.module.css";

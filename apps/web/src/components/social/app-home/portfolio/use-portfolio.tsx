@@ -110,6 +110,7 @@ export type PortfolioInput = Readonly<{
 
 export type Portfolio = Readonly<{
   positions: Positions;
+  positionOwner: string | null;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
@@ -458,6 +459,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   return {
     state,
     positions,
+    positionOwner: owner,
     desktop,
     phone,
     quickSell,

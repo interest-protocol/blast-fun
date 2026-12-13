@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
@@ -31,7 +32,7 @@ export function WalletDeposit({ address, qr, onBridge }: WalletDepositProps) {
       <div className="ws-addr">
         <span className="ws-al">
           <span className="ws-k">Your Sui address</span>
-          <span className={`num ws-av ${styles.address}`}>{address}</span>
+          <span className={clsx("num ws-av", styles.address)}>{address}</span>
         </span>
         <CopyControl aria-label="Copy your Sui address" value={address} variant="button" />
       </div>

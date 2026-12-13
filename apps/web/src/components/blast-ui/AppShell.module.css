@@ -5,14 +5,8 @@
  */
 
 /* ---------- frame ---------- */
-/*
- * The boards' frame: the flush icon rail (`--rail`: 64px; open, it draws over the page),
- * then a column with the 64px top bar over the page. The page is at most 1180px
- * (`--page-max`) with 40px gutters (`--page-gutter`) and sits centred in the
- * space beside the rail: the rail's column grows by half the free space
- * (`--lead`) and the top bar reaches back over it. A right column (`--aside`)
- * sits 20px (`--gap`) from the view, inside the same 1180px.
- */
+/* One rail and header. Trading views share the edge of a 160rem workspace.
+   Reading views can keep a narrower measure inside it. */
 .shell {
   --t4: 240ms;
   --lead: 0px;
@@ -27,7 +21,6 @@
   justify-content: stretch;
   align-items: start;
   margin: 0;
-  transition: grid-template-columns var(--t4) var(--ease-io);
 }
 
 .shell[data-home] { --aside: 13.75rem; }
@@ -57,12 +50,12 @@
 .homeHeaderFallback { grid-column: 1 / -1; grid-row: 1; }
 .homeHeaderPhone { display: none; }
 .shell[data-home-header] > :is(.topbar, .tabbar) { display: none; }
-.shell[data-home-header] :global(:is([data-desktop-home], [data-phone-home]):not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
+.shell[data-home-header] :global([data-phone-home]:not(:has([data-header-launch]:not([hidden], [hidden] *)))) { display: none; }
 
 @media not all and (max-width: 760px) {
   /* The desktop skeleton is gone: the shell draws the real header from the first paint, on every
      page. What is left of the fallback is the phone's, which still waits for the board. */
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
+  .shell[data-home-header] > .homeHeaderFallback { display: none; }
 }
 
 @media (max-width: 760px) {
@@ -103,59 +96,9 @@
   .deskHeader, .deskDock { display: none; }
 }
 
-/* Home on a desktop draws the board's own rail and dock (DesktopHome); the header is the shell's. */
-@media not all and (max-width: 760px) {
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) { display: block; }
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) :is(.rail, .topbar, .aside) { display: none; }
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding: 0; }
-  /*
-   * The board lays its own rail and column side by side and fills the height, so the header cannot
-   * take a row above it without pushing the rail off the top. It clears the rail and overlays the
-   * column's first 64px instead, which the column reserves (`DesktopHome.module.css`, `.column`):
-   * the same 64px the header occupied inside the column before it moved up here.
-   */
-  /*
-   * On the bar itself, not its wrapper: the wrapper has no box (`display: contents`), so a margin
-   * written for it clears nothing and Home's header starts under the rail.
-   */
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .deskHeader > :global(.bar) {
-    margin-inline-start: var(--rail);
-  }
-  .shell:has(:global([data-desktop-home] [data-header-launch]:not([hidden], [hidden] *))) > .main {
-    margin-top: calc(-1 * var(--shell-header-height));
-  }
-}
-/*
- * Home's measure, which the header reads so the bar and the body keep one edge
- * (DesktopHome.module.css says why these three numbers). It is set from the path, not from the
- * painted board, so the header does not jump from the capped measure to full bleed as Home streams.
- */
-@media not all and (max-width: 760px) {
-  .shell[data-home] > .deskHeader { --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
-  /*
-   * The coin page runs full bleed on its own 1rem gutters, while the kit's measure caps the bar at
-   * 73.75rem with 2.5rem gutters (`DesktopHeader.module.css`, `.in`). So the controls stopped short
-   * of the content beneath them -- 117px at 1440, 218px at 1920, growing with the window because
-   * the cap does not. That measure is meant to come from the page, as Home already supplies its own.
-   *
-   * Only this page: a capped page (Notifications, and every other route) wants the kit's measure,
-   * which is the same 73.75rem its own content is capped at.
-   */
-  .shell:has(:global([data-coin-page])) > .deskHeader {
-    --home-measure: none;
-    --home-gutter-left: var(--shell-page-inline);
-    --home-gutter-right: var(--shell-page-inline);
-  }
-}
-
 @supports not selector(:has(*)) {
-  .shell[data-home-header]:not([data-home-board]) :is([data-desktop-home], [data-phone-home]) { visibility: hidden; }
+  .shell[data-home-header]:not([data-home-board]) :global([data-phone-home]) { visibility: hidden; }
   .shell[data-home-board] > .homeHeaderFallback { display: none; }
-  @media not all and (max-width: 760px) {
-    .shell[data-home-board] { display: block; }
-    .shell[data-home-board] :is(.rail, .topbar, .aside) { display: none; }
-    .shell[data-home-board] .main { padding: 0; }
-  }
   @media (max-width: 760px) {
     .shell[data-home-board] .main { padding-bottom: 0; }
   }
@@ -178,9 +121,9 @@
   .shell:has(:global([data-sale-page])) .asideFull :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
-/* The page sits centred beside the rail (owner, 2026-10-27); the top bar reaches back over the lead. */
+/* Centre only beyond the trading workspace limit. */
 @media not all and (max-width: 760px) {
-  .shell { --lead: max(0px, (100vw - var(--rail) - var(--page-max)) / 2); }
+  .shell { --lead: max(0px, (100vw - var(--rail) - var(--home-measure)) / 2); }
   .topbar { margin-left: calc(-1 * var(--lead)); }
 }
 
@@ -1034,8 +977,8 @@
     grid-template-columns: var(--rail) minmax(0, 1fr) 0rem;
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
-  .shell:has(:global([data-coin-page])) { --shell-page-inline: 1rem; }
-  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
+  .shell:has(:global([data-coin-page])) { --shell-page-inline: var(--home-gutter-left); }
+  .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
 }
 @media (max-width: 760px) {
   .shell:has(:global([data-coin-page])) { --shell-page-inline: .5rem; }
@@ -1124,4 +1067,34 @@
   @media (pointer: coarse) {
     .headerActions { --header-action-height: max(44px, 2.75rem); }
   }
+}
+
+/* The rail and the account controls stay put while routes stream in. Secondary
+   pages can cap their reading width independently of the trading workspace. */
+@media not all and (max-width: 760px) {
+  .shell {
+    --home-measure: 160rem;
+    --home-gutter-left: 1.5rem;
+    --home-gutter-right: 3.75rem;
+    --page-gutter: var(--home-gutter-left);
+  }
+  .shell.shell[data-home-header] {
+    --lead: 0px;
+    grid-template-columns: var(--rail) minmax(0, 1fr) 0px;
+  }
+  .shell.shell[data-home-header] .main { padding: 0; }
+  /* The Launch form caps its own width. Center it in the full workspace beside the rail. */
+  .shell[data-launch-route] { --page-max: var(--home-measure); }
+  .shell[data-portfolio] {
+    grid-template-columns: calc(var(--rail) + var(--lead)) minmax(0, 1fr) var(--aside) calc(var(--home-gutter-right) + var(--lead));
+  }
+  .shell > .deskHeader > :global(.bar) {
+    margin-inline-start: calc(-1 * var(--lead));
+  }
+}
+@media (min-width: 761px) and (max-width: 1219px) {
+  .shell[data-portfolio] {
+    grid-template-columns: var(--rail) minmax(0, 1fr) var(--home-gutter-right);
+  }
+  .shell[data-portfolio] .main { padding-inline-end: 0; }
 }

@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { useState, useSyncExternalStore } from "react";
 const subscribe = () => () => {};
 const clientReady = () => true;
@@ -75,7 +76,7 @@ export function ReferralFixture({
   const unavailable = state === "loading" || state === "error";
   return (
     <div
-      className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`}
+      className={clsx(geist.variable, geistMono.variable, bricolage.variable)}
       data-fixture-hydrated={hydrated}
       data-fixture-view={view}
       data-fixture-state={state}

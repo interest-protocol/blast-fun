@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useLayoutEffect, useRef } from "react";
@@ -49,7 +50,7 @@ export function LanePill({ lane, onLane, position = null, fresh = false, arrival
     <Glass className="m-sub">
       <RadioGroup
         aria-label="Launch stage"
-        className={`mn-lanes ${styles.lanes}`}
+        className={clsx("mn-lanes", styles.lanes)}
         data-p={index}
         onValueChange={(next) => onLane(next as PhoneLane)}
         ref={bar}

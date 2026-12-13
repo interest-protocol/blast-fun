@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
@@ -10,17 +11,18 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
-import { TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
+import { bondingPercent, TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
-import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import { CoinMeta } from "../CoinMeta.tsx";
-import { missingFigureWords, tradeDescription, type TradePop } from "../desktop/coin.ts";
-import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { readableUsdPrice } from "../../../../../lib/market-format.ts";
+import { missingFigureWords, shownCount, tradeDescription, type TradePop } from "../desktop/coin.ts";
+import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, type PhoneLane, type PhoneQuickBuy } from "./coin.ts";
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
+import { progressLead } from "../RowProgress.tsx";
 
 /** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
 const SHAKE_MS = 650;
@@ -45,12 +47,18 @@ export type PhoneCoinRowProps = Readonly<{
   enter?: number;
   showChart?: boolean;
   detailsPending?: boolean;
+  pinned?: boolean;
   /** Sell beside the bolt, as on the grid card; the row shows it only while the trader holds the coin. */
   quickSell?: QuickSellControl;
 }>;
 
+/** Reserve a separate action line for long identifiers and presets on narrow cards. */
+function needsWideRow(symbol: string, preset: PhoneQuickBuy | null) {
+  return symbol.length > 12 || (preset?.amount.length ?? 0) > 6;
+}
+
 /** A phone Home row. The quick buy is a separate button. */
-export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell }: PhoneCoinRowProps) {
+export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, showChart, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
   const wrap = useRef<HTMLDivElement>(null);
   useShake(wrap, bought);
   const row = [
@@ -67,7 +75,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: () => { if (!busy) onQuickBuy(coin); } }
     : undefined;
 
-  const sell = holderSell(quickSell);
+  const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
     <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
       onClick={() => {
@@ -76,14 +84,25 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} data-wide={needsWideRow(coin.symbol, quickBuy) || undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
-        {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+        {sell ? <span className={styles.sell}>{sell}</span> : null}
         {bolt}
       </div>
     </div>
   );
+}
+
+/** Keep the exact side counts and price available without squeezing the
+ * figures or moving a touch target. A new fill takes precedence briefly. */
+function rowDescription(coin: PhoneCoin, pop: TradePop | null | undefined) {
+  if (pop) return tradeDescription(pop);
+  const price = coin.priceUsd ? `Price ${readableUsdPrice(coin.priceUsd)}` : null;
+  const recent = coin.activity?.recentVolume;
+  const sides = coin.activity?.tradeSides;
+  const counts = sides && (shownCount(sides.buys) || shownCount(sides.sells)) ? sides.label : null;
+  return [price, recent?.zero ? null : recent?.label, counts].filter(Boolean).join(", ") || undefined;
 }
 
 type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; pop?: TradePop | null; chart: ReactNode }>;
@@ -102,12 +121,12 @@ type LinkProps = Readonly<{ coin: PhoneCoin; className: string; enter?: number; 
  * A never-traded coin's meta line is its `First buy` tap (`firstBuy`), beside the link, not in it.
  */
 function RichLink({ coin, className, enter, pop, chart, held = false, showAge, firstBuy }: LinkProps & Readonly<{ held?: boolean; showAge: boolean; firstBuy?: FirstBuyPress }>) {
-  const { marketCap, change } = useFigures(coin);
+  const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="rich" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
@@ -115,16 +134,11 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        {/* A held row gives its line to the figures: Sell beside the bolt takes 8rem of the row at
-            390px, which leaves the line 90px against an unheld row's 130px, and the age plus a dot
-            plus the widest figure needs 93.6px of it. The age went, the whole line wrapped, and the
-            row showed its ticker and its age and nothing else. `RichLabel` still speaks the age, and
-            the coin page has it. The links stay: they are last and `flex: none`, so when they do not
-            fit only they wrap, and on the widest held rows there is room for them. */}
-        <CoinMeta pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
+        <CoinMeta lead={progressLead(!showAge, coin.progress, coin.activity?.firstBuy)}
+          pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
-      <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
+      <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
         {change}
         {chart}
@@ -134,25 +148,25 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
   );
 }
 
-/** The graduated line row's link: plain tile, name, `👥 31 · Vol $87`, live figures. One name per phone row: the ticker is only spoken. Its line is held to one row too. */
+/** The graduated line row's link: ticker first, with the full name available to screen readers. */
 function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProps & Readonly<{ held?: boolean }>) {
-  const { marketCap, change } = useFigures(coin);
+  const { marketCap, change } = useFigures(coin, Boolean(pop));
   const id = useId();
   const verificationId = coin.verified ? id + "-verification" : undefined;
   return (
     <div className={className} data-enter={enter}>
-      <Link aria-description={tradeDescription(pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
+      <Link aria-description={rowDescription(coin, pop)} aria-labelledby={[id + "-main", verificationId, id + "-figures", id + "-facts"].filter(Boolean).join(" ")} className={styles.rowLink} href={coin.href} />
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
-          <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
+          <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
         <CoinMeta pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>
-      <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
+      <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (
           <span className="lr-mc">
             <span className="vh">Market cap </span>
@@ -186,13 +200,13 @@ function RowTile({ coin, form, verificationId }: Readonly<{ coin: PhoneCoin; for
  * The market cap and change, rolling only the digits a live update changed. A figure nobody knows yet
  * shows nothing: a dash or a "New" in a number column reads as a broken board.
  */
-function useFigures(coin: PhoneCoin) {
+function useFigures(coin: PhoneCoin, tradeVisible: boolean) {
   const before = useBefore(coin);
   const tick = coin.tick ?? 0;
   return {
-    // Colour is signal: a market cap or a rise at the top of its lane is pink (`laneStandouts`).
-    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.pink : undefined}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
-    change: coin.change ? <Delta before={before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.pink : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
+    // A market cap or rise at the top of its lane is bold (`laneStandouts`).
+    marketCap: coin.marketCap ? <span className={coin.standout?.marketCap ? standout.emphasis : undefined}><RollText before={tradeVisible ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null,
+    change: coin.change ? <Delta before={tradeVisible ? undefined : before.change} className={coin.standout?.change && coin.change.dir === "up" ? standout.emphasis : undefined} digits dir={coin.change.dir} hidden text={coin.change.text} tick={tick} /> : null,
   };
 }
 
@@ -220,6 +234,7 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
+      {!showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>
   );

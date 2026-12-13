@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
@@ -22,6 +23,7 @@ import tradeStyles from "./DesktopQuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
+import { progressLead } from "../RowProgress.tsx";
 
 export type DesktopLaneKey = "new" | "graduating" | "graduated";
 
@@ -86,8 +88,8 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
 function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   return (
-    <div className={clsx("k-row lr2", arrived)}>
-      <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
+    <div className={clsx("k-row lr2", styles.row, arrived)}>
+      <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className={kitSlots.rowLink} href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
         {coin.verified ? <span className={styles.verified}><VerifiedMark href={coin.href} size="s" tip /></span> : null}
@@ -97,16 +99,17 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           <b className={styles.ticker}><Ticker bare symbol={coin.symbol} /></b>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           <CopyControl aria-label={`Copy ${coin.name} address`} value={coin.address} />
-          <CoinLinks className="lr2-so" coin={coin} />
+          <span className={styles.links}><CoinLinks className={kitSlots.rowSocial} coin={coin} /></span>
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
-        <CoinMeta pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
+        <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}
+          pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
       <span aria-hidden="true" className="num lr-end">
         {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
-        {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.pink)}><RollText before={before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
-        {coin.change ? <Delta before={before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.pink)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
+        {coin.marketCap ? <span className={clsx("lr-mc", coin.standout?.marketCap && standout.emphasis)}><RollText before={pop ? undefined : before.marketCap} text={coin.marketCap} tick={tick} /></span> : null}
+        {coin.change ? <Delta before={pop ? undefined : before.change} className={clsx(coin.standout?.change && coin.change.dir === "up" && standout.emphasis)} digits dir={coin.change.dir} flash text={coin.change.text} tick={tick} /> : null}
       </span>
     </div>
   );

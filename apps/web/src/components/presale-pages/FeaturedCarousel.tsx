@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type AnimationEvent, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -198,8 +199,8 @@ export function FeaturedCarousel({ children, kind = "presales" }: Readonly<{ chi
               {index + 1 === position ? <span className={styles.timer} key={`${count}-${position}`} onAnimationEnd={advance} /> : null}
             </span>)}
           </span>
-          <span aria-label={`${slideLabels[kind]} ${position} of ${count}`} aria-live={playback.automatic ? "off" : undefined} className={`${styles.position} sr-only`} role="status">{position} / {count}</span>
-          <span className={`${styles.playbackStatus} sr-only`} role="status">{playback.paused ? "Paused" : ""}</span>
+          <span aria-label={`${slideLabels[kind]} ${position} of ${count}`} aria-live={playback.automatic ? "off" : undefined} className={clsx(styles.position, "sr-only")} role="status">{position} / {count}</span>
+          <span className={clsx(styles.playbackStatus, "sr-only")} role="status">{playback.paused ? "Paused" : ""}</span>
         </> : null}
         <span className={styles.arrows} hidden={count < 2}>
           <IconButton aria-label={`Previous featured ${kind}`} className={styles.previous} onClick={(event) => move(-1, event.detail === 0)} size="touch" variant="secondary"><ArrowUpIcon /></IconButton>

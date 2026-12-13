@@ -108,6 +108,8 @@
   --t1: .12s; --t2: .2s; --t3: .28s; --t4: .3s;
   --loading-delay: var(--t4);
   /* Shell geometry (Rail and Topbar boards): rail, right column, view-to-column gap, page gutter and width. */
+  --market-value: var(--ink);
+  --market-emphasis: 700;
   --rail: 4rem; --aside: 18.75rem; --gap: 1.5rem; --page-gutter: 2.5rem; --page-max: 73.75rem;
   /* The page title block (PageHeader): space above the title and between it and the first card. */
   --page-title-top: 1.5rem; --page-title-gap: 1rem;
@@ -937,6 +939,10 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
 [data-blast-ui] [data-progress-bar][data-stage="trading"] i { background: var(--ink-2); }
 [data-blast-ui] [data-progress-bar][data-stage="cancelled"] i { background: var(--muted); }
 
+/* Moving neighbours must not intercept a click as they pass the hovered coin. */
+@media (hover: hover) {
+  [data-blast-ui] [data-list-row]:hover { position: relative; z-index: 1; }
+}
 /* Preserve the slot of a ranked row removed during a trade interaction. */
 [data-blast-ui] [data-list-row][inert] { visibility: hidden; }
 [data-blast-ui] .coinActionSurface { position: relative; isolation: isolate; }

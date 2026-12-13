@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useId, useRef } from "react";
@@ -272,9 +274,9 @@ export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, foll
         {saleDialogLine(detail, nowMs)}
       </p>
       {detail.presale.phase === "pending" && notify ? (
-        <button aria-pressed={notify.on} className="btn btn-primary btn-lg btn-block" onClick={notify.toggle} type="button">
+        <ButtonBase aria-pressed={notify.on} look="widePrimary" onClick={notify.toggle}>
           {notify.on ? "Notifying" : "Notify me"}
-        </button>
+        </ButtonBase>
       ) : null}
       {quiet ? (
         <Link className={styles.sheetLink} href={href} onClick={onRequestClose}>
@@ -282,7 +284,7 @@ export function SaleDialog({ open, onRequestClose, onClosed, detail, nowMs, foll
           <Chevron />
         </Link>
       ) : (
-        <Link className="btn btn-line btn-lg btn-block" href={href} onClick={onRequestClose}>
+        <Link className={actionClasses.wideOutline} href={href} onClick={onRequestClose}>
           Open the presale page
         </Link>
       )}

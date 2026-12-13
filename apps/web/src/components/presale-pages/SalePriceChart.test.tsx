@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
@@ -30,7 +31,7 @@ const history: SocialPriceHistory = {
   day_open_ms: null,
 };
 const chart = (data: SocialPriceHistory | null | undefined, loading = false) => renderToStaticMarkup(
-  <SalePriceChartView history={data} loading={loading} onWindow={() => {}} trade={<button>Trade KSTL</button>} window="24h" />,
+  <SalePriceChartView history={data} loading={loading} onWindow={() => {}} trade={<ButtonBase>Trade KSTL</ButtonBase>} window="24h" />,
 );
 
 test("quote history draws without supplying a current price", () => {
@@ -71,7 +72,7 @@ test("a SUI-quoted sale keeps its USD history while current price is unconfirmed
   const suiSale = fixtureDetail("drft").presale;
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.prices.history(`presale:${suiSale.presale_id}`, "24h"), { ...history, coin_type: suiSale.sale_token, presale_id: suiSale.presale_id });
-  const html = renderToStaticMarkup(withQueryClient(client, <SalePriceChart sale={suiSale} trade={<button>Trade DRFT</button>} />));
+  const html = renderToStaticMarkup(withQueryClient(client, <SalePriceChart sale={suiSale} trade={<ButtonBase>Trade DRFT</ButtonBase>} />));
   assert.match(html, /data-price-history="available"/);
   assert.match(html, /<span>Price<\/span><strong>—<\/strong>/);
   assert.doesNotMatch(html, /today|\$0\.0021/);
@@ -100,7 +101,7 @@ test("trading leads with the chart before position feedback, claims, and collaps
     detail={sale}
     nowMs={FIXTURE_NOW}
     position={<div role="alert">Your position could not load.</div>}
-    tradingClaims={<button>Claim 440,000,000 KSTL</button>}
+    tradingClaims={<ButtonBase>Claim 440,000,000 KSTL</ButtonBase>}
     viewerEntry={null}
   />));
   assert.match(html, /role="alert">Your position could not load/);
