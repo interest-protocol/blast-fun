@@ -1,0 +1,45 @@
+import { useState } from "react";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
+import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { PnlCardButton } from "./PnlCardButton";
+import { tradeReturn } from "./trade-result";
+import { canCreatePnlCard, pnlFigure } from "./pnl-model";
+import styles from "./Profile.module.css";
+
+const FILTERS = [["all", "All"], ["open", "Open"], ["closed", "Closed"]] as const;
+
+function positionStatus(asset: SocialPnl["assets"][number], complete: boolean) {
+  if (!complete || asset.basis_usd === null) return "Unknown";
+  return asset.tracked_balance === "0" ? "Closed" : "Open";
+}
+
+/** Keep fully sold assets discoverable even when they no longer have a balance. */
+export function AssetResults({ assets, complete, owner }: Readonly<{ owner?: string; assets: SocialPnl["assets"]; complete: boolean }>) {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [open, setOpen] = useState(false);
+  const rows = assets.filter(asset => filter === "all" || positionStatus(asset, complete).toLowerCase() === filter);
+  return <details className={styles.results} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>PnL by coin</summary>
+    {open ? <>
+      <div className={styles.profilePair}>
+        <Segmented label="PnL positions" options={FILTERS} value={filter} onChange={setFilter} />
+        <span>Since launch</span>
+      </div>
+      {!complete ? <div className={styles.profilePair}>Some trades are missing from this history.</div> : null}
+      {!rows.length ? <div className={styles.profilePair}>No matching trades.</div> : null}
+      {rows.map(asset => <div className={styles.assetRow} key={asset.coin_type}>
+        <Link className={styles.assetName} href={asset.launch_id ? coinPagePath(asset.coin_type) : presalePath(asset.presale_id!)}><b>{asset.symbol}</b><span>{positionStatus(asset, complete)}</span></Link>
+        <span>Realized <b>{pnlFigure(asset.realized_usd).text}</b></span>
+        <span>Unrealized <b>{pnlFigure(asset.unrealized_usd).text}</b></span>
+        <span>Total <b>{pnlFigure(asset.total_usd).text}</b></span>
+        {owner && complete && asset.basis_usd !== null && canCreatePnlCard(asset) ? <PnlCardButton coin label={"Coin card for " + asset.symbol} snapshot={() => ({
+          callsign: owner, asset, figures: asset, period: "Since launch",
+          returnText: asset.invested_usd ? tradeReturn(BigInt(asset.total_usd!.replace(".", "")), BigInt(asset.invested_usd.replace(".", ""))) : null,
+        })} /> : null}
+      </div>)}
+    </> : null}
+  </details>;
+}

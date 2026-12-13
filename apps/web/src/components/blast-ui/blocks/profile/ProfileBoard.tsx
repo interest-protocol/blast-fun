@@ -83,7 +83,7 @@ export function ProfileIdentity({
  * something is owed.
  */
 export function ProfileRecord({
-  label, amount, tone = null, second, note, claim, range, action,
+  label, amount, tone = null, second, note, claim, range, action, details,
 }: Readonly<{
   label: string;
   /** The headline figure, already formatted ("+$18.40"), or a placeholder while it loads. */
@@ -95,6 +95,7 @@ export function ProfileRecord({
   note?: ReactNode;
   /** "To claim $32.00" and its one action; drawn only when there is something to claim. */
   claim?: ReactNode;
+  details?: ReactNode;
   /** The range switch, once a ranged read exists. */
   range?: ReactNode;
   /** One quiet action beside the headline, such as the shareable PnL card. */
@@ -112,6 +113,7 @@ export function ProfileRecord({
       {second ? <div className={styles.second}>{second}</div> : null}
       {note ? <p className={styles.note}>{note}</p> : null}
       {claim ? <div className={styles.claim}>{claim}</div> : null}
+      {details}
     </section>
   );
 }

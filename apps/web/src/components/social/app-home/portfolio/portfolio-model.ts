@@ -98,9 +98,11 @@ function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined
 export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: HoldingsRead): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
   const full = liveValuation(portfolio, holdings);
-  const summary = full ? shellPortfolioSummary(full, new Map()) : state.summary;
   const suiPrice = prices.get(key(SUI_COIN_TYPE) ?? SUI_COIN_TYPE);
-  const moved = movedSinceRead(full ?? portfolio, prices, key, suiPrice);
+  const source = full ?? portfolio;
+  const marked = priceMissing(source, prices, key, suiPrice);
+  const summary = full || marked !== source ? shellPortfolioSummary(marked, new Map()) : state.summary;
+  const moved = movedSinceRead(marked, prices, key, suiPrice);
   const today = portfolio.coin_summary?.move_24h ?? null;
   const total = summary.total_usd ?? summary.known_value_usd ?? null;
   const base = today === null || total === null ? null : total - today.usd;
@@ -112,10 +114,25 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
       ...summary,
       total_usd: summary.total_usd === null ? null : summary.total_usd + moved,
       ...(summary.known_value_usd === undefined ? {} : { known_value_usd: summary.known_value_usd + moved }),
+      ...(summary.breakdown?.coins == null ? {} : { breakdown: { ...summary.breakdown, coins: summary.breakdown.coins + moved } }),
+      ...(summary.known_breakdown ? { known_breakdown: { ...summary.known_breakdown, coins: summary.known_breakdown.coins + moved } } : {}),
       today: move,
       ...(summary.wallet && suiPrice !== undefined ? { wallet: { ...summary.wallet, sui: { units: summary.wallet.sui.units, usd: summary.wallet.sui.units * suiPrice } } } : {}),
     },
   };
+}
+
+/** A first quote can complete a full valuation. A compact read has no rows to reconcile. */
+function priceMissing(source: SocialPortfolio, prices: LivePrices, key: (type: string) => string | null, suiPrice?: number) {
+  if (source.coin_summary || !valuationHoldingsReady(source)) return source;
+  const sui = source.balances.sui;
+  const value = sui.usd === null && suiPrice !== undefined ? atomsNumber(sui.atoms, 9) * suiPrice : null;
+  const balances = value === null ? source.balances : { ...source.balances, sui: {
+    ...sui, usd: value.toFixed(2), usd_subcent: value > 0 && value < 0.005 ? value : undefined,
+  } };
+  if (value === null && !source.coins.some(coin => coin.value_usd === null && prices.has(key(coin.coin_type) ?? ""))) return source;
+  const coins = source.coins.map(coin => coin.value_usd === null ? liveCoin(coin, prices.get(key(coin.coin_type) ?? "")) : coin);
+  return { ...source, balances, coins };
 }
 
 /** What the priced coins and the wallet's SUI gained or lost since the read, in dollars. */
@@ -124,10 +141,10 @@ function movedSinceRead(portfolio: SocialPortfolio, prices: LivePrices, key: (ty
   for (const coin of portfolio.coins ?? []) {
     const type = key(coin.coin_type);
     const value = liveValue(coin, type ? prices.get(type) : undefined);
-    if (value !== null && coin.value_usd !== null) moved += value - Number(coin.value_usd);
+    if (value !== null && coin.value_usd !== null) moved += value - (Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0));
   }
   const sui = portfolio.balances?.sui;
-  if (sui && sui.usd !== null && suiPrice !== undefined) moved += atomsNumber(sui.atoms, 9) * suiPrice - Number(sui.usd);
+  if (sui && sui.usd !== null && suiPrice !== undefined) moved += atomsNumber(sui.atoms, 9) * suiPrice - (sui.usd_subcent ?? Number(sui.usd));
   return moved;
 }
 

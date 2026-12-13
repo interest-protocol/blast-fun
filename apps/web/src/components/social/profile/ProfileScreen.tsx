@@ -15,6 +15,7 @@ import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { ProfileCrewCard } from "./ProfileCrewCard";
 import { ProfileTools } from "./ProfileTools";
 import { openProfileTool, useProfileTool } from "./profile-tool";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
@@ -98,6 +99,11 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
   return result.status === "ready" ? mutualsLine(result.value) : null;
 }
 
+function ActivityStatus({ own, profile }: Readonly<{ own: boolean; profile: ProfileScreenProfile }>) {
+  if (own) return <span>{profile.private ? "Private account" : "Sharing activity"}</span>;
+  return profile.private ? null : <Mutuals callsign={profile.callsign} />;
+}
+
 function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
   loading: boolean; onEdit: () => void; onShare: () => void; own: boolean; profile: ProfileScreenProfile;
 }>) {
@@ -114,7 +120,7 @@ function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
         name={loading ? name || "…" : name}
         stats={<>
           <ProfileConnectionStats own={own} profile={profile} />
-          {!own && !loading && !profile.private ? <Mutuals callsign={profile.callsign} /> : null}
+          {loading ? null : <ActivityStatus own={own} profile={profile} />}
         </>}
         tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
         x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}
@@ -153,6 +159,7 @@ export function ProfileScreen({
   return (
     <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       <Identity loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />
+      {!loading && !tool ? <ProfileCrewCard key={profile.callsign} callsign={profile.callsign} own={own} /> : null}
       {tool ? <ProfileTools tool={tool} nowMs={nowMs} /> : null}
       {closed ? (
         <PrivateNote />

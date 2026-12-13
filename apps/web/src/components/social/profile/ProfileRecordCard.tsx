@@ -7,6 +7,7 @@ import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amo
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { AssetResults } from "./AssetResults";
 import { openProfileTool } from "./profile-tool";
 import { ProfileClaimRow, ProfileRecord } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
@@ -120,6 +121,11 @@ function breakdown({ realized, unrealized, waiting }: ReturnType<typeof recordSt
   </>;
 }
 
+function results(value: SocialPnl | null, owner?: string) {
+  return value?.wallet_sync.status === "ready" && value.assets.length ?
+    <AssetResults owner={owner} assets={value.assets} complete={value.history_complete} /> : null;
+}
+
 export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, claimable, subcent, retry }: Readonly<{
   pnl: Loadable<SocialPnl>;
   period?: Period;
@@ -153,6 +159,7 @@ export function ProfileRecordCard({ pnl, period, hidden, own, ownerCallsign, cla
       note={hidden ? null : recordNote(record, ranged ? period.retry : retry, period)}
       second={breakdown(record, Boolean(ranged))}
       tone={waiting ? null : total.tone}
+      details={hidden ? null : results(record.value, own ? ownerCallsign : undefined)}
     />
   );
 }

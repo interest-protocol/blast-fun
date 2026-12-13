@@ -1,5 +1,6 @@
 "use client";
 
+import { PublicSchedule } from "./PublicSchedule";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "./ClaimsLoadError";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
@@ -67,6 +68,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
         }}
         nowMs={currentTime}
       /></RewardRoundsProvider>
+      <PublicSchedule />
     </>
   );
 }

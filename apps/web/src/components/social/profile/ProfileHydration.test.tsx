@@ -88,6 +88,15 @@ test("session restoration goes from the shared skeleton directly to owner contro
   assert.match(container.textContent ?? "", /KSTL/);
   assert.doesNotMatch(container.textContent ?? "", /Reading your positions/);
   assert.match(container.textContent ?? "", /−\$170.00/);
+  assert.ok([...container.querySelectorAll("summary")].some(title => title.textContent === "PnL by coin"));
+  assert.equal(client.getQueryState(queryKeys.me.presales()), undefined);
+  const presales = container.querySelector<HTMLButtonElement>("#profile-tab-presales");
+  assert.ok(presales);
+  await act(async () => { presales.click(); await import("./ProfilePresales"); });
+  const created = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Created");
+  assert.ok(created, "the owner can reach created presales from Profile");
+  await act(async () => created.click());
+  assert.equal(client.getQueryState(queryKeys.me.presales())?.fetchStatus, "fetching");
   assert.equal(client.getQueryState(queryKeys.me.accountHistory(address)), undefined);
   const history = container.querySelector<HTMLButtonElement>("#profile-tab-history");
   assert.ok(history);

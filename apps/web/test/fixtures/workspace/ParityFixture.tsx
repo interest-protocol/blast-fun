@@ -1,5 +1,6 @@
 "use client";
 
+import { shellPortfolioSummary } from "#web/components/social/use-shell-portfolio.ts";
 import clsx from "clsx";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
@@ -247,6 +248,17 @@ function useFixturePeriod() {
   } } as const;
 }
 
+function profileWallet(variant: string) {
+  return {
+    ...PORTFOLIO,
+    commitments: { committed_usd: "850.00", claimable_usd: variant === "empty" ? "0.00" : "32.00" },
+    wallet_sync: PROFILE_PNL.wallet_sync,
+    coins: variant === "empty" ? [] : PORTFOLIO.coins?.map((coin) => coin.symbol === "KSTL"
+      ? { ...coin, value_usd: "200.00" }
+      : { ...coin, symbol: "EXT", coin_type: "0xe::coin::EXT" }) ?? [],
+  };
+}
+
 /**
  * The profile board: `own-profile` is the viewer's own (Edit, Share, the three doors and the claim
  * row), `profile` is a visitor's view of the same account with its public portfolio, so the
@@ -266,13 +278,7 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
     portfolio_public: !own,
   };
   if (variant === "loading") return <SignedIn><ProfileSkeleton callsign={profile.callsign} nowMs={NOW} own={own} profile={profile} /></SignedIn>;
-  const portfolio = {
-    ...PORTFOLIO,
-    wallet_sync: PROFILE_PNL.wallet_sync,
-    coins: variant === "empty" ? [] : PORTFOLIO.coins?.map((coin) => coin.symbol === "KSTL"
-      ? { ...coin, value_usd: "200.00" }
-      : { ...coin, symbol: "EXT", coin_type: "0xe::coin::EXT" }) ?? [],
-  };
+  const portfolio = profileWallet(variant);
   const pnl = {
     ...PROFILE_PNL,
     assets: PROFILE_PNL.assets.map((item) => item.symbol === "KSTL"
@@ -284,6 +290,8 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
       own,
       period: own ? period : undefined,
       ownerPortfolio: own ? {
+        state: { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) },
+        address: "0x" + "a1".repeat(32),
         coins: portfolio.coins,
         positions: variant === "error" ? "unavailable" : new Set<string>(),
         hidden: false,
@@ -369,9 +377,10 @@ function NarrowOnly({ children }: Readonly<{ children: ReactNode }>) {
   return shown ? <div data-parity-narrow="" style={{ display: "grid", gap: "0.75rem", margin: "0.75rem 0" }}>{children}</div> : null;
 }
 
-function fixtureShellPortfolio(variant: string, member: boolean): PortfolioSummaryState {
+function fixtureShellPortfolio(variant: string, member: boolean, surface: string): PortfolioSummaryState {
   if (!member) return { status: "unavailable" };
   if (variant === "loading") return { status: "loading" };
+  if (surface === "own-profile") return { status: "ready", summary: shellPortfolioSummary(profileWallet(variant), new Map()) };
   return SHELL_PORTFOLIO;
 }
 
@@ -390,7 +399,7 @@ export function ParityFixture({ initial }: Readonly<{ initial?: { surface: strin
   const variant = initial?.transition ? resolved ? initial.transition : "loading" : requestedVariant;
   const shell = useSyncExternalStore(noSubscription, param("shell", "visitor"), () => initial?.shell ?? "visitor");
   const member = shell === "member" && variant !== "visitor";
-  const shellPortfolio = fixtureShellPortfolio(variant, member);
+  const shellPortfolio = fixtureShellPortfolio(variant, member, surface);
   const aside = surface === "watchlist" ? <WatchlistCard nowMs={NOW} rows={variant === "empty" ? [] : WATCHLIST} /> : surface === "coin" ? <SignedIn><SaleAside detail={tradingDetail()} kit={null} nowMs={FIXTURE_NOW} /></SignedIn> : undefined;
   const overlays = surface === "holders" ? <BlastMode view="holders" /> : surface === "blast-rows" ? <BlastMode view="rows" /> : undefined;
   return (

@@ -1,0 +1,57 @@
+"use client";
+
+import { useMemo, useState, type ReactNode } from "react";
+import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
+
+import type { Position } from "./use-marked-holdings";
+
+const PAGE = 20;
+function split(coins: readonly Position[]) {
+  const big: Position[] = [];
+  const small: Position[] = [];
+  for (const coin of coins) {
+    (coin.small ? small : big).push(coin);
+  }
+  big.sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
+  return { big, small };
+}
+
+/** The list itself: the rows this page shows, then its own end. */
+export function PositionList({ coins, action, empty }: Readonly<{
+  coins: readonly Position[];
+  action?: (coin: DesktopPortfolioCoin) => ReactNode;
+  empty: ReactNode;
+}>) {
+  const [shown, setShown] = useState(PAGE);
+  const { hideSmallBalances } = useShellPrefs();
+  const [query, setQuery] = useState("");
+  const { big, small } = useMemo(() => split(coins.filter((coin) =>
+    (coin.symbol + " " + coin.name).toLowerCase().includes(query.toLowerCase().trim()))), [coins, query]);
+  if (coins.length === 0) return <>{empty}</>;
+  const expanded = !hideSmallBalances || Boolean(query.trim());
+  const showSmall = small.length > 0 && !query.trim();
+  const visible = expanded ? [...big, ...small] : big;
+  const page = visible.slice(0, shown);
+  return (
+    <>
+      <TextField aria-label="Search positions" type="search" placeholder="Search positions" value={query} onChange={(event) => {
+        setQuery(event.target.value);
+        setShown(PAGE);
+      }} />
+      {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
+      {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} />)}
+      {visible.length > shown || showSmall ? (
+        <ProfileListEnd>
+          {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
+          {showSmall
+            ? <KitButton onClick={() => setShellPref("hideSmallBalances", !hideSmallBalances)} size="sm" variant="text">{hideSmallBalances ? "Show" : "Hide"} {small.length} small</KitButton>
+            : null}
+        </ProfileListEnd>
+      ) : null}
+    </>
+  );
+}

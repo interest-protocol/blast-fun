@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { ReactNode } from "react";
 
-import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -16,7 +16,7 @@ const { PublicPositions } = await import("./ProfilePositions");
  */
 
 function coin(symbol: string, value_usd: string | null) {
-  return { coin_type: `0x${symbol}::c::C`, symbol, balance: "1000000000", value_usd, ...NO_COST_BASIS };
+  return { coin_type: `0x${symbol}::c::C`, symbol, balance: "1000000000", decimals: symbol === "SPEC" || symbol === "DUST" ? 10 : 9, value_usd, ...NO_COST_BASIS };
 }
 
 function portfolio(coins: ReturnType<typeof coin>[], status = "ready") {
@@ -24,9 +24,9 @@ function portfolio(coins: ReturnType<typeof coin>[], status = "ready") {
     status: "ready" as const,
     value: {
       wallet_sync: { status, checkpoint: "10", as_of_ms: 100 },
-      balances: { sui: null, usdc: null },
+      balances: { sui: { atoms: "0", usd: "0.00" }, usdc: { atoms: "25000000", usd: "25.00" } },
       positions: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null, unavailable: [],
-      commitments: { committed_usd: "0.00", claimable_usd: null, known_claimable_usd: "0.00" },
+      commitments: { committed_usd: "0.00", claimable_usd: "0.00", known_claimable_usd: "0.00" },
       coins,
     } as never,
   };
@@ -34,6 +34,7 @@ function portfolio(coins: ReturnType<typeof coin>[], status = "ready") {
 
 async function mount(node: ReactNode, t: TestContext) {
   const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
@@ -63,11 +64,14 @@ test("an unpriced coin is a position, never dust: it is shown, not folded away",
   assert.doesNotMatch(container.textContent!, /small/);
 });
 
-test("the list says whose positions could not load, and when the account holds nothing", async (t) => {
+test("the list says whose positions could not load, and shows cash even with no other coins", async (t) => {
   const failed = await mount(<PublicPositions name="Kai" portfolio={{ status: "error" }} />, t);
   assert.match(failed.textContent!, /Their positions could not load\./);
   const empty = await mount(<PublicPositions name="Kai" portfolio={portfolio([])} />, t);
-  assert.match(empty.textContent!, /Kai holds nothing right now\./);
+  assert.match(empty.textContent!, /Kai has no other coins\./);
+  assert.match(empty.textContent!, /Portfolio value.*\$25/);
+  const masked = await mount(<PublicPositions name="Kai" hidden portfolio={portfolio([])} />, t);
+  assert.doesNotMatch(masked.textContent!, /25|Deposit|Withdraw/);
 });
 
 test("a syncing or stale public wallet cannot show empty or outdated holdings", async (t) => {
@@ -77,4 +81,26 @@ test("a syncing or stale public wallet cannot show empty or outdated holdings", 
   const stale = await mount(<PublicPositions name="Kai" portfolio={portfolio([coin("KSTL", "10.00")], "stale")} />, t);
   assert.equal(rows(stale).length, 0);
   assert.match(stale.textContent!, /could not load/);
+});
+
+test("only the owner can make a lifetime coin card, and uncertain balances stay out of Closed", async (t) => {
+  const { AssetResults } = await import("./AssetResults");
+  const { PROFILE_PNL } = await import("../../../../test/fixtures/social/profile/pnl-fixtures.ts");
+  async function results(complete: boolean, owner?: string) {
+    const panel = await mount(<AssetResults assets={PROFILE_PNL.assets} complete={complete} owner={owner} />, t);
+    await act(async () => { panel.querySelector("details")!.open = true; });
+    const closed = await waitFor(() => button(panel, /^Closed$/), "PnL filters");
+    await act(async () => closed.click());
+    return panel;
+  }
+  const own = await results(true, "kai");
+  assert.match(own.textContent!, /LUMN/);
+  assert.doesNotMatch(own.textContent!, /KSTL/);
+  assert.ok(own.querySelector('[aria-label="Coin card for LUMN"]'));
+  const other = await results(true);
+  assert.match(other.textContent!, /LUMN/);
+  assert.doesNotMatch(other.textContent!, /Coin card/);
+  const partial = await results(false, "kai");
+  assert.match(partial.textContent!, /No matching trades/);
+  assert.doesNotMatch(partial.textContent!, /LUMN|Coin card/);
 });

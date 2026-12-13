@@ -259,3 +259,60 @@ label.epAv { cursor: pointer; }
 @media (max-width: 40rem) {
   .range { width: 100%; justify-content: space-between; }
 }
+
+.profilePair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.profilePair > * { min-width: 0; max-width: 100%; }
+
+.balancePlot { height: 9rem; min-width: 0; margin: 0.75rem 1rem; }
+.breakdown { border-bottom: 1px solid var(--hair); }
+:is(.breakdown, .results) > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 1rem;
+  cursor: pointer;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+:is(.breakdown, .results) > summary::after { content: "+"; color: var(--muted); }
+:is(.breakdown, .results)[open] > summary::after { content: "−"; }
+:is(.breakdown, .results) > summary > span { margin-right: auto; }
+:is(.breakdown, .results) > summary:focus-visible { outline: 2px solid currentColor; outline-offset: -0.25rem; }
+:is(.breakdown, .results) > summary::-webkit-details-marker { display: none; }
+
+.results { margin-top: 0.75rem; border-top: 1px solid var(--hair); }
+.results > summary, .results .profilePair { padding: 0.75rem 0 0; }
+.assetRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.assetRow + .assetRow { border-top: 1px solid var(--hair); }
+.assetRow > span { display: grid; color: var(--muted); font-size: 0.8125rem; }
+.assetRow b { color: var(--ink); font-size: 0.875rem; }
+.assetName { display: grid; align-content: center; min-height: 2.75rem; color: var(--muted); font-size: 0.8125rem; }
+.assetName:hover { text-decoration: underline; }
+@media (max-width: 46rem) {
+  .assetRow { grid-template-columns: 1fr auto; }
+  .assetRow > span { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; }
+  .assetRow > button { grid-column: 2; grid-row: 1; }
+}

@@ -28,6 +28,7 @@
 /* The counts: one 2.75rem row, each figure a link to its list. */
 .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; min-height: 2.75rem; font-size: 0.8125rem; color: var(--muted); }
 .stats a, .stats > span { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.75rem 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.stats > span:only-of-type { padding-block: 0; }
 .stats b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Edit and Share at the start, the quiet doors into Settings, Invites and Claims at the end. */

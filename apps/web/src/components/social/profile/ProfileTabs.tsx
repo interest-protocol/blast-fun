@@ -1,7 +1,7 @@
 "use client";
 
 import { ProfileHistory } from "./ProfileHistory";
-import { useSyncExternalStore } from "react";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -18,10 +18,12 @@ import { FeedList } from "../FeedList";
 import { OwnPositions, PublicPositions } from "./ProfilePositions";
 import type { Loadable } from "./use-profile-data";
 
+const Presales = lazy(() => import("./ProfilePresales"));
 const PANEL = "profile-section";
 const TABS = [
   { value: "positions", label: "Positions", id: "profile-tab-positions", "aria-controls": PANEL },
   { value: "history", label: "History", id: "profile-tab-history", "aria-controls": PANEL },
+  { value: "presales", label: "Presales", id: "profile-tab-presales", "aria-controls": PANEL },
   { value: "posts", label: "Posts", id: "profile-tab-posts", "aria-controls": PANEL },
 ] as const;
 export type ProfileTab = (typeof TABS)[number]["value"];
@@ -53,7 +55,7 @@ export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = 
 }>) {
   const first: ProfileTab = holdings ? "positions" : "posts";
   const saved = useSyncExternalStore(subscribe, () => remembered.get(callsign) ?? first, () => first);
-  const shown = TABS.filter((item) => item.value === "posts" || (item.value === "history" ? own : Boolean(holdings)));
+  const shown = TABS.filter((item) => item.value === "posts" || item.value === "presales" || (item.value === "history" ? own : Boolean(holdings)));
   const tab = shown.some((item) => item.value === saved) ? saved : first;
   // While the viewer is still being resolved the row keeps its shape but takes no press.
   const items = loading ? shown.map((item) => ({ ...item, disabled: true })) : shown;
@@ -83,6 +85,9 @@ function SectionContent({ callsign, holdings, loading, tab, nowMs, own }: Readon
   callsign: string; holdings: ProfileHoldings | null; loading: boolean; tab: ProfileTab; nowMs: number; own: boolean;
 }>) {
   if (loading) return <ProfileListNote>Reading {tab}…</ProfileListNote>;
+  if (tab === "presales") return <Suspense fallback={<ProfileListNote>Reading presales…</ProfileListNote>}>
+    <Presales key={callsign} callsign={callsign} nowMs={nowMs} own={own} />
+  </Suspense>;
   if (tab === "history" && own) return <ProfileHistory />;
   if (tab === "positions" && holdings) return <HoldingsList holdings={holdings} />;
   return (
