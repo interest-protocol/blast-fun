@@ -3,7 +3,8 @@
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { KitSheetTrigger, type KitSheetHandle } from "../../../kit/KitSheet.tsx";
-import { UnderlineTabs, type TabMotion } from "../UnderlineTabs.tsx";
+import { Tabs } from "@base-ui/react/tabs";
+import { useLayoutEffect, useRef } from "react";
 
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
@@ -36,9 +37,8 @@ export type PhoneTabsProps = Readonly<{
   /** The tabs in the user's order. */
   tabs: readonly PhoneHomeTab[];
   tab: PhoneHomeTab;
-  motion?: TabMotion;
   onTab: (tab: PhoneHomeTab) => void;
-  /** Tabs with something new since last seen: a dot, read out as ", new". */
+  /** Tabs with something new since last seen: a pink dot, read out as ", new". */
   unread?: Readonly<Partial<Record<PhoneHomeTab, boolean>>>;
   /** List or grid; null hides the toggle (only Launches has a grid), keeping its space. */
   view: "list" | "grid" | null;
@@ -51,14 +51,65 @@ export type PhoneTabsProps = Readonly<{
 }>;
 
 /**
+ * Brings the chosen tab fully into the strip when it is not, scrolling the strip itself.
+ *
+ * The strip scrolls sideways where four words do not fit (a 320px screen gives it 200px for 244px
+ * of words), so the tab a user just chose can sit outside it — above all when the order changes
+ * under them or the page opens on a tab that is off to the right. It sets `scrollLeft` on the strip
+ * rather than calling `scrollIntoView`, which walks up the ancestors and would scroll the page too.
+ * The margin leaves the neighbouring word part-shown, which is what tells a reader there is more.
+ */
+function keepInView(strip: HTMLElement, chosen: HTMLElement): void {
+  const margin = 16;
+  const left = chosen.offsetLeft - margin;
+  const right = chosen.offsetLeft + chosen.offsetWidth + margin;
+  let target = null;
+  if (left < strip.scrollLeft) target = left;
+  else if (right > strip.scrollLeft + strip.clientWidth) target = right - strip.clientWidth;
+  if (target === null) return;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  strip.scrollTo({ behavior: still ? "auto" : "smooth", left: Math.max(0, target) });
+}
+
+/**
  * Home's tab row on the phone: the three lists with an underline that slides to the chosen one,
  * the list/grid toggle and the filter button. Sticks under the header while the page scrolls.
  */
-export function PhoneTabs({ tabs, tab, motion, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
+export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFilter, stuck = false }: PhoneTabsProps) {
+  const list = useRef<HTMLDivElement>(null);
+  // The underline sits under the chosen word: its offset and width are measured, as only the
+  // browser knows the label widths, and set as custom properties (no inline style in the server render).
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const place = () => {
+      const chosen = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (!chosen) return;
+      el.style.setProperty("--x", String(chosen.offsetLeft));
+      el.style.setProperty("--w", String(chosen.offsetWidth));
+      keepInView(el, chosen);
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [tab, tabs]);
+
   return (
     <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
-      <div className={clsx("mn-row", styles.bar)}>
-        <UnderlineTabs motion={motion} names={PHONE_TAB_NAME} onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
+      <Tabs.Root className={clsx("mn-row", styles.bar)} onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
+        <Tabs.List aria-label="Home lists" className={clsx("mn-tabs", styles.tabs)} ref={list}>
+          {tabs.map((id) => {
+            const dot = id !== tab && !!unread?.[id];
+            return (
+              <Tabs.Tab aria-label={PHONE_TAB_NAME[id] + (dot ? ", new" : "")} key={id} value={id}>
+                <span>{PHONE_TAB_NAME[id]}</span>
+                {dot ? <span aria-hidden="true" className="tdot" /> : null}
+              </Tabs.Tab>
+            );
+          })}
+          <span aria-hidden="true" className="mn-ul" />
+        </Tabs.List>
         {view ? (
           <IconButton
             aria-label={view === "grid" ? "Show as list" : "Show as grid"}
@@ -87,7 +138,7 @@ export function PhoneTabs({ tabs, tab, motion, onTab, unread, view, onView, filt
         ) : (
           <span aria-hidden="true" className="mn-sp" />
         )}
-      </div>
+      </Tabs.Root>
     </div>
   );
 }

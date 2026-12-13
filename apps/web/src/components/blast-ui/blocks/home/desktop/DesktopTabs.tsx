@@ -14,8 +14,7 @@ import { IconButton } from "../../../kit/IconButton.tsx";
 import { GridIcon, ListIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
-import { UnderlineTabs } from "../UnderlineTabs.tsx";
-import { Seg } from "../../../kit/Seg.tsx";
+import { Seg, SegTabs } from "../../../kit/Seg.tsx";
 import styles from "./DesktopTabs.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
@@ -31,7 +30,7 @@ export type DesktopTabsProps = Readonly<{
   keys: Readonly<Record<DesktopHomeTab, string>>;
   tab: DesktopHomeTab;
   onTab: (tab: DesktopHomeTab) => void;
-  /** Tabs with something new since last seen: a dot, read out as ", new". */
+  /** Tabs with something new since last seen: a pink dot, read out as ", new". */
   unread?: Readonly<Partial<Record<DesktopHomeTab, boolean>>>;
   /** The search field (`DesktopSearch`), between the tabs and the buttons. */
   search?: ReactNode;
@@ -80,8 +79,8 @@ function observeTabHeight(node: HTMLDivElement | null) {
 export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilters, view, onView, viewKey, filters, order }: DesktopTabsProps) {
   return (
     <div className={clsx("hm-lhd", styles.toolbar)} ref={observeTabHeight} data-personal={launchFilters ? true : undefined}>
-      <UnderlineTabs className={clsx(kitSlots.homeTabs, styles.tabs)} keys={keys} names={DESKTOP_TAB_NAME}
-        onTab={onTab} tab={tab} tabs={tabs} unread={unread} />
+      <SegTabs aria-label="Home lists" className={clsx(kitSlots.homeTabs, styles.tabs)} onValueChange={onTab} value={tab}
+        items={tabs.map((id) => ({ value: id, label: DESKTOP_TAB_NAME[id], keyshortcuts: keys[id], dot: id !== tab && !!unread?.[id] }))} />
       {launchFilters}
       {search}
       <div className={clsx("hm-lhd-r", styles.actions)}>
