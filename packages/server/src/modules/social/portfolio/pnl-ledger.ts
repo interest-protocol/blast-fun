@@ -1,7 +1,7 @@
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
-import { COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
+import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
 import type { WalletHoldings } from "./wallet-holdings.ts";
 
@@ -40,21 +40,38 @@ const BALANCE_SQL = `SELECT evidence.* FROM (
   ) b
 ) evidence`;
 
-async function readActivities(db: ReadableDatabase, addresses: readonly string[], cut: string) {
+async function readActivities(db: ReadableDatabase, addresses: readonly string[], cut: string, basisStart?: string) {
+  // Acquisition history can predate the trading period. It still needs complete receipt
+  // coverage. Never count the period's synthetic openings alongside the original trades.
+  const columns = "checkpoint, tx_slot, event_slot, part, timestamp_ms, kind, actor, presale_id, coin_type, quote_amount, coin_amount, quote_refund, usd_value";
+  const source = basisStart ? `(
+      SELECT ${columns}, ${ACCOUNTING_COMPLETE_SQL} AS accounting_complete
+      FROM chain_read_v1.activity r ${ACCOUNTING_FLOW_JOIN_SQL}
+      WHERE r.checkpoint < $5::bigint AND EXISTS (
+        SELECT FROM chain_read_v1.blast_pnl_receipt_coverage WHERE first_checkpoint < $5::bigint
+      ) AND EXISTS (
+        SELECT FROM chain_read_v1.blast_pnl_receipt_coverage c
+        WHERE c.coin_type = r.coin_type AND c.first_checkpoint <= r.checkpoint)
+      UNION ALL
+      SELECT ${columns}, p.accounting_complete FROM chain_read_v1.blast_pnl_activity p
+      WHERE p.checkpoint >= $5::bigint OR NOT EXISTS (
+        SELECT FROM chain_read_v1.blast_pnl_receipt_coverage c
+        WHERE c.coin_type = p.coin_type AND c.first_checkpoint < $5::bigint)
+    )` : "chain_read_v1.blast_pnl_activity";
   const { rows } = await db.read<LedgerRow>(`SELECT a.kind, a.accounting_complete, c.asset_id, a.presale_id, a.timestamp_ms::text,
       c.coin_type, c.presale_origin, a.actor,
-      c.asset_id IS NULL AND a.presale_id IS NULL AND EXISTS (
-        SELECT FROM chain_read_v1.pools curve WHERE curve.coin_type=a.coin_type AND curve.venue='blast_curve'
-      ) AS missing_curve, coalesce(s.quote_amount, a.quote_amount)::text AS quote_amount, a.coin_amount::text AS coin_amount,
+      c.asset_id IS NULL AND a.presale_id IS NULL AND curve.coin_type IS NOT NULL AS missing_curve, coalesce(s.quote_amount, a.quote_amount)::text AS quote_amount, a.coin_amount::text AS coin_amount,
       a.quote_refund::text AS quote_refund, (CASE WHEN a.kind IN ('trade_buy','trade_sell') THEN s.usd_value ELSE a.usd_value END)::text AS usd_value,
       a.checkpoint::text, a.tx_slot::text
     FROM unnest((SELECT $1::text[])) AS w(address)
     CROSS JOIN LATERAL (
-      SELECT * FROM chain_read_v1.blast_pnl_activity a
+      SELECT * FROM ${source} a
       WHERE a.actor = w.address AND a.kind = ANY($2::text[]) AND a.checkpoint <= $4::bigint
       ORDER BY a.timestamp_ms, a.checkpoint, a.tx_slot, a.event_slot, a.part
       LIMIT $3
     ) a
+    LEFT JOIN (SELECT DISTINCT coin_type FROM chain_read_v1.pools WHERE venue='blast_curve') curve
+      ON curve.coin_type = a.coin_type
     LEFT JOIN chain_read_v1.blast_pnl_receipt_settlements s
       ON (s.checkpoint, s.tx_slot, s.event_slot, s.part) = (a.checkpoint, a.tx_slot, a.event_slot, a.part)
     LEFT JOIN (
@@ -63,7 +80,7 @@ async function readActivities(db: ReadableDatabase, addresses: readonly string[]
       CROSS JOIN LATERAL unnest(array_remove(ARRAY[c.presale_id, c.coin_type], NULL)) AS k(lookup_key)
     ) c ON c.lookup_key = coalesce(a.presale_id, a.coin_type)
     ORDER BY a.checkpoint, a.tx_slot, a.event_slot, a.part`,
-  [addresses, [...COST_BASIS_KINDS, "pnl_opening_balance", "pnl_opening_commitment"], COST_BASIS_ROWS_PER_WALLET + 1, cut]);
+  [addresses, [...COST_BASIS_KINDS, "pnl_opening_balance", "pnl_opening_commitment"], COST_BASIS_ROWS_PER_WALLET + 1, cut, ...(basisStart ? [basisStart] : [])]);
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.actor, (counts.get(row.actor) ?? 0) + 1);
   return { rows, truncated: rows.some(row => row.missing_curve) || [...counts.values()].some((count) => count > COST_BASIS_ROWS_PER_WALLET) };
@@ -80,7 +97,7 @@ export async function readPnlBoundary(db: ReadableDatabase) {
 
 /** Read the same checkpoint for settlements, custody and balances, including full exits. */
 export async function readPnlLedger(db: ReadableDatabase, wallets: readonly string[], wallet?: WalletHoldings,
-  boundary?: Awaited<ReturnType<typeof readPnlBoundary>>): Promise<CostBasisLedger> {
+  { boundary, scope }: { boundary?: Awaited<ReturnType<typeof readPnlBoundary>>; scope?: "pnl" | "basis" } = {}): Promise<CostBasisLedger> {
   const period = boundary ?? await readPnlBoundary(db);
   const addresses = [...new Set(wallets)];
   if (addresses.length === 0) return { rows: [], truncated: false };
@@ -89,7 +106,7 @@ export async function readPnlLedger(db: ReadableDatabase, wallets: readonly stri
   if (!wallet || !cut || !market || BigInt(cut) > BigInt(market) || BigInt(cut) < BigInt(first)) {
     return { rows: [], truncated: true };
   }
-  const { rows, truncated } = await readActivities(db, addresses, cut);
+  const { rows, truncated } = await readActivities(db, addresses, cut, scope === "basis" ? first : undefined);
   if (truncated) return { rows: [], truncated };
 
   const heldAssets = wallet.holdings.flatMap((holding): Asset[] => {
@@ -102,7 +119,7 @@ export async function readPnlLedger(db: ReadableDatabase, wallets: readonly stri
     const asset = assets.get(row.asset_id);
     if (!asset || BigInt(row.checkpoint) < BigInt(asset.first_activity)) {
       assets.set(row.asset_id, {
-        asset_id: row.asset_id, coin_type: row.coin_type, presale: row.presale_origin, first_activity: row.checkpoint,
+        asset_id: row.asset_id, coin_type: row.coin_type, presale: row.presale_origin, first_activity: row.kind.startsWith("pnl_opening_") ? first : row.checkpoint,
       });
     }
     return [{ ...row, asset_id: row.asset_id }];
@@ -112,7 +129,7 @@ export async function readPnlLedger(db: ReadableDatabase, wallets: readonly stri
   // Later catalog entries can be covered when their first accounting activity is present.
   // The final wallet balance still has to reconcile from the observed opening inventory.
   const balance = await db.read<BalanceRow | CoverageRow>(BALANCE_SQL, [
-    JSON.stringify([...assets.values()]), addresses, first, cut, presale ?? "-1", COST_BASIS_ROWS_PER_WALLET + 1,
+    JSON.stringify([...assets.values()]), addresses, scope === "basis" ? "0" : first, cut, presale ?? "-1", COST_BASIS_ROWS_PER_WALLET + 1,
   ]);
   const uncoveredAssets = new Set(assets.keys());
   const changes: BalanceRow[] = [];
