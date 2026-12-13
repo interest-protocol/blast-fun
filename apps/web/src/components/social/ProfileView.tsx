@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -11,8 +11,10 @@ import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import { EditProfileSheet, type ProfilePreview } from "./profile/EditProfileSheet";
 import { ProfileScreen, type ProfileScreenProfile } from "./profile/ProfileScreen";
 import { shareProfile } from "./profile/share-profile";
-import { useShellPortfolioContext } from "./shell-portfolio-context";
-import { useAmountsHidden, useProfileOwnership, usePublicPortfolio, useProfilePnl } from "./profile/use-profile-data";
+import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
+import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
+import { useShellMoney } from "./ShellDesktopHeader";
+import { useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
 import { ProfileSkeleton } from "./profile/ProfileSkeleton";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -62,24 +64,22 @@ export function ProfileView({
   const { own, pending } = useProfileOwnership(profile.callsign);
   const [editing, setEditing] = useState(false);
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
-  const portfolio = usePublicPortfolio(profile.callsign, !pending && !own && profile.portfolio_public);
-  const pnl = useProfilePnl(profile.callsign, own, !pending && !profile.private && profile.portfolio_public);
+  const portfolio = usePublicPortfolio(profile.callsign, !pending && !own && !profile.private && profile.portfolio_public);
+  const pnl = usePublicPnl(profile.callsign, !pending && !own && !profile.private && profile.portfolio_public);
   const hidden = useAmountsHidden();
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
-  // What is owed and unclaimed, from the shell's own portfolio read: no request of this page's own.
-  const claimable = useShellPortfolioContext().portfolio?.commitments?.claimable_usd ?? null;
+  const Screen = own ? OwnerProfile : ProfileScreen;
   // Do not flash the visitor layout while the browser restores the owner's session.
   if (pending) {
     return <ProfileSkeleton callsign={profile.callsign} nowMs={nowMs} own={viewer.callsign ? viewer.signedIn && viewer.callsign === profile.callsign : null} profile={profile} />;
   }
   return (
-    <ProfileScreen
+    <Screen
       data={{
         own,
         publicPortfolio: portfolio,
         pnl,
         retryPnl: pnl.retry,
-        claimable,
         hidden,
         trading,
       }}
@@ -114,4 +114,25 @@ export function ProfileView({
       }
     />
   );
+}
+
+function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
+  const switchingWallet = useAccountSwitchPending();
+  const accountState = useHeaderAccountState();
+  const { portfolio, money, runners } = useShellMoney(props.data.trading === true, {
+    accountState, switchingWallet, signedIn: true,
+  }, true);
+  usePublishHeaderExtras({ buy: null, money });
+  const pnl = useWalletPnl(portfolio.address);
+  const rewards = portfolio.commitments;
+  if (switchingWallet) return <ProfileSkeleton callsign={props.profile.callsign} nowMs={props.nowMs} own profile={props.profile} />;
+  return <>
+    <ProfileScreen {...props} key={portfolio.positionOwner} data={{
+      ...props.data, ownerPortfolio: portfolio,
+      pnl: portfolio.positions === "unavailable" && !portfolio.address ? { status: "error" } : pnl,
+      retryPnl: portfolio.address ? pnl.retry : portfolio.retryHoldings,
+      claimable: rewards?.claimable_usd ?? null, subcent: rewards?.claimable_usd_subcent,
+    }} />
+    {runners}
+  </>;
 }

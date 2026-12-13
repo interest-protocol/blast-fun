@@ -11,72 +11,66 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 
+import { TextField } from "#web/components/blast-ui/TextField.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { ProfileListEnd, ProfileListNote, ProfilePositionRow } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import type { DesktopPortfolioCoin } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
-import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
-import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
-
-import { portfolioCoinOf } from "../app-home/desktop/desktop-home-model.ts";
-import { usePortfolio } from "../app-home/portfolio";
-import { useQuickBuys } from "../app-home/use-home-controller";
-import { usePayBalances } from "../app-home/use-home-rows";
-import { useQuickBuy } from "../app-home/use-quick-buy";
+import type { PortfolioCoin, SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
+import { holdingUsd, portfolioCoinOf } from "../app-home/desktop/desktop-home-model.ts";
+import type { Portfolio } from "../app-home/portfolio";
+import { priceOf, usePortfolioPrices } from "../app-home/portfolio/use-portfolio";
+import { liveCoin } from "../app-home/portfolio/portfolio-model";
+import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import { PositionCards } from "./PositionCards";
 import type { Loadable } from "./use-profile-data";
 
-/** One page of the list, as the portfolio's own coins read pages it. */
 const PAGE = 20;
+type Position = DesktopPortfolioCoin & { usd: number | null };
 
-/**
- * What counts as a small balance, ours and not the read's: under a dollar. The board folds these
- * away behind one row rather than ending a page of real positions with dust.
- */
-const SMALL_USD = 1;
-
-/** "$1,234.50" as a number, for the small-balance fold; an unpriced row is never small. */
-function valueOf(coin: DesktopPortfolioCoin): number | null {
-  const digits = coin.value.replace(/[^0-9.]/g, "");
-  if (!digits) return null;
-  const value = Number(digits);
-  return Number.isFinite(value) ? value : null;
+function position(coin: PortfolioCoin, hidden: boolean): Position {
+  const view = portfolioCoinOf(coin, hidden);
+  const missing = hidden || view.gain ? view.gainMissing : { note: "Gain requires a current price and complete cost." };
+  return { ...view, cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
 }
 
-/** The held coins, biggest first; the wallet's own cash belongs to the drawer, so it is not a position. */
-function positionsOf(coins: readonly DesktopPortfolioCoin[] | null): readonly DesktopPortfolioCoin[] | null {
-  return coins === null ? null : coins.filter((coin) => coin.href !== undefined);
-}
-
-function split(coins: readonly DesktopPortfolioCoin[]) {
-  const big: DesktopPortfolioCoin[] = [];
-  const small: DesktopPortfolioCoin[] = [];
+function split(coins: readonly Position[]) {
+  const big: Position[] = [];
+  const small: Position[] = [];
   for (const coin of coins) {
-    const value = valueOf(coin);
-    (value !== null && value < SMALL_USD ? small : big).push(coin);
+    (coin.usd !== null && coin.usd < 1 ? small : big).push(coin);
   }
+  big.sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1));
   return { big, small };
 }
 
 /** The list itself: the rows this page shows, then its own end. */
 function PositionList({ coins, action, empty }: Readonly<{
-  coins: readonly DesktopPortfolioCoin[];
+  coins: readonly Position[];
   action?: (coin: DesktopPortfolioCoin) => ReactNode;
   empty: ReactNode;
 }>) {
   const [shown, setShown] = useState(PAGE);
   const [dust, setDust] = useState(false);
-  const { big, small } = useMemo(() => split(coins), [coins]);
+  const [query, setQuery] = useState("");
+  const { big, small } = useMemo(() => split(coins.filter((coin) =>
+    (coin.symbol + " " + coin.name).toLowerCase().includes(query.toLowerCase().trim()))), [coins, query]);
   if (coins.length === 0) return <>{empty}</>;
-  const page = big.slice(0, shown);
+  const visible = dust || query.trim() ? [...big, ...small] : big;
+  const page = visible.slice(0, shown);
   return (
     <>
+      {coins.length > 5 || query ? <TextField aria-label="Search positions" type="search" placeholder="Search positions" value={query} onChange={(event) => {
+        setQuery(event.target.value);
+        setShown(PAGE);
+      }} /> : null}
+      {!page.length && query ? <ProfileListNote>No matching positions.</ProfileListNote> : null}
       {page.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} />)}
-      {dust ? small.map((coin) => <ProfilePositionRow action={action?.(coin)} coin={coin} holding={coin.amount} key={coin.key} />) : null}
-      {big.length > shown || (small.length > 0 && !dust) ? (
+      {visible.length > shown || (small.length > 0 && !dust && !query.trim()) ? (
         <ProfileListEnd>
-          {big.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
-          {small.length > 0 && !dust
+          {visible.length > shown ? <KitButton onClick={() => setShown(shown + PAGE)} size="sm" variant="line">Show more</KitButton> : null}
+          {small.length > 0 && !dust && !query.trim()
             ? <KitButton onClick={() => setDust(true)} size="sm" variant="text">Show {small.length} small</KitButton>
             : null}
         </ProfileListEnd>
@@ -85,42 +79,29 @@ function PositionList({ coins, action, empty }: Readonly<{
   );
 }
 
-/**
- * Your own positions. The hook is this page's, as Home's is Home's: it shares the shell's reads and
- * the tab's one price socket, and signs a sale on the shared trade paths.
- */
-export function OwnPositions({ trading }: Readonly<{ trading: boolean }>) {
-  const [preset] = usePresetPrefs();
-  const quickBuys = useQuickBuys();
-  const balances = usePayBalances();
-  const { tap, runner: buyRunner } = useQuickBuy(quickBuys);
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
-  const coins = positionsOf(portfolio.desktop?.coins ?? null);
-  if (coins === null) return <ProfileListNote>Reading your positions…</ProfileListNote>;
-  return (
-    <>
-      <PositionList
-        action={(coin) => <PortfolioSell name={coin.symbol} {...portfolio.quickSell(coin.key)} />}
-        coins={coins}
-        empty={
-          <ProfileListEnd>
-            <KitButtonLink href={HOME_PATH} size="lg" variant="primary">Find your first coin</KitButtonLink>
-          </ProfileListEnd>
-        }
-      />
-      {portfolio.runner}
-      {buyRunner}
-    </>
-  );
+
+export type PositionPortfolio = Pick<Portfolio, "coins" | "positions" | "hidden" | "retryHoldings" | "quickSell">;
+
+export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?: PositionPortfolio; callsign: string; pnl: Loadable<SocialPnl> }>) {
+  if (!portfolio) return <ProfileListNote>Connect a wallet to see positions.</ProfileListNote>;
+  if (portfolio.positions === "unavailable") return <ProfileListNote>
+    Positions unavailable. <KitButton size="xs" variant="text" onClick={portfolio.retryHoldings}>Try again</KitButton>
+  </ProfileListNote>;
+  if (portfolio.positions === "pending" || !portfolio.coins) return <ProfileListNote>Reading your positions…</ProfileListNote>;
+  return <>
+    {!portfolio.hidden && pnl.status === "ready" ? <PositionCards callsign={callsign} coins={portfolio.coins} pnl={pnl.value} /> : null}
+    <PositionList
+    action={(coin) => <PortfolioSell name={coin.symbol} {...portfolio.quickSell(coin.key)} />}
+    coins={portfolio.coins.map((coin) => position(coin, portfolio.hidden))}
+    empty={<ProfileListEnd><KitButtonLink href={HOME_PATH} size="lg" variant="primary">Find your first coin</KitButtonLink></ProfileListEnd>}
+  /></>;
 }
 
-/** Someone else's positions, from the public portfolio they opted into: the same rows, no Sell. */
 export function PublicPositions({ name, portfolio }: Readonly<{ name: string; portfolio: Loadable<SocialPortfolio> }>) {
-  const coins = useMemo(
-    () => portfolio.status === "ready" ? (portfolio.value.coins ?? []).map((coin) => portfolioCoinOf(coin, false)) : null,
-    [portfolio],
-  );
-  if (portfolio.status === "error") return <ProfileListNote>Their positions could not load.</ProfileListNote>;
-  if (coins === null) return <ProfileListNote>Reading their positions…</ProfileListNote>;
+  const snapshot = portfolio.status === "ready" ? portfolio.value : null;
+  const prices = usePortfolioPrices(snapshot);
+  if (portfolio.status === "error" || snapshot?.coins === null) return <ProfileListNote>Their positions could not load.</ProfileListNote>;
+  if (!snapshot?.coins) return <ProfileListNote>Reading their positions…</ProfileListNote>;
+  const coins = snapshot.coins.map((coin) => position(liveCoin(coin, priceOf(prices, coin)), false));
   return <PositionList coins={coins} empty={<ProfileListNote>{name} holds nothing right now.</ProfileListNote>} />;
 }

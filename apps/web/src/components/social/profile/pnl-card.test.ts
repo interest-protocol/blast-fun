@@ -174,3 +174,10 @@ test("all eligible designs preserve coin identity and closed losses", () => {
   }
   assert.ok(pnlCardSvg(card, { meme: "auto", template: "death" }).includes("sayin it since $MELANIA"));
 });
+
+test("wallet cards identify their scope and distinguish banked and open gains without any address", () => {
+  const svg = pnlCardSvg({ ...card, wallet: true });
+  assert.match(svg, /WALLET PnL/);
+  assert.match(svg, /Realized −\$130.00 · Unrealized −\$40.00/);
+  assert.doesNotMatch(svg, /ACCOUNT PnL|0x[0-9a-f]{64}/);
+});

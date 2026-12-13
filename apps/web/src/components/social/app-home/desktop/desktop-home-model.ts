@@ -297,7 +297,7 @@ function sheetValue(usd: number): string {
 }
 
 /** A holding's dollars, taking the served exact value when the rounded one is a sub-cent zero. */
-function holdingUsd(coin: PortfolioCoin): number | null {
+export function holdingUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd_exact ?? coin.value_usd);
 }
 

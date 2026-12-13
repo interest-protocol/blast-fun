@@ -263,7 +263,14 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   return <SignedIn><ProfileScreen
     data={{
       own,
-      claimable: own ? "32.00" : null,
+      ownerPortfolio: own ? {
+        coins: portfolio.coins,
+        positions: variant === "error" ? "unavailable" : new Set<string>(),
+        hidden: false,
+        retryHoldings: noop,
+        quickSell: () => ({ held: true, disabled: true, onSell: noop }),
+      } : undefined,
+      claimable: own && variant !== "empty" ? "32.00" : null,
       pnl: { status: "ready", value: PROFILE_PNL },
       publicPortfolio: own ? { status: "none" } : { status: "ready", value: portfolio },
     }}

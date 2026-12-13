@@ -11,7 +11,7 @@ import type { SocialMePresales, SocialProfileCalls, SocialProfileMutuals } from 
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 
-import { mePresalesQuery, mutualsQuery, profileCallsQuery, profilePnlQuery, publicPortfolioQuery } from "../queries";
+import { mePresalesQuery, mutualsQuery, profileCallsQuery, profilePnlQuery, publicPortfolioQuery, walletPnlQuery } from "../queries";
 import { useSocialViewer } from "../SignInGate";
 
 /**
@@ -54,14 +54,19 @@ export function useProfileCalls(callsign: string, initial: SocialProfileCalls | 
 
 const noToken = async () => null;
 
-/** Owner data stays in the viewer cache; visitors use only the opt-in public route. */
-export function useProfilePnl(callsign: string, own: boolean, isPublic: boolean): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {
+/** An absent signer never falls back to the combined account response. */
+export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {
   const viewer = useSocialViewer();
-  const hydrated = useHydrated();
-  const enabled = hydrated && (own || isPublic);
-  const query = useQuery({ ...profilePnlQuery(viewer.getAccessToken ?? noToken, callsign, own), enabled }, useAppQueryClient());
-  const { refetch } = query;
-  const retry = useCallback(() => void refetch(), [refetch]);
+  const enabled = useHydrated() && Boolean(address);
+  const query = useQuery({ ...walletPnlQuery(viewer.getAccessToken ?? noToken, address ?? ""), enabled }, useAppQueryClient());
+  const retry = () => { if (enabled) void query.refetch(); };
+  return { ...loadableOf(query, enabled), retry };
+}
+
+export function usePublicPnl(callsign: string, isPublic: boolean): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {
+  const enabled = useHydrated() && isPublic;
+  const query = useQuery({ ...profilePnlQuery(noToken, callsign, false), enabled }, useAppQueryClient());
+  const retry = () => { if (enabled) void query.refetch(); };
   return { ...loadableOf(query, enabled), retry };
 }
 
@@ -72,7 +77,7 @@ export function useProfilePnl(callsign: string, own: boolean, isPublic: boolean)
  */
 export function usePublicPortfolio(callsign: string, isPublic: boolean): Loadable<SocialPortfolio> {
   const hydrated = useHydrated();
-  const query = useQuery({ ...publicPortfolioQuery(callsign), enabled: hydrated && isPublic }, useAppQueryClient());
+  const query = useQuery({ ...publicPortfolioQuery(callsign), enabled: hydrated && isPublic, refetchInterval: 60_000 }, useAppQueryClient());
   if (!hydrated) return { status: "none" };
   return loadableOf(query, isPublic);
 }

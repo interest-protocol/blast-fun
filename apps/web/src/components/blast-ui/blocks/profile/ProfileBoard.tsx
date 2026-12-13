@@ -26,7 +26,7 @@ export function ProfileBoard({ children, label, busy = false }: Readonly<{
 }>) {
   return (
     <div className={styles.kit} data-kit="" data-profile-board="">
-      <div aria-busy={busy || undefined} aria-label={label} className={styles.wrap}>{children}</div>
+      <article inert={busy || undefined} aria-busy={busy || undefined} aria-label={label} className={styles.wrap}>{children}</article>
     </div>
   );
 }
@@ -103,7 +103,7 @@ export function ProfileRecord({
   sheet?: ReactNode;
 }>) {
   return (
-    <section className="k-card" aria-label="Your record">
+    <section className="k-card" aria-label="Trading record">
       <div className={styles.recTop}>
         <div>
           <div className={styles.lab}>{label}</div>
@@ -121,7 +121,7 @@ export function ProfileRecord({
 
 /** "To claim $32.00", then the action that takes it. */
 export function ProfileClaimRow({ total, action }: Readonly<{ total: ReactNode; action: ReactNode }>) {
-  return <><span className={styles.claimSpace}>To claim <b>{total}</b></span>{action}</>;
+  return <><span className={styles.claimSpace}>Presale claims <b>{total}</b></span>{action}</>;
 }
 
 /** The sections row: the tab switch, and the list's own switch beside it. */
@@ -137,13 +137,13 @@ const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "
  * one rather than the page building a different string per width.
  */
 function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null }>) {
-  const paid = coin.cost ? `in at ${coin.cost}` : null;
+  const paid = coin.cost ? `Cost ${coin.cost}` : null;
   const body = (
     <>
       <b>{coin.symbol}</b>
       {holding || paid ? (
         <span>
-          {holding ? <span className={styles.hold}>{holding}{paid ? " · " : null}</span> : null}
+          {holding ? <span className={paid ? styles.hold : undefined}>{holding}{paid ? " · " : null}</span> : null}
           {paid}
         </span>
       ) : null}

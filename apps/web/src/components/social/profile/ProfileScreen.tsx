@@ -11,7 +11,7 @@
  */
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { use, type ReactNode } from "react";
 
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { HoverTip } from "#web/components/blast-ui/kit/HoverTip.tsx";
@@ -20,13 +20,17 @@ import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
 import { BoltIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
-import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/profile-icons.tsx";
+import { GearIcon, MailIcon, PenIcon, ShareIcon } from "#web/components/blast-ui/blocks/profile/identity-actions.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CLAIMS_PATH, INVITES_PATH, SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
 import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
+import { WarmAccountSettingsContext } from "../settings/use-account-settings-sync";
+import type { PositionPortfolio } from "./ProfilePositions";
+import { useMutuals } from "./use-profile-data";
+import { mutualsLine } from "./profile-model";
 import { LockIcon } from "./ProfileIcons";
 import { ProfileConnectionStats } from "./ProfileConnectionStats";
 import { ProfileFollow } from "./ProfileFollow";
@@ -46,6 +50,8 @@ export type ProfileScreenData = Readonly<{
   retryPnl?: () => void;
   /** What is owed and not yet claimed, in dollars; null when nothing is owed or it cannot be read. */
   claimable?: string | null;
+  subcent?: number;
+  ownerPortfolio?: PositionPortfolio;
   hidden?: boolean;
   /** Whether this device may trade: Sell is off without it. */
   trading?: boolean;
@@ -70,9 +76,10 @@ function Actions({ own, callsign, onEdit, onShare }: Readonly<{
 
 /** The three screens the profile keeps behind it, each with its own back bar. */
 function Doors() {
+  const warm = use(WarmAccountSettingsContext);
   return (
     <>
-      <KitButtonLink href={SETTINGS_PATH} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
+      <KitButtonLink href={SETTINGS_PATH} onFocus={warm} onPointerEnter={warm} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
       <KitButtonLink href={INVITES_PATH} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
       <KitButtonLink href={CLAIMS_PATH} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
     </>
@@ -85,6 +92,35 @@ function XLink({ handle }: Readonly<{ handle: string }>) {
     <a aria-label={`@${handle} on X (opens in a new tab)`} href={`https://x.com/${encodeURIComponent(handle)}`} rel="noopener noreferrer" target="_blank">
       <XLogo />
     </a>
+  );
+}
+
+function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
+  const result = useMutuals(callsign, false);
+  return result.status === "ready" ? mutualsLine(result.value) : null;
+}
+
+function Identity({ loading, onEdit, onShare, own, profile }: Readonly<{
+  loading: boolean; onEdit: () => void; onShare: () => void; own: boolean; profile: ProfileScreenProfile;
+}>) {
+  const squatting = isUnverifiedAnsem(profile);
+  const name = personName(profile);
+  return (
+      <ProfileIdentity
+        actions={<Actions callsign={profile.callsign} onEdit={onEdit} onShare={onShare} own={own} />}
+        avatar={<AvatarBall decorative name={name || profile.callsign} size="xl" src={profile.avatar_url} toneKey={profile.callsign} />}
+        bio={profile.bio}
+        doors={own ? <Doors /> : null}
+        handle={profile.callsign}
+        mark={profile.verified && !squatting ? <AccountCheck /> : null}
+        name={loading ? name || "…" : name}
+        stats={<>
+          <ProfileConnectionStats own={own} profile={profile} />
+          {!own && !loading && !profile.private ? <Mutuals callsign={profile.callsign} /> : null}
+        </>}
+        tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
+        x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}
+      />
   );
 }
 
@@ -105,34 +141,22 @@ export function ProfileScreen({
   sheet?: ReactNode;
   loading?: boolean;
 }>) {
-  const { own, hidden = false, pnl = { status: "none" }, trading = false } = data;
+  const { own, hidden = false, pnl = { status: "none" } } = data;
   const name = personName(profile);
   const recordAllowed = own || (!profile.private && profile.portfolio_public);
   const closed = profile.private && !own;
-  const squatting = isUnverifiedAnsem(profile);
   return (
     <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
-      <ProfileIdentity
-        actions={<Actions callsign={profile.callsign} onEdit={onEdit} onShare={onShare} own={own} />}
-        avatar={<AvatarBall decorative name={name || profile.callsign} size="xl" src={profile.avatar_url} toneKey={profile.callsign} />}
-        bio={profile.bio}
-        doors={own ? <Doors /> : null}
-        handle={profile.callsign}
-        mark={profile.verified && !squatting ? <AccountCheck /> : null}
-        name={loading ? name || "…" : name}
-        stats={<ProfileConnectionStats own={own} profile={profile} />}
-        tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
-        x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}
-      />
+      <Identity loading={loading} onEdit={onEdit} onShare={onShare} own={own} profile={profile} />
       {closed ? (
         <PrivateNote />
       ) : (
         <>
-          {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+          {recordAllowed ? <ProfileRecordCard claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
           <ProfileSectionsCard
             callsign={profile.callsign}
             holdings={own
-              ? { kind: "own", trading }
+              ? { kind: "own", portfolio: data.ownerPortfolio, pnl, callsign: profile.callsign }
               : profile.portfolio_public ? { kind: "public", name, portfolio: data.publicPortfolio ?? { status: "none" } } : null}
             loading={loading}
             nowMs={nowMs}

@@ -62,14 +62,14 @@ export function AccountMenu({
       // Keyboard closes return to the avatar; pointer closes keep the clicked target's focus.
       finalFocus={(closeType) => closeType === "keyboard"}
     >
-      <BlastMenuItem nativeButton aria-label={`View ${handleText ?? "your"} profile`} className={clsx(styles.mitem, styles.acctMe)} disabled={switchingWallet} onClick={onProfile} render={<button type="button" />}>
+      <BlastMenuItem nativeButton aria-label={handleText ? "View " + handleText + " profile" : "Settings"} className={clsx(styles.mitem, styles.acctMe)} disabled={switchingWallet} onClick={onProfile} render={<button type="button" />}>
         <ShellAvatar size={40} viewer={viewer} />
         <span className={styles.mtext}>
           <b>
             <span className="nm">{viewer.displayName ?? viewer.callsign ?? "Your account"}</span>
             {viewer.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
           </b>
-          <span>{handleText ?? "View profile"}</span>
+          <span>{handleText ?? "Settings"}</span>
         </span>
         <ChevronIcon />
       </BlastMenuItem>

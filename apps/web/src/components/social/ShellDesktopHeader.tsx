@@ -110,7 +110,7 @@ function DesktopHeaderChrome({ trading, home, onAccountMenuOpen, signInHref, pro
       buy={extras.buy}
       guestMenu={preferences}
       lead={extras.lead}
-      money={home ? extras.money : live
+      money={home || extras.money ? extras.money : live
         ? <ShellMoney session={session} trading={trading} />
         : <ShellMoneyResting session={session} />}
       names={extras.names}
@@ -148,6 +148,12 @@ function ShellMoneyResting({ session }: Readonly<{ session: ShellDesktopHeaderPr
  * never mount on Home, where Home's own are already running.
  */
 function ShellMoney({ trading, session }: Readonly<{ trading: boolean; session: ShellDesktopHeaderProps["session"] }>) {
+  const { money, runners } = useShellMoney(trading, session);
+  return <>{money}{runners}</>;
+}
+
+/** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
+export function useShellMoney(trading: boolean, session: ShellDesktopHeaderProps["session"], positions = false) {
   const run = useShellActions();
   const [preset] = usePresetPrefs();
   const quickBuys = useQuickBuys();
@@ -159,9 +165,8 @@ function ShellMoney({ trading, session }: Readonly<{ trading: boolean; session: 
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
-  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading });
-  return <>
-    <ShellHeaderMoney
+  const portfolio = usePortfolio({ quick: preset, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
+  const money = <ShellHeaderMoney
       balances={walletReady ? balances : null}
       desktop={portfolio.desktop}
       loading={portfolio.state.status === "loading"}
@@ -169,8 +174,6 @@ function ShellMoney({ trading, session }: Readonly<{ trading: boolean; session: 
       preset={{ open: presetOpen, onOpenChange: setPresetOpen }}
       signedIn={signedIn}
       walletReady={walletReady}
-    />
-    {portfolio.runner}
-    {runner}
-  </>;
+    />;
+  return { portfolio, money, runners: <>{portfolio.runner}{runner}</> };
 }

@@ -85,7 +85,7 @@ export function ProfileFollowView({
       </KitButton>
       {error ? (
         <p className={styles.followError} role="alert">
-          {error} <button className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</button>
+          {error} <KitButton size="xs" variant="text" className={styles.followRetry} aria-label={`Retry follow action for @${callsign}`} onClick={onToggle} type="button">Retry</KitButton>
         </p>
       ) : null}
     </div>

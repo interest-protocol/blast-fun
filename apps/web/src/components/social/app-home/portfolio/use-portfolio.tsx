@@ -22,6 +22,7 @@ import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
@@ -111,6 +112,11 @@ export type PortfolioInput = Readonly<{
 export type Portfolio = Readonly<{
   positions: Positions;
   positionOwner: string | null;
+  hidden: boolean;
+  coins: readonly PortfolioCoin[] | null;
+  commitments: SocialPortfolio["commitments"] | null;
+  address: string | undefined;
+  retryHoldings: () => void;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
   state: PortfolioSummaryState;
   /** The header's balance and its drawer; null signed out or before the read. */
@@ -460,6 +466,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     state,
     positions,
     positionOwner: owner,
+    hidden,
+    address,
+    coins,
+    commitments: portfolio?.wallet_sync?.status === "ready" ? portfolio.commitments : null,
+    retryHoldings: () => { void refresh(); void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() }); },
     desktop,
     phone,
     quickSell,
@@ -542,7 +553,7 @@ function cashCoins(state: PortfolioSummaryState, hidden: boolean): readonly Desk
     .map(([pay, coin]) => cashCoinOf(pay, coin, hidden));
 }
 
-function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
+export function priceOf(prices: LivePrices, coin: PortfolioCoin): number | undefined {
   const type = coinKey(coin.coin_type);
   return type ? prices.get(type) : undefined;
 }
@@ -563,7 +574,7 @@ function useHoldings(input: Readonly<{
 }>) {
   const { token, demand, address, summary, summaryUpdatedAt } = input;
   const client = useAppQueryClient();
-  const wanted = Boolean(address) && demand.read && token !== undefined && summary !== null;
+  const wanted = Boolean(address) && demand.read && summary !== null;
   const currentWalletSync = (full: SocialPortfolio | undefined) => {
     const expected = summary?.wallet_sync;
     const received = full?.wallet_sync;
@@ -588,6 +599,7 @@ function useHoldings(input: Readonly<{
   const positions = useMemo<Positions>(() => {
     if (isError || summary?.wallet_sync?.status === "stale" || holdings?.wallet_sync?.status === "stale" || (summary?.wallet_sync?.status === "ready" && !wanted)) return "unavailable";
     if (!holdings || !holdingsReady) return "pending";
+    if (!holdings.coins) return "unavailable";
     return new Set((holdings.coins ?? []).filter(coin => BigInt(coin.balance) > BigInt(0)).map(coin => statKey(coin.coin_type)));
   }, [holdings, holdingsReady, isError, summary, wanted]);
   return { holdings, owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, positions };
@@ -609,7 +621,7 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
 }
 
 /** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
-function usePortfolioPrices(portfolio: SocialPortfolio | null): LivePrices {
+export function usePortfolioPrices(portfolio: SocialPortfolio | null): LivePrices {
   const wanted = portfolioPriceCoins(portfolio, coinKey).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
   const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);

@@ -139,9 +139,13 @@ test("the record headline carries the PnL with its scope, and the claim row only
   const owed = at(<ProfileScreen data={{ ...OWN, pnl, claimable: "32.00" }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
   assert.match(text(owed), /\+\$18\.40/);
   assert.match(text(owed), /Realized \+\$6\.20 · Unrealized \+\$12\.20/);
-  assert.match(text(owed), /To claim \$32\.00Claim/);
+  assert.match(text(owed), /Presale claims \$32\.00Claim/);
+  for (const data of [{ claimable: "0.00" }, { claimable: "32.00", hidden: true }, { claimable: null }]) {
+    const html = at(<ProfileScreen data={{ ...OWN, pnl, ...data }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
+    assert.doesNotMatch(text(html), /Presale claims|32\.00/);
+  }
   const nothing = at(<ProfileScreen data={{ ...OWN, pnl }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "kai" });
-  assert.doesNotMatch(text(nothing), /To claim/);
+  assert.doesNotMatch(text(nothing), /Presale claims/);
 });
 
 test("a visitor sees no record unless the account made its portfolio public", () => {

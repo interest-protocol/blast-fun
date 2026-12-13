@@ -1,0 +1,44 @@
+"use client";
+
+import { lazy, Suspense, useState } from "react";
+import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
+import { canCreatePnlCard, pnlFigure } from "./pnl-model";
+import { PnlCardLoading } from "./PnlCardLoading";
+
+const PnlCardSheet = lazy(() => import("./PnlCardSheet"));
+
+/** Never offer a closed card for a missing balance or for unaccounted transfers. */
+export function cardPositions(pnl: SocialPnl, coins: readonly PortfolioCoin[]) {
+  if (!pnl.history_complete || pnl.wallet_sync.status !== "ready") return [];
+  const balances = new Map(coins.map((coin) => [coin.coin_type, coin.balance]));
+  return pnl.assets.filter((asset) =>
+    canCreatePnlCard(asset) && asset.basis_usd !== null && asset.tracked_balance === (balances.get(asset.coin_type) ?? "0"));
+}
+
+export function PositionCards({ callsign, pnl, coins }: Readonly<{
+  callsign: string;
+  pnl: SocialPnl;
+  coins: readonly PortfolioCoin[];
+}>) {
+  const [selected, setSelected] = useState("");
+  const [card, setCard] = useState<PnlAsset | null>(null);
+  const assets = cardPositions(pnl, coins);
+  const current = assets.find((asset) => asset.coin_type === selected) ?? assets[0];
+  if (!current) return null;
+  const close = () => setCard(null);
+  return <ProfileListEnd>
+    <SelectField aria-label="Coin PnL since launch" value={current.coin_type} onChange={(event) => setSelected(event.target.value)}>
+      {assets.map((asset) => <option key={asset.coin_type} value={asset.coin_type}>
+        {asset.symbol} · {asset.tracked_balance === "0" ? "Closed" : "Open"} · {pnlFigure(asset.total_usd).text}
+      </option>)}
+    </SelectField>
+    <KitButton aria-haspopup="dialog" size="sm" onClick={() => setCard(current)}>Coin card</KitButton>
+    {card ? <Suspense fallback={<PnlCardLoading onClose={close} />}>
+      <PnlCardSheet card={{ callsign, asset: card, figures: card, wallet: true }} onClose={close} />
+    </Suspense> : null}
+  </ProfileListEnd>;
+}
