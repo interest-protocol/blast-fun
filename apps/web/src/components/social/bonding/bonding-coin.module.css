@@ -801,7 +801,7 @@
     background: var(--raised);
   }
   .dockDetails svg, .tradeDock .backLink svg { width: 1.25rem; height: 1.25rem; }
-  .page[data-bonding-coin] .tradeDock button { border-radius: 999px; }
+  .page[data-bonding-coin] .tradeDock button { border-radius: var(--r-lg); }
   .details[id] { scroll-margin-block-start: 5rem; }
 }
 

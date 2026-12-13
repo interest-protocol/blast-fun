@@ -573,14 +573,13 @@ function useTradersShown() {
 }
 
 /**
- * The coin page's chart: one row of controls, including the unit, range and Traders. A delayed
- * source's notice floats over the plot, so it never moves the page.
+ * The coin page's chart: one row of controls, including the unit, range and Traders.
+ * Status messages sit below the plot so they leave candles and volume visible.
  */
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const coin = useContext(ChartCoin);
   const phone = usePhoneLayout() && coin !== null;
   const [traders, setTraders] = useTradersShown();
-  const allVenues = useContext(ChartPeopleTrades) !== null;
   const { source, quoteUsd, marketCap, unitChoice, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
   return <CompactChartFrame head={<>
@@ -601,19 +600,25 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           onChange={unitChoice.onChange}
         />}
         {/* Held while the bars load, so the row never shifts when they arrive. */}
-        {phone && (geometry || loadingBars(view)) && <Button variant="ghost" size="lg" className={styles.phoneTraders}
-          aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></Button>}
-        {!phone && (geometry || loadingBars(view)) && <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
-          <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>
-          <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
-          <Switch checked={traders} onCheckedChange={setTraders} />
-        </label>}
+        {(geometry || loadingBars(view)) && <ChartTradersToggle phone={phone} traders={traders} setTraders={setTraders} />}
       </div>
     </>} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>;
+}
 
+function ChartTradersToggle({ phone, traders, setTraders }: Readonly<{
+  phone: boolean; traders: boolean; setTraders: (shown: boolean) => void;
+}>) {
+  const allVenues = useContext(ChartPeopleTrades) !== null;
+  if (phone) return <Button variant="ghost" size="lg" className={styles.phoneTraders}
+    aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders} onClick={() => setTraders(!traders)}><PeopleIcon /></Button>;
+  return <label className={styles.tradersToggle} data-all-venues={allVenues || undefined}>
+    <span className={styles.tradersIcon} aria-hidden="true"><PeopleIcon /></span>
+    <span className={styles.tradersLabel}>Traders{allVenues ? <small>{" "}All venues</small> : null}</span>
+    <Switch checked={traders} onCheckedChange={setTraders} />
+  </label>;
 }
 
 function CompactChartFrame({ head, notices, timing, children }: Readonly<{
