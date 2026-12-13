@@ -55,14 +55,26 @@
     0 0.75rem 1.5rem -0.5rem rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
 }
 
-/* The filters share the existing toolbar height. Remove the empty filter slot and let search shrink first. */
-[data-blast-ui] .toolbar[data-personal] { flex-wrap:nowrap; }
-.toolbar[data-personal] .slot { display:none; }
-.toolbar[data-personal] .tabs { min-width: 20rem; flex-shrink: 1; }
-[data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) { flex-shrink:1; min-width:9rem; }
-@media (max-width:1219px) {
-  .toolbar[data-personal] .tabs { min-width:16rem; }
-  [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) { min-width:2.5rem; }
+/* Start each flexible control at its minimum, so the toolbar wraps only when the
+   controls cannot fit. The sticky lane headers follow the measured toolbar height. */
+[data-blast-ui] .toolbar[data-personal] {
+  --tabs-min: 20rem;
+  --search-min: 9rem;
+  flex-wrap: wrap;
+  top: var(--shell-header-height, 4rem);
+}
+.toolbar[data-personal] .slot { display: none; }
+[data-blast-ui] .toolbar[data-personal] .tabs {
+  flex: 1.75 1 var(--tabs-min);
+  min-width: min(100%, var(--tabs-min));
+  max-width: 32.5rem;
+}
+[data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) {
+  flex: 1 1 var(--search-min);
+  min-width: var(--search-min);
+}
+@media (max-width: 1219px) {
+  [data-blast-ui] .toolbar[data-personal] { --tabs-min: 17.75rem; --search-min: 2.5rem; }
 }
 
 @media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
@@ -75,7 +87,6 @@
   }
 }
 @media (min-width:761px) and (max-width:1000px) {
-  [data-blast-ui] .toolbar[data-personal] .tabs { min-width:17.75rem; }
   [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) { flex:0 0 2.5rem; justify-content:center; padding:0; overflow:hidden; }
   [data-blast-ui] .toolbar[data-personal] > :global(.hm-srch.md) > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
   [data-blast-ui] .toolbar[data-personal] .actions { padding-left:0; }
@@ -89,6 +100,6 @@
 [data-blast-ui] .toolbar .tabs.tabs > button[aria-selected=true] { color: var(--pink-text); font-weight: 680; }
 @media (min-width:761px) and (max-width:840px) {
   [data-blast-ui] .toolbar:global(.hm-lhd), [data-blast-ui] .toolbar .actions { gap: .25rem; }
-  [data-blast-ui] .toolbar .tabs.tabs { min-width: 15rem; }
+  [data-blast-ui] .toolbar[data-personal] { --tabs-min: 15rem; }
   [data-blast-ui] .toolbar .tabs.tabs > button { padding-inline: .25rem; }
 }

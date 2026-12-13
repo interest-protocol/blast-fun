@@ -34,7 +34,7 @@ function launchFilter(column: AppHomeColumn, choice: LaneChoice): AppHomeLaneFil
 
 type BoardRead = Pick<ReturnType<typeof useHomeBoard>, "board" | "live" | "read" | "stats">;
 
-export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices) {
+export function useFilteredLaunches({ board, live, read: boardRead, stats }: BoardRead, choices: PhoneChoices, personalKey: string) {
   const client = useAppQueryClient();
   const filters: AppHomeFilters = Object.fromEntries(APP_HOME_COLUMNS.map((column) => {
     const filter = launchFilter(column, choices[column]);
@@ -70,7 +70,9 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
       retry: active ? read.refetch : boardRead.refetch,
     };
   };
-  // A successful retry must replace the unfiltered fallback even while ranking is paused.
-  const pauseKey = failed && !data ? `fallback:${path}` : path;
-  return { pauseKey, holdKey: data ? `${path}:${read.dataUpdatedAt}` : path, lanes, status };
+  // Only release the paused lane whose filters changed or whose fallback was replaced.
+  const pauseKey = (column: AppHomeColumn) =>
+    JSON.stringify([personalKey, filters[column], isFiltered(column) && failed && !data]);
+  const holdKey = JSON.stringify([personalKey, path, data && read.dataUpdatedAt]);
+  return { pauseKey, holdKey, lanes, status };
 }

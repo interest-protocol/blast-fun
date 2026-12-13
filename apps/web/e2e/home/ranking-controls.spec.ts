@@ -18,6 +18,15 @@ for (const frame of ["desktop", "phone"] as const) {
     await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
     await moon.locator('[data-side="buy"]').first().waitFor();
     assert.equal(await comet.isVisible(), false);
+    if (frame === "desktop") {
+      await page.getByRole("button", { name: "Filters for Bonding" }).click();
+      const dialog = page.getByRole("dialog", { name: "Filters for Bonding" });
+      await dialog.getByLabel("Market cap at least, dollars").fill("10K");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await home.row("SNOW").waitFor();
+      assert.equal(await comet.isVisible(), false, "filtering Bonding must not release paused New rows");
+    }
     await resume.press("Enter");
     await comet.waitFor();
   });
@@ -106,3 +115,22 @@ for (const frame of ["desktop", "phone"] as const) {
     }
   });
 }
+
+test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", async (t) => {
+  const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
+  await home.row("MOON").waitFor();
+  const { page } = home;
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+  for (const width of [1414, 1054, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    const outside = await page.locator(".hm-lhd:visible").evaluate((toolbar) => {
+      const bounds = toolbar.getBoundingClientRect();
+      return Array.from(toolbar.querySelectorAll("button")).filter(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.width && (rect.left < bounds.left - 1 || rect.right > bounds.right + 1);
+      }).map(button => button.getAttribute("aria-label") ?? button.textContent);
+    });
+    assert.deepEqual(outside, [], `toolbar at ${width}px`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  }
+});

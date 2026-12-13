@@ -19,6 +19,8 @@ export function useRankingPaused() {
 export function usePausedOrder<T>(rows: readonly T[] | null, group: string) {
   const paused = useRankingPaused();
   const [snapshot, setSnapshot] = useState<{ group: string; rows: readonly T[] } | null>(null);
+  // A sibling lane can refetch the shared response without changing this list's identity.
+  if (paused && rows === null && snapshot?.group === group) return null;
   if (!paused || !rows?.length) {
     if (snapshot) setSnapshot(null);
     return null;

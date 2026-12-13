@@ -495,7 +495,7 @@ export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | 
  * `after` ms of rest (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
  * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
  */
-export function useLaneHold(lanes: HomeLanes, filter: string, pauseKey: string) {
+export function useLaneHold(lanes: HomeLanes, filter: string, pauseKey: (column: AppHomeColumn) => string) {
   const [held, setHeld] = useState<HeldLane | null>(null);
   const [previousFilter, setPreviousFilter] = useState(filter);
   if (filter !== previousFilter) {
@@ -523,9 +523,9 @@ export function useLaneHold(lanes: HomeLanes, filter: string, pauseKey: string) 
     timer.current = window.setTimeout(release, TOUCH_RELEASE_MS);
   };
   useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
-  const newOrder = usePausedOrder(lanes.new, pauseKey);
-  const bondingOrder = usePausedOrder(lanes.graduating, pauseKey);
-  const graduatedOrder = usePausedOrder(lanes.graduated, pauseKey);
+  const newOrder = usePausedOrder(lanes.new, pauseKey("new"));
+  const bondingOrder = usePausedOrder(lanes.graduating, pauseKey("graduating"));
+  const graduatedOrder = usePausedOrder(lanes.graduated, pauseKey("graduated"));
   const orders = { new: newOrder, graduating: bondingOrder, graduated: graduatedOrder };
   const views = new Map<AppHomeColumn, ReturnType<typeof heldLane>>();
   const shown = { ...lanes };

@@ -186,10 +186,10 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const { choices, lane } = home;
   const lanePanel = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
-  const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);
   const lanes = personal.filter(filtered.lanes);
   const limit = shownRows("launches", presses);
-  const { held, hold, release, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key, filtered.pauseKey + personal.key);
+  const { held, hold, release, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey, filtered.pauseKey);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;

@@ -102,3 +102,16 @@
     animation: none;
   }
 }
+
+/* At large text sizes the rail leaves less room than a viewport query predicts.
+   Keep the account reachable even with a long preset or wallet balance. */
+[data-home] .bar { container: home-header / inline-size; }
+@container home-header (width < 32rem) {
+  [data-blast-ui] .bar .in {
+    padding-inline: .25rem;
+    column-gap: 0;
+    overflow-x: auto;
+  }
+  [data-blast-ui] .actions:global(.hd-r) { gap: .25rem; --header-gap: .25rem; }
+  .account { grid-template-columns: 6.75rem 2.25rem; }
+}

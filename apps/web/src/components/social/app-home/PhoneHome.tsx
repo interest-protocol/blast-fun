@@ -399,10 +399,10 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const { read, board, live, stats, staleLaneBoard, streamWord, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
-  const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
+  const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);
   const lanes = personal.filter(filtered.lanes);
 
-  const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key, filtered.pauseKey + personal.key);
+  const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey, filtered.pauseKey);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const [position, setPosition] = useState<number | null>(null);
   const [handle] = useState(() => Dialog.createHandle());
