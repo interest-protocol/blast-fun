@@ -153,8 +153,8 @@ type MarketFacts = Readonly<{
  *
  * Venue `"blast_curve"` is the curve itself, so there the curve's own word is the whole answer, and
  * a row with no curve to speak — a rank row — is not a pool. A live frame flips a graduating coin's
- * lifecycles and keeps `blast_curve` until the next read (`graduatedRow`, `app-home-live.ts`), so
- * that row's migrated curve is exactly how it says its pool is there.
+ * lifecycles and keeps `blast_curve` until the next read (`closedCurve`, `app-home-live.ts`). It can show
+ * the graduated state, but trade actions wait for a confirmed pool row.
  *
  * Any other migrator venue means a real pool: for an ecosystem coin that was never a Blast launch
  * as much as for one that graduated into it. It outranks a `curve` row that has not caught up,

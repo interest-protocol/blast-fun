@@ -392,9 +392,18 @@ export function launchRowOf(row: DiscoveryRow, window: HomeWindow, nowMs: number
   };
 }
 
-/** A curve row that migrated: it trades on its DEX now (the ⚡ opens Swap), and its ring is full. */
-function graduatedRow(coin: AppHomeCoin): AppHomeCoin {
-  return { ...coin, lifecycle: "migrated", tradable: true, curve: coin.curve ? { ...coin.curve, lifecycle: "migrated", progress_bps: 10_000 } : coin.curve, progress_bps: 10_000 };
+/**
+ * A lifecycle frame can close the curve, but it does not identify a swap pool.
+ * Only the subsequent indexed DEX row can enable Swap and subscribe to that pool.
+ */
+function closedCurve(coin: AppHomeCoin, stage: "migration_ready" | "migrated"): AppHomeCoin {
+  return {
+    ...coin,
+    ...(stage === "migrated" && { lifecycle: stage, pool_key: null }),
+    tradable: false,
+    curve: coin.curve ? { ...coin.curve, lifecycle: stage, progress_bps: 10_000 } : null,
+    progress_bps: 10_000,
+  };
 }
 
 export type Board = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[]>>;
@@ -688,7 +697,7 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     const live = stats.get(key)?.lifecycle;
     if (indexed === "migration_ready" || live === "migration_ready") ready.add(key);
     if (!graduated.has(key) && !movedIn.has(key) && (indexed === "migrated" || live === "migrated")) {
-      movedIn.set(key, graduatedRow(coin));
+      movedIn.set(key, closedCurve(coin, "migrated"));
     }
   }
   const filling = (coin: AppHomeCoin) => !graduated.has(keyOf(coin)) && !movedIn.has(keyOf(coin));
@@ -705,10 +714,11 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
   }
 
   const bonding = read.graduating.filter(filling).map((coin) => {
-    const stat = stats.get(keyOf(coin));
+    const key = keyOf(coin);
+    const closing = ready.has(key);
     return {
-      coin, coinType: coin.coin_type,
-      progressBps: ready.has(keyOf(coin)) ? 10_000 : currentProgress(coin, stat) ?? 0,
+      coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type,
+      progressBps: closing ? 10_000 : currentProgress(coin, stats.get(key)) ?? 0,
     };
   });
   return {

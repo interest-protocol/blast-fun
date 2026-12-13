@@ -227,7 +227,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
+  return <MarketPriceRow coinHeader priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
@@ -240,7 +240,7 @@ function PoolMarketPrice({ coinType, streamed, streamJoining, ...price }: Omit<P
 }>) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(coinType, streamed, price.units, read, streamJoining);
-  return <MarketPrice {...price} changeBps={changeBps} />;
+  return <MarketPrice {...price} coinType={coinType} changeBps={changeBps} />;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {

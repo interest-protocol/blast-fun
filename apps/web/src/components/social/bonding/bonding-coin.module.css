@@ -61,12 +61,14 @@
 .pressureRow b { color: var(--ink); font-weight: 650; }
 .pressureBuySide, .pressureSellSide { display: inline-flex; align-items: baseline; gap: .375rem; min-width: 0; }
 .pressureWallets { color: var(--muted); overflow-wrap: anywhere; }
+.pressureReserve { display: none; }
 /* Keep each wallet count under its side when the quote or a narrow phone
    leaves too little room to read both halves on one line. */
 @container (width < 21rem) {
   .pressureBuySide, .pressureSellSide { flex-wrap: wrap; row-gap: 0; }
   .pressureSellSide { justify-content: flex-end; text-align: end; }
   .pressureWallets { order: 1; flex-basis: 100%; }
+  .pressureReserve { display: block; }
 }
 .pressureNote { margin: 0; font-size: .6875rem; color: var(--muted); }
 
@@ -498,7 +500,7 @@
   .headerPrice, .headerPrice .marketPriceRow, .headerPrice .marketPrice { display: contents; }
   .headerPrice .quote { grid-area: price; justify-content: flex-end; text-align: end; gap: .125rem .375rem; }
   .headerPrice .quote strong { font-size: 1.5rem; }
-  .headerPrice .quote .priceChange { font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
+  .headerPrice .quote .priceChange { flex-basis: 100%; font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
   .headerPrice .marketPrice .capPrice { grid-area: unit; text-align: end; overflow-wrap: anywhere; font-size: .75rem; }
   .headerPrice .holderLine { grid-area: position; justify-content: space-between; }
   .headerPrice .marketPrice > :global([data-chart-last-trade]) { grid-area: trade; }

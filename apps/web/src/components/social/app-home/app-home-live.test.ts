@@ -12,6 +12,7 @@ import {
   poolFeedReady, rowPool, statArrival, streamHealth, TRAIL_STEP_MS, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type LiveStat,
 } from "./app-home-live.ts";
 import { liveFigures } from "./app-home-model.ts";
+import { rowBuy } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
 const ID = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
@@ -524,6 +525,25 @@ test("retained lane prices follow the same pool without promoting an HTTP curve 
   const board = liveBoard(read, [], retained);
   assert.deepEqual(board.graduated, []);
   assert.deepEqual(board.new.map(rowPool), read.new.map(rowPool));
+});
+
+test("a retained fallback can close the curve but only a confirmed DEX row can enable Swap", () => {
+  const curve = coin(2, { venue: "blast_curve", tradable: true, decimals: 9, name: "Coin" });
+  const read = { new: [curve], graduating: [curve], graduated: [] };
+  const buy = (row: AppHomeCoin) => rowBuy(row, { amount: "1", pay: "sui", slippageBps: 100 }, NOW, true, null);
+  const event = (lifecycle: string) => withLegacyPoolMetrics(new Map(), stats([[2, live({ lifecycle, progressBps: 10_000 })]]), true);
+  assert.equal(buy(curve)?.route, "curve");
+  const ready = liveBoard(read, [], event("migration_ready")).graduating[0]!;
+  assert.equal(buy(ready), null);
+  assert.equal(rowPool(ready), curve.pool_key, "keep listening for the migration");
+  const moved = event("migrated");
+  const waiting = liveBoard(read, [], moved).graduated[0]!;
+  assert.equal(rowPool(waiting), null, "never subscribe to the retired curve as the swap pool");
+  assert.equal(buy(waiting), null);
+  const confirmed = { ...curve, venue: "cetus", curve: null, lifecycle: "migrated", pool_key: `cetus:${ID(7)}` } as AppHomeCoin;
+  const joined = liveBoard({ ...read, graduated: [confirmed] }, [], moved);
+  assert.deepEqual(joined.graduated, [confirmed]);
+  assert.equal(buy(joined.graduated[0]!)?.route, "swap");
 });
 
 test("live board: migration-ready stays in Bonding and migration removes both copies", () => {

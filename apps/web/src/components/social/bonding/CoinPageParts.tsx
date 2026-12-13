@@ -149,11 +149,12 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode }>;
  * read its figure is a dash. Null once the rate read ends with no rate: the price leads. Left out on
  * a page with no supply, or none in circulation: the price alone.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
- * `holder`: the viewer's entry and P&L, grouped separately from market activity.
+ * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
+ * holder but keeps the price and holder together beside its independent currency controls.
  */
-export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, timing, reserveCurrency }: Readonly<{
+export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, coinHeader = false, timing, reserveCurrency }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
-  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; timing?: NumberTiming; reserveCurrency?: string;
+  activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
 }>) {
   const { amountsHidden } = useShellPrefs();
   const displayCurrency = useCoinPriceCurrency();
@@ -164,7 +165,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null, amountsHidden)}>
     {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(amountsHidden ? undefined : timing)}>
-      {hasPrice && <MarketFigures price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
+      {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} />}
       {activity}
     </div> : null}
     {quoteSymbol != null && <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
@@ -179,23 +180,34 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   </div>;
 }
 
-/** The headline figure (the market cap, or the price without one), its move, and the small price with the holder's line in its kept row. */
-function MarketFigures({ price, reserve, priceLabel, change, cap, holder }: Readonly<{
+/** Reserve a pending move beside a cap. A confirmed absence (null) needs no space. */
+function HeadlineChange({ cap, change, reserve }: Readonly<{
+  cap?: CapFigure | null; change?: PriceMoveLabel | null; reserve?: ReactNode;
+}>) {
+  if (!change && !(cap && change === undefined)) return null;
+  return <PriceChange change={change} held={reserve == null ? undefined : true} />;
+}
+
+/** The headline figure, its move and the secondary price. */
+function MarketFigures({ price, reserve, priceLabel, change, cap, holder, coinHeader }: Readonly<{
+  coinHeader: boolean;
   price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode;
 }>) {
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
   const headline = <>
-    <span className={styles.quoteLabel}>{cap ? "Market cap" : priceLabel}</span>
+    <span className={coinHeader ? styles.quoteLabel : undefined}>{cap ? "Market cap" : priceLabel}</span>
     <PriceSlot price={lead} reserve={leadReserve} />
-    {/* Beside a market cap, a move still on its way (undefined) keeps its space unseen, so the line does not wrap late; a known-absent one (null) holds none. */}
-    {(change || (cap && change === undefined)) && <PriceChange change={change} held={leadReserve == null ? undefined : true} />}
+    <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
   const detail = cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
-    {cap && <><span className={holder ? undefined : "sr-only"}>Price </span><PriceSlot price={price} reserve={reserve} /></>}
+    {cap && <>
+      <span className={coinHeader ? undefined : "sr-only"}>Price </span>
+      <PriceSlot price={price} reserve={reserve} />
+      {!coinHeader && holder}
+    </>}
   </span>;
-  // Sale charts keep their independent currency controls and flat figure layout.
-  if (!holder) return <>{headline}{detail}</>;
+  if (!coinHeader) return <>{headline}{detail}</>;
   return <><div className={styles.quote}>{headline}</div>{detail}{cap && holder}</>;
 }
 
@@ -317,7 +329,9 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
   // whatever the font does.
   if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
     <div className={styles.pressureTrack} />
-    <p className={styles.pressureRow}><span>&nbsp;</span></p>
+    <p className={styles.pressureRow}>
+      <span>&nbsp;<span className={styles.pressureReserve}>&nbsp;</span></span>
+    </p>
   </div>;
   const total = pressure.bought + pressure.sold;
   const buyShare = Math.round((pressure.bought / total) * 100);
