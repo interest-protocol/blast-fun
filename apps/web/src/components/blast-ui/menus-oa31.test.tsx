@@ -233,7 +233,7 @@ test("background music keeps playing across navigation and tab switches until tu
   const navigate = await mount(t);
   // Home's dock carries its own sound control; every other page has the top bar's Audio menu.
   await navigate("/settings");
-  const openAudioMenu = () => press(document.querySelector<TestElement>('button[aria-label="Audio"]')!);
+  const openAudioMenu = () => press(document.querySelector<TestElement>('button[aria-label^="Sound, effects "]')!);
   const musicItem = () => document.querySelector<TestElement>('[role="switch"][aria-label="Background music"]')!;
   await openAudioMenu();
   await act(async () => { await import("./SoundMixer.tsx"); });

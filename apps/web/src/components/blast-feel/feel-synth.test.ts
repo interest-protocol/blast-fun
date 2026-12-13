@@ -237,3 +237,46 @@ test("sound never breaks the action: no audio, or audio that throws, is survivab
   assert.equal(throwing.started, false, "a factory that throws leaves the page quiet, not broken");
   throwing.dispose();
 });
+
+test("preview feedback follows the last voice and ignores an interrupted phrase's tail", () => {
+  const { context, oscillators } = fakeContext();
+  const synth = new FeelSynth(() => context);
+  const changes: string[] = [];
+  const ended = new Event("ended");
+  const latest = () => oscillators.reduce((a, b) => a.stopped! >= b.stopped! ? a : b);
+  synth.audition("Velvet", [{ kind: "buy" }, { kind: "sell" }], active => changes.push(`set ${active}`));
+  const tail = latest();
+  assert.ok(tail.onended);
+  oscillators.length = 0;
+  synth.audition("Classic", [{ kind: "tap" }], active => changes.push(`tap ${active}`));
+  tail.onended(ended);
+  assert.deepEqual(changes, ["set true", "set false", "tap true"]);
+  latest().onended?.(ended);
+  synth.dispose();
+  assert.deepEqual(changes, ["set true", "set false", "tap true", "tap false"]);
+});
+
+test("previewing without playable voices never reports playback", () => {
+  const { context } = fakeContext({ failOscillator: true });
+  const synth = new FeelSynth(() => context);
+  synth.audition("Arcade", [{ kind: "tap" }], () => assert.fail("no oscillator started"));
+  synth.dispose();
+});
+
+test("a refused or superseded resume never starts a stale preview", async () => {
+  const { context, oscillators } = fakeContext({ state: "suspended" });
+  const resume = context.resume;
+  const synth = new FeelSynth(() => context);
+  const changes: boolean[] = [];
+  context.resume = () => Promise.reject(new Error("blocked"));
+  synth.audition("Anime", [{ kind: "buy" }], active => changes.push(active));
+  await new Promise<void>(resolve => queueMicrotask(resolve));
+  assert.equal(changes.length, 0);
+  assert.equal(oscillators.length, 0);
+  context.resume = resume;
+  synth.audition("Anime", [{ kind: "buy" }], active => changes.push(active));
+  synth.stopPreview();
+  await new Promise<void>(resolve => queueMicrotask(resolve));
+  assert.equal(changes.length, 0);
+  assert.equal(oscillators.length, 0);
+});
