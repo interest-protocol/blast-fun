@@ -126,7 +126,6 @@ export type Portfolio = Readonly<{
   /** The sell signer: render once, inside the shell (it reads the trade setup and wallet). */
   runner: ReactNode;
   liveMarks: readonly PortfolioCoin[];
-  valueTrend?: readonly number[];
   quickSell: (coinType: string) => QuickSellControl & { swapCoin?: ReturnType<typeof heldTradeCoin> };
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -471,8 +470,6 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     address,
     coins,
     commitments: readyCommitments(portfolio),
-    // This series belongs only to the whole-account card, including days before a wallet change.
-    valueTrend: portfolio?.trend?.points.map(point => Number(point.value_usd)),
     liveMarks,
     retryHoldings,
     desktop,

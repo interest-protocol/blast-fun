@@ -11,7 +11,7 @@ const event: HistoryEvent = {
   refund_atoms: null, usd_value: null, venue: "cetus",
 };
 const page = (next: string | null, id: string): AccountHistory => ({
-  scope: "blast_trades_and_presales", events: [{ ...event, id }], next,
+  scope: "blast_activity", events: [{ ...event, id }], next,
 });
 
 test("export follows each page and preserves atoms, unsafe symbols, missing values and UTC", async () => {
@@ -25,7 +25,7 @@ test("export follows each page and preserves atoms, unsafe symbols, missing valu
   assert.equal(lines.length, 4);
   assert.ok(lines[1]?.includes('"1970-01-01T00:00:01.000Z"'));
   assert.ok(lines[1]?.includes('"\' =sum(1,2)"""'));
-  assert.ok(lines[1]?.includes('"12345678909876543210999","9","USDC","2000000","","","cetus"'));
+  assert.ok(lines[1]?.includes('"12345678909876543210999","9","USDC","2000000","","","","","cetus"'));
   assert.ok(lines[2]?.endsWith('"last"'));
 });
 

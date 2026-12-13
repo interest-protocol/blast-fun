@@ -4,7 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { atomsGrouped, shortAddress } from "@blast/core/web/format.ts";
 import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { downloadBlob } from "#web/lib/download-blob.ts";
@@ -16,11 +16,24 @@ import { historyCsv, historyPage } from "./history";
 import { useAmountsHidden } from "./use-profile-data";
 import styles from "./Profile.module.css";
 
-const labels = { trade_buy: "Bought", trade_sell: "Sold", presale_claim: "Claimed", presale_commit: "Committed" };
+const labels = { trade_buy: "Bought", trade_sell: "Sold", presale_claim: "Claimed", presale_commit: "Committed", transfer_in: "Received", transfer_out: "Sent", reward_paid: "Reward paid" };
 const noToken = async () => null;
 
+function quantityOf(event: HistoryEvent) {
+  const tokens = event.coin_atoms && event.coin_atoms !== "0"
+    ? (event.decimals === null ? event.coin_atoms + " atoms" : atomsGrouped(event.coin_atoms, event.decimals)) + " " + event.symbol : null;
+  const quote = event.kind === "reward_paid" ? event.quote_atoms : event.refund_atoms;
+  if (!quote || quote === "0") return tokens;
+  const amount = event.quote_decimals == null ? quote + " atoms" : atomsGrouped(quote, event.quote_decimals);
+  const unit = event.quote_symbol || event.quote_type?.split("::").at(-1);
+  const payment = <>{event.kind === "presale_claim" ? "Refund " : ""}{amount} {unit}</>;
+  return tokens ? <>{tokens}<small>+ {payment}</small></> : payment;
+}
+
 function eventUsd(event: HistoryEvent) {
-  if (event.kind === "presale_claim") return null;
+  if (event.kind === "transfer_in" || event.kind === "transfer_out" || event.kind === "reward_paid" || event.kind === "presale_claim") {
+    return quantityOf(event);
+  }
   const amount = exactDecimal(event.usd_value);
   if (!amount) return "USD unavailable";
   const value = fixedExact(amount, 2);
@@ -33,7 +46,10 @@ function EventRow({ event }: Readonly<{ event: HistoryEvent }>) {
     <span><b>{labels[event.kind]} {event.symbol}</b>
       <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> · {shortAddress(event.wallet)}</small>
     </span>
-    <span>{eventUsd(event)}<small>{event.venue}</small></span>
+    <span>{eventUsd(event)}
+      <small>{event.counterparty ? (event.kind === "transfer_in" ? "From " : "To ") + shortAddress(event.counterparty)
+        : event.settlement === "gross" ? "Gross · " + (event.venue ?? "Trade") : event.venue}</small>
+    </span>
   </li>;
 }
 
@@ -53,7 +69,7 @@ function ExportHistory() {
     try {
       const file = await historyCsv((cursor) => historyPage({ getAccessToken, signal: job.signal }, cursor), active);
       if (active()) {
-        downloadBlob(file, "blast-trades-and-presales.csv");
+        downloadBlob(file, "blast-history.csv");
         setStatus("ready");
       }
     } catch {
@@ -89,7 +105,9 @@ export function ProfileHistory() {
   if (!history.data) return <ProfileListNote>Reading history…</ProfileListNote>;
   const events = history.data.pages.flatMap((page) => page.events);
   return <>
-    <ProfileListNote>Blast trades and presales · All linked wallets. Transfers and other rewards are excluded.</ProfileListNote>
+    <ProfileListNote>All linked wallets · Trades, presales and paid holder rewards.
+      {history.data.pages[0]?.transfers_through ? " Includes confirmed direct transfers of Blast coins. Recent transfers may take a moment." : " Transfer history unavailable."}
+    </ProfileListNote>
     {events.length ? <ExportHistory key={scope} /> : <ProfileListNote>No indexed activity yet.</ProfileListNote>}
     <ul className={styles.historyList}>{events.map((event) => <EventRow key={event.id} event={event} />)}</ul>
     {history.hasNextPage ? <ProfileListEnd>

@@ -237,6 +237,16 @@ const NOTIFICATIONS = [
   { id: "2", kind: "fill" as const, title: "Meridian is 73% filled", sub: "You have 1,000 SUI in · 6h left", occurred_at_ms: NOW - 60 * 60_000, read: false, href: "/presale/mrdn", presale: { presale_id: WATCHLIST[3]!.presale_id, name: "Meridian", symbol: "MRDN", icon_url: "" }, actor: null },
 ];
 
+function useFixturePeriod() {
+  const [range, setRange] = useState<"1w" | "1m" | "all">("all");
+  const days = range === "1w" ? 7 : 30;
+  return { range, setRange, retry: noop, result: range === "all" ? { status: "none" as const } : {
+    status: "ready" as const, value: { period: range, start_ms: NOW - days * 86_400_000, end_ms: NOW,
+      realized_usd: "100.00", unrealized_change_usd: "-50.00", total_usd: "50.00", capital_usd: "150.00",
+      daily_usd: Array.from({ length: days + 1 }, (_, i) => (50 * i / days).toFixed(2)) },
+  } } as const;
+}
+
 /**
  * The profile board: `own-profile` is the viewer's own (Edit, Share, the three doors and the claim
  * row), `profile` is a visitor's view of the same account with its public portfolio, so the
@@ -244,6 +254,7 @@ const NOTIFICATIONS = [
  */
 function ProfileSurface({ surface, variant }: Readonly<{ surface: string; variant: string }>) {
   const own = surface === "own-profile";
+  const period = useFixturePeriod();
   const profile = {
     callsign: "kaimoreno",
     display_name: "Kai Moreno",
@@ -271,8 +282,8 @@ function ProfileSurface({ surface, variant }: Readonly<{ surface: string; varian
   return <SignedIn><ProfileScreen
     data={{
       own,
+      period: own ? period : undefined,
       ownerPortfolio: own ? {
-        valueTrend: [970, 920, 928, 915, 893, 889, 850, 811, 826, 814, 788, 792, 770, 800],
         coins: portfolio.coins,
         positions: variant === "error" ? "unavailable" : new Set<string>(),
         hidden: false,

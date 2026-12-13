@@ -15,7 +15,7 @@ import { shareProfile } from "./profile/share-profile";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
 import { useShellMoney } from "./ShellDesktopHeader";
-import { useAccountRecord, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
+import { useAccountRecord, usePeriodPnl, useAmountsHidden, useProfileOwnership, usePublicPortfolio, usePublicPnl, useWalletPnl } from "./profile/use-profile-data";
 import { ProfileSkeleton } from "./profile/ProfileSkeleton";
 import { useSocialViewer } from "./SignInGate";
 import { useSocialAccount } from "./use-social-account";
@@ -131,10 +131,11 @@ function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
   const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.liveMarks) } : snapshot;
   const record = useAccountRecord(portfolio.address, pnl);
   const rewards = portfolio.commitments;
+  const period = usePeriodPnl(Boolean(props.data.hidden));
   if (switchingWallet) return <ProfileSkeleton callsign={props.profile.callsign} nowMs={props.nowMs} own profile={props.profile} />;
   return <>
     <ProfileScreen {...props} key={portfolio.positionOwner} data={{
-      ...props.data, ownerPortfolio: portfolio,
+      ...props.data, ownerPortfolio: portfolio, period,
       walletPnl: pnl,
       pnl: portfolio.positions === "unavailable" && !portfolio.address && record.status === "none" ? { status: "error" } : record,
       retryPnl: record.status === "none" ? portfolio.retryHoldings : record.retry,

@@ -9,6 +9,7 @@ export type PnlCard = Readonly<{
   callsign: string;
   figures: PnlFigures;
   wallet?: boolean;
+  days?: 7 | 30;
   values?: readonly number[];
   period?: "Open trade" | "Last closed trade" | "Since launch";
   returnText?: string | null;
@@ -16,9 +17,9 @@ export type PnlCard = Readonly<{
   mark?: number;
 }>;
 
-export function pnlCardDescription({ callsign, figures, asset, wallet, period, returnText }: PnlCard): string {
+export function pnlCardDescription({ callsign, figures, asset, wallet, period, days, returnText }: PnlCard): string {
   if (asset && period) return `@${callsign} · $${asset.symbol} · ${period} · ${pnlFigure(figures.total_usd).text}${returnText ? " · " + returnText : ""}`;
-  return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL since launch ${pnlFigure(figures.total_usd).text}.${asset?.tracked_balance === "0" ? " Closed position." : ""}`;
+  return `@${callsign} · ${asset ? `$${asset.symbol}` : wallet ? "Wallet" : "Account"} PnL ${days ? days + " days" : "since launch"} ${pnlFigure(figures.total_usd).text}.${asset?.tracked_balance === "0" ? " Closed position." : ""}`;
 }
 
 // Inter 900 italic advances from Blast_social_cards_v2/source/pnl_card.js.
@@ -31,8 +32,8 @@ function width(text: string) {
   return [...text].reduce((sum, c) => sum + (widths[c] ?? .6), 0);
 }
 
-function identity(asset: PnlAsset | undefined, icon?: string) {
-  if (!asset) return '<text x="44" y="189" font-size="36" font-weight="800" letter-spacing=".02em">PORTFOLIO</text>';
+function identity(asset: PnlAsset | undefined, icon?: string, days?: 7 | 30) {
+  if (!asset) return `<text x="44" y="189" font-size="36" font-weight="800" letter-spacing=".02em">PORTFOLIO${days ? " · " + days + "D" : ""}</text>`;
   if (icon && !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(icon)) throw new Error("Use a prepared card image.");
   const image = icon
     ? `<image href="${icon}" x="44" y="150" width="52" height="52" preserveAspectRatio="xMidYMid slice" clip-path="url(#cic)"/>`
@@ -54,7 +55,7 @@ export function pnlCardSvg(card: PnlCard, options: { coinIcon?: string; fonts?: 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" fill="#F5F5F7">
     <defs>${fontCss(options.fonts)}${CARD_DEFS}${card.asset ? COIN_FADE : PORTFOLIO_FADE}</defs>
     ${FIELD}${chart(line, color, 44 + size * width(pct))}${LOCKUP}
-    ${identity(card.asset, options.coinIcon)}
+    ${identity(card.asset, options.coinIcon, card.days)}
     <text x="40" y="398" font-size="${size}" font-weight="900" font-style="italic" letter-spacing="-.04em" fill="${color}">${escapeSvgText(pct)}</text>
     <text x="44" y="486" font-size="${dollars}" letter-spacing="-.01em" font-weight="800">${total.text}</text>
     <text x="44" y="629" font-size="24" font-weight="700">@${escapeSvgText(card.callsign)}</text>

@@ -43,7 +43,7 @@
 }
 
 /* ---------- the record ---------- */
-.recTop { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.recTop { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
 .recTop > :first-child { min-width: 0; }
 .recTop > button { flex-shrink: 0; }
 .lab { text-wrap: balance; font-size: 0.8125rem; color: var(--muted); }

@@ -241,3 +241,8 @@ label.epAv { cursor: pointer; }
 }
 
 .overview:not([hidden]) { display: contents; }
+
+.range { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+@media (max-width: 40rem) {
+  .range { width: 100%; justify-content: space-between; }
+}

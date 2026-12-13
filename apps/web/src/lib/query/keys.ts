@@ -191,6 +191,7 @@ export const queryKeys = {
     portfolioRead: (workspaceScope?: string, summary = true) => [ROOT, "me", "portfolio", ...(workspaceScope ? ["workspace", workspaceScope] : []), ...(summary ? [] : ["holdings"])] as const,
     accountHistory: (scope: string) => [ROOT, "me", "portfolio", "activity", scope] as const,
     portfolioHistory: (range: string) => [ROOT, "me", "portfolio", "history", range] as const,
+    periodPnl: (scope: string, period: string) => [ROOT, "me", "portfolio", "pnl", "range", scope, period] as const,
     portfolioPnl: (scope: string) => [ROOT, "me", "portfolio", "pnl", "account-card", scope] as const,
     pnl: (wallet?: string) => wallet === undefined
       ? [ROOT, "me", "portfolio", "pnl"] as const

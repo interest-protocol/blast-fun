@@ -1,3 +1,4 @@
+import { addExact, exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { atomsGrouped, atomsValue, HIDDEN_AMOUNT, qty, usd } from "@blast/core/web/format.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import type {
@@ -45,6 +46,7 @@ export type RewardCoinView = Readonly<{
   usd: number | null;
   lastMs: number;
   /** Unpaid, by why it waits (the reward relay's record): `next` is queued for automatic delivery; `unpayable` is set aside after delivery failures. */
+  currentUsd?: SocialRewardCoin["current_usd"];
   waiting: Readonly<Record<WaitKind, RewardAmountsView | null>>;
 }>;
 
@@ -158,7 +160,8 @@ export function rewardCoins(
       rounds: coin.rounds,
       payouts: coin.payouts,
       received,
-      usd:
+      currentUsd: coin.current_usd,
+      usd: coin.current_usd ? (coin.current_usd.received === null ? null : Number(coin.current_usd.received)) :
         (received.coin > 0 && coinPx === null) ||
         (received.quote > 0 && quotePx === null)
           ? null
@@ -214,7 +217,7 @@ export function rewardsView(
     latest: rewardPayouts(page.payouts, rewardCoinMeta(page.coins)),
   };
 }
-export type RewardsView = ReturnType<typeof rewardsView>;
+export type RewardsView = ReturnType<typeof rewardsView> & { waitingComplete?: boolean };
 
 /* ---------------- strings ---------------- */
 
@@ -260,6 +263,20 @@ export function exactAmountsText(amounts: RewardAmountsView, symbol: string, quo
 }
 
 /** What came in, across coins (the gate's `rwGrandTxt`): `≈ $76.73`, `≈ $72.46 + LUMN`, or every coin's amounts when no dollar figure is known. */
+/** Keep relay delivery and wallet action separate. Never total a partially priced group. */
+export function waitingTotal(coins: readonly RewardCoinView[], kind: WaitKind) {
+  const waiting = coins.filter(coin => coin.waiting[kind]);
+  if (!waiting.length) return null;
+  let sum = { n: 0n, scale: 0 };
+  for (const coin of waiting) {
+    const value = exactDecimal(coin.currentUsd?.[kind]);
+    if (value === null) return "USD unavailable";
+    sum = addExact(sum, value);
+  }
+  const text = fixedExact(sum, 2);
+  return sum.n > 0n && text === "0.00" ? "<$0.01" : "$" + groupDigits(text);
+}
+
 export function grandText(coins: readonly RewardCoinView[]): string {
   const known = coins.filter((coin) => coin.usd !== null);
   const unknown = coins.filter((coin) => coin.usd === null);

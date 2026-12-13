@@ -5,6 +5,9 @@ import { useCallback, useState } from "react";
 
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { fetchPeriodPnl } from "./pnl-client";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { loadableOf, useSeededQuery, type Loadable } from "#web/lib/query/seed.ts";
 import type { SocialMePresales, SocialProfileCalls, SocialProfileMutuals } from "@blast/core/web/contracts/profile-page.ts";
@@ -66,15 +69,38 @@ export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{
 
 /** The account record may reuse the selected wallet only when it is the entire linked set. */
 export function useAccountRecord(address: string | undefined, wallet: ReturnType<typeof useWalletPnl>): ReturnType<typeof useWalletPnl> {
-  const { account, status } = useSocialAccount();
+  const { account, status, refresh } = useSocialAccount();
   const viewer = useSocialViewer();
   const linked = account?.wallets ?? [];
   const single = linked.length === 1 && linked[0]?.address === address;
   const enabled = useHydrated() && !single && viewer.signedIn && !viewer.sessionPending && status === "ready" && linked.length > 0;
   const scope = linked.map(item => item.address).sort().join(",");
   const query = useQuery({ ...portfolioPnlQuery(viewer.getAccessToken ?? noToken, scope), enabled }, useAppQueryClient());
-  if (!enabled) return wallet;
+  if (status === "error") return { status: "error", retry: refresh };
+  if (status === "loading" || viewer.sessionPending) return { status: "loading", retry: refresh };
+  if (single && status === "ready" && viewer.signedIn) return wallet;
+  if (!enabled) return { status: "none", retry: refresh };
   return { ...loadableOf(query, true), retry: () => void query.refetch() };
+}
+
+/** Read historical marks only on explicit selection, never in the header or public profile. */
+export function usePeriodPnl(hidden: boolean) {
+  const [range, setRange] = useState<"1w" | "1m" | "all">("all");
+  const { account, status, refresh } = useSocialAccount();
+  const viewer = useSocialViewer();
+  const scope = account?.wallets.map(w => w.address).sort().join(",") ?? "";
+  const enabled = range !== "all" && !hidden && !!scope && status === "ready" && viewer.signedIn && !viewer.sessionPending;
+  const query = useQuery({
+    queryKey: queryKeys.me.periodPnl(scope, range),
+    queryFn: async ({ signal }) => {
+      if (range === "all") throw new Error("Use the account record for lifetime PnL");
+      return unwrapApiResult(await fetchPeriodPnl({ getAccessToken: viewer.getAccessToken ?? noToken, signal }, range));
+    },
+    enabled, staleTime: 60_000, refetchInterval: enabled ? 60_000 : false,
+  }, useAppQueryClient());
+  if (status === "error") return { range, setRange, result: { status: "error" as const }, retry: refresh };
+  if (status === "loading" || viewer.sessionPending) return { range, setRange, result: { status: "loading" as const }, retry: refresh };
+  return { range, setRange, result: loadableOf(query, enabled), retry: () => { if (enabled) void query.refetch(); } };
 }
 
 export function usePublicPnl(callsign: string, isPublic: boolean): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {

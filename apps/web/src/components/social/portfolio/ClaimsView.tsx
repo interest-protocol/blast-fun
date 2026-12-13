@@ -11,7 +11,7 @@ import type { SocialMePresales } from "@blast/core/web/contracts/profile-page.ts
 import { CreatorEarnings } from "../creator-earnings/CreatorEarnings";
 import type { CreatorEarningsRead } from "../creator-earnings/use-creator-earnings";
 import { RewardsSection } from "../rewards/RewardsPage";
-import type { RewardCoinView, RewardPayoutView } from "../rewards/rewards-model";
+import { waitingTotal, type RewardCoinView, type RewardPayoutView } from "../rewards/rewards-model";
 import { positionView, vestingView } from "../profile/profile-model";
 import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { projectClaimPosition } from "../claim/claim-projection";
@@ -43,6 +43,7 @@ export type ClaimsViewData = Readonly<{
 }>;
 
 export type ClaimRewards = Readonly<{
+  waitingComplete?: boolean;
   errorMessage?: string;
   status: "off" | "loading" | "ready" | "error";
   coins: readonly RewardCoinView[];
@@ -79,6 +80,7 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
       <EmptyState action={<Button onClick={data.retrySchedules}>Try again</Button>} role="alert" title="Couldn’t load your schedules" />
     ) : <ReceivedSchedules hasSchedule={data.vesting?.has_schedule === true} hidden={data.hidden} nowMs={nowMs} scope={data.scheduleScope} />}
     <ClaimsSection fold={organize} title="Holder rewards" count={data.rewards.status === "ready" ? data.rewards.coins.length : undefined} heading="pf-rewards">
+      {data.rewards.status === "ready" && !data.hidden ? <WaitingTotals coins={data.rewards.coins} complete={data.rewards.waitingComplete} /> : null}
       <RewardsSection data={{ ...data.rewards, mode: data.mode }} nowMs={nowMs} hidden={data.hidden} />
     </ClaimsSection>
     {earnings ? <ClaimsSection fold={organize} title="Creator earnings" count={earnings.status === "ready" && !earnings.more ? earnings.earnings.length + earnings.vestings.length : undefined}>
@@ -94,6 +96,18 @@ function ClaimsBody({ data, nowMs, claims }: Readonly<{ data: ClaimsViewData; no
         <LaunchesBody data={data} />
       </ClaimsSection>
     ) : null}
+  </div>;
+}
+
+function WaitingTotals({ coins, complete }: Readonly<{ coins: readonly RewardCoinView[]; complete?: boolean }>) {
+  if (complete === false) return <p>Pending reward totals unavailable.</p>;
+  const queued = waitingTotal(coins, "next");
+  const manual = waitingTotal(coins, "unpayable");
+  if (!queued && !manual) return null;
+  return <div className={styles.claimsPart}>
+    {queued ? <span>Queued for automatic delivery · <b>{queued}</b></span> : null}
+    {manual ? <span>Delivery failed · <b>{manual}</b></span> : null}
+    <small>Estimated at current prices across linked wallets</small>
   </div>;
 }
 

@@ -37,7 +37,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const hidden = useAmountsHidden();
   const rewards = useRewards();
   const creatorEarnings = useCreatorEarnings(active);
-  usePayoutToasts(rewards.view?.latest ?? null);
+  usePayoutToasts(rewards.view?.latest ?? null, hidden);
   const holdings = me.status === "ready" ? me.value : null;
   const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
   if (mode === "error") {
@@ -107,5 +107,5 @@ function walletRead(read: Read<Readonly<{ address: string | null }>>): CreatorWa
 }
 
 function rewardSectionData(rewards: ReturnType<typeof useRewards>) {
-  return { errorMessage: rewards.errorMessage, status: rewards.status, coins: rewards.view?.coins ?? [], latest: rewards.view?.latest ?? [], retry: rewards.retry };
+  return { errorMessage: rewards.errorMessage, status: rewards.status, coins: rewards.view?.coins ?? [], waitingComplete: rewards.view?.waitingComplete, latest: rewards.view?.latest ?? [], retry: rewards.retry };
 }

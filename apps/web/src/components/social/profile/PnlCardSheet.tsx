@@ -43,7 +43,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
   const image = rendered?.card === card && rendered.attempt === attempt ? rendered : null;
   const [status, setStatus] = useState("Creating PnL card…");
   const [sharing, setSharing] = useState(false);
-  const filename = `blast-pnl-${card.callsign}-${card.asset?.symbol ?? "since-launch"}`.replace(/[^a-z0-9_-]/gi, "_").slice(0, 160) + ".png";
+  const filename = `blast-pnl-${card.callsign}-${card.asset?.symbol ?? (card.days ? card.days + "d" : "since-launch")}`.replace(/[^a-z0-9_-]/gi, "_").slice(0, 160) + ".png";
 
   useEffect(() => () => { shareRequest.current?.abort(); }, []);
 
@@ -97,12 +97,12 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
 
   return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
     <SheetClose onClick={close} />
-    <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{card.asset ? `$${card.asset.symbol} · ${card.period ?? "Since launch"}` : card.wallet ? "Wallet · Blast launches" : "All linked wallets · Since launch"}</span>} />
+    <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{card.asset ? `$${card.asset.symbol} · ${card.period ?? "Since launch"}` : card.wallet ? "Wallet · Blast launches" : card.days ? "All linked wallets · " + card.days + " days" : "All linked wallets · Since launch"}</span>} />
     <p className={styles.pnlNote}>Share on X creates a public card link. Your portfolio settings stay the same.</p>
     <CardPreview card={card} failed={status === "Card could not render. Try again."} image={image} />
     <p className={styles.pnlNote}>
-      {card.returnText ? "Return on total purchases." : "Percentage unavailable without a verified cost."}
-      {card.values?.length ? " Line shows 30 days of account value, including deposits and wallet changes." : null}
+      {card.days ? "Return on opening value plus purchases." : card.returnText ? "Return on total purchases." : "Percentage unavailable without a verified cost."}
+      {card.values?.length ? " Line shows trading PnL over the selected period." : null}
     </p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
     <CardActions filename={filename} image={image} retry={() => { setStatus("Creating PnL card…"); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />

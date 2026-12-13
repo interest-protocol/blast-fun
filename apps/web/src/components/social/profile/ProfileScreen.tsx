@@ -29,7 +29,7 @@ import { ProfileFollow } from "./ProfileFollow";
 import { ProfileRecordCard } from "./ProfileRecordCard";
 import { ProfileSectionsCard, type ProfileHoldings } from "./ProfileTabs";
 import styles from "./Profile.module.css";
-import type { Loadable } from "./use-profile-data";
+import type { Loadable, usePeriodPnl } from "./use-profile-data";
 
 export type ProfileScreenProfile = Omit<SocialProfile, "as_of">;
 
@@ -39,6 +39,7 @@ export type ProfileScreenData = Readonly<{
   /** Another account's opt-in public portfolio; `none` on one's own profile, which reads its own. */
   publicPortfolio?: Loadable<SocialPortfolio>;
   pnl?: Loadable<SocialPnl>;
+  period?: ReturnType<typeof usePeriodPnl>;
   walletPnl?: Loadable<SocialPnl>;
   retryPnl?: () => void;
   retryPublic?: () => void;
@@ -155,7 +156,7 @@ export function ProfileScreen({
       ) : (
         <>
           <div hidden={!!tool} className={styles.overview}>
-            {recordAllowed ? <ProfileRecordCard valueTrend={data.ownerPortfolio?.valueTrend} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
+            {recordAllowed ? <ProfileRecordCard period={data.period} claimable={data.claimable ?? null} subcent={data.subcent} hidden={hidden} own={own} ownerCallsign={profile.callsign} pnl={pnl} retry={data.retryPnl} /> : null}
             <ProfileSectionsCard
               callsign={profile.callsign}
               holdings={holdingsFor(profile, data, pnl)}

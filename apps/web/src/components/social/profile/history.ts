@@ -16,14 +16,14 @@ function csvCell(value: string | null) {
 function row(event: HistoryEvent) {
   return [
     new Date(Number(event.timestamp_ms)).toISOString(), event.kind, event.wallet, event.symbol,
-    event.coin_type, event.coin_atoms, event.decimals?.toString() ?? null, event.quote_type, event.quote_atoms,
-    event.refund_atoms, event.usd_value, event.venue, event.digest, event.id,
+    event.coin_type, event.coin_atoms, event.decimals?.toString() ?? null, event.quote_type, event.quote_atoms, event.quote_decimals?.toString() ?? null, event.quote_symbol ?? null,
+    event.refund_atoms, event.usd_value, event.venue, event.digest, event.counterparty ?? null, event.settlement ?? null, event.id,
   ].map(csvCell).join(",");
 }
 
 /** Build only complete exports. Discard all pages on a refusal, an account switch or a repeated cursor. */
 export async function historyCsv(read: (before: string | null) => Promise<AccountHistory>, active: () => boolean) {
-  const chunks = ["Time UTC,Event,Wallet,Symbol,Coin type,Coin atoms,Coin decimals,Quote type,Quote atoms,Refund atoms,Event USD,Venue,Transaction,Event ID\r\n"];
+  const chunks = ["Time UTC,Event,Wallet,Symbol,Coin type,Coin atoms,Coin decimals,Quote type,Quote atoms,Quote decimals,Quote symbol,Refund atoms,Event USD,Venue,Transaction,Counterparty,Settlement,Event ID\r\n"];
   let cursor: string | null = null;
   const seen = new Set<string>();
   do {

@@ -275,7 +275,7 @@ function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token
 export function rewardsSummaryQuery(getAccessToken: Token, callsign: string) {
   return queryOptions({
     queryKey: queryKeys.me.rewards.summary(callsign),
-    queryFn: async () => unwrapApiResult(await fetchRewardsPage({ getAccessToken }, socialRewardsPath({ limit: 5 }))),
+    queryFn: async () => unwrapApiResult(await fetchRewardsPage({ getAccessToken }, socialRewardsPath({ limit: 5, currentUsd: true }))),
     staleTime: PORTFOLIO_STALE_MS,
   });
 }
