@@ -973,7 +973,7 @@ test("WAL has its own picker mark, coin amounts, and unchanged-amount notice", (
   const state = ready({ draft, quotes: offered, quoteOpen: true, cetusTiers: tiers, step: "raise" });
   const html = renderToStaticMarkup(<QuotePicker state={state} />);
   assert.deepEqual([...html.matchAll(/data-q="([^"]+)"/g)].map(match => match[1]), ["SUI", "USDC", "USDsui", "WAL"]);
-  assert.match(html, /9842075661773840743.png/);
+  assert.ok(html.includes('src="/blast-ui/coins/wal.webp"'));
   assert.match(html, /Target and prices in WAL/);
   const wal = quotes.find((quote) => quote.symbol === "WAL")!;
   for (const other of quotes.filter((quote) => quote.symbol !== "WAL")) {

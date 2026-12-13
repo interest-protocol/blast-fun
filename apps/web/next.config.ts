@@ -40,8 +40,7 @@ const nextConfig = (phase: string): NextConfig => ({
   outputFileTracingIncludes: {
     "/coin/*/share-image": [
       "../../packages/server/assets/launchpad/coin-share-background.jpg",
-      "./public/blast-ui/coins/{sui,usdc}.svg",
-      "./public/blast-ui/coins/v1-*.jpg",
+      "./public/blast-ui/coins/*.{svg,jpg,png,webp}",
       "../../packages/server/assets/mission-control/fonts/Inter-{Bold,ExtraBold,Black}.ttf",
     ],
   },

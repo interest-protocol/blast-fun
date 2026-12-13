@@ -41,6 +41,7 @@ export type DesktopBuy = Readonly<{
     symbol: string;
     name: string;
     logo?: string | null;
+    toneKey?: string;
     tone?: TileTone;
   }>;
   href: string;
@@ -235,7 +236,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
     ? `sold ${buy.coin.name} for ${buy.amount}`
     : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
   const token = <>
-    <Tile className={kitSlots.tickerCoin} size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.symbol} />
+    <Tile className={kitSlots.tickerCoin} size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.toneKey} />
     <b className="tk-t">{buy.coin.symbol}</b>
   </>;
   return (
