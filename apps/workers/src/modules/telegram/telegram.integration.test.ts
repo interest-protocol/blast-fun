@@ -39,8 +39,8 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
           { launch_id: launch, ...(side ? { real_quote_reserve: String(reserve * 1e9) } : {}) }]);
       if (side) await admin.query(`INSERT INTO blast_infra_fixture.activity
         (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
-         coin_type,quote_type,quote_amount,venue)
-        VALUES ($1,1,1,0,$2,'digest',$3,'market','user','user','ORBIT','SUI',24000000000,'blast_curve')`,
+         coin_type,quote_type,quote_amount,venue,usd_value)
+        VALUES ($1,1,1,0,$2,'digest',$3,'market','user','user','ORBIT','SUI',24000000000,'blast_curve',500.01)`,
         [cp, now + n, side]);
     };
     const advance = async (n: number) => {
@@ -63,6 +63,7 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     assert.equal((await step(1000)).claim, undefined);
     const milestone = (await step(6000)).claim!;
     assert.match(message(milestone.posts, now + 6000).text, /60%.*▰{6}▱{4}.*62%.*Bought · <b>24 SUI/s);
+    assert.match(message(milestone.posts, now + 6000).text, /🔥(?:🟢){6}🔥\nBought/);
     await finish(reader, config.feed, milestone, { status: "retry", wait: 12_000 }, now + 6000);
     assert.equal((await step(17_999)).claim, undefined);
     const retry = (await step(18_000)).claim!;

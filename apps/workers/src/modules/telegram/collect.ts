@@ -1,6 +1,6 @@
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { TINY_TRADE_USD } from "@blast/core/modules/social/contracts/coin-market.ts";
-import { tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
+import { tradeUnderUsdSql, tradeUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { priority, progress, project, type Row, type State } from "./events.ts";
 
 export type Tx = ModuleTransaction<"telegram">;
@@ -14,10 +14,10 @@ const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_s
     lpad(e.event_slot::text,10,'0'),lpad(e.part::text,10,'0')) AS source,
     e.timestamp_ms::text AS ms, p.pool_id AS launch, m.symbol, m.icon_url AS logo, e.event, e.opening,
     e.reserve, p.graduation_target::text AS target, e.side, e.amount, q.symbol AS quote,
-    e.quote_type AS "quoteType", q.decimals, e.dust
+    e.quote_type AS "quoteType", q.decimals, e.dust, e.usd
   FROM (
     SELECT checkpoint,tx_slot,event_slot,part,coalesce(l.timestamp_ms,t.timestamp_ms) AS timestamp_ms,
-      l.launch,l.event,l.opening,l.reserve,t.coin_type,t.side,t.amount,t.quote_type,t.dust
+      l.launch,l.event,l.opening,l.reserve,t.coin_type,t.side,t.amount,t.quote_type,t.dust,t.usd
     FROM (
       SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,payload->>'launch_id' AS launch,
         split_part(split_part(event_type,'::',3),'<',1) AS event,
@@ -28,7 +28,8 @@ const EVENTS = `SELECT concat_ws(':',lpad(e.checkpoint::text,19,'0'),lpad(e.tx_s
         AND split_part(event_type,'<',1) = ANY($4::text[])
     ) l FULL JOIN (
       SELECT checkpoint,tx_slot,event_slot,part,timestamp_ms,coin_type,kind AS side,
-        quote_amount::text AS amount,quote_type,${tradeUnderUsdSql("a", TINY_TRADE_USD)} AS dust
+        quote_amount::text AS amount,quote_type,${tradeUnderUsdSql("a", TINY_TRADE_USD)} AS dust,
+        floor(${tradeUsdSql("a")})::text AS usd
       FROM chain_read_v1.activity a
       WHERE checkpoint > $1 AND checkpoint <= $2 AND timestamp_ms >= $3
         AND presale_id IS NULL AND kind IN ('trade_buy','trade_sell')

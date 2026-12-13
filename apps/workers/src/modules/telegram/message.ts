@@ -10,11 +10,24 @@ function amount(trade: Trade): string {
   return `${BigInt(digits.slice(0, point)).toLocaleString("en-US")}${fraction ? "." + fraction : ""} ${unit}`;
 }
 
+// Each row fits a narrow Telegram bubble. Never turn recap volume into a big buy.
+function buyBurst(trade?: Trade): string {
+  const usd = trade?.side === "buy" ? trade.buyUsd ?? 0 : 0;
+  if (usd < 100) return "";
+  const green = "🟢".repeat(6);
+  if (usd >= 5000) return `🐋${green}🐋\n🚀${green}🚀\n🔥${green}🔥\n`;
+  if (usd >= 1000) return `🚀${green}🚀\n🔥${green}🔥\n`;
+  if (usd >= 500) return `🔥${green}🔥\n`;
+  return "🟢🟢🟢🟢\n";
+}
+
 function tradeText(trade: Trade, name?: string): string {
   const icon = { buy: "🟢", sell: "🔴", fill: "⚡" }[trade.side];
   const label = { buy: "Bought", sell: "Sold", fill: "Opening fill" }[trade.side];
   const value = amount(trade);
-  return `${icon} ${name ? `<b>${name}</b> · ` : ""}${label}${value ? " · <b>" + value + "</b>" : ""}`;
+  const burst = buyBurst(trade);
+  const marker = burst || icon + " ";
+  return `${marker}${name ? `<b>${name}</b> · ` : ""}${label}${value ? " · <b>" + value + "</b>" : ""}`;
 }
 
 function meter(bps: number): string {
@@ -38,7 +51,7 @@ function headline(post: Post, name: string): string {
     case "opening":
       return `🚀 <b>${name} just launched!</b>` +
         (kind === "opening" ? "\n⚡ Opening round" : "") +
-        (trade ? `\n\n🟢 First buy · <b>${amount(trade) || "confirmed"}</b>` : "");
+        (trade ? `\n\n${buyBurst(trade) || "🟢 "}First buy · <b>${amount(trade) || "confirmed"}</b>` : "");
     case "graduated": return `🎓 <b>${name} graduated!</b>\n\n🏁 Bonding curve complete · Migration confirmed`;
     case "level": return milestone(post, name, action);
     case "trade": {
@@ -64,7 +77,11 @@ function recap(posts: Post[], label: (post: Post) => string): string {
       const noun = side === "fill" ? "opening fill" : side;
       return [`${side === "buy" ? "🟢" : side === "sell" ? "🔴" : "⚡"} ${trades.length} ${noun}${trades.length === 1 ? "" : "s"}${total ? " · " + total : ""}`];
     });
-    lines.push(`<b>${label(group[0])}</b>\n${counts.join("\n")}`);
+    const largest = group.reduce<Trade | undefined>((best, { trade }) =>
+      (trade?.buyUsd ?? 0) > (best?.buyUsd ?? 0) ? trade : best, undefined);
+    const burst = buyBurst(largest);
+    const highlight = burst && largest ? `\n${burst}Large buy · <b>${amount(largest) || "confirmed"}</b>` : "";
+    lines.push(`<b>${label(group[0])}</b>\n${counts.join("\n")}${highlight}`);
   }
   if (coins.length > 3) lines.push(`+ ${coins.length - 3} more coins`);
   return `⚡ <b>${posts.length} trade${posts.length === 1 ? "" : "s"} on Blast</b>\n\n${lines.join("\n\n")}`;

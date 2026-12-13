@@ -68,6 +68,13 @@ transaction joins its announcement. Opening fills are identified separately.
 The settlement pot can move progress but is never a trader. Trades proven
 below the Home dust floor are hidden. Unpriced trades are still eligible.
 
+Buy alerts use the indexed USD value of a single purchase, including a first
+buy or a buy that crosses a milestone. At $100, $500, $1,000 and $5,000 the
+message shows 4, 8, 16 and 24 emojis respectively, at most eight per row.
+A recap can highlight one qualifying buy per featured coin. Cumulative volume,
+opening fills, sells and trades with unknown prices never trigger a burst.
+The extra emojis use the same message and notification settings.
+
 The SDK calculates progress from the post-trade reserve and target. An
 existing launch's first observation seeds its earlier peak from indexed buys.
 Only the highest newly crossed level posts at 60%, 90% or target reached.

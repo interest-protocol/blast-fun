@@ -17,6 +17,7 @@ export type Row = {
   quoteType: string | null;
   decimals: number | null;
   dust: boolean;
+  usd?: string | null;
 };
 
 export type State = { peak: number; progress: number; graduated: boolean };
@@ -26,6 +27,7 @@ export type Trade = {
   unit: string | null;
   decimals: number | null;
   asset: string | null;
+  buyUsd?: number;
 };
 export type Post = {
   source: string;
@@ -57,9 +59,10 @@ export function progress(reserve: string | null, target: string | null): number 
 // are opening fills, never another buy of the same pot.
 function tradeOf(row: Row): Trade | undefined {
   if (!row.side || row.dust) return;
-  const side = row.side === "trade_buy" ? "buy" : "sell";
+  const side = row.event === "OpeningRoundDelivered" ? "fill" : row.side === "trade_buy" ? "buy" : "sell";
+  const usd = Number(row.usd);
   return {
-    side: row.event === "OpeningRoundDelivered" ? "fill" : side,
+    side, buyUsd: side === "buy" && Number.isSafeInteger(usd) && usd > 0 ? usd : undefined,
     amount: row.amount, decimals: row.decimals, unit: ticker(row.quote), asset: row.quoteType,
   };
 }

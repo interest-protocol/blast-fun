@@ -206,3 +206,34 @@ test("photo preserves the topic, caption and buttons and only falls back on expl
   }, photo)).status, "uncertain");
   assert.equal(count, 1);
 });
+
+test("buy bursts scale with one confirmed USD value and fit a phone", () => {
+  const cases = [[99, 1], [100, 4], [499, 4], [500, 8], [999, 8], [1000, 16], [4999, 16], [5000, 24], [99999999, 24]];
+  for (const [usd, count] of cases) {
+    const row = { ...buy(1, 200), usd: String(usd) };
+    const body = message(project([row], new Map()), now);
+    assert.equal(body.text.match(/🟢|🔥|🚀|🐋/gu)?.length, count);
+    assert.ok(body.text.split("\n").every((line) => (line.match(/🟢|🔥|🚀|🐋/gu)?.length ?? 0) <= 8));
+    assert.match(body.text, /Bought · <b>24 SUI/);
+    assert.ok(body.disable_notification);
+  }
+  const large = { ...buy(1, 200), usd: "5000" };
+  for (const row of [{ ...large, usd: null }, { ...large, usd: "NaN" },
+    { ...large, event: "Sold", side: "trade_sell" }, { ...large, event: "OpeningRoundDelivered" }] as Row[]) {
+    assert.doesNotMatch(message(project([row], new Map()), now).text, /🐋|🚀|🔥|🟢🟢/);
+  }
+  const opening = project([{ ...large, event: "LaunchCreated", side: null, source: "1:1:0:0" }, large], new Map());
+  assert.match(message(opening, now).text, /🐋.*First buy/s);
+  assert.ok(message(opening, now).text.length < 1024);
+});
+
+test("recaps celebrate one large buy, never many small purchases added together", () => {
+  const small = Array.from({ length: 100 }, (_, i) => ({ ...buy(i, 1000), usd: "75" }));
+  assert.doesNotMatch(message(project(small, new Map()), now).text, /🐋|🚀|🔥|🟢🟢/);
+  const large = { ...buy(101, 1000), amount: "4500000000000", usd: "5000" };
+  const recap = message(project([...small, large], new Map()), now);
+  assert.match(recap.text, /101 buys · 6,900 SUI/);
+  assert.match(recap.text, /🐋.*Large buy · <b>4,500 SUI/s);
+  assert.equal(recap.text.match(/🐋/gu)?.length, 2);
+  assert.ok(recap.text.length < 4096);
+});
