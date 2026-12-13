@@ -32,7 +32,7 @@ import { fetchWallet, fetchWalletIdentity } from "./coins/coins-client";
 import { fetchUnreadCount } from "./notifications/notifications-client";
 import { fetchPortfolio, fetchPortfolioCoins } from "./portfolio-client";
 import { fetchMePresales, fetchMutuals, fetchProfileCalls, fetchProfileEdit, fetchPublicPortfolio } from "./profile/profile-client";
-import { fetchPnl, fetchPublicPnl } from "./profile/pnl-client";
+import { fetchPnl, fetchPublicPnl, fetchWalletPnl } from "./profile/pnl-client";
 import { fetchRewardsPage } from "./rewards/rewards-client";
 import { publicJson, publicJsonResponse } from "./public-json.ts";
 import { callSocialApi, type SocialResponseBody } from "./social-api.ts";
@@ -133,6 +133,15 @@ export function publicPortfolioQuery(callsign: string) {
     queryKey: queryKeys.profiles.read(callsign, "portfolio"),
     queryFn: async () => unwrapPublic(await fetchPublicPortfolio(callsign)),
     staleTime: PUBLIC_STALE_MS,
+  });
+}
+
+export function walletPnlQuery(getAccessToken: Token, address: string) {
+  return queryOptions({
+    queryKey: queryKeys.me.pnl(address),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchWalletPnl({ getAccessToken, signal }, address)),
+    staleTime: VIEWER_STALE_MS,
+    refetchInterval: (query) => pollInterval(60_000, query),
   });
 }
 

@@ -54,6 +54,9 @@ export const socialPnlSchema = z.strictObject({
   wallet_sync: pnlWalletSyncSchema,
 });
 
+/** The owner-only ?wallet= read echoes its scope so older account responses fail closed. */
+export const walletPnlSchema = socialPnlSchema.extend({ wallet: socialAddressSchema });
+
 export type SocialPnl = Readonly<Omit<z.infer<typeof socialPnlSchema>, "assets"> & {
   assets: readonly PnlAsset[];
 }>;
