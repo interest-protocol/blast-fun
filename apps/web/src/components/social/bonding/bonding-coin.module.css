@@ -921,6 +921,12 @@
     margin: 0;
     gap: 1rem .75rem;
   }
+  /* Keep six figures in two even rows when the market pane narrows beside Trade. */
+  @container (width < 44rem) {
+    .page[data-bonding-coin] .marketChart .marketStats .stats:has(> :nth-child(6):last-child) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
   .page[data-bonding-coin] .marketChart .marketStats .stats > div { grid-column: auto; }
   .page[data-bonding-coin] .marketChart .marketStats .stats dd { font-size: 1.25rem; font-weight: 650; }
   .page[data-bonding-coin] .marketChart .pressure { margin-top: .75rem; }
@@ -1033,6 +1039,12 @@
   background: var(--raised);
   padding: .625rem .75rem;
   border-radius: var(--r-inner);
+}
+.page[data-bonding-coin] .checkRows > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
 .page[data-bonding-coin] .checkRows dd { font-size: .9375rem; overflow-wrap: anywhere; }
 .page[data-bonding-coin] .checkRows [data-state="ok"] dd { color: var(--up); }
