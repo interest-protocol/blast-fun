@@ -411,7 +411,8 @@ for (const frame of ["phone", "desktop"] as const) {
       const bounds = await card.evaluate(node => {
         const { width, height, x, y } = node.getBoundingClientRect();
         const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect().right;
-        const offset = x + width / 2 - (document.documentElement.clientWidth + rail) / 2;
+        // The shell reserves a stable scrollbar gutter even when the form fits.
+        const offset = x + width / 2 - (document.body.getBoundingClientRect().right + rail) / 2;
         return { width, height, y, offset };
       });
       assert.ok(Math.abs(heights.get(width)! - bounds.height) < 4, `${width}: loading ${heights.get(width)}, ready ${bounds.height}`);

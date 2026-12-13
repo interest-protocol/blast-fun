@@ -50,7 +50,7 @@ test("use space first across web stylesheets", () => {
     "social/blast-mode/workspace/panels/CoinPanel.module.css short-screen gap .panel",
   ].map(entry => `components/${entry}`);
   const unexpected: string[] = [];
-  for (const file of readdirSync(src, { recursive: true })) {
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
     if (!file.endsWith(".css")) continue;
     for (const finding of concerns(readFileSync(new URL(file, src), "utf8"))) {
       const key = `${file} ${finding}`;
