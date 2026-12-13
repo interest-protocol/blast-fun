@@ -31,7 +31,7 @@ function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
   const isCurrent = useCallback(() => Date.now() < expiresAtMs, [expiresAtMs]);
   const current = useSyncExternalStore(subscribe, isCurrent, noExpiry);
   if (!current) return null;
-  const text = `${count > 0 ? "+" : "−"}${holdersText(Math.abs(count))} 5m`;
+  const text = `${count > 0 ? "+" : "−"}${holdersText(Math.abs(count))} in 5m`;
   const label = holderChangeLabel(count);
   return (
     <span className={styles.change} data-holder-change={count} data-direction={count > 0 ? "up" : "down"} title={label}>

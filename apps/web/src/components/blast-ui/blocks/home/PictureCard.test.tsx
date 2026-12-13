@@ -118,13 +118,18 @@ test("the card's Sell stays on touch screens, where a row's inline Sell hides", 
   }
 });
 
-test("the desktop card speaks recent holder change", async () => {
-  const coin = { ...byKey("HOLD"), holderChange: { count: 3, expiresAtMs: Date.now() + 60_000 } };
-  const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
-  const said = card.container.querySelector("[data-holder-change] .vh");
-  assert.ok(said, "the chip carries its sentence");
-  assert.equal(said.closest('[aria-hidden="true"]'), null, "and no hidden ancestor silences it");
-  await card.done();
+test("the desktop card separates the holder change from its time window", async () => {
+  for (const [count, text, label] of [[1, "+1 in 5m", "1 more holder over 5 minutes"], [-2, "−2 in 5m", "2 fewer holders over 5 minutes"]] as const) {
+    const coin = { ...byKey("HOLD"), holderChange: { count, expiresAtMs: Date.now() + 60_000 } };
+    const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
+    const change = card.container.querySelector("[data-holder-change]");
+    assert.equal(change?.querySelector('[aria-hidden="true"]')?.textContent, text);
+    const said = change?.querySelector(".vh");
+    assert.ok(said, "the chip carries its sentence");
+    assert.equal(said.textContent, label);
+    assert.equal(said.closest('[aria-hidden="true"]'), null, "and no hidden ancestor silences it");
+    await card.done();
+  }
 });
 
 test("a confirmed 0.0% shows with its window, and a missing change says why", async () => {
