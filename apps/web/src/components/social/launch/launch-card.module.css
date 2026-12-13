@@ -285,7 +285,7 @@
 }
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .advanced { border-block: 1px solid var(--hair); }
-.advanced .advToggle, .advanced .advRow {
+.advanced .advToggle, .card .advRow {
   --control-height: 3.375rem;
   --control-coarse-height: var(--control-height);
   --control-pad: 1rem;
@@ -297,9 +297,13 @@
   justify-content: space-between;
   color: var(--ink);
 }
-.advanced .advToggle { --control-pad: 0; }
+.advanced .advToggle, .options .advRow { --control-pad: 0; }
+.options .section { grid-column: 1 / -1; }
+.options .advRow { --control-height: 2.75rem; --control-gap: .5rem; }
+.options .advBody { margin-inline: 0; border-top: 0; padding-block: .25rem .75rem; }
+.options .advBody input { scroll-margin-block-end: calc(var(--shell-phone-nav-height, 0px) + 3rem); }
 .section { border-radius: var(--rd-l); transition: background var(--t1) var(--ease-std); }
-.section[data-expanded], .section:has(> [data-ending-style]) { background: var(--raised); }
+.advanced .section[data-expanded], .advanced .section:has(> [data-ending-style]) { background: var(--raised); }
 .section + .section { border-top: 1px solid var(--hair); }
 .advName { color: var(--ink); font-size: .9375rem; font-weight: 700; }
 .advValue {
@@ -314,8 +318,8 @@
 }
 .advValue[data-warning], .total[data-over] { color: var(--warn); font-weight: 650; }
 .advValue > svg { width: 1rem; height: 1rem; margin-right: .25rem; vertical-align: middle; }
-.advanced [data-ui-chevron] { transition: transform var(--t2) var(--ease-std); }
-.advanced [aria-expanded=true] > [data-ui-chevron] { transform: rotate(180deg); }
+:is(.advRow, .advToggle) [data-ui-chevron] { transition: transform var(--t2) var(--ease-std); }
+:is(.advRow, .advToggle)[aria-expanded=true] > [data-ui-chevron] { transform: rotate(180deg); }
 .advBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -331,8 +335,8 @@
 .fieldsLabel { align-self: center; font-size: .875rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
 .total { justify-self: end; font-size: .9375rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (hover: hover) and (pointer: fine) {
-  .section:has(.advRow:hover) { background: var(--raised); }
-  .advToggle:hover .advValue:not([data-warning]) { color: var(--ink); }
+  .advanced .section:has(.advRow:hover) { background: var(--raised); }
+  :is(.advToggle, .advRow):hover .advValue:not([data-warning]) { color: var(--ink); }
 }
 @container (max-width: 32rem) {
   .identity { grid-template-columns: 5.5rem minmax(0, 1fr); gap: .5rem 1rem; }
@@ -363,6 +367,7 @@
   .advanced .advRow, .advanced .advToggle { --control-gap: .375rem; }
 }
 @container (max-width: 20rem) {
+  .account { position: absolute; clip-path: inset(50%); }
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary > div:last-child { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
   .summary > div:nth-child(2) { text-align: end; }
@@ -380,14 +385,28 @@
   .pair { padding-block-start: .5rem; }
   .summary { padding-block-end: .5rem; }
 }
-@media (max-width: 560px) and (max-aspect-ratio: 9/19) {
+@media (max-width: 560px) and (min-height: 900px) {
   .options { gap: .75rem; }
   .card .pair { padding-block-start: .75rem; }
   .identity { row-gap: .25rem; }
   .summary { padding-block-end: .75rem; }
 }
+@media (max-width: 560px) and (max-height: 899px) {
+  .options { row-gap: .5rem; margin-block: -.5rem; }
+  .finish { gap: .25rem; }
+  .card .pair { padding-block-start: 0; border-top: 0; }
+  [data-blast-ui] .card:global(.k-card) { padding-block-start: .75rem; }
+  .advanced .advToggle, .advanced .waitRow { --control-height: 3.25rem; min-block-size: 3.25rem; }
+  .advanced .waitRow { height: 3.25rem; }
+  .summary { padding-block-end: .25rem; }
+}
+@media (max-height: 820px) and (min-width: 761px) {
+  .options { grid-template-columns: 1fr 1fr; column-gap: 2rem; align-items: start; }
+  .options .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 44%); }
+  .options .quantumName .detail { display: none; }
+}
 @media (max-height: 700px) and (min-width: 761px) {
-  .options, .finish { gap: .25rem; }
+  .options, .finish { row-gap: .25rem; }
 }
 @container (max-width: 19rem) {
   .seg .segButton { font-size: .8125rem; }
@@ -401,7 +420,7 @@
 @media (prefers-reduced-motion: reduce) {
   /* A reader who asked for less motion still gets an answer on the way down:
      the control dips instead of scaling (OA-31), never nothing at all. */
-  .advanced [data-ui-chevron] { transition: none; }
+  :is(.advRow, .advToggle) [data-ui-chevron] { transition: none; }
   .linkEditor { transition: opacity var(--t1); }
   .linkEditor:is([data-starting-style], [data-ending-style]) { transform: none; }
   .links .slot:active, .segButton:active, .coin:active, .advRow:active { transform: none; opacity: .7; }

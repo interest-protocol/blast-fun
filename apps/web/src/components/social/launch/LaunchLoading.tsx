@@ -39,6 +39,7 @@ export function LaunchLoadingFields() {
         ))}
       </dl>
       <div className={styles.options}>
+        <div className={styles.section}><SkeletonBox className={styles.waitInput} /></div>
         <div className={styles.buy}>
           <div className={styles.quantumName}><SkeletonText>First buy</SkeletonText></div>
           <SkeletonBox className={styles.waitInput} />

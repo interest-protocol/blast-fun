@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchFundingSchema, launchGasReserve, launchSigningPublishPlanSchema, type LaunchPostQuantumTerms, type LaunchPublishCoin, type LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { PublicError } from "#web/lib/errors.ts";
+import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sui-signing.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
@@ -195,6 +195,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
 
 /** The refusal's words for the creator. The draft and finished steps are always kept; the paused sheet's note says so, once. */
 export function refusalMessage(code: string, error: Readonly<Record<string, unknown>>): string {
+  if (code === "creator_x_not_found" || code === "creator_x_unavailable") return publicErrorCopy(code);
   if (code === "draft_incomplete") return "Finish the highlighted fields first.";
   if (code === "draft_published") return "This coin was already created, from this draft on another device. Finish there, or start a new launch.";
   if (code === "draft_conflict") return "This draft changed in another tab. Reload to see the latest version.";

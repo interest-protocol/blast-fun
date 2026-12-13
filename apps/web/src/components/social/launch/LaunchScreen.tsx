@@ -40,7 +40,7 @@ const OFF_LINES: Readonly<Record<string, string>> = {
 };
 
 /** The page's body: one card, or the state card that stands in for it. */
-export function StepBody({ state, creatorXAvailable, onLogo, reset }: Readonly<{ reset?: ReactNode; state: LaunchState; creatorXAvailable?: boolean; onLogo: (file: File) => void }>) {
+export function StepBody({ state, onLogo, reset }: Readonly<{ reset?: ReactNode; state: LaunchState; onLogo: (file: File) => void }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
@@ -52,7 +52,7 @@ export function StepBody({ state, creatorXAvailable, onLogo, reset }: Readonly<{
   }
   if (state.phase === "loading") return <LaunchLoadingFields />;
   if (!state.rules) return null;
-  return <LaunchCard reset={reset} creatorXAvailable={creatorXAvailable} form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
+  return <LaunchCard reset={reset} form={{ state, issues, rules: state.rules }} onLogo={onLogo} />;
 }
 
 /** The live minimum for non-SUI raise targets. */
@@ -348,7 +348,7 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>
             <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
-            <StepBody reset={reset} creatorXAvailable={context.creator_x_available} onLogo={(file) => void images.upload("logo", file)} state={state} />
+            <StepBody reset={reset} onLogo={(file) => void images.upload("logo", file)} state={state} />
           </div>
         </>
       )}

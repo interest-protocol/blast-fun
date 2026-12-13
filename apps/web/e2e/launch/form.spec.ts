@@ -121,6 +121,87 @@ for (const frame of ["phone", "desktop"] as const) {
   });
 }
 
+test("creator fees offer X before Advanced and preserve a separate recipient across reload", async t => {
+  const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, reducedMotion: true });
+  await page.setViewportSize({ width: 320, height: 680 });
+  const row = button(page, /^Creator fees/);
+  const recipient = field(page, "creator_fee_recipient");
+  await row.waitFor();
+  assert.match(await row.textContent() ?? "", /Your wallet or X account/);
+  await row.press("Enter");
+  await visibleAboveBar(recipient);
+  await page.keyboard.press("Tab");
+  assert.ok(await recipient.evaluate(node => node === document.activeElement));
+  assert.equal(await recipient.getAttribute("placeholder"), "Your wallet");
+  await recipient.fill("@bad-handle");
+  await recipient.blur();
+  assert.equal(await recipient.getAttribute("aria-invalid"), "true");
+  await visibleAboveBar(page.locator('[data-err="creator_fee_recipient"]'));
+  await row.click();
+  assert.match(await row.innerText(), /Check recipient/);
+  assert.equal(await button(page, /^Advanced/).getAttribute("aria-expanded"), "false");
+  await row.click();
+  const saved = page.waitForResponse(response => {
+    const request = response.request();
+    return request.method() === "PUT" && request.url().includes("/me/launches/") &&
+      request.postDataJSON()?.draft?.creator_fee_recipient === "@blastdotfun";
+  });
+  await recipient.fill("@blastdotfun");
+  await recipient.blur();
+  assert.equal(await recipient.getAttribute("aria-invalid"), null);
+  assert.equal((await saved).request().postDataJSON().draft.x_handle, "");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await button(page, /^Creator fees.*@blastdotfun/).waitFor();
+  await row.click();
+  assert.equal(await recipient.inputValue(), "@blastdotfun");
+  await recipient.fill("");
+  await row.click();
+  assert.match(await row.textContent() ?? "", /Your wallet/);
+  assert.deepEqual(wallet.requests(), []);
+});
+
+for (const changed of [false, true]) {
+  test(`rejected X recipient returns focus after the sheet closes (other tab changed recipient: ${changed})`, async t => {
+    const { page, wallet } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, reducedMotion: changed });
+    const settings = page.locator("[data-launch-page]");
+    const recipient = field(page, "creator_fee_recipient");
+    // The local fixture has no publish endpoint. Refuse every plan before any wallet request.
+    let attempts = 0;
+    await page.route("**/me/launches/*/publish*", route => {
+      attempts++;
+      return route.fulfill({ status: 422, json: { error: { code: "creator_x_not_found" } } });
+    });
+    await field(page, "name").fill("Northern Lights");
+    await field(page, "symbol").fill("GLOW");
+    await settings.locator('input[type="file"]').setInputFiles("public/blast-ui/coins/v1-wheels.jpg");
+    await button(page, /^Replace logo/).waitFor();
+    await button(page, /^Creator fees/).click();
+    const saved = page.waitForResponse(response => response.request().method() === "PUT" &&
+      response.url().includes("/me/launches/") && response.request().postDataJSON()?.draft?.creator_fee_recipient === "@alice");
+    await recipient.fill("@alice");
+    const stored = await (await saved).json();
+    if (changed) {
+      await page.route(url => /\/me\/launches\/[^/]+$/.test(url.pathname), route => route.request().method() === "GET"
+        ? route.fulfill({ json: { ...stored, version: stored.version + 1, draft: { ...stored.draft, creator_fee_recipient: "@bob" } } })
+        : route.fallback());
+    }
+    await settings.locator("[data-launch]").click();
+    await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
+    await visibleAboveBar(recipient);
+    assert.equal(await page.locator("[data-sheet-scrim]:visible").count(), 0);
+    assert.equal(await recipient.inputValue(), changed ? "@bob" : "@alice");
+    assert.equal(await recipient.getAttribute("aria-invalid"), changed ? null : "true");
+    assert.equal(await settings.getByText("X account @alice not found.").count(), changed ? 0 : 1);
+    assert.equal(attempts, 1);
+    if (!changed) {
+      await button(page, /^Retry launch$/).click();
+      await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
+      assert.equal(attempts, 2, "retry rechecks the same handle with the server");
+    }
+    assert.deepEqual(wallet.requests(), []);
+  });
+}
+
 test("keyboard and reduced motion: links, pair search, costs, preview and saved draft", async t => {
   const { page } = await openHome(t, { frame: "phone", path: "/launch", signedIn: true, theme: "light", reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 680 });
