@@ -61,6 +61,7 @@ function chips(options: readonly LaneFilterOption[]) {
  * Every choice applies as it is picked; Apply closes the sheet.
  */
 export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sort, onSort, rows = [], onRow, marketCap, verified, onReset }: PhoneFilterSheetProps) {
+  const applyRef = useRef<HTMLButtonElement>(null);
   const maxRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   if (!open && draft) setDraft(null);
@@ -73,8 +74,15 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
   const [opened, setOpened] = useState<Readonly<{ open: boolean; held: Readonly<Record<string, string>> }>>({ open: false, held: {} });
   if (opened.open !== open) setOpened({ open, held: open ? Object.fromEntries(rows.map((row) => [row.key, row.value])) : {} });
   return (
-    <KitSheet handle={handle} onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup initialFocus finalFocus>
+    <KitSheet handle={handle} onOpenChange={onOpenChange} open={open}
+      onOpenChangeComplete={(opened) => {
+        // A phone browser may leave focus on the trigger during the opening transition.
+        const apply = applyRef.current;
+        if (opened && apply && !apply.closest('[role="dialog"]')?.contains(document.activeElement)) {
+          apply.focus({ preventScroll: true });
+        }
+      }}>
+      <KitSheetPopup initialFocus={applyRef} finalFocus>
         <KitSheetHeader title="Filters" />
         <div className={styles.body}>
           {onTabs ? (
@@ -134,7 +142,7 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
         <div className="k-actions">
           {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}
           <KitSheetClose className="k-btn xl" disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
-          <Button className="k-btn pri xl" onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</Button>
+          <Button ref={applyRef} className="k-btn pri xl" onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</Button>
         </div>
       </KitSheetPopup>
     </KitSheet>

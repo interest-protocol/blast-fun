@@ -402,7 +402,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
   const lanes = personal.filter(filtered.lanes);
 
-  const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key);
+  const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key, filtered.pauseKey + personal.key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const [position, setPosition] = useState<number | null>(null);
   const [handle] = useState(() => Dialog.createHandle());
@@ -549,7 +549,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, tradeHistory, windo
     <ListCard
       empty={page.data || page.shownRank ? "Nothing trending yet" : page.failed ? "Trending did not load" : null}
       figuresOf={figuresOf} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} pops={pops}
-      rankGroup={`${order}:${page.motionVersion}`} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
+      rankGroup={order} motionVersion={page.motionVersion} rows={ordered} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={page.more}
@@ -585,7 +585,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
     {empty ? <FollowingEmpty onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : null}
       figuresOf={figuresOf} heading="Following" home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} pops={pops}
-      rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
+      rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} showChart={window === "24h"} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={read.all.length > want || read.unread}
@@ -600,7 +600,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, tradeHistory, windo
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, showChart }: Readonly<{
+function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading, balances, onBuy, loading, empty, more, rankGroup, motionVersion = 0, showChart }: Readonly<{
   heading: string;
   rows: readonly TrendingCoin[];
   figuresOf: (coin: AppHomeCoin) => LiveFigures;
@@ -615,11 +615,11 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   loading: boolean;
   empty: ReactNode;
   more?: ReactNode;
-  rankGroup?: string;
+  rankGroup: string;
+  motionVersion?: number;
   showChart?: boolean;
 }>) {
-  const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey, rankGroup ?? "");
-  const shown = rankGroup ? held : rows;
+  const { rows: shown, controls, paused, inactive } = useRankHold(rows, homeCoinKey, rankGroup);
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string) {
     if (!("activity" in row)) {
@@ -639,8 +639,8 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
-    rows: rankGroup ? <RankMotion group={rankGroup} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>
+    rows: <RankMotion group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} paused={paused} {...controls}>
       {nodes}
-    </RankMotion> : nodes,
+    </RankMotion>,
   }]} />;
 }

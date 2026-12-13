@@ -70,5 +70,5 @@ export function useFilteredLaunches({ board, live, read: boardRead, stats }: Boa
       retry: active ? read.refetch : boardRead.refetch,
     };
   };
-  return { holdKey: data ? `${path}:${read.dataUpdatedAt}` : path, lanes, status };
+  return { pauseKey: path, holdKey: data ? `${path}:${read.dataUpdatedAt}` : path, lanes, status };
 }

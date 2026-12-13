@@ -189,7 +189,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
   const lanes = personal.filter(filtered.lanes);
   const limit = shownRows("launches", presses);
-  const { held, hold, release, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key);
+  const { held, hold, release, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key, filtered.pauseKey + personal.key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
@@ -306,7 +306,7 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending): rows in one column, or cards. */
-function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, showEmptyDance = false }: Readonly<{
+function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, motionVersion, showEmptyDance = false }: Readonly<{
   label: string;
   rows: readonly TrendingCoin[];
   view: DesktopView;
@@ -318,10 +318,11 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
   loading: boolean;
   empty: ReactNode;
   showEmptyDance?: boolean;
-  rankGroup?: string;
+  rankGroup: string;
+  motionVersion: number;
 }>) {
-  const held = useRankHold(rows, homeCoinKey, rankGroup ?? "");
-  const rankedGrid = view === "grid" && rankGroup !== undefined;
+  const held = useRankHold(rows, homeCoinKey, rankGroup);
+  const rankedGrid = view === "grid";
   const shown = rankedGrid ? held.rows : rows;
   const standouts = listStandouts(rows, figuresOf, changeOf);
   const nodes = shown.map((row) => {
@@ -345,9 +346,9 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
       : <p className={`k-row-sub ${styles.note}`} role="status">{empty}</p>;
   }
   return view === "grid"
-    ? <DesktopCoinGrid label={label} ranking={rankGroup ? {
-      group: rankGroup, order: JSON.stringify(shown.map(homeCoinKey)), paused: held.paused, controls: held.controls,
-    } : undefined}>{nodes}</DesktopCoinGrid>
+    ? <DesktopCoinGrid label={label} ranking={{
+      group: `${rankGroup}:${motionVersion}`, order: JSON.stringify(shown.map(homeCoinKey)), paused: held.paused, controls: held.controls,
+    }}>{nodes}</DesktopCoinGrid>
     : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
 }
 
@@ -413,7 +414,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
     <TrendingDetailsNotice stale={page.rankStale} visible={page.failed && kept.some((row) => !("activity" in row))} />
     <TrendingList board={board} ctx={ctx} empty={trendingEmpty(entries.length > 0, page.failed && !page.shownRank)} figuresOf={figuresOf}
       label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
-      rankGroup={`${window}:${sort}:${page.motionVersion}`} showEmptyDance={!page.retry && !page.pending} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
+      rankGroup={JSON.stringify([window, sort, filter])} showEmptyDance={!page.retry && !page.pending} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
   </>;
@@ -442,7 +443,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
     {empty ? <FollowingEmpty onAll={onAll} why={empty} />
       : <TrendingList board={board} ctx={ctx} empty={read.state === "failed" ? <FollowingFailed error={read.error} /> : "No match"} figuresOf={figuresOf}
         label={`Coins your traders bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
-        rankGroup={`following:${window}:${sort}`} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
+        rankGroup={JSON.stringify(["following", read.callsign, window, sort, filter])} sort={shownSort} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
       pending={read.pending} retry={read.retryMore} shown={want} />
     <Retry key={read.callsign} failed={read.state === "failed"} fetching={read.fetching} name="Following" onRetry={read.refetch} />
@@ -499,12 +500,12 @@ function TrendingList({ ordered, board, view, window, figuresOf, pops, ctx, labe
   });
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);
   if (tableRows.length > 0 || wait) {
-    return <DesktopTrending label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending rankGroup={rankGroup} label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
       onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   }
-  return <CoinList changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
+  return <CoinList motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
     rows={cards} showEmptyDance={showEmptyDance} view={view} />;
 }
 

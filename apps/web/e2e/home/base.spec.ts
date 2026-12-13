@@ -251,7 +251,7 @@ for (const frame of FRAMES) {
       const last = await following.boundingBox();
       assert.ok(first && last);
       assert.ok(Math.abs(first.x + last.x + last.width - home.page.viewportSize()!.width) <= 2, "center the pair");
-      assert.ok(first.height <= 36 && last.x - first.x - first.width >= 7, "two compact, separate controls");
+      assert.ok(first.height === 44 && last.height === first.height && last.x - first.x - first.width >= 7, "two equal, separate touch targets");
     }
     // MOON is held and bought by a followed trader. PICO is neither.
     for (const [button, held, followed] of [[positions, true, false], [following, true, true], [positions, false, true], [following, false, false]] as const) {

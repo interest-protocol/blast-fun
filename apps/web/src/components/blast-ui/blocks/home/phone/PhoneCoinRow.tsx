@@ -22,7 +22,7 @@ import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, ty
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
-import { RowProgress } from "../RowProgress.tsx";
+import { progressLead } from "../RowProgress.tsx";
 
 /** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
 const SHAKE_MS = 650;
@@ -128,7 +128,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        <CoinMeta lead={!showAge && coin.progress !== null && !coin.activity?.firstBuy ? <RowProgress progress={coin.progress} /> : null}
+        <CoinMeta lead={progressLead(!showAge, coin.progress, coin.activity?.firstBuy)}
           pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>

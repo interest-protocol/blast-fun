@@ -35,6 +35,11 @@ test("phone: filters contain focus and keep an invalid range editable", async (t
     await page.keyboard.press(key);
     await dialog.locator(":focus").waitFor();
   }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.matches(".hm-flt"));
+  await trigger.press("Enter");
+  await dialog.locator(":focus").waitFor();
   const max = dialog.getByLabel("Max", { exact: true });
   await dialog.getByLabel("Min", { exact: true }).fill("100K");
   await max.fill("10K");

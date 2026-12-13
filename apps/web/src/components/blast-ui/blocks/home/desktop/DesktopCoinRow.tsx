@@ -22,7 +22,7 @@ import tradeStyles from "./DesktopQuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
-import { RowProgress } from "../RowProgress.tsx";
+import { progressLead } from "../RowProgress.tsx";
 
 export type DesktopLaneKey = "new" | "graduating" | "graduated";
 
@@ -101,7 +101,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           <CoinLinks className="lr2-so" coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
-        <CoinMeta lead={lane === "graduating" && coin.progress !== null && !coin.activity?.firstBuy ? <RowProgress progress={coin.progress} /> : null}
+        <CoinMeta lead={progressLead(lane === "graduating", coin.progress, coin.activity?.firstBuy)}
           pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
