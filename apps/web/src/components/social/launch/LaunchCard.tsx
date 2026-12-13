@@ -272,15 +272,14 @@ function keyedRecipients(rows: readonly LaunchRecipient[]): readonly { key: stri
 }
 
 function Unit({ symbol }: Readonly<{ symbol: string }>) {
-  return (
-    <span className={styles.unit} title={symbol}>
-      {symbol === "SUI" ? (
-        <><PayMark pay="sui" size={16} /><span className="sr-only">SUI</span></>
-      ) : (
-        <><QuoteMark size={18} symbol={symbol} />{symbol}</>
-      )}
-    </span>
-  );
+  if (symbol === "SUI") {
+    return (
+      <span className={styles.sui} title={symbol}>
+        <PayMark pay="sui" size={16} /><span className="sr-only">{symbol}</span>
+      </span>
+    );
+  }
+  return <span className={styles.unit} title={symbol}><QuoteMark size={18} symbol={symbol} />{symbol}</span>;
 }
 
 /** Only the body locks while publishing. Reading a setting or copying a recipient stays available. */

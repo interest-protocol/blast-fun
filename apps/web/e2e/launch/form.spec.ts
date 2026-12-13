@@ -47,6 +47,15 @@ for (const frame of ["phone", "desktop"] as const) {
     await units.nth(1).waitFor();
     assert.equal(await units.locator("svg").count(), 2);
     assert.deepEqual(await units.locator(".sr-only").allTextContents(), ["SUI", "SUI"]);
+    await page.evaluate(() => document.fonts.ready);
+    const offsets = await units.evaluateAll(marks => marks.map(mark => {
+      const amount = document.createRange();
+      amount.selectNodeContents(mark.closest("dd")!.firstChild!);
+      const digits = amount.getBoundingClientRect();
+      const drop = mark.querySelector("svg")!.getBoundingClientRect();
+      return drop.y + drop.height / 2 - (digits.y + digits.height / 2);
+    }));
+    assert.ok(offsets.every(offset => Math.abs(offset) <= 1), `SUI must align with FDV digits (offsets: ${offsets})`);
     assert.equal(await field(page, "first_buy").getAttribute("aria-label"), "Your first buy in SUI");
     await field(page, "name").fill("Northern Lights");
     await field(page, "symbol").fill("GLOW");
@@ -153,8 +162,10 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await button(page, /^Replace logo/).waitFor();
   assert.equal(await name.inputValue(), "Northern Lights");
   await button(page, /^Advanced/).click();
-  await button(page, /^Reset draft/).click();
+  const reset = button(page, /^Reset draft/);
+  await reset.click();
   await button(page, /^Upload logo/).waitFor();
+  await reset.waitFor({ state: "hidden" });
   assert.equal(await name.inputValue(), "");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await button(page, /^Replace logo/).waitFor();
