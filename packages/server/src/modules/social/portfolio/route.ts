@@ -3,7 +3,6 @@ import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
-import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { accountHistory } from "./account-history.ts";
 import { readPortfolioCoinPage } from "@blast/server/modules/social/portfolio/coin-page.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";

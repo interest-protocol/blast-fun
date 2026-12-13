@@ -244,3 +244,13 @@ label.epAv { cursor: pointer; }
   .page .follow { min-height: max(44px, 2.75rem); }
 }
 
+
+.historyList { list-style: none; padding: 0; margin: 0; }
+.historyRow { display: flex; justify-content: space-between; gap: .75rem; padding: .875rem; border-top: 1px solid var(--hair); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.historyRow > span:last-child { text-align: right; }
+.historyRow small { color: var(--muted); display: block; margin-top: .25rem; }
+
+.coinCardPicker { padding: .5rem; }
+@media (max-width: 380px) {
+  .coinCardPicker { flex-direction: column; align-items: stretch; }
+}

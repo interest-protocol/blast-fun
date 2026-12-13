@@ -10,6 +10,7 @@ import type { SocialProfile } from "@blast/core/web/contracts/profiles.ts";
 
 import { EditProfileSheet, type ProfilePreview } from "./profile/EditProfileSheet";
 import { ProfileScreen, type ProfileScreenProfile } from "./profile/ProfileScreen";
+import { markWallet } from "./profile/wallet-mark";
 import { shareProfile } from "./profile/share-profile";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { useAccountSwitchPending, useHeaderAccountState } from "./use-header-account-state";
@@ -64,8 +65,10 @@ export function ProfileView({
   const { own, pending } = useProfileOwnership(profile.callsign);
   const [editing, setEditing] = useState(false);
   const { confirmed, shown, setEdited, setPreview } = useEditedProfile(profile, own);
-  const portfolio = usePublicPortfolio(profile.callsign, !pending && !own && !profile.private && profile.portfolio_public);
-  const pnl = usePublicPnl(profile.callsign, !pending && !own && !profile.private && profile.portfolio_public);
+  const reading = !pending && !own && !profile.private && profile.portfolio_public;
+  const portfolio = usePublicPortfolio(profile.callsign, reading);
+  const pnl = usePublicPnl(profile.callsign, reading);
+  const unavailable = portfolio.status === "error" || pnl.status === "error";
   const hidden = useAmountsHidden();
   const api = { getAccessToken: viewer.getAccessToken ?? noToken };
   const Screen = own ? OwnerProfile : ProfileScreen;
@@ -77,9 +80,9 @@ export function ProfileView({
     <Screen
       data={{
         own,
-        publicPortfolio: portfolio,
-        pnl,
-        retryPnl: pnl.retry,
+        publicPortfolio: unavailable ? { status: "error" } : portfolio,
+        pnl: unavailable ? { status: "error" } : pnl,
+        retryPnl: () => { portfolio.retry(); pnl.retry(); },
         hidden,
         trading,
       }}
@@ -123,7 +126,8 @@ function OwnerProfile(props: ComponentProps<typeof ProfileScreen>) {
     accountState, switchingWallet, signedIn: true,
   }, true);
   usePublishHeaderExtras({ buy: null, money });
-  const pnl = useWalletPnl(portfolio.address);
+  const snapshot = useWalletPnl(portfolio.address);
+  const pnl = snapshot.status === "ready" ? { ...snapshot, value: markWallet(snapshot.value, portfolio.coins) } : snapshot;
   const rewards = portfolio.commitments;
   if (switchingWallet) return <ProfileSkeleton callsign={props.profile.callsign} nowMs={props.nowMs} own profile={props.profile} />;
   return <>

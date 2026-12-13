@@ -115,11 +115,12 @@ test("one's own profile: Edit and Share, the three doors, the record and the sec
   assert.match(html, /href="\/invites"/);
   assert.match(html, /href="\/portfolio\/claims"/);
   assert.match(text(html), /PnL · Blast launches, since launch/);
-  assert.match(text(html), /PositionsPosts/);
+  assert.match(text(html), /PositionsHistoryPosts/);
   // Someone else's: Follow and Share, no doors.
   const other = at(<ProfileScreen data={{ ...OWN, own: false }} nowMs={FIXTURE_NOW} onEdit={() => {}} onShare={() => {}} profile={KAI} />, { callsign: "mira" });
   assert.doesNotMatch(other, /href="\/settings"|href="\/invites"|href="\/portfolio\/claims"/);
   assert.match(text(other), /Share/);
+  assert.doesNotMatch(text(other), /History|Export CSV|Coin card/);
 });
 
 test("the record headline carries the PnL with its scope, and the claim row only when something is owed", () => {

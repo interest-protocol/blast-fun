@@ -8,6 +8,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { ProfileListEnd } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { canCreatePnlCard, pnlFigure } from "./pnl-model";
+import styles from "./Profile.module.css";
 import { PnlCardLoading } from "./PnlCardLoading";
 
 const PnlCardSheet = lazy(() => import("./PnlCardSheet"));
@@ -31,7 +32,7 @@ export function PositionCards({ callsign, pnl, coins }: Readonly<{
   const current = assets.find((asset) => asset.coin_type === selected) ?? assets[0];
   if (!current) return null;
   const close = () => setCard(null);
-  return <ProfileListEnd>
+  return <ProfileListEnd className={styles.coinCardPicker}>
     <SelectField aria-label="Coin PnL since launch" value={current.coin_type} onChange={(event) => setSelected(event.target.value)}>
       {assets.map((asset) => <option key={asset.coin_type} value={asset.coin_type}>
         {asset.symbol} · {asset.tracked_balance === "0" ? "Closed" : "Open"} · {pnlFigure(asset.total_usd).text}

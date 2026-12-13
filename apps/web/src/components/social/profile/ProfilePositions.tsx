@@ -99,11 +99,11 @@ export function OwnPositions({ portfolio, callsign, pnl }: Readonly<{ portfolio?
   /></>;
 }
 
-export function PublicPositions({ name, portfolio }: Readonly<{ name: string; portfolio: Loadable<SocialPortfolio> }>) {
+export function PublicPositions({ name, portfolio, hidden = false }: Readonly<{ name: string; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>) {
   const snapshot = portfolio.status === "ready" ? portfolio.value : null;
   const prices = usePortfolioPrices(snapshot);
   if (portfolio.status === "error" || snapshot?.coins === null) return <ProfileListNote>Their positions could not load.</ProfileListNote>;
   if (!snapshot?.coins) return <ProfileListNote>Reading their positions…</ProfileListNote>;
-  const coins = snapshot.coins.map((coin) => position(liveCoin(coin, priceOf(prices, coin)), false));
+  const coins = snapshot.coins.map((coin) => position(liveCoin(coin, priceOf(prices, coin)), hidden));
   return <PositionList coins={coins} empty={<ProfileListNote>{name} holds nothing right now.</ProfileListNote>} />;
 }

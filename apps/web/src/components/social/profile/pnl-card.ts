@@ -45,6 +45,7 @@ export function pnlCardTemplates(card: PnlCard) {
 }
 
 export function defaultPnlCardTemplate(card: PnlCard): PnlCardTemplate {
+  if (card.wallet) return "flight-report";
   const tone = pnlFigure(card.figures.total_usd).tone;
   if (tone === "up") return "money-printer";
   return tone === "down" ? "this-is-fine" : "flight-report";

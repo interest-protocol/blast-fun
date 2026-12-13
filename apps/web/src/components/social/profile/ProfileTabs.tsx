@@ -1,12 +1,6 @@
 "use client";
 
-/*
- * The profile's sections: Positions and Posts, your money and your social half on one screen.
- *
- * History -- trades, claims and transfers with Export CSV -- joins them when there is a read to
- * fill it: today the only trades read is per coin, so an account-wide list does not exist yet. A
- * tab that cannot answer is not drawn.
- */
+import { ProfileHistory } from "./ProfileHistory";
 import { useSyncExternalStore } from "react";
 
 import { SegTabs } from "#web/components/blast-ui/kit/Seg.tsx";
@@ -27,6 +21,7 @@ import type { Loadable } from "./use-profile-data";
 const PANEL = "profile-section";
 const TABS = [
   { value: "positions", label: "Positions", id: "profile-tab-positions", "aria-controls": PANEL },
+  { value: "history", label: "History", id: "profile-tab-history", "aria-controls": PANEL },
   { value: "posts", label: "Posts", id: "profile-tab-posts", "aria-controls": PANEL },
 ] as const;
 export type ProfileTab = (typeof TABS)[number]["value"];
@@ -34,7 +29,7 @@ export type ProfileTab = (typeof TABS)[number]["value"];
 /** Whose positions this page shows, and on whose terms; null when there are none to show. */
 export type ProfileHoldings =
   | Readonly<{ kind: "own"; portfolio?: PositionPortfolio; pnl: Loadable<SocialPnl>; callsign: string }>
-  | Readonly<{ kind: "public"; name: string; portfolio: Loadable<SocialPortfolio> }>;
+  | Readonly<{ kind: "public"; name: string; hidden?: boolean; portfolio: Loadable<SocialPortfolio> }>;
 
 /** The tab each profile was left on, for this visit (the route never carries it). */
 const remembered = new Map<string, ProfileTab>();
@@ -58,8 +53,8 @@ export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = 
 }>) {
   const first: ProfileTab = holdings ? "positions" : "posts";
   const saved = useSyncExternalStore(subscribe, () => remembered.get(callsign) ?? first, () => first);
-  const tab = !holdings && saved === "positions" ? "posts" : saved;
-  const shown = holdings ? TABS : TABS.filter((item) => item.value !== "positions");
+  const shown = TABS.filter((item) => item.value === "posts" || (item.value === "history" ? own : Boolean(holdings)));
+  const tab = shown.some((item) => item.value === saved) ? saved : first;
   // While the viewer is still being resolved the row keeps its shape but takes no press.
   const items = loading ? shown.map((item) => ({ ...item, disabled: true })) : shown;
   function select(next: ProfileTab) {
@@ -73,26 +68,7 @@ export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = 
         tabs={<SegTabs aria-label="Profile sections" fit items={items} onValueChange={select} value={tab} />}
       />
       <section aria-labelledby={`profile-tab-${tab}`} className="k-card list" id={PANEL} role="tabpanel" tabIndex={0}>
-        {/*
-          * While the route is still loading, the panel is a line in the list's own place rather
-          * than the live section: a skeleton that mounted the portfolio and the feed would open
-          * this page's reads before the page exists, and the first real frame draws the same line.
-          */}
-        {loading
-          ? <ProfileListNote>{tab === "positions" ? "Reading positions…" : "Reading posts…"}</ProfileListNote>
-          : tab === "positions" && holdings
-          ? <HoldingsList holdings={holdings} />
-          : (
-            <OwnProfileActivity value={own}>
-              <FeedList
-                empty={<EmptyState title="No posts yet" />}
-                endpoint={socialProfileItemsPath(callsign)}
-                heading={`@${callsign}'s posts`}
-                initial={null}
-                nowMs={nowMs}
-              />
-            </OwnProfileActivity>
-          )}
+        <SectionContent callsign={callsign} holdings={holdings} loading={loading} nowMs={nowMs} own={own} tab={tab} />
       </section>
     </>
   );
@@ -100,5 +76,24 @@ export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = 
 
 function HoldingsList({ holdings }: Readonly<{ holdings: ProfileHoldings }>) {
   return holdings.kind === "own" ? <OwnPositions portfolio={holdings.portfolio} pnl={holdings.pnl} callsign={holdings.callsign} />
-    : <PublicPositions name={holdings.name} portfolio={holdings.portfolio} />;
+    : <PublicPositions hidden={holdings.hidden} name={holdings.name} portfolio={holdings.portfolio} />;
+}
+
+function SectionContent({ callsign, holdings, loading, tab, nowMs, own }: Readonly<{
+  callsign: string; holdings: ProfileHoldings | null; loading: boolean; tab: ProfileTab; nowMs: number; own: boolean;
+}>) {
+  if (loading) return <ProfileListNote>Reading {tab}…</ProfileListNote>;
+  if (tab === "history" && own) return <ProfileHistory />;
+  if (tab === "positions" && holdings) return <HoldingsList holdings={holdings} />;
+  return (
+    <OwnProfileActivity value={own}>
+      <FeedList
+        empty={<EmptyState title="No posts yet" />}
+        endpoint={socialProfileItemsPath(callsign)}
+        heading={`@${callsign}'s posts`}
+        initial={null}
+        nowMs={nowMs}
+      />
+    </OwnProfileActivity>
+  );
 }

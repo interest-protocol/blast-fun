@@ -70,16 +70,12 @@ export function usePublicPnl(callsign: string, isPublic: boolean): Loadable<Soci
   return { ...loadableOf(query, enabled), retry };
 }
 
-/**
- * Another account's public portfolio (OA-10), the gold card's read while its
- * owner keeps it public; `none` otherwise. One's own is on `/portfolio`
- * (R3-74), so the own profile reads none (R3-76).
- */
-export function usePublicPortfolio(callsign: string, isPublic: boolean): Loadable<SocialPortfolio> {
-  const hydrated = useHydrated();
-  const query = useQuery({ ...publicPortfolioQuery(callsign), enabled: hydrated && isPublic, refetchInterval: 60_000 }, useAppQueryClient());
-  if (!hydrated) return { status: "none" };
-  return loadableOf(query, isPublic);
+/** Anonymous reads stay separate from the owner's authenticated queries. */
+export function usePublicPortfolio(callsign: string, isPublic: boolean) {
+  const enabled = useHydrated() && isPublic;
+  const query = useQuery({ ...publicPortfolioQuery(callsign), enabled, refetchInterval: 60_000 }, useAppQueryClient());
+  const retry = () => { if (enabled) void query.refetch(); };
+  return { ...loadableOf<SocialPortfolio>(query, enabled), retry };
 }
 
 /** "Followed by …": only for a signed-in viewer on someone else's profile. */

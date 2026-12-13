@@ -117,6 +117,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
   return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
     <SheetClose onClick={close} />
     <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{card.asset ? `$${card.asset.symbol} · Since launch` : card.wallet ? "Wallet · Blast launches" : "Account · Since launch"}</span>} />
+    <p className={styles.pnlNote}>Share on X creates a public card link. Your portfolio settings stay the same.</p>
     <CardPreview card={card} failed={status === "Card could not render. Try again."} image={image} />
     <fieldset className={styles.pnlCardTemplates} disabled={sharing}>
       <legend>Card style</legend>
@@ -136,9 +137,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
         </SelectField>
       </div>
     </div>
-    <p className={styles.pnlNote}>Sharing on X creates a public card link.</p>
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
-    <p className={styles.pnlNote}>Share on X creates a public image link. Your portfolio settings stay the same.</p>
     <CardActions filename={filename} image={image} retry={() => { setStatus("Creating PnL card…"); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
   </Sheet>;
 }
