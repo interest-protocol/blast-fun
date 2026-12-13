@@ -64,6 +64,7 @@ export function socialHomeRoutes(): ReturnType<typeof createSocialHomeRoutes> {
     shared: publicReadCache("social"),
     caches: homeReadCaches(),
     netFromSides: runtimeConfig().homeNetFromSides,
+    filteredBuilds: runtimeConfig().homeFilteredBuilds,
   }));
 }
 

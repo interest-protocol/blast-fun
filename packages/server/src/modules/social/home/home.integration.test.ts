@@ -151,6 +151,7 @@ type Fixture = Readonly<{
   replicaPool: Pool;
   discover(query?: string, options?: Readonly<{ trades?: boolean; headers?: Record<string, string> }>): Promise<Response>;
   appHome(query?: string): Promise<Response>;
+  appHomeInstance(database: () => ReadableDatabase): (query: string) => Promise<Response>;
   coins(query: string, options?: Readonly<{ trades?: boolean }>): Promise<Response>;
   thread(query: string): Promise<Response>;
   market(query: string): Promise<Response>;
@@ -351,6 +352,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
       replicaPool,
       discover: discoverWith(all, hidden),
       appHome: (query = "") => all.APP_HOME(get(`/api/app/home${query}`), testClient()),
+      appHomeInstance: (database) => {
+        const routes = createSocialHomeRoutes({ ...common, kit: kitWith(true), database, filteredBuilds: 1 });
+        return (query) => routes.APP_HOME(get(`/api/app/home${query}`), testClient());
+      },
       discoverInstance: (overrides) => discoverWith(
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(true) }),
         createSocialHomeRoutes({ ...common, ...overrides, kit: kitWith(false) }),
@@ -2544,6 +2549,49 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     const legacy = await read("");
     assert.equal(legacy.columns.new.length, APP_HOME_COLUMN_ROWS);
     assert.ok(Object.values(legacy.columns).flat().every((coin) => !coin.holder_observation && !coin.holder_baseline_5m && !coin.volume_5m));
+  }, { cached: true }));
+
+test("App Home bounds cold filtered builds across thresholds while shared and ordinary reads stay available", { skip, timeout: 60_000 }, () =>
+  withFixture(async ({ replica, appHomeInstance, forget }) => {
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let hold = false;
+    let fail = false;
+    const read = appHomeInstance(() => {
+      if (fail) throw new Error("fixture build failure");
+      if (!hold) return replica;
+      hold = false;
+      return {
+        async read(...args) {
+          entered.resolve();
+          await resume.promise;
+          return replica.read(...args);
+        },
+      };
+    });
+    const filtered = (cap: string) => `?window=24h&new_min_cap=${cap}`;
+    assert.equal((await read(filtered("10"))).status, 200);
+    hold = true;
+    const running = read(filtered("20"));
+    try {
+      await Promise.race([entered.promise, running.then(() => assert.fail("the cold load never reached the replica"))]);
+      // Block only assembly, not the shared bases other requests need. Now exercise a fleet-only hit.
+      forget();
+      const busy = await read(`${filtered("30")}&live_metrics=1`);
+      assert.equal(busy.status, 503);
+      assert.match(busy.headers.get("cache-control") ?? "", /no-store/);
+      assert.equal((await read(filtered("10.00"))).status, 200, "a shared hit does not need a slot");
+      assert.equal((await read("?window=24h")).status, 200, "ordinary Home never takes a filtered slot");
+    } finally {
+      resume.resolve();
+      await running;
+    }
+    assert.equal((await running).status, 200);
+    fail = true;
+    assert.ok((await read(filtered("40"))).status >= 500);
+    fail = false;
+    assert.equal((await read(filtered("40"))).status, 200, "a failed build frees its slot and does not poison the key");
+    assert.equal((await read(`${filtered("30")}&live_metrics=1`)).status, 200, "the rejected request is retryable");
   }, { cached: true }));
 
 test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>

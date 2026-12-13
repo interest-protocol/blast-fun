@@ -136,6 +136,8 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
  * sale from its migration: the `launched_ms` the facts read gives each, so
  * the age filter agrees with this cut. Catalog coins never launched here.
  * Test-SUI markets are cut before the limit, so they never take a place.
+ * Filtered App Home needs every recent curve before applying the cap floor.
+ * Its shared base excludes DEX pools and sales instead of cutting at 100.
  * Same columns as `homeCoinSources`; the per-coin reads see only these.
  */
 export const homeNewCoinSources = (from: string, recentCurves = false) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,

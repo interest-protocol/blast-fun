@@ -37,6 +37,11 @@ import { HOME_WINDOWS, type HomeWindow } from "./home.ts";
  * `live_metrics=1` adds indexed five-minute volume, holder observations or
  * baselines, and liquidity for a matched DEX pool when available. Missing
  * history, projection coverage or prices never imply a zero measurement.
+ * When an observation or baseline is present, `holders` and `holders_as_of_ms`
+ * refer to the last count committed by that market checkpoint. This can be
+ * older than the ordinary row, or null if the only count is ahead of the cut.
+ * Without either field the row retains its ordinary, unaligned holder read.
+ * A saturated filtered read returns a retryable 503 with no cached error.
  *
  * `hot` is the HOT flame, and the server alone decides it: a coin is hot when
  * its last five minutes carry enough separate buyers, dollars and trades, at
