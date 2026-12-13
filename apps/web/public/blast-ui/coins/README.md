@@ -1,8 +1,8 @@
 Curated coins draw the mark we host here, on every surface, so one coin wears one picture across
 Home, the portfolio, a coin page and a share card (`coinLogoUrl` in
 `src/components/blast-ui/coin-images.ts`). Every other coin keeps the icon its own chain metadata
-carries. A mark lands here when the published picture is unusable: these logos are served flattened
-onto an opaque square, and the round coin mark turns that square into a disc.
+carries. Host a mark here when the metadata image is outdated or its background clashes with the UI.
+The round coin mark clips each square image to a disc.
 
 The marks belong to their owners and are separate from the app's Apache 2.0 license. A CC0 licence
 covers a drawing, never the trademark it depicts.
@@ -22,8 +22,12 @@ covers a drawing, never the trademark it depicts.
   glyph is then set in white on a filled `#298DFF` disc, because lifted off its square it was the
   only outline mark in a list of solid ones and read as though it had not finished loading. It is
   thickened enough to hold its strokes at 28 px, the size a list row draws it. 192 px, quantised.
+- `wal.webp` — the official [WAL token icon](https://drive.google.com/file/d/1a9YCICqRcwly2Ou4HRNv-qVNM5KVxjxi/view)
+  from the [Walrus brand kit](https://drive.google.com/drive/folders/1rklvwojMC0NnpkunNySqLgXizHxcmazl)
+  (retrieved 2026-12-13). The full-color circle crop is resized to 512 px and encoded as WebP.
+  The previous image from Noodles still showed the old pixelated W.
 - `v1-*.jpg` — the four Blast V1 coins' own artwork, as uploaded by their creators.
 
-A coin whose issuer publishes a usable picture does not belong here: it costs us an edit whenever
-they rebrand. A new mark needs a line above, and nothing else: `coinShareLogo` reads any
-`/blast-ui/coins/` path from disk, and the app resolves it like any other.
+Prefer current, usable issuer images so rebrands can propagate automatically. For a hosted mark,
+record the source above and set the coin’s `logoUrl` in `core-coins.ts`. The app and
+`coinShareLogo` both use that path.

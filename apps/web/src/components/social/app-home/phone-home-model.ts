@@ -3,7 +3,6 @@
  * read and the filter button's name. The phone and desktop trees share the coin mapper
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
-import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 import { buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import type { TapeNames } from "../buy-alerts/tape-names";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -110,7 +109,7 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
-    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coinBrand(coin.coin_type)?.src ?? coin.icon_url },
+    coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
   };
 }
 

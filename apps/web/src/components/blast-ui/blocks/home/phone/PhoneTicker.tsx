@@ -33,7 +33,7 @@ export type PhoneTickerBuy = Readonly<{
   big: boolean;
   details?: string;
   fee?: string;
-  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; tone?: TileTone }>;
+  coin: Readonly<{ symbol: string; name: string; href: string; logo: string | null; toneKey?: string; tone?: TileTone }>;
 }>;
 
 /** A coin the slot names while no trade has landed: the board's order, its own move. */
@@ -175,7 +175,7 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
           {movers.map((mover) => (
             <li key={mover.key}>
               <Link aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={clsx("press", styles.mover)} href={mover.href}>
-                <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} />
+                <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
                 <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
                 {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
               </Link>
@@ -252,7 +252,7 @@ function TradeDetails({ trade }: Readonly<{ trade: TickerDetails | null }>) {
 function Line({ buy, className }: Readonly<{ buy: PhoneTickerBuy; className: string }>) {
   const sell = buy.verb === "sold";
   const token = <>
-    <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} />
+    <Tile size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.toneKey} />
     <b className={clsx("ticker", styles.symbol)} dir="auto">{buy.coin.symbol}</b>
   </>;
   return (

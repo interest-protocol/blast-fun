@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import { installTestDom } from "../../../../../../test/fixtures/social/test-dom.ts";
 import { PhoneTicker, type PhoneTickerBuy } from "./PhoneTicker.tsx";
@@ -12,6 +14,16 @@ const { document } = installTestDom();
 const named = (id: string, name: string): PhoneTickerBuy => ({
   id, who: { name, avatar: null }, verb: "bought", amount: 12, pay: "SUI", big: false,
   coin: { symbol: "ORBIT", name: "Orbit", href: "/coin/orbit", logo: null },
+});
+
+test("trades and movers use the hosted WAL mark only for the matching coin type", () => {
+  const logo = "https://example.test/issuer.png";
+  for (const [key, expected] of [[CREATE_WAL_QUOTE_TYPE, "/blast-ui/coins/wal.webp"], ["0x1::wal::WAL", logo]] as const) {
+    const coin = { symbol: "WAL", name: "Walrus", href: "/coin/wal", logo, toneKey: key };
+    const trade = renderToStaticMarkup(<PhoneTicker buy={{ ...named("1", "maya"), coin }} />);
+    const movers = renderToStaticMarkup(<PhoneTicker buy={null} movers={[{ ...coin, key, change: null }]} />);
+    for (const html of [trade, movers]) assert.ok(html.includes(`src="${expected}"`));
+  }
 });
 
 test("a name never survives the roll-out when the trader switches names off", async () => {
