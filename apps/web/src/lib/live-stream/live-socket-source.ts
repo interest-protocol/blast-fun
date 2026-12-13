@@ -44,6 +44,7 @@ function retryDelay(header: string | null): number {
 
 /** Drain (1012) and a full process (4503): the next ticket waits a random 1–9 s so tabs do not return together (under the hub's 10 s hello deadline). */
 const SPREAD_CLOSES = new Set([1012, 4503]);
+const POLICY_VIOLATION = 1008;
 const PER_ADDRESS_REFUSAL = 4429;
 
 export type LiveGrant = Readonly<{ url: string; ticket: string }>;
@@ -148,12 +149,13 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     try {
       grant = await deps.fetchTicket();
     } catch (error) {
-      if (closed) return;
       silent = false;
+      // The server's cooldown applies to the whole tab even after a handover.
       if (error instanceof TicketRefusal) {
         admissionWait(error.retryMs);
         return refuse();
       }
+      if (closed) return;
       fail();
       return emit("error", {});
     }
@@ -199,7 +201,7 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       socket = null;
       if (closed) return;
       if (named === null) rememberClose(code);
-      if (code !== PER_ADDRESS_REFUSAL && silent) fail(code >= 4000 || SPREAD_CLOSES.has(code));
+      if (code !== PER_ADDRESS_REFUSAL && silent) fail(code === POLICY_VIOLATION || code >= 4000 || SPREAD_CLOSES.has(code));
       silent = false;
       emit("error", {});
     };

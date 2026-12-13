@@ -391,3 +391,28 @@ test("ticket refusals and server retry deadlines stay outside the fast retry sch
   await settle();
   assert.deepEqual(probe.events, [["refused", "8000"]]);
 });
+
+test("three policy refusals keep the long wait even before a socket speaks", async () => {
+  const tab = harness(async () => GRANT, false, () => 0);
+  for (let i = 0; i < 3; i++) {
+    tab.open();
+    await settle();
+    tab.sockets.at(-1)!.onclose!({ code: 1008 });
+  }
+  const next = tab.open();
+  await settle();
+  assert.deepEqual(next.events, [["refused", String(LIVE_BACKOFF_MS)]]);
+});
+
+test("a late Retry-After still applies to the tab without notifying the closed source", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "Retry-After": "120" } }));
+  const tab = harness(() => fetchLiveTicket(), false, () => 0);
+  const old = tab.open();
+  old.source.close();
+  await settle();
+  assert.deepEqual(old.events, []);
+  tab.advance(1_000);
+  const next = tab.open();
+  await settle();
+  assert.deepEqual(next.events, [["refused", "119000"]]);
+});
