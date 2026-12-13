@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import { addDay, collect, market, type Identity, type Feed, type Tx } from "./collect.ts";
-import { current, type Post, type State } from "./events.ts";
+import { current, type Post, type QueuedPost, type State } from "./events.ts";
 import { choose } from "./message.ts";
 import type { Result } from "./delivery.ts";
 
@@ -19,7 +19,7 @@ async function reserve(tx: Tx, feed: Feed, cursor: Cursor, now: number): Promise
   // Never resend an expired claim. No network request runs inside this lock.
   await tx.write("telegram_posts", `UPDATE telegram_posts SET status='uncertain'
     WHERE feed=$1 AND status='sending' AND claimed_ms <= $2`, [feed, now - 30_000]);
-  const { rows } = await tx.read<State & { post: Post; attempts: number }>(
+  const { rows } = await tx.read<State & { post: QueuedPost; attempts: number }>(
     `SELECT q.post,q.attempts,l.graduated,l.peak,l.progress FROM telegram_posts q
      JOIN telegram_launches l USING(feed,launch) WHERE q.feed=$1 AND q.status='queued'
      ORDER BY q.priority,q.event_ms,q.source LIMIT 1000`, [feed]);

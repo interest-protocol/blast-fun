@@ -26,15 +26,13 @@ function quantity(trade: Trade) {
 }
 
 function tradeLines(trade: Trade, quote: string, ticker: string) {
-  const sold = trade.side === "sell";
   const units = quantity(trade);
   const usd = money(trade.usd);
   const value = quote && usd ? `${quote}  (${usd})` : quote || usd;
   const tokens = units && ticker ? `${units.toLocaleString("en-US", { maximumSignificantDigits: 9 })} ${ticker}` : "";
   const lines: string[] = [];
-  if (sold && tokens) lines.push(`📤 Sold  <b>${tokens}</b>`);
-  if (value) lines.push(`💵 ${sold ? "Received" : "Spent"}  <b>${value}</b>`);
-  if (!sold && tokens) lines.push(`🪙 Got  <b>${tokens}</b>`);
+  if (value) lines.push(`💵 Spent  <b>${value}</b>`);
+  if (tokens) lines.push(`🪙 Got  <b>${tokens}</b>`);
   return lines;
 }
 

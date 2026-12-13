@@ -7,7 +7,7 @@ import type { scene } from "./animation.ts";
 type Scene = NonNullable<ReturnType<typeof scene>>;
 const fonts = fileURLToPath(new URL("../../../../../packages/server/assets/mission-control/fonts/", import.meta.url));
 const art: Record<Scene, [string, string]> = {
-  launch: ["NEW LAUNCH", "#ffae52"], buy: ["BUY", "#54ffaa"], sell: ["SELL", "#ff799c"],
+  launch: ["NEW LAUNCH", "#ffae52"], buy: ["BUY", "#54ffaa"],
   whale: ["WHALE BUY", "#59dfff"], gold: ["WHALE BUY", "#ffcc58"],
   boost: ["BONDING", "#d9a1ff"], stretch: ["FINAL STRETCH", "#c5ff57"],
   target: ["TARGET HIT", "#ffd366"], graduated: ["GRADUATED", "#ffcf57"], dance: ["GRADUATED", "#ff87ed"],

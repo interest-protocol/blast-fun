@@ -22,8 +22,8 @@ function buyBurst(trade?: Trade): string {
 }
 
 function tradeText(trade: Trade): string {
-  const icon = { buy: "🟢", sell: "🔴", fill: "⚡" }[trade.side];
-  const label = { buy: "Bought", sell: "Sold", fill: "Opening fill" }[trade.side];
+  const icon = { buy: "🟢", fill: "⚡" }[trade.side];
+  const label = { buy: "Bought", fill: "Opening fill" }[trade.side];
   return buyBurst(trade).trimEnd() || `${icon} ${label}`;
 }
 
@@ -43,8 +43,8 @@ function milestone(post: Post, name: string, action: string) {
 function tradeHeadline(name: string, trade?: Trade, progress?: number): string {
   if (!trade) throw new Error("telegram.invalid_trade");
   const title = trade.side === "buy" && (trade.buyUsd ?? 0) >= 5000 ? "Whale buy!" :
-    { buy: "Buy!", sell: "Sell", fill: "Opening fill" }[trade.side];
-  const icon = { buy: "🟢", sell: "🔴", fill: "⚡" }[trade.side];
+    { buy: "Buy!", fill: "Opening fill" }[trade.side];
+  const icon = { buy: "🟢", fill: "⚡" }[trade.side];
   const burst = buyBurst(trade);
   return `${burst ? "" : icon + " "}<b>${name} · ${title}</b>` + (burst ? "\n" + burst.trimEnd() : "") +
     (progress !== undefined && progress < 10000 ? `\n${meter(progress)} to graduation` : "");
@@ -70,7 +70,7 @@ function recap(posts: Post[], label: (post: Post) => string): string {
   const coins = [...new Set(posts.map((post) => post.launch))];
   for (const id of coins.slice(0, 3)) {
     const group = posts.filter((post) => post.launch === id);
-    const counts = (["buy", "sell", "fill"] as const).flatMap((side) => {
+    const counts = (["buy", "fill"] as const).flatMap((side) => {
       const trades = group.flatMap(({ trade }) => trade?.side === side ? [trade] : []);
       if (!trades.length) return [];
       const first = trades[0];
@@ -78,7 +78,7 @@ function recap(posts: Post[], label: (post: Post) => string): string {
         t.decimals === first.decimals && amount(t));
       const total = same ? amount({ ...first, amount: trades.reduce((sum, t) => sum + BigInt(t.amount!), 0n).toString() }) : "";
       const noun = side === "fill" ? "opening fill" : side;
-      return [`${side === "buy" ? "🟢" : side === "sell" ? "🔴" : "⚡"} ${trades.length} ${noun}${trades.length === 1 ? "" : "s"}${total ? " · " + total : ""}`];
+      return [`${side === "buy" ? "🟢" : "⚡"} ${trades.length} ${noun}${trades.length === 1 ? "" : "s"}${total ? " · " + total : ""}`];
     });
     const largest = group.reduce<Trade | undefined>((best, { trade }) =>
       (trade?.buyUsd ?? 0) > (best?.buyUsd ?? 0) ? trade : best, undefined);

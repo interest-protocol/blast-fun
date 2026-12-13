@@ -55,7 +55,7 @@ current pass can finish before the database pool closes.
 ## Animation and logo settings
 
 For fresh single alerts, allow the bot to post animations. The worker combines
-one of [ten silent clips](../../packages/server/assets/telegram/) with an
+one of [nine active silent clips](../../packages/server/assets/telegram/) with an
 event panel rendered locally in Inter. The coin, event and available USD
 amount, market cap or actual curve percentage stay visible throughout the
 4.5-second loop. An invalid ticker falls back to the launch ID prefix.
@@ -87,7 +87,11 @@ watermark and never post pre-start history. Every two seconds, read up to
 128 complete checkpoints per transaction and catch up before sending.
 The two inputs join by native position. Launch events supply progress and
 lifecycle. Activity supplies trader-side amounts, including subsequent venue
-trades. Ambiguous pool mappings are skipped. The first purchase in a launch
+trades. Only purchases and opening fills appear in trade alerts and recaps.
+Sales still update curve progress and count toward total market volume.
+They cannot trigger milestone alerts. The worker marks pending sell posts
+from prior deployments as superseded before claiming a batch.
+Ambiguous pool mappings are skipped. The first purchase in a launch
 transaction joins its announcement. Opening fills are identified separately.
 The settlement pot can move progress but is never a trader. Trades proven
 below the Home dust floor are hidden. Unpriced trades are still eligible.
@@ -105,7 +109,7 @@ Buy alerts use the indexed USD value of a single purchase, including a first
 buy or a buy that crosses a milestone. At $100, $500, $1,000 and $5,000 the
 message shows 4, 8, 16 and 24 emojis respectively, at most eight per row.
 A recap can highlight one qualifying buy per featured coin. Cumulative volume,
-opening fills, sells and trades with unknown prices never trigger a burst.
+opening fills and trades with unknown prices never trigger a burst.
 The extra emojis use the same message and notification settings.
 
 The SDK calculates progress from the post-trade reserve and target. An

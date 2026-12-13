@@ -30,6 +30,23 @@ test("60 and 90 once, no rounding to graduation, and a reversal cancels the head
   assert.equal(progress("5999999999999999999", "10000000000000000000"), 5999);
 });
 
+test("sales update progress but never generate posts, milestones or recap totals", () => {
+  const states = new Map<string, State>();
+  const sale: Row = { ...buy(2, 5500), event: "Sold", side: "trade_sell", usd: "8500" };
+  const [milestone] = project([buy(1, 6200)], states);
+  assert.deepEqual(project([sale], states), []);
+  assert.deepEqual(states.get(launch), { peak: 6200, progress: 5500, graduated: false });
+  assert.equal(current(milestone, states.get(launch)!)?.kind, "trade");
+  assert.equal(project([buy(3, 6300)], states)[0].kind, "trade");
+  assert.deepEqual(project([{ ...sale, side: null, reserve: "9500" }], new Map()), []);
+  const venue: Row = { ...sale, event: null, reserve: null, venue: "cetus" };
+  assert.deepEqual(project([venue], new Map()), []);
+  const posts = project([buy(1, 500), sale, venue, buy(4, 5700)], new Map());
+  const recap = message(posts, now);
+  assert.match(recap.text, /2 trades on Blast.*2 buys · 48 SUI/s);
+  assert.doesNotMatch(recap.text, /sell|sold|🔴|🐋/i);
+});
+
 test("fold the first purchase, do not call the pot a buy, label fills and filter dust", () => {
   const first = buy(1, 200);
   const posts = project([
@@ -219,7 +236,7 @@ test("buy bursts scale with one confirmed USD value and fit a phone", () => {
   }
   const large = { ...buy(1, 200), usd: "5000" };
   for (const row of [{ ...large, usd: null }, { ...large, usd: "NaN" },
-    { ...large, event: "Sold", side: "trade_sell" }, { ...large, event: "OpeningRoundDelivered" }] as Row[]) {
+    { ...large, event: "OpeningRoundDelivered" }] as Row[]) {
     assert.doesNotMatch(message(project([row], new Map()), now).text, /🐋|🚀|🔥|🟢🟢/);
   }
   const opening = project([{ ...large, event: "LaunchCreated", side: null, source: "1:1:0:0" }, large], new Map());
@@ -254,7 +271,7 @@ test("real event links, amounts and exact whale boundary survive projection, unt
   assert.doesNotMatch(message(project([bad], new Map()), now).text, /evil|Market cap|Avg price|Got|suivision/);
 });
 
-test("ten bundled scenes, stable rare variants, no fill or sell misidentified as a whale", async () => {
+test("nine active scenes, stable rare variants, no fill misidentified as a whale", async () => {
   const { readFile } = await import("node:fs/promises");
   const { scene } = await import("./animation.ts");
   const scenes = new Set<string>();
@@ -268,14 +285,13 @@ test("ten bundled scenes, stable rare variants, no fill or sell misidentified as
   record(buyPost);
   record({ ...buyPost, kind: "launch" });
   for (const level of [6000, 9000, 10000]) record(project([buy(0, level)], new Map())[0]);
-  record(project([{ ...buy(0, 0), event: "Sold", side: "trade_sell", usd: "8000" }], new Map())[0]);
   assert.equal(scene(project([{ ...buy(0, 0), event: "OpeningRoundDelivered" }], new Map())[0]), undefined);
   for (let n = 0; n < 300; n++) {
     const [post] = project([{ ...buy(n, 100), usd: "5000.01" }], new Map());
     record(post);
     record({ ...post, kind: "graduated", trade: undefined });
   }
-  assert.deepEqual([...scenes].sort(), ["boost", "buy", "dance", "gold", "graduated", "launch", "sell", "stretch", "target", "whale"]);
+  assert.deepEqual([...scenes].sort(), ["boost", "buy", "dance", "gold", "graduated", "launch", "stretch", "target", "whale"]);
   for (const name of scenes) {
     const file = await readFile(new URL(`../../../../../packages/server/assets/telegram/${name}.mp4`, import.meta.url));
     assert.equal(file.toString("ascii", 4, 8), "ftyp");

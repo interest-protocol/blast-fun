@@ -21,7 +21,6 @@ export function scene(post: Post) {
 }
 
 function tradeScene(post: Post) {
-  if (post.trade?.side === "sell") return "sell";
   if (post.trade?.side !== "buy") return;
   if ((post.trade.buyUsd ?? 0) >= 5000) return rare(post) ? "gold" : "whale";
   return "buy";

@@ -34,7 +34,7 @@ export type State = { peak: number; progress: number; graduated: boolean };
 export type Trade = Details & {
   source?: string;
   day?: { volume: string | null; buys: number; repeat: boolean };
-  side: "buy" | "sell" | "fill";
+  side: "buy" | "fill";
   amount: string | null;
   unit: string | null;
   decimals: number | null;
@@ -72,8 +72,8 @@ export function progress(reserve: string | null, target: string | null): number 
 // A pot's Bought can move progress but has no trader. Deliveries
 // are opening fills, never another buy of the same pot.
 function tradeOf(row: Row): Trade | undefined {
-  if (!row.side || row.dust) return;
-  const side = row.event === "OpeningRoundDelivered" ? "fill" : row.side === "trade_buy" ? "buy" : "sell";
+  if (row.side !== "trade_buy" || row.dust) return;
+  const side = row.event === "OpeningRoundDelivered" ? "fill" : "buy";
   const usd = row.usd && /^\d+(?:\.\d+)?$/.test(row.usd) ? Number(row.usd.split(".")[0]) : 0;
   return {
     side, buyUsd: side === "buy" && Number.isSafeInteger(usd) && usd > 0 ? usd : undefined,
@@ -93,8 +93,11 @@ function advance(row: Row, state: State) {
   return { bps, level };
 }
 
-function appendTrade(posts: Post[], base: Omit<Post, "kind">, trade: Trade | undefined,
-  bps: number | undefined, level: number | undefined, initial?: Post) {
+function appendTrade(posts: Post[], base: Omit<Post, "kind">, row: Row, state: State, initial?: Post) {
+  // Sales can invalidate a pending milestone, but never announce one.
+  const { bps, level } = advance(row, state);
+  if (row.event === "Sold" || row.side === "trade_sell") return;
+  const trade = tradeOf(row);
   if (initial && trade?.side === "buy" && !initial.trade) {
     initial.trade = trade;
     initial.progress = bps;
@@ -137,9 +140,7 @@ export function project(rows: Row[], states: Map<string, State>, host?: string):
       continue;
     }
 
-    const trade = tradeOf(row);
-    const { bps, level } = advance(row, state);
-    appendTrade(posts, base, trade, bps, level, created.get(transaction));
+    appendTrade(posts, base, row, state, created.get(transaction));
     if (row.side === "trade_buy") created.delete(transaction);
   }
   return posts;
@@ -149,9 +150,15 @@ export function priority(post: Post): number {
   return post.kind === "trade" ? 2 : post.kind === "level" ? 1 : 0;
 }
 
+// The previous worker may have left sales in the durable queue.
+export type QueuedPost = Omit<Post, "trade"> & { trade?: Trade | { side: "sell" } };
+
 // A pending milestone can be overtaken by a sell or migration before delivery.
 // Keep the original trade in the recap even when its headline expires.
-export function current(post: Post, state: State): Post | undefined {
+export function current(queued: QueuedPost, state: State): Post | undefined {
+  const { trade } = queued;
+  if (trade?.side === "sell") return;
+  const post: Post = { ...queued, trade };
   if (!post.level) return post;
   const highest = levels.find((level) => state.peak >= level);
   if (!state.graduated && state.progress >= post.level && highest === post.level) return post;

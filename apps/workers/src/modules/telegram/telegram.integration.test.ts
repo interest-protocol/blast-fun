@@ -92,12 +92,12 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
     assert.match(message(graduation.posts, now + 24_000).text, /suivision.xyz\/txblock\/A{43}/);
     assert.equal((await step(25_000)).claim, undefined);
     const resumed = (await step(55_000)).claim!;
-    assert.equal(resumed.posts.length, 3);
-    assert.ok(resumed.posts.every((post) => post.kind === "trade"));
+    assert.equal(resumed.posts.length, 2);
+    assert.ok(resumed.posts.every((post) => post.kind === "trade" && post.trade?.side === "buy"));
     await finish(reader, config.feed, resumed, { status: "preview" }, now + 55_000);
     assert.equal((await step(61_000)).claim, undefined);
     const { rows } = await admin.query("SELECT status,count(*)::int AS n FROM telegram_posts GROUP BY status ORDER BY status");
-    assert.deepEqual(rows, [{ status: "preview", n: 5 }, { status: "uncertain", n: 1 }]);
+    assert.deepEqual(rows, [{ status: "preview", n: 4 }, { status: "uncertain", n: 1 }]);
     await assert.rejects(finish(reader, config.feed, graduation, { status: "preview" }, now + 62_000), /expired_claim/);
     const live: Config = { ...config, feed: "live" };
     assert.equal((await prepare(reader, live, now)).queued, 0);
@@ -108,12 +108,28 @@ test("restricted reader, atomic replay, milestones, overlapping claims and crash
       VALUES ($1,1,1,0,$2,'digest','trade_sell','market','user','user','ORBIT','SUI',5000000000,'cetus')`,
       [FIXTURE_CHECKPOINT + 7, now + 7]);
     await advance(7);
+    const sale = await prepare(reader, live, now + 7000);
+    assert.equal(sale.queued, 0);
+    assert.equal(sale.claim, undefined);
+    // A sell queued by an older deployment cannot ride along with a new buy.
+    const old = { ...resumed.posts[0], source: "old-sale", trade: { side: "sell" } };
+    await admin.query(`INSERT INTO telegram_posts(feed,source,launch,event_ms,priority,post)
+      VALUES ('live',$1,$2,$3,2,$4)`, [old.source, launch, now + 7, old]);
+    await admin.query(`INSERT INTO blast_infra_fixture.activity
+      (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,
+       coin_type,quote_type,quote_amount,venue)
+      VALUES ($1,1,1,0,$2,'another','trade_buy','market','user','user','ORBIT','SUI',5000000000,'cetus')`,
+      [FIXTURE_CHECKPOINT + 8, now + 8]);
+    await advance(8);
     const venue = (await prepare(reader, live, now + 8000)).claim!;
-    assert.match(message(venue.posts, now + 8000).text, /Sell.*Received  <b>5 SUI.*24h  3 buys.*Cetus/s);
+    assert.equal(venue.posts.length, 1);
+    const skipped = await admin.query("SELECT status,attempts FROM telegram_posts WHERE source='old-sale'");
+    assert.deepEqual(skipped.rows, [{ status: "superseded", attempts: 0 }]);
+    assert.match(message(venue.posts, now + 8000).text, /Buy!.*Spent  <b>5 SUI.*24h  4 buys.*Cetus/s);
     await finish(reader, "live", venue, { status: "paused" }, now + 8000);
     assert.equal((await prepare(reader, live, now + 20000)).paused, true);
     assert.equal((await admin.query("SELECT sum(failures)::int AS n FROM telegram_posts")).rows[0].n, 0);
-    assert.equal((await prune(reader, "dry-run", now + 8 * 86400_000)).rowCount, 5);
+    assert.equal((await prune(reader, "dry-run", now + 8 * 86400_000)).rowCount, 4);
     assert.equal((await admin.query("SELECT count(*)::int AS n FROM telegram_posts WHERE status='uncertain'")).rows[0].n, 1);
 
     // One older retry must never exhaust the budget of its new batch mates.
