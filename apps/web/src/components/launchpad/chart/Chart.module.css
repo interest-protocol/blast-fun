@@ -392,7 +392,8 @@
 .compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] { gap: 0; grid-auto-columns: minmax(0, 1fr); }
 .compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] button { padding-inline: .125rem; min-inline-size: 0; }
 .compactTools[data-phone-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 44px; }
-.compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { padding-inline: 0; }
+.compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { flex: none; padding-inline: 0; }
+.compactTools[data-phone-tools] .filterTrigger [data-ui-label] { white-space: nowrap; justify-content: center; }
 .compactTools[data-phone-tools] .quickRanges { flex: 1 1 0; min-inline-size: 0; }
 .quickRanges button { padding-inline: .125rem; font-size: .8125rem; }
 .compactTools[data-phone-tools] .phoneTraders, .compactTools[data-phone-tools] .filterTrigger {
@@ -434,8 +435,7 @@
 .compactTools[data-phone-tools] .expand[data-ui-button] { inline-size: 44px; min-block-size: 44px; }
 
 @container (width < 23rem) {
-  .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { inline-size: 44px; }
-  .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] svg { display: none; }
+  .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { gap: .125rem; }
   .compactHead .compactTools[data-phone-tools] { gap: 0; }
 }
 
