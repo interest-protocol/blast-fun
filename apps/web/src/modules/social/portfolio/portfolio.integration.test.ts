@@ -149,6 +149,7 @@ type Fixture = Readonly<{
   story: FeedStory;
   get(headers?: Record<string, string>, query?: string): Promise<Response>;
   getCoins(headers?: Record<string, string>, query?: string): Promise<Response>;
+  getHistory(headers: Record<string, string>, query?: string): Promise<Response>;
   getPnl(headers?: Record<string, string>, query?: string): Promise<Response>;
   publicPnl(callsign: string): Promise<Response>;
   pnlDown(): Promise<Response>;
@@ -201,6 +202,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       story,
       get: (headers = {}, query = "") => route.GET(request(headers, query), testClient()),
       getCoins: (headers = {}, query = "") => route.COINS(new Request(`${ORIGIN}/api/social/me/portfolio/coins${query}`, { headers }), testClient()),
+      getHistory: (headers, query = "") => route.ACTIVITY(new Request(`${ORIGIN}/api/social/me/history${query}`, { headers }), testClient()),
       getPnl: (headers = {}, query = "") => pnlRoutes.GET(new Request(`${ORIGIN}/api/social/me/pnl${query}`, { headers }), testClient()),
       publicPnl: (callsign) => pnlRoutes.PUBLIC(new Request(`${ORIGIN}/api/social/profiles/${callsign}/pnl`), testClient()),
       pnlDown: () => pnlDown.GET(new Request(`${ORIGIN}/api/social/me/pnl`, { headers: { authorization: NOVA } }), testClient()),
@@ -1213,5 +1215,34 @@ test("unpriced core coins precede other unpriced holdings and zero balances are 
       assert.deepEqual(page.coins.map((coin: { symbol: string }) => coin.symbol), ["WAL", "TIE"]);
       assert.ok(page.coins.every((coin: { value_usd: string | null; value_usd_exact: string | null }) => coin.value_usd === null && coin.value_usd_exact === null));
     }
+  });
+});
+
+test("history pages equal-time events across linked wallets without leaking another trader or changing scope", { skip }, async () => {
+  await withFixture(async ({ admin, getHistory }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    const activity = Array.from({ length: 102 }, (_, index) => {
+      const actor = index % 2 ? W.kai : KAI_SECOND_WALLET;
+      return { ...tradeRow("buy", TRADED, "1000000000", "100"), actor, tx_sender: actor, timestamp_ms: NOW - 1000 };
+    });
+    await seedChainRead(admin, { activity: [...activity, tradeRow("sell", TRADED, "1000000000", "100")] });
+    const read = async (query = "") => {
+      const result = await getHistory({ authorization: KAI }, query);
+      const body = await result.json();
+      assert.equal(result.status, 200, JSON.stringify(body));
+      return body;
+    };
+    const first = await read();
+    assert.equal(first.events.length, 100);
+    const cursor = "?before=" + encodeURIComponent(first.next);
+    const last = await read(cursor);
+    assert.equal(last.events.length, 2);
+    assert.equal(last.next, null);
+    const events = [...first.events, ...last.events];
+    assert.equal(new Set(events.map((event) => event.id)).size, 102);
+    assert.deepEqual(new Set(events.map((event) => event.wallet)), new Set([W.kai, KAI_SECOND_WALLET]));
+    await refused(await getHistory({ authorization: KAI }, cursor + "&wallet=" + W.kai), 400, "invalid_parameter");
+    await refused(await getHistory({ authorization: KAI }, "?wallet=" + W.nova), 404, "not_found");
   });
 });
