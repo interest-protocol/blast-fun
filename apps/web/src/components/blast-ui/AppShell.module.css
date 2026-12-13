@@ -897,10 +897,10 @@
   .tabbar .tabSwap:active svg,
   .tabbar a:active svg { transform: scale(.94); transition-duration: 0s; }
   /* Keep the kit's raised Launch tile and 24px account face in place across routes. */
-  .tabbar .tabLaunch svg, .tabbar .tabLaunch[aria-current="page"] svg { width: 26px; height: 26px; stroke-width: 2.4; color: var(--on-action, #fff); }
+  .tabbar .tabLaunch svg, .tabbar .tabLaunch[aria-current="page"] svg { width: 1.625rem; height: 1.625rem; stroke-width: 2.4; color: var(--on-action, #fff); }
   .tabbar .tabLaunch:active svg { transform: none; }
   .tabAvatar { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--ball); box-shadow: var(--ball-edge); color: var(--ink-2); }
-  .tabbar .tabAvatar > svg { width: 15px; height: 15px; }
+  .tabbar .tabAvatar > svg { width: 0.9375rem; height: 0.9375rem; }
   .tabbar :is(a[aria-current="page"], .tabSwap[data-current]) { background: var(--nav-on); box-shadow: var(--nav-on-edge); color: var(--ink); }
   .tabbar a[aria-current="page"] svg { color: var(--pink); stroke-width: 2.2; }
   .tabbar:has([data-pending]) a[aria-current="page"]:not(:has([data-pending])) { background: none; box-shadow: none; color: var(--ink-2); }
