@@ -28,7 +28,7 @@ export function ConnectionTabs({ callsign, tab, counts, countsLoading = false, p
       onFocus: () => prefetch?.(mode),
       onMouseEnter: () => prefetch?.(mode),
       onNavigate: () => select?.(mode),
-      label: <>{mode === "followers" ? "Followers" : "Following"}{counts ? <span className="num">{counts[mode].toLocaleString("en-US")}</span> : countsLoading ? <span role="status" aria-label="Count loading"><SkeletonText>00</SkeletonText></span> : null}</>,
+      label: <>{mode === "followers" ? "Followers" : "Following"}{counts ? <span className="num">{counts[mode].toLocaleString("en-US")}</span> : countsLoading ? <span><span className="sr">Count loading</span><SkeletonText>00</SkeletonText></span> : null}</>,
     }))} />
   </div>;
 }

@@ -1064,7 +1064,7 @@ function RaiseCoinField({ form }: Readonly<{ form: Form }>) {
       label="Raised in"
     >
       {quotes.length === 1 && !quoteProblem ? (
-        <span role="img" aria-label={`Raised in ${quoteSymbol(draft)}`} className={cx("cr-quote")}><QuoteMark symbol={quoteSymbol(draft)} />{quoteSymbol(draft)}</span>
+        <span aria-label={`Raised in ${quoteSymbol(draft)}`} role="img" className={cx("cr-quote")}><QuoteMark symbol={quoteSymbol(draft)} />{quoteSymbol(draft)}</span>
       ) : (
         <DisclosureButton
           aria-haspopup="dialog"
