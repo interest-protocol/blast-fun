@@ -1070,6 +1070,7 @@ function marketFacts(
   holders: number | null,
   pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null }>,
   fdvUsd: string | null,
+  holdersFirst = false,
 ): readonly MarketFact[] {
   const fdv = fdvUsd === null ? null : readableUsd(fdvUsd);
   // Liquidity, Buyers and Top have no answer in the page's own read, so on first paint they are a
@@ -1085,12 +1086,13 @@ function marketFacts(
   // The page's own read answers the day's volume, so the cell is never a skeleton when the page can
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
+  const buyers = { label: "Buyers", value: market.buyers === null ? waiting : market.buyers.toLocaleString("en-US") };
+  const holderCount = { label: "Holders", value: holders === null ? null : holders.toLocaleString("en-US") };
   return [
     { label: "Liquidity", value: liquidity },
     // The read's own freshness, not the FDV's: this cell is the day's volume from that read.
     { label: "24h volume", value: volume, timing: market },
-    { label: "Buyers", value: market.buyers === null ? waiting : market.buyers.toLocaleString("en-US") },
-    { label: "Holders", value: holders === null ? null : holders.toLocaleString("en-US") },
+    ...(holdersFirst ? [holderCount, buyers] : [buyers, holderCount]),
     // "Top 10", not "Top": the cell says top what, and matches the Checks row drawn from the same
     // figure. `shareText` is the formatter the board and Checks use, so one share cannot read
     // "0.0%" in this row and "<0.1%" three inches away.
@@ -1124,7 +1126,9 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   // Until the chart answers, prefer live statistics, then trades and the pool read.
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
-  return <MarketOverview facts={marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), fdv)}
+  // Three figures fit above Trade on a phone. Keep holders next to volume and liquidity.
+  const phone = usePhoneLayout();
+  return <MarketOverview facts={marketFacts(market, shownHolders(stats, view.coin?.stats.holders), poolFacts(view), fdv, phone)}
     timing={market} tradeId={tradeId} />;
 }
 
