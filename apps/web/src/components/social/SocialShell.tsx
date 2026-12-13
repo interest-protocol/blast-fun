@@ -33,6 +33,7 @@ import { LiveQueries } from "./LiveQueries";
 import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
 import { signInHref, viewerStoreKey } from "./sign-in-gate";
+import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
 import { useSoundSwitch } from "./settings/use-sound-switch";
 import { useAccountSettingsSync, WarmAccountSettingsContext } from "./settings/use-account-settings-sync";
 import { useSocialViewer } from "./SignInGate";
@@ -190,6 +191,7 @@ function SocialShellContent({
       overlays={
         <>
           <SignInSheet />
+          <WalletUnlinkHost key={watchlistViewerKey} />
           <SearchSheet />
           <CoinsOverlay />
           <CelebrationHost />
