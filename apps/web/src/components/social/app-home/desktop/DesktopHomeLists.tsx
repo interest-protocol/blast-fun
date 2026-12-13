@@ -77,6 +77,7 @@ type CoinContext = DesktopListContext & Readonly<{
   pop?: TradePop | null;
   arrival?: number;
   inactive?: boolean;
+  pinned?: boolean;
   observe?: Board["observe"];
   standout?: Standouts;
   /** Drawn in its Launches lane, where a Graduating card shows its bonding curve (Trending's cards never do). */
@@ -88,7 +89,7 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, observe, standout, inLane = false }: CoinContext): ReactNode {
+function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: CoinContext): ReactNode {
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
@@ -99,7 +100,7 @@ function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, b
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
   return view === "grid"
-    ? <DesktopCoinCard arrival={arrival} inactive={inactive} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
+    ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={observe && !inactive ? { key: statKey(row.coin_type), ref: observe } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared} />;
 }
@@ -205,7 +206,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
       const stat = statKey(row.coin_type);
       return coinNode(row, as, {
         ...ctx, column, figures: figures[index]!, hot: row.hot ?? false, trail: live.trails.get(stat),
-        pop: pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, inactive: ranks[column].inactive.has(key), observe,
+        pop: pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, inactive: ranks[column].inactive.has(key), pinned: ranks[column].anchor?.key === key, observe,
         standout: standout[index], inLane: true,
       });
     });
@@ -324,7 +325,7 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
         : <DesktopCoinRow coin={coin} key={key} lane={rankedHomeColumn(row)} onQuickBuy={() => {}} quickBuy={null} />;
     }
     return coinNode(row, view, { ...ctx, column: followingColumn(row), figures: figuresOf(row),
-      inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null, standout: standouts.get(key) });
+      pinned: held.anchor?.key === key, inactive: rankedGrid && held.inactive.has(key), pop: pops.get(key) ?? null, standout: standouts.get(key) });
   });
   if (shown.length === 0) {
     if (!loading && showEmptyDance && typeof empty === "string" && empty) return <HomeGridEmpty title={empty} />;

@@ -823,3 +823,36 @@ test("a pinned phone row keeps Sell space through a holdings refresh without kee
   await render(true, false);
   assert.ok(sell());
 });
+
+test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  const render = (held: boolean, pinned = true) => {
+    const props = { pinned, quickSell: { held, onSell: () => assert.fail("stale sale") }, onQuickBuy: () => assert.fail("unexpected buy") };
+    return act(async () => root.render(<>
+      <ul><DesktopCoinCard coin={NEW_GRID[0]!} quickBuy={QUICK_BUY_2_SUI} {...props} /></ul>
+      <PhoneCoinCard coin={BOARD_NEW[0]!} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs: true }} {...props} />
+    </>));
+  };
+  const sells = () => [...container.querySelectorAll<HTMLButtonElement>("button[data-card]")];
+  await render(true);
+  const previous = sells();
+  assert.equal(previous.length, 2);
+  await render(false);
+  assert.ok(previous.every(button => !button.isConnected));
+  assert.equal(sells().length, 2);
+  for (const button of sells()) {
+    assert.ok(button.hasAttribute("inert"));
+    await act(() => button.click());
+    assert.equal(document.querySelector('[role="menu"]'), null);
+  }
+  await render(false, false);
+  assert.equal(sells().length, 0);
+  await render(false);
+  await render(true);
+  assert.equal(sells().length, 0);
+  await render(true, false);
+  assert.equal(sells().length, 2);
+});

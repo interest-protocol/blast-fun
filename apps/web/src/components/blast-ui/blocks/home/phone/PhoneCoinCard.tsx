@@ -16,9 +16,9 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
 import { CardBonding, CardHeadline } from "../CardFigures.tsx";
-import { changeTrend, holderSell } from "../card-figures.ts";
+import { changeTrend } from "../card-figures.ts";
 import { missingChange, missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
-import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -31,6 +31,7 @@ export type PhoneCoinCardProps = Readonly<{
   quickBuy: PhoneQuickBuy | null;
   /** When `quickBuy.enough` is false, tapping Quick Buy explains the shortfall. */
   onQuickBuy: (coin: PhoneCoin) => void;
+  pinned?: boolean;
   /** The trader's quick sell for this coin; shown only while they hold it. */
   quickSell?: QuickSellControl;
   busy?: boolean;
@@ -46,8 +47,9 @@ export type PhoneCoinCardProps = Readonly<{
  * Launches' picture grid is a discovery surface: square artwork, name and age,
  * market cap and change, and bonding progress while a curve is filling.
  */
-export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
+export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = false, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
+  const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   useShake(wrap, bought);
   const explained = !coin.marketCap || !coin.change;
@@ -74,7 +76,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
       {explained ? <div className={clsx(styles.explained, enter === undefined || !explainedAtEntry ? "" : clsx("k-new", styles.enter))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
-      <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
+      <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
     </div>
   );
 }
@@ -83,7 +85,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
 function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   coin: PhoneCoin;
   quickBuy: PhoneQuickBuy | null;
-  sell?: QuickSellControl;
+  sell: ReturnType<typeof useCardSell>;
   busy: boolean;
   onQuickBuy: (coin: PhoneCoin) => void;
 }>) {
@@ -112,7 +114,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
           </span>
         </Button>
       ) : null}
-      {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+      {sell ? <span className={styles.sell}>{sell}</span> : null}
     </span>
   );
 }

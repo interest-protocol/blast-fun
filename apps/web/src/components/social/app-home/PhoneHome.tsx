@@ -363,7 +363,7 @@ function coinNode(row: AppHomeCoin, { column, figures, hot, nowMs, trail, view, 
   const onQuickBuy = () => { if (buy) onBuy(buy, coin); };
   const shared = { bought, busy, coin, onQuickBuy, pop, quickBuy: buy?.pill ?? null } as const;
   return view === "grid"
-    ? <PhoneCoinCard key={coin.key} quickSell={quickSell} {...shared} />
+    ? <PhoneCoinCard key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} showChart={showChart} {...shared} />;
 }
 
