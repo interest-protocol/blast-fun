@@ -343,8 +343,10 @@ export function CreatorRecipientField({ form, xAvailable }: Readonly<{ form: For
   const recipient = launchCreatorFeeRecipient(draft);
   const path = draft.creator_x_handle === undefined ? "creator_fee_recipient" : "creator_x_handle";
   const value = draft.creator_fee_recipient ?? (recipient.kind === "x" ? `@${recipient.handle}` : draft.creator_x_handle ?? "");
-  const error = shown(form, path);
-  const label = xAvailable ? "Sui address or X @handle" : "Sui address";
+  // Availability and the last lookup can go stale. Only the publish endpoint can confirm either.
+  const missing = recipient.kind === "x" && recipient.handle === form.state.missingCreatorX;
+  const error = missing ? `X account @${recipient.handle} not found.` : shown(form, path);
+  const label = xAvailable || recipient.kind === "x" ? "Sui address or X @handle" : "Sui address";
   const hint = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
   const help = recipient.kind === "x" || recipient.kind === "address"
     ? "Includes coin editing rights."

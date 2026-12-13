@@ -345,7 +345,7 @@ function CreatorFees({ form, locked }: Readonly<{ form: Form; locked: boolean }>
   const recipient = launchCreatorFeeRecipient(draft);
   const available = context.creator_x_available === true;
   const fallback = recipient.kind === "account" ? "Your Blast account" : "Your wallet";
-  const issue = form.issues.find(isCreatorRecipientIssue);
+  const issue = form.state.missingCreatorX || form.issues.some(isCreatorRecipientIssue);
   const mark = <><XMark /><span className="sr-only">X </span></>;
   const value = recipient.kind === "x" ? <>{mark}@{recipient.handle}</>
     : recipient.kind === "address" ? creatorRecipientLabel(draft)
@@ -909,7 +909,7 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
         size="lg"
         variant="primary"
       >
-        {state.publishing ? "Resume launch" : draft.symbol ? `Launch $${draft.symbol}` : "Launch"}
+        {state.publishing ? "Resume launch" : ready && state.missingCreatorX ? "Retry launch" : draft.symbol ? `Launch $${draft.symbol}` : "Launch"}
       </Button>
     </div>
   );

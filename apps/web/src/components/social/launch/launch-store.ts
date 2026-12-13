@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import type { SocialSaleCover } from "@blast/core/web/contracts/sales.ts";
 import type { LaunchDraftResponse, LaunchPageContext, LaunchPublishStepKind } from "@blast/core/web/contracts/launch.ts";
-import { blankLaunchDraft, launchAmountDecimals, launchCreatorFeeRecipient, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
+import { blankLaunchDraft, launchAmountDecimals, parseLaunchDraft, launchDefaultAmounts, launchIssues, launchQuote, launchVenueTiers, LAUNCH_DEFAULT_RAISE_USD, LAUNCH_VENUES, poolQuoteBps, sameLaunchDraft, type LaunchDraft, type LaunchIssue, type LaunchRules, type LaunchSection } from "@blast/core/modules/social/launch/model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import { compareExact, divideExact, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
@@ -383,16 +383,7 @@ export function waitingOnPausedCetus(state: Pick<LaunchState, "draft" | "publish
 
 export const isCreatorRecipientIssue = (issue: LaunchIssue) => issue.path === "creator_fee_recipient" || issue.path === "creator_x_handle";
 
-function creatorXIssue(draft: LaunchDraft, available: boolean, missing: string | null): LaunchIssue[] {
-  const recipient = launchCreatorFeeRecipient(draft);
-  if (recipient.kind !== "x" || (available && missing !== recipient.handle)) return [];
-  return [{
-    section: "fees", path: draft.creator_x_handle === undefined ? "creator_fee_recipient" : "creator_x_handle",
-    message: available ? `X account @${recipient.handle} not found.` : "X unavailable. Use a wallet or try later.",
-  }];
-}
-
-export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum, context, missingCreatorX }: LaunchState): LaunchIssue[] {
+export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raiseMinimum }: Pick<LaunchState, "draft" | "rules" | "logoUrl" | "logoPreview" | "publishing" | "raiseMinimum">): LaunchIssue[] {
   if (!rules) return [];
   const issues = launchIssues(draft, { rules, logoUrl: logoUrl ?? logoPreview }).map((issue) => {
     if (isCreatorRecipientIssue(issue) && draft.creator_fee_recipient?.trim().startsWith("@")) {
@@ -401,7 +392,6 @@ export function issuesOf({ draft, rules, logoUrl, logoPreview, publishing, raise
     return pausedCetusIssue(issue, draft, publishing);
   });
   if (publishing) return issues;
-  issues.push(...creatorXIssue(draft, context.creator_x_available === true, missingCreatorX));
   issues.push(...coinTextIssues(draft).map((issue): LaunchIssue => ({
     ...issue,
     section: issue.path === "tagline" ? "details" : "coin",

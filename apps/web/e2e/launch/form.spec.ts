@@ -193,6 +193,11 @@ for (const changed of [false, true]) {
     assert.equal(await recipient.getAttribute("aria-invalid"), changed ? null : "true");
     assert.equal(await settings.getByText("X account @alice not found.").count(), changed ? 0 : 1);
     assert.equal(attempts, 1);
+    if (!changed) {
+      await button(page, /^Retry launch$/).click();
+      await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
+      assert.equal(attempts, 2, "retry rechecks the same handle with the server");
+    }
     assert.deepEqual(wallet.requests(), []);
   });
 }

@@ -67,7 +67,7 @@ function lockedAt(html: string, mark: string): boolean {
 test("creator fees use the publishing wallet by default and preserve legacy Blast accounts", () => {
   const base = ready({ recipientOpen: true });
   const context = { ...base.context, creator_x_available: true };
-  const draft = { ...base.draft, creator_fee_recipient: "" };
+  const draft = base.draft;
   const html = card({ ...base, context, draft });
   assert.match(html, /placeholder="Your wallet"/);
   assert.match(html, /Sui address or X @handle/);
@@ -78,14 +78,14 @@ test("creator fees use the publishing wallet by default and preserve legacy Blas
   assert.doesNotMatch(card(base), /Sui address or X @handle/);
 });
 
-test("a missing X recipient opens its own editor and clears only when the recipient changes", () => {
+test("a missing X recipient can be retried unchanged and clears only when the recipient changes", () => {
   const base = ready();
   const draft = { ...base.draft, creator_fee_recipient: "@Mira", x_handle: "Coin" };
   const context = { ...base.context, creator_x_available: true };
-  const state = { ...base, context, draft, missingCreatorX: "Mira" };
+  const state = { ...base, context, draft, recipientOpen: true, missingCreatorX: "Mira" };
   launchStore.reset(state);
-  reviewLaunch(issuesOf(state));
-  assert.ok(launchStore.get().recipientOpen);
+  assert.deepEqual(issuesOf(state), [], "a retry can perform a fresh lookup");
+  assert.match(text(card(state)), /Retry launch/);
   assert.equal(launchStore.get().advancedOpen, false);
   assert.match(text(card(launchStore.get())), /X account @Mira not found/);
   launchStore.edit(draft => ({ ...draft, x_handle: "Other" }));
@@ -93,8 +93,9 @@ test("a missing X recipient opens its own editor and clears only when the recipi
   launchStore.edit(draft => ({ ...draft, creator_fee_recipient: "@Other" }));
   assert.equal(launchStore.get().missingCreatorX, null);
   assert.deepEqual(issuesOf(launchStore.get()), []);
-  const off = { ...state, context: { ...context, creator_x_available: false } };
-  assert.match(issuesOf(off)[0]!.message, /X unavailable/);
+  const off = { ...state, missingCreatorX: null, context: { ...context, creator_x_available: false } };
+  assert.deepEqual(issuesOf(off), [], "the page's capability snapshot cannot veto a saved handle");
+  assert.match(text(card(off)), /Sui address or X @handle/);
   assert.deepEqual(issuesOf({ ...off, publishing: true }), [], "an already pinned recipient can resume");
   launchStore.reset(base);
 });
