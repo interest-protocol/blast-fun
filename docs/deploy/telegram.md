@@ -7,6 +7,10 @@ and sends formatted messages with Blast coin buttons via
 [sendPhoto](https://core.telegram.org/bots/api#sendphoto).
 It needs no public listener, client polling, signer, group administrator role or Sui node.
 
+The shared Effect runtime manages the process, polling and graceful shutdown.
+Each pass uses async TypeScript for PostgreSQL and HTTPS. On shutdown the
+current pass can finish before the database pool closes.
+
 ## Provision
 
 1. Apply the app migrations through `0186_telegram_live`. The migration creates
@@ -45,7 +49,7 @@ It needs no public listener, client polling, signer, group administrator role or
 Set `TELEGRAM_LOGO_HOST` to the exact public hostname of the Blast launch
 blob store, without a scheme or path. Allow photo posts for the bot in the group.
 Single launch, milestone and graduation posts can include the coin logo.
-Only hashed 512 × 512 WebP assets under `create-logos/` on that host qualify.
+Only hashed 512 × 512 WebP assets in the `create-logos` blob folder on that host qualify.
 The worker fetches at most 2 MiB with a two-second timeout and no redirects,
 then renders a PNG locally with the bundled Inter font. Dry run skips both
 the download and Telegram. Unset the host for text only. Missing artwork,
