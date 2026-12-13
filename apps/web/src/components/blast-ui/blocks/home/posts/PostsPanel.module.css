@@ -96,6 +96,6 @@
 .tradeRow, .split { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; }
 .tradeRow { margin-top: 0.25rem; font-size: 0.8125rem; }
 .split { font-weight: 600; }
-@media (max-width: 355px) {
+@media (max-width: 359px) {
   .phoneList .metrics { grid-template-columns: repeat(2, 1fr); }
 }
