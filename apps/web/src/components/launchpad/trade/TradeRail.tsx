@@ -461,7 +461,7 @@ function paymentNotes(ready: boolean, note: ReactNode) {
 
 function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; disabled: boolean; onChange: (bps: bigint) => void }>) {
   const value = String(bps);
-  const items = [50n, 100n, 200n].map(amount => ({ value: String(amount), label: bpsPercent(amount) }));
+  const items = [50, 100, 200].map(amount => ({ value: String(amount), label: bpsPercent(amount) }));
   if (!items.some(item => item.value === value)) items.push({ value, label: bpsPercent(bps) });
   return <Seg
     aria-label={SLIPPAGE_LABEL}
