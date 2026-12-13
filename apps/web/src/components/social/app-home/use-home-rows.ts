@@ -7,6 +7,8 @@
  */
 import { useMemo } from "react";
 
+import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
+import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -16,21 +18,29 @@ import { useHomeTradingPortfolio } from "./use-trading-portfolio";
 import { followingPools } from "./app-home-following";
 import { rowPool, statKey } from "./app-home-live";
 import { liveFigures, type LiveInputs, type QuickPay, type TrendingWindow } from "./app-home-model";
-import { type HomeTradeHistory, useHomeTrades } from "./use-home-board";
+import { type HomeTradeHistory, useHomeTrades, useRowsInView } from "./use-home-board";
 import { poolLive, usePoolStats } from "./use-following-live";
 
 /** Live figures for a list of Home rows outside the board: curve pools in view and graduated prices. */
-export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, rankMetrics, tradeHistory }: Readonly<{
+export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, rankMetrics, tradeHistory, trending }: Readonly<{
+  trending?: boolean;
   window: TrendingWindow | typeof HOME_DEFAULT_WINDOW;
   nowMs: number;
   rankMetrics?: ReadonlyMap<string, NonNullable<LiveInputs["rank"]>>;
   tradeHistory?: HomeTradeHistory;
 }>) {
-  const all = useMemo(() => new Set(rows.map((row) => statKey(row.coin_type))), [rows]);
-  const pools = useMemo(() => followingPools(rows, all), [rows, all]);
+  // Small lists fit in full. On longer Trending pages follow the actual rendered
+  // rows, including after client-side sorting or switching from list to grid.
+  const follow = Boolean(trending) && rows.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
+  const [visible, observe] = useRowsInView(follow);
+  const settled = useDebouncedValue(visible, 200);
+  const active = useMemo(() => follow && settled !== null
+    ? rows.filter((row) => settled.has(statKey(row.coin_type))) : rows, [follow, rows, settled]);
+  const all = useMemo(() => new Set(active.map((row) => statKey(row.coin_type))), [active]);
+  const pools = useMemo(() => followingPools(active, all), [active, all]);
   const { stats, poolStates } = usePoolStats(pools);
   const trades = useHomeTrades(rows, rows.length > 0, tradeHistory);
-  const prices = useHomePrices(rows as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade);
+  const prices = useHomePrices(active as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade, MARKET_STREAM_BUDGET.maxSetPriceCoins);
   /** A row's live figures over the list's window, or over `over` (Trending's second change column). */
   const figuresOf = (coin: AppHomeCoin, over: TrendingWindow | typeof HOME_DEFAULT_WINDOW = window) => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
@@ -50,7 +60,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
   // it: `poolStates` only ever grows, so a coin that left the list while stale would otherwise hold
   // every row still for as long as the list stayed mounted (HEAT-6, TRUE-3).
   const feedLive = pools.every((pool) => poolLive(poolStates, pool));
-  return { figuresOf, feedLive, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
+  return { observe: follow ? observe : undefined, figuresOf, feedLive, pops: trades.state.pops, latestTrade: trades.state.latestTrade };
 }
 
 /** The active signing wallet's SUI and USDC in atoms, once its read is ready. */

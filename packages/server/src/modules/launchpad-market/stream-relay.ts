@@ -97,6 +97,7 @@ type Client = {
   presale: string | null;
   prices?: DisplayPriceSubscription;
   homeRank?: HomeRankFeed;
+  wideSets?: boolean;
   wantsHomeRank: boolean;
   sendHomeRank: (frame: Uint8Array) => void;
   lanes: readonly AppHomeColumn[];
@@ -167,6 +168,7 @@ type Topic = {
 export type MarketSubscribeOptions = Readonly<{
   resume?: ReadonlyMap<string, string>;
   homeRank?: HomeRankFeed;
+  wideSets?: boolean;
 }>;
 /**
  * How long, and how many frames, each pool keeps for browser resume. `replayBytes` bounds one pool's
@@ -215,6 +217,21 @@ const event = (name: string, value: unknown, id?: string) =>
   encoder.encode(
     `${id ? `id: ${id}\n` : ""}event: ${name}\ndata: ${JSON.stringify(value)}\n\n`,
   );
+/** Cache each hello once for both the initial broadcast and later joins. */
+function greetings(frame: Frame) {
+  const variants = [frame, { ...frame, home_rank: true }].map((base) => ({
+    normal: event("hint", base),
+    wide: event("hint", { ...base, wide_sets: true }),
+  }));
+  return {
+    discovery: frame.discovery === true,
+    forClient(client: Client) {
+      const pair = variants[client.homeRank ? 1 : 0]!;
+      return client.wideSets ? pair.wide : pair.normal;
+    },
+  };
+}
+
 const HEARTBEAT = event("heartbeat", {});
 const COIN_SWAPS_PREFIX = "coin_swaps:";
 const coinTape = (frame: MarketCoinTapeFrame) => event("coin_tape", frame);
@@ -419,7 +436,7 @@ export class MarketStreamRelay {
   readonly #clients = new Set<Client>();
   #socket: RelaySocket | null = null;
   #ready = false;
-  #hello: Frame | null = null;
+  #hello: ReturnType<typeof greetings> | null = null;
   #hintReady = false;
   #discovering = false;
   readonly #discoveryClients = new Set<Client>();
@@ -515,6 +532,7 @@ export class MarketStreamRelay {
     const client: Client = {
       pools: [],
       homeRank: options.homeRank,
+      wideSets: options.wideSets,
       wantsHomeRank: homeRank === true,
       sendHomeRank: frame => this.#send(client, frame),
       lanes: [],
@@ -698,7 +716,15 @@ export class MarketStreamRelay {
     } else if (client.prices) client.prices.update(coins);
     else client.prices = this.#prices.subscribe(coins,
       (frame) => this.#send(client, event("prices", frame)),
-      (ready) => this.#send(client, event("price_status", { ready })),
+      (ready) => {
+        // A wide grid can exceed 16 KiB of names. For a large ready list
+        // send its smaller complement instead, at most half the grid.
+        if (client.wideSets && ready.length > B.maxSetPriceCoins / 2) {
+          const present = new Set(ready);
+          const missing = client.priceCoins.filter((coin) => !present.has(coin));
+          this.#send(client, event("price_status", { missing }));
+        } else this.#send(client, event("price_status", { ready }));
+      },
     );
   }
 
@@ -726,7 +752,7 @@ export class MarketStreamRelay {
 
   #greetHints(client: Client): void {
     if ((!client.activity && !client.wantsHomeRank) || !this.#hello) return;
-    this.#send(client, event("hint", client.homeRank ? { ...this.#hello, home_rank: true } : this.#hello));
+    this.#send(client, this.#hello.forClient(client));
     if (this.#hintReady && client.activity) this.#send(client, event("hint", this.#hintPong(client.presale !== null)));
     this.#syncHomeRank(client);
   }
@@ -1191,11 +1217,9 @@ export class MarketStreamRelay {
     this.#ready = true;
     this.#coinSwapsSupported = frame.coin_swaps === true;
     this.#coinSwapCoverageSupported = frame.coin_swap_coverage === true;
-    this.#hello = { type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_recent_volume: true, home_lane_row_stats: true, home_lane_trader_stats: true } : {}) };
-    const hello = event("hint", this.#hello);
-    const homeRankHello = event("hint", { ...this.#hello, home_rank: true });
+    this.#hello = greetings({ type: "hello", provenance: frame.provenance, heartbeat: true, heartbeat_ms: B.heartbeatMs, set: true, trade_cues: true, coin_tape: true, ...(this.#prices && { price_status: true }), ...(frame.discovery === true ? { discovery: true } : {}), ...(this.#lanes ? { home_lanes: true, home_lane_metrics: true, home_lane_holder_baseline: true, home_lane_recent_volume: true, home_lane_row_stats: true, home_lane_trader_stats: true } : {}) });
     for (const client of this.#clients) {
-      if (client.activity || client.wantsHomeRank) this.#send(client, client.homeRank ? homeRankHello : hello);
+      if (client.activity || client.wantsHomeRank) this.#send(client, this.#hello.forClient(client));
       this.#syncHomeRank(client);
     }
     this.#readyAt = Date.now();

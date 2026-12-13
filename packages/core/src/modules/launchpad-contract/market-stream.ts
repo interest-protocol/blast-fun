@@ -6,13 +6,15 @@ import { signedAtomicSchema } from "./decimal.ts";
 import { POOL_KEY } from "./venues.ts";
 
 /**
- * One browser stream covers a coin page's curve and venue pool, or the app Home's shown rows
- * (the web's `APP_HOME_LIVE_ROWS`: at most 24 pools, so each shown row's `coin_stats` reaches it).
+ * Keep upgrade URLs small. A verified browser can expand to the full 50-row Home page
+ * and two quote currencies on the same socket after the relay advertises wide_sets.
  * `maxTopics` stays under the reader's 200 topics per connection, leaving room for `feed` and `activity`.
  */
 export const MARKET_STREAM_BUDGET = Object.freeze({
   maxPoolsPerClient: 24,
   maxPriceCoinsPerClient: 20,
+  maxSetPools: 50,
+  maxSetPriceCoins: 52,
   maxPriceCoins: 128,
   maxTopics: 192,
   maxUpstreamFrameChars: 131_072,
@@ -242,7 +244,7 @@ export function marketStreamPresale(request: Request): string | null {
 }
 
 /** The shared market query. The browser WebSocket transport parses per-pool resume cursors separately. */
-export function marketStreamPools(request: Request): readonly string[] {
+export function marketStreamPools(request: Request, wide = false): readonly string[] {
   const params = new URL(request.url).searchParams;
   if (
     [...params.keys()].some(
@@ -259,7 +261,7 @@ export function marketStreamPools(request: Request): readonly string[] {
   const lastId = request.headers.get("last-event-id");
   if (
     (!pools.length && !presale && !marketStreamActivity(request) && !discovery && !homeRank) ||
-    pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
+    pools.length > (wide ? MARKET_STREAM_BUDGET.maxSetPools : MARKET_STREAM_BUDGET.maxPoolsPerClient) ||
     new Set(pools).size !== pools.length ||
     pools.some((pool) => !POOL_KEY.test(pool)) ||
     cursor.length > 1 ||
@@ -270,10 +272,10 @@ export function marketStreamPools(request: Request): readonly string[] {
   return pools;
 }
 
-export function marketStreamPriceCoins(request: Request): readonly string[] {
+export function marketStreamPriceCoins(request: Request, wide = false): readonly string[] {
   const coins = new URL(request.url).searchParams.getAll("price_coin");
   if (
-    coins.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient ||
+    coins.length > (wide ? MARKET_STREAM_BUDGET.maxSetPriceCoins : MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) ||
     new Set(coins).size !== coins.length ||
     coins.some((coin) => !displayPriceCoinSchema.safeParse(coin).success)
   ) throw new Error("Invalid market price subscription.");

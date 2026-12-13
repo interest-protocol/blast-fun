@@ -1,9 +1,13 @@
+import { ACTIVITY_HINT_STREAM_BUDGET } from "@blast/core/modules/backend-api/stream-budget.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { attestClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { ingressAddress, type IngressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { EVENT_CURSOR } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { verifyLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import {
+  type LiveTicket,
+  verifyLiveTicket,
+} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
   displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
@@ -28,6 +32,7 @@ import {
   trackedSwapCoins,
   type MarketSet,
   type MarketSubscription,
+  type MarketSubscribeOptions,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { TrustedSite } from "./contracts.ts";
@@ -42,6 +47,17 @@ export const LIVE_SOCKET = Object.freeze({
   path: "/v1/socket",
   protocol: "blast-live.v1",
   ticketPrefix: "blast-ticket.",
+  // Outer bound for browsers sharing a network, including clients rotating their cookie.
+  // Covers 500 simultaneous tabs and three full reconnect waves in the same minute.
+  network: Object.freeze({ sockets: 1_024, opensPerMinute: 2_000 }),
+  // Scrolling a 50-row page and switching views can join rows, tapes and indexed pools.
+  browser: Object.freeze({
+    addedPoolsPerMinute: 192,
+    setsPerMinute: 60,
+    pools: 2 * MARKET_STREAM_BUDGET.maxSetPools,
+    priceCoins: 2 * MARKET_STREAM_BUDGET.maxSetPriceCoins,
+  }),
+  // Per browser for scoped tickets, per address for legacy clients.
   perIp: Object.freeze({
     sockets: 8,
     opensPerMinute: 20,
@@ -50,12 +66,9 @@ export const LIVE_SOCKET = Object.freeze({
     /** Distinct price coins; Create's quote coins (`CREATE_QUOTE_TYPES`) do not count. */
     priceCoins: 40,
     /**
-     * New pools an address adds on this instance in a minute, by `set` or by a socket's open URL; each
-     * can cost an upstream snapshot. Nobody pays for a pool another of the address's streaming sockets
-     * holds now. Only an open also gets a let-go window: it does not pay for a pool a socket that paid
-     * for it (as a row or a cue pool) let go of within the last minute, so reconnects inside that minute are free and the next
-     * one pays. A `set` pays for every other added pool, re-adds included. The address's whole pool
-     * share, so two Home tabs on different windows still open at once.
+     * New upstream topics per address on this instance. Siblings share live topics. A reconnect
+     * can resume paid rows on open and paid trade cues on the first cue-only join within a minute
+     * of release. Later changes pay for every unheld addition, including re-adds.
      */
     addedPoolsPerMinute: 48,
   }),
@@ -65,12 +78,12 @@ export const LIVE_SOCKET = Object.freeze({
    */
   maxResumes: MARKET_STREAM_BUDGET.maxPoolsPerClient,
   /** Longest client frame per op, in characters. */
-  maxClientMessage: Object.freeze({ ping: 128, set: 8_192 }),
+  maxClientMessage: Object.freeze({ ping: 128, set: 24_576 }),
   minPingIntervalMs: 1_000,
   setsPerMinute: 10,
   lifetimeMs: Object.freeze({ min: 30 * 60_000, max: 60 * 60_000 }),
   idleTimeoutSeconds: 60,
-  maxPayloadBytes: 8_192,
+  maxPayloadBytes: 24_576,
   backpressureBytes: 256 * 1_024,
 });
 
@@ -86,29 +99,36 @@ export const LIVE_CLOSE = Object.freeze({
 });
 
 /**
- * One atomic step on the private-replay Redis: per-IP socket and open counts
- * across every instance, then the single-use ticket burn. Checks come before
- * any write; Redis owns the clock. A socket's entry expires after the longest
- * socket life, so a crashed instance leaks a slot for at most that long.
- * KEYS: ticket, IP sockets, IP opens. ARGV: ticket ms, socket id, socket cap,
- * opens cap, socket entry ms. Returns 1 admitted, 0 ticket reused, 2 per IP.
+ * KEYS: single-use ticket, scope sockets/opens, optionally network sockets/opens.
+ * ARGV: TTL, socket ID, scope caps, lifetime, network caps. Check all limits
+ * before burning the nonce or adding either membership. Redis owns the clock.
  */
 const admitScript = redisScript(`
 local time = redis.call('TIME')
 local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
 local life = tonumber(ARGV[5])
-redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
-redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now - 60000)
-if redis.call('ZCARD', KEYS[2]) >= tonumber(ARGV[3]) or redis.call('ZCARD', KEYS[3]) >= tonumber(ARGV[4]) then return 2 end
+local function full(i, limit)
+  redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', now)
+  redis.call('ZREMRANGEBYSCORE', KEYS[i+1], '-inf', now - 60000)
+  return redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[limit]) or redis.call('ZCARD', KEYS[i+1]) >= tonumber(ARGV[limit+1])
+end
+if full(2, 3) or (#KEYS == 5 and full(4, 6)) then return 2 end
 if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', ARGV[1]) then return 0 end
-redis.call('ZADD', KEYS[2], now + life, ARGV[2])
-redis.call('PEXPIRE', KEYS[2], life)
-redis.call('ZADD', KEYS[3], now, ARGV[2])
-redis.call('PEXPIRE', KEYS[3], 60000)
+for i = 2, #KEYS, 2 do
+  redis.call('ZADD', KEYS[i], now + life, ARGV[2])
+  redis.call('PEXPIRE', KEYS[i], life)
+  redis.call('ZADD', KEYS[i+1], now, ARGV[2])
+  redis.call('PEXPIRE', KEYS[i+1], 60000)
+end
 return 1
 `);
-/** Removal retry pace and bounds: at most 8 entries can exist per address. */
-const REMOVAL = { retryMs: 2_000, idsPerKey: 32, keys: 4_096, batchKeys: 64 } as const;
+/** Hold a full shared network's departures across a failed removal batch. */
+const REMOVAL = {
+  retryMs: 2_000,
+  idsPerKey: LIVE_SOCKET.network.sockets,
+  keys: 4_096,
+  batchKeys: 64,
+} as const;
 /** Room past the longest socket life before a leaked slot frees itself. */
 const SOCKET_ENTRY_MS = LIVE_SOCKET.lifetimeMs.max + 5 * 60_000;
 const MINUTE_MS = 60_000;
@@ -128,7 +148,7 @@ export type LiveRelay = Readonly<{
   subscribe(
     request: Request,
     sink: HintSink,
-    options: Readonly<{ resume?: ReadonlyMap<string, string>; homeRank?: HomeRankFeed }>,
+    options: MarketSubscribeOptions,
   ): Response | MarketSubscription;
 }>;
 
@@ -161,7 +181,9 @@ export type LiveSocketData = {
   site: TrustedSite;
   url: URL;
   rateKey: string;
-  /** This socket's member in the shared per-IP set, once Redis admitted it. */
+  /** Original attested address when the signed ticket gives us a narrower browser scope. */
+  networkKey?: string;
+  /** This socket's member in the shared sets, once Redis admitted it. */
   id: string;
   admitted: boolean;
   closing: boolean;
@@ -189,7 +211,11 @@ export type LiveSocketData = {
   relay?: MarketSubscription;
   /** The relay took this socket; its pools are let go however it closes. */
   streamed?: boolean;
-  /** Pools (rows or cue pools) this socket paid churn for; only these get a let-go stamp when it stops holding them or closes. */
+  /** A rowless open can request its trade cues only after the handshake. */
+  canResumeCues?: boolean;
+  /** The first expansion can finish a page that did not fit the upgrade URL. */
+  canExpand?: boolean;
+  /** Only paid rows and trade cues can earn a reconnect stamp on release. */
   paid?: Set<string>;
   /** Pools this open reserved in the churn budget while Redis answers; cleared once, by close or settle. */
   reserved?: readonly string[];
@@ -346,7 +372,10 @@ function laneFeatures(
  * A client `set`: the whole wanted set, checked by the same parsers as the URL so the rules
  * cannot drift. `activity` stays as the socket opened. Throws on anything else.
  */
-export function liveSetMessage(frame: Record<string, unknown>): { seq: number } & MarketSet {
+export function liveSetMessage(
+  frame: Record<string, unknown>,
+  wide = false,
+): { seq: number } & MarketSet {
   const {
     discovery,
     home_rank: homeRank,
@@ -392,8 +421,8 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   const request = new Request(`https://live.internal${MARKET_STREAM_PATH}?${params}`);
   return {
     seq: seq as number,
-    pools: marketStreamPools(request),
-    priceCoins: marketStreamPriceCoins(request),
+    pools: marketStreamPools(request, wide),
+    priceCoins: marketStreamPriceCoins(request, wide),
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
@@ -409,21 +438,28 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   };
 }
 
-/**
- * The pools a set holds, as rows or trade-cue pools: what its socket's paid stamps cover. Tapes stay
- * out, since an open cannot ask for one, so a reconnect could never use their stamp.
- */
+/** Row pools and indexed trade cues can resume. A standalone trade tape always pays. */
 const creditTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues">) =>
-  new Set([...set.pools, ...trackedCuePools(set.priceCoins, set.tradeCues)]);
-/** The upstream topics a set holds, each of which can cost a snapshot: pools, trade-cue pools and tapes. */
-const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | "swapCoin">) =>
   new Set([
-    ...creditTopics(set),
-    ...trackedSwapCoins(set.priceCoins, set).map((coin) => `coin_swaps:${coin}`),
+    ...set.pools,
+    ...trackedCuePools(set.priceCoins, set.tradeCues),
+    ...trackedSwapCoins(set.priceCoins, { tradeCues: set.tradeCues }).map(
+      (coin) => `coin_swaps:${coin}`,
+    ),
   ]);
+
+const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | "swapCoin">) => {
+  const topics = creditTopics(set);
+  if (set.swapCoin) {
+    topics.add(`coin_swaps:${set.swapCoin}`);
+  }
+  return topics;
+};
 
 export function createLiveSocket(options: LiveSocketOptions) {
   const sockets = new Set<Socket>();
+  const waiting = new Map<Socket, LiveTicket>();
+  let admitting = 0;
   const addresses = new Map<string, Address>();
   let draining = false;
   const clock = options.now ?? Date.now;
@@ -444,8 +480,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
   // When each address paid for a pool (added by an open or a `set`) in the last minute, oldest first.
   // Kept apart from `addresses` so closing every socket and reopening does not reset the window.
   const churn = new Map<string, number[]>();
-  // Pools each address let go of that the letting socket paid for, by when, for one minute: an open
-  // that asks for them again is a reconnect, not churn.
+  // Paid topics released in the last minute, grouped by address.
   const letGo = new Map<string, Map<string, number>>();
   // Pools opens wait to pay for while Redis answers, by how many opens wait: counted once against the
   // budget so parallel opens cannot both pass, then dropped once each settles and charged if it streams.
@@ -503,7 +538,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
   const churnUsed = (rateKey: string, now: number, joins: readonly string[]) =>
     addedPools(rateKey, now).length +
     new Set([...joinsOf(rateKey, [...(pending.get(rateKey)?.keys() ?? [])]), ...joins]).size;
-  /** Charges new topics to the address's minute; the rows and cue pools it paid for go in `paid`. */
+  /** Charges new topics to the address's minute; resumable topics go in `paid`. */
   const charge = (data: LiveSocketData, joins: readonly string[], now: number) => {
     addedPools(data.rateKey, now).push(...joins.map(() => now));
     const held = creditTopics(data);
@@ -560,6 +595,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const ipKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
     `${data.site.namespace}:live-ip:${kind}:${data.rateKey}`;
+  const networkKey = (data: LiveSocketData, kind: "sockets" | "opens") =>
+    `${data.site.namespace}:live-network:${kind}:${data.networkKey}`;
   const address = (key: string) => {
     let entry = addresses.get(key);
     if (!entry) {
@@ -635,6 +672,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   const unclaim = (data: LiveSocketData) => {
     forget(ipKey(data, "sockets"), data.id);
+    if (data.networkKey) {
+      forget(networkKey(data, "sockets"), data.id);
+    }
     void flush();
   };
 
@@ -642,6 +682,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const data = ws.data;
     // A socket closed while Redis answers frees its reservation now, not when the claim settles.
     unreserve(data);
+    waiting.delete(ws);
     if (!sockets.delete(ws)) {
       return;
     }
@@ -666,13 +707,13 @@ export function createLiveSocket(options: LiveSocketOptions) {
       unclaim(data);
     }
   };
-  const shut = (ws: Socket, code: number) => {
+  const shut = (ws: Socket, code: number, limit?: "subscriptions" | "churn" | "connections") => {
     if (ws.data.closing) {
       return;
     }
     ws.data.closing = true;
     release(ws);
-    observeMetric("live.socket.close", { code });
+    observeMetric("live.socket.close", { code, ...(limit ? { limit } : {}) });
     // Render's edge delivers custom close codes as 1005: the last frame names the code for the browser.
     ws.send(`event: close\ndata: {"code":${code}}\n\n`);
     ws.close(code);
@@ -699,21 +740,46 @@ export function createLiveSocket(options: LiveSocketOptions) {
   });
 
   /** This instance's tables: distinct pools and coins for one address. */
-  const crowded = (rateKey: string, pools: readonly string[], priceCoins: readonly string[]) => {
-    const entry = addresses.get(rateKey);
+  const crowded = (
+    data: LiveSocketData,
+    pools: readonly string[],
+    priceCoins: readonly string[],
+  ) => {
+    const entry = addresses.get(data.rateKey);
+    const limits = data.networkKey ? LIVE_SOCKET.browser : LIVE_SOCKET.perIp;
     return (
       !!entry &&
-      (distinct(entry.pools, pools) > LIVE_SOCKET.perIp.pools ||
+      (distinct(entry.pools, pools) > limits.pools ||
         new Set(limitedPriceCoins([...entry.priceCoins.keys(), ...priceCoins])).size >
-          LIVE_SOCKET.perIp.priceCoins)
+          limits.priceCoins)
     );
+  };
+  const setBudget = (data: LiveSocketData) =>
+    (data.networkKey ? LIVE_SOCKET.browser : LIVE_SOCKET).setsPerMinute;
+  const topicBudget = (data: LiveSocketData) =>
+    (data.networkKey ? LIVE_SOCKET.browser : LIVE_SOCKET.perIp).addedPoolsPerMinute;
+  const joinsForSet = (data: LiveSocketData, kept: MarketSet, next: MarketSet) => {
+    const keptPoolTopics = poolTopics(kept);
+    const nextPoolTopics = poolTopics(next);
+    // Home requests lanes first. Its first trade-cue subscription completes the rowless open.
+    // Once a socket joins any upstream topics, switching away and back pays as usual.
+    const resumeCues = data.canResumeCues && next.tradeCues && !next.pools.length && !next.swapCoin;
+    const additions = [...nextPoolTopics].filter((topic) => !keptPoolTopics.has(topic));
+    const expanding =
+      data.canExpand &&
+      kept.pools.length === MARKET_STREAM_BUDGET.maxPoolsPerClient &&
+      next.pools.length > kept.pools.length &&
+      !next.swapCoin;
+    return resumeCues || expanding
+      ? joinsOf(data.rateKey, additions)
+      : unheld(data.rateKey, additions);
   };
   /** Moves this socket's share of the address tables from what it holds to `next`. */
   const take = (data: LiveSocketData, next: MarketSet) => {
     const entry = address(data.rateKey);
     count(entry.pools, data.pools, -1);
     count(entry.priceCoins, data.priceCoins, -1);
-    // Stamped only once the socket holds a pool neither as a row nor as a cue pool.
+    // Stamp only topics the socket has stopped holding as rows or cues.
     const nextHeld = creditTopics(next);
     const dropped = [...creditTopics(data)].filter((pool) => !nextHeld.has(pool));
     letPoolsGo(data.rateKey, dropped, data.paid);
@@ -722,6 +788,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     count(entry.pools, next.pools, 1);
     count(entry.priceCoins, next.priceCoins, 1);
+    // Removals and additions apply in separate steps. A lane or cue change
+    // alone does not consume the first expansion of the upgrade URL.
+    if (data.pools.length !== next.pools.length) {
+      data.canExpand = false;
+    }
     data.pools = next.pools;
     data.priceCoins = next.priceCoins;
     data.presale = next.presale;
@@ -735,6 +806,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.homeLaneTraderStats = next.homeLaneTraderStats;
     data.tradeCues = next.tradeCues;
     data.swapCoin = next.swapCoin;
+    if (next.pools.length || next.tradeCues || next.swapCoin) {
+      data.canResumeCues = false;
+    }
   };
 
   /** Removes stale topics first so refused additions cannot leave the old page subscribed. */
@@ -787,6 +861,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
           `${data.site.namespace}:live-ticket:${ticket.nonce}`,
           ipKey(data, "sockets"),
           ipKey(data, "opens"),
+          ...(data.networkKey ? [networkKey(data, "sockets"), networkKey(data, "opens")] : []),
         ],
         [
           String(Math.max(1, ticket.expiresAtMs - Date.now())),
@@ -794,6 +869,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
           String(LIVE_SOCKET.perIp.sockets),
           String(LIVE_SOCKET.perIp.opensPerMinute),
           String(SOCKET_ENTRY_MS),
+          String(LIVE_SOCKET.network.sockets),
+          String(LIVE_SOCKET.network.opensPerMinute),
         ],
       );
     } catch {
@@ -810,12 +887,14 @@ export function createLiveSocket(options: LiveSocketOptions) {
     return result === 2 ? LIVE_CLOSE.perIp : LIVE_CLOSE.ticket;
   };
 
-  async function admit(ws: Socket) {
+  async function admit(ws: Socket, ticket: LiveTicket) {
     const data = ws.data;
-    const ticket = verifyLiveTicket(options.gatewaySecret, data.ticket, data.site.siteOrigin);
-    data.ticket = "";
-    if (!ticket) {
+    if (ticket.expiresAtMs <= Date.now()) {
       return shut(ws, LIVE_CLOSE.ticket);
+    }
+    if (ticket.browser) {
+      data.networkKey = data.rateKey;
+      data.rateKey = `browser-${ticket.browser}`;
     }
     let query: Query;
     try {
@@ -823,8 +902,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
     } catch {
       return shut(ws, LIVE_CLOSE.query);
     }
-    if (crowded(data.rateKey, query.pools, query.priceCoins)) {
-      return shut(ws, LIVE_CLOSE.perIp);
+    if (crowded(data, query.pools, query.priceCoins)) {
+      return shut(ws, LIVE_CLOSE.perIp, "subscriptions");
     }
     if (draining || !options.relay.admits(query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.busy);
@@ -832,8 +911,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
     // The open's new pools share the `set` churn budget (`joinsOf`), so only many fresh opens of new
     // pools are refused. Reserved while Redis answers, so parallel opens cannot both pass the edge.
     const reserving = joinsOf(data.rateKey, query.pools);
-    if (churnUsed(data.rateKey, clock(), reserving) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
-      return shut(ws, LIVE_CLOSE.perIp);
+    if (churnUsed(data.rateKey, clock(), reserving) > topicBudget(data)) {
+      return shut(ws, LIVE_CLOSE.perIp, "churn");
     }
     let refused: number | null;
     try {
@@ -846,7 +925,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       unreserve(data);
     }
     if (refused) {
-      return shut(ws, refused);
+      return shut(ws, refused, refused === LIVE_CLOSE.perIp ? "connections" : undefined);
     }
     if (data.closing) {
       // The removal sent at close can reach Redis before the add (NOSCRIPT falls back to EVAL).
@@ -859,8 +938,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
     // Counted again: a parallel open may have started streaming these pools, or been refused.
     const now = clock();
     const joins = joinsOf(data.rateKey, query.pools);
-    if (churnUsed(data.rateKey, now, joins) > LIVE_SOCKET.perIp.addedPoolsPerMinute) {
-      return shut(ws, LIVE_CLOSE.perIp);
+    if (churnUsed(data.rateKey, now, joins) > topicBudget(data)) {
+      return shut(ws, LIVE_CLOSE.perIp, "churn");
     }
     stream(ws, query, joins, now);
   }
@@ -871,6 +950,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const result = options.relay.subscribe(query.request, sink(ws), {
       resume: query.resume,
       homeRank: siteRank(data.site),
+      wideSets: Boolean(data.networkKey),
     });
     if (result instanceof Response) {
       if (!data.closing) {
@@ -883,6 +963,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     data.relay = result;
     data.streamed = true;
+    data.canResumeCues = !data.pools.length;
+    data.canExpand =
+      Boolean(data.networkKey) && data.pools.length === MARKET_STREAM_BUDGET.maxPoolsPerClient;
     data.paid = new Set();
     charge(data, joins, now);
     address(data.rateKey).streams.add(data);
@@ -904,7 +987,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     let seq: number;
     let next: MarketSet;
     try {
-      ({ seq, ...next } = liveSetMessage(frame));
+      ({ seq, ...next } = liveSetMessage(frame, Boolean(data.networkKey)));
       if (next.homeRank && !siteRank(data.site)) {
         next = { ...next, homeRank: undefined };
       }
@@ -949,7 +1032,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
       return answer("busy", SET_RETRY_MS.busy);
     }
     const sets = recent(data.sets, now);
-    if (sets.length >= LIVE_SOCKET.setsPerMinute) {
+    if (sets.length >= setBudget(data)) {
       if (data.rateRefused) {
         return shut(ws, LIVE_CLOSE.message);
       }
@@ -965,18 +1048,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     const pools = next.pools.filter((pool) => !kept.pools.includes(pool));
     const coins = next.priceCoins.filter((coin) => !kept.priceCoins.includes(coin));
-    if (crowded(data.rateKey, pools, coins)) {
+    if (crowded(data, pools, coins)) {
       return answer("per_ip", SET_RETRY_MS.per_ip);
     }
-    const keptPoolTopics = poolTopics(kept);
-    const nextPoolTopics = poolTopics(next);
-    // Only a pool a streaming socket of the address holds now is free: a `set` gets no let-go window,
-    // so a socket flipping between two sets pays for every re-add.
-    const poolJoins = unheld(
-      data.rateKey,
-      [...nextPoolTopics].filter((pool) => !keptPoolTopics.has(pool)),
-    );
-    const over = churnUsed(data.rateKey, now, poolJoins) - LIVE_SOCKET.perIp.addedPoolsPerMinute;
+    const poolJoins = joinsForSet(data, kept, next);
+    const over = churnUsed(data.rateKey, now, poolJoins) - topicBudget(data);
     if (over > 0) {
       return answer("churn", churnRetryMs(data.rateKey, over, now));
     }
@@ -989,6 +1065,23 @@ export function createLiveSocket(options: LiveSocketOptions) {
     relay.set(next);
   }
 
+  // Small batches keep fan-out from starving Redis replies during a burst.
+  // Leave room under the 128-command ceiling for up to 64 concurrent removals.
+  // Only verified tickets enter the queue. Recheck expiry on dequeue.
+  function startAdmission(ws: Socket, ticket: LiveTicket) {
+    admitting++;
+    void admit(ws, ticket)
+      .catch(() => shut(ws, LIVE_CLOSE.busy))
+      .finally(() => {
+        admitting--;
+        const next = waiting.entries().next().value;
+        if (next && !draining) {
+          waiting.delete(next[0]);
+          startAdmission(next[0], next[1]);
+        }
+      });
+  }
+
   const websocket: WebSocketHandler<LiveSocketData> = {
     idleTimeout: LIVE_SOCKET.idleTimeoutSeconds,
     sendPings: true,
@@ -998,7 +1091,22 @@ export function createLiveSocket(options: LiveSocketOptions) {
     perMessageDeflate: false,
     open(ws) {
       sockets.add(ws);
-      void admit(ws).catch(() => shut(ws, LIVE_CLOSE.busy));
+      const ticket = verifyLiveTicket(
+        options.gatewaySecret,
+        ws.data.ticket,
+        ws.data.site.siteOrigin,
+      );
+      ws.data.ticket = "";
+      if (!ticket) {
+        return shut(ws, LIVE_CLOSE.ticket);
+      }
+      if (admitting < 16) {
+        startAdmission(ws, ticket);
+      } else if (waiting.size < ACTIVITY_HINT_STREAM_BUDGET.maxClients) {
+        waiting.set(ws, ticket);
+      } else {
+        shut(ws, LIVE_CLOSE.busy);
+      }
     },
     message(ws, message) {
       const now = clock();

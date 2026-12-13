@@ -93,19 +93,26 @@ export type WalletMenuRows = Readonly<{
  * menu lists the live wallet session alone. A failed session read settles: the linked rows open
  * (picking one replaces a dead session); alone, the stand-in row offers Disconnect.
  */
-export function walletMenuRows({ active, walletActive, readAddress, readPending, privySignedIn, wallets, privyAddress }: Readonly<{
+export function walletMenuRows({ active, walletActive, readAddress, readPending, privySignedIn, wallets, privyAddress, resolveExternal }: Readonly<{
   active: AccountSession;
   walletActive: boolean;
   readAddress: string | null | undefined;
   readPending: boolean;
   privySignedIn: boolean;
+  resolveExternal: (address: string) => string | null;
   wallets: readonly SocialAccountWallet[];
   privyAddress: string | null | undefined;
 }>): WalletMenuRows {
   const walletAddress = walletActive ? readAddress : undefined;
   let liveValue: RowValue | null = null;
   if (walletActive) liveValue = walletAddress ? walletValue(walletAddress) : LIVE_WALLET;
-  const outside = outsideWalletRows(privySignedIn ? wallets : [], privyAddress, walletAddress);
+  const outside = outsideWalletRows(privySignedIn ? wallets : [], privyAddress, walletAddress).flatMap<OutsideWalletRow>((row) => {
+    // A live session always keeps its Disconnect action. Other external links
+    // belong in Settings until this browser knows how to open them.
+    if (row.kind !== "external" || walletValue(row.address) === liveValue) return [row];
+    const app = resolveExternal(row.address);
+    return app ? [{ ...row, app }] : [];
+  });
   const sessionUnknown = liveValue === LIVE_WALLET;
   const placeholderRow = sessionUnknown && outside.length === 0;
   return {

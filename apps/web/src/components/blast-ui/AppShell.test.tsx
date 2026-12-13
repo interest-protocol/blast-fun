@@ -66,9 +66,9 @@ test("the rail is the helmet, Launch, then Home, Swap, Portfolio, Search and Mor
   const bar = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
   assert.match(bar, /<button(?=[^>]*aria-keyshortcuts="\/")(?=[^>]*aria-label="Search")(?=[^>]*title="Search \(\/\)")[^>]*>/);
   // Home's dock carries the sound control; every other page has one Audio menu beside the top bar's Search.
-  assert.equal(document.querySelector('button[aria-label="Audio"]'), null);
+  assert.equal(document.querySelector('button[aria-label^="Sound, effects "]'), null);
   const other = new JSDOM(shell({}, "/settings")).window.document;
-  const audio = other.querySelectorAll('button[aria-label="Audio"]');
+  const audio = other.querySelectorAll('button[aria-label^="Sound, effects "]');
   assert.equal(audio.length, 1);
   assert.equal(audio[0]!.previousElementSibling?.getAttribute("aria-label"), "Search");
   assert.equal(audio[0]!.getAttribute("aria-haspopup"), "dialog");

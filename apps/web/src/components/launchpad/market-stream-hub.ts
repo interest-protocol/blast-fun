@@ -28,7 +28,7 @@ import { presaleMarketFrameSchema, type PresaleMarketFrame } from "@blast/core/m
  * - `recovering`: the relay is fencing this pool again on the same socket (other pools keep streaming).
  * - `unavailable`: the reader does not know the pool (the relay asks again every minute), or the
  *   socket is refused for a while.
- * - `over_budget`: the tab's stream serves other pools (at most 24, `MARKET_STREAM_BUDGET.maxPoolsPerClient`); it clears when a slot frees.
+ * - `over_budget`: the tab's stream serves other pools (24 initially, up to 50 for a full grid); it clears when a slot frees.
  * - `connecting`, `reconnecting`, `paused`: the socket's own state (opening, backing off, hidden tab).
  */
 export type MarketStreamState = "connecting" | "live" | "stale" | "recovering" | "reconnecting" | "paused" | "unavailable" | "over_budget";
@@ -169,7 +169,7 @@ type Connection = {
   tradeCues?: boolean; tradeCuesSupported?: boolean;
   swapCoin?: string; coinTapeSupported?: boolean; coinTape?: CoinTape; coinTapeAssembly?: TapeAssembly;
   source: MarketEventSource | null; hello: boolean; upstream: "ok" | "recovering" | "stale"; unavailableLast: boolean;
-  held: Topics; heldPriceCoins: ReadonlySet<string>; sent: (Topics & { seq: number }) | null; settable: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
+  held: Topics; heldPriceCoins: ReadonlySet<string>; sent: (Topics & { seq: number }) | null; settable: boolean; wideSets?: boolean; leaving: Map<string, Pool>; leavingPresale: LeavingPresale | null; presaleAwaiting: boolean;
 };
 type Wanted = { pools: string[]; priceCoins: Set<string>; presale?: string; discovery?: boolean; homeRank?: boolean; homeLanes?: readonly AppHomeColumn[]; tradeCues?: boolean; swapCoin?: string; expected: ExpectedDeployment | null };
 /** The socket: `open` once its hello arrived; `refused` while the tab waits out a refusal. */
@@ -251,7 +251,14 @@ function wantedTopics(wanted: Wanted): Topics {
 }
 
 function topics(connection: Connection): Topics {
-  return { pools: [...connection.pools.keys()], priceCoins: [...connection.priceCoins], presale: connection.presale ?? null, homeRank: connection.homeRank && connection.homeRankSupported, homeLanes: connection.homeLanesSupported ? connection.homeLanes : undefined, discovery: connection.discovery && connection.discoverySupported, tradeCues: connection.tradeCues && connection.tradeCuesSupported, swapCoin: connection.coinTapeSupported ? connection.swapCoin : undefined };
+  // Keep the initial URL and older gateways within their original limits.
+  const pools = [...connection.pools.keys()];
+  const priceCoins = [...connection.priceCoins];
+  if (!connection.wideSets) {
+    pools.splice(MARKET_STREAM_BUDGET.maxPoolsPerClient);
+    priceCoins.splice(MARKET_STREAM_BUDGET.maxPriceCoinsPerClient);
+  }
+  return { pools, priceCoins, presale: connection.presale ?? null, homeRank: connection.homeRank && connection.homeRankSupported, homeLanes: connection.homeLanesSupported ? connection.homeLanes : undefined, discovery: connection.discovery && connection.discoverySupported, tradeCues: connection.tradeCues && connection.tradeCuesSupported, swapCoin: connection.coinTapeSupported ? connection.swapCoin : undefined };
 }
 
 /** The pools the socket holds or was last asked for. */
@@ -480,7 +487,7 @@ function unfence(pool: Pool, relay: Pool["relay"]): void {
 }
 
 /**
- * One bounded market stream per tab: at most 24 pools (`MARKET_STREAM_BUDGET.maxPoolsPerClient`), shared by every screen that watches them.
+ * One bounded market stream per tab: up to a full grid of pools, shared by every screen that watches them.
  * The tab keeps one socket: a page that changes what it watches sends one `set` with the whole wanted
  * set (one in flight at a time). `LINGER_MS` after nothing is wanted, the socket closes, or, while
  * hint clients read its hints, it streams no topics and stays, so they never need a socket of their own.
@@ -512,6 +519,7 @@ export class MarketStreamHub {
   /** The deadline of the `set` in flight (`SET_ANSWER_MS`). */
   private cancelAnswer: (() => void) | null = null;
   /** The wait a refused `set` named before the next one. */
+  private cancelCueRetry: (() => void) | null = null;
   private cancelRetry: (() => void) | null = null;
   /** The close once nothing is wanted (`LINGER_MS`). */
   private cancelLinger: (() => void) | null = null;
@@ -530,8 +538,8 @@ export class MarketStreamHub {
       (request.homeLanes !== undefined && (new Set(request.homeLanes).size !== request.homeLanes.length || request.homeLanes.some((lane) => !APP_HOME_COLUMNS.includes(lane)))) ||
       (presale !== undefined && !SUI_OBJECT_ID_PATTERN.test(presale)) ||
       (swapCoin !== undefined && !displayPriceCoinSchema.safeParse(swapCoin).success) ||
-      pools.length > MARKET_STREAM_BUDGET.maxPoolsPerClient || new Set(pools).size !== pools.length || pools.some((pool) => !POOL_KEY.test(pool)) ||
-      priceCoins.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient || new Set(priceCoins).size !== priceCoins.length ||
+      pools.length > MARKET_STREAM_BUDGET.maxSetPools || new Set(pools).size !== pools.length || pools.some((pool) => !POOL_KEY.test(pool)) ||
+      priceCoins.length > MARKET_STREAM_BUDGET.maxSetPriceCoins || new Set(priceCoins).size !== priceCoins.length ||
       priceCoins.some((coin) => !displayPriceCoinSchema.safeParse(coin).success)) {
       throw new Error("Invalid subscription to market pools or coin prices.");
     }
@@ -583,6 +591,13 @@ export class MarketStreamHub {
     });
   }
 
+  /** A full visible list can grow the budget. Unrelated small subscribers keep sharing the normal one. */
+  private poolLimit(expected: ExpectedDeployment | null): number {
+    if (!this.connection?.wideSets) return MARKET_STREAM_BUDGET.maxPoolsPerClient;
+    return Math.max(MARKET_STREAM_BUDGET.maxPoolsPerClient,
+      ...this.subscribers.map(({ request }) => fitsExpected(request, expected) ? request.pools.length : 0));
+  }
+
   /**
    * Newest subscribers first, pool by pool while they fit one stream: a request over the budget gets
    * the part that fits, and the rest is `over_budget` until a slot frees.
@@ -592,18 +607,20 @@ export class MarketStreamHub {
     const priceCoins = new Set<string>();
     const presale = this.subscribers.find(({ request }) => request.presale !== undefined)?.request.presale;
     const expected = this.subscribers.find(({ request }) => request.pools.length > 0 || request.expected !== null)?.request.expected ?? null;
+    const priceLimit = this.connection?.wideSets ? MARKET_STREAM_BUDGET.maxSetPriceCoins : MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
+    const poolLimit = this.poolLimit(expected);
     const coins: string[] = [];
     const ticker: string[] = [];
     for (const { request } of this.subscribers) {
       if (!fitsExpected(request, expected)) continue;
-      for (const pool of request.pools) if (pools.size < MARKET_STREAM_BUDGET.maxPoolsPerClient) pools.add(pool);
+      for (const pool of request.pools) if (pools.size < poolLimit) pools.add(pool);
       // Trade-only listeners can use spare slots, never displace a displayed price.
       const target = request.listener.tradeCue && !request.listener.prices ? ticker : coins;
       target.push(...request.priceCoins ?? []);
     }
     // Create's quote coins first: a page's dollar rate rides one, so a long price list never pushes it out.
     const quotes = coins.filter((coin) => CREATE_QUOTE_TYPES.has(coin));
-    for (const coin of [...quotes, ...coins]) if (priceCoins.size < MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) priceCoins.add(coin);
+    for (const coin of [...quotes, ...coins]) if (priceCoins.size < priceLimit) priceCoins.add(coin);
     const discovery = this.subscribers.some(({ request }) => request.discovery && fitsExpected(request, expected));
     const homeRank = this.subscribers.some(({ request }) => request.homeRank && fitsExpected(request, expected));
     const laneSet = new Set(this.subscribers.flatMap(({ request }) => fitsExpected(request, expected) ? request.homeLanes ?? [] : []));
@@ -794,7 +811,12 @@ export class MarketStreamHub {
     const connection = this.connection;
     const source = connection?.source;
     if (!connection || !source || !connection.settable || connection.sent || this.cancelRetry) return;
-    const next = topics(connection);
+    // A set's additions are all-or-nothing. Join Home first so an optional
+    // trade-cue subscription cannot hold the lanes behind a pool churn limit.
+    const wanted = topics(connection);
+    // A stale publisher needs the same budget for visible fallback rows.
+    // Keep already admitted cues since dropping and rejoining costs more.
+    const next = this.deferCues(connection, wanted) ? { ...wanted, tradeCues: false } : wanted;
     if (sameTopics(next, connection.held)) return;
     const seq = ++this.seq;
     if (!source.send(JSON.stringify({
@@ -813,12 +835,26 @@ export class MarketStreamHub {
     }, SET_ANSWER_MS);
   }
 
+  private deferCues(connection: Connection, wanted: Topics): boolean {
+    if (!wanted.tradeCues || connection.held.tradeCues) return false;
+    return !!this.cancelCueRetry || (!!wanted.homeLanes?.length && homeLanesState(connection, wanted.homeLanes) !== "live");
+  }
+
+  private retrySet(connection: Connection, retryMs: number, cuesOnly: boolean) {
+    // A refused optional cue must not hold up a switch to another shared lane.
+    const key = cuesOnly ? "cancelCueRetry" : "cancelRetry";
+    this[key] = this.deps.schedule(() => {
+      this[key] = null;
+      if (this.connection === connection) this.sync();
+    }, Math.round(retryMs * (1 + this.deps.random() / 2)));
+  }
+
   /**
    * The answer to the `set` in flight. `held` is what the socket now streams: on a refusal, the removals
    * applied and the additions did not. A refused added pool is `unavailable` (its screens poll) until the
    * retry after `retryMs`.
    */
-  private answered(connection: Connection, sent: Topics, held: Topics, retryMs: number | null): void {
+  private answered(connection: Connection, sent: Topics, held: Topics, retryMs: number | null, reason: unknown): void {
     this.cancelAnswer?.();
     this.cancelAnswer = null;
     connection.sent = null;
@@ -836,10 +872,8 @@ export class MarketStreamHub {
     this.heldPools(connection, sent, held);
     this.heldPresale(connection, held);
     if (retryMs !== null) {
-      this.cancelRetry = this.deps.schedule(() => {
-        this.cancelRetry = null;
-        if (this.connection === connection) this.sync();
-      }, Math.round(retryMs * (1 + this.deps.random() / 2)));
+      const cuesOnly = reason === "churn" && !!sent.tradeCues && sameTopics({ ...sent, tradeCues: false }, held);
+      this.retrySet(connection, retryMs, cuesOnly);
     }
     this.sync();
     this.publish();
@@ -974,7 +1008,10 @@ export class MarketStreamHub {
     const all = [...states];
     if (request.presale && request.presale !== connection.presale ||
       [...subscriber.priceCoins].some((coin) => !connection.priceCoins.has(coin))) all.push("over_budget");
-    if (this.socket !== "open") all.push(this.socket === "refused" ? "unavailable" : this.socket);
+    // Only the relay's hello can tell Home that lanes are unsupported. A
+    // ticket cooldown must not turn a retry into an open for 24 row pools.
+    if (this.socket === "refused") all.push(request.homeLanes?.length ? "reconnecting" : "unavailable");
+    else if (this.socket !== "open") all.push(this.socket);
     else {
       all.push(...topicStates(connection, request, subscriber.priceCoins));
     }
@@ -1122,6 +1159,8 @@ export class MarketStreamHub {
     const connection = this.connection;
     this.cancelAnswer?.();
     this.cancelAnswer = null;
+    this.cancelCueRetry?.();
+    this.cancelCueRetry = null;
     this.cancelRetry?.();
     this.cancelRetry = null;
     this.cancelHello?.();
@@ -1147,6 +1186,7 @@ export class MarketStreamHub {
     connection.priceValues.clear();
     connection.sent = null;
     connection.settable = false;
+    connection.wideSets = false;
     connection.homeRankSupported = false;
     connection.rankSnapshot = undefined;
     connection.homeLanesSupported = false;
@@ -1183,19 +1223,22 @@ export class MarketStreamHub {
     }
     const params = new URLSearchParams();
     params.set("activity", "true");
-    for (const [key, pool] of connection.pools) {
+    const initial = topics(connection);
+    for (const key of initial.pools) {
+      const pool = connection.pools.get(key)!;
       params.append("pool", key);
       if (pool.resumeTrade) params.append("resume", `${key}~${pool.resumeTrade}`);
     }
-    for (const coin of connection.priceCoins) params.append("price_coin", coin);
+    for (const coin of initial.priceCoins) params.append("price_coin", coin);
     if (connection.presale) params.set("presale", connection.presale);
     this.socket = "connecting";
     const source = this.deps.createSource(`${MARKET_STREAM_PATH}?${params}`);
     connection.source = source;
     // Discovery and Home ranking join by `set` after the gateway advertises it. An older gateway can still carry the other topics.
-    connection.held = topics(connection);
+    connection.held = initial;
     connection.heldPriceCoins = new Set(connection.held.priceCoins);
-    for (const pool of connection.pools.values()) pool.awaiting = false;
+    const opened = new Set(initial.pools);
+    for (const [key, pool] of connection.pools) pool.awaiting = !opened.has(key);
     connection.presaleAwaiting = false;
     connection.hello = false;
     connection.upstream = "ok";
@@ -1262,7 +1305,10 @@ export class MarketStreamHub {
       if (!next) return this.reconnect();
       connection.laneStates.set(lane, next);
       if (next.view && next.view !== before.view) this.publishLane(connection, lane, next.view, !frame.data.part);
-      if (!before.view && next.view) this.publish();
+      if (!before.view && next.view) {
+        this.publish();
+        if (connection.tradeCues && !connection.held.tradeCues) this.sync();
+      }
     });
     source.addEventListener("discovery", (event) => {
       if (current()) this.discover(connection, event.data ?? "");
@@ -1285,7 +1331,9 @@ export class MarketStreamHub {
     });
     source.addEventListener("price_status", ({ data }) => {
       if (!current() || !data || data.length > MARKET_STREAM_BUDGET.maxChunkBytes) return;
-      const ready = readObject(data)?.ready;
+      const status = readObject(data);
+      const missing = connection.wideSets && Array.isArray(status?.missing) ? new Set(status.missing) : null;
+      const ready = missing ? [...connection.heldPriceCoins].filter((coin) => !missing.has(coin)) : status?.ready;
       if (!Array.isArray(ready) || ready.some((coin) => typeof coin !== "string" || !connection.heldPriceCoins.has(coin))) return;
       connection.readyPrices = new Set(ready);
       this.publish();
@@ -1366,7 +1414,7 @@ export class MarketStreamHub {
       const held = readHeld(answer.held);
       if (!held) return this.reconnect();
       const retryMs = typeof answer.retry_ms === "number" && Number.isFinite(answer.retry_ms) && answer.retry_ms >= 0 ? answer.retry_ms : SET_RETRY_MS;
-      this.answered(connection, sent!, held, answer.ok === true ? null : retryMs);
+      this.answered(connection, sent!, held, answer.ok === true ? null : retryMs, answer.reason);
     });
     // The socket is off or backing off for `data` ms: polls carry the page until then. A pool change, or
     // the tab shown again, asks the source again, and it answers at once while the wait lasts.
@@ -1385,6 +1433,7 @@ export class MarketStreamHub {
         if (hint.type === "hello" && parseInfraProvenance(hint.provenance).network === "mainnet" && !connection.hello) {
           connection.hello = true;
           connection.settable = hint.set === true;
+          connection.wideSets = hint.wide_sets === true;
           connection.homeRankSupported = hint.home_rank === true;
           connection.homeLanesSupported = hint.home_lanes === true;
           connection.homeLaneMetricsSupported = connection.homeLanesSupported && hint.home_lane_metrics === true;
@@ -1424,7 +1473,18 @@ export class MarketStreamHub {
 
   /** After the hello: what changed before it goes by `set`, or, on an older relay without `set`, by a new socket. */
   private helloSync(connection: Connection): void {
-    if (connection.settable) return this.sync();
+    // Recompute actual demand on negotiation, including after a reconnect
+    // to an older gateway. A row outside the negotiated budget stays over_budget.
+    const oversized = connection.pools.size > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
+      connection.priceCoins.size > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
+    if (connection.settable) {
+      if (oversized || (connection.wideSets && this.subscribers.length)) return this.reconcile();
+      return this.sync();
+    }
+    if (oversized) {
+      this.change(connection, this.wanted());
+      this.publish();
+    }
     if (sameTopics(topics(connection), connection.held)) return;
     const wanted = this.wanted();
     if (!nothingWanted(wanted)) this.redial(wanted);
@@ -1456,7 +1516,10 @@ export class MarketStreamHub {
     else if (status.home_lanes === true) changed = lanesStatus(connection, status.state);
     else changed = upstreamStatus(connection, status.state);
     if (previous !== connection.upstream && connection.presaleFence !== null) this.notifyPresale(connection);
-    if (changed && this.connection === connection) this.publish();
+    if (changed && this.connection === connection) {
+      this.publish();
+      if (status.state === "fresh") this.sync();
+    }
   }
 
   /** A `status` naming a pool; false when it changes nothing. */

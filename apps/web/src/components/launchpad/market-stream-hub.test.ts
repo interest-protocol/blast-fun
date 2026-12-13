@@ -2042,6 +2042,50 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   sub.stop();
 });
 
+test("Home lane cooldown keeps the next open free of row pools until the hello confirms no lanes", async () => {
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: (state) => states.push(state) } });
+  await settle();
+  s.source().listeners.get("refused")![0]!({ data: "8000" });
+  assert.equal(states.at(-1), "reconnecting");
+  s.fire(8_000);
+  assert.equal(states.includes("unavailable"), false);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true });
+  assert.equal(states.at(-1), "unavailable");
+});
+
+test("Home joins lanes before optional trade cues so a churn refusal leaves the board live", async () => {
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: (state) => states.push(state) } });
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { state() {}, tradeCue() {} } });
+  await settle();
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true, trade_cues: true });
+  const held = { pools: [], price_coins: [SUI], presale: null, home_lanes: ["new"] };
+  assert.deepEqual(source.sets(), [{ op: "set", seq: 1, ...held, trade_cues: false }]);
+  source.emit("set", { seq: 1, ok: true, held });
+  source.emit("status", { state: "stale", home_lanes: true });
+  source.emit("home_lane", { lane: "new", seq: 1, part: [0, 1], add: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } });
+  assert.equal(source.sets().length, 1, "leave capacity for visible pools while lanes are stale");
+  source.emit("status", { state: "fresh", home_lanes: true });
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 2, ...held, trade_cues: true });
+  source.emit("set", { seq: 2, ok: false, held, reason: "churn", retry_ms: 20_000 });
+  assert.equal(states.at(-1), "live");
+  s.hub.subscribe({ pools: [], homeLanes: ["graduated"], expected: null, listener: { state() {} } });
+  await settle();
+  const expanded = { ...held, home_lanes: ["new", "graduated"] };
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 3, ...expanded, trade_cues: false });
+  source.emit("set", { seq: 3, ok: true, held: expanded });
+  source.emit("home_lane", { lane: "graduated", seq: 1, part: [0, 1], add: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } });
+  s.advance(19_999);
+  assert.equal(source.sets().length, 3);
+  s.advance(1);
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 4, ...expanded, trade_cues: true });
+  assert.equal(s.sources.length, 1);
+});
+
 test("Home lanes on a relay without them: unavailable once the hello says so, then a hello with lanes leaves the pool fallback", async () => {
   const s = setup();
   const states: MarketStreamState[] = [];
@@ -2077,6 +2121,33 @@ test("Home lanes on a relay without them: unavailable once the hello says so, th
   await settle();
   assert.deepEqual(source.sets().at(-1)?.pools, []);
   lanes.stop();
+});
+
+test("a wide grid joins all 50 rows over one socket after the relay advertises support", () => {
+  const pools = Array.from({ length: 50 }, (_, i) => `blast_curve:0x${i.toString(16).padStart(64, "0")}`);
+  const priceCoins = Array.from({ length: 50 }, (_, i) => `0x${"a".repeat(64)}::coin::C${i}`);
+  const s = setup();
+  const tab = s.hub.subscribe({ pools, priceCoins, expected: null, listener: { state() {} } });
+  const source = s.source();
+  assert.equal(tab.state(pools[49]!), "over_budget");
+  assert.equal(source.pools().length, 24);
+  assert.equal(new URL(source.url, "https://blast.test").searchParams.getAll("price_coin").length, 20);
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, wide_sets: true });
+  assert.deepEqual(source.sets()[0]?.pools, pools);
+  assert.deepEqual(source.sets()[0]?.price_coins, priceCoins);
+  source.answer();
+  source.fence(5, pools[49]!);
+  assert.equal(tab.state(pools[49]!), "live");
+  assert.equal(s.source(), source);
+  source.emit("error");
+  s.fire(RECONNECT_MIN_MS);
+  const legacy = s.source();
+  legacy.hello(false, false);
+  legacy.fence(6, pools[0]!);
+  assert.equal(tab.state(pools[0]!), "live");
+  assert.equal(tab.state(pools[49]!), "over_budget");
+  assert.equal(s.source(), legacy);
+  tab.stop();
 });
 
 test("a background ticker takes only spare slots after visible prices", async () => {

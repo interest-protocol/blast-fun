@@ -200,15 +200,15 @@ export async function forgetWalletConnection(): Promise<void> {
   await kit.disconnectWallet();
 }
 
-const UNKNOWN_WALLET_APP = "Pick this wallet's app once: choose Connect wallet, then the app that holds it.";
+const UNKNOWN_WALLET_APP = "Choose Connect wallet to reconnect this address.";
 
 /** Our own words for a wallet that cannot sign for the address here; safe to show as is (a wallet's own errors are not). */
 export class WalletAccountError extends Error {
   override name = "WalletAccountError";
 }
 
-/** Signing uses the session's wallet and authorized address, independently of its selected account. */
-export async function suiSigningAccount(address: string, kind?: SocialWalletKind | null) {
+/** Resolve the same provider for the picker and for signing, without connecting or storing a choice. */
+function signingWallet(address: string, kind?: SocialWalletKind | null) {
   const kit = socialDAppKit();
   const expected = normalizeSuiAddress(address);
   const matches = (account: { address: string }) => normalizeSuiAddress(account.address) === expected;
@@ -220,17 +220,35 @@ export async function suiSigningAccount(address: string, kind?: SocialWalletKind
   // authorized this address for the site, listed without a popup; Slush when none has.
   const discovered = savedId === null && savedName === null ? authorizingWalletId(connection.wallet, wallets, matches) : null;
   const id = savedId ?? discovered;
-  // A linked outside wallet this browser cannot name: asking Slush for it would only fail.
-  if (id === null && savedName === null && kind === "external") throw new WalletAccountError(UNKNOWN_WALLET_APP);
+  const unknown = id === null && savedName === null && kind === "external";
   const legacyName = id === null ? (savedName ?? SLUSH_WALLET_NAME) : null;
   const matchesWallet = walletChoice(id, legacyName);
+  const wallet = unknown ? undefined : wallets.find((candidate) => id !== null && getWalletUniqueIdentifier(candidate) === id) ?? wallets.find(matchesWallet);
+  return { kit, expected, matches, connection, discovered, unknown, legacyName, matchesWallet, wallet };
+}
+
+/** The kit notifies immediately and again when apps or their authorized accounts change. */
+export function subscribeExternalWalletApps(onChange: () => void): () => void {
+  return socialDAppKit().stores.$wallets.subscribe(onChange);
+}
+
+/** A link alone does not say which app can open the address in this browser. */
+export function externalWalletApp(address: string): string | null {
+  const { wallet } = signingWallet(address, "external");
+  return wallet?.features.includes("sui:signPersonalMessage") ? wallet.name : null;
+}
+
+/** Signing uses the session's wallet and authorized address, independently of its selected account. */
+export async function suiSigningAccount(address: string, kind?: SocialWalletKind | null) {
+  const { kit, expected, matches, connection, discovered, unknown, legacyName, matchesWallet, wallet } = signingWallet(address, kind);
+  if (unknown) throw new WalletAccountError(UNKNOWN_WALLET_APP);
   const authorized = connectedAccount(connection, matchesWallet, matches);
   if (authorized) {
     if (discovered && connection.wallet) rememberWallet(expected, connection.wallet);
     return authorized;
   }
 
-  const wallet = installedWallet(wallets, id, matchesWallet, legacyName ?? rememberedWalletName(expected));
+  if (!wallet) throw new WalletAccountError(`${legacyName ?? rememberedWalletName(expected) ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
   // After a reload nothing is connected: a wallet that already authorized this
   // address reconnects without a popup. A connected kit skips this: a silent
   // answer with no accounts would clear its selected account.
@@ -251,13 +269,6 @@ function connectedAccount(
 ) {
   if (!connection.isConnected || !connection.wallet || !matchesWallet(connection.wallet)) return undefined;
   return connection.wallet.accounts.find(matches);
-}
-
-/** The installed wallet for a saved choice: that exact app first, then any app the choice accepts. */
-function installedWallet(wallets: readonly UiWallet[], id: string | null, matchesWallet: (wallet: UiWallet) => boolean, name: string | null): UiWallet {
-  const wallet = wallets.find((candidate) => id !== null && getWalletUniqueIdentifier(candidate) === id) ?? wallets.find(matchesWallet);
-  if (!wallet) throw new WalletAccountError(`${name ?? "Your Sui wallet"} is not available in this browser. Install it, then try again.`);
-  return wallet;
 }
 
 /** The wallet app a saved choice names: by its ID, or by name for a choice saved before IDs. */

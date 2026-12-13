@@ -313,7 +313,7 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
     onTradeCue(trade);
     trades.onTrade(trade);
   };
-  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard, onPriceTrade);
+  const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard && trackTrades, onPriceTrade);
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
   const livePools = selected ? pools.livePools : null;
