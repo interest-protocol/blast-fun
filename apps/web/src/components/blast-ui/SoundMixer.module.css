@@ -2,8 +2,7 @@
 .row, .track { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 3rem; }
 .track { background: var(--chip); border-radius: var(--rd-l); margin-bottom: .5rem; padding: .75rem; gap: .75rem; }
 .song { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.song span, .hint { color: var(--ink-2); font-size: .8125rem; }
-.hint { padding-block: .5rem .25rem; }
+.song span { color: var(--ink-2); font-size: .8125rem; }
 .record {
   height: 2.75rem;
   aspect-ratio: 1;
@@ -16,7 +15,7 @@
   .record[data-playing="true"] { animation: spin 3s linear infinite; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .25rem; }
+.packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-block: .25rem .75rem; }
 .mixer .packs .pack {
   display: flex;
   flex-direction: column;
