@@ -7,11 +7,12 @@
  * the shipped kit's, so the page is Home's own material, type and pink.
  */
 import clsx from "clsx";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
+import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
 import styles from "./ProfileBoard.module.css";
@@ -130,12 +131,42 @@ export function ProfileSections({ tabs, filter }: Readonly<{ tabs: ReactNode; fi
 
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 
-/** The text this row showed before the current one, so a changed figure rolls its digits in. */
-function useBefore(text: string | null): string | undefined {
-  const ref = useRef<string | null>(null);
-  const before = ref.current;
-  useEffect(() => { ref.current = text; }, [text]);
-  return before ?? undefined;
+/**
+ * What the row says and what you paid for it. How much you hold goes on the desktop row; the phone
+ * keeps what you paid, which is the figure the gain is measured from. Two elements, so CSS drops
+ * one rather than the page building a different string per width.
+ */
+function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holding?: string | null }>) {
+  const paid = coin.cost ? `in at ${coin.cost}` : null;
+  const body = (
+    <>
+      <b>{coin.symbol}</b>
+      {holding || paid ? (
+        <span>
+          {holding ? <span className={styles.hold}>{holding}{paid ? " · " : null}</span> : null}
+          {paid}
+        </span>
+      ) : null}
+    </>
+  );
+  return coin.href
+    ? <Link className={styles.rowMain} href={coin.href} prefetch={false}>{body}</Link>
+    : <span className={styles.rowMain}>{body}</span>;
+}
+
+/**
+ * Your gain on the row, rolling the digits that changed since the last tick. A coin with no price,
+ * or no gain to measure, says so in the drawer's own words, with the reason under the cursor: the
+ * same row never explains the same gap two ways.
+ */
+function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
+  const { gain } = coin;
+  const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
+  const before = useBefore({ tick: gain?.tick, change: text === null ? null : { text }, marketCap: null });
+  if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
+  const missing = coin.gainMissing ?? {};
+  const said = <span className={styles.none}>{missing.text ?? "—"}</span>;
+  return missing.note ? <HoverTip say={missing.note}>{said}</HoverTip> : said;
 }
 
 /**
@@ -150,35 +181,13 @@ export function ProfilePositionRow({ coin, action, holding }: Readonly<{
   /** How much you hold ("1.2M"); the phone drops it and keeps what you paid. */
   holding?: string | null;
 }>) {
-  const { gain } = coin;
-  // A coin with no price, or no gain to measure, says so in the drawer's own words: the same rows
-  // in two places never explain the same gap differently.
-  const missing = coin.gainMissing ?? {};
-  const paid = coin.cost ? `in at ${coin.cost}` : null;
-  const text = gain ? `${SIGN[gain.dir]}${gain.amount} · ${gain.pct}` : null;
-  const before = useBefore(text);
-  // How much you hold goes on the desktop row; the phone keeps what you paid, which is the figure
-  // the gain is measured from. Two elements, so CSS drops one rather than the page building a
-  // different string per width.
-  const sub = holding || paid ? (
-    <span>
-      {holding ? <span className={styles.hold}>{holding}{paid ? " · " : null}</span> : null}
-      {paid}
-    </span>
-  ) : null;
   return (
     <div className={styles.row} data-slot="profile-position">
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.key} />
-      {coin.href
-        ? <Link className={styles.rowMain} href={coin.href} prefetch={false}><b>{coin.symbol}</b>{sub}</Link>
-        : <span className={styles.rowMain}><b>{coin.symbol}</b>{sub}</span>}
+      <RowName coin={coin} holding={holding} />
       <span className={styles.fig}>
         {coin.value ? <b>{coin.value}</b> : <b className={styles.none}>No price</b>}
-        {text && gain
-          ? <Delta before={before} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />
-          : missing.note
-            ? <HoverTip say={missing.note}><span className={styles.none}>{missing.text ?? "—"}</span></HoverTip>
-            : <span className={styles.none}>{missing.text ?? "—"}</span>}
+        <RowGain coin={coin} />
       </span>
       {action ? <span className={styles.rowAct}>{action}</span> : null}
     </div>
