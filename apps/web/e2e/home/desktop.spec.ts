@@ -670,6 +670,8 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     await page.getByRole("radio", { name: "Grid" }).click();
     const lanes = page.getByRole("radiogroup", { name: "Lane" });
     await lanes.waitFor();
+    const otherLanes = lanes.locator('button[aria-checked="false"]:enabled');
+    assert.deepEqual(await otherLanes.evaluateAll(buttons => buttons.map(button => getComputedStyle(button).opacity)), ["1", "1"]);
     const panel = page.getByRole("tabpanel", { name: "Launches" });
     const toolbarBottom = async () => {
       const box = await page.locator(".hm-lhd").boundingBox();

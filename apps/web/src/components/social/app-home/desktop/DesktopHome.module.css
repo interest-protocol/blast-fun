@@ -61,6 +61,10 @@
   padding-block: .25rem;
   background: var(--bg);
 }
+/* The kit already uses muted ink. Keep enabled lane choices readable in both themes. */
+[data-blast-ui] .laneSwitch:global(.gc-tabs) :global(.k-seg) > button[aria-checked="false"]:enabled {
+  opacity: 1;
+}
 /* Cards fade in under the switch instead of meeting a hard edge. */
 .laneSwitch::after {
   content: "";
