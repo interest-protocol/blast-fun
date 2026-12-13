@@ -43,7 +43,7 @@ import {
   XLogo,
 } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
-import { HOME_PATH, INVITES_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profileCallsignOf, profilePath, SETTINGS_PATH, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, LAUNCH_PATH, NOTIFICATIONS_PATH, PORTFOLIO_PATH, profileCallsignOf, profilePath, shellNavKeyFor, shortcutFor, type ShellActionName, type ShellNavKey } from "./nav";
 import { portfolioTabAt } from "#web/components/blast-ui/portfolio-navigation.ts";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { useRoutePush } from "./RouteFeedback.tsx";
@@ -645,8 +645,6 @@ function ShellFrame({
         onLogOut={logOut}
         onOpen={onAccountMenuOpen}
         onProfile={() => pushRoute(ownProfile)}
-        onSettings={() => pushRoute(SETTINGS_PATH)}
-        onInvites={() => pushRoute(INVITES_PATH)}
         theme={prefs.theme}
         viewer={account}
       >

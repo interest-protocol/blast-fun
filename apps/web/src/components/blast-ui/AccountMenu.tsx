@@ -17,10 +17,12 @@ export const ACCOUNT_MENU_ID = "blast-account-menu";
 /**
  * The account menu (FEATURE-MAP §1.4; OA-41's `accountMenuHTML`, oa41
  * 8831–8839) on base-ui's `Menu` (`BlastMenu`): the viewer's row (`@handle ·
- * View profile` and a chevron, to their profile), Invites, Settings
- * ("Notifications, privacy, wallets"; it left the rail and the tab bar),
- * Appearance (cycles System → Light → Dark and stays open, as the gate's
- * does), and Log out. Words only: no dividers or item icons (2026-11-14
+ * View profile` and a chevron, to their profile), Appearance (cycles
+ * System → Light → Dark and stays open, as the gate's does), and Log out.
+ * The profile is the only place it goes: Settings, Invites and Claims are
+ * doors on the profile itself (the 2026-12-11 board), so neither the header
+ * nor the phone's account sheet is a second way in. Words only: no dividers
+ * or item icons (2026-11-14
  * design pass), and Log out does not repeat the handle the first row shows.
  * Its trigger is the top bar's avatar (`AppShell`), detached through `handle`.
  */
@@ -31,8 +33,6 @@ export function AccountMenu({
   switchingWallet = false,
   theme,
   onProfile,
-  onSettings,
-  onInvites,
   onCycleTheme,
   onFeedback,
   onLogOut,
@@ -44,8 +44,6 @@ export function AccountMenu({
   switchingWallet?: boolean;
   theme: ThemeSetting;
   onProfile: () => void;
-  onSettings: () => void;
-  onInvites: () => void;
   onCycleTheme: (origin: HTMLElement) => void;
   onFeedback: () => void;
   onLogOut: () => void;
@@ -76,14 +74,6 @@ export function AccountMenu({
         <ChevronIcon />
       </BlastMenuItem>
       {children}
-      <BlastMenuItem nativeButton className={styles.mitem} disabled={switchingWallet} onClick={onInvites} render={<button type="button" />}>
-        <span className={styles.mtext}><b>Invites</b></span>
-      </BlastMenuItem>
-      <BlastMenuItem nativeButton className={styles.mitem} disabled={switchingWallet} onClick={onSettings} render={<button type="button" />}>
-        <span className={styles.mtext}>
-          <b>Settings</b>
-        </span>
-      </BlastMenuItem>
       <BlastMenuItem
         nativeButton
         className={styles.mitem}
