@@ -24,9 +24,6 @@
 .progress progress::-webkit-progress-bar { background: var(--track); }
 .progress progress::-webkit-progress-value { background: var(--fill); }
 .progress progress::-moz-progress-bar { background: var(--fill); }
-@media (min-width: 761px) {
-  .progress { flex: 0 0 5rem; }
-  @container (width < 24rem) {
-    .progress { flex-basis: 3.75rem; }
-  }
+@container (width < 24rem) {
+  .progress { width: 4.5rem; }
 }

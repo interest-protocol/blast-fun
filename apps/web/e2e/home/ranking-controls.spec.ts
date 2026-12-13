@@ -30,10 +30,10 @@ test("phone: filters contain focus and keep an invalid range editable", async (t
   const trigger = page.getByRole("button", { name: /^New filters/i });
   await trigger.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Filters" });
-  await dialog.waitFor();
+  await dialog.locator(":focus").waitFor();
   for (const key of ["Shift+Tab", "Tab", "Tab"]) {
     await page.keyboard.press(key);
-    assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)));
+    await dialog.locator(":focus").waitFor();
   }
   const max = dialog.getByLabel("Max", { exact: true });
   await dialog.getByLabel("Min", { exact: true }).fill("100K");
@@ -45,4 +45,24 @@ test("phone: filters contain focus and keep an invalid range editable", async (t
   await dialog.getByRole("button", { name: "Apply" }).click();
   await dialog.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement?.matches(".hm-flt"));
+});
+
+test("desktop: launch filters align with the toolbar and reject an inverted range", async (t) => {
+  const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await row("MOON").waitFor();
+  const toolbar = page.locator(".hm-lhd:visible");
+  const height = await toolbar.locator(".hm-tabs").evaluate(el => el.getBoundingClientRect().height);
+  const filters = toolbar.getByRole("group", { name: "Filter launches" });
+  for (const name of ["Following", "Positions"]) {
+    const button = filters.getByRole("button", { name, exact: true });
+    assert.equal(await button.evaluate(el => el.getBoundingClientRect().height), height);
+  }
+  await page.getByRole("button", { name: "Filters for New" }).click();
+  const dialog = page.getByRole("dialog", { name: "Filters for New" });
+  await dialog.getByLabel("Market cap at least, dollars").fill("100K");
+  const max = dialog.getByLabel("Market cap at most, dollars");
+  await max.fill("10K");
+  assert.equal(await dialog.getByRole("alert").innerText(), "Max must be at least $100K");
+  await max.fill("200K");
+  await dialog.getByRole("alert").waitFor({ state: "detached" });
 });

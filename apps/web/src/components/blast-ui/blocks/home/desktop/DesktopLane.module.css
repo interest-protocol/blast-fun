@@ -67,7 +67,7 @@
 .header[data-stage="new"] { --stage: var(--info); }
 .header[data-stage="graduating"] { --stage: var(--pink-text); }
 .header[data-stage="graduated"] { --stage: var(--warn); }
-.lane .header[data-stage] {
+[data-blast-ui] .lane .header[data-stage] {
   background-image: linear-gradient(110deg, color-mix(in srgb, var(--stage) 9%, transparent), transparent 80%);
   box-shadow: inset 0 -1px color-mix(in srgb, var(--ink) 9%, transparent);
 }

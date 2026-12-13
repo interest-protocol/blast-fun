@@ -34,3 +34,7 @@
   [data-blast-ui] .bar .tabs.tabs { gap: .375rem; margin-right: 0; }
   [data-blast-ui] .bar .tabs.tabs > button { font-size: .8125rem; }
 }
+@media (max-width: 22rem) {
+  [data-blast-ui] .bar:global(.mn-row) { margin-inline: -.5rem; }
+  [data-blast-ui] .bar .tabs.tabs { gap: .25rem; }
+}

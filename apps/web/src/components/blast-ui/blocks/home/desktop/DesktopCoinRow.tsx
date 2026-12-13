@@ -101,9 +101,9 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
           <CoinLinks className="lr2-so" coin={coin} />
           {coin.hot ? <HotTag form="desktop" /> : null}
         </span>
-        <CoinMeta pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
+        <CoinMeta lead={lane === "graduating" && coin.progress !== null && !coin.activity?.firstBuy ? <RowProgress progress={coin.progress} /> : null}
+          pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
-      {lane === "graduating" && coin.progress !== null && <RowProgress progress={coin.progress} />}
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
       <span aria-hidden="true" className="num lr-end">
         {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}
