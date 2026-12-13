@@ -96,6 +96,7 @@ type Fixture = Readonly<{
   activity: readonly ChainActivityRow[];
   market(query: string, trades?: boolean): Promise<Response>;
   holders(query: string, trades?: boolean): Promise<Response>;
+  cachedMarket(query: string): Promise<Response>;
   cachedHolders(query: string): Promise<Response>;
   trades(query: string, shown?: boolean): Promise<Response>;
   mine(callsign: string | null, query: string): Promise<Response>;
@@ -189,7 +190,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
     const hidden = createSocialHomeRoutes({ ...common, kit: kitWith(false) });
     /* The production runtime gives HOLDERS a 10 s in-process cache (runtime.ts). With no cache here the
        key is never exercised, so a key missing a parameter looks correct however carefully it is read. */
-    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
+    const cached = createSocialHomeRoutes({ ...common, kit: kitWith(true), caches: { market: createReadCache<HomeCoinMarket>(10_000, 128), holders: createReadCache<HomeHoldersPage>(10_000, 128) } });
     const get = (path: string, headers: Record<string, string> = {}) => new Request(`${ORIGIN}${path}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
       now,
@@ -197,6 +198,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, termsSource
       activity: rows,
       market: (query, trades = true) => (trades ? all : hidden).MARKET(get(`/api/social/home/market${query}`), testClient()),
       holders: (query, trades = true) => (trades ? all : hidden).HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
+      cachedMarket: (query) => cached.MARKET(get(`/api/social/home/market${query}`), testClient()),
       cachedHolders: (query) => cached.HOLDERS(get(`/api/social/home/holders${query}`), testClient()),
       trades: (query, shown = true) => (shown ? all : hidden).TRADES(get(`/api/social/home/trades${query}`), testClient()),
       mine: (callsign, query) => all.MY_TRADES(get(`/api/social/me/home/trades${query}`, { origin: ORIGIN, ...(callsign ? { authorization: bearer(did(callsign)) } : {}) }), testClient()),
@@ -286,6 +288,25 @@ test("a public curve keeps its market windows and public and private chart trade
     const tracked = `?coin=${encodeURIComponent(INDEXED_POOL_COINS[0]!.coinType)}`;
     assert.equal((await market(tracked)).status, 404);
     assert.equal((await trades(`${tracked}&from_ms=${now - HOUR}&to_ms=${now}`)).status, 404);
+  }));
+
+test("weekly moves are opt-in, use the cutoff price and leave daily pressure unchanged", { skip }, () =>
+  withFixture(async ({ admin, now, market, cachedMarket }) => {
+    const week = `${coin}&week=1`;
+    assert.equal((await (await market(week)).json()).change_7d_bps, null);
+    const cutoff = now - 7 * DAY;
+    const bucket = Math.floor(cutoff / (5 * MINUTE)) * 5 * MINUTE;
+    await seedChainRead(admin, { price_history: [
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
+      { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
+    ] });
+    const normal = await ok<HomeCoinMarket>(await cachedMarket(coin), "home-coin-market");
+    const extended = await cachedMarket(week);
+    assert.equal(extended.status, 200);
+    const { change_7d_bps, ...rest } = await extended.json();
+    assert.equal(change_7d_bps, 2500);
+    assert.deepEqual(rest, normal);
+    assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
   }));
 
 test("gaps 1, 2, 8, 10: each window's opening price and move, per-side pressure, FDV, market cap and liquidity", { skip }, () =>

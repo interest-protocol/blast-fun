@@ -72,12 +72,14 @@ function openJoin(index: number, ms: number): string {
  * $1 coin type, $2 the chain clock: the coin, its price and its quote's, each
  * window's opening price, what vesting holds and its pool's reserves.
  */
-export const MARKET_COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals,
+function marketCoinSql(week: boolean): string {
+  return `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals,
     c.quote_type, c.quote_symbol, c.quote_decimals::int AS quote_decimals,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     trim_scale(qp.usd_price)::text AS quote_price_usd, qp.as_of_ms::text AS quote_price_as_of_ms,
     reserves.pool_id, reserves.venue, reserves.coin_reserve, reserves.quote_reserve, reserves.reserves_as_of_ms,
     ${HOME_MARKET_WINDOWS.map((_, index) => `trim_scale(open_${index}.usd_price)::text AS open_usd_${index}, open_${index}.as_of_ms::text AS open_as_of_ms_${index}`).join(",\n    ")},
+    ${week ? "trim_scale(week_open.usd_price)::text AS week_open_usd," : ""}
     escrow.escrowed, cs.supply::text AS supply, coalesce(cs.total_supply, ps.total_supply)::text AS total_supply
   FROM ${HOME_MARKET_COIN_SOURCES} c
   LEFT JOIN chain_read_v1.coins cs ON c.presale_id IS NULL AND cs.coin_type = c.sale_token
@@ -85,6 +87,7 @@ export const MARKET_COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, 
   LEFT JOIN ${displayPriceOf("c.sale_token")} pr ON TRUE
   LEFT JOIN ${displayPriceOf("c.quote_type")} qp ON TRUE
   ${HOME_MARKET_WINDOWS.map((name, index) => openJoin(index, HOME_MARKET_WINDOW_MS[name])).join("\n  ")}
+  ${week ? `LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`)}) week_open ON TRUE` : ""}
   LEFT JOIN LATERAL (
     ${outstandingSaleTokensSql("c.presale_id")}
   ) escrow ON c.presale_id IS NOT NULL
@@ -97,7 +100,11 @@ export const MARKET_COIN_SQL = `SELECT c.presale_id, c.sale_token AS coin_type, 
   ) reserves ON TRUE
   WHERE c.sale_token = $1
   LIMIT 1`;
+}
+export const MARKET_COIN_SQL = marketCoinSql(false);
+const WEEK_MARKET_COIN_SQL = marketCoinSql(true);
 assertChainReadThroughViews(MARKET_COIN_SQL);
+assertChainReadThroughViews(WEEK_MARKET_COIN_SQL);
 
 /** A trade's band: the index of the shortest window that holds it. */
 const BAND_SQL = `CASE ${HOME_MARKET_WINDOWS.slice(0, -1).map((name, index) => `WHEN a.timestamp_ms > $2::bigint - ${HOME_MARKET_WINDOW_MS[name]} THEN ${index}`).join(" ")} ELSE ${HOME_MARKET_WINDOWS.length - 1} END`;
@@ -131,6 +138,7 @@ type CoinRow = Readonly<Record<string, string | number | null>> & Readonly<{
   quote_type: string;
   quote_symbol: string;
   quote_decimals: number;
+  week_open_usd?: string | null;
   price_usd: string | null;
   price_as_of_ms: string | null;
   quote_price_usd: string | null;
@@ -242,6 +250,7 @@ function poolOf(row: CoinRow): HomeCoinMarket["pool"] {
 }
 
 export type MarketReadContext = Readonly<{
+  week?: boolean;
   nowMs: number;
   hiddenKinds: readonly string[];
   terms: PresaleTermsReader | null;
@@ -253,7 +262,7 @@ export async function readHomeMarket(db: ReadableDatabase, coinType: string, con
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const kinds = visibleKinds(context.hiddenKinds).filter((kind) => (TRADE_KINDS as readonly string[]).includes(kind));
   const [coins, bands] = await Promise.all([
-    db.read<CoinRow>(MARKET_COIN_SQL, [coinType, bounds.clockMs]),
+    db.read<CoinRow>(context.week ? WEEK_MARKET_COIN_SQL : MARKET_COIN_SQL, [coinType, bounds.clockMs]),
     kinds.length === 0 ? null : db.read<BandRow>(MARKET_TRADES_SQL, [coinType, bounds.clockMs, bounds.marketCheckpoint, kinds]),
   ]);
   const found = coins.rows[0];
@@ -281,6 +290,7 @@ export async function readHomeMarket(db: ReadableDatabase, coinType: string, con
     price_usd: row.price_usd,
     price_as_of_ms: row.price_as_of_ms === null ? null : Number(row.price_as_of_ms),
     windows,
+    ...(context.week ? { change_7d_bps: changeBps(row.price_usd, row.week_open_usd ?? null) } : {}),
     supply,
     fdv_usd: fdvOf(row.price_usd, supply?.total ?? null, row.sale_decimals),
     market_cap_usd: fdvOf(row.price_usd, supply?.circulating ?? null, row.sale_decimals),
