@@ -3,6 +3,8 @@ import type { PublicVesting } from "@blast/core/modules/vesting/model.ts";
 
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 import { portfolioWallets } from "@blast/server/modules/social/portfolio/portfolio-wallets.ts";
+import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { accountHistory } from "./account-history.ts";
 import { readPortfolioCoinPage } from "@blast/server/modules/social/portfolio/coin-page.ts";
 import { summarizePortfolio } from "@blast/server/modules/social/portfolio/summary.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
@@ -165,6 +167,15 @@ export function createSocialPortfolioRoute(dependencies: SocialPortfolioRouteDep
         }, "invalid_parameter");
         const addresses = await addressesOf(context.account.account_id, params);
         return context.json(await readPortfolioCoinPage(database(), addresses, page, search, now(), hideSmall));
+      },
+    ),
+    ACTIVITY: kit.route(
+      { name: "GET /api/social/me/history", auth: "account", account: "required", bucket: "social_read", cache: "private" },
+      async (context) => {
+        if (!context.account) throw new TypeError("The kit loads the required account.");
+        const params = new URL(context.request.url).searchParams;
+        const addresses = await addressesOf(context.account.account_id, params);
+        return context.json(await accountHistory(database(), addresses, params));
       },
     ),
     HISTORY: kit.route(
