@@ -11,6 +11,7 @@
 [data-blast-ui] .panel :global(.hp-wrap) { row-gap: 0; }
 .panel :global(.hp-head) { grid-column: 1; }
 .panel :global(.hp-feed) { grid-column: 1; }
+[data-blast-ui] .panel :global(.hp-x3) { background: var(--up-soft); }
 
 [data-blast-ui] .panel :global(.hp-rail) {
   /* The kit toolbar sticks at 64px; 4rem drifts from it when the root font size is not 16px. */
