@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
@@ -10,7 +10,10 @@ import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
 import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
-import { CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
+import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
+import { CheckIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { ppmPct } from "@blast/core/web/format.ts";
 import {
@@ -114,72 +117,101 @@ const LINK_NORMALIZE: Readonly<Record<LinkKind, (value: string) => string>> = {
   site: (value) => value.replace(/^https?:\/\//i, ""),
 };
 
-/**
- * One link slot. Empty it is a dashed button; pressed it becomes its own
- * input, showing the fixed prefix so a link that reads as X cannot go
- * somewhere else. Each slot keeps its width in every state, so pressing one
- * never moves the next.
- */
+/** Keep a full-size trigger in place, even on a phone with three saved links. */
 function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[number] }>) {
   const [open, setOpen] = useState(false);
   const value = String(form.state.draft[link.path] ?? "");
   const error = shown(form, link.path);
-  if (open) {
-    return (
-      <span className={styles.slot} data-editing="">
+  const label = `${link.label} link`;
+  const locked = launchFieldsLocked(form.state);
+  const errorId = error ? `cr-error-${link.path}` : undefined;
+  const hasValue = value !== "";
+  const changeOpen = (next: boolean) => {
+    if (!next) launchStore.touch(link.path);
+    setOpen(next);
+  };
+  return (
+    <Popover.Root open={open && !locked} onOpenChange={changeOpen}>
+      <Popover.Trigger
+        aria-describedby={errorId}
+        aria-label={hasValue ? `${label}, ${value}` : link.label}
+        className={styles.slot}
+        data-f={link.path}
+        data-invalid={error !== "" || undefined}
+        data-set={hasValue || undefined}
+        disabled={locked}
+        render={<Button variant="ghost" />}
+        title={error || value}
+      >
         {link.mark}
-        <span className={styles.slotPrefix}>{link.prefix}</span>
+        <span className={styles.slotLabel} data-kind={link.kind}>{value || link.label}</span>
+        {value && !error ? <CheckIcon aria-hidden="true" /> : null}
+      </Popover.Trigger>
+      <LinkEditor errorId={errorId} link={link} locked={locked} onClose={() => changeOpen(false)} value={value} />
+    </Popover.Root>
+  );
+}
+
+function LinkEditor({ errorId, link, locked, onClose, value }: Readonly<{
+  errorId?: string;
+  link: (typeof LINKS)[number];
+  locked: boolean;
+  onClose: () => void;
+  value: string;
+}>) {
+  const input = useRef<HTMLInputElement>(null);
+  const label = `${link.label} link`;
+  return (
+    <PopoverSurface
+      positioner={{ className: styles.linkLayer, collisionPadding: 12, sideOffset: 8 }}
+      popup={{ "aria-label": label, className: styles.linkEditor, initialFocus: () => input.current }}
+    >
+      <FieldGroup className={styles.linkField} size="lg">
+        <span aria-hidden="true">{link.prefix}</span>
         <TextField
-          // The sentence lives under the row of pills, not in this one, so the
-          // tie has to be stated: without it a screen reader reads the field
-          // and never reaches what is wrong with it.
-          aria-describedby={error ? `cr-error-${link.path}` : undefined}
-          aria-invalid={error !== "" || undefined}
-          aria-label={`${link.label} link`}
-          autoFocus
-          className={styles.slotInput}
-          data-f={link.path}
+          aria-describedby={errorId}
+          aria-invalid={errorId ? true : undefined}
+          aria-label={label}
+          autoCapitalize="none"
+          autoComplete="off"
+          disabled={locked}
           maxLength={link.kind === "site" ? LAUNCH_LINK_MAX : LAUNCH_HANDLE_MAX}
-          onBlur={() => {
-            launchStore.touch(link.path);
-            setOpen(false);
-          }}
-          onChange={(event) =>
-            edit({
-              [link.path]: LINK_NORMALIZE[link.kind](event.currentTarget.value),
-            })
-          }
+          onChange={(event) => edit({ [link.path]: LINK_NORMALIZE[link.kind](event.currentTarget.value) })}
           onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === "Escape") event.currentTarget.blur();
+            if (!event.nativeEvent.isComposing && event.key === "Enter") onClose();
           }}
+          ref={input}
+          spellCheck={false}
           value={value}
         />
-      </span>
-    );
-  }
-  if (value === "") {
-    return (
-      <Button className={styles.slot} data-empty="" onClick={() => setOpen(true)} variant="ghost">
-        {link.mark}
-        <span className={styles.slotLabel}>{link.label}</span>
-      </Button>
-    );
-  }
-  return (
-    <span className={styles.slot} data-invalid={error !== "" || undefined} data-set="" title={error || undefined}>
-      {link.mark}
-      <Button aria-describedby={error ? `cr-error-${link.path}` : undefined} className={styles.slotValue} onClick={() => setOpen(true)} variant="ghost">
-        {link.kind === "x" ? `@${value}` : value}
-      </Button>
-      <IconButton aria-label={`Remove the ${link.label} link`} className={styles.slotClear} onClick={() => edit({ [link.path]: "" })} size="xs">
-        <CloseIcon />
-      </IconButton>
-    </span>
+      </FieldGroup>
+      <div className={styles.linkActions}>
+        {value ? (
+          <Button aria-label={`Remove the ${link.label} link`} disabled={locked} onClick={() => {
+            edit({ [link.path]: "" });
+            onClose();
+          }} variant="ghost">Remove</Button>
+        ) : null}
+        <Popover.Close render={<Button variant="secondary" />}>Done</Popover.Close>
+      </div>
+    </PopoverSurface>
   );
 }
 
 /** Every coin the deployment admits, with its symbol, searchable: we support more than fit in a row. */
-function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void }>) {
+function QuotePicker({ form, open, onClose }: Readonly<{ form: Form; open: boolean; onClose: () => void }>) {
+  const title = useId();
+  const search = useRef<HTMLInputElement>(null);
+  return (
+    <Sheet className="k-glass-thick" initialFocus={() => search.current} labelledBy={title} onRequestClose={onClose} open={open}>
+      <SheetClose onClick={onClose} />
+      <SheetHeading id={title} title="Choose a pair" />
+      <PairSearch form={form} onClose={onClose} search={search} />
+    </Sheet>
+  );
+}
+
+function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: () => void; search: RefObject<HTMLInputElement | null> }>) {
   const [query, setQuery] = useState("");
   const quotes = form.rules.quotes;
   const matches = useMemo(() => {
@@ -187,32 +219,31 @@ function QuotePicker({ form, onPick }: Readonly<{ form: Form; onPick: () => void
     return needle === "" ? quotes : quotes.filter((quote) => quoteLabel(quote).toLowerCase().includes(needle));
   }, [quotes, query]);
   return (
-    <div className={styles.picker}>
+    <div className={styles.picker} data-large={quotes.length > 6 || undefined}>
       <FieldGroup className={styles.search} size="md">
         <SearchIcon aria-hidden="true" />
-        <TextField aria-label="Search coins" onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search coins" value={query} />
+        <TextField aria-label="Search coins" ref={search} type="search" onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Search coins" value={query} />
       </FieldGroup>
-      {matches.length === 0 ? (
-        <p className={styles.pickerNone}>No coin matches “{query.trim()}”.</p>
-      ) : (
-        <div className={styles.pickerList}>
-          {matches.map((quote) => (
+      <div className={styles.pickerList}>
+        {matches.length === 0 ? (
+          <p className={styles.pickerNone} role="status">No coin matches “{query.trim()}”.</p>
+        ) : matches.map((quote) => (
             <Button
               aria-pressed={quote === form.state.draft.quote_type}
               className={styles.coin}
               key={quote}
               onClick={() => {
                 switchLaunchQuote(quote, form.rules);
-                onPick();
+                onClose();
               }}
               variant="picker"
             >
               <QuoteMark size={24} symbol={quoteLabel(quote)} />
               <span className={styles.coinTicker}>{quoteLabel(quote)}</span>
+              {quote === form.state.draft.quote_type ? <CheckIcon aria-hidden="true" /> : null}
             </Button>
           ))}
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -460,7 +491,7 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
     <>
       <div className={styles.pair}>
         <span className={styles.pairLabel}>Pair</span>
-        <div className={styles.seg}>
+        <Glass className={styles.seg}>
           {shortlist.map((quote) => (
             <Button
               aria-pressed={quote === draft.quote_type}
@@ -473,29 +504,30 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
               {quoteLabel(quote)}
             </Button>
           ))}
-          <Button
-            aria-expanded={picking}
-            aria-pressed={picked !== null}
-            className={styles.segButton}
-            data-more=""
-            disabled={rules.quotes.length <= shortlist.length}
-            onClick={() => setPicking(!picking)}
-            variant="segment"
-          >
-            {picked ? (
-              <>
-                <QuoteMark size={24} symbol={quoteLabel(picked)} />
-                {quoteLabel(picked)}
-              </>
-            ) : (
-              "More"
-            )}
-          </Button>
-        </div>
+          {rules.quotes.length > shortlist.length ? (
+            <Button
+              aria-expanded={picking}
+              aria-haspopup="dialog"
+              aria-pressed={picked !== null}
+              className={styles.segButton}
+              data-more=""
+              onClick={() => setPicking(true)}
+              variant="segment"
+            >
+              {picked ? (
+                <>
+                  <QuoteMark size={24} symbol={quoteLabel(picked)} />
+                  {quoteLabel(picked)}
+                </>
+              ) : (
+                "More"
+              )}
+              <ControlChevron />
+            </Button>
+          ) : null}
+        </Glass>
       </div>
-      <Collapse open={picking}>
-        <QuotePicker form={form} onPick={() => setPicking(false)} />
-      </Collapse>
+      <QuotePicker form={form} onClose={() => setPicking(false)} open={picking && !launchFieldsLocked(form.state)} />
     </>
   );
 }
@@ -523,15 +555,9 @@ export function LaunchCard({
   const figures = launchFigures(draft, rules);
 
   return (
-    <div className={styles.card}>
+    <div className={`k-card ${styles.card}`}>
       <fieldset className={styles.settings} disabled={locked}>
-      <IdentityRow form={form} ids={ids} onLogo={onLogo} />
-
-      <div className={styles.links}>
-        {LINKS.map((link) => (
-          <LinkSlot form={form} key={link.kind} link={link} />
-        ))}
-      </div>
+      <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       {/* Under the row, not inside a pill: three pills share one line, and a
           sentence in the third of them at 390px squeezed the handle to "@l"
           and wrapped over five lines.
@@ -559,30 +585,32 @@ export function LaunchCard({
         </div>
       ) : null}
 
-      <div className={styles.curve}>
-        <div className={styles.curveEnds}>
-          <span>
-            Starts at <b>{figures ? `${compact(figures.opening)} ${unit}` : "—"}</b>
-          </span>
-          <span>
-            Graduates at <b>{figures ? `${compact(figures.terminal)} ${unit}` : "—"}</b>
-          </span>
+      <PairRow form={form} key={`pair-${state.draftId}`} />
+
+      <div className={styles.summary}>
+        <div className={styles.curve}>
+          <div className={styles.curveEnds}>
+            <span>
+              Starts at <b>{figures ? `${compact(figures.opening)} ${unit}` : "—"}</b>
+            </span>
+            <span>
+              Graduates at <b>{figures ? `${compact(figures.terminal)} ${unit}` : "—"}</b>
+            </span>
+          </div>
+          <ProgressBar className={styles.curveBar} pct={firstBuyShare(draft.first_buy, draft.graduation_target)} small />
         </div>
-        <ProgressBar className={styles.curveBar} pct={firstBuyShare(draft.first_buy, draft.graduation_target)} small />
+
+        <ul className={styles.facts}>
+          <li>
+            <b>{pct(draft.creator_fee_bps)}</b>
+            <span>Your pool fee share</span>
+          </li>
+          <li>
+            <b>1B</b>
+            <span>Coins made</span>
+          </li>
+        </ul>
       </div>
-
-      <ul className={styles.facts}>
-        <li>
-          <b>{pct(draft.creator_fee_bps)}</b>
-          <span>of pool fees are yours</span>
-        </li>
-        <li>
-          <b>1B</b>
-          <span>coins made</span>
-        </li>
-      </ul>
-
-      <PairRow form={form} />
 
       <QuantumRow rules={rules} state={state} />
       </fieldset>
@@ -622,6 +650,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
       <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
         <IconButton
           aria-label={logo ? "Replace the coin picture" : "Add the coin picture"}
+          data-empty={(!logo && !draft.name.trim()) || undefined}
           className={`${cx("cr-logo")} ${lcx("lc-logo")} ${styles.logo}`}
           data-f="logo"
           disabled={state.saveConflict}
@@ -629,7 +658,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
           variant="ghost"
         >
           <CoinMark draft={{ name: draft.name }} logo={logo} size="s112" />
-          <span aria-hidden="true" className={cx("cr-logo-badge")}>
+          <span aria-hidden="true" className={`${cx("cr-logo-badge")} ${styles.upload}`}>
             <UploadIcon />
           </span>
         </IconButton>
@@ -648,11 +677,16 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
       </div>
       <div className={styles.names}>
         <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
-          <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Name" type="text" />
+          <Field form={form} id={`${ids}-name`} label="Name" maxLength={64} path="name" placeholder="Coin name" type="text" />
         </CrField>
         <CrField error={<CrErr message={shown(form, "symbol")} path="symbol" />} htmlFor={`${ids}-sym`} label="Ticker">
           <Field form={form} id={`${ids}-sym`} label="Ticker" maxLength={32} path="symbol" placeholder="TICKER" pre="$" type="sym" />
         </CrField>
+      </div>
+      <div className={styles.links}>
+        {LINKS.map((link) => (
+          <LinkSlot form={form} key={link.kind} link={link} />
+        ))}
       </div>
     </div>
   );
