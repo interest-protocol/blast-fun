@@ -16,6 +16,8 @@ import { LanePill } from "#web/components/blast-ui/blocks/home/phone/LanePill.ts
 import { PhoneCoinCard } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx";
 import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx";
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
+import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
+import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
@@ -47,7 +49,7 @@ import { statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
-import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, LaunchesStaleNotice, TrendingDetailsNotice } from "./HomeRetry";
+import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "./HomeRetry";
 import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
@@ -242,7 +244,7 @@ type TabProps = Readonly<{
 type ScreenProps = Readonly<{
   home: HomeController;
   children: ReactNode;
-  streamStatus?: ReactNode;
+  priceStatus?: PriceStatus;
   /** Above the tabs: the latest trade. */
   ticker?: ReactNode;
   /** Floats over the screen with the tab bar: Launches' lane pill. */
@@ -263,7 +265,7 @@ type ScreenProps = Readonly<{
 let tabFocusMoves = false;
 
 /** The frame every tab shares: header, ticker, tabs row (sticky), the tab's list, and the floating bar. */
-function PhoneScreen({ home, children, streamStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
+function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter, onFilter, onSwap, portfolio, unreadPosts }: ScreenProps) {
   const viewer = useSocialViewer();
   const avatar = useViewerAvatar();
   const { wallet: activeWallet, pending: walletPending } = useHomeHeaderWallet();
@@ -291,12 +293,12 @@ function PhoneScreen({ home, children, streamStatus, ticker, pill, sheet, filter
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
+      status={<ServiceStatus corner prices={priceStatus} />}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}
       wallet={accountState === "signed-in" ? phoneWallet(portfolio, amountsHidden) : null} walletOpen={walletOpen}
     />
-    {streamStatus}
     {ticker}
     <section className={styles.section} ref={section}>
       <span aria-hidden="true" className={styles.sentinel} ref={stuckAt} />
@@ -397,7 +399,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const lane = home.lane;
   const { choices } = home;
   const followed = useMemo(() => streaming ? [lane] : [], [streaming, lane]);
-  const { read, board, live, stats, staleLaneBoard, streamWord, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
+  const { read, board, live, stats, staleLaneBoard, priceStatus, announcement, figuresOf, trades, observe } = useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory });
   useEffect(() => onBoard({ board, figuresOf }), [onBoard, board, figuresOf]);
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, personal.key);
@@ -459,7 +461,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
-    streamStatus={<LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} />}
+    priceStatus={priceStatus}
     pill={<LanePill arrival={glow.rows.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
     sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet}

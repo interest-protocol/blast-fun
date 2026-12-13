@@ -7,7 +7,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 import { Button } from "./Button";
 import { SkeletonBox } from "./Skeleton";
-import { connectionLabels, impactLine, useHealthRead } from "./service-status.ts";
+import { connectionLabels, HealthReadError, impactLine, priceWarning, useHealthRead, type HealthRead, type PriceStatus } from "./service-status.ts";
 import styles from "./ServiceStatus.module.css";
 
 /**
@@ -28,43 +28,53 @@ export function ListsLate({ className }: Readonly<{ className?: string }>) {
   </div>;
 }
 
-function useServiceHealth() {
-  const health = useHealthRead();
-  const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
-  const backend = fresh?.backend ?? null;
-  const sui = fresh?.sui.status ?? null;
-  const pending = health.isPending;
-  const online = backend === "healthy" && sui === "healthy";
-  const label = statusLabel(pending, fresh !== null, online);
-  const tone = pending || !fresh ? "unknown" : online ? "healthy" : "degraded";
-  const { you: yourLabel, backend: backendLabel, sui: suiLabel } = connectionLabels(fresh);
-
-  // A failed or stale read says what to do instead of listing "Unknown" twice.
-  const checked = pending || fresh !== null;
-  const impact = checked ? impactLine(backend, sui) : "We can’t check right now.";
-
-  return { health, pending, label, tone, yourLabel, backendLabel, suiLabel, impact, checked };
+function serviceIndicator(warning: string | null, pending: boolean, fresh: HealthRead | null) {
+  if (warning) return { label: warning, tone: "degraded" };
+  if (pending) return { label: "Checking services", tone: "unknown" };
+  if (!fresh) return { label: "Status unavailable", tone: "unknown" };
+  if (fresh.backend !== "healthy" || fresh.sui.status !== "healthy") return { label: "Service disruption", tone: "degraded" };
+  return { label: "Services online", tone: "healthy" };
 }
 
-/**
- * `corner`: Desktop Home's corner dot. Always shown, as the dot alone (its label is the button's
- * name and hover title), so a trader sees the services are live and not only when they are not.
- */
-export function ServiceStatus({ mobile = false, navigation = false, corner = false, popupId }: Readonly<{ mobile?: boolean; navigation?: boolean; corner?: boolean; popupId?: string }>) {
+function useServiceHealth(prices?: PriceStatus) {
+  const health = useHealthRead();
+  const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
+  const warning = priceWarning(prices);
+  const pending = health.isPending && !warning;
+  const indicator = serviceIndicator(warning, pending, fresh);
+  const connections = health.isPending || fresh ? connectionLabels(fresh) : null;
+  const denied = health.error instanceof HealthReadError && health.error.status === 401;
+  const impact = connections ? impactLine(fresh?.backend ?? null, fresh?.sui.status ?? null)
+    : denied ? "Access required. Reload the page to sign in." : "We can’t check right now.";
+
+  return { health, denied, warning, pending, ...indicator, connections, impact };
+}
+
+type StatusProps = Readonly<{
+  mobile?: boolean;
+  navigation?: boolean;
+  corner?: boolean;
+  prices?: PriceStatus;
+  popupId?: string;
+}>;
+
+/** Home's always-visible dot combines the board's price feed with the shared services check. */
+export function ServiceStatus({ mobile = false, navigation = false, corner = false, prices, popupId }: StatusProps) {
   const container = usePortalContainer();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { health, pending, label, tone, yourLabel, backendLabel, suiLabel, impact, checked } = useServiceHealth();
+  const status = useServiceHealth(prices);
+  const { warning, pending, label, tone } = status;
 
   if (!navigation && !corner && tone !== "degraded" && !open && !focused) return null;
 
   return (
     <div className={placeClass(navigation, corner, mobile)}>
+      {corner && <span className="sr-only" role="status">{warning ?? (prices === "Recovered" ? "Prices live" : null)}</span>}
       <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`} title={navigation ? undefined : label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+        <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`} title={navigation || warning ? undefined : label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
           <StatusIcon corner={corner} pending={pending} tone={tone} />
-          {/* The corner's dot is named by the button's label and title alone. */}
           {corner ? null : <span className={styles.label}>{navigation ? "Service status" : label}</span>}
         </Popover.Trigger>
         <Popover.Portal container={container}>
@@ -74,19 +84,7 @@ export function ServiceStatus({ mobile = false, navigation = false, corner = fal
               return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-more-navigation]"))
                 .find((button) => button.getClientRects().length > 0) ?? true;
             }}>
-              <Popover.Title className={styles.title}>Service status</Popover.Title>
-              <p className={styles.summary} role="status">{label}</p>
-              {checked ? <dl className={styles.facts} data-pending={pending ? "" : undefined}>
-                <div><dt>Your wait</dt><dd>{yourLabel}</dd></div>
-                <div><dt>Backend connection</dt><dd>{backendLabel}</dd></div>
-                <div><dt>Sui connection</dt><dd>{suiLabel}</dd></div>
-              </dl> : null}
-              {impact ? <p className={styles.impact}>{impact}</p> : null}
-              <div className={styles.actions}>
-                {/* TS-4: Refresh is the one action; Close is the quiet way out. */}
-                <Button size="sm" loading={health.isFetching} loadingLabel="Refreshing service status" onClick={() => { void health.refetch(); }}>Refresh</Button>
-                <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
-              </div>
+              <StatusDetails status={status} prices={prices} />
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>
@@ -103,10 +101,26 @@ function placeClass(navigation: boolean, corner: boolean, mobile: boolean): stri
   return styles.desktop;
 }
 
-function statusLabel(pending: boolean, fresh: boolean, online: boolean): string {
-  if (pending) return "Checking services";
-  if (!fresh) return "Status unavailable";
-  return online ? "Services online" : "Service disruption";
+function StatusDetails({ status, prices }: Readonly<{ status: ReturnType<typeof useServiceHealth>; prices?: PriceStatus }>) {
+  const { label, warning, connections, impact, denied, health } = status;
+  return <>
+    <Popover.Title className={styles.title}>Service status</Popover.Title>
+    <p className={styles.summary} role={warning ? undefined : "status"}>{label}</p>
+    {connections || prices ? <dl className={styles.facts}>
+      {prices && <div><dt>Prices</dt><dd className={warning ? styles.warning : undefined}>{prices === "Recovered" ? "Live" : prices}</dd></div>}
+      {connections && <>
+        <div><dt>Your wait</dt><dd>{connections.you}</dd></div>
+        <div><dt>Services</dt><dd>{connections.backend}</dd></div>
+        <div><dt>Sui connection</dt><dd>{connections.sui}</dd></div>
+      </>}
+    </dl> : null}
+    {impact ? <p className={styles.impact}>{impact}</p> : null}
+    <div className={styles.actions}>
+      {denied ? <Button size="sm" onClick={() => window.location.reload()}>Reload</Button>
+        : <Button size="sm" loading={health.isFetching} loadingLabel="Refreshing service status" onClick={() => { void health.refetch(); }}>Refresh</Button>}
+      <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
+    </div>
+  </>;
 }
 
 function StatusIcon({ pending, tone, corner }: Readonly<{ pending: boolean; tone: string; corner: boolean }>) {
