@@ -78,7 +78,11 @@ function walletTrades() {
   const lines = new Map<string, Line>();
   const onBuy = (id: string, atoms: bigint, cost: bigint | null, bought: boolean) => {
     const line = lines.get(id) ?? { prices: [], bought };
-    if (cost !== null) line.prices.push(Number(cost) / 1e18 / Number(atoms));
+    // A presale allocation contributes to cost, but it is not a market execution.
+    if (bought && cost !== null) {
+      if (!line.prices.length) line.bought = true;
+      line.prices.push(Number(cost) / 1e18 / Number(atoms));
+    }
     lines.set(id, line);
   };
   const onSale = (coin: CoinLedgerState, cost: bigint, gain: bigint | null, atoms: bigint) => {
@@ -109,9 +113,15 @@ function walletTrades() {
   return { onBuy, onSale, amounts };
 }
 
+type PnlDetail = "summary" | "portfolio" | "wallet";
+
+function portfolioCost(detail: PnlDetail, state: CoinLedgerState, balance: bigint, accounted: boolean) {
+  return detail === "portfolio" && accounted && balance === state.tracked ? purchaseCost(state) : {};
+}
+
 /** Pure accounting shared by the owner and opt-in profile reads. */
-export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, includeTrades = false): SocialPnl {
-  const trades = includeTrades ? walletTrades() : null;
+export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, metadata: readonly PnlAssetMetadata[], nowMs: number, detail: PnlDetail = "summary"): SocialPnl {
+  const trades = detail === "wallet" ? walletTrades() : null;
   const book = costBasisBook(ledger, trades ?? undefined);
   const holdings = new Map(wallet.holdings.map((holding) => [holding.coin_type, holding]));
   const history = historyCompleteness(ledger, wallet);
@@ -130,6 +140,7 @@ export function lifetimePnl(ledger: CostBasisLedger, wallet: WalletHoldings, met
     const realized = accounted && state.realised !== null ? usd(state.realised) : null;
     const unrealized = accounted ? unrealizedPnl(figures, holding, tracked, nowMs) : null;
     assets.push({
+      ...portfolioCost(detail, state, balance, accounted),
       ...trades?.amounts(state, balance, accounted),
       ...launchIdentity(item), coin_type: item.coin_type, symbol: item.symbol, icon_url: item.icon_url || null,
       tracked_balance: tracked.toString(), basis_usd: accounted ? completeBasisUsd(figures) : null,
@@ -159,10 +170,10 @@ export async function readPnlAssets(db: ReadableDatabase, ids: readonly string[]
     FROM ${BLAST_LAUNCH_COINS} c WHERE asset_id = ANY($1::text[]) ORDER BY coin_type`, [ids])).rows;
 }
 
-export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number, includeTrades = false): Promise<SocialPnl> {
+export async function readLifetimePnl(db: ReadableDatabase, wallets: readonly SocialAccountWallet[], nowMs: number, detail: PnlDetail = "summary"): Promise<SocialPnl> {
   const [ledger, wallet] = await Promise.all([
     readPnlLedger(db, wallets.map((wallet) => wallet.address)),
     readWalletHoldings(db, wallets.map((wallet) => wallet.address)),
   ]);
-  return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs, includeTrades);
+  return lifetimePnl(ledger, wallet, await readPnlAssets(db, pnlAssetIds(ledger)), nowMs, detail);
 }

@@ -36,8 +36,8 @@ const tradeSchema = z.strictObject({
   prices: z.array(z.number().nonnegative()).max(44).readonly().optional(),
   bought: z.boolean().optional(),
 });
-const walletAssetSchema = pnlAssetSchema.safeExtend({
-  invested_usd: tradeSchema.shape.invested_usd.optional(),
+const portfolioAssetSchema = pnlAssetSchema.safeExtend({ invested_usd: tradeSchema.shape.invested_usd.optional() });
+const walletAssetSchema = portfolioAssetSchema.safeExtend({
   open_trade: tradeSchema.optional(),
   last_closed_trade: tradeSchema.optional(),
 });
@@ -67,7 +67,8 @@ export const socialPnlSchema = z.strictObject({
   wallet_sync: pnlWalletSyncSchema,
 });
 
-/** The owner-only ?wallet= read echoes its scope so older account responses fail closed. */
+/** Owner-only card and wallet reads echo their scopes so older responses fail closed. */
+export const portfolioPnlSchema = socialPnlSchema.extend({ card: z.literal("portfolio"), assets: z.array(portfolioAssetSchema) });
 export const walletPnlSchema = socialPnlSchema.extend({ wallet: socialAddressSchema, assets: z.array(walletAssetSchema) });
 
 export type SocialPnl = Readonly<Omit<z.infer<typeof socialPnlSchema>, "assets"> & {
