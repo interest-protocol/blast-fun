@@ -146,7 +146,8 @@ export function useHomePools(enabled: boolean, board: RefObject<Board | null>, h
       setFlush((current) => ({ ...current, status }));
     };
     const schedule = () => {
-      timer ??= window.setTimeout(() => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
         timer = null;
         const items = pending;
         const nextTrails = trailed ? new Map(trails) : null;
