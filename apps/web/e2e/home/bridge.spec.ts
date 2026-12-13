@@ -291,7 +291,7 @@ test("desktop: signed out, the header offers no Bridge", async (t) => {
   await mayan(home.page);
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Swap", exact: true }).first().waitFor();
-  await home.page.locator("[data-header-preset]").waitFor();
+  await home.page.locator("button[data-header-preset]").waitFor();
   assert.equal(await home.page.locator("[data-header-balance]").count(), 0);
   assert.equal(await home.page.getByRole("button", { name: "Bridge", exact: true }).count(), 0);
   assert.deepEqual(home.wallet.requests(), []);

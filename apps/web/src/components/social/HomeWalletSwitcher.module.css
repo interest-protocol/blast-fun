@@ -62,15 +62,6 @@
   }
 }
 
-.switchStatus {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
-  white-space: nowrap;
-}
-
 /* A wallet row: the pick, then its own copy and disconnect controls (their own menu items, so they never pick the row). */
 .row {
   display: grid;

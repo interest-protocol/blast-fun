@@ -472,7 +472,8 @@ export const buyButtonOf = (page: Page, symbol: string): Locator => rowOf(page, 
 /** No dialog, alert dialog or open sheet is showing. */
 export async function expectNoDialog(page: Page): Promise<void> {
   const open = page.locator("[role=dialog], [role=alertdialog], dialog[open]").filter({ visible: true });
-  assert.equal(await open.count(), 0, `a dialog is open: ${await open.first().getAttribute("aria-label").catch(() => "?")}`);
+  const labels = await open.evaluateAll((dialogs) => dialogs.map((dialog) => dialog.getAttribute("aria-label") ?? "?"));
+  assert.deepEqual(labels, [], "no dialog should be open");
 }
 
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. */

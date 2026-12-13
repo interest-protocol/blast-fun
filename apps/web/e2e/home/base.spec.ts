@@ -990,6 +990,13 @@ for (const frame of FRAMES) {
     assert.ok(spend, "the displayed Quick Buy amount is in SUI");
     const width = (await pill.boundingBox())!.width;
 
+    if (frame === "desktop") {
+      await home.row("AUG").hover();
+      await pill.hover();
+      await pill.focus();
+      assert.deepEqual(await stub.trades(), [], "hover and focus never start a trade");
+      assert.deepEqual(home.wallet.requests(), []);
+    }
     await home.quickBuy("AUG");
     const request = await home.wallet.next(15_000);
     assert.equal(request.kind, "signTransaction");
@@ -1346,7 +1353,7 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const preset = page.locator("[data-header-preset]");
+  const preset = page.locator("button[data-header-preset]");
   const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Preset", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
@@ -1461,7 +1468,7 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.keyboard.press("Escape");
   await portfolio.waitFor({ state: "hidden" });
   await press("u");
-  await page.locator("[data-header-preset]").click();
+  await page.locator("button[data-header-preset]").click();
   await page.getByRole("radio", { name: /^USDC, balance/, checked: true }).waitFor();
   // U also works inside the open Preset, where its chip shows (focus starts in the Custom field).
   await page.keyboard.press("u");

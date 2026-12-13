@@ -82,6 +82,7 @@ export function CurveTradeProvider({
   ledger,
   onInvalidate,
   showPendingReceipt = false,
+  displayBalances = true,
   initialCurve,
   controllers: provided,
   children,
@@ -92,6 +93,8 @@ export function CurveTradeProvider({
   launchId: string;
   coinIconUrl?: string | null;
   showPendingReceipt?: boolean;
+  /** Headless quick trades need only the fresh balances checked by the transaction adapter. */
+  displayBalances?: boolean;
   report?: (diagnostic: CurveDiagnostic) => void;
   /** Reports a completed Buy for server verification (default `reportVerifiedOutcome`); fire-and-forget. */
   reportOutcome?: (outcome: VerifiedOutcomeReport) => void;
@@ -146,10 +149,10 @@ export function CurveTradeProvider({
   const [refreshes, setRefreshes] = useState(0);
   const nextRefresh = useRef(0);
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
-  const balanceKey = `${walletIdentity}:${refreshes}`;
+  const balanceKey = displayBalances ? `${walletIdentity}:${refreshes}` : "hidden";
   const balances = balanceRead?.identity === balanceKey ? balanceRead.value : null;
-  const balancesPending = Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
-  usePublishHeldBalance(curve.status === "ok" ? curve.curve.launch.memeType : null, balances?.meme ?? null, wallet?.address);
+  const balancesPending = displayBalances && Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
+  usePublishHeldBalance(curve.status === "ok" ? curve.curve.launch.memeType : null, balances?.meme ?? null, displayBalances ? wallet?.address : null);
   const [direction, setDirection] = useState<TradeDirection>("buy");
   const [completed, setCompleted] = useState<CurveTradeSession["completed"]>({});
   const refresh = useCallback(() => {
@@ -218,7 +221,7 @@ export function CurveTradeProvider({
     });
   }, [chain, signers]);
   useEffect(() => {
-    if (!wallet?.identity) return undefined;
+    if (!displayBalances || !wallet?.identity) return undefined;
     const reread = () => {
       if (!shouldRereadBalances({
         visible: document.visibilityState === "visible",
@@ -237,7 +240,7 @@ export function CurveTradeProvider({
       window.removeEventListener("focus", reread);
       document.removeEventListener("visibilitychange", reread);
     };
-  }, [rereadBalances, wallet?.identity]);
+  }, [displayBalances, rereadBalances, wallet?.identity]);
 
   // The curve (and, once a wallet is connected, its balances) read fresh from the node.
   useEffect(() => {
@@ -245,6 +248,7 @@ export function CurveTradeProvider({
     void readCurve(chain.client, deployment, launchId, Date.now()).then(async (read) => {
       if (!current) return;
       setCurveRead({ curve: read, generation: refreshes });
+      if (!displayBalances) return;
       setBalanceRead(null);
       const signer = signers.current();
       // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
@@ -265,7 +269,7 @@ export function CurveTradeProvider({
     return () => {
       current = false;
     };
-  }, [chain, deployment, launchId, refreshes, signers, balanceKey]);
+  }, [chain, deployment, launchId, refreshes, signers, balanceKey, displayBalances]);
 
   // A completed trade invalidates every affected read: this rail refreshes its own, the page the rest.
   const invalidateRef = useRef(onInvalidate);
@@ -278,14 +282,14 @@ export function CurveTradeProvider({
     const stops = (["buy", "sell"] as const).map((key) =>
       controllers[key].onInvalidate((keys, checkpoint) => {
         if (checkpoint !== null) noteOwnTrade(launchId, checkpoint);
-        refresh();
+        if (displayBalances) refresh();
         invalidateRef.current?.(keys);
         void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
         void Promise.resolve().then(() => balancesRef.current.changed()).catch(() => {});
       }),
     );
     return () => stops.forEach((stop) => stop());
-  }, [controllers, refresh, queries, launchId]);
+  }, [controllers, displayBalances, refresh, queries, launchId]);
 
   // Diagnostics from each controller's state changes; completion, and a completed Buy's verified
   // outcome, only from the completed event.

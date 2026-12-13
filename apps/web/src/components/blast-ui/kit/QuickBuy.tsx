@@ -40,6 +40,7 @@ export type QuickBuyProps = Readonly<{
    * tip says the label, so a desktop ⚡ never falls back to the browser's title.
    */
   tip?: QuickBuyTip;
+  onIntent?: () => void;
   onClick?: MouseEventHandler<HTMLButtonElement>;
 }>;
 
@@ -54,11 +55,12 @@ const AMOUNT_BUTTON_VARIANTS = {
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
  * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
-export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
+export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick, onIntent }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
+  const warm = wait || disabled || busy ? undefined : onIntent;
   const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
   const button = (
-    <ActionButton focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
+    <ActionButton onFocus={warm} onPointerEnter={warm} focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={description}
       data-wallet-pending={wait !== null || undefined}
       data-unavailable={wait !== null || disabled || undefined}
@@ -135,7 +137,7 @@ function AmountContent({ form, amount, coin }: Readonly<{ form: QuickBuyProps["f
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element
-        <img alt={form === "desktop" ? pay : ""} className={styles.coin} height={size} src={PAY_COIN_ICON[pay]} width={size} />
+        <img alt={form === "desktop" ? pay : ""} className={styles.coin} decoding="async" height={size} loading="lazy" src={PAY_COIN_ICON[pay]} width={size} />
       ) : null}
     </>
   );

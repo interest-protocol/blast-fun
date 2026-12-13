@@ -2,6 +2,8 @@
 // exact atomic `bigint`, and atomic values become exact text. No floating
 // point touches an amount.
 
+export const DEFAULT_SLIPPAGE_BPS = 100n;
+
 const U64_MAX = (1n << 64n) - 1n;
 
 export type AmountRefusal = "empty" | "negative" | "zero" | "malformed" | "grouping" | "precision" | "overflow";

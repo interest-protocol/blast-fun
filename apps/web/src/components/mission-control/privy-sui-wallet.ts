@@ -68,12 +68,20 @@ class PrivySuiSigner extends Signer {
   }
 
   async sign(bytes: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-    const { signature } = await this.#signRawHash({
-      address: this.#address,
-      chainType: "sui",
-      hash: `0x${toHex(bytes)}`,
-    });
-    return decodeSignature(signature) as Uint8Array<ArrayBuffer>;
+    const input = { address: this.#address, chainType: "sui", hash: `0x${toHex(bytes)}` } as const;
+    const start = performance.now();
+    try {
+      const { signature } = await this.#signRawHash(input);
+      return decodeSignature(signature) as Uint8Array<ArrayBuffer>;
+    } finally {
+      // DevTools only. Keep the latest duration, without addresses, hashes or signatures.
+      try {
+        performance.clearMeasures("blast.privy.signRawHash");
+        performance.measure("blast.privy.signRawHash", { start });
+      } catch {
+        // User Timing support must never affect signing.
+      }
+    }
   }
 
   getKeyScheme(): SignatureScheme {

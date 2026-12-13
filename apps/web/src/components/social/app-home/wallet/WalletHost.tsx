@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
-import { SUI_MAINNET_GRPC_URL } from "@blast/core/lib/sui-mainnet.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { PhoneWalletFlowSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
@@ -27,7 +26,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { accountSwitchSignal } from "../../account-selection.ts";
+import { accountSwitchPending, accountSwitchSignal } from "../../account-selection.ts";
 import { useWalletSuiName } from "../../account-wallets.ts";
 import { BridgePanel } from "../bridge/index.ts";
 import { useBalancesContext } from "../../coins/balances.tsx";
@@ -37,7 +36,6 @@ import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { clearWithdrawReceipt, readWithdrawReceipt, saveWithdrawReceipt } from "../../coins/withdraw-attempt.ts";
-import { runWithdraw } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { walletIdentityScope, walletQuery } from "../../queries.ts";
@@ -50,11 +48,9 @@ import { closeWallet, showWallet, useWallet, type WalletPlace, type WalletView }
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
 
-/** The fullnode client builds a withdrawal before it is signed; loaded at the first send, not with Home. */
-async function mainnet(): Promise<ClientWithCoreApi> {
-  const { SuiGrpcClient } = await import("@mysten/sui/grpc");
-  return new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
-}
+// Opening Withdraw warms the transaction code during amount entry and the Undo window.
+// A failed warmup must not prevent a fresh attempt at send time.
+const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts"), import("../../sponsored-transaction.ts")]);
 
 const noToken = async () => null;
 
@@ -92,15 +88,15 @@ export function WalletHost({ frame, portfolio = null, place = "sheet", active = 
     if (!run("openSignIn")) router.push(gate.signInHref);
   }, [view, viewer.signedIn, viewer.sessionPending, run, router, gate.signInHref]);
 
-  // Each open starts a fresh form.
-  const [session, setSession] = useState(0);
+  // Mount the form and QR renderer on first use, then keep the last form for its exit animation.
+  const [session, setSession] = useState(open ? 1 : 0);
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
     if (open) setSession((value) => value + 1);
   }
 
-  if (!signedIn) return null;
+  if (!signedIn || session === 0) return null;
   return <OpenWallet active={active} frame={frame} key={session} place={place} portfolio={portfolio} view={view} />;
 }
 
@@ -130,15 +126,15 @@ function useEmbeddedWalletCreation(wallet: SocialWallet | null, needsWallet: boo
   return { creation, retryWallet };
 }
 
-function DepositPanel({ address, qr, creation, signer, fetching, error, onRetry }: Readonly<{
+function DepositPanel({ address, creation, signer, fetching, error, onRetry }: Readonly<{
   address: string | null;
-  qr: ReturnType<typeof qrPath> | null;
   creation: WalletCreation;
   signer: SocialWallet["signer"] | undefined;
   fetching: boolean;
   error: boolean;
   onRetry: () => void;
 }>) {
+  const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
   if (address && qr) {
     return <WalletDeposit address={address} onBridge={() => showWallet("bridge")} qr={qr} />;
   }
@@ -194,6 +190,10 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
 
   const attempt = useRef<{ key: string; requestId: string; digest: string | null } | null>(null);
   const client = useRef<ClientWithCoreApi | null>(null);
+  useEffect(() => {
+    if (active && view === "withdraw") void loadWithdrawal().catch(() => undefined);
+  }, [active, view]);
+
   const send = async (coin: WalletCoinView, atoms: bigint, recipient: string): Promise<WithdrawSendResult> => {
     const signer = blastWalletSigner(wallet, () => privy?.signer() ?? null, walletSessionSigner);
     if (wallet === null || signer === null || signer.address !== wallet.address) {
@@ -213,7 +213,15 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
-    client.current ??= await mainnet();
+    const modules = await loadWithdrawal().catch(() => null);
+    if (!modules) {
+      return { status: "failed", message: diagnosticMessage("Withdraw couldn’t load. Try again.", { code: "service_unavailable" }) };
+    }
+    if (accountSwitchPending()) {
+      return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
+    }
+    const [{ runWithdraw }, { createMainnetClient }] = modules;
+    if (!client.current) client.current = createMainnetClient();
     const result = await runWithdraw(
       { api: { getAccessToken, signal: accountSwitchSignal }, client: client.current, signer, knownDigest: current.digest, onDigest: rememberDigest },
       { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
@@ -245,8 +253,6 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
 
   const withdraw = useWalletWithdraw({ active: active && view === "withdraw", coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent });
 
-  const qr = useMemo(() => (address === null ? null : qrPath(qrMatrix(address))), [address]);
-
   const tab: WalletTab = view === null || view === "wallet" ? "deposit" : view;
   const close = () => closeWallet(place);
 
@@ -258,7 +264,7 @@ function OpenWallet({ active, frame, place, portfolio, view }: Readonly<{ active
       const from = place === "drawer" && activeWallet ? { name: activeWallet.label, address: activeWallet.address } : undefined;
       return <WalletWithdraw from={from} view={withdraw} />;
     }
-    return <DepositPanel address={address} qr={qr} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
+    return <DepositPanel address={address} creation={creation} signer={wallet?.signer} fetching={read.isFetching} error={read.isError} onRetry={retryWallet} />;
   };
 
   const bridge = privyMounted ? <PrivyCoinSignerBridge onChange={setPrivy} /> : null;

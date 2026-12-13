@@ -1,6 +1,5 @@
 "use client";
 
-import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import {
   defineBlastDeployment,
@@ -27,7 +26,7 @@ import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-vis
 import { CoinsHost } from "#web/components/social/coins/CoinsHost.tsx";
 import { coinIdentity, sectionData } from "../coin/coin-view";
 import { CoinTradeSignerProvider } from "./CoinTradeSignerProvider";
-import type { LaunchpadChain } from "../transaction/preflight";
+import { useLaunchpadChain } from "./use-launchpad-chain";
 import type { ActionController } from "../transaction/controller";
 import { useCurvePayment } from "./CurvePayment";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
@@ -232,20 +231,6 @@ function CurveSession({
       {execution.fallback}
     </ExecutionOutlet>
   );
-}
-
-/** One node client per mounted execution, built from the server's signing config. */
-export function useLaunchpadChain(config: SigningChainConfig): LaunchpadChain {
-  const [chain] = useState<LaunchpadChain>(() => ({
-    client: new SuiGrpcClient({
-      network: config.network,
-      baseUrl: config.baseUrl,
-      format: "text",
-    }),
-    manifest: config.manifest,
-    mode: config.mode,
-  }));
-  return chain;
 }
 
 /** The coin page's own coin, so the rail names it before the route read lands. */

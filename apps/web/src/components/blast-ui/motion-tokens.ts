@@ -11,9 +11,6 @@ export const EASE_IN_OUT = "cubic-bezier(.77,0,.175,1)";
 /** `--ease-drawer`: sidebars and sheets. */
 export const EASE_DRAWER = "cubic-bezier(.32,.72,0,1)";
 
-/** `EASE_OUT` as motion's cubic-bezier array. */
-export const EASE_OUT_ARRAY = [0.23, 1, 0.32, 1] as const;
-
 /** `--t1`…`--t4`, in milliseconds. */
 export const T1 = 120;
 export const T2 = 200;

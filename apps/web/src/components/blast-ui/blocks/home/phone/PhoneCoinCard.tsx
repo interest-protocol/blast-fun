@@ -5,7 +5,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -94,7 +94,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
     <span className={styles.actions}>
       {quickBuy ? (
         <QuickBuy form="phone-card" amount={quickBuy.amount} coin={quickBuy.coin}
-          busy={busy} disabled={!quickBuy.enough} signs={quickBuy.signs}
+          busy={busy} onIntent={quickBuy.onIntent} disabled={!quickBuy.enough} signs={quickBuy.signs}
           label={quickBuyLabel(quickBuy, coin.name)} onClick={() => onQuickBuy(coin)} />
       ) : null}
       {sell ? <span className={styles.sell}>{sell}</span> : null}

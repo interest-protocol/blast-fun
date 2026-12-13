@@ -4,7 +4,7 @@ import { TradeFlash } from "../TradeFlash.tsx";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { Delta, RollText } from "../../../kit/Delta.tsx";
@@ -73,7 +73,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
 
   const sell = useCardSell(coin.name, quickSell, pinned);
   const bolt = quickBuy ? (
-    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs}
+    <QuickBuy amount={quickBuy.amount} busy={busy} coin={quickBuy.coin} disabled={!quickBuy.enough} form="phone" label={quickBuyLabel(quickBuy, coin.name)} signs={quickBuy.signs} onIntent={quickBuy.onIntent}
       onClick={() => {
         if (!busy) onQuickBuy(coin);
       }} />

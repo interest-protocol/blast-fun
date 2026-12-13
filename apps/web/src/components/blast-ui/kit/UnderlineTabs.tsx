@@ -2,14 +2,25 @@
 
 import { Tabs } from "@base-ui/react/tabs";
 import clsx from "clsx";
-import { useCallback, useRef, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { EASE_OUT, T2 } from "../motion-tokens.ts";
 import { prefersReducedMotion } from "../../ui-libraries/browser-prefs.ts";
 import styles from "./UnderlineTabs.module.css";
 
 type Frame = Readonly<{ tab: string; left: number; width: number; colors?: string[] }>;
-export type TabMotion = RefObject<Frame | null>;
+export type TabMotion = RefObject<Frame | null | undefined>;
+
+// The owner survives a tab change, even when the phone replaces its entire panel.
+// Its layout cleanup runs before the outgoing underline detaches on page exit.
+export function useTabMotion(): TabMotion {
+  const frame = useRef<Frame | null | undefined>(null);
+  useLayoutEffect(() => {
+    frame.current = null;
+    return () => { frame.current = undefined; };
+  }, []);
+  return frame;
+}
 
 type Props<T extends string> = Readonly<{
   label: string;
@@ -28,7 +39,7 @@ type Props<T extends string> = Readonly<{
 // mid-flight, before React removes it, even when the phone replaces its screen.
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
 export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion }: Props<T>) {
-  const local = useRef<Frame | null>(null);
+  const local = useTabMotion();
   const underline = useCallback((line: HTMLSpanElement | null) => {
     if (!line) return;
     const list = line.closest('[role="tablist"]')!;
@@ -48,11 +59,16 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
       });
     }
     return () => {
+      if (previous.current === undefined) return;
+      if (prefersReducedMotion()) {
+        previous.current = null;
+        return;
+      }
       const { left, width } = line.getBoundingClientRect();
       const colors = motion ? buttons.map((button) => getComputedStyle(button).color) : undefined;
       previous.current = { tab, left, width, colors };
     };
-  }, [motion, tab]);
+  }, [local, motion, tab]);
 
   return (
     <Tabs.Root className={styles.root} onValueChange={(next) => onTab(next as T)} value={tab}>

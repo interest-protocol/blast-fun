@@ -5,7 +5,7 @@ import { PhoneHeader } from "./PhoneHeader.tsx";
 
 /** The app's wallet switcher stands in as the board's address pill. */
 function AddressPill() {
-  return <Chip aria-label="Wallets, active: 0x7a3f…c91e" num><WalletIcon />0x7a3f…c91e</Chip>;
+  return <Chip aria-label="Wallets, active: 0x7a3f…c91e" data-header-wallet="" num><WalletIcon />0x7a3f…c91e</Chip>;
 }
 
 const examples: KitExample[] = [
