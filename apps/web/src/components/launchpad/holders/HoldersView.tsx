@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import type { ReactNode } from "react";
 
@@ -87,15 +88,14 @@ function SnapshotFacts({
         <p className={styles.note} role="status">More holders couldn’t load. Try again.</p>
       ) : null}
       {view.nextCursor ? (
-        <button
+        <ButtonBase
           className={styles.button}
-          type="button"
           onClick={onMore}
           disabled={pending === "more"}
           aria-busy={pending === "more" || undefined}
         >
           {pending === "more" ? <LoadingIndicator label="Loading more holders">Load more holders</LoadingIndicator> : "Load more holders"}
-        </button>
+        </ButtonBase>
       ) : null}
     </div>
   );
@@ -129,15 +129,14 @@ export function HoldersView({
   const display = holdersDisplay(state);
   if (compact && display.kind === "facts") return <CompactHolders symbol={symbol} decimals={decimals} display={display} newer={state.newer !== null} onShowNewer={onShowNewer}><HoldersView insideDisclosure state={state} symbol={symbol} decimals={decimals} pending={pending} onRefresh={onRefresh} onMore={onMore} onShowNewer={onShowNewer} /></CompactHolders>;
   const refresh = (
-    <button
+    <ButtonBase
       className={styles.button}
-      type="button"
       onClick={onRefresh}
       disabled={pending === "refresh"}
       aria-busy={pending === "refresh" || undefined}
     >
       {pending === "refresh" ? <LoadingIndicator label="Refreshing holders">Refresh holders</LoadingIndicator> : "Refresh holders"}
-    </button>
+    </ButtonBase>
   );
 
   if (display.kind === "incomplete") {
@@ -167,9 +166,9 @@ export function HoldersView({
       {state.newer && !insideDisclosure ? (
         <p className={styles.note} role="status">
           Newer holder balances are available.{" "}
-          <button className={styles.textButton} type="button" onClick={onShowNewer}>
+          <ButtonBase className={styles.textButton} onClick={onShowNewer}>
             Show latest
-          </button>
+          </ButtonBase>
         </p>
       ) : null}
       <DataState

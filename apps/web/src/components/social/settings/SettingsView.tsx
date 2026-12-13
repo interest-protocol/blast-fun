@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Switch as DeviceSwitch } from "#web/components/blast-ui/Checkbox.tsx";
 import { backgroundMusic, backgroundMusicStatus, setBackgroundMusic } from "#web/components/blast-ui/background-music.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
@@ -27,7 +28,8 @@ import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { coinTypeName } from "../coins/coin-model";
-import { AddIcon, ChevronIcon, WalletIcon } from "./settings-icons";
+import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AddIcon, WalletIcon } from "./settings-icons";
 import { COPY, LINK_WALLET_BUTTON_ID, NOTIFICATION_ROWS, shortWallet, walletName, walletNoun, walletRows, walletSince } from "./settings-model";
 
 /**
@@ -314,21 +316,20 @@ export function SettingsView(input: SettingsViewProps) {
 
       <Group id="settings-account" title="Account">
         {mode === "visitor" ? (
-          <button className={clsx(styles.row, styles.action)} onClick={props.onSignIn} type="button">
+          <ButtonBase className={clsx(styles.row, styles.action)} onClick={props.onSignIn}>
             <Text title={COPY.signIn.title} />
-            <ChevronIcon className={styles.chev} />
-          </button>
+            <NextIcon className={styles.chev} />
+          </ButtonBase>
         ) : (
-          <button
+          <ButtonBase
             aria-busy={props.loggingOut || undefined}
             aria-label={props.callsign ? `Log out @${props.callsign}` : undefined}
             className={clsx(styles.row, styles.action, styles.dangerRow)}
             disabled={busy || props.loggingOut}
             onClick={props.onLogOut}
-            type="button"
           >
             <Text danger title={COPY.logOut.title} />
-          </button>
+          </ButtonBase>
         )}
       </Group>
       <ServiceStatus navigation />
@@ -394,12 +395,12 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
           <WalletRow key={wallet.address} onCopy={props.onCopy} onUnlink={props.mode === "account" ? props.onUnlinkWallet : undefined} wallet={wallet} />
         ))
       )}
-      <button className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet} type="button">
+      <ButtonBase className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet}>
         <span aria-hidden="true" className={styles.walletIcon}>
           <AddIcon />
         </span>
         <Text title={COPY.link.title} />
-      </button>
+      </ButtonBase>
     </Group>
   );
 }

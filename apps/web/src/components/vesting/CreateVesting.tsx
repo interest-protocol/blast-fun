@@ -1,4 +1,7 @@
 "use client";
+import { actionClasses, uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
@@ -305,7 +308,7 @@ type CreationForm = ReturnType<typeof useCreationForm>;
 export function CreateVesting() {
   const form = useCreationForm();
   return (
-    <div className={`${styles.page} ${createStyles.page}`}>
+    <div className={clsx(styles.page, createStyles.page)}>
       <PageHeader title="Create vesting" />
       <form
         className={createStyles.layout}
@@ -322,7 +325,7 @@ export function CreateVesting() {
           <ScheduleFields form={form} />
           <CancellationFields form={form} />
         </fieldset>
-        <aside className={`card ${createStyles.summary}`}>
+        <aside className={clsx("card", createStyles.summary)}>
           <div className={createStyles.summaryContent}>
             <LiveSummary
               draft={form.draft}
@@ -356,8 +359,8 @@ export function CreateVesting() {
 function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
   if (form.wallet.viewer.sessionPending) return <Button disabled variant="primary"><SkeletonLine label="Restoring your session" /></Button>;
   if (!form.wallet.viewer.signedIn) return <GatedAction className="btn btn-primary">Sign in to create vesting</GatedAction>;
-  return <button
-    className="btn btn-primary"
+  return <ButtonBase
+    look="primary"
     id="vesting-review"
     disabled={form.preparing || form.wallet.busy || (!!form.coin && !form.balance && !form.pending)}
     type="submit"
@@ -365,7 +368,7 @@ function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
     <LoadingIndicator label="Preparing and simulating vesting" loading={form.preparing}>
       {form.pending ? "Check transaction status" : form.error ? "Retry preparation" : "Review vesting"}
     </LoadingIndicator>
-  </button>;
+  </ButtonBase>;
 }
 
 function CreationGas({ form }: Readonly<{ form: CreationForm }>) {
@@ -465,7 +468,7 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
       </div>
       <div className={createStyles.amountFooter}>
         <AvailableBalance form={form} />{" "}
-        <div className={createStyles.portions} aria-label="Amount shortcuts">
+        <div className={createStyles.portions} role="group" aria-label="Amount shortcuts">
           {([25, 50, 75] as const).map((percent) => {
             const atoms =
               coin && balance
@@ -477,8 +480,8 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
                   )
                 : ZERO_ATOMS;
             return (
-              <button
-                className="btn btn-line btn-sm"
+              <ButtonBase
+                look="smallOutline"
                 disabled={atoms === ZERO_ATOMS}
                 key={percent}
                 onClick={() =>
@@ -486,14 +489,13 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
                     total: formatVestingAmount(atoms, coin?.decimals ?? 0),
                   })
                 }
-                type="button"
               >
                 {percent}%
-              </button>
+              </ButtonBase>
             );
           })}
-          <button
-            className="btn btn-line btn-sm"
+          <ButtonBase
+            look="smallOutline"
             disabled={
               !coin ||
               !balance ||
@@ -516,10 +518,9 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
                   ),
                 });
             }}
-            type="button"
           >
             Max
-          </button>
+          </ButtonBase>
         </div>
       </div>
       <FieldError form={form} field="total" />
@@ -548,14 +549,13 @@ function AvailableBalance({ form }: Readonly<{ form: CreationForm }>) {
     content = (
       <span role="alert">
         Balances unavailable.{" "}
-        <button
-          className="btn btn-ghost btn-sm"
+        <ButtonBase
+          look="smallGhost"
           onClick={selectedBalance.retry ?? undefined}
           disabled={selectedBalance.retry === null}
-          type="button"
         >
           Retry
-        </button>
+        </ButtonBase>
       </span>
     );
   else content = <AvailableCoinBalance form={form} />;
@@ -566,7 +566,7 @@ function AvailableCoinBalance({ form }: Readonly<{ form: CreationForm }>) {
   if (!coin) return null;
   if (form.hidden) return <span>Available <b className="num">{HIDDEN_AMOUNT}</b></span>;
   const exact = formatVestingAmount(balance ? balance.atoms : ZERO_ATOMS, coin.metadataAvailable === false ? null : coin.decimals);
-  return <span aria-label={`Available: ${exact} ${coin.symbol}`}>
+  return <span role="group" aria-label={`Available: ${exact} ${coin.symbol}`}>
     Available <b className="num">{balance ? compactBalance(balance) : "0"} {coin.metadataAvailable === false ? "atoms" : coin.symbol}</b>
   </span>;
 }
@@ -585,7 +585,7 @@ function CoinDetails({ form }: Readonly<{ form: CreationForm }>) {
       {coin ? (
         <details className={createStyles.disclosure}>
           <DisclosureSummary>Coin details</DisclosureSummary>
-          <dl className={`${styles.details} ${createStyles.coinDetails}`}>
+          <dl className={clsx(styles.details, createStyles.coinDetails)}>
             <div>
               <dt>Full type</dt>
               <dd>
@@ -684,13 +684,12 @@ function VestingCoinPicker({
       {balances.isError ? (
         <p role="alert">
           Your coins could not load.{" "}
-          <button
-            className="btn btn-line btn-sm"
+          <ButtonBase
+            look="smallOutline"
             onClick={() => void balances.refetch()}
-            type="button"
           >
             Retry
-          </button>
+          </ButtonBase>
         </p>
       ) : null}
       {balances.isSuccess && balances.data.length === 0 ? (
@@ -881,13 +880,12 @@ function CheckpointGenerator({ form }: Readonly<{ form: CreationForm }>) {
         <p>
           Replaces release dates and splits the amount equally.
         </p>
-        <button
-          type="button"
-          className="btn btn-line btn-sm"
+        <ButtonBase
+          look="smallOutline"
           onClick={generate}
         >
           Generate releases
-        </button>
+        </ButtonBase>
         {error ? (
           <p className={createStyles.fieldError} role="alert">
             {error}
@@ -970,8 +968,8 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
         </AnimatePresence>
       </LazyMotion>
       <div className={createStyles.rowActions}>
-        <button
-          className="btn btn-line btn-sm"
+        <ButtonBase
+          look="smallOutline"
           disabled={draft.releases.length >= 256}
           onClick={() =>
             update({
@@ -981,18 +979,16 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
               ],
             })
           }
-          type="button"
         >
           ＋ Add release
-        </button>
-        <button
-          className="btn btn-ghost btn-sm"
+        </ButtonBase>
+        <ButtonBase
+          look="smallGhost"
           disabled={!canSplit}
           onClick={split}
-          type="button"
         >
           Split equally
-        </button>
+        </ButtonBase>
       </div>
       <div className={createStyles.allocation}>
         <span>
@@ -1074,15 +1070,14 @@ function ReleaseRow({ row, index, form, patch, remove }: Readonly<{
       />
       <FieldError form={form} field={`amount-${row.key}`} />
     </label>
-    <button
+    <ButtonBase
       aria-label={`Remove release ${index + 1}`}
-      className={`icon-btn ${createStyles.remove}`}
+      className={clsx(uiSlots.iconButton, createStyles.remove)}
       disabled={draft.releases.length === 1}
       onClick={remove}
-      type="button"
     >
       <CloseIcon />
-    </button>
+    </ButtonBase>
   </m.div>;
 }
 
@@ -1112,10 +1107,9 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
       <Collapse open={draft.cancelable} className={createStyles.cancellationReveal}
         focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
         <div className={createStyles.conditionalFields}>
-          <button
-            className={`btn btn-line btn-sm ${createStyles.bothWallets}`}
+          <ButtonBase
+            className={clsx(actionClasses.smallOutline, createStyles.bothWallets)}
             disabled={!form.wallet.wallet}
-            type="button"
             onClick={() =>
               update({
                 refund: form.wallet.wallet!,
@@ -1124,7 +1118,7 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
             }
           >
             <WalletIcon /> Use my wallet for both
-          </button>
+          </ButtonBase>
           <WalletAddressField
             form={form}
             field="refund"

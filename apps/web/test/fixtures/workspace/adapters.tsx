@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useState } from "react";
 import { useShellActions } from "../../../src/components/blast-ui/shell-actions.tsx";
 import { useWorkspace } from "../../../src/components/social/blast-mode/workspace/workspace-context.ts";
@@ -29,13 +30,12 @@ export function FixturePanel({ panel }: Readonly<{ panel: PanelSetup }>) {
           }
         />
       </label>
-      <button
-        className="btn btn-quiet"
+      <ButtonBase
+        look="quiet"
         onClick={() => dispatch.remove(panel.panel_id)}
-        type="button"
       >
         Remove {panel.panel_id}
-      </button>
+      </ButtonBase>
     </>
   );
 }
@@ -99,32 +99,29 @@ export function FixtureControls() {
   return (
     <div>
       <span>Fixture generation {entry_generation}</span>{" "}
-      <button
-        className="btn btn-quiet btn-sm"
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => run("openSignIn")}
-        type="button"
       >
         Open sign-in simulation
-      </button>{" "}
-      <button
-        className="btn btn-quiet btn-sm"
+      </ButtonBase>{" "}
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => {
           for (const view of snapshot.data.enabled_views)
             dispatch.setDataViewEnabled(view, false);
         }}
-        type="button"
       >
         Hide all Data views
-      </button>
+      </ButtonBase>
       {snapshot.visible_order.map((id) => (
-        <button
-          className="btn btn-quiet btn-sm"
+        <ButtonBase
+          look="smallQuiet"
           key={id}
           onClick={() => dispatch.selectMobile(id)}
-          type="button"
         >
           Select {id}
-        </button>
+        </ButtonBase>
       ))}
       <output
         style={{ display: "block", overflowWrap: "anywhere" }}

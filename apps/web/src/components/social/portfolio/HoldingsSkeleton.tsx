@@ -1,6 +1,6 @@
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
-import { ChevIcon } from "../profile/icons";
+import { ChevIcon } from "../profile/ProfileIcons";
 import styles from "./Portfolio.module.css";
 
 export function RowSkeletons({ label = "Loading your holdings", kind = "coins", count = 2 }: Readonly<{

@@ -10,7 +10,7 @@ import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx"
 import type { SocialPresaleSummary } from "@blast/core/web/contracts/presales.ts";
 import { utcTime } from "@blast/core/web/format.ts";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
-import { cx } from "./cx";
+import { cx, presaleSlots } from "./cx";
 import { PresaleCalendarSkeleton } from "./PresalesSkeleton";
 import { CALENDAR_RANGES, DAY_MS, calendarDate, calendarEvents, calendarHeading, calendarTarget, eventsInRange, utcDayStartMs, type CalendarEvent, type CalendarRange } from "./calendar-model";
 
@@ -18,7 +18,7 @@ function CalendarRow({ event, now }: Readonly<{ event: CalendarEvent; now: numbe
   const { sale, kind, at } = event;
   const iso = new Date(at).toISOString();
   return (
-    <Link className={cx("cal-item")} data-kind={kind} data-past={at < now || undefined} href={`/presale/${sale.presale_id}`}>
+    <Link className={cx(presaleSlots.calItem)} data-kind={kind} data-past={at < now || undefined} href={`/presale/${sale.presale_id}`}>
       <time className={cx("cal-time num")} dateTime={iso} title={iso.replace("T", " ").replace(/(?:\.000)?Z$/, " UTC")}>{utcTime(at)}</time>
       <span className={cx("cal-identity")}>
         <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={40} />
@@ -47,7 +47,7 @@ export function PresaleCalendar({ sales, now, range = "upcoming", onRange, brows
       <div className={cx("cal-controls")}>
         <div>{shown.length > 0 ? <h2>{calendarHeading(shown)}</h2> : null}<span>All times UTC</span></div>
         <Segmented
-          className={cx("cal-ranges")}
+          className={cx(presaleSlots.calRanges)}
           disabled={!onRange}
           label="Calendar event range"
           onChange={(key) => onRange?.(key)}
@@ -75,7 +75,7 @@ function CalendarDays({ events, now }: Readonly<{ events: readonly CalendarEvent
   return [...days].sort(([a], [b]) => a - b).map(([day, rows]) => (
     <section aria-label={day === today ? "Today" : calendarDate(day, now)} className={cx("cal-day")} key={day}>
       <h3>
-        <DateStamp at={new Date(day).toISOString().slice(0, 10)} className={cx("cal-date-number num")} plain />
+        <DateStamp at={new Date(day).toISOString().slice(0, 10)} className={cx(presaleSlots.dateNumber)} plain />
         {day === today ? <strong>Today</strong> : day === today + DAY_MS ? <span>Tomorrow</span> : null}
       </h3>
       <div className={cx("cal-events")}>{rows.map((event) => <CalendarRow event={event} key={`${event.sale.presale_id}:${event.kind}`} now={now} />)}</div>

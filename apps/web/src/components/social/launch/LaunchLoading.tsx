@@ -1,14 +1,15 @@
+import clsx from "clsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { LOGO_GUIDE } from "#web/components/social/create/create-field-model.ts";
 
-import { cx } from "../create/cx";
-import { lcx } from "./lcx";
+import { cx, createSlots } from "../create/cx";
+import { lcx, launchSlots } from "./lcx";
 
 /** `/launch` while its rules load: the page's frame, its first card drawn as skeleton fields. */
 export function LaunchLoading() {
   return (
-    <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-shell-aside="medium">
+    <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-shell-aside="medium">
       <PageHeader title="Launch a coin" />
       <div className={cx("cr-body")}>
         <LaunchLoadingFields />
@@ -27,11 +28,11 @@ export function LaunchLoading() {
  */
 export function LaunchLoadingFields() {
   return (
-    <SkeletonRegion className={`${cx("card cr-card cr-g")} ${lcx("lc-wait")}`} label="Loading launch settings">
+    <SkeletonRegion className={clsx(cx(createSlots.loadingCard), lcx(launchSlots.wait))} label="Loading launch settings">
       <h2 aria-hidden="true">Coin</h2>
       <div className={cx("cr-ident")}>
         <div className={cx("cr-logo-col")}>
-          <SkeletonBox className={`${cx("cr-logo")} ${lcx("lc-logo-skel")}`} />
+          <SkeletonBox className={clsx(cx(createSlots.logo), lcx(launchSlots.loadingLogo))} />
           <span className={cx("cr-logo-title")}><SkeletonLine>Upload logo</SkeletonLine></span>
           <span className={cx("cr-logo-note")}><SkeletonLine>{LOGO_GUIDE}</SkeletonLine></span>
         </div>
@@ -41,7 +42,7 @@ export function LaunchLoadingFields() {
         </div>
       </div>
       <SkeletonField control="lc-area-skel" label="Description" />
-      <SkeletonBox className={lcx("lc-row-skel")} />
+      <SkeletonBox className={lcx(launchSlots.loadingRow)} />
     </SkeletonRegion>
   );
 }

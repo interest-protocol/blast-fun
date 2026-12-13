@@ -1,3 +1,5 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { useId } from "react";
@@ -18,16 +20,15 @@ function codePoints(text: string): number {
 
 function PostButton({ signer, label, pending, onPost }: Readonly<{ signer: SignerKind; label: string; pending: SignerKind | null; onPost: (signer: SignerKind) => void }>) {
   return (
-    <button
+    <ButtonBase
       className={styles.button}
-      type="button"
       aria-disabled={pending !== null || undefined}
       onClick={() => {
         if (pending === null) onPost(signer);
       }}
     >
       {label}
-    </button>
+    </ButtonBase>
   );
 }
 
@@ -156,7 +157,7 @@ export function ComposerForm({
           onChange={(event) => update({ disclosureText: event.target.value })}
         />
         <label className={styles.choice}>
-          <input type="checkbox" checked={draft.discloseWallet} onChange={(event) => update({ discloseWallet: event.target.checked })} />
+          <Checkbox checked={draft.discloseWallet} onChange={(event) => update({ discloseWallet: event.target.checked })} />
           Share the wallet I post with and whether it held this coin when Blast checked.
         </label>
       </div>

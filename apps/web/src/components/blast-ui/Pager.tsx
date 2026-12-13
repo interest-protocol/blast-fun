@@ -1,5 +1,6 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 
 import { Button, IconButton } from "./Button";
@@ -43,7 +44,7 @@ export function Pager({ what, page, onPage, pending = false, alwaysShow = false,
             <Button
               aria-current={item === page ? "page" : undefined}
               aria-label={`Page ${item}`}
-              className={clsx(styles.page, "num")}
+              className={clsx(styles.page, uiSlots.number)}
               disabled={pending}
               key={item}
               onClick={() => { if (item !== page) onPage(item); }}

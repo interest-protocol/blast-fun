@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useId, useRef, useState, type ReactNode } from "react";
 import {
   Sheet,
@@ -283,15 +284,14 @@ function OverviewClaimReview({
           </div>
         ) : null}
         <SheetCta>
-          <button
-            className="btn btn-primary"
+          <ButtonBase
+            look="primary"
             disabled={
               busy ||
               (!attempt && !error) ||
               walletAddress !== schedule?.beneficiary
             }
             onClick={attempt ? confirm : retry}
-            type="button"
           >
             <LoadingIndicator
               loading={busy}
@@ -299,7 +299,7 @@ function OverviewClaimReview({
             >
               {label}
             </LoadingIndicator>
-          </button>
+          </ButtonBase>
         </SheetCta>
       </Sheet>
     </>

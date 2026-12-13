@@ -87,6 +87,7 @@ export type HeldBlast = Readonly<{
   ariaLabel: string | undefined;
   className: string;
   style: CSSProperties | undefined;
+  chargeLevel?: number;
 }>;
 
 const usd = (value: number) => coinMoney(value, "USDC");
@@ -291,7 +292,8 @@ export function useHeldBlast(target: HeldBlastTarget | null, options: HeldBlastO
       ariaLabel: shownUsd === null ? undefined : holdAriaLabel(shownUsd, name, usd),
       className: charge.chargeClassName,
       style: charge.chargeStyle,
+      chargeLevel: charge.charging ? charge.level : undefined,
     }),
-    [charge.blasting, charge.chargeClassName, charge.chargeStyle, charge.charging, charge.holdProps, enabled, name, shownUsd],
+    [charge.blasting, charge.chargeClassName, charge.chargeStyle, charge.charging, charge.level, charge.holdProps, enabled, name, shownUsd],
   );
 }

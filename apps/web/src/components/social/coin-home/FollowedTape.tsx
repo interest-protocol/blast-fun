@@ -1,5 +1,6 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import { CoinIdentityMarks, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
@@ -52,7 +53,7 @@ function TapeItem({ event, nowMs }: Readonly<{ event: HomeTapeEvent; nowMs: numb
       {actor.type === "account" ? <Avatar callsign={actor.callsign} size={26} src={actor.avatar_url} /> : null}
       <span className={styles.tapeText}>
         {actor.type === "account" ? <Link className={styles.tapeName} href={actor.path}>{firstName(actor)}</Link> : null}
-        {actor.type === "account" && actor.verified ? <VerifiedBadge className="verified" /> : null}
+        {actor.type === "account" && actor.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
         {` ${parts.before} `}
         <span className="coinNamed sm"><Link className={styles.tapeCoin} href={event.coin.presale_id === null ? coinPagePath(event.coin.coin_type) : presaleHref(event.coin.presale_id)}>{event.coin.symbol}</Link><CoinIdentityMarks size="sm" verified={event.coin.verified_team} postQuantum={event.coin.post_quantum} /></span>
         {parts.after ? ` ${parts.after}` : null}

@@ -8,7 +8,7 @@ import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
 import { CloseIcon, CopyIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { DotsIcon, ExternalIcon } from "../feed-ui/icons";
+import { DotsIcon, ExternalIcon } from "../feed-ui/FeedIcons";
 import { useSignInGate, useSocialViewer } from "../SignInGate";
 import { EXPLORER_NAME } from "./post-format";
 import styles from "./PostMenu.module.css";

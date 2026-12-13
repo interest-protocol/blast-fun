@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { ReferralReceipt } from "@blast/core/modules/social/referrals/contracts.ts";
@@ -40,7 +41,7 @@ export function MonthlyReferrals({ months }: Readonly<{ months: readonly Referra
         const href = explorerTransactionUrl(explorer, payment.digest);
         return (
           <li key={month}>
-            <details className={`card ${styles.month}`}>
+            <details className={clsx("card", styles.month)}>
               <DisclosureSummary aria-label={`${label} paid`} className={styles.summary}>
                 <span><time dateTime={month}>{monthFormatter.format(date)}</time> paid</span>
               </DisclosureSummary>

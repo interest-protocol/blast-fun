@@ -1,5 +1,6 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 
 import { IconButtonLink } from "./Button";
@@ -14,7 +15,7 @@ export function CoinPostQuantumLink({ digest, size }: Readonly<{ digest: string;
   return (
     <IconButtonLink
       aria-label={label}
-      className="coinPostQuantumLink"
+      className={uiSlots.coinPostQuantumLink}
       href={href}
       prefetch={false}
       rel="noopener noreferrer"

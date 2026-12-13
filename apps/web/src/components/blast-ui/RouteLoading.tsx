@@ -6,7 +6,7 @@ export function SaleRailLoading({ classes }: Readonly<{ classes: SaleRailClasses
   return (
     <div
       aria-busy="true"
-      aria-label="Loading presale action"
+      role="status" aria-label="Loading presale action"
       className={classes.panel}
       data-route-loading="rail"
     >

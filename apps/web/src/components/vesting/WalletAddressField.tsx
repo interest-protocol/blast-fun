@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -36,9 +37,8 @@ export function WalletAddressField({
     <div className={styles.walletField}>
       <div className={styles.walletLabel}>
         <label htmlFor={`vesting-${field}`}>{label}</label>
-        <button
-          type="button"
-          className="btn btn-line btn-sm"
+        <ButtonBase
+          look="smallOutline"
           disabled={!address}
           title={address ? undefined : "Connect a wallet first"}
           onClick={() => {
@@ -47,7 +47,7 @@ export function WalletAddressField({
           }}
         >
           <WalletIcon /> Use connected wallet
-        </button>
+        </ButtonBase>
       </div>
       <input
         id={`vesting-${field}`}

@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
@@ -247,8 +248,8 @@ test("a failed publish holds Reset draft until the saved draft can be reconciled
     const launch = useLaunchPublish(api, save, { current: null });
     const { removeCover } = useLaunchImages(api, save);
     return <>
-      <button onClick={launch} type="button">Launch</button>
-      <button onClick={() => { removal = removeCover(); }} type="button">Remove cover</button>
+      <ButtonBase onClick={launch}>Launch</ButtonBase>
+      <ButtonBase onClick={() => { removal = removeCover(); }}>Remove cover</ButtonBase>
     </>;
   }
   const host = document.createElement("div");
@@ -317,7 +318,7 @@ for (const change of ["replacement draft", "same-draft conflict"] as const) {
     });
     function Probe() {
       const images = useLaunchImages(api, () => saving.promise);
-      return <button type="button" onClick={() => { upload = images.upload("logo", new File(["image"], "pip.png", { type: "image/png" })); }}>Upload</button>;
+      return <ButtonBase onClick={() => { upload = images.upload("logo", new File(["image"], "pip.png", { type: "image/png" })); }}>Upload</ButtonBase>;
     }
     const createObjectURL = URL.createObjectURL;
     const revokeObjectURL = URL.revokeObjectURL;
@@ -368,7 +369,7 @@ test("Launch preserves unconfirmed local fields when its pre-publish save times 
   function Probe() {
     const save = useLaunchSave(api, { ...launchStore.get(), dirty: false });
     const launch = useLaunchPublish(api, save, { current: null });
-    return <button onClick={launch} type="button">Launch</button>;
+    return <ButtonBase onClick={launch}>Launch</ButtonBase>;
   }
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -405,7 +406,7 @@ for (const replacement of ["account", "same draft", "stored draft changed"] as c
     const save = () => ++saves === 1 ? firstSave.promise : nextSave.promise;
     function Probe() {
       const launch = useLaunchPublish(api, save, { current: null });
-      return <button onClick={launch} type="button">Launch</button>;
+      return <ButtonBase onClick={launch}>Launch</ButtonBase>;
     }
     const host = document.createElement("div");
     const root = createRoot(host);

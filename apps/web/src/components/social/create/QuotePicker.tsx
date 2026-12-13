@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -12,7 +13,7 @@ import { draftQuote, switchDraftQuote } from "@blast/core/modules/social/create/
 
 import { CheckIcon } from "./create-icons";
 import { createStore, type CreateState } from "./create-store";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { quoteDisplaySymbol, availablePickerQuotes, QUOTE_PICKER_COPY, quotePickCloseMs, quoteRowStep, quoteSwitchMessage, quoteUnavailableReason } from "./quote-coins";
 
 /**
@@ -98,7 +99,7 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
   if (quotes.length === 0 || quotes.length === 1 && quotes[0]?.quote_type === current.quote_type) return null;
   return (
     <Sheet
-      className={cx("cr-qsheet")}
+      className={cx(createSlots.quoteSheet)}
       initialFocus={() => rows.current[Math.max(0, quotes.findIndex((quote) => quote.quote_type === checked))] ?? null}
       labelledBy={titleId}
       onRequestClose={close}
@@ -110,10 +111,10 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
         {quotes.map((quote, index) => {
           const unavailable = quoteUnavailableReason(state, quote.quote_type);
           return (
-            <button
+            <ButtonBase
               aria-checked={quote.quote_type === checked}
               aria-disabled={unavailable !== null}
-              className={cx("qp-row")}
+              className={cx(createSlots.quoteRow)}
               data-q={quote.symbol}
               key={quote.quote_type}
               onClick={() => pick(quote)}
@@ -121,7 +122,6 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
                 rows.current[index] = row;
               }}
               role="radio"
-              type="button"
             >
               <QuoteMark size={34} symbol={quote.symbol} />
               <span className={cx("t")}>
@@ -131,7 +131,7 @@ export function QuotePicker({ state }: Readonly<{ state: CreateState }>) {
               <span aria-hidden="true" className={cx("qp-check")}>
                 <CheckIcon />
               </span>
-            </button>
+            </ButtonBase>
           );
         })}
       </div>

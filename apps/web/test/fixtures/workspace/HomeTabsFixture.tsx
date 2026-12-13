@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useMemo, useState } from "react";
 import { PageHeader } from "../../../src/components/blast-ui/PageHeader.tsx";
 import { bricolage, geist, geistMono } from "../../../src/components/blast-ui/fonts.ts";
@@ -44,7 +45,7 @@ export function HomeTabsFixture({ state, tab: opening, theme }: Readonly<{ state
   }), [view]);
   const tab = tabOf(view);
   return (
-    <div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme={theme} style={{ background: "var(--bg)", minHeight: "100vh", padding: "0 1rem" }}>
+    <div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme={theme} style={{ background: "var(--bg)", minHeight: "100dvh", padding: "0 1rem" }}>
       <QueryProvider>
         <div className={homeStyles.home}>
           <PageHeader title="Home" />

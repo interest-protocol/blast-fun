@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
@@ -176,7 +177,7 @@ test("only a migrated sale mounts market data, with a separate query key from Ho
         detail={fixtureDetail("kstl")}
         nowMs={FIXTURE_NOW}
         viewerEntry={null}
-        tradingClaims={<button>Claim my allocation</button>}
+        tradingClaims={<ButtonBase>Claim my allocation</ButtonBase>}
       />,
     ),
   );

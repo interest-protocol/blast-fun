@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
@@ -129,7 +130,7 @@ async function mounted(
   const { useWorkspace } = await import("./workspace-context");
   function OpenDiscover() {
     const { dispatch } = useWorkspace();
-    return <button type="button" onClick={() => dispatch.setDataCollapsed(false)}>Test open Discover</button>;
+    return <ButtonBase onClick={() => dispatch.setDataCollapsed(false)}>Test open Discover</ButtonBase>;
   }
   const { CoinsData } = await import("./CoinsData");
   const before = globalThis.fetch;

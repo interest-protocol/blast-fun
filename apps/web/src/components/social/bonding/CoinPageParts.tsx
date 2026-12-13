@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useId, useState, type ReactNode } from "react";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
@@ -60,9 +61,9 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
 function CoinIdentityTitle({ name, symbol, mark }: Readonly<{ name: string | null; symbol: string | null; mark?: ReactNode }>) {
   const tickerOnly = symbol && (!name || name.trim().toLowerCase() === symbol.trim().toLowerCase());
   return <span className={styles.coinName} data-has-symbol={symbol ? "" : undefined}>
-    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={`ticker ${styles.mobileCoinSymbol}`}>${symbol}</span>}</InspectValue>}
+    {tickerOnly ? <span className="ticker">${symbol}</span> : <InspectValue value={name ?? ""} label="coin name" description={symbol ? `$${symbol}` : undefined} triggerLabel={`${symbol ? `$${symbol}. ` : ""}${name}. Show the full name`}><span className={styles.coinNameText}>{name}</span>{symbol && <span className={clsx("ticker", styles.mobileCoinSymbol)}>${symbol}</span>}</InspectValue>}
     <small className="coinNamed">
-      {symbol && !tickerOnly ? <span className={`ticker ${styles.secondaryCoinSymbol}`}>${symbol}</span> : null}
+      {symbol && !tickerOnly ? <span className={clsx("ticker", styles.secondaryCoinSymbol)}>${symbol}</span> : null}
       {mark}
     </small>
   </span>;
@@ -219,7 +220,7 @@ export function MarketOverview({
   ];
   const available = facts.filter(({ value }) => value != null);
   if (available.length === 0) return null;
-  return <section className={`${styles.card} ${styles.marketStats}`} aria-label="Market overview" {...numberTiming(timing)}>
+  return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
     <dl className={styles.stats}>
       {available.map(({ label, value, timing: factTiming }) => <Fact key={label} label={label} timing={factTiming}>{value}</Fact>)}
     </dl>
@@ -272,7 +273,7 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 export function ChartCard({ head, foot, children }: Readonly<{ head?: ReactNode; foot?: ReactNode; children: ReactNode }>) {
-  return <section className={`${styles.card} ${styles.marketChart}`} aria-label="Price chart">
+  return <section className={clsx(styles.card, styles.marketChart)} aria-label="Price chart">
     {head}{children}
     {foot ? <div className={styles.chartFoot} data-chart-foot="">{foot}</div> : null}
   </section>;

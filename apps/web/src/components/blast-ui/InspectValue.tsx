@@ -1,5 +1,6 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { useState, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -52,7 +53,7 @@ export function InspectValue({
             {description && <p className={styles.description}>{description}</p>}
             <div className={styles.actions}>
               <CopyButton
-                className="btn btn-quiet btn-sm"
+                className={actionClasses.smallQuiet}
                 label={`Copy full ${label}`}
                 failureMessage={copyValue === undefined ? undefined : "Could not copy."}
                 onCopy={async () => {

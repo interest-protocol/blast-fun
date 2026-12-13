@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { useId, type ReactNode } from "react";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -61,7 +63,7 @@ export function FeaturedSale({ sale, now, viewer, seeded }: Readonly<{
   const followed = (viewer?.[sale.presale_id]?.following.length ?? 0) > 0;
   const described = describedBy(id, useSeedHeld() && seeded === true, followed);
   const backers = `${sale.participants.toLocaleString("en-US")} ${sale.participants === 1 ? "backer" : "backers"}`;
-  return <Link aria-describedby={described} aria-labelledby={`${id}-name`} className={`card ${styles.hero}`} href={`/presale/${sale.presale_id}`}>
+  return <Link aria-describedby={described} aria-labelledby={`${id}-name`} className={clsx(uiSlots.card, styles.hero)} href={`/presale/${sale.presale_id}`}>
     <PresaleCover className={styles.heroCover} cover={sale.metadata?.cover} presaleId={sale.presale_id} />
     <span className={styles.heroBody}>
       <span className={styles.heroIdentity}>

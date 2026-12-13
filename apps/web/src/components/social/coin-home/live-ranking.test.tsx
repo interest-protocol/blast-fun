@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
@@ -15,7 +16,7 @@ function List({ latest, view }: { latest?: readonly HomeCoin[]; view: string }) 
   const ref = useRankMotion(view);
   return <ol ref={ref}>{coins.map(coin => <li key={coin.presale_id} data-list-row={coin.presale_id} ref={row => {
     if (row) Object.defineProperty(row, "offsetTop", { configurable: true, get: () => Array.from(row.parentElement!.children).indexOf(row) * 60 });
-  }}><button>{coin.presale_id}:{coin.price_usd}</button></li>)}</ol>;
+  }}><ButtonBase>{coin.presale_id}:{coin.price_usd}</ButtonBase></li>)}</ol>;
 }
 
 test("live ranking preserves focus and history while adopting incoming changes, with reduced motion and view changes immediate", async t => {

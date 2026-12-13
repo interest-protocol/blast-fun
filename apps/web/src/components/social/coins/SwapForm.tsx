@@ -1,4 +1,5 @@
 "use client";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "./AmountPresets.tsx";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -25,7 +26,7 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import type { WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
-import { FlipIcon, KnowCheckIcon } from "./icons";
+import { FlipIcon, KnowCheckIcon } from "./CoinPickerIcons";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { quoteDiagnostic, canTrade, costSentence, FINDING_PRICE, flippedField, progressVerb, quoteWithUsd, swapCta, swapPanels, swapPayoutWarning, swapQuoteRequest, tradeAction, tradeTitle, txRows, txSummary } from "./swap-model";
 import { useQuoteUsd } from "../prices/use-quote-usd.ts";
@@ -610,9 +611,9 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, receiv
         {/* The presets are shares of the coin you pay with, so they sit under its box, before the flip. */}
         {presets}
         <div className={styles.flipSlot}>
-          <button aria-label={`Flip: sell ${outCoin.symbol} for ${inCoin.symbol} instead`} className={styles.swapFlip} data-flip="" disabled={locked} onClick={flip} title="Flip" type="button">
+          <ButtonBase aria-label={`Flip: sell ${outCoin.symbol} for ${inCoin.symbol} instead`} className={styles.swapFlip} data-flip="" disabled={locked} onClick={flip} title="Flip">
             <FlipIcon />
-          </button>
+          </ButtonBase>
         </div>
         <div aria-live="polite" className={clsx(styles.amt, styles.amtOut)} data-panel="">
           <div className={styles.amtTop}>

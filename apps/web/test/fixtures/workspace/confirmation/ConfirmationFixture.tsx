@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../../src/components/blast-ui/ButtonBase.tsx";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 
 import {
@@ -272,27 +273,24 @@ function Controls() {
         issuer and market/send boundaries · sends{" "}
         <span data-sends>{fixture.sends}</span>
       </p>
-      <button
-        type="button"
-        className="btn btn-quiet btn-sm"
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => void fixture.choose(1)}
       >
         Account A
-      </button>
-      <button
-        type="button"
-        className="btn btn-quiet btn-sm"
+      </ButtonBase>
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => void fixture.choose(2)}
       >
         Account B
-      </button>
-      <button
-        type="button"
-        className="btn btn-quiet btn-sm"
+      </ButtonBase>
+      <ButtonBase
+        look="smallQuiet"
         onClick={() => void fixture.choose(0)}
       >
         Guest
-      </button>
+      </ButtonBase>
       <label>
         Final facts{" "}
         <select
@@ -329,9 +327,8 @@ function Entry() {
     <div id="view">
       <h1>Blast action confirmation fixture</h1>
       <Controls />
-      <button
-        className="btn btn-primary"
-        type="button"
+      <ButtonBase
+        look="primary"
         onClick={() => {
           const encoded = encodeWorkspace(seed().getSnapshot());
           if (!encoded.ok) throw new Error(encoded.reason);
@@ -347,7 +344,7 @@ function Entry() {
         }}
       >
         Open seeded guest workspace
-      </button>
+      </ButtonBase>
     </div>
   );
 }

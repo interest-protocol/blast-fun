@@ -1,4 +1,6 @@
 
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
@@ -53,7 +55,7 @@ function DiscoveryRowLink({
     </>;
   const current = selected ? "page" : undefined;
   return <li>{row.postQuantum
-    ? <div className={`${styles.row} coinActionSurface`} data-launch-id={row.launchId} aria-current={current}>
+    ? <div className={clsx(styles.row, "coinActionSurface")} data-launch-id={row.launchId} aria-current={current}>
         {content}
         <Link aria-label={`Open ${row.symbol ?? row.name ?? "coin"}`} className="coinPrimaryAction" href={href} onClick={choose} />
       </div>
@@ -69,9 +71,9 @@ function EmptyActions({
   return (
     <span className={styles.emptyActions}>
       {view === "new" ? null : (
-        <button className={styles.textButton} type="button" onClick={() => onShowView("new")}>
+        <ButtonBase className={styles.textButton} onClick={() => onShowView("new")}>
           Show all launches
-        </button>
+        </ButtonBase>
       )}
       <Link href="/launch">Launch a coin</Link>
     </span>
@@ -128,15 +130,14 @@ export function DiscoveryList({
             </ol>
           )}
           {list.nextCursor ? (
-            <button
+            <ButtonBase
               className={styles.more}
-              type="button"
               onClick={onLoadMore}
               disabled={loadingMore}
               aria-busy={loadingMore || undefined}
             >
               {loadingMore ? <LoadingIndicator label="Loading more launches">Load more launches</LoadingIndicator> : "Load more launches"}
-            </button>
+            </ButtonBase>
           ) : null}
         </>
       )}

@@ -56,6 +56,12 @@ test("wallet marker activation opens the public profile or the chosen explorer a
   try {
     setDevicePref("explorer", "suivision");
     await act(async () => root.render(<AppRouterContext value={router as never}><WalletChartMarkers badges={badges} /></AppRouterContext>));
+    const marker = button("Open seller wallet 0x1111…1111");
+    const badge = badges.find(entry => entry.side === "sell")!;
+    assert.equal(marker.style.left, `${badge.left}px`);
+    assert.equal(marker.style.top, `${badge.top}px`);
+    assert.equal(marker.style.width, `${badge.badgeWidth}px`);
+    assert.equal(marker.style.height, `${badge.badgeHeight}px`);
     assert.deepEqual(requests, [], "mounting both markers makes no profile lookup");
     await act(async () => button("Open seller wallet 0x1111…1111").click());
     assert.deepEqual(profilePaths, ["/@trader"]);

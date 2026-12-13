@@ -1,3 +1,4 @@
+import { Checkbox } from "#web/components/blast-ui/Checkbox.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
@@ -15,7 +16,7 @@ test("Escape in Discover: a checkbox closes, a search with text clears first and
     const [value, setValue] = useState(search);
     search = value;
     return <>
-      <input aria-label="Hide small" type="checkbox" defaultChecked />
+      <Checkbox aria-label="Hide small" defaultChecked />
       <input aria-label="Search" type="search" value={value} onChange={event => setValue(event.currentTarget.value)} />
       <input aria-label="Locked" type="search" readOnly value="kept" />
       <select aria-label="More views"><option>Portfolio</option></select>

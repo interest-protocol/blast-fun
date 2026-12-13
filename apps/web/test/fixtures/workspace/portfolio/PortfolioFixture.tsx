@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../../src/components/blast-ui/ButtonBase.tsx";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "../../../../src/components/blast-ui/AppShell.tsx";
 import { useShellActions } from "../../../../src/components/blast-ui/shell-actions.tsx";
@@ -78,10 +79,10 @@ function Controls() {
     <p>Portfolio test fixture · Real private routes and isolated PostgreSQL · controlled issuer, quotes and financial observer · zero chain effects.</p>
     <p>Observer sends <span data-sends>{value.sends}</span> · <span data-last-actor>{value.lastActor}</span></p>
     <p data-identity>{value.identity.status} · {value.identity.account?.callsign ?? "guest"}</p>
-    {["Guest", "Account A", "Account B", "Empty account"].map((label, n) => <button className="btn btn-quiet btn-sm" type="button" key={label} onClick={() => void value.choose(n)}>{label}</button>)}
+    {["Guest", "Account A", "Account B", "Empty account"].map((label, n) => <ButtonBase look="smallQuiet" key={label} onClick={() => void value.choose(n)}>{label}</ButtonBase>)}
     <label>Final facts <select aria-label="Final facts" value={value.mode} onChange={event => value.setMode(event.currentTarget.value)}>{["valid", "expired", "insufficient", "route-missing", "refused"].map(mode => <option key={mode}>{mode}</option>)}</select></label>
-    <button className="btn btn-quiet btn-sm" type="button" onClick={() => setShellPref("amountsHidden", true)}>Hide global amounts</button>
-    <button className="btn btn-quiet btn-sm" type="button" onClick={() => setShellPref("amountsHidden", false)}>Show global amounts</button>
+    <ButtonBase look="smallQuiet" onClick={() => setShellPref("amountsHidden", true)}>Hide global amounts</ButtonBase>
+    <ButtonBase look="smallQuiet" onClick={() => setShellPref("amountsHidden", false)}>Show global amounts</ButtonBase>
   </div>;
 }
 function SetupProbe() {
@@ -98,7 +99,7 @@ function Entry() {
   }, [run]);
   return <div id="view"><h1>Portfolio private-read and Sell fixture</h1><Controls />
     <label>Initial held panel <select aria-label="Initial held panel" value={arrangement} onChange={event => setArrangement(event.currentTarget.value)}>{["absent", "visible", "retained"].map(option => <option key={option}>{option}</option>)}</select></label>
-    <button className="btn btn-primary" type="button" onClick={() => {
+    <ButtonBase look="primary" onClick={() => {
       const store = createWorkspaceStore(); store.setCapacity(1); store.selectDataView("Portfolio");
       store.patchDataControls("Portfolio", { ...store.getSnapshot().data.controls.Portfolio, tab: "coins" });
       if (arrangement !== "absent") {
@@ -112,7 +113,7 @@ function Entry() {
       sessionStorage.removeItem("t020-token");
       sessionStorage.setItem("t020-open-seed", "1");
       window.location.reload();
-    }}>Open seeded guest Portfolio</button>
-    <button className="btn btn-line" type="button" onClick={() => run("toggleBlastMode")}>Resume workspace</button>
+    }}>Open seeded guest Portfolio</ButtonBase>
+    <ButtonBase look="outline" onClick={() => run("toggleBlastMode")}>Resume workspace</ButtonBase>
   </div>;
 }

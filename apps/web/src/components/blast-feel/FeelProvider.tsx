@@ -1,6 +1,6 @@
 "use client";
 
-import { usePublicPathname } from "#web/components/blast-ui/use-public-pathname.ts";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 
 import type { FeelSignal } from "./feel-cues.ts";
@@ -8,7 +8,7 @@ import { documentVisible, type FeelPlayOptions } from "./feel-gate.ts";
 import { startFeelAudio, type FeelAudio } from "./feel-mount.ts";
 import { FeelScope } from "./feel-scope.ts";
 import { setSoundEnabled, useSoundEnabled } from "./feel-sound-pref.ts";
-import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 import { browserAudioContext, type FeelAudioContextFactory } from "./feel-synth.ts";
 
 /**

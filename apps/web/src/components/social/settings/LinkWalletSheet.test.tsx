@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { useState } from "react";
@@ -39,17 +40,17 @@ function Settings({ calls }: Readonly<{ calls: Calls }>) {
   const [other, setOther] = useState(false);
   return (
     <>
-      <button data-link="" onClick={link.open} type="button">
+      <ButtonBase data-link="" onClick={link.open}>
         Link a wallet
-      </button>
-      <button data-other="" onClick={() => setOther(true)} type="button">
+      </ButtonBase>
+      <ButtonBase data-other="" onClick={() => setOther(true)}>
         Deposit
-      </button>
+      </ButtonBase>
       <Sheet labelledBy="other-title" onRequestClose={() => setOther(false)} open={other}>
         <h2 id="other-title">Deposit USDC</h2>
-        <button data-other-close="" onClick={() => setOther(false)} type="button">
+        <ButtonBase data-other-close="" onClick={() => setOther(false)}>
           Done
-        </button>
+        </ButtonBase>
       </Sheet>
       {link.session !== null ? (
         <LinkWalletSheet

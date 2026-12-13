@@ -5,7 +5,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { CrErr, CrSwitch } from "./fields";
 import { CheckIcon } from "./create-icons";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 
 export type AllowlistActions = Readonly<{
   fileName: string | null;
@@ -20,7 +20,7 @@ export type AllowlistActions = Readonly<{
 
 function Info({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   return <Popover.Root>
-    <Popover.Trigger aria-label={label} className={cx("cr-info")}>ⓘ</Popover.Trigger>
+    <Popover.Trigger aria-label={label} className={cx(createSlots.info)}>ⓘ</Popover.Trigger>
     <PopoverSurface
       positioner={{ sideOffset: 8, collisionPadding: 16, className: cx("cr-info-layer") }}
       popup={{ "aria-label": label, className: cx("cr-info-popup") }}

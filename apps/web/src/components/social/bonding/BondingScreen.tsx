@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -677,9 +679,9 @@ function BondingCard({
         <MarketMetrics className={styles.cardMetrics} lifecycle={row.lifecycle} metrics={metrics} />
   </>;
   return <li data-list-row={row.launchId}>{row.postQuantum
-    ? <div className={`${styles.card} coinActionSurface`}>
+    ? <div className={clsx(styles.card, "coinActionSurface")}>
         {content}
-        <IntentLink aria-label={`Open ${title}`} className="coinPrimaryAction" href={href} />
+        <IntentLink aria-label={`Open ${title}`} className={uiSlots.coinAction} href={href} />
       </div>
     : <IntentLink className={styles.card} href={href}>{content}</IntentLink>}
   </li>;

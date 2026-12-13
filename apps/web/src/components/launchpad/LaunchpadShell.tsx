@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -18,7 +19,7 @@ export function LaunchpadShell({
   children,
 }: Readonly<{ boostsUrl: string | null; search: ReactNode; children: ReactNode }>) {
   return (
-    <div data-launchpad-theme="" className={`${theme.theme} ${styles.shell}`}>
+    <div data-launchpad-theme="" className={clsx(theme.theme, styles.shell)}>
       <header className={styles.header}>
         <div className={styles.bar}>
           <Link className={styles.brand} href="/">BLAST.FUN</Link>

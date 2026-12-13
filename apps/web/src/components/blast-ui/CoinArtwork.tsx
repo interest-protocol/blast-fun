@@ -1,5 +1,6 @@
 "use client";
 
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import { coinArtworkIdentity } from "./coin-artwork-identity";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { coreCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -14,7 +15,7 @@ export function CoinArtwork({ coinType, fallbackId, network = "mainnet", src, si
   const identity = coinArtworkIdentity(coinType, fallbackId, network);
   const canonical = network === "mainnet" ? coreCoin(coinType ?? fallbackId) : undefined;
   if (canonical?.symbol === "SUI" || canonical?.symbol === "USDC") return <svg height={size} viewBox="0 0 48 48" width={size}>
-    {canonical.symbol === "SUI" ? <><rect fill="#fff" height="48" width="48" /><image height="28" href="/blast-ui/coins/sui.svg" width="21.9" x="13.1" y="10" /></> : <image height="48" href="/blast-ui/coins/usdc.svg" width="48" />}
+    {canonical.symbol === "SUI" ? <><rect fill={artworkColors.white} height="48" width="48" /><image height="28" href="/blast-ui/coins/sui.svg" width="21.9" x="13.1" y="10" /></> : <image height="48" href="/blast-ui/coins/usdc.svg" width="48" />}
   </svg>;
   const url = coinLogoUrl(src, canonical?.logoUrl, images.failed);
   if (url) return (

@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FocusSurface } from "./FocusSurface";
@@ -36,10 +37,9 @@ export function TerminalSearch({ children }: Readonly<{ children: ReactNode }>) 
 
   return (
     <>
-      <button
+      <ButtonBase
         ref={triggerRef}
         className={styles.searchTrigger}
-        type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-keyshortcuts="/"
@@ -48,7 +48,7 @@ export function TerminalSearch({ children }: Readonly<{ children: ReactNode }>) 
         <span aria-hidden="true" className={styles.searchGlyph}>⌕</span>
         Search coins
         <kbd aria-hidden="true" className={styles.searchKey}>/</kbd>
-      </button>
+      </ButtonBase>
       <FocusSurface
         open={open}
         onClose={() => setOpen(false)}

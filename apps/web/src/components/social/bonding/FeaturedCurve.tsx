@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -117,9 +119,9 @@ export function FeaturedCurve({
       </span>
   </>;
   return postQuantum
-    ? <div {...attributes} className={`${styles.featured} coinActionSurface`}>
+    ? <div {...attributes} className={clsx(styles.featured, "coinActionSurface")}>
         {content}
-        <IntentLink aria-label={`Open ${title}`} className="coinPrimaryAction" href={href} />
+        <IntentLink aria-label={`Open ${title}`} className={uiSlots.coinAction} href={href} />
       </div>
     : <IntentLink {...attributes} className={styles.featured} href={href}>{content}</IntentLink>;
 }
@@ -159,7 +161,7 @@ function RoundPot({ row, round, nowMs }: Readonly<{ row: DiscoveryRow; round: Di
   const pot = round.potQuote !== "0";
   if (!pot && round.endsAtMs === null) return null;
   return (
-    <span className={`${styles.featuredRaise} ${styles.roundPot}`} data-seed-num="">
+    <span className={clsx(styles.featuredRaise, styles.roundPot)} data-seed-num="">
       {pot ? <>{compactQuoteAmount(round.potQuote, row.quoteDecimals, row.quoteType)} {quoteSymbol(row.quoteType)} <small>in</small></> : null}
       {round.endsAtMs !== null ? <RoundEnds endsAtMs={round.endsAtMs} lead={pot} nowMs={nowMs} /> : null}
     </span>

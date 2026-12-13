@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { FeelProvider } from "#web/components/blast-feel/index.ts";
 import { bricolage, geist, geistMono } from "#web/components/blast-ui/fonts.ts";
@@ -91,7 +92,7 @@ export function SolidFixture({ view }: Readonly<{ view: string }>) {
   function run(next: "small" | "large") {
     void fetch("http://" + streamUrl() + "/emit?size=" + next);
   }
-  return <div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme="dark">
+  return <div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme="dark">
     <FeelProvider>
       <QueryProvider>
         <AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in">

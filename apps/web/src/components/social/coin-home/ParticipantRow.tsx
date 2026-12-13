@@ -1,5 +1,6 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { coinLogoUrl, useCoinImages } from "#web/components/blast-ui/coin-images.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
@@ -51,7 +52,7 @@ function Name({ participant }: Readonly<{ participant: HomeParticipant }>) {
     return (
       <>
         <Link className={styles.name} title={hoverExcerpt(actorName(actor))} href={actor.path}>{actorName(actor)}</Link>
-        {actor.verified ? <VerifiedBadge className="verified" /> : null}
+        {actor.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
       </>
     );
   }

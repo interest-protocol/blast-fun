@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -284,10 +286,10 @@ export function SearchSheet() {
     };
     if (row.kind === "recent") {
       return (
-        <button key={row.key} {...common} onClick={() => fill(row.term)} type="button">
+        <ButtonBase key={row.key} {...common} onClick={() => fill(row.term)}>
           <span className={styles.ico}><ClockIcon /></span>
           <span className={styles.t}><b>{row.term}</b></span>
-        </button>
+        </ButtonBase>
       );
     }
     if (row.kind === "coin") {
@@ -299,9 +301,9 @@ export function SearchSheet() {
       };
       if (href && row.coin.postQuantum) {
         const { className, onMouseMove, ...option } = common;
-        return <div className={`${className} coinActionSurface`} key={row.key} onMouseMove={onMouseMove}>
+        return <div className={clsx(className, "coinActionSurface")} key={row.key} onMouseMove={onMouseMove}>
           <CoinRowBody coin={row.coin} />
-          <Link {...option} aria-label={`${row.coin.name}, ${coinSearchDetails(row.coin)}`} className="coinPrimaryAction" href={href} onNavigate={navigate} />
+          <Link {...option} aria-label={`${row.coin.name}, ${coinSearchDetails(row.coin)}`} className={uiSlots.coinAction} href={href} onNavigate={navigate} />
         </div>;
       }
       return href === null ? (
@@ -338,7 +340,7 @@ export function SearchSheet() {
         <span className={styles.t}>
           <b>
             <span className="nm">{personName(row.person)}</span>
-            {row.person.verified ? <VerifiedBadge className="verified" /> : null}
+            {row.person.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}
           </b>
           <span>@{row.person.callsign}</span>
         </span>

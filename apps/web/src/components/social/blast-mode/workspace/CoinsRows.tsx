@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -306,9 +307,9 @@ function RowPeople({ coin, followed, nowMs, shared = false }: Readonly<{ coin: H
       {sale ? (
         <span className={styles.mark}><QuoteMark symbol={coin.quote.symbol} /></span>
       ) : coin.venue ? (
-        <span className={`${styles.mark} ${styles.venueMark}`} data-named={shared || undefined}><DexIdentity iconOnly={!shared} venue={coin.venue} /></span>
+        <span className={clsx(styles.mark, styles.venueMark)} data-named={shared || undefined}><DexIdentity iconOnly={!shared} venue={coin.venue} /></span>
       ) : null}
-      {shared && address ? <span className={`${styles.rowIdentity} ${styles.rowContract}`}><InspectValue label={`full ${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</InspectValue></span> : null}
+      {shared && address ? <span className={clsx(styles.rowIdentity, styles.rowContract)}><InspectValue label={`full ${coin.symbol} coin type`} value={coin.coin_type}>{`${address.slice(0, 6)}…${address.slice(-4)}`}</InspectValue></span> : null}
       {!sale && !shared && <RowMarket coin={coin} />}
       {(sale || followed) && count !== null && <span className={styles.count}>{count}</span>}
     </span>

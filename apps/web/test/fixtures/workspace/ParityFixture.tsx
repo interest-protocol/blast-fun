@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import type { PortfolioSummaryState } from "../../../src/components/blast-ui/portfolio.ts";
@@ -362,7 +363,7 @@ export function ParityFixture({ initial }: Readonly<{ initial?: { surface: strin
   const aside = surface === "watchlist" ? <WatchlistCard nowMs={NOW} rows={variant === "empty" ? [] : WATCHLIST} /> : surface === "coin" ? <SignedIn><SaleAside detail={tradingDetail()} kit={null} nowMs={FIXTURE_NOW} /></SignedIn> : undefined;
   const overlays = surface === "holders" ? <BlastMode view="holders" /> : surface === "blast-rows" ? <BlastMode view="rows" /> : undefined;
   return (
-    <div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme={theme} data-fixture-surface={surface} data-fixture-variant={variant} data-fixture-resolved={resolved || undefined}>
+    <div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme={theme} data-fixture-surface={surface} data-fixture-variant={variant} data-fixture-resolved={resolved || undefined}>
       <QueryProvider>
         <AppShell signedIn={member} viewer={member ? SHELL_VIEWER : null} portfolio={shellPortfolio} signInHref="/sign-in" aside={aside} overlays={overlays}>
           {surface === "" ? null : <Surface surface={surface} variant={variant} snapshot={initial} />}

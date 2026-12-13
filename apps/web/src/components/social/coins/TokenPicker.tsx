@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import {
   coinPriority,
@@ -9,7 +10,7 @@ import {
 
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
-import { Combobox } from "@base-ui/react/combobox";
+import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
@@ -34,7 +35,7 @@ import {
 } from "./coin-model";
 import styles from "./coins.module.css";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { KnowCheckIcon, SearchIcon } from "./icons";
+import { KnowCheckIcon, SearchIcon } from "./CoinPickerIcons";
 import {
   canTrade,
   noMatchText,
@@ -237,7 +238,7 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
   return (
     <div aria-label="Quick choices" className={styles.tpChips} role="group">
       {chips.map((coin) => (
-        <button
+        <ButtonBase
           aria-pressed={coin.coinType === current?.coinType}
           className={clsx(
             styles.tokChip,
@@ -247,11 +248,10 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
           key={coin.key}
           data-competition={featuredTypes.has(coin.coinType) || undefined}
           onClick={() => onPick(coin)}
-          type="button"
         >
           <CoinMark coin={coin} size={18} />
           {coin.symbol}
-        </button>
+        </ButtonBase>
       ))}
     </div>
   );
@@ -616,7 +616,7 @@ function VestingBalance({ coin, hidden, known }: Readonly<{ coin: WalletCoinView
   if (!known) return <><b aria-hidden="true">—</b><span>Balance unavailable</span></>;
   if (hidden) return <><b className="num">{HIDDEN_AMOUNT}</b><span>Balance hidden</span></>;
   const exact = formatVestingAmount(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals);
-  return <><b className="num">{compactAmount.format(coin.amount)}</b><span aria-label={`Exact balance: ${exact} ${coin.symbol}`}>Balance</span></>;
+  return <><b className="num">{compactAmount.format(coin.amount)}</b><span role="group" aria-label={`Exact balance: ${exact} ${coin.symbol}`}>Balance</span></>;
 }
 
 function usePickerHoldings(

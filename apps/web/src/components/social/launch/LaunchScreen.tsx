@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { CETUS_MOVED_NOTE, cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
@@ -23,7 +24,7 @@ import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PublishingWalletStatus } from "../PublishingWalletStatus";
 import { useActiveWallet } from "../use-active-wallet";
 import { stepDone } from "../create/create-steps";
-import { cx } from "../create/cx";
+import { cx, createSlots } from "../create/cx";
 import { AllocationStep } from "../create/fields";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -34,7 +35,7 @@ import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
 import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
@@ -49,7 +50,7 @@ function StepBar({ state }: Readonly<{ state: LaunchState }>) {
   return (
     <div className={cx("cr-steps-bar")} data-create-steps="">
       <SegmentedLinks
-        className={cx("cr-steps")}
+        className={cx(createSlots.steps)}
         items={LAUNCH_STEPS.map((step) => ({ href: `#${step}`, label: stepDone(LAUNCH_STEPS, step, state.step, open) ? <><DoneIcon />{LAUNCH_STEP_LABEL[step]}<span className="sr-only">, done</span></> : LAUNCH_STEP_LABEL[step], current: step === state.step }))}
         label="Steps"
         onNavigate={(index) => goToLaunchStep(LAUNCH_STEPS[index]!)}
@@ -206,7 +207,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
+  return <Button className={lcx(launchSlots.reset)} onClick={start} size="xs" variant="danger">Reset draft</Button>;
 }
 
 /** The shared page header and body for all four draft steps. */
@@ -214,10 +215,10 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
   state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode;
 }>) {
   const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
-    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
+    ? <Button className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
     : <ResetDraft save={save} state={state} />;
   return (
-    <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
+    <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>

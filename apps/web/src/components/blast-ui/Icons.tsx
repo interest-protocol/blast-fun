@@ -1,3 +1,5 @@
+import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
+import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { HELMET_VIEW_BOX } from "./helmet-art.ts";
@@ -268,7 +270,7 @@ export const BookIcon = (p: IconProps) => (
 export function HelmetMark({ className }: IconProps) {
   return (
     <svg aria-hidden="true" className={className} viewBox={HELMET_VIEW_BOX}>
-      <path d={brandPaths.helmet} fill="#FF4C98" fillRule="evenodd" />
+      <path d={brandPaths.helmet} fill={artworkColors.blastPink} fillRule="evenodd" />
     </svg>
   );
 }
@@ -282,7 +284,7 @@ export function VerifiedBadge({ className }: IconProps) {
         className="verifiedSeal"
         fill="currentColor"
       />
-      <path d="m8.2 12.2 2.5 2.5 5.1-5.2" className="verifiedCheck" fill="none" stroke="#fff" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" />
+      <path d="m8.2 12.2 2.5 2.5 5.1-5.2" className="verifiedCheck" fill="none" stroke={artworkColors.white} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.2" />
     </svg>
   );
 }
@@ -296,7 +298,7 @@ export function CoinVerifiedMark({ size = "md", decorative = false, community = 
     <svg
       aria-hidden={decorative || undefined}
       aria-label={decorative ? undefined : label}
-      className={`coinVerified ${size}`}
+      className={clsx("coinVerified", size)}
       role={decorative ? undefined : "img"}
       viewBox={HELMET_VIEW_BOX}
     >
@@ -347,10 +349,10 @@ export function XLogo({ className }: IconProps) {
 export function GoogleLogo({ className }: IconProps) {
   return (
     <svg aria-hidden="true" className={className} viewBox="0 0 24 24">
-      <path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4" />
-      <path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853" />
-      <path d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.6z" fill="#FBBC05" />
-      <path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4 5.6-4z" fill="#EA4335" />
+      <path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill={artworkColors.googleBlue} />
+      <path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill={artworkColors.googleGreen} />
+      <path d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.6z" fill={artworkColors.googleYellow} />
+      <path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4 5.6-4z" fill={artworkColors.googleRed} />
     </svg>
   );
 }
