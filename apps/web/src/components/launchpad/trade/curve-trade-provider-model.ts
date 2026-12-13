@@ -10,14 +10,12 @@ import { createActionController, type ActionController, type CaptureReceipt, typ
 
 import type { LaunchpadChain } from "../transaction/preflight";
 import type { LaunchpadSigner } from "../transaction/signer";
-import { freshTrade } from "./amount";
+import { DEFAULT_SLIPPAGE_BPS, freshTrade } from "./amount";
 import { readCompletedTrade, type CompletedTrade } from "./completed-trade";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 
 import { completionDiagnostics, createCurveDiagnosticsReporter, curveDiagnostics, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 import { commitSignedBuy, reportCompletedBuy, signingPrivySession } from "./outcomes";
-
-export const DEFAULT_SLIPPAGE_BPS = 100n;
 
 /** Curve diagnostics through the site's analytics: closed lists only, never blocking. */
 export const reportCurveToAnalytics = createCurveDiagnosticsReporter((name, properties) => track(name, properties));

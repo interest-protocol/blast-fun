@@ -63,7 +63,7 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
                 <span className="t">Sign in</span>
               </Menu.Item>
             ) : <>
-              <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} />}>
+              <Menu.LinkItem className="m-pm-i press" closeOnClick render={<Link href={profileHref} prefetch />}>
                 <PersonGlyph size={20} />
                 <span className="t">Profile</span>
               </Menu.LinkItem>

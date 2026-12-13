@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import Link from "next/link";
+import { IntentLink, RouteLink as Link } from "../../../NavigationLink.tsx";
 import { useState, type FocusEvent } from "react";
 
 import { ago } from "@blast/core/web/format.ts";
@@ -9,6 +9,7 @@ import { ago } from "@blast/core/web/format.ts";
 import { tickerAmount } from "#web/lib/market-format.ts";
 
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { kitSlots } from "../../../kit/board-slots.ts";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
@@ -131,16 +132,16 @@ export function PhoneTicker({ buy: latest, fresh: latestFresh = true, nowMs, mov
   return (
     <div className={clsx(styles.wrap, styles.live)} data-home-live-trade="">
       {buy && roll.current && !held ? (
-        <Link
+        <IntentLink
           aria-description={[result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean).join(". ") || undefined}
           aria-label={[action, age && `${age} ago`].filter(Boolean).join(", ") + `. Open ${buy.coin.symbol}`}
-          className="tk-hit press"
+          className={kitSlots.tickerHit}
           href={buy.coin.href}
           onBlur={onBlur}
           onFocus={onFocus}
         >
           <Pill buy={buy} fresh={fresh} roll={roll} />
-        </Link>
+        </IntentLink>
       ) : <Quiet movers={movers} onHold={setHeld} startHref={startHref} window={moversWindow} />}
     </div>
   );
@@ -173,11 +174,11 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
         <ul aria-label={name} className={styles.movers} role="list">
           {movers.map((mover) => (
             <li key={mover.key}>
-              <Link aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={clsx("press", styles.mover)} href={mover.href}>
+              <IntentLink aria-label={`${mover.symbol}${mover.change ? `, ${mover.change.text}` : ""}. Open ${mover.symbol}`} className={clsx(kitSlots.press, styles.mover)} href={mover.href}>
                 <Tile size="xs" src={mover.logo} symbol={mover.symbol} tone={mover.tone} toneKey={mover.key} />
                 <b className={clsx("ticker", styles.moverSymbol)} dir="auto">{mover.symbol}</b>
                 {mover.change ? <span className={clsx("num", styles.move)} data-dir={mover.change.dir}>{mover.change.text}</span> : null}
-              </Link>
+              </IntentLink>
             </li>
           ))}
         </ul>
@@ -187,7 +188,7 @@ function Quiet({ movers, startHref, window: period, onHold }: Readonly<{
   if (startHref) {
     return (
       <div className={clsx("tk-hit", styles.quiet)} {...hold}>
-        <Link className={clsx("press", styles.start)} href={startHref}>Launch a coin</Link>
+        <Link className={clsx(kitSlots.press, styles.start)} href={startHref}>Launch a coin</Link>
       </div>
     );
   }

@@ -2,10 +2,11 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
+import { SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
@@ -56,7 +57,7 @@ export type DesktopBuy = Readonly<{
 /**
  * An account menu row: a page (`href`) or an action that opens a sheet (`onPress`, e.g. Feedback).
  */
-export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string }> | Readonly<{ onPress: () => void }>);
+export type DesktopAccountItem = Readonly<{ label: string; icon: ReactNode }> & (Readonly<{ href: string; prefetch?: boolean }> | Readonly<{ onPress: () => void }>);
 
 export type DesktopHeaderProps = Readonly<{
   /** The latest buy; null before the first one arrives (the pill stays out). */
@@ -86,11 +87,10 @@ export type DesktopHeaderProps = Readonly<{
    */
   lead?: ReactNode;
   /**
-   * Money, at the right before the address: the balance pill and the ⚡ Preset (signed out, the
+   * The balance pill, ⚡ Preset and wallet switcher (signed out, the
    * Preset alone, beside Sign in).
    */
   money?: ReactNode;
-  walletSwitcher?: ReactNode;
   accountState?: HeaderAccountState;
   switchingWallet?: boolean;
   guestMenu?: readonly DesktopAccountItem[];
@@ -107,7 +107,6 @@ export function DesktopHeader({
   account,
   lead,
   money,
-  walletSwitcher,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
   guestMenu,
@@ -130,15 +129,14 @@ export function DesktopHeader({
           {ticker.current ? <BuyPill buy={ticker.current} onBlur={ticker.onBlur} onFocus={ticker.onFocus} /> : null}
         </div>
         <div className={clsx("hd-r", styles.actions)} data-header-actions="">
-          {money ? <div className={styles.money} data-header-money="">{money}</div> : null}
+          <div className={styles.money} data-header-money="">
+            {money ?? <DesktopMoneySkeleton guest={accountState === "guest" || accountState === "guest-pending"} switching={switchingWallet} />}
+          </div>
           <div className={styles.account} data-header-account={accountState}>
             {accountState === "loading" ? (
-              <>
-                <span data-header-wallet=""><HeaderWalletSkeleton /></span>
-                <span data-header-profile=""><HeaderPendingProfile /></span>
-              </>
+              <span data-header-profile=""><HeaderPendingProfile /></span>
             ) : accountState === "signed-in" && account ? (
-              <>{walletSwitcher}<AccountMenu account={account} switchingWallet={switchingWallet} /></>
+              <AccountMenu account={account} switchingWallet={switchingWallet} />
             ) : (
               <>
                 <KitButton aria-disabled={accountState === "guest-pending" || undefined} className={styles.signIn} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest-pending" ? undefined : onSignIn}>
@@ -151,6 +149,17 @@ export function DesktopHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+/** Same three slots from the server frame through verification and the first portfolio read. */
+export function DesktopMoneySkeleton({ guest = false, switching }: Readonly<{ guest?: boolean; switching: boolean }>) {
+  return (
+    <SkeletonRegion className={styles.money} label={switching ? "Switching wallets" : "Loading wallet"}>
+      {guest ? null : <span data-header-balance="loading"><HeaderWalletSkeleton /></span>}
+      <span data-header-preset="loading"><HeaderWalletSkeleton /></span>
+      {guest ? null : <span data-header-wallet="loading"><HeaderWalletSkeleton /></span>}
+    </SkeletonRegion>
   );
 }
 
@@ -185,7 +194,7 @@ function AccountMenu({
         <KitMenuPopup aria-label={label} className={kitSlots.accountMenu} id={id}>
           {account.menu.map((item) => "onPress" in item
             ? <KitMenuItem icon={item.icon} key={item.label} onClick={item.onPress}>{item.label}</KitMenuItem>
-            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label}>{item.label}</KitMenuLinkItem>)}
+            : <KitMenuLinkItem href={item.href} icon={item.icon} key={item.label} prefetch={item.prefetch}>{item.label}</KitMenuLinkItem>)}
           {account.onLogOut ? <>
             <KitMenuSeparator />
             <KitMenuItem className={kitSlots.logOut} icon={<LogOutIcon />} onClick={account.onLogOut}>

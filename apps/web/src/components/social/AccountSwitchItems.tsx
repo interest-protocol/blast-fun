@@ -23,11 +23,12 @@ import {
 import { CopyGlyph, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { CheckIcon, DisconnectIcon, GoogleLogo, HelmetMark, MahaloLogo, NightlyLogo, PlusIcon, ScallopLogo, SlushLogo, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { MENU_PHONE_QUERY } from "#web/components/blast-ui/menu-motion.ts";
 import { accountMenuPlacement } from "#web/components/blast-ui/menu-placement.ts";
 import type { HomeWallet } from "#web/components/blast-ui/portfolio.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import walletStyles from "./HomeWalletSwitcher.module.css";
-import { LoadingIndicator, Spinner } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { kitToast } from "#web/components/blast-ui/kit/kit-toast.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -140,7 +141,6 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
   const privyAvailable = usePrivySessionMounted();
   const phone = usePhoneLayout();
   const menu = useRef<Menu.Root.Actions>(null);
-  const switching = useAccountSwitchPending();
   const { account } = useSocialAccount();
   const client = useAppQueryClient();
   const active = viewerSession(viewer) === "wallet" ? "wallet" : "privy";
@@ -159,9 +159,8 @@ export function HomeWalletSwitcher({ activeWallet }: Readonly<{ activeWallet?: H
       label="Wallets" placement={accountMenuPlacement} surface="kit" trigger={
         <BlastMenuTrigger data-header-wallet="" aria-label={ariaLabel}
           aria-description={description} className={walletStyles.trigger} title={title}
-          render={<DisclosureButton leadingIcon={switching ? <span className={walletStyles.mark}><Spinner /></span> : <ProviderMark name={name} />} size="chip">
+          render={<DisclosureButton leadingIcon={<ProviderMark name={name} />} size="chip">
             <span className={walletStyles.label}>{label}</span>
-            {switching ? <span className={walletStyles.switchStatus} role="status">Switching wallets</span> : null}
           </DisclosureButton>} />
       }>
       <AccountChoices active={active} closeMenu={() => menu.current?.close()} home privyAvailable={privyAvailable} walletScope={walletScope} />
@@ -232,7 +231,11 @@ function AccountChoices({ active, closeMenu, home = false, privyAvailable, walle
   const captureViewer = useCaptureViewerScope();
   // Home uses its kit toast (the shell's after Home has gone); the V1 account submenu keeps the shell's toasts.
   function notifyError(message: string): void {
-    if (home) kitToast({ tone: "err", text: message }, { id: switchNotice.id });
+    // A persistent error at the bottom would cover the phone's wallet rows on retry.
+    if (home) kitToast({ tone: "err", text: message }, {
+      id: switchNotice.id,
+      position: window.matchMedia(MENU_PHONE_QUERY).matches ? "top-center" : undefined,
+    });
     else shellToast(message, switchNotice);
   }
   const [pendingValue, setPendingValue] = useState<RowValue | null>(null);

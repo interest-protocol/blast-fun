@@ -50,6 +50,7 @@ export const kitSlots = {
   thickGlass: "k-glass-thick",
   ticker: "tk press",
   tickerCoin: "tk-c",
+  tickerHit: "tk-hit press",
   trendingLink: "tr-a",
   trendingMore: "tr-more",
   trendingScope: "tr-scp",

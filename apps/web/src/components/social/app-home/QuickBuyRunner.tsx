@@ -10,7 +10,7 @@ import { quickCurvePayment } from "./quick-swap";
 
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { ToastRoute, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useLaunchpadChain } from "#web/components/launchpad/trade/CoinTrade.tsx";
+import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 import { CoinTradeSignerProvider, useCoinTradeWallet } from "#web/components/launchpad/trade/CoinTradeSignerProvider.tsx";
 import { CurveTradeProvider, useCurveTrade } from "#web/components/launchpad/trade/CurveTradeProvider.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
@@ -77,7 +77,7 @@ function CurveJob({ job, config, connection, onSettled, onDone }: JobProps & Rea
   return (
     <CoinTradeSignerProvider network={config.network} nonce={connection.nonce} privyAppId={connection.privyAppId}>
       <ToastRoute show={QUIET}>
-        <CurveTradeProvider chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
+        <CurveTradeProvider displayBalances={false} chain={chain} canSubmit={job.isCurrentViewer} expectedWalletAddress={job.walletAddress} coinIconUrl={job.buy.action.coin.icon_url} launchId={launchId} onInvalidate={keepHomeLive}>
           <CurveRun job={job} onDone={onDone} onSettled={onSettled} />
         </CurveTradeProvider>
       </ToastRoute>
@@ -117,6 +117,7 @@ function CurveRun({ job, onSettled, onDone }: JobProps) {
     const submit = (routed?: Pick<CurveTradeInput, "payment" | "minimumOut">) => {
       if (!isCurrentWallet()) return fail(NOT_SENT);
       buy.edit({ ...buy.getState().input, direction: "buy", amount: job.buy.amount,
+        balanceTypes: { quoteType: launch.quoteType, memeType: launch.memeType },
         slippageBps: BigInt(homeSlippage(job.buy.action.slippageBps)), ...routed });
       started.current = true;
       buy.submit({ confirmInWallet: true });

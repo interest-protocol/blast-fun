@@ -38,7 +38,7 @@ import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-
 import { phoneWallet, type RowBuy } from "../phone-home-model";
 import { NOT_SOLD, quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
-import type { QuickBuys } from "../use-home-controller";
+import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
 import { useTradeReceiptToast } from "../use-trade-receipt-toast";
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
@@ -109,6 +109,7 @@ export type PortfolioInput = Readonly<{
 }>;
 
 export type Portfolio = Readonly<{
+  activeWallet: HomeWallet | undefined;
   positions: Positions;
   positionOwner: string | null;
   /** The shell's summary at live prices: the one source for the header's and the phone wallet's figures. */
@@ -197,6 +198,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const signedIn = viewer.signedIn;
   const [ownOpen, setOwnOpen] = useState(false);
   const open = input.open ?? ownOpen;
+  const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && portfolio?.wallet_sync?.status === "ready";
   const { state, coins, holdingsReady, positions } = usePortfolioFigures({
     portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
@@ -430,7 +432,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     return {
       ...base,
       gain: base.gain && mark ? { ...base.gain, tick: mark.tick, fx: mark.fx } : base.gain,
-      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: quickBuys.buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
+      buy: { label: bolt.label, amount: bolt.amount, coin: bolt.coin, busy: buys.busy.has(coin.coin_type), disabled: !trading || bolt.disabled, signs: bolt.signs, tip: trading ? bolt.tip : undefined },
       sellBusy: owner !== null && busy.has(saleKey(owner, coin.coin_type)),
       sellOut,
       sellDisabled: !trading || owner === null,
@@ -457,6 +459,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, allWallets) : null;
 
   return {
+    activeWallet,
     state,
     positions,
     positionOwner: owner,

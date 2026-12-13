@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { Button } from "@base-ui/react/button";
-import { RouteLink as Link } from "../../../NavigationLink.tsx";
+import { IntentLink as Link } from "../../../NavigationLink.tsx";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
@@ -94,12 +94,13 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   // While the signing wallet loads, the action explains the wait without sending a buy.
   const wait = useQuickBuyWait(quickBuy?.signs ?? false);
   if (!quickBuy && !sell) return null;
+  const warm = wait || busy ? undefined : quickBuy?.onIntent;
   const buyLabel = quickBuy ? quickBuyLabel(quickBuy, coin.name) : undefined;
   const [whole, fraction] = quickBuy?.amount.split(".") ?? [];
   return (
     <span className={styles.actions}>
       {quickBuy ? (
-        <Button aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={clsx("lg-qb", styles.buy)}
+        <Button onFocus={warm} onPointerEnter={warm} aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={clsx("lg-qb", styles.buy)}
           data-unavailable={wait !== null || !quickBuy.enough || undefined}
           onClick={() => {
             if (!busy) onQuickBuy(coin);

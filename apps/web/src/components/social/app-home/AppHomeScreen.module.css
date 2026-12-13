@@ -9,6 +9,6 @@
   visibility: hidden;
 }
 
-:global([data-top-receipt]) ~ .history :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
+:global([data-top-receipt]) .history :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
   visibility: hidden;
 }

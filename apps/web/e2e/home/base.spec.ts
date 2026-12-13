@@ -990,6 +990,13 @@ for (const frame of FRAMES) {
     assert.ok(spend, "the displayed Quick Buy amount is in SUI");
     const width = (await pill.boundingBox())!.width;
 
+    if (frame === "desktop") {
+      await home.row("AUG").hover();
+      await pill.hover();
+      await pill.focus();
+      assert.deepEqual(await stub.trades(), [], "hover and focus never start a trade");
+      assert.deepEqual(home.wallet.requests(), []);
+    }
     await home.quickBuy("AUG");
     const request = await home.wallet.next(15_000);
     assert.equal(request.kind, "signTransaction");
@@ -1027,7 +1034,7 @@ for (const frame of FRAMES) {
     await home.row("MOON").waitFor();
     await home.live();
     const buy = home.buyButton("MOON");
-    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "Quick Buy explains why it is waiting for the signing wallet");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "Quick Buy explains why it is waiting for the signing wallet");
     const description = await buy.evaluate((element) => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent);
     assert.equal(description, "Loading your Blast wallet");
     if (frame === "phone") await buy.tap();
@@ -1064,7 +1071,7 @@ for (const frame of FRAMES) {
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     const buy = home.buyButton("MOON");
-    await eventually(async () => Boolean(await buy.getAttribute("aria-describedby")), "the ⚡ waits while the tap reconnects");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) === "true", "the ⚡ waits while the tap reconnects");
     assert.equal(await home.page.getByText("Your Blast wallet is unavailable. Try again.").count(), 0);
     assert.deepEqual(home.wallet.requests(), []);
     assert.deepEqual(await stub.trades(), []);
@@ -1084,7 +1091,7 @@ for (const frame of FRAMES) {
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
     const buy = home.buyButton("MOON");
-    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the failed reconnect finished");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) !== "true", "the failed reconnect finished");
     const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
     await tapBuy(home, frame, "MOON");
     await reread;
@@ -1104,7 +1111,7 @@ for (const frame of FRAMES) {
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     await reread;
     const buy = home.buyButton("MOON");
-    await eventually(async () => !(await buy.getAttribute("aria-describedby")), "the reconnect finished");
+    await eventually(async () => (await buy.getAttribute("data-unavailable")) !== "true", "the reconnect finished");
     await tapBuy(home, frame, "MOON");
     await waitForToast(home.page, /isn.t on your Blast account\. Sign in again to trade\./);
     assert.deepEqual(home.wallet.requests(), []);
@@ -1346,7 +1353,7 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const preset = page.locator("[data-header-preset]");
+  const preset = page.locator("button[data-header-preset]");
   const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Preset", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
@@ -1461,7 +1468,7 @@ test("desktop: the keys Q W E R, G, /, ?, L, S, P and M work", async (t) => {
   await page.keyboard.press("Escape");
   await portfolio.waitFor({ state: "hidden" });
   await press("u");
-  await page.locator("[data-header-preset]").click();
+  await page.locator("button[data-header-preset]").click();
   await page.getByRole("radio", { name: /^USDC, balance/, checked: true }).waitFor();
   // U also works inside the open Preset, where its chip shows (focus starts in the Custom field).
   await page.keyboard.press("u");

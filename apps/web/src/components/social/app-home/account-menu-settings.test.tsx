@@ -43,9 +43,14 @@ async function press(element: HTMLElement): Promise<void> {
   });
 }
 
-test("opening the shell's signed-in account menu on Home warms the saved Settings before navigation", async (t) => {
+test("opening the shell's signed-in account menu on Home warms the profile and saved settings before navigation", async (t) => {
+  const profileReads: string[] = [];
   const settingsReads: { authorization: string | null; method: string | undefined }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/social/me/presales?view=positions") {
+      profileReads.push(new Headers(init?.headers).get("authorization") ?? "");
+      return Response.json({ positions: [], created: [], watchlist: [], coins: [], vestings: [] });
+    }
     if (url !== "/api/social/me/settings") return Response.json({}, { status: 404 });
     settingsReads.push({ authorization: new Headers(init?.headers).get("authorization"), method: init?.method });
     return Response.json({
@@ -81,7 +86,10 @@ test("opening the shell's signed-in account menu on Home warms the saved Setting
   assert.ok(trigger, "the shell's header owns the visible account trigger");
   assert.equal(container.querySelector('[data-desktop-home] button[aria-label="Account"]'), null, "Home draws no header of its own");
   assert.deepEqual(settingsReads, [], "a reloaded account does not read settings in the background");
+  assert.deepEqual(profileReads, [], "the closed menu does not fetch private profile data");
   await press(trigger);
+  await waitFor(() => client.getQueryData(queryKeys.me.presales(true)), "profile data ready before navigation", 1500);
+  assert.deepEqual(profileReads, ["Bearer test-token"]);
   await waitFor(() => trigger.getAttribute("aria-expanded") === "true", "the account menu opens", 1500);
   await waitFor(() => settingsReads.length, "a settings read while the menu is open", 1500);
   await waitFor(() => client.getQueryData(queryKeys.me.settings(account.account_id)), "the account-scoped settings response", 1500);

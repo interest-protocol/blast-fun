@@ -381,9 +381,12 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
   const bought = dialog.getByRole("button", { name: "Bought", exact: true });
-  await bought.waitFor({ timeout: 15_000 });
-  const check = await bought.locator(".k-ok").boundingBox();
-  assert.deepEqual([check?.width, check?.height], [18, 18], "success check matches the button icon size");
+  // The confirmation is transient. Read its box in the same lookup that finds it.
+  const check = await bought.locator(".k-ok").evaluate((icon) => {
+    const { width, height } = icon.getBoundingClientRect();
+    return [width, height];
+  }, undefined, { timeout: 15_000 });
+  assert.deepEqual(check, [18, 18], "success check matches the button icon size");
   assert.deepEqual(await geometry(), ready, "confirmation leaves the action in place");
   assert.equal(await amount.inputValue(), "");
   assert.equal(await dialog.locator(".sw-get output").innerText(), "0");

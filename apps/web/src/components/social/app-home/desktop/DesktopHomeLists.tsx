@@ -33,11 +33,11 @@ import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, ty
 import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { hasCurrentHomeLane, useLaneHold, useVisibleArrivals, type HomeTradeHistory, type useHomeBoard } from "../use-home-board";
-import type { HomeController } from "../use-home-controller";
+import { useCoinBuy, useQuickBuyState, type HomeController } from "../use-home-controller";
 import { HEADER_SORTS, headerOfSort, laneFilterOf, nextLaneChoice, passesTabFilter, headerPress, shownRows, UNBACKED_FIELDS, type HeaderSortColumn, type RangeFigures } from "./desktop-home-model";
 import { followedFigure, OTHER_WINDOW, rankFigure, rankedTrendingRow, trendingRow, windowMove } from "./trending-rows";
 import { useTrendingPage, type TrendingCoin } from "../use-trending-page.ts";
-import type { HomeBuyPress } from "../use-quick-buy";
+import { quickBuyPill, type HomeBuyPress } from "../use-quick-buy";
 import { useRowFigures } from "../use-home-rows";
 import { useFollowingRows } from "../use-following-rows";
 import { FollowingEmpty, FollowingFailed, LaunchEmpty, TrendingEmpty } from "../FollowingEmpty";
@@ -83,13 +83,18 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, { home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: CoinContext): ReactNode {
+function coinNode(row: AppHomeCoin, view: DesktopView, context: CoinContext): ReactNode {
+  return <DesktopBuyCoin key={homeCoinKey(row)} {...context} row={row} view={view} />;
+}
+
+function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: CoinContext & Readonly<{ row: AppHomeCoin; view: DesktopView }>): ReactNode {
+  const { busy } = useCoinBuy(home.quickBuys, homeCoinKey(row));
   const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
   const shared = {
-    busy: home.buys.busy.has(homeCoinKey(row)),
+    busy,
     coin,
-    quickBuy: buy?.pill ?? null,
+    quickBuy: quickBuyPill(buy),
     quickSell: !inactive && sellable(buy) ? quickSell(row.coin_type) : undefined,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
   };
@@ -143,6 +148,8 @@ function revealBelowPinnedBar(panel: HTMLElement, target: EventTarget) {
   });
 }
 
+// Two 72px rows of local data are enough lead time without mounting a second batch on entry.
+const LANE_LOOKAHEAD_PX = 144;
 const LANE_ITEMS = APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }));
 
 /** Show a wallet or Following result once, keeping the filters for each stage accessible. */
@@ -285,10 +292,10 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
     </div>
     {boardEmpty ? <LaunchEmpty column={lane} filtered={false} home={home} personal={personal} /> : null}
     <div className={styles.wideEnd}>
-      <ListEnd label="Loading more coins" more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
+      <ListEnd label="Loading more coins" marginPx={LANE_LOOKAHEAD_PX} more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
     </div>
     <div className={styles.compactEnd}>
-      <ListEnd key={lane} label="Loading more coins" more={hasMore(lane)} onMore={onMore} shown={limit} />
+      <ListEnd key={lane} label="Loading more coins" marginPx={LANE_LOOKAHEAD_PX} more={hasMore(lane)} onMore={onMore} shown={limit} />
     </div>
     <Retry failed={canRetryLaunches(read.isError, APP_HOME_COLUMNS.every(hasLane), staleLaneBoard)} fetching={read.fetchStatus !== "idle"} name="Launches" onRetry={read.refetch} />
   </div>;
@@ -460,6 +467,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   sortable: ReadonlySet<TrendingColumn>;
   motionVersion?: number;
 }>) {
+  const activity = useQuickBuyState(ctx.home.quickBuys, view === "list");
   const other = OTHER_WINDOW[window];
   const sortedHeader = headerOfSort(sort);
   const boardLinks = useMemo(() => new Map(
@@ -484,7 +492,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
       watch: observe ? { key: statKey(row.coin_type), ref: observe } : undefined,
       ...trendingRow({
         row, coin, rank: index + 1, timeframe: window, figures, other: figuresOf(row, other),
-        quickBuy: buy?.pill ?? null, busy: ctx.home.buys.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
+        quickBuy: buy?.pill ?? null, busy: activity.busy.has(homeCoinKey(row)), pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
       }),
       quickSell: sellable(buy) ? ctx.quickSell(row.coin_type) : undefined,
     };

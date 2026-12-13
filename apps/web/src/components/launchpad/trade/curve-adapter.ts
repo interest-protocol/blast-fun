@@ -29,6 +29,8 @@ export type TradeDirection = "buy" | "sell";
 export type CurveTradeInput = Readonly<{
   launchId: string;
   direction: TradeDirection;
+  /** A just-read curve lets Quick Buy and Sell request fresh balances alongside the fresh launch. */
+  balanceTypes?: Pick<Curve["launch"], "quoteType" | "memeType">;
   /** The amount as typed: Quote to spend for a buy, the coin to sell for a sell. */
   amount: string;
   /** How far below the previewed amount the creator still accepts, in basis points. */
@@ -194,22 +196,27 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
     action: direction === "buy" ? "curve-buy" : "curve-sell",
     async readFresh(context: ActionContext<CurveTradeInput>) {
       const { client, deployment, signer, input } = context;
-      const read = await readCurve(client, deployment, input.launchId, Date.now());
+      const payment = direction === "buy" ? input.payment : undefined;
+      const balances = ({ quoteType, memeType }: NonNullable<CurveTradeInput["balanceTypes"]>) => Promise.all([
+        client.core.getBalance({ owner: signer.address, coinType: quoteType }),
+        client.core.getBalance({ owner: signer.address, coinType: memeType }),
+        payment ? client.core.getBalance({ owner: signer.address, coinType: payment.coinType }) : null,
+      ]);
+      const types = input.balanceTypes;
+      const [read, early] = await Promise.all([
+        readCurve(client, deployment, input.launchId, Date.now()),
+        types ? balances(types) : null,
+      ]);
       if (read.status !== "ok") {
         return { objects: [{ role: "The launch", objectId: input.launchId, type: null, lineage: "launchpad" }], value: null };
       }
       const { curve } = read;
-      const [quote, coin] = await Promise.all([
-        client.core.getBalance({ owner: signer.address, coinType: curve.launch.quoteType }),
-        client.core.getBalance({ owner: signer.address, coinType: curve.launch.memeType }),
-      ]);
-      let routed: CurvePaymentBuild | null = null;
-      let paymentBalance: bigint | null = null;
-      if (direction === "buy" && input.payment) {
-        const payment = input.payment;
-        routed = await readRoutedPayment(context, curve, payment, !blastPaysGas(signer));
-        paymentBalance = BigInt((await client.core.getBalance({ owner: signer.address, coinType: payment.coinType })).balance.balance);
+      if (types && (types.quoteType !== curve.launch.quoteType || types.memeType !== curve.launch.memeType)) {
+        throw new Error("The launch’s coins changed. Nothing was signed.");
       }
+      const [quote, coin, paid] = early ?? await balances(curve.launch);
+      const routed = payment ? await readRoutedPayment(context, curve, payment, !blastPaysGas(signer)) : null;
+      const paymentBalance = paid ? BigInt(paid.balance.balance) : null;
       const meme = BigInt(coin.balance.balance);
       const payout = await readRoutedPayout(context, curve, meme);
       return {
