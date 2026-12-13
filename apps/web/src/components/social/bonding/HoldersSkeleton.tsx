@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./bonding-coin.module.css";
 
@@ -17,19 +18,19 @@ const ROWS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
  * never arrive. These four every backend answers.
  */
 export function HoldersSkeleton() {
-  return <SkeletonRegion className={`${styles.holdersTape} ${styles.tapeBones}`} label="Holders are loading">
-    <div className={`${styles.holderGrid} ${styles.tapeHead}`}>
+  return <SkeletonRegion className={clsx(styles.holdersTape, styles.tapeBones)} label="Holders are loading">
+    <div className={clsx(styles.holderGrid, styles.tapeHead)}>
       <span className={styles.cRank}>#</span>
       <span className={styles.cWho}>Holder</span>
       <span className={styles.cShare}>Share</span>
-      <span className={`${styles.cValue} ${styles.toEnd}`}>Value</span>
+      <span className={clsx(styles.cValue, styles.toEnd)}>Value</span>
     </div>
     {ROWS.map((row) => (
-      <div className={`${styles.holderGrid} ${styles.tapeRow}`} key={`holder-skeleton-${row}`}>
-        <SkeletonBox className={`${styles.cRank} ${styles.boneRank}`} />
-        <SkeletonBox className={`${styles.cWho} ${styles.bone}`} />
-        <SkeletonBox className={`${styles.cShare} ${styles.bone}`} />
-        <SkeletonBox className={`${styles.cValue} ${styles.bone}`} />
+      <div className={clsx(styles.holderGrid, styles.tapeRow)} key={`holder-skeleton-${row}`}>
+        <SkeletonBox className={clsx(styles.cRank, styles.boneRank)} />
+        <SkeletonBox className={clsx(styles.cWho, styles.bone)} />
+        <SkeletonBox className={clsx(styles.cShare, styles.bone)} />
+        <SkeletonBox className={clsx(styles.cValue, styles.bone)} />
       </div>
     ))}
   </SkeletonRegion>;
