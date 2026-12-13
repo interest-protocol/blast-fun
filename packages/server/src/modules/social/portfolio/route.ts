@@ -84,7 +84,7 @@ export async function assemblePortfolio(
   const ledgerRead = walletRead.then(wallet => step("cost_basis", () => optionalPart("coins", async () => {
       if (input.view === "summary" && !(await positionsRead).length) return { rows: [], truncated: false };
       if (!wallet || wallet.sync.status !== "ready") return null;
-      const settled = await readPnlLedger(db, addresses, wallet);
+      const settled = await readPnlLedger(db, addresses, wallet, { scope: "basis" });
       // The book keys each Blast coin by launch. Portfolio rows use its token type.
       const ids = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h.coin_type]));
       const key = (id: string) => ids.get(id) ?? id;

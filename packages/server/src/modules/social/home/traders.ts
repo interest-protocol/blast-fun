@@ -142,7 +142,7 @@ async function calculateTraderPortfolios(db: ReadableDatabase, ledger: TraderLed
     const holdings = await readWalletHoldingsBatch(db, addresses);
     const boundary = await readPnlBoundary(ledger.db);
     const ledgers = await Promise.all(batch.map(async (id) => ({
-      id, rows: await readPnlLedger(ledger.db, addresses.get(id)!, holdings.get(id), boundary),
+      id, rows: await readPnlLedger(ledger.db, addresses.get(id)!, holdings.get(id), { boundary }),
     })));
     const assets = await readPnlAssets(db, [...new Set(ledgers.flatMap((read) => pnlAssetIds(read.rows)))]);
     const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
