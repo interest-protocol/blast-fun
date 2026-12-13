@@ -8,7 +8,8 @@ import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx"
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinScreenFixture } from "../../../../test/fixtures/social/bonding/coin-screen-fixtures.ts";
-import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { fixtureCoinMarket, fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { coinsByIdsQuery } from "#web/components/social/coin-home/home-client.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 
@@ -65,7 +66,7 @@ function screen(page: CoinPage) {
   }} />;
 }
 
-function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated") {
+function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinScreenFixture>[0] = "migrated", moves?: Partial<Record<"5m" | "1h" | "4h" | "24h", number | null>>) {
   const page = coinScreenFixture(lifecycle);
   assert.ok(page.curve.state === "available");
   const coinType = page.curve.data.launch.coinType;
@@ -74,7 +75,19 @@ function paint(over: Partial<HomeCoin> = {}, lifecycle: Parameters<typeof coinSc
     coinsByIdsQuery([coinType], "24h", undefined, "row").queryKey,
     { coins: [row(coinType, over)], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {} },
   );
+  if (moves) {
+    const market = fixtureCoinMarket({ coin_type: coinType });
+    client.setQueryData([...queryKeys.home.all, "market", coinType], {
+      ...market,
+      windows: Object.fromEntries(Object.entries(market.windows)
+        .map(([key, window]) => [key, { ...window, change_bps: moves[key as keyof typeof moves] ?? null }])),
+    });
+  }
   return new JSDOM(renderToStaticMarkup(withQueryClient(client, screen(page)))).window.document;
+}
+
+function chips(doc: Document): readonly string[] {
+  return [...doc.querySelectorAll('[class*="moveChip"]:not([class*="moveChips"])')].map((one) => one.textContent ?? "");
 }
 
 function cell(doc: Document, label: string): string | undefined {
@@ -90,6 +103,29 @@ function checkRow(doc: Document, label: string): string | undefined {
   const panel = doc.querySelector('[aria-labelledby="coin-checks"]');
   return [...(panel?.querySelectorAll("dt") ?? [])].find((one) => one.textContent === label)?.parentElement?.textContent;
 }
+
+
+// The board's chips: the short windows the 24h headline hides. A coin up on the day and down in the
+// last hour is the same coin, and without these only one of those two facts is on the screen.
+test("the move chips carry the board's three windows, in the board's order", () => {
+  const shown = chips(paint({}, "migrated", { "5m": 120, "1h": -340, "4h": 900 }));
+  assert.deepEqual(shown, ["5m+1.20%", "1h\u22123.40%", "4h+9.00%"]);
+});
+
+// A window the read has not answered draws no chip at all. On a coin minutes old the hour has not
+// happened yet, and a chip reading "1h 0.00%" states a move over a window that does not exist.
+test("a window the read cannot answer draws no chip", () => {
+  assert.deepEqual(chips(paint({}, "migrated", { "5m": 120, "1h": null, "4h": null })), ["5m+1.20%"]);
+  assert.deepEqual(chips(paint()), [], "with no market read there are no chips, not three zeros");
+});
+
+// 24h is the headline's own figure and is not said twice: the read answers it, and the chips leave
+// it out on purpose.
+test("24h stays in the headline and is not repeated as a chip", () => {
+  const shown = chips(paint({}, "migrated", { "5m": 120, "1h": 120, "4h": 120, "24h": 5_000 }));
+  assert.equal(shown.length, 3);
+  assert.ok(!shown.some((one) => one.startsWith("24h")), "the headline already carries the day");
+});
 
 // Breakage 4: Liquidity drawn from the FDV. Both are dollars and both shorten to "$NNK", so only a
 // fixture where they differ can tell them apart.
@@ -143,15 +179,37 @@ test("the bar's buying side is the buying side, dollars and wallets both", () =>
   assert.equal(spoken, "Buying 90% of the window's dollars, selling 10%");
 });
 
+// The board's middle figure. 900 bought against 100 sold is a net of +$800, and the window it is of
+// comes from the read, not from whatever range the chart is drawing: a trader who reads "net +$800"
+// under a weekly chart will take it for the week unless the line says which window it is.
+test("the net says which way the window leaned, and which window", () => {
+  const net = paint().querySelector('[class*="pressureNet"]')?.textContent;
+  assert.equal(net, `Net +$800 \u00b7 ${fixtureMarket().activity.window}`);
+});
+
+// A net of nothing carries no sign: a window that bought and sold the same did not lean, and "+$0"
+// says it leaned up. A losing window carries a true minus, not a hyphen, beside the percentages.
+test("a flat window and a selling window read as themselves", () => {
+  const same = { ...fixtureMarket().activity, buyers: 1, sellers: 1, bought: [trade("500")], sold: [trade("500")] };
+  assert.match(paint({ activity: same }).querySelector('[class*="pressureNet"]')?.textContent ?? "", /^Net \$0 /);
+  const down = { ...same, bought: [trade("100")], sold: [trade("900")] };
+  assert.match(paint({ activity: down }).querySelector('[class*="pressureNet"]')?.textContent ?? "", /^Net \u2212\$800 /);
+});
+
 // Breakage 3 of the bar: an unpriced side counted as nothing. Four wallets sold and the read could
 // price none of it; the old sum called that $0 and printed "100% buying", over a window that was
 // not bought at all.
 test("a side the read could not price is not a side that sold nothing", () => {
   const doc = paint({ activity: { ...fixtureMarket().activity, buyers: 1, sellers: 4, bought: [trade("900")], sold: [trade(null)] } });
-  assert.equal(doc.querySelector('[class*="pressureBuySide"]'), null, "no split can be stated, so no bar is drawn");
+  assert.equal(doc.querySelector("rect[class*=pressureBuy]"), null, "no split can be stated, so no bar is drawn");
   assert.doesNotMatch(doc.body.textContent ?? "", /100% buying/);
+  assert.doesNotMatch(doc.body.textContent ?? "", /Net /, "and no net, which would be the same claim in dollars");
   // The band still holds its height, so the chart above it does not drop when a later read lands.
-  assert.ok(doc.querySelector("[class*=pressure][data-empty]"), "the empty band keeps its place");
+  // It holds it by carrying the filled row's own three cells, blank: a single blank span agreed with
+  // the filled row only while that row stayed one line, and measured at a 534px card it did not.
+  const band = doc.querySelector("[class*=pressure][data-empty]");
+  assert.ok(band, "the empty band keeps its place");
+  assert.equal(band.querySelectorAll('[class*="pressureBuySide"], [class*="pressureNet"], [class*="pressureSellSide"]').length, 3);
 });
 
 // A window with some unpriced trades states its split over what it could price, and says how many

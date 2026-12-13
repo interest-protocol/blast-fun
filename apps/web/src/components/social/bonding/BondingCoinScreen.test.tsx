@@ -49,7 +49,7 @@ test("graduated page leads with venue economics instead of the emptied curve", (
   assert.match(header.querySelector('a[target="_blank"]')!.getAttribute("href")!, /^https:\/\/suiscan\.xyz\/mainnet\/coin\//);
   assert.ok(header.querySelector("time[datetime]"));
   assert.ok(header.querySelector('button[aria-label="Read token description"]'));
-  assert.equal(doc.querySelector("progress"), null);
+  assert.equal(doc.querySelector('[role="progressbar"]'), null);
   assert.doesNotMatch(doc.body.textContent!, /to graduate|Locked forever|Graduates to|Starting liquidity/);
   assert.match(doc.body.textContent!, /Graduated/);
   assert.equal(doc.querySelector('[aria-label="Launch progress"]'), null);
@@ -317,11 +317,16 @@ test("test quote amounts use the same TSUI display alias after graduation", () =
 
 test("bonding keeps progress while migration-ready shows target reached and keeps curve trading closed", () => {
   const bonding = render(coinScreenFixture("live"));
-  assert.ok(bonding.querySelector("progress"));
+  // The bar is a `role="progressbar"` span drawing an SVG rect, not a `<progress>`: the fill takes
+  // the coin's tier colour, which a `progress` element's bar cannot be given per instance.
+  const bar = bonding.querySelector('[role="progressbar"][aria-label="Bonding progress"]');
+  assert.ok(bar, "a coin on its curve draws the bar");
+  assert.equal(bar.getAttribute("aria-valuemax"), "100");
+  assert.ok(bar.querySelector("rect"), "and the rect is in the server's HTML, already at its length");
   assert.match(bonding.body.textContent!, /to graduate/);
   const pending = render(coinScreenFixture("migration_ready"));
   assert.match(pending.body.textContent!, /Graduation target reachedMigration pending/);
-  assert.equal(pending.querySelector("progress"), null);
+  assert.equal(pending.querySelector('[role="progressbar"]'), null);
   assert.equal(pending.querySelectorAll('[aria-label="Trade"] button:not([disabled])').length, 0);
 });
 
@@ -409,7 +414,9 @@ test("known TSUI decimals fill missing indexed fields and unknown quote amounts 
   const known = missingScale(CREATE_TEST_SUI_QUOTE_TYPE);
   known.querySelectorAll('[aria-hidden="true"]').forEach((mark) => mark.remove());
   const text = known.body.textContent!;
-  assert.match(text, /0TSUIof 8,000TSUI to graduate/);
+  // The board leads on how far the curve has filled and says what is left against it, so a coin
+  // with nothing paid in reads "8,000 left of 8,000 to graduate", both at the quote's own scale.
+  assert.match(text, /8,000TSUI leftof 8,000TSUI to graduate/);
   assert.match(text, /Graduates toBluefin/);
   assert.doesNotMatch(text, /8000000000000/);
   const unknown = missingScale("0x123::test_sui::TEST_SUI").body.textContent!;

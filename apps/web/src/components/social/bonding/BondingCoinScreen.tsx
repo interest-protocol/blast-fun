@@ -78,9 +78,12 @@ import { BACK_PLACES, isGraduatedPoolCoin, originLabel, poolCoinBackPlace, type 
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
+import { fetchCoinMarket } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import styles from "./bonding-coin.module.css";
-import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, PressureBar, useLastPrice, type CapFigure, type MarketFact, type PriceMoveLabel } from "./CoinPageParts.tsx";
+import { ABSENT, ChartCard, ChecksPanel, CoinChartHeader, CoinCapFigure, CoinCover, CoinIdentityHeader, CoinPriceFigure, CoinTradingActivity, Fact, MarketOverview, MarketPriceRow, MoveChips, PressureBar, useLastPrice, type CapFigure, type MarketFact, type MoveChip, type PriceMoveLabel } from "./CoinPageParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -218,6 +221,40 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   };
 }
 
+/**
+ * The short windows the headline hides, for the chips beside it.
+ *
+ * `GET /api/social/home/market` is the read that answers them, and the board names it: 5m, 1h and
+ * 4h, with 24h in the headline. The live frame carries short windows too, but its set is 5m, 1h,
+ * 6h and 24h -- 6h is Dexscreener's window and the board asks for 4h instead, so the chips come
+ * from the read that has one rather than from the one that is already open.
+ *
+ * It is the page's one added request: a coin page makes it at the market reads' own pace (60 s with
+ * the stream live, 15 s without), shared by key with any other part of the page that asks for it,
+ * and it is the same read the presale screen has made since #534.
+ *
+ * A window the read leaves null draws no chip rather than a zero: on a coin minutes old the hour
+ * has not happened, and "0.00%" over an hour that does not exist is a figure, not a blank.
+ */
+function useMoveChips(coinType: string | null, listening: boolean): readonly MoveChip[] {
+  const { data } = useQuery({
+    queryKey: [...queryKeys.home.all, "market", coinType],
+    queryFn: ({ signal }) => fetchCoinMarket(coinType ?? "", signal),
+    enabled: coinType !== null,
+    staleTime: PUBLIC_STALE_MS,
+    refetchInterval: marketPoll(listening),
+  }, useAppQueryClient());
+  const market = coinType !== null && data?.coin_type === coinType ? data : null;
+  if (!market) return [];
+  return MOVE_CHIP_WINDOWS.flatMap((window) => {
+    const changeBps = market.windows[window].change_bps;
+    return changeBps === null ? [] : [{ window, changeBps }];
+  });
+}
+
+/** The board's three, in the board's order; 24h is the headline's and is not repeated here. */
+const MOVE_CHIP_WINDOWS = ["5m", "1h", "4h"] as const;
+
 function MarketPrice({ units, read, tradeId = null, activity, showCurrency, changeBps, coinType = null }: Readonly<{
   units: PriceUnits | null; read: ChartPriceRead | null; tradeId?: string | null; activity?: ReactNode; showCurrency?: boolean;
   changeBps?: number | null; coinType?: string | null;
@@ -292,22 +329,60 @@ function ProgressFacts({ view, tradeId, stats, streamed }: Readonly<{ view: View
   </dl>;
 }
 
+/**
+ * How far the curve has filled: the board's own block (`.gr` in `Coin.dc.html`).
+ *
+ * The percentage leads and the amount still to go sits against it, because the question a trader
+ * asks a bonding coin is how close it is, not how much has been paid in. The bar takes one of four
+ * tiers, and the last is gold: the board's tiers are Home's ring, so a coin reads the same colour
+ * on the list it came from and the page it opens.
+ *
+ * The board draws the bar by setting `--p` on the element. Production sends
+ * `style-src-attr 'unsafe-hashes'` with a single allowed hash (`web-security/browser-policy.ts`),
+ * so an inline custom property is dropped on the way out and the bar would be empty in the server's
+ * HTML and snap to length at hydration. A `rect`'s `width` is a real attribute, so the bar is its
+ * true length in the first paint. The look is the board's.
+ *
+ * The board also draws a ghost segment for what the amount in the buy box would add. That needs the
+ * trade box's live input, which is a different component tree from this one; it is not here, and it
+ * is the one piece of this block the board has and the page does not.
+ */
 function RaiseProgress({ view, tradeId }: Readonly<{ view: View; tradeId: string | null }>) {
-  const { inputs, amount, progress, quoteDecimals } = view;
+  const { inputs, amount, progress } = view;
   if (view.lifecycle === "migration_ready") return <div className={styles.migrationState}><strong>Graduation target reached</strong><span>Migration pending</span></div>;
   if (inputs?.quoteReserve == null || inputs.graduationTarget === null) return null;
-  const raised = quoteDecimals === null ? NO_VALUE : formatAmountShort(inputs.quoteReserve, quoteDecimals);
   const percent = progress === null ? null : `${progress.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
-  return <>
-    <div className={styles.raised}>
-      <span>
-        <b><LiveFigureCue tradeId={tradeId} value={raised}>{amount(inputs.quoteReserve)}</LiveFigureCue></b>
-        <small>of {amount(inputs.graduationTarget)} to graduate</small>
+  const left = inputs.graduationTarget - inputs.quoteReserve;
+  return <div className={styles.bond}>
+    <div className={styles.bondTop}>
+      <span className={styles.bondLead}>
+        {percent && <b className={styles.bondPercent}><LiveFigureCue tradeId={tradeId} value={percent}>{percent}</LiveFigureCue></b>}
+        <span className={styles.bondWord}>bonded</span>
       </span>
-      {percent && <strong className={styles.progressPercent}><LiveFigureCue tradeId={tradeId} value={percent}>{percent}</LiveFigureCue></strong>}
+      <span className={styles.bondLeft}>
+        <b>{left > 0n ? <>{amount(left)} left</> : "Filled"}</b>
+        <span>{left > 0n ? <>of {amount(inputs.graduationTarget)} to graduate</> : "Migrating"}</span>
+      </span>
     </div>
-    {progress === null ? null : <progress aria-label="Raise progress" max={100} value={progress} />}
-  </>;
+    {progress === null ? null : <BondBar percent={progress} />}
+  </div>;
+}
+
+/** The four tiers the board and Home's ring share: the last one is the coin about to graduate. */
+function bondTier(percent: number): string {
+  if (percent < 25) return "1";
+  if (percent < 70) return "2";
+  return percent < 90 ? "3" : "4";
+}
+
+function BondBar({ percent }: Readonly<{ percent: number }>) {
+  const whole = Math.round(percent);
+  return <span className={styles.bondBar} data-tier={bondTier(percent)} role="progressbar"
+    aria-label="Bonding progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={whole}>
+    <svg aria-hidden="true" className={styles.bondTrack} viewBox="0 0 100 1" preserveAspectRatio="none">
+      <rect className={styles.bondFill} x="0" y="0" width={Math.min(100, Math.max(0, percent))} height="1" />
+    </svg>
+  </span>;
 }
 
 function AllocationCard({ view }: Readonly<{ view: View }>) {
@@ -556,13 +631,15 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const touchAudio = useTouchAudioDevice();
   const context = coinTradeSource(view, poolKey, lastTrade, receivedAt);
   const recent = context && <ChartLastTrade placement="headline" playSound={touchAudio} showAge={chart != null} />;
+  const moves = useMoveChips(view.identity.coinType, liveOn);
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
       <CoinMarketCards graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={activity}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
-          showCurrency={!chart && view.identity.quoteType !== null} activity={recent} changeBps={changeBps} coinType={view.identity.coinType} />}
+          showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} coinType={view.identity.coinType}
+          activity={<><MoveChips chips={moves} />{recent}</>} />}
         foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
@@ -817,6 +894,10 @@ function windowPressure(activity: HomeCoin["activity"] | null) {
     buyers: activity.buyers,
     sellers: activity.sellers,
     unpriced: bought.unpriced + sold.unpriced,
+    // The window these figures are of, named from the read itself rather than from whatever range
+    // the chart is showing. A trader reading "net +$4.1K" under a 1W chart will take it for the
+    // week unless the line says otherwise, and the read answers one window, not the chart's.
+    window: activity.window,
   };
 }
 

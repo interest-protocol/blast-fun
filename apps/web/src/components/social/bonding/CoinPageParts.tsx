@@ -16,7 +16,7 @@ import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shel
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { readablePrice, readableUsd } from "#web/lib/market-format.ts";
-import { formatChange } from "#web/components/presale-pages/sale-market-format.ts";
+import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { STAT_WORD, type CoinStat, type CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 
 import styles from "./bonding-coin.module.css";
@@ -138,6 +138,35 @@ export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel
   const hold = held || !change ? true : undefined;
   const shown = change ?? HELD_CHANGE;
   return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} aria-hidden={hold}>{shown.value}</span>;
+}
+
+/** One move chip: the window it covers, and the move over it in basis points. */
+export type MoveChip = Readonly<{ window: string; changeBps: number }>;
+
+/**
+ * The short windows beside the headline: the board's `mom` chips.
+ *
+ * The headline carries 24h, so these carry what 24h hides -- a coin up 40% on the day and down 12%
+ * in the last hour is the same coin, and only one of those two facts is on the screen without them.
+ *
+ * A window the frame has not answered draws no chip rather than a zero: on a coin minutes old the
+ * hour has not happened, and "0.00%" over an hour that does not exist yet is a figure, not a blank.
+ * The chips are one line of text at the headline's own line height, so a chip arriving with a later
+ * frame widens the row and never moves what is under it.
+ *
+ * The board asks for 5m, 1h and 4h and says the market read answers 4h. It does not: the frame
+ * carries 5m, 1h, 6h and 24h (`coinStatsFrameSchema`), so 6h stands where the board drew 4h. With
+ * the headline that is still four windows at a glance, which is what the board was after.
+ */
+export function MoveChips({ chips }: Readonly<{ chips: readonly MoveChip[] }>) {
+  const { amountsHidden } = useShellPrefs();
+  if (amountsHidden || chips.length === 0) return null;
+  return <span className={styles.moveChips}>
+    {chips.map((chip) => <span className={styles.moveChip} key={chip.window}>
+      <span className={styles.moveWindow}>{chip.window}</span>
+      <span className={styles.priceChange} data-direction={priceDirection(chip.changeBps)}>{formatChange(chip.changeBps)}</span>
+    </span>)}
+  </span>;
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */
@@ -293,7 +322,7 @@ function CoinHeaderDetails({ metadata, stats, showCurrency }: Readonly<{ metadat
  * the name, the price and the controls sit above the candles; a wider screen does not show it.
  */
 /** The window's buying against its selling, as the board draws it under the plot. */
-export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number }>;
+export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; sellers: number; unpriced: number; window: string }>;
 
 /**
  * Which way the window leaned, in one line a trader can read without arithmetic.
@@ -306,13 +335,36 @@ export type Pressure = Readonly<{ bought: number; sold: number; buyers: number; 
  * truth is "not known" -- but it keeps the band's height, so the chart above does not drop 30px
  * when a late read lands. Reserved and empty, never collapsed.
  */
+/**
+ * Dollars bought less dollars sold, with its own sign: "Net +$4.1K", "Net \u2212$920".
+ *
+ * A true minus sign, not a hyphen, because this sits beside percentages in the same line and a
+ * hyphen reads as a dash between two figures. A net of nothing is "Net $0", not "Net +$0": a
+ * window that bought and sold the same did not lean, and a plus sign would say it leaned up.
+ */
+function netText(pressure: Pressure): string {
+  const net = pressure.bought - pressure.sold;
+  const size = readableUsd(String(Math.abs(net)));
+  return net === 0 ? `Net ${size}` : `Net ${net > 0 ? "+" : "\u2212"}${size}`;
+}
+
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
-  // cannot read as "balanced") and a blank row of the same type, so the two states measure alike
+  // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
+  //
+  // The same shape means all three cells, not one blank span. With one, the filled row and the
+  // reserved row agreed only as long as the filled one stayed a single line; measured at 390px the
+  // filled row ran to two and the band grew by 17px when a late read landed. The cells are here and
+  // the CSS lays the row out in a fixed number of lines at each width, so neither state can wrap
+  // into a height the other does not have.
   if (!pressure) return <div aria-hidden="true" className={styles.pressure} data-empty="">
     <div className={styles.pressureTrack} />
-    <p className={styles.pressureRow}><span>&nbsp;</span></p>
+    <p className={styles.pressureRow}>
+      <span className={styles.pressureBuySide}>&nbsp;</span>
+      <span className={styles.pressureNet}>&nbsp;</span>
+      <span className={styles.pressureSellSide}>&nbsp;</span>
+    </p>
   </div>;
   const total = pressure.bought + pressure.sold;
   const buyShare = Math.round((pressure.bought / total) * 100);
@@ -331,6 +383,10 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
       <span className={styles.pressureBuySide}>
         <b>{buyShare}%</b> buying<span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
       </span>
+      {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
+          The percentages either side say how the window split; this says how much it was, and a
+          window named here cannot be mistaken for the range the chart happens to be showing. */}
+      <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
         <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span>selling <b>{100 - buyShare}%</b>
       </span>
