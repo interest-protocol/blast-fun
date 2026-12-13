@@ -12,6 +12,7 @@ type ButtonBaseProps = Omit<ComponentPropsWithRef<"button">, "style"> & {
 export function ButtonBase({ look, ...props }: ButtonBaseProps) {
   return <ActionButton
     {...props}
+    focusableDisabled={!props.disabled}
     type={props.type ?? "button"}
     className={look ? clsx(actionClasses[look], props.className) : props.className}
   />;

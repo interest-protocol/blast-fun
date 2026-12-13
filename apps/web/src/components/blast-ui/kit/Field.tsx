@@ -111,8 +111,8 @@ export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "
 };
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
-export function FieldBoxInput({ type = "text", ...props }: FieldBoxInputProps) {
-  return <input {...props} type={type} />;
+export function FieldBoxInput(props: FieldBoxInputProps) {
+  return <input {...props} type={props.type ?? "text"} />;
 }
 
 export type FieldGroupProps = {

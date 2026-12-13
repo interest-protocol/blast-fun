@@ -1,1 +1,1 @@
-export { CheckboxInput as Checkbox } from "./kit/Checkbox.tsx";
+export { CheckboxInput as Checkbox } from "./kit/CheckboxInput.tsx";
