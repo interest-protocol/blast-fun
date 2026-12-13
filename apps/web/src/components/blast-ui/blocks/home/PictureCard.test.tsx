@@ -123,6 +123,7 @@ test("the desktop card separates the holder change from its time window", async 
     const coin = { ...byKey("HOLD"), holderChange: { count, expiresAtMs: Date.now() + 60_000 } };
     const card = await draw(<ul><DesktopCoinCard coin={coin} onQuickBuy={() => {}} quickBuy={null} /></ul>);
     const change = card.container.querySelector("[data-holder-change]");
+    assert.ok(change?.closest("[data-holder-count]")?.querySelector("svg"), "the icon identifies the count above the change");
     assert.equal(change?.querySelector('[aria-hidden="true"]')?.textContent, text);
     const said = change?.querySelector(".vh");
     assert.ok(said, "the chip carries its sentence");
