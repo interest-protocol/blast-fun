@@ -262,10 +262,33 @@ test("a full grid can reconnect repeatedly without paying twice for its expansio
       const ticket = mintLiveTicket(SECRET, ORIGIN, Date.now(), key).ticket;
       const client = open(rowsUrl(1, 24), ticket);
       await admitted(client);
-      assert.equal((await set(client, 1, rowsOf(1, 50))).ok, true);
+      assert.equal((await set(client, 1, rowsOf(1, 24), [], { trade_cues: true })).ok, true);
+      assert.equal((await set(client, 2, rowsOf(1, 50))).ok, true);
       await closeAndWait(live, client);
     }
   } finally {
+    server.stop(true);
+  }
+});
+
+test("an invalid ticket cannot occupy the queue when all admission workers are waiting", async () => {
+  const shared = store();
+  const claims: (() => void)[] = [];
+  shared.claims = claims;
+  const { server, open } = harness(undefined, false, shared);
+  try {
+    for (let i = 0; i < 16; i++) {
+      const bucket = liveBrowserBucket(SECRET, ORIGIN, String(i));
+      open("activity=true", mintLiveTicket(SECRET, ORIGIN, Date.now(), bucket).ticket);
+    }
+    await until(() => claims.length === 16);
+    const invalid = open("activity=true", "junk");
+    assert.equal((await invalid.closed).code, LIVE_CLOSE.ticket);
+    assert.equal(claims.length, 16);
+  } finally {
+    for (const resolve of claims) {
+      resolve();
+    }
     server.stop(true);
   }
 });

@@ -1474,11 +1474,15 @@ export class MarketStreamHub {
   private helloSync(connection: Connection): void {
     // Recompute actual demand on negotiation, including after a reconnect
     // to an older gateway. A row outside the negotiated budget stays over_budget.
+    const oversized = connection.pools.size > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
+      connection.priceCoins.size > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
     if (connection.settable) {
-      if (connection.wideSets && this.subscribers.length) return this.reconcile();
-      if (connection.pools.size > MARKET_STREAM_BUDGET.maxPoolsPerClient ||
-        connection.priceCoins.size > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient) return this.reconcile();
+      if (oversized || (connection.wideSets && this.subscribers.length)) return this.reconcile();
       return this.sync();
+    }
+    if (oversized) {
+      this.change(connection, this.wanted());
+      this.publish();
     }
     if (sameTopics(topics(connection), connection.held)) return;
     const wanted = this.wanted();

@@ -117,12 +117,12 @@ never write to Redis and a ticket is never burned on a refusal.
    awaits between this check and joining the relay.
 
 A first-party web ticket includes a site-specific HMAC of the validated API gate
-cookie. This groups tabs without sending the cookie to the relay or adding a
+cookie payload, excluding the signature. This groups tabs without sending the cookie to the relay or adding a
 cookie. Gate refresh rotates the group. The browser identifier only controls
 fairness. Network limits still apply when someone discards cookies. Tickets
 without the field use the original per-address limits. A bounded queue of up
 to 1,024 opens feeds 16 concurrent admissions to Redis. Waiting sockets are
-removed on close and tickets are verified when their admission starts.
+removed on close. Signatures are verified before queueing and expiry is checked again on admission.
 
 For a 4429, the server logs a `limit` label on `live.socket.close` to distinguish
 `subscriptions` (distinct pools or coins), `churn` (new topics per minute) and

@@ -23,6 +23,8 @@ test("a live ticket verifies once for its origin and only until it expires", () 
 });
 
 test("live tickets bind a site-specific browser bucket independently of the single-use nonce", () => {
+  assert.equal(liveBrowserBucket(SECRET, ORIGIN, "v1.1.id.AA"), liveBrowserBucket(SECRET, ORIGIN, "v1.1.id.AB"));
+  assert.notEqual(liveBrowserBucket(SECRET, ORIGIN, "v1.1.id.AA"), liveBrowserBucket(SECRET, ORIGIN, "v1.1.other.AA"));
   const bucket = liveBrowserBucket(SECRET, ORIGIN, "first");
   const mint = (id: string) => mintLiveTicket(SECRET, ORIGIN, Date.now(), id);
   const a = mint(bucket);

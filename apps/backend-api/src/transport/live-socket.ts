@@ -4,7 +4,10 @@ import { redisScript, type RedisCommands } from "@blast/core/lib/redis.ts";
 import { attestClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import { ingressAddress, type IngressTrust } from "@blast/core/lib/web-security/ingress.ts";
 import { EVENT_CURSOR } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { verifyLiveTicket } from "@blast/core/modules/launchpad-contract/live-ticket.ts";
+import {
+  type LiveTicket,
+  verifyLiveTicket,
+} from "@blast/core/modules/launchpad-contract/live-ticket.ts";
 import {
   displayPriceCoinSchema,
   MARKET_STREAM_BUDGET,
@@ -455,7 +458,7 @@ const poolTopics = (set: Pick<MarketSet, "pools" | "priceCoins" | "tradeCues" | 
 
 export function createLiveSocket(options: LiveSocketOptions) {
   const sockets = new Set<Socket>();
-  const waiting = new Set<Socket>();
+  const waiting = new Map<Socket, LiveTicket>();
   let admitting = 0;
   const addresses = new Map<string, Address>();
   let draining = false;
@@ -785,6 +788,11 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     count(entry.pools, next.pools, 1);
     count(entry.priceCoins, next.priceCoins, 1);
+    // Removals and additions apply in separate steps. A lane or cue change
+    // alone does not consume the first expansion of the upgrade URL.
+    if (data.pools.length !== next.pools.length) {
+      data.canExpand = false;
+    }
     data.pools = next.pools;
     data.priceCoins = next.priceCoins;
     data.presale = next.presale;
@@ -879,11 +887,9 @@ export function createLiveSocket(options: LiveSocketOptions) {
     return result === 2 ? LIVE_CLOSE.perIp : LIVE_CLOSE.ticket;
   };
 
-  async function admit(ws: Socket) {
+  async function admit(ws: Socket, ticket: LiveTicket) {
     const data = ws.data;
-    const ticket = verifyLiveTicket(options.gatewaySecret, data.ticket, data.site.siteOrigin);
-    data.ticket = "";
-    if (!ticket) {
+    if (ticket.expiresAtMs <= Date.now()) {
       return shut(ws, LIVE_CLOSE.ticket);
     }
     if (ticket.browser) {
@@ -1053,7 +1059,6 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!options.relay.fits(pools, next.tradeCues ? next.priceCoins : coins, next)) {
       return answer("busy", SET_RETRY_MS.busy);
     }
-    data.canExpand = false;
     take(data, next);
     charge(data, poolJoins, now);
     answer();
@@ -1062,17 +1067,17 @@ export function createLiveSocket(options: LiveSocketOptions) {
 
   // Small batches keep fan-out from starving Redis replies during a burst.
   // Leave room under the 128-command ceiling for up to 64 concurrent removals.
-  // Each queued open verifies its ticket when its turn starts.
-  function startAdmission(ws: Socket) {
+  // Only verified tickets enter the queue. Recheck expiry on dequeue.
+  function startAdmission(ws: Socket, ticket: LiveTicket) {
     admitting++;
-    void admit(ws)
+    void admit(ws, ticket)
       .catch(() => shut(ws, LIVE_CLOSE.busy))
       .finally(() => {
         admitting--;
-        const next = waiting.values().next().value;
+        const next = waiting.entries().next().value;
         if (next && !draining) {
-          waiting.delete(next);
-          startAdmission(next);
+          waiting.delete(next[0]);
+          startAdmission(next[0], next[1]);
         }
       });
   }
@@ -1086,10 +1091,19 @@ export function createLiveSocket(options: LiveSocketOptions) {
     perMessageDeflate: false,
     open(ws) {
       sockets.add(ws);
+      const ticket = verifyLiveTicket(
+        options.gatewaySecret,
+        ws.data.ticket,
+        ws.data.site.siteOrigin,
+      );
+      ws.data.ticket = "";
+      if (!ticket) {
+        return shut(ws, LIVE_CLOSE.ticket);
+      }
       if (admitting < 16) {
-        startAdmission(ws);
+        startAdmission(ws, ticket);
       } else if (waiting.size < ACTIVITY_HINT_STREAM_BUDGET.maxClients) {
-        waiting.add(ws);
+        waiting.set(ws, ticket);
       } else {
         shut(ws, LIVE_CLOSE.busy);
       }

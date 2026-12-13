@@ -19,7 +19,10 @@ const sign = (secret: string, payload: string) => createHmac("sha256", key(secre
 /** Only the signed ticket carries the bucket. Never send the cookie itself to the relay.
  * This is a fairness key. Clearing cookies is cheap, so the network still has a ceiling. */
 export function liveBrowserBucket(secret: string, origin: string, cookie: string) {
-  return createHmac("sha256", secret).update(`blast-live-browser-v1:${origin}:${cookie}`).digest().subarray(0, 16).toString("base64url");
+  // Bind the verified gate payload, independent of base64 padding bits in its MAC.
+  const signature = cookie.lastIndexOf(".");
+  const identity = signature < 0 ? cookie : cookie.slice(0, signature);
+  return createHmac("sha256", secret).update(`blast-live-browser-v1:${origin}:${identity}`).digest().subarray(0, 16).toString("base64url");
 }
 
 export function mintLiveTicket(secret: string, origin: string, now = Date.now(), browser?: string) {

@@ -2136,6 +2136,14 @@ test("a wide grid joins all 50 rows over one socket after the relay advertises s
   source.fence(5, pools[49]!);
   assert.equal(tab.state(pools[49]!), "live");
   assert.equal(s.source(), source);
+  source.emit("error");
+  s.fire(RECONNECT_MIN_MS);
+  const legacy = s.source();
+  legacy.hello(false, false);
+  legacy.fence(6, pools[0]!);
+  assert.equal(tab.state(pools[0]!), "live");
+  assert.equal(tab.state(pools[49]!), "over_budget");
+  assert.equal(s.source(), legacy);
   tab.stop();
 });
 
