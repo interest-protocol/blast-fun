@@ -6,7 +6,8 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { HistoryEvent } from "@blast/core/web/contracts/account-history.ts";
 import { exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
-import { atomsGrouped, shortAddress } from "@blast/core/web/format.ts";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { atomsGrouped } from "@blast/core/web/format.ts";
 import { ProfileListEnd, ProfileListNote } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { downloadBlob } from "#web/lib/download-blob.ts";
@@ -44,12 +45,13 @@ function eventUsd(event: HistoryEvent) {
 
 function EventRow({ event }: Readonly<{ event: HistoryEvent }>) {
   const time = new Date(Number(event.timestamp_ms));
-  const detail = event.counterparty ? (event.kind === "transfer_in" ? "From " : "To ") + shortAddress(event.counterparty)
+  const detail = event.counterparty ? <CopyAddress inline
+    label={event.kind === "transfer_in" ? "From" : "To"} copyLabel="Copy counterparty address" value={event.counterparty} />
     : event.settlement === "gross" ? "Gross · " + (event.venue ?? "Trade") : event.venue;
   return <li className={styles.historyRow}>
     <b>{labels[event.kind]} {event.symbol}</b>
     <span>{eventUsd(event)}</span>
-    <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> <span>Wallet {shortAddress(event.wallet)}</span></small>
+    <small><time dateTime={time.toISOString()}>{time.toISOString().slice(0, 16).replace("T", " ")} UTC</time> <CopyAddress inline label="Wallet" copyLabel="Copy wallet address" value={event.wallet} /></small>
     {detail ? <small>{detail}</small> : null}
   </li>;
 }
@@ -125,7 +127,7 @@ function WalletHistory({ scope }: Readonly<{ scope: string }>) {
   const events = history.data.pages.flatMap((page) => page.events);
   return <>
     <ProfileListNote>All linked wallets · Trades, presales and rewards.
-      {history.data.pages[0]?.transfers_through ? " Confirmed Blast coin transfers may take a moment." : " Transfer history unavailable."}
+      {history.data.pages[0]?.transfers_through ? " Some transfers may be missing. Coverage varies by coin." : " Transfer history unavailable."}
     </ProfileListNote>
     {events.length ? <ExportHistory /> : <ProfileListNote>No indexed activity yet.</ProfileListNote>}
     <ul className={styles.historyList}>{events.map((event) => <EventRow key={event.id} event={event} />)}</ul>

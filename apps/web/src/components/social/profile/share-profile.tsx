@@ -31,8 +31,10 @@ export async function copyProfileLink(callsign: string) {
   try {
     await navigator.clipboard.writeText(url);
     kitToast({ tone: "ok", text: "Profile link copied" });
+    return true;
   } catch {
     const message = diagnosticMessage("Copying is blocked here. Copy the address from the bar.", { code: "clipboard_blocked" });
     kitToast({ tone: "err", text: <DiagnosticText message={message} />, wrapText: true });
+    return false;
   }
 }

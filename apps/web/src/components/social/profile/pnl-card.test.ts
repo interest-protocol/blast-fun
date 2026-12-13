@@ -19,6 +19,7 @@ test("coin artwork plots only confirmed actions and fits four-digit returns", ()
   const asset = { ...PROFILE_PNL.assets[0]!, last_closed_trade: trade, open_trade: trade };
   const coin = { ...card, figures: asset, asset, returnText: "+1,280.00%" };
   const svg = pnlCardSvg({ ...coin, period: "Last closed trade" });
+  assert.match(svg, />Last closed trade</);
   assert.match(svg, />BUY</);
   assert.match(svg, />SELL</);
   assert.match(svg, /fill="#3FD38B">\+1,280.00%</);

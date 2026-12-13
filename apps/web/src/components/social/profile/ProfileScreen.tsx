@@ -1,6 +1,6 @@
 "use client";
 
-import { CopyGlyph } from "#web/components/blast-ui/CopyButton.tsx";
+import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { copyProfileLink } from "./share-profile";
 import { personName } from "@blast/core/web/format.ts";
 import clsx from "clsx";
@@ -67,7 +67,7 @@ function Actions({ own, callsign, onEdit, onShare }: Readonly<{
         ? <KitButton icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
         : <ProfileFollow callsign={callsign} />}
       <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
-      <KitButton aria-label="Copy profile link" title="Copy profile link" onClick={() => void copyProfileLink(callsign)} size="sm" variant="line"><CopyGlyph copied={false} /></KitButton>
+      <CopyButton label="Copy profile link" onCopy={() => copyProfileLink(callsign)} size="chip" />
     </>
   );
 }

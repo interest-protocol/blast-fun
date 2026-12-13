@@ -46,6 +46,7 @@ export type ClaimKind =
 type ClaimTargetBase = Readonly<{
   /** One per claimable thing: `refund:<sale>`, `tokens:<sale>`, `vesting:<schedule>`, `launch-fees:<launch>`. */
   key: string;
+  expectedWallet?: string;
   /** Indexed cumulative fee receipt, so a confirmed collection can be repeated after refresh. */
   collection?: Readonly<{ received: string }>;
   /** The private schedule snapshot at the press; whole-token decimals, never floats. */

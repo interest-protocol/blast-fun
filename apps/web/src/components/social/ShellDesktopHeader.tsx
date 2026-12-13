@@ -175,5 +175,5 @@ export function useShellMoney(trading: boolean, session: ShellDesktopHeaderProps
       signedIn={signedIn}
       walletReady={walletReady}
     />;
-  return { portfolio, money, runners: <>{portfolio.runner}{runner}</> };
+  return { portfolio, money, runners: runner };
 }

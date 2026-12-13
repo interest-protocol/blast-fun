@@ -19,6 +19,7 @@ const event = z.strictObject({
   quote_decimals: z.number().int().min(0).max(255).nullable().optional(),
   quote_symbol: z.string().nullable().optional(),
   settlement: z.enum(["wallet", "gross"]).nullable().optional(),
+  transfers_from: uint.nullable().optional(),
   counterparty: socialAddressSchema.nullable().optional(),
   refund_atoms: uint.nullable(),
   venue: z.string().nullable(),

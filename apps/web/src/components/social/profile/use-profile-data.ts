@@ -61,7 +61,7 @@ const noToken = async () => null;
 /** An absent signer never falls back to the combined account response. */
 export function useWalletPnl(address?: string): Loadable<SocialPnl> & Readonly<{ retry: () => void }> {
   const viewer = useSocialViewer();
-  const enabled = useHydrated() && Boolean(address);
+  const enabled = useHydrated() && !viewer.sessionPending && viewer.signedIn && Boolean(address);
   const query = useQuery({ ...walletPnlQuery(viewer.getAccessToken ?? noToken, address ?? ""), enabled }, useAppQueryClient());
   const retry = () => { if (enabled) void query.refetch(); };
   return { ...loadableOf(query, enabled), retry };
@@ -132,11 +132,11 @@ export function useMutuals(callsign: string, own: boolean): Loadable<SocialProfi
 }
 
 /** The viewer's created presales, positions and watchlist; shared by Profile, Portfolio, the right column and Blast mode. */
-export function useMePresales(enabledForPage = true, positionsOnly = false): Loadable<SocialMePresales> & Readonly<{ retry: () => void }> {
+export function useMePresales(enabledForPage = true, positionsOnly = false, wallet?: string): Loadable<SocialMePresales> & Readonly<{ retry: () => void }> {
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
   const enabled = enabledForPage && hydrated && viewer.signedIn && viewer.callsign !== null;
-  const query = useQuery({ ...mePresalesQuery(viewer.getAccessToken ?? noToken, positionsOnly), enabled }, useAppQueryClient());
+  const query = useQuery({ ...mePresalesQuery(viewer.getAccessToken ?? noToken, positionsOnly, wallet), enabled }, useAppQueryClient());
   const { refetch } = query;
   const retry = useCallback(() => void refetch(), [refetch]);
   return { ...loadableOf(query, enabled), retry };

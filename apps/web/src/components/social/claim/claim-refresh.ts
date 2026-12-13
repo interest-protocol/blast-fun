@@ -29,7 +29,9 @@ function included(client: QueryClient, target: ClaimTarget): boolean {
       return schedule.schedule_id === target.scheduleId && claimed !== null && compareExact(claimed, expected) >= 0;
     }));
   }
-  if (holdings.some((data) => data?.positions?.some((position) => position.presale.presale_id === target.presaleId && position.status === "delivered"))) return true;
+  const delivered = holdings.some((data) => data?.wallet === target.expectedWallet &&
+    data?.positions?.some((position) => position.presale.presale_id === target.presaleId && position.status === "delivered"));
+  if (target.expectedWallet || delivered) return delivered;
   const portfolio = client.getQueryData<SocialPortfolio>(keys.me.portfolio());
   if (portfolio?.positions?.some((position) => position.presale_id === target.presaleId && position.status === "delivered")) return true;
   return client.getQueriesData<SocialPresaleViewerResponse>({ queryKey: keys.me.presaleViewerAll })

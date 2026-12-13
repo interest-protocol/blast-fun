@@ -207,7 +207,7 @@ export const queryKeys = {
       coin: (presaleId: string) => [ROOT, "me", "rewards", "coin", presaleId] as const,
     },
     /** `GET /api/social/me/presales`: the sales the viewer is in. */
-    presales: (positionsOnly = false) => positionsOnly ? ([ROOT, "me", "presales", "positions"] as const) : ([ROOT, "me", "presales"] as const),
+    presales: (positionsOnly = false, wallet?: string) => wallet ? ([ROOT, "me", "presales", "positions", "wallet", wallet] as const) : positionsOnly ? ([ROOT, "me", "presales", "positions"] as const) : ([ROOT, "me", "presales"] as const),
     createdPresales: () => [ROOT, "me", "presales", "created"] as const,
     /** `GET /api/social/me/transactions?limit=`. */
     transactions: {

@@ -146,6 +146,8 @@ export function sellAtoms(balance: string, pct: PortfolioSellPct): bigint {
 /** Sales this visit made from one balance read (`from`): until the read moves off it, `atoms` of it are gone. */
 export type Spent = Readonly<{ from: string; atoms: bigint }>;
 
+export const saleKey = (owner: string, coin: string) => JSON.stringify([owner, coin]);
+
 /** The balance left to sell: the read's, less the sales it does not show yet. */
 export function unsold(balance: string, spent: Spent | undefined): string {
   if (!spent || spent.from !== balance) return balance;

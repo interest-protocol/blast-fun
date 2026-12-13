@@ -14,7 +14,7 @@ import { RewardsSection } from "../rewards/RewardsPage";
 import { waitingTotal, type RewardCoinView, type RewardPayoutView } from "../rewards/rewards-model";
 import { positionView, vestingView } from "../profile/profile-model";
 import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
-import { projectClaimPosition } from "../claim/claim-projection";
+import { projectClaimPosition, walletClaims } from "../claim/claim-projection";
 import { useShellClaimPath } from "../feed-ui/shell-bridge";
 import { WalletLaunches } from "../../launchpad/discovery/WalletLaunches";
 import { LaunchRewards, type CreatorAccountRead, type CreatorWalletRead } from "../launch-rewards/LaunchRewards";
@@ -55,7 +55,7 @@ export type ClaimRewards = Readonly<{
 
 export function ClaimsView({ data, nowMs }: Readonly<{ data: ClaimsViewData; nowMs: number }>) {
   const claims = useToastedClaims(useShellClaimPath(), { toastRefusals: true });
-  return <ClaimsBody claims={claims} data={data} nowMs={nowMs} />;
+  return <ClaimsBody claims={walletClaims(claims, data.claimWallet)} data={data} nowMs={nowMs} />;
 }
 
 function launchWalletsOf(data: ClaimsViewData): readonly string[] | null {

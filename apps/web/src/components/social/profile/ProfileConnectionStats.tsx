@@ -11,7 +11,8 @@ import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { connectionsPagePath } from "@blast/core/web/contracts/connections.ts";
-import { PublicError } from "#web/lib/errors.ts";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 
 import type { ProfileScreenProfile } from "./ProfileScreen";
 import { useConnectionCounts, usePrefetchConnections } from "./use-connections";
@@ -32,7 +33,10 @@ export function ProfileConnectionStats({ profile, own }: Readonly<{ profile: Pro
           </IntentLink>
         </Fragment>
       ))}
-      {counts.isError ? <KitButton onClick={() => void counts.refetch()} size="xs" variant="text">Retry counts</KitButton> : null}
+      {counts.isError ? <>
+        <small role="alert"><DiagnosticText message={publicErrorMessage(counts.error, "Counts unavailable.")} /></small>
+        <KitButton onClick={() => void counts.refetch()} size="xs" variant="text">Retry counts</KitButton>
+      </> : null}
     </>
   );
 }

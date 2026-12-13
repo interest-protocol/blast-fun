@@ -241,9 +241,8 @@ label.epAv { cursor: pointer; }
 }
 .historyRow small { color: var(--muted); display: block; }
 .historyRow > span, .historyRow > small + small { text-align: right; }
-.historyRow small span { display: inline-block; }
+.historyRow time { display: block; }
 @media (max-width: 40rem) {
-  .historyRow small span { display: block; }
   .historyRow > small { grid-column: 1 / -1; }
   .historyRow > small + small { text-align: left; }
 }

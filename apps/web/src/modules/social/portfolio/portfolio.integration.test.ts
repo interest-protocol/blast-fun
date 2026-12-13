@@ -1344,7 +1344,7 @@ test("history includes both directions between linked wallets and paid rewards, 
     await admin.query("DELETE FROM blast_infra_fixture.activity");
     await admin.query(advanceWatermark(100000));
     await admin.query(advanceWatermark(70000, 0, "presale"));
-    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_coverage VALUES ($1,1,80002)", [coinOf(TRADED)]);
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_coverage VALUES ($1,80000,80002)", [coinOf(TRADED)]);
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
       ($1,$3,80001,1,$4,'Move',$2,0,500,false), ($2,$3,80001,1,$4,'Move',$1,500,0,false),
       ($1,$3,80002,1,$4,'Unknown',NULL,0,100,true)`, [W.kai, KAI_SECOND_WALLET, coinOf(TRADED), NOW]);
@@ -1355,6 +1355,7 @@ test("history includes both directions between linked wallets and paid rewards, 
       ('round',1,'vault',$1,5,700,80003,1,1,$2,'Paid',NULL)`, [W.kai, NOW + 1]);
     const page = await (await getHistory({ authorization: KAI })).json();
     assert.equal(page.transfers_through, "80002");
+    assert.equal(page.events[1].transfers_from, "80000");
     assert.deepEqual(page.events.map((row: { kind: string }) => row.kind).sort(), ["reward_paid", "transfer_in", "transfer_out"]);
     assert.equal(page.events[0].quote_atoms, "700");
     assert.equal(page.events[1].coin_atoms, "500");

@@ -242,8 +242,8 @@ export function portfolioQuery(getAccessToken: Token, workspaceScope?: string, s
 }
 
 /** `GET /api/social/me/presales`: the viewer's positions, holdings and vesting. */
-export function mePresalesQuery(getAccessToken: Token, positionsOnly = false) {
-  return mePresalesOptions(getAccessToken, positionsOnly, queryKeys.me.presales(positionsOnly));
+export function mePresalesQuery(getAccessToken: Token, positionsOnly = false, wallet?: string) {
+  return mePresalesOptions(getAccessToken, positionsOnly, queryKeys.me.presales(positionsOnly, wallet), wallet);
 }
 
 /** Keep workspace identity isolation separate from the legacy key's typed callers. */
@@ -251,10 +251,10 @@ export function workspaceMePresalesQuery(getAccessToken: Token, positionsOnly: b
   return mePresalesOptions(getAccessToken, positionsOnly, [...queryKeys.me.presales(positionsOnly), "workspace", workspaceScope] as const);
 }
 
-function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token, positionsOnly: boolean, queryKey: Key) {
+function mePresalesOptions<Key extends readonly unknown[]>(getAccessToken: Token, positionsOnly: boolean, queryKey: Key, wallet?: string) {
   return queryOptions({
     queryKey,
-    queryFn: async ({ signal }) => unwrapApiResult(await fetchMePresales({ getAccessToken, signal }, positionsOnly)),
+    queryFn: async ({ signal }) => unwrapApiResult(await fetchMePresales({ getAccessToken, signal }, positionsOnly, wallet)),
     staleTime: VIEWER_STALE_MS,
     refetchInterval: (query) => {
       const now = Date.now();

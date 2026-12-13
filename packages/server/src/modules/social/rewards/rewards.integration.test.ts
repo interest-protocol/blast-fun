@@ -528,22 +528,31 @@ const digestsOf = (body: SocialRewardsPage) =>
 test("current reward estimates require every waiting source and both nonzero legs", { skip }, async () => {
     await withFixture(async ({ get, admin }) => {
       const body = await page(await get());
-      await admin.query(`INSERT INTO blast_infra_fixture.prices(coin_type, usd_price, as_of_ms, source)
+      const priceBoth = () => admin.query(`INSERT INTO blast_infra_fixture.prices(coin_type, usd_price, as_of_ms, source)
         SELECT coin_type, 1, $1, 'pool' FROM blast_infra_fixture.coin_metadata
         ON CONFLICT (coin_type) DO UPDATE SET usd_price=1, as_of_ms=$1`, [NOW]);
+      await priceBoth();
       const valued = await page(await get("?valuation=current"));
       assert.deepEqual(valued.payouts, body.payouts);
       assert.equal(valued.waiting_complete, true);
       assert.ok(valued.coins?.length);
       assert.ok(valued.coins.every(coin => coin.current_usd));
-      assert.ok(valued.coins.some(coin => Number(coin.current_usd?.received) > 0));
-      await admin.query("DELETE FROM blast_infra_fixture.prices");
-      const withoutPrices = await page(await get("?valuation=current"));
-      assert.ok(withoutPrices.coins?.every(coin => coin.received.meme === "0" || coin.current_usd?.received === null));
+      const values = (result: typeof valued, id: string) => result.coins?.find(coin => coin.presale_id === id)?.current_usd;
+      assert.deepEqual(values(valued, MIGR), { received: "2819.3", next: "410", unpayable: null });
+      assert.deepEqual(values(valued, AGED), { received: "257.35", next: "95.14", unpayable: "0.000005005" });
+      await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type IN (SELECT meme_type FROM blast_infra_fixture.vaults)");
+      const quoteOnly = await page(await get("?valuation=current"));
+      assert.deepEqual(values(quoteOnly, AGED), { received: null, next: null, unpayable: null });
+      await priceBoth();
+      await admin.query("DELETE FROM blast_infra_fixture.prices WHERE coin_type IN (SELECT quote_type FROM blast_infra_fixture.vaults)");
+      const memeOnly = await page(await get("?valuation=current"));
+      assert.deepEqual(values(memeOnly, AGED), { received: null, next: null, unpayable: null });
+      assert.equal(values(memeOnly, MIGR)?.next, "410");
       await admin.query("DELETE FROM blast_infra_fixture.coin_metadata WHERE coin_type IN (SELECT meme_type FROM blast_infra_fixture.vaults)");
       const missing = await page(await get("?valuation=current"));
       assert.equal(missing.waiting_complete, false);
-    }, FIXTURE_NETWORK, LEAVES.filter(leaf => VAULT_IDS.has(leaf.presale)));
+    }, FIXTURE_NETWORK, LEAVES.filter(leaf => VAULT_IDS.has(leaf.presale)).map(leaf =>
+      leaf.roundId === ROUND.migr3 ? { ...leaf, quote: "0" } : leaf));
 });
 
 test(

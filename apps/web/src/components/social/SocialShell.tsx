@@ -19,6 +19,7 @@ import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-ava
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
 import { ShellCorner } from "./ShellCorner.tsx";
 import { shellHeaderSession } from "./use-header-account-state.ts";
+import { PortfolioSales } from "./app-home/portfolio/PortfolioSales";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -163,6 +164,7 @@ function SocialShellContent({
     <HeldBalanceProvider>
     <HeaderProfilePreview value={previewAvatar}>
     <HeaderExtrasProvider>
+    <PortfolioSales>
     <AppShell
       desktopHeader={
         <ShellDesktopHeader
@@ -209,6 +211,7 @@ function SocialShellContent({
     >
       <WarmAccountSettingsContext value={warmSettings}>{children}</WarmAccountSettingsContext>
     </AppShell>
+    </PortfolioSales>
     </HeaderExtrasProvider>
     </HeaderProfilePreview>
     </HeldBalanceProvider>

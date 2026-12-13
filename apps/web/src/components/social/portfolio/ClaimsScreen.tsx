@@ -1,5 +1,6 @@
 "use client";
 
+import { publicErrorMessage } from "#web/lib/errors.ts";
 import { ClaimsLoadError } from "./ClaimsLoadError";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -33,12 +34,11 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   const balance = useHomeWalletPortfolio(active);
   const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active }, client);
   const commitment = useQuery({ ...creatorCommitmentQuery(getAccessToken), enabled: active }, client);
-  const me = useMePresales(active, true);
+  const presales = useClaimHoldings(active, blastWallet);
   const hidden = useAmountsHidden();
   const rewards = useRewards();
   const creatorEarnings = useCreatorEarnings(active);
   usePayoutToasts(rewards.view?.latest ?? null, hidden);
-  const holdings = me.status === "ready" ? me.value : null;
   const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
   if (mode === "error") {
     return <ClaimsLoadError message={message} retry={refresh} title="Your account could not load" />;
@@ -57,14 +57,10 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
           retrySchedules: scheduleRetry(balance),
           scheduleMessage: balance.holdingsMessage,
           vesting: balance.portfolio?.vesting,
-          holdingsErrorMessage: me.status === "error" ? me.message : undefined,
-          retryHoldings: me.retry,
-          holdings,
-          holdingsFailed: me.status === "error",
+          ...presales,
           hidden,
           creatorEarnings,
           launchWallets: account?.wallets.map((wallet) => wallet.address),
-          claimWallet: blastWallet.data?.address ?? null,
           creatorWallet: walletRead(blastWallet),
           creatorAccount: commitmentRead(commitment),
           rewards: rewardSectionData(rewards),
@@ -73,6 +69,23 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
       /></RewardRoundsProvider>
     </>
   );
+}
+
+function useClaimHoldings(active: boolean, wallet: Readonly<{
+  data?: { address: string | null }; isError: boolean; error: unknown; isPending: boolean; refetch: () => Promise<unknown>;
+}>) {
+  const address = wallet.isError ? null : wallet.data?.address;
+  const me = useMePresales(active && Boolean(address), true, address ?? undefined);
+  if (!address) return {
+    claimWallet: null, holdings: null, holdingsFailed: active && !wallet.isPending,
+    holdingsErrorMessage: publicErrorMessage(wallet.error, "Connect a wallet to see your claims."),
+    retryHoldings: () => void wallet.refetch(),
+  };
+  return {
+    claimWallet: address, holdings: me.status === "ready" && me.value.wallet === address ? me.value : null,
+    holdingsFailed: me.status === "error", holdingsErrorMessage: me.status === "error" ? me.message : undefined,
+    retryHoldings: me.retry,
+  };
 }
 
 function scheduleRetry(balance: ReturnType<typeof useHomeWalletPortfolio>) {

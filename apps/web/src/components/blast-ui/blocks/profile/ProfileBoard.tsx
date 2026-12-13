@@ -11,13 +11,13 @@ import type { ReactNode } from "react";
 
 import { RouteLink as Link } from "../../NavigationLink.tsx";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
-import { HoverTip } from "../../kit/HoverTip.tsx";
+import { Popover, PopoverSurface } from "../../Popover.tsx";
 import { useBefore } from "../home/use-before.ts";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { Tile } from "../../kit/Tile.tsx";
 import styles from "./ProfileBoard.module.css";
 
-/** The board's column: the page's cards, 920 px wide and centred, inside the kit's own reset. */
+/** The board's column: the page's cards, up to 920 px wide, inside the kit's own reset. */
 export function ProfileBoard({ children, label, busy = false }: Readonly<{
   children: ReactNode;
   label: string;
@@ -153,7 +153,7 @@ function RowName({ coin, holding }: Readonly<{ coin: DesktopPortfolioCoin; holdi
 
 /**
  * Your gain on the row, rolling the digits that changed since the last tick. A coin with no price,
- * or no gain to measure, says so in the drawer's own words, with the reason under the cursor: the
+ * or no gain to measure, says so in the drawer's own words, with a pressable explanation: the
  * same row never explains the same gap two ways.
  */
 function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
@@ -163,7 +163,12 @@ function RowGain({ coin }: Readonly<{ coin: DesktopPortfolioCoin }>) {
   if (gain && text) return <Delta before={before.change} dir={gain.dir} digits flash text={text} tick={gain.tick ?? 0} />;
   const missing = coin.gainMissing ?? {};
   const said = <span className={styles.none}>{missing.text ?? "—"}</span>;
-  return missing.note ? <HoverTip say={missing.note}>{said}</HoverTip> : said;
+  return missing.note ? <Popover.Root>
+    <Popover.Trigger aria-label={"Why is " + coin.symbol + " gain unavailable?"} className={styles.explain}>{said}</Popover.Trigger>
+    <PopoverSurface positioner={{ side: "top", sideOffset: 4 }} popup={{ className: styles.reason }}>
+      <Popover.Title>{missing.note}</Popover.Title>
+    </PopoverSurface>
+  </Popover.Root> : said;
 }
 
 /**

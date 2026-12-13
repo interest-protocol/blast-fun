@@ -20,7 +20,21 @@ import {
   type ClaimTarget,
   type ClaimView,
 } from "./claims";
+import { claimDone, walletClaims } from "./claim-projection";
 import { createClaimRunner } from "./claim-runner";
+
+test("confirming a token claim in one wallet leaves the other wallet eligible", () => {
+  const delivered = new Set<string>();
+  const claims = {
+    available: true, supports: () => true,
+    view: (key: string) => delivered.has(key) ? { state: "done" as const, digest: "receipt" } : { state: "idle" as const },
+    run: (target: ClaimTarget) => { assert.equal(target.expectedWallet, "a"); delivered.add(target.key); },
+  };
+  const first = walletClaims(claims, "a");
+  first.run(saleClaimTarget("claim_tokens", { presale_id: "sale", name: "Lake", symbol: "LAKE", quote_symbol: "SUI" }, "0 SUI"));
+  assert.equal(claimDone(first, "sale", "claim_tokens"), true);
+  assert.equal(claimDone(walletClaims(claims, "b"), "sale", "claim_tokens"), false);
+});
 
 test("a token claim toast names the indexed amount and where it went", () => {
   const target = saleClaimTarget("claim_tokens", { presale_id: "0xlake", name: "Lake", symbol: "LAKE", quote_symbol: "SUI" }, "0 SUI", "440,000,000 LAKE");

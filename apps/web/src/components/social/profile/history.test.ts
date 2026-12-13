@@ -43,8 +43,9 @@ test("a missing page, repeated cursor or viewer switch discards the export", asy
 });
 
 test("CSV records the transfer checkpoint and refuses to mix coverage across pages", async () => {
-  const covered = { ...page(null, "paid"), transfers_through: "85000" };
+  const paid = page(null, "paid");
+  const covered = { ...paid, events: paid.events.map(event => ({ ...event, transfers_from: "78000" })), transfers_through: "85000" };
   const csv = await historyCsv(async () => covered, () => true);
-  assert.ok((await csv.text()).includes('"85000","paid"'));
+  assert.ok((await csv.text()).includes('"78000","85000","paid"'));
   await assert.rejects(historyCsv(async cursor => cursor ? covered : page("older", "first"), () => true), /coverage/);
 });
