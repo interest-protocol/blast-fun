@@ -18,6 +18,8 @@ import { PhoneCoinRow } from "#web/components/blast-ui/blocks/home/phone/PhoneCo
 import { PhoneFilterSheet } from "#web/components/blast-ui/blocks/home/phone/PhoneFilterSheet.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import type { PriceStatus } from "#web/components/blast-ui/service-status.ts";
+import { AudioMenu } from "#web/components/blast-ui/AudioMenu.tsx";
+import { useSoundSwitch } from "../settings/use-sound-switch";
 import { PhoneHeader } from "#web/components/blast-ui/blocks/home/phone/PhoneHeader.tsx";
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
 import { PhoneProfileMenu } from "#web/components/blast-ui/blocks/home/phone/PhoneProfileMenu.tsx";
@@ -291,10 +293,11 @@ function PhoneScreen({ home, children, priceStatus, ticker, pill, sheet, filter,
     home.openTab(tab);
   };
   const signIn = useOpenSignIn();
+  const setSound = useSoundSwitch();
   return <div className={styles.screen} data-kit="" data-phone-home="">
     <KitDefs />
     <PhoneHeader
-      status={<ServiceStatus corner prices={priceStatus} />}
+      status={<><ServiceStatus corner prices={priceStatus} /><AudioMenu onToggle={setSound} /></>}
       homeHref={HOME_PATH} onSignIn={signIn} onWallet={() => { if (!switchingWallet) openWallet(); }}
       accountState={accountState} switchingWallet={switchingWallet}
       walletSwitcher={<HomeWalletSwitcher activeWallet={activeWallet} />}

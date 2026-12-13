@@ -15,7 +15,9 @@
  */
 
 import { keyPressSignal, ownSignal, pointerPressSignal, type FeelNode, type FeelSignal } from "./feel-cues.ts";
-import { FeelGate, gatedPlay, isCurveTrade, type FeelPlayOptions } from "./feel-gate.ts";
+import { soundMix } from "./sound-mix.ts";
+import { accepts, performanceSignal, type Pack } from "./sound-packs.ts";
+import { FeelGate, type FeelPlayOptions } from "./feel-gate.ts";
 import type { FeelEventTarget, FeelScope } from "./feel-scope.ts";
 import { followSoundEnabled, touchAudioDevice } from "./feel-sound-pref.ts";
 import { FeelSynth, type FeelAudioContextFactory } from "./feel-synth.ts";
@@ -105,6 +107,7 @@ export type FeelAudio = Readonly<{
   /** One cue through the gate: silent while sound is off, before a gesture, while hidden, or over a cap. */
   play: (signal: FeelSignal, options?: FeelPlayOptions) => void;
   preview: () => void;
+  audition: (pack: Pack, signals: readonly FeelSignal[]) => void;
   /** Stops following the flag and closes the audio context. The listeners go with the host's scope. */
   dispose: () => void;
 }>;
@@ -114,7 +117,7 @@ export type FeelAudio = Readonly<{
  * sound flag synchronously (`followSoundEnabled`), one gate in front of it,
  * and the delegated cue listeners. Every cue on the page — the listeners',
  * and every `play` a surface makes through the provider — goes through
- * `gatedPlay`, which drops it while the synth is off; the synth builds or
+ * the same gate, which drops it while the synth is off; the synth builds or
  * resumes an audio context only from a cue it plays. So while the flag is off
  * nothing sounds and no audio context is created or resumed.
  */
@@ -122,6 +125,15 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
   const synth = new FeelSynth(host.audioContext);
   const unfollow = followSoundEnabled((enabled) => synth.setEnabled(enabled));
   const gate = new FeelGate(host.now, host.visible);
+  const play = (signal: FeelSignal, options?: FeelPlayOptions) => {
+    // Never queue a wallet result on a suspended clock.
+    if (!synth.enabled || !synth.running) return;
+    const touch = touchAudioDevice();
+    const mix = soundMix.get();
+    if (!accepts(mix, signal, touch)) return;
+    const cue = performanceSignal(signal, touch);
+    if (gate.admit(cue, cue === signal ? options : { ...options, personal: true })) synth.play(cue, mix.pack);
+  };
   mountFeelCues({
     target: host.target,
     scope: host.scope,
@@ -129,27 +141,20 @@ export function startFeelAudio(host: FeelAudioHost): FeelAudio {
       gate.gesture();
       if (host.visible()) synth.wake();
     },
-    play: (signal) => {
-      if (synth.running && !touchAudioDevice()) gatedPlay(synth, gate, signal);
-    },
+    play,
   });
   return {
-    play: (signal, options) => {
-      // Ignore a result delivered while the wallet or OS has interrupted audio.
-      // Scheduling on the suspended clock would replay it on the next gesture.
-      if (!synth.running) return;
+    play,
+    audition: (pack, signals) => {
+      if (!host.visible()) return synth.stopPreview();
       const touch = touchAudioDevice();
-      if (touch && (signal.kind === "buy" || signal.kind === "sell")) {
-        gatedPlay(synth, gate, { kind: signal.kind === "buy" ? "curve-buy" : "curve-sell" }, { ...options, personal: true });
-        return;
-      }
-      if (!touch || isCurveTrade(signal)) gatedPlay(synth, gate, signal, options);
+      synth.audition(pack, signals.map(signal => performanceSignal(signal, touch)));
     },
     preview: () => {
       gate.gesture();
       if (!host.visible()) return;
       synth.wake();
-      gatedPlay(synth, gate, { kind: touchAudioDevice() ? "curve-buy" : "tap" }, { personal: true });
+      play({ kind: touchAudioDevice() ? "buy" : "tap" }, { personal: true });
     },
     dispose: () => {
       unfollow();

@@ -40,6 +40,7 @@ import { browserAudioContext, type FeelAudioContextFactory } from "./feel-synth.
  */
 
 export type FeelContextValue = Readonly<{
+  audition: FeelAudio["audition"];
   /** Whether sound is on for this device. */
   soundEnabled: boolean;
   /** Turns sound on or off and remembers it. Turning it on confirms with one tap. */
@@ -66,6 +67,7 @@ export type FeelContextValue = Readonly<{
 const NO_SCOPE: RefObject<FeelScope | null> = { current: null };
 
 const INERT: FeelContextValue = Object.freeze({
+  audition: () => undefined,
   soundEnabled: false,
   setSoundEnabled: () => undefined,
   play: () => undefined,
@@ -151,9 +153,13 @@ export function FeelProvider({
     if (enabled) audioRef.current?.preview();
   }, []);
 
+  const audition = useCallback<FeelAudio["audition"]>((pack, signals) => {
+    audioRef.current?.audition(pack, signals);
+  }, []);
+
   const value = useMemo<FeelContextValue>(
-    () => ({ soundEnabled, setSoundEnabled: set, play, motion: !reducedMotion, provided: true, scopeRef }),
-    [soundEnabled, set, play, reducedMotion],
+    () => ({ soundEnabled, setSoundEnabled: set, play, audition, motion: !reducedMotion, provided: true, scopeRef }),
+    [soundEnabled, set, play, audition, reducedMotion],
   );
 
   return <FeelContext value={value}>{children}</FeelContext>;

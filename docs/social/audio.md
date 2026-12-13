@@ -1,6 +1,14 @@
 # Blast web audio
 
-On a phone, open Settings from the profile menu, then open Feel. Sound starts off. Switching it on plays one rising tick. On desktop, the speaker beside Search opens the Audio menu and effects start on. Both controls remember the same choice. Phone effects are limited to the opt-in tick, live market trades and personal trade confirmations. Desktop controls and other desktop actions follow the table below. An independently opened Blast tab starts with background music off. Once on, it continues through in-app navigation and while the reader uses another tab. The tab remembers the setting on reload. If the browser blocks autoplay, the music starts at the next click, tap or key press that allows playback.
+Open Sound from the speaker in the desktop dock or phone Home header. Touch devices can also open it in Settings under Feel. The Home sound shortcut toggles effects. Music is independent.
+
+Choose Classic (the original), Velvet (mallets), Arcade (stepped notes) or Turbo (bass). Selecting a set saves it and previews buy, sell, click and movement in order. A play button tests its own sounds, even while muted. Previews never submit actions, change the master switch or use a live trade’s sound budget. A new preview interrupts the last one.
+
+Sound effects start on for desktop and off for touch. The master choice follows the existing account preference. The set and seven switches stay on this device. Touch starts with only My buys, My sells and Market trades selected. Clicks includes switches and follows. Movement includes menus, sheets and page changes. Alerts covers notifications and errors. Rewards covers commitments, claims and milestones.
+
+Cozy Vinyl Groove starts off in an independent tab. Opening the mixer does not fetch audio. Turning music on loads the track, loops it across in-app navigation and keeps playing while the tab is hidden. Reloading the tab restores the choice. If autoplay is blocked, the next eligible gesture starts it.
+
+The table describes Classic when the relevant channel is enabled.
 
 | Page or surface | Action | Sound |
 | --- | --- | --- |

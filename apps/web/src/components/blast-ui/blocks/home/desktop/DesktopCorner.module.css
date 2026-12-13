@@ -27,7 +27,3 @@
 
 /* Repeated class: kit.css sizes `.k-ib.xs` at 32 px under `[data-blast-ui]`. */
 .corner.corner :global(.k-ib.xs) { --s: 1.75rem; }
-
-/* The board's range keeps the browser's own colours; app-wide input styles would repaint it. */
-.volume.volume.volume input { color-scheme: light; color: revert; background-color: revert; border-color: revert; }
-.soundRow.soundRow.soundRow { grid-template-columns: minmax(0, 1fr) auto; }

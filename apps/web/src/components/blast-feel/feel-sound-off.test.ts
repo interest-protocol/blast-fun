@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { parseMix, saveMix, soundMix } from "./sound-mix.ts";
+import { PACKS, packVoices } from "./sound-packs.ts";
 import type { FeelNode, FeelSignal } from "./feel-cues.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
 import { startFeelAudio } from "./feel-mount.ts";
@@ -137,6 +139,7 @@ function page(stored: Readonly<Record<string, string>> = {}, reducedMotion = fal
     matchMedia: (query: string) => ({ matches: query.includes("pointer") ? phone : reducedMotion }),
   };
   resetSoundEnabledCache();
+  soundMix.forget(false);
   const { log, factory } = recorder();
   const events = listening();
   const scope = new FeelScope(NO_TIMERS);
@@ -299,4 +302,51 @@ test("phone opt-in previews once, market notes are capped, own confirmations are
   reload.audio.play({ kind: "curve-buy" });
   assert.equal(reload.log.notes, 1);
   reload.close();
+});
+
+test("the mixer separates phone confirmations from market ticks and remembers opt-ins", () => {
+  const rig = page({ "blast.sound": "true" }, false, true);
+  saveMix({ pack: "Velvet", channels: { buy: false, market: false, move: true } });
+  soundMix.forget(false);
+  rig.events.emit("pointerup", { pointerType: "touch", button: 0, target: null });
+  rig.audio.play({ kind: "buy" });
+  rig.audio.play({ kind: "curve-big-buy" });
+  rig.audio.play({ kind: "curve-sell" });
+  rig.audio.play({ kind: "tap" });
+  assert.equal(rig.log.notes, 0);
+  rig.audio.play({ kind: "sell" });
+  assert.equal(rig.log.notes, 2, "Velvet phone sell, despite muted public trades");
+  rig.audio.play({ kind: "navigate" });
+  assert.equal(rig.log.notes, 4, "movement was explicitly enabled");
+  rig.close();
+});
+
+test("previewing while muted leaves live effects silent and does not spend the trade budget", () => {
+  const rig = page({ "blast.sound": "false" });
+  rig.audio.audition("Arcade", [{ kind: "buy" }]);
+  assert.equal(rig.log.notes, 3);
+  rig.events.emit("pointerdown", { button: 0, target: node(["button"]) });
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 3);
+  setSoundEnabled(true);
+  rig.audio.play({ kind: "buy" });
+  assert.equal(rig.log.notes, 5);
+  assert.equal(rig.log.built, 1);
+  rig.close();
+});
+
+test("malformed preferences fall back and every pack has a distinct buy, sell, click and move", () => {
+  assert.deepEqual(parseMix("{"), { pack: "Classic", channels: {} });
+  assert.deepEqual(parseMix('{"pack":"missing","channels":{"buy":"no","move":false}}'), { pack: "Classic", channels: { move: false } });
+  for (const kind of ["buy", "sell", "tap", "navigate"] as const) {
+    const sounds = PACKS.map(pack => JSON.stringify(packVoices(pack, { kind })));
+    assert.equal(new Set(sounds).size, PACKS.length);
+  }
+  for (const signal of EVERY_SIGNAL) {
+    for (const pack of PACKS) {
+      for (const v of packVoices(pack, signal)) {
+        assert.ok(v.hz > 0 && v.durationMs > 6 && v.gain > 0 && v.gain <= 0.35);
+      }
+    }
+  }
 });
