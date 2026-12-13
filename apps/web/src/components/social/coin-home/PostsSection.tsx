@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import clsx from "clsx";
@@ -67,11 +68,11 @@ function WorkspacePostRow({ item, summary, nowMs, onRead, assetAction }: Readonl
   return <li className={styles.item} data-workspace-post={item.entry_id}>
     <article className={clsx(styles.row, styles.postCols, styles.workspacePost)}>
       <PostAuthor handle item={item} />
-      <button className={clsx(styles.postSummary, styles.workspaceRead)} type="button" onClick={onRead} aria-label={`Read post ${item.entry_id}`}>
+      <ButtonBase className={clsx(styles.postSummary, styles.workspaceRead)} onClick={onRead} aria-label={`Read post ${item.entry_id}`}>
         {item.pinned ? <small>Pinned by Blast</small> : null}
         <span>{summary}{item.presale ? ` · ${item.presale.symbol}` : ""}{item.presale?.verified_team ? <>{"\u00a0"}<CoinVerifiedMark size="sm" /></> : null}</span>
         {item.why ? <small>{item.why.text}</small> : null}
-      </button>
+      </ButtonBase>
       <time className={styles.postWhen} dateTime={new Date(item.occurred_at_ms).toISOString()} title={new Date(item.occurred_at_ms).toUTCString()}>{ago(item.occurred_at_ms, nowMs)}</time>
       {assetAction ? <div className={styles.workspaceAsset}>{assetAction}</div> : null}
     </article>

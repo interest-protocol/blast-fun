@@ -2,7 +2,7 @@ import type { KitExample } from "../../../kit/catalog/example.ts";
 import type { DesktopCoin } from "./coin.ts";
 import { WORST_COINS } from "./DesktopCoinRow.example.tsx";
 import { EDGE_COINS, GRADUATED_LANE, GRADUATING_LANE, NEW_GRID, PICTURE_CARD_HELD, PICTURE_CARD_STATES } from "./example-coins.ts";
-import { GridExample } from "./example-home.tsx";
+import { GridExample } from "./example-lanes.tsx";
 
 /** The worst coins as grid cards: creator handles at their limits, a picture that 404s, no day line. */
 const WORST_CARDS: readonly DesktopCoin[] = WORST_COINS.map((coin, n) => ({

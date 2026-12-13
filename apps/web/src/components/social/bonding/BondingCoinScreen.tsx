@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -246,7 +247,7 @@ function PoolMarketPrice({ coinType, streamed, streamJoining, ...price }: Omit<P
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
   if (!view.curve || !view.inputs) return null;
-  return <section className={`${styles.card} ${styles.progressCard} ${styles.marketStats}`} aria-label="Launch progress">
+  return <section className={clsx(styles.card, styles.progressCard, styles.marketStats)} aria-label="Launch progress">
     <RaiseProgress view={view} tradeId={tradeId} />
     {children}
   </section>;
@@ -634,7 +635,7 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated ? overview : null}
       pressure={<CoinPressure view={view} streamed={streamed} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
     {!chart || !graduated ? overview : null}
-    {phoneProgress && facts ? <div className={`${styles.card} ${styles.progressFacts}`}>{facts}</div> : null}
+    {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
     {activity}
   </>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { LOGO_GUIDE } from "#web/components/social/create/create-field-model.ts";
 
 import { splitShades } from "./create-colors.ts";
@@ -34,7 +35,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, type CreateState } from "./create-store";
 import { DoneIcon, LockIcon, UploadIcon } from "./create-icons";
 import { CloseIcon } from "#web/components/blast-ui/Icons.tsx";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { draftMoney, draftShort, draftTarget, quoteAffix } from "./create-money";
 import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrSeg, CrSwitch, FoldList, FoldSection, PhoneCoverGuide, SplitSummary, useFold, type Fold } from "./fields";
 import { COVER_GUIDE, coverHint, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
@@ -199,12 +200,12 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
     <Card className="cr-token" id="token" title="Coin">
       <div className={cx("cr-ident")}>
         <div className={cx("cr-logo-col")}>
-          <button aria-label={logo ? "Replace logo" : "Upload logo"} className={cx("cr-logo")} data-cr-upload="" onClick={() => fileInput.current?.click()} type="button">
+          <ButtonBase aria-label={logo ? "Replace logo" : "Upload logo"} className={cx(createSlots.logo)} data-cr-upload="" onClick={() => fileInput.current?.click()}>
             <CoinMark draft={{ name: "" }} logo={logo} size="s112" />
             <span aria-hidden="true" className={cx("cr-logo-badge")}>
               <UploadIcon />
             </span>
-          </button>
+          </ButtonBase>
           <FileField accept="image/png,image/jpeg,image/webp" hidden onChange={pick} ref={fileInput} />
           <span aria-hidden="true" className={cx("cr-logo-title")}>{logo ? "Replace logo" : "Upload logo"}</span>
           <span className={cx("cr-logo-note")}>{LOGO_GUIDE}</span>
@@ -227,7 +228,7 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
         </CrField>
       </div>
       <div className={cx("cr-disclosure-group")}>
-        <DisclosureButton aria-controls={`${ids}-advanced`} aria-expanded={advanced.open} className={cx("cr-disclosure")} onClick={advanced.toggle}>
+        <DisclosureButton aria-controls={`${ids}-advanced`} aria-expanded={advanced.open} className={cx(createSlots.disclosure)} onClick={advanced.toggle}>
           <span>Advanced <span className={cx("cr-disclosure-note")}>· {draft.decimals} decimals</span></span>
         </DisclosureButton>
         <Collapse id={`${ids}-advanced`} open={advanced.open}>
@@ -345,7 +346,7 @@ function LinksField({ form }: Readonly<{ form: Form }>) {
   );
   return (
     <div className={cx("cr-disclosure-group cr-g")} data-sec="links" id="cr-links" tabIndex={-1}>
-      <DisclosureButton aria-controls={`${ids}-links`} aria-expanded={disclosure.open} className={cx("cr-disclosure")} onClick={disclosure.toggle}>
+      <DisclosureButton aria-controls={`${ids}-links`} aria-expanded={disclosure.open} className={cx(createSlots.disclosure)} onClick={disclosure.toggle}>
         <span>Links <span className={cx("cr-disclosure-note")}>· Optional</span></span>
       </DisclosureButton>
       <Collapse id={`${ids}-links`} open={disclosure.open}>
@@ -374,7 +375,7 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
         <TextArea
           aria-describedby={[bad ? "cr-error-tagline" : null, `${ids}-tag-help`].filter(Boolean).join(" ")}
           aria-invalid={bad || undefined}
-          className={cx("cr-desc")}
+          className={cx(createSlots.description)}
           data-f="tagline"
           id={`${ids}-tag`}
           maxLength={CREATE_TAGLINE_MAX * 2}
@@ -728,7 +729,7 @@ function VestingFields({ form, path, row, scope, fromClaim = false }: Readonly<{
             <CrField htmlFor={`${vestId}-${field}`} key={field} label={label}>
               <div className={cx("cr-unit")}>
                 <Field className="cr-xs" form={form} id={`${vestId}-${field}`} label={`${accessible}, in ${unit}`} path={`${path}.${field}`} type="int" />
-                <SelectField aria-label={`${accessible} unit`} className={cx("cr-unit-select")} size="lg" data-f={`${path}.${unitField}`} onChange={(event) => createStore.edit((draft) => setPath(draft, `${path}.${unitField}`, event.currentTarget.value))} value={unit}>
+                <SelectField aria-label={`${accessible} unit`} className={cx(createSlots.unitSelect)} size="lg" data-f={`${path}.${unitField}`} onChange={(event) => createStore.edit((draft) => setPath(draft, `${path}.${unitField}`, event.currentTarget.value))} value={unit}>
                   {vestingUnitOptions(unit).map((option) => <option key={option} value={option}>{option}</option>)}
                 </SelectField>
               </div>
@@ -774,7 +775,7 @@ function BuyerVesting({ form }: Readonly<{ form: Form }>) {
         </span>
         <CrSwitch checked={row.vest} controls={disclosureId} describedBy={form.shown("buyer_vesting.vest") ? "cr-error-buyer_vesting.vest" : undefined} label="Presale buyers vesting" onChange={(vest) => createStore.edit((draft) => setPath(draft, "buyer_vesting.vest", vest))} path="buyer_vesting.vest" />
       </div>
-      <Collapse className={cx("cr-buyer-schedule")} id={disclosureId} open={row.vest}>
+      <Collapse className={cx(createSlots.buyerSchedule)} id={disclosureId} open={row.vest}>
         <VestingFields form={form} fromClaim path="buyer_vesting" row={row} scope="Presale buyers" />
       </Collapse>
     </div>
@@ -834,7 +835,7 @@ function Recipients({ form, list, lead, colors }: Readonly<{ form: Form; list: R
               {fees ? <span className={cx("cr-fee-total")}>{totalFeeShare(row.bps, form)}</span> : null}
               {!fees && "vest" in row ? <RecipientVesting form={form} path={`${list}.${index}.vest`} row={row} scope={scope} /> : null}
               {self ? null : (
-                <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx("cr-x")} onClick={() => remove(index)} title="Remove">
+                <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)} title="Remove">
                   <CloseIcon strokeWidth="2" />
                 </IconButton>
               )}
@@ -1063,12 +1064,12 @@ function RaiseCoinField({ form }: Readonly<{ form: Form }>) {
       label="Raised in"
     >
       {quotes.length === 1 && !quoteProblem ? (
-        <span aria-label={`Raised in ${quoteSymbol(draft)}`} className={cx("cr-quote")}><QuoteMark symbol={quoteSymbol(draft)} />{quoteSymbol(draft)}</span>
+        <span role="img" aria-label={`Raised in ${quoteSymbol(draft)}`} className={cx("cr-quote")}><QuoteMark symbol={quoteSymbol(draft)} />{quoteSymbol(draft)}</span>
       ) : (
         <DisclosureButton
           aria-haspopup="dialog"
           aria-label={quoteProblem ? "Choose an available raise coin" : `Raised in ${quoteSymbol(draft)}. Change`}
-          className={cx("cr-quote")}
+          className={cx(createSlots.quote)}
           data-cr-quote=""
           data-f="quote_type"
           disabled={quotes.length === 0}

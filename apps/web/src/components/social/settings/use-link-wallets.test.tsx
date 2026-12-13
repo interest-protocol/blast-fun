@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -31,7 +32,7 @@ test("Settings offers a retry when wallet discovery throws during subscription",
   t.after(() => act(async () => root.unmount()));
   function Probe() {
     const { wallets, retry } = useLinkWallets(true);
-    if (wallets === "unavailable") return <button onClick={retry}>Try again</button>;
+    if (wallets === "unavailable") return <ButtonBase onClick={retry}>Try again</ButtonBase>;
     return <p>{wallets === null ? "Looking for wallets" : "Wallet list ready"}</p>;
   }
 

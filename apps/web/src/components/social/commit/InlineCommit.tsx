@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -154,7 +155,7 @@ function CommitReadNotice({ notice, purchase, onRetry }: Readonly<{ notice: { st
     <div className={purchase ? styles.purchaseBody : undefined}>
       <div className={styles.readNotice}>
         <p role="status">{notice.message}</p>
-        <button className="btn btn-quiet" onClick={onRetry} type="button">Retry</button>
+        <ButtonBase look="quiet" onClick={onRetry}>Retry</ButtonBase>
       </div>
     </div>
     {purchase ? <div className={styles.purchaseFooter}><p>Commitments can’t be withdrawn before close.</p><Button className={styles.primary} disabled size="lg" variant="primary">Presale terms unavailable</Button></div> : null}

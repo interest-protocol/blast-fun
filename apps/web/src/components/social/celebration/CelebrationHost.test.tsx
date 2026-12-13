@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toast as sonner } from "sonner";
@@ -35,7 +36,7 @@ test("live migrations never lock the page, steal focus, or reopen after dismissa
     await act(async () => root.render(
       <ShellPortfolioProvider value={{ ...NO_SHELL_PORTFOLIO, refresh: () => refreshed++ }}>
         <ToastProvider>
-          <button id="page-action" onClick={() => clicks++}>Keep browsing</button>
+          <ButtonBase id="page-action" onClick={() => clicks++}>Keep browsing</ButtonBase>
           <CelebrationHost />
         </ToastProvider>
       </ShellPortfolioProvider>,

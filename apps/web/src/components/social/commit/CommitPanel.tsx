@@ -1,4 +1,5 @@
 "use client";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { atomsToField, parseAtoms } from "#web/components/social/trade/trade-ticket.ts";
 
 import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
@@ -415,7 +416,7 @@ function AmountPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, 
   const coin = heldCoin ? { ...heldCoin, atoms: maxWithdrawAtoms(heldCoin, walletFee === "sponsored" ? "sponsored" : "wallet") } : null;
   if (routed && coin) {
     return SELL_PRESETS.map(([preset, label]) => (
-      <button className={styles.preset} disabled={busy || (preset === "max" && !signedIn)} key={preset} onClick={() => onPick(preset === "max" ? atomsText(coin.atoms, coin.decimals) : sellPresetAmount(preset, coin).typed)} type="button">{label}</button>
+      <ButtonBase className={styles.preset} disabled={busy || (preset === "max" && !signedIn)} key={preset} onClick={() => onPick(preset === "max" ? atomsText(coin.atoms, coin.decimals) : sellPresetAmount(preset, coin).typed)}>{label}</ButtonBase>
     ));
   }
   return commitPresets(input).map((preset) => {
@@ -424,17 +425,16 @@ function AmountPresets({ coin: heldCoin, routed, busy, signedIn, input, onPick, 
     const pressed = maxCoin ? maxCoin.atoms > 0n && parseAtoms(input.typed, maxCoin.decimals) === maxCoin.atoms : preset.pressed;
     const amount = maxCoin ? atomsText(maxCoin.atoms, maxCoin.decimals) : String(presetAmount(preset.value, input));
     return (
-      <button
+      <ButtonBase
         aria-label={preset.ariaLabel ?? undefined}
         aria-pressed={pressed}
         className={styles.preset}
         disabled={busy || (isMax && !signedIn)}
         key={preset.value}
         onClick={() => onPick(amount)}
-        type="button"
       >
         {preset.label}
-      </button>
+      </ButtonBase>
     );
   });
 }
@@ -527,7 +527,7 @@ function CommitBalance({ balance, coin }: Readonly<{ balance: string; coin?: Wal
   const exact = groupedExact(value, coin.decimals);
   const compact = groupedExact(value, Math.min(coin.decimals, 4), "floor");
   const displayed = coin.atoms > BigInt(0) && compact === "0" ? "<0.0001" : compact;
-  return <span className={styles.balance} aria-label={`Balance ${exact === compact || compact === "0" ? "" : "approximately "}${displayed} ${coin.symbol}`}>Balance {exact === compact || compact === "0" ? "" : "≈ "}{displayed} {coin.symbol}</span>;
+  return <span className={styles.balance} role="group" aria-label={`Balance ${exact === compact || compact === "0" ? "" : "approximately "}${displayed} ${coin.symbol}`}>Balance {exact === compact || compact === "0" ? "" : "≈ "}{displayed} {coin.symbol}</span>;
 }
 
 export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0]) {
@@ -640,15 +640,15 @@ function CommitPurchaseOptions({ controls }: Readonly<{ controls: ReturnType<typ
   const close = () => setOpen(false);
   return <>
     <div className={styles.compactDetails}>
-      <button aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("allocation"); setOpen(true); }} type="button">Allocation details <span aria-hidden="true">→</span></button>
-      <button aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("message"); setOpen(true); }} type="button">{why ? "Edit message" : "Add a message"} <span className="sr-only">Optional</span><span aria-hidden="true">→</span></button>
+      <ButtonBase aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("allocation"); setOpen(true); }}>Allocation details <span aria-hidden="true">→</span></ButtonBase>
+      <ButtonBase aria-haspopup="dialog" disabled={busy} onClick={() => { setKind("message"); setOpen(true); }}>{why ? "Edit message" : "Add a message"} <span className="sr-only">Optional</span><span aria-hidden="true">→</span></ButtonBase>
     </div>
     <Sheet initialFocus={kind === "message" ? () => document.getElementById(whyId) : undefined} labelledBy={titleId} onRequestClose={close} open={open}>
       <SheetClose onClick={close} />
       <SheetHeading id={titleId} title={kind === "message" ? "Add a message" : "Allocation details"} />
       {kind === "message" ? <>
         <CommitWhy why={why} whyError={whyError} whyId={whyId} hintId={hintId} length={length} busy={busy} setWhy={setWhy} />
-        <button className="btn btn-quiet btn-block" onClick={close} type="button">Done</button>
+        <ButtonBase look="wideQuiet" onClick={close}>Done</ButtonBase>
       </> : <>
         <CommitTermsList compact controls={controls} tokens="—" fill={fill} />
         <p className={styles.context}>Final allocation is set at close.</p>

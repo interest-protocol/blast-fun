@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { useContext } from "react";
 import { createPortal } from "react-dom";
 import { CoinWorkspaceLayout } from "./WorkspaceLayout";
@@ -20,7 +21,7 @@ import { previewLayout, readWorkspacePreview, workspacePreview } from "./workspa
 export function WorkspacePending({ snapshot, boot = false }: Readonly<{ snapshot?: WorkspaceV1; boot?: boolean }>) {
   const toolbarTarget = useContext(WorkspaceToolbarTarget);
   const { preview, focus, dataOpen, count } = pendingView(snapshot, boot);
-  return <div className={styles.content} aria-busy="true" aria-label="Opening saved workspace">
+  return <div className={styles.content} aria-busy="true" role="status" aria-label="Opening saved workspace">
     {toolbarTarget && <>
       {/* Before the saved workspace is read, Recent is assumed present, so a returning viewer's search never moves right. */}
       {createPortal(<ToolbarSkeleton saved={preview?.saved ?? true} />, toolbarTarget)}
@@ -74,15 +75,15 @@ export function StripSkeleton() {
 export function ToolbarSkeleton({ saved }: Readonly<{ saved: boolean }>) {
   return <div className={styles.toolbar} data-pending-toolbar="">
     <div className={styles.panelTools}>
-      <SkeletonBox className={`${styles.pendingTool} ${styles.pendingCoin}`} />
-      {saved && <span data-pending-saved=""><SkeletonBox className={`${styles.pendingTool} ${styles.pendingSaved}`} /></span>}
+      <SkeletonBox className={clsx(styles.pendingTool, styles.pendingCoin)} />
+      {saved && <span data-pending-saved=""><SkeletonBox className={clsx(styles.pendingTool, styles.pendingSaved)} /></span>}
     </div>
-    <SkeletonBox className={`${styles.pendingTool} ${styles.pendingSearch}`} />
+    <SkeletonBox className={clsx(styles.pendingTool, styles.pendingSearch)} />
     <span className={styles.toolbarSpacer} />
-    <SkeletonBox className={`${styles.pendingTool} ${styles.pendingPortfolio}`} />
-    <SkeletonBox className={`${styles.pendingTool} ${shellStyles.accountBalance}`} />
-    <SkeletonBox className={`${styles.pendingTool} ${styles.pendingLayout}`} />
-    <SkeletonBox className={`${styles.pendingTool} ${styles.pendingIcon}`} />
+    <SkeletonBox className={clsx(styles.pendingTool, styles.pendingPortfolio)} />
+    <SkeletonBox className={clsx(styles.pendingTool, shellStyles.accountBalance)} />
+    <SkeletonBox className={clsx(styles.pendingTool, styles.pendingLayout)} />
+    <SkeletonBox className={clsx(styles.pendingTool, styles.pendingIcon)} />
   </div>;
 }
 

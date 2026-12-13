@@ -1,3 +1,5 @@
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./AvatarBall.example.module.css";
 import { AvatarBall } from "./AvatarBall.tsx";
@@ -16,7 +18,7 @@ const examples: KitExample[] = [
     render: () => (
       <div className={styles.phoneTicker}>
         {/* The board's sticky header sits above the ticker; its glass fade covers the ticker's top 20 px. */}
-        <header className={`bar ${styles.bar}`} />
+        <header className={clsx("bar", styles.bar)} />
         <a aria-label="Rho bought 37.5 SUI of Stone Cut. Open STONE" className="tk-hit press" href="#stone">
           <span className="tk">
             <span aria-hidden="true" className="tk-in">
@@ -44,7 +46,7 @@ const examples: KitExample[] = [
           <span aria-hidden="true" className="tk-in">
             <AvatarBall name="Mira" place="ticker" tone="buyer-rose" />
             <span className="tk-tx"><b className="tk-who"><span>Mira</span></b> <span>bought</span> <b className="num tk-amt"><span>37.5 SUI</span></b></span>
-            <Tile className="tk-c" size="xs" symbol="STONE" tone="cyan" />
+            <Tile className={kitSlots.tickerCoin} size="xs" symbol="STONE" tone="cyan" />
             <b className="tk-t"><span>STONE</span></b>
           </span>
         </a>

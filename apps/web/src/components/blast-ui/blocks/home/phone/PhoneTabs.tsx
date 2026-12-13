@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Tabs } from "@base-ui/react/tabs";
 import { useLayoutEffect, useRef } from "react";
 
@@ -94,7 +96,7 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
   return (
     <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
       <Tabs.Root className="mn-row" onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
-        <Tabs.List aria-label="Home lists" className={`mn-tabs ${styles.tabs}`} ref={list}>
+        <Tabs.List aria-label="Home lists" className={clsx("mn-tabs", styles.tabs)} ref={list}>
           {tabs.map((id) => {
             const dot = id !== tab && !!unread?.[id];
             return (
@@ -122,7 +124,7 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
             aria-expanded={filter.open}
             aria-haspopup="dialog"
             aria-label={filter["aria-label"]}
-            className="hm-flt"
+            className={kitSlots.filterButton}
             dot={filter.on}
             onClick={onFilter}
             size="sm"

@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pick } from "../../coin-home/HomeControls";
 import { DelayedNote, LoadFailed, NothingHere, RefreshFailed } from "./DataStates";
@@ -328,7 +329,7 @@ function ActivityRow({
               </>
             ) : (
               <InspectValue label="wallet address" value={actor.address}>
-                <span className={`${styles.actor} mono`}>{actor.short}</span>
+                <span className={clsx(styles.actor, "mono")}>{actor.short}</span>
               </InspectValue>
             )}
           </span>
@@ -397,7 +398,7 @@ function ActivityWhat({ event }: Readonly<{ event: HomeActivityStreamEvent }>) {
         </InspectValue>
       )}
       {coin.presale_id !== null && SUI_OBJECT_ID_PATTERN.test(coin.presale_id) ? (
-        <CoinPageLink className={`${rowStyles.coinLink} ${styles.coin}`} presaleId={coin.presale_id} symbol={coin.symbol}>
+        <CoinPageLink className={clsx(rowStyles.coinLink, styles.coin)} presaleId={coin.presale_id} symbol={coin.symbol}>
           {chip}
         </CoinPageLink>
       ) : (

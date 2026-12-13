@@ -1,11 +1,12 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useState } from "react";
 
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
-import { RocketIcon } from "../feed-ui/icons";
+import { RocketIcon } from "../feed-ui/FeedIcons";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { reactionErrorMessage } from "../viewer-state-client";
 import { useViewerReactions, useViewerReactionsAtRead, useViewerStateStore } from "../ViewerState";
@@ -88,7 +89,7 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
   }
 
   return (
-    <button
+    <ButtonBase
       aria-label={label}
       aria-pressed={pressed}
       className={className}
@@ -96,10 +97,9 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
         if (event.animationName.includes("launch")) setLaunching(false);
       }}
       onClick={toggle}
-      type="button"
     >
       <RocketIcon />
       {number}
-    </button>
+    </ButtonBase>
   );
 }

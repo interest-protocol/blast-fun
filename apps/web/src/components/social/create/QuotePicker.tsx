@@ -6,9 +6,9 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
 
-import { SearchIcon } from "../coins/icons";
+import { SearchIcon } from "../coins/CoinPickerIcons";
 import { CheckIcon } from "./create-icons";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import { QuoteMark } from "./QuoteMark";
 import { quoteDisplaySymbol, quoteGroups, quoteListSearchable, quoteNoMatch, quoteRowStep, quoteSubtitle } from "./quote-coins";
 
@@ -73,7 +73,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
   return (
     <>
       {searchable ? (
-        <FieldGroup className={cx("qp-search")}>
+        <FieldGroup className={cx(createSlots.quoteSearch)}>
           <span aria-hidden="true"><SearchIcon /></span>
           <TextField
             aria-label="Search coins"
@@ -108,7 +108,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
                     // A coin it cannot pick stays focusable: the row carries the
                     // reason, and a `disabled` button cannot be reached to read it.
                     focusableDisabled
-                    className={cx("qp-row")}
+                    className={cx(createSlots.quoteRow)}
                     data-q={quote.symbol}
                     key={quote.quote_type}
                     onClick={() => {

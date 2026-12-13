@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 import type { MouseEvent, ReactNode } from "react";
@@ -88,7 +89,7 @@ export function HotCoins({ coins, onOpen, onChoose, title = "Hot", option }: Hot
             {hasSpark(coin.spark) ? <Sparkline form="card-body" trend={coin.sparkTrend} values={coin.spark} /> : null}
           </span>
           <span className={styles.figures}>
-            <span className={`num ${styles.value}`}>{coin.value ?? ""}</span>
+            <span className={clsx("num", styles.value)}>{coin.value ?? ""}</span>
             {coin.change ? <Delta dir={coin.change.dir} text={coin.change.text} /> : null}
           </span>
         </Card>

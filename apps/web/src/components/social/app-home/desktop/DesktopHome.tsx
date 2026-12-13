@@ -230,7 +230,7 @@ export function DesktopHome({ home, initial, nowMs: serverNowMs, trading, live: 
         items={railItems} more={[]} notificationsHref={NOTIFICATIONS_PATH} profileHref={null} />
     </div>
     <div className={styles.column}>
-      <main className={`gut ${styles.gut}`}>
+      <main className={clsx("gut", styles.gut)}>
         <h1 className="vh">Home</h1>
         <section aria-label="Lists" className={styles.lists}>
           <div className={styles.kit} data-kit="">

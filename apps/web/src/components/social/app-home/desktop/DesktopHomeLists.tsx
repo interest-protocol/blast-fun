@@ -4,6 +4,7 @@
  * The desktop Home's lists: Launches (the three live lanes, or one lane's cards) and Trending (with
  * its Following chip). Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
+import clsx from "clsx";
 import { useMemo, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -244,7 +245,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
     const display = laneDisplay(lane, status, board, personal, cards.length);
     const state = gridState(cards.length > 0, status.current && !personal.waiting, status.failed);
     return <div aria-label="Launches" className={styles.lanePanel} onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
-      <div className={`gc-tabs ${styles.laneSwitch}`}>{laneSelector}</div>
+      <div className={clsx("gc-tabs", styles.laneSwitch)}>{laneSelector}</div>
       {staleNotice}
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
@@ -255,15 +256,15 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
       {state === "empty" ? <HomeGridEmpty title={display.empty} /> : null}
       <ListEnd key={lane} label="Loading more coins" more={hasMore(lane)} onMore={onMore} shown={limit} />
       {state === "loading" ? <SkeletonRows label={`Loading ${LANE_WORD[lane]}`} /> : null}
-      {state === "failed" ? <p className={`k-row-sub ${styles.note}`} role="alert">{launchesEmpty(lane, status, board)}</p> : null}
+      {state === "failed" ? <p className={clsx("k-row-sub", styles.note)} role="alert">{launchesEmpty(lane, status, board)}</p> : null}
       <Retry key={`retry:${lane}`} failed={!status.active && canRetryLaunches(read.isError, state !== "failed", staleLaneBoard)}
         fetching={status.fetching} name="Launches" onRetry={status.retry} />
     </div>;
   }
 
-  return <div aria-label="Launches" className={`${styles.lanePanel} ${styles.laneList}`}
+  return <div aria-label="Launches" className={clsx(styles.lanePanel, styles.laneList)}
     onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
-    <div className={`${styles.laneSwitch} ${styles.compactSwitch}`}>{laneSelector}</div>
+    <div className={clsx(styles.laneSwitch, styles.compactSwitch)}>{laneSelector}</div>
     {staleNotice}
     <div className={styles.lanes}>
       {APP_HOME_COLUMNS.map((column) => {
@@ -356,7 +357,7 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
     // the second gets the sentence that says why it is empty.
     return loading
       ? <SkeletonRows label={`Loading ${label}`} />
-      : <p className={`k-row-sub ${styles.note}`} role="status">{empty}</p>;
+      : <p className={clsx("k-row-sub", styles.note)} role="status">{empty}</p>;
   }
   return view === "grid"
     ? <DesktopCoinGrid label={label} ranking={rankGroup ? {

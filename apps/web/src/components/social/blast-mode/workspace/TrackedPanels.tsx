@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 
 import {
@@ -360,7 +361,7 @@ export function TrackedPanel({
   return (
     <section
       aria-label="Asset panel"
-      className={`${hostStyles.panel} ${styles.sortable}`}
+      className={clsx(hostStyles.panel, styles.sortable)}
       style={expanded ? { "--expanded-top": `${expandedTop}px` } as CSSProperties : undefined}
       data-expanded={expanded}
       // In the focus board the panel's header lives in the chart card: expanding shows that card alone, over the whole page.

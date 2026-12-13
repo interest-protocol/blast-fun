@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { CopyAddress } from "../../../CopyAddress.tsx";
@@ -65,9 +66,9 @@ export function PortfolioWallet({ total, activeWallet, allWallets, pricedSubtota
           {allWallets ? <KitButtonLink href={PORTFOLIO_PATH} size="xs" variant="text">All wallets</KitButtonLink> : null}
         </div>
       ) : null}
-      {pricedSubtotal ? <p className={`k-row-sub ${styles.note}`}>{PARTIAL_BALANCE_NOTE}</p> : null}
-      {presaleFunds ? <p className={`k-row-sub ${styles.note}`}>{presaleFunds}</p> : null}
-      <div className={`wl-bals ${styles.balances}`}>
+      {pricedSubtotal ? <p className={clsx("k-row-sub", styles.note)}>{PARTIAL_BALANCE_NOTE}</p> : null}
+      {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
+      <div className={clsx("wl-bals", styles.balances)}>
         {balances.map((balance) => (
           <div className="wl-bal" key={balance.key}>
             {balance.pay ? (
@@ -81,7 +82,7 @@ export function PortfolioWallet({ total, activeWallet, allWallets, pricedSubtota
               <span className="wl-amt">{balance.amount}</span>
             </span>
             {/* Two fixed lines each side, so a coin with a move is exactly as tall as one without. */}
-            <span className={`num ${styles.figures}`}>
+            <span className={clsx("num", styles.figures)}>
               <span className="wl-val" data-none={balance.usd === null ? "" : undefined}>{balance.usd ?? "No price"}</span>
               {balance.gain ? <Delta label={`Gain ${balance.gain.pct}`} dir={balance.gain.dir} text={balance.gain.pct} /> : null}
             </span>

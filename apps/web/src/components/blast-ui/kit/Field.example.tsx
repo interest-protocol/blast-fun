@@ -1,3 +1,5 @@
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import { SendExample } from "./Field.example.client.tsx";
 import styles from "./Field.example.module.css";
@@ -49,7 +51,7 @@ const examples: KitExample[] = [
     height: 140,
     render: () => (
       <>
-        <header className={`bar ${styles.deskBar}`} />
+        <header className={clsx("bar", styles.deskBar)} />
         <div className={styles.searchSpot}>
           <FieldBox className={styles.search} size="md">
             <SearchIcon />
@@ -83,7 +85,7 @@ const examples: KitExample[] = [
     frame: "phone",
     height: 360,
     render: () => (
-      <div className={`${styles.pad} ${styles.quotes}`}>
+      <div className={clsx(styles.pad, styles.quotes)}>
         {["99.87", "0.12345678912345678"].map((value) => (
           <AmountOutput fit key={value} label="To" sub={<span>≈ $99.87</span>} trailing={<QuoteCoin />} value={value} />
         ))}
@@ -95,7 +97,7 @@ const examples: KitExample[] = [
 /** The Bridge and Swap coin picker's shape, beside the quote. */
 function QuoteCoin() {
   return (
-    <KitButton aria-label="Change coin" className="k-coin">
+    <KitButton aria-label="Change coin" className={kitSlots.coin}>
       <span className="k-tile">U</span>
       <b>USDC</b>
       <CoinCaretIcon />

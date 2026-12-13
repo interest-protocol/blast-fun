@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useId, useState, type ReactNode } from "react";
 
@@ -79,7 +80,7 @@ function SoundButton({ sound, hotkey }: Readonly<{ sound: DesktopCornerSound; ho
           {face}
         </IconButton>
       } />
-      <KitPopoverPopup className="lane-pop sm" placement="above-end">
+      <KitPopoverPopup className={kitSlots.smallLanePopup} placement="above-end">
         <KitPopoverTitle>Sound</KitPopoverTitle>
         <div className={clsx("bb-vol", styles.soundRow)}>
           <span id={labelId}>Sound</span>

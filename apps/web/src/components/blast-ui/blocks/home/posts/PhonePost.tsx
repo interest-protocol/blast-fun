@@ -59,7 +59,7 @@ export function PhonePost({ post, handlers }: Readonly<{ post: PostView; handler
 /** Reply, rocket, share and the one-tap buy; a count shows only once there is one. */
 function PhoneActions({ post, handlers }: Readonly<{ post: PostView; handlers: PostHandlers }>) {
   return (
-    <div className={`hp-acts ${styles.phoneActions}`}>
+    <div className={clsx("hp-acts", styles.phoneActions)}>
       {post.replies ? (
         <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count, "phone")} className="hp-act" onClick={() => handlers.onToggle(post.id)}>
           <ReplyIcon />

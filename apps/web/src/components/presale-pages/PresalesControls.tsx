@@ -1,7 +1,7 @@
 "use client";
 
 import { FilterMenu } from "#web/components/blast-ui/FilterMenu.tsx";
-import { Tabs } from "@base-ui/react/tabs";
+import { Tabs } from "#web/components/blast-ui/TabsParts.ts";
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { GridIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -9,8 +9,8 @@ import { Button } from "#web/components/blast-ui/Button.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/TextField.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { cx } from "./cx";
-import { RowsIcon, StarIcon } from "./icons";
+import { cx, presaleSlots } from "./cx";
+import { RowsIcon, StarIcon } from "./PresaleIcons";
 import { discoverySorts, type PresaleScope } from "./discovery-state";
 import type { PresaleListView, PresaleResultLayout } from "./PresalesList";
 
@@ -74,7 +74,7 @@ export function PresalesControls({
   const tabList = useActivePresaleTab(selected, view);
   return (
     <Tabs.Root
-      className={cx("presale-discovery")}
+      className={cx(presaleSlots.presaleDiscovery)}
       data-presale-browse=""
       value={selected}
       onValueChange={(key: unknown) => {
@@ -87,7 +87,7 @@ export function PresalesControls({
         actions={
           <div className={cx("presale-layout")}>
             <Segmented
-              className={cx("list-view")}
+              className={cx(presaleSlots.listView)}
               disabled={!onView}
               label="View"
               onChange={(key) => onView?.(key)}
@@ -102,14 +102,14 @@ export function PresalesControls({
           <Tabs.List
             activateOnFocus={false}
             aria-label="Presale views"
-            className={cx("presale-views")}
+            className={cx(presaleSlots.presaleViews)}
             ref={tabList}
           >
             {VIEWS.map(([key, label]) => <PresaleStatusTab key={key} value={key} label={label} canChoose={!!onChoose} />)}
-            <Tabs.Indicator className={cx("presale-view-ind")} data-tab-indicator="" />
+            <Tabs.Indicator className={cx(presaleSlots.presaleViewInd)} data-tab-indicator="" />
           </Tabs.List>
           {onSearch ? (
-            <FieldGroup className={cx("catalog-search")}>
+            <FieldGroup className={cx(presaleSlots.catalogSearch)}>
               <SearchIcon />
               <TextField aria-label="Search presales by name, ticker or address" onChange={event => onSearch(event.target.value)} placeholder="Search presales" type="search" value={search} />
             </FieldGroup>
@@ -118,7 +118,7 @@ export function PresalesControls({
             <div className={cx("catalog-tools")}>
               <PresaleDiscoveryToolbar showResultControls={showResultControls} status={status} sort={sort} watchlist={watchlist} scope={scope} onScope={onScope} onChoose={onChoose} layout={layout} onLayout={onLayout} phone={phone} />
               {showResultControls && !phone ? <Segmented
-                className={cx("result-layout")}
+                className={cx(presaleSlots.resultLayout)}
                 disabled={!onLayout}
                 label="Result layout"
                 onChange={(key) => onLayout?.(key)}
@@ -145,7 +145,7 @@ function PresalePanels({ selected, view, scope, status, onScope, children }: Rea
 }>) {
   if (view === "calendar" || view === "backed") return children;
   return VIEWS.map(([key]) => (
-    <Tabs.Panel className={cx("presale-panel")} hidden={key !== selected} keepMounted key={key} value={key}>
+    <Tabs.Panel className={cx(presaleSlots.presalePanel)} hidden={key !== selected} keepMounted key={key} value={key}>
       {key === selected ? <>
         <LegacyScopeNotice view={view} scope={scope} status={status} onScope={onScope} />
         {children}
@@ -179,7 +179,7 @@ function useActivePresaleTab(selected: string, view: PresaleListView) {
 function PresaleStatusTab({ value, label, canChoose }: Readonly<{
   value: typeof VIEWS[number][0]; label: ReactNode; canChoose: boolean;
 }>) {
-  return <Tabs.Tab className={cx("presale-view")} disabled={!canChoose} value={value}>
+  return <Tabs.Tab className={cx(presaleSlots.presaleView)} disabled={!canChoose} value={value}>
     {label}
   </Tabs.Tab>;
 }

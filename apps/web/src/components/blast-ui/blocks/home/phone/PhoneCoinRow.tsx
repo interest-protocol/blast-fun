@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
@@ -76,7 +77,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={`m-qbw ${styles.wrap}`} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={styles.actions}>
         {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
@@ -124,7 +125,7 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
         <CoinMeta pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
           trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
       </span>
-      <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
+      <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
         {change}
         {chart}
@@ -152,7 +153,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
             and left the rest on the clipped line — `Vol` alone, at every width from 320 to 440px. */}
         <CoinMeta pop={pop} activity={coin.activity} compact holderChange={coin.holderChange} holders={coin.holders} oneLine standout={coin.standout} tight={held} />
       </span>
-      <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
+      <span className={clsx("num lr-end", styles.figures)} id={id + "-figures"}>
         {marketCap ? (
           <span className="lr-mc">
             <span className="vh">Market cap </span>

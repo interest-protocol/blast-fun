@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 
 import { BlastMenu, BlastMenuItem, BlastMenuTrigger } from "../../../BlastMenu.tsx";
@@ -60,7 +61,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (
-        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx("mm-i", styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
+        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx(kitSlots.menuItem, styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
           {pct === 100 ? "Max" : `${pct}%`}
         </BlastMenuItem>
       ))}

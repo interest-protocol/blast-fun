@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import clsx from "clsx";
@@ -137,16 +138,16 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, moti
 /** The table's figure headers, in column order; Liquidity only where a read carries it. */
 function trendingHeads(timeframe: string, other: string, liquidity: boolean): readonly Head[] {
   return [
-    { key: "price", label: "Price", cls: " tr-pr" },
+    { key: "price", label: "Price", cls: "tr-pr" },
     { key: "c1", label: timeframe, cls: "", spoken: `${timeframe} change` },
-    { key: "c2", label: other, cls: " tr-c2", spoken: `${other} change` },
-    { key: null, label: "Chart", cls: " tr-sp" },
-    { key: "vol", label: `Volume ${timeframe}`, cls: " tr-vol" },
+    { key: "c2", label: other, cls: "tr-c2", spoken: `${other} change` },
+    { key: null, label: "Chart", cls: "tr-sp" },
+    { key: "vol", label: `Volume ${timeframe}`, cls: "tr-vol" },
     { key: "mc", label: "Market cap", cls: "" },
-    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: " tr-liq" } as const] : []),
-    { key: "hold", label: "Holders", cls: " tr-hold" },
-    { key: "tx", label: "Trades", cls: " tr-tx" },
-    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: " tr-st", spoken: LIST_STAT_SPOKEN[key] })),
+    ...(liquidity ? [{ key: "liq", label: "Liquidity", cls: "tr-liq" } as const] : []),
+    { key: "hold", label: "Holders", cls: "tr-hold" },
+    { key: "tx", label: "Trades", cls: "tr-tx" },
+    ...LIST_STATS.map((key) => ({ key, label: STAT_WORD[key], cls: "tr-st", spoken: LIST_STAT_SPOKEN[key] })),
   ];
 }
 
@@ -192,7 +193,7 @@ function TrendingHeader({ heads, sort, sortable, onSort }: Readonly<{
       </span>
       {heads.map((head) => sorts(head.key)
         ? <SortHead head={head as Head & { key: TrendingColumn }} key={head.key} onSort={onSort} sort={sort} />
-        : <span className={`tr-h${head.cls}`} key={head.label} role="columnheader">{head.label}</span>)}
+        : <span className={clsx("tr-h", head.cls)} key={head.label} role="columnheader">{head.label}</span>)}
     </div>
   );
 }
@@ -200,7 +201,7 @@ function TrendingHeader({ heads, sort, sortable, onSort }: Readonly<{
 function SortHead({ head, sort, onSort }: Readonly<{ head: Head & { key: TrendingColumn }; sort: DesktopTrendingProps["sort"]; onSort: (key: TrendingColumn) => void }>) {
   const on = sort?.key === head.key ? sort : null;
   return (
-    <span aria-sort={on ? (on.asc ? "ascending" : "descending") : "none"} className={`tr-h${head.cls}`} role="columnheader">
+    <span aria-sort={on ? (on.asc ? "ascending" : "descending") : "none"} className={clsx("tr-h", head.cls)} role="columnheader">
       <SortButton label={head.label} onSort={() => onSort(head.key)} sort={on ? (on.asc ? "asc" : "desc") : null} spoken={head.spoken} />
     </span>
   );
@@ -267,8 +268,8 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
     <span className="tr-c1" role="cell">
       <TileRing form="line" progress={coin.progress ?? (row.blast && coin.kind === "graduated" ? "graduated" : null)} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
       <span className="k-row-main">
-        <span className={`k-row-title k-name ${styles.coinTitle}`}>
-          <Link className="tr-a" href={coin.href}>{coin.name}</Link>
+        <span className={clsx("k-row-title k-name", styles.coinTitle)}>
+          <Link className={kitSlots.trendingLink} href={coin.href}>{coin.name}</Link>
           {row.blast ? <BlastTag href={coin.href} tip /> : null}
           {coin.verified ? <VerifiedMark href={coin.href} tip /> : null}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
@@ -278,7 +279,7 @@ function TrendingCoinCell({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
         {/* `RecentVolume` draws nothing for a complete zero, so skip the wrapper too: an empty flex item still takes the row's gap. */}
         {coin.activity?.recentVolume && !coin.activity.recentVolume.zero ? <span className={styles.inlineRecentVolume}><RecentVolume volume={coin.activity.recentVolume} /></span> : null}
       </span>
-      {pop && bubble ? <span aria-hidden="true" className={`hm-pop ${styles.pop}`} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
+      {pop && bubble ? <span aria-hidden="true" className={clsx("hm-pop", styles.pop)} data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
     </span>
   );
 }
@@ -289,7 +290,7 @@ function TrendingByline({ row }: Readonly<{ row: DesktopTrendingRow }>) {
   const creator = coin.creator ? <CreatorLine className={styles.rowCreator} creator={coin.creator} />
     : row.detailsPending ? <CreatorPlaceholder className={styles.rowCreator} /> : null;
   return (
-    <span className={`k-row-sub ${styles.coinSub}`}>
+    <span className={clsx("k-row-sub", styles.coinSub)}>
       <span className={styles.identity}>{row.sub}</span>
       <NarrowActivity row={row} />
       {creator}
@@ -338,7 +339,7 @@ function TrendingQuickBuy({ row, onQuickBuy }: Readonly<{ row: DesktopTrendingRo
 function HoldersCell({ change, count, text, pending, pink }: Readonly<{ change?: RecentHolderChange; count?: number | null; text: string | null; pending: boolean; pink?: boolean }>) {
   const label = count == null ? undefined : holdersLabel(count);
   return (
-    <span className={`tr-n tr-hold ${styles.holdersCell}`} role="cell" title={label}>
+    <span className={clsx("tr-n tr-hold", styles.holdersCell)} role="cell" title={label}>
       {text === null ? (pending ? <FigurePlaceholder /> : null) : <>
         <span className={clsx(styles.holderTotal, pink && standout.pink)}>
           <HolderIcon />

@@ -11,7 +11,7 @@ import { QuoteMark } from "#web/components/social/coin-home/glyphs.tsx";
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import { Facepile } from "../ActorCell";
 import { personIdentity, type ActorIdentity } from "../actor-identity";
-import { Figure, ProgressRing } from "./Figures";
+import { Figure, ProgressRing } from "./PanelFigures";
 import { PresaleAmount, SalePageLink } from "./PresaleContent";
 import { backerIdentity, readableExact } from "./presale-format";
 import styles from "./PresalePanel.module.css";

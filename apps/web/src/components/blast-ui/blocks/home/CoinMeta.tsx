@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
@@ -300,7 +301,7 @@ export function CoinMeta({ pop, lead, trail, age, holders, holderChange, activit
   const cue = tradeCueForLine(oneLine, press, pop);
   if (!parts.length && !cue) return null;
   return (
-    <span className={`k-row-sub ${styles.meta}`} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
+    <span className={clsx("k-row-sub", styles.meta)} data-one-line={oneLine || undefined} data-press={oneLine && firstBuy ? true : undefined} data-rotating={plan.rotating || undefined}>
       {cue}
       {parts.map(({ key, node, hidden }) => <span aria-hidden={hidden || undefined} className={styles.part} data-part={key} key={key}>{node}</span>)}
       {plan.spoken ? <span className="vh">{plan.spoken}</span> : null}

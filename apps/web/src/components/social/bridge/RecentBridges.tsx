@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 
@@ -160,7 +161,7 @@ function TrackedTransferRow({ focusFallback, hash, hidden, received, seenOnSourc
 }>) {
   const stage = state === "done" ? "done" : (transfer.seenOnSource || seenOnSource) ? "destination" : "source";
   return (
-    <li className={`${styles.row} ${styles.transferRow}`} data-state={state} hidden={hidden}>
+    <li className={clsx(styles.row, styles.transferRow)} data-state={state} hidden={hidden}>
       <BridgeTransferProgress focusFallback={focusFallback} terms={transfer.terms} stage={stage} received={received} />
       <TransactionLink href={explorerLink(hash)} label="View on Mayan" />
     </li>

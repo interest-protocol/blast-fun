@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { captureFocusReturn } from "./focus-return";
@@ -63,9 +64,9 @@ export function FocusSurface({
     >
       <div className={styles.surfaceHeader}>
         <h2 className={styles.surfaceTitle} id={titleId}>{title}</h2>
-        <button className={styles.surfaceClose} type="button" onClick={onClose}>
+        <ButtonBase className={styles.surfaceClose} onClick={onClose}>
           Close
-        </button>
+        </ButtonBase>
       </div>
       <div className={styles.surfaceBody}>{children}</div>
     </dialog>

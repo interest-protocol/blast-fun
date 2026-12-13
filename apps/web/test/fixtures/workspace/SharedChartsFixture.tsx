@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { setShellPref } from "../../../src/components/blast-ui/use-shell-prefs.ts";
 import { Button } from "../../../src/components/blast-ui/Button.tsx";
-import { Sparkline } from "../../../src/components/charts/Sparkline.tsx";
+import { Sparkline } from "../../../src/components/charts/MarketSparkline.tsx";
 import { PoolCandleChart } from "../../../src/components/charts/PoolCandleChart.tsx";
 import TrendPlot from "../../../src/components/social/profile/TrendPlot.tsx";
 import SalePricePlot from "../../../src/components/presale-pages/SalePricePlot.tsx";
@@ -134,7 +134,7 @@ export function SharedChartsFixture() {
           padding: 16,
           background: "var(--bg)",
           color: "var(--ink)",
-          minHeight: "100vh",
+          minHeight: "100dvh",
         }}
       >
         <h1>Shared TradingView verification</h1>

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
@@ -31,7 +32,7 @@ import { LaunchCard } from "./LaunchCard";
 import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchAside, LaunchSheet } from "./LaunchReview";
 import { amountsPending, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
-import { lcx } from "./lcx";
+import { lcx, launchSlots } from "./lcx";
 import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
@@ -172,7 +173,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <Button className={lcx("lc-reset")} onClick={start} size="xs" variant="danger">Reset draft</Button>;
+  return <Button className={lcx(launchSlots.reset)} onClick={start} size="xs" variant="danger">Reset draft</Button>;
 }
 
 /**
@@ -222,10 +223,10 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
   // the danger tone — nothing of the creator's is destroyed.
   const started = state.publishing || state.publishedLaunchId !== null;
   const reset = !state.sheetOpen && canStartAnotherLaunchDraft(state)
-    ? <Button className={lcx("lc-reset")} onClick={resetFresh} size="xs" variant={started ? "secondary" : "danger"}>{started ? "Start another coin" : "Reset draft"}</Button>
+    ? <Button className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" variant={started ? "secondary" : "danger"}>{started ? "Start another coin" : "Reset draft"}</Button>
     : <ResetDraft save={save} state={state} />;
   return (
-    <div className={`${cx("createPage")} ${lcx("lc-page")}`} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
+    <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
       {before}
       <div className={cx("backbar")} data-back-bar="">
         <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>

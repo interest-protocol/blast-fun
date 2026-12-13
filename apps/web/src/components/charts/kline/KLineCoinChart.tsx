@@ -494,7 +494,7 @@ function foldZeros(value: string | number) {
 function PriceText({ value, precision, prefix }: Readonly<{ value: number; precision: number; prefix: string }>) {
   const { text, zeros, rest } = priceParts(value, precision);
   if (zeros === undefined) return <span className={styles.price}>{prefix}{text}</span>;
-  return <span className={styles.price} aria-label={`${prefix}${text}`}>{prefix}0.0<sub>{zeros}</sub>{rest}</span>;
+  return <span className={styles.price} role="group" aria-label={`${prefix}${text}`}>{prefix}0.0<sub>{zeros}</sub>{rest}</span>;
 }
 
 /** Return to the live bar and automatic price scale after exploring the chart. */

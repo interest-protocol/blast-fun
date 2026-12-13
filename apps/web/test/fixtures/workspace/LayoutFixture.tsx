@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useState } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import { useShellActions } from "../../../src/components/blast-ui/shell-actions.tsx";
@@ -186,9 +187,8 @@ function Entry({
         Controlled typed readers · real CoinPanel and PresalePanel · no
         financial provider or send path.
       </p>
-      <button
-        className="btn btn-primary"
-        type="button"
+      <ButtonBase
+        look="primary"
         onClick={() => {
           seed();
           run("toggleBlastMode");
@@ -196,14 +196,13 @@ function Entry({
         }}
       >
         {management ? "Seed panel management" : "Seed mixed layout"}
-      </button>
-      <button
-        className="btn btn-quiet"
-        type="button"
+      </ButtonBase>
+      <ButtonBase
+        look="quiet"
         onClick={() => run("toggleBlastMode")}
       >
         Resume layout
-      </button>
+      </ButtonBase>
     </div>
   );
 }
@@ -254,8 +253,8 @@ function LayoutProbe({
           style={{ display: "flex", flexWrap: "wrap", gap: 8, flexShrink: 0 }}
         >
           {["E", "B", "D"].map((id) => (
-            <button
-              className="btn btn-quiet btn-sm"
+            <ButtonBase
+              look="smallQuiet"
               key={id}
               onClick={() => {
                 const input = inputs.find((asset) => asset.panel_id === id)!;
@@ -266,10 +265,9 @@ function LayoutProbe({
                   network: "mainnet",
                 });
               }}
-              type="button"
             >
               Add {id}
-            </button>
+            </ButtonBase>
           ))}
           <span style={{ alignSelf: "center", fontSize: 12 }}>
             Controlled fixture · send paths: 0

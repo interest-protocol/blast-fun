@@ -1,4 +1,6 @@
 
+import clsx from "clsx";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { shortAddress as shortId, venueName } from "@blast/core/lib/format.ts";
@@ -110,7 +112,7 @@ function ThesisRow({ item, onChoose }: Readonly<{ item: ThesisMatch; onChoose: (
   const about = [KINDS[thesis.kind], stance, ...thesis.authorLabels.map((label) => AUTHOR_LABELS[label] ?? label)].filter(Boolean);
   return (
     <li>
-      <Link className={`${styles.row} ${styles.thesisRow}`} href={coinPagePath(launch.coinType)} onClick={onChoose}>
+      <Link className={clsx(styles.row, styles.thesisRow)} href={coinPagePath(launch.coinType)} onClick={onChoose}>
         <LaunchTitle launch={launch} />
         <span className={styles.identity}>
           Launch <code>{shortId(launch.launchId)}</code>
@@ -203,9 +205,8 @@ function GroupMatches({ entry, state, rows, busy, onMore, onChoose }: Readonly<{
       {entry.pageError ? <StateNote kind="unavailable">More results couldn’t load. Try again.</StateNote> : null}
       {state.value.nextCursor && entry.group !== "profiles" ? (
         // aria-disabled, not disabled: a focused button that is disabled drops focus to the page.
-        <button
+        <ButtonBase
           className={styles.more}
-          type="button"
           onClick={() => {
             if (!entry.loadingMore && !busy) onMore(entry.group as PagedGroup);
           }}
@@ -213,7 +214,7 @@ function GroupMatches({ entry, state, rows, busy, onMore, onChoose }: Readonly<{
           aria-busy={entry.loadingMore || undefined}
         >
           {entry.loadingMore ? <LoadingIndicator label={`Loading more ${info.more}`}>Show more {info.more}</LoadingIndicator> : `Show more ${info.more}`}
-        </button>
+        </ButtonBase>
       ) : null}
     </>
   );
@@ -249,7 +250,7 @@ export function SearchResults({
         <div className={styles.state}>
           <StateNote kind="unavailable">Search couldn’t finish.</StateNote>
           <p className={styles.actions}>
-            <button className={styles.textButton} type="button" onClick={onRetry}>Try again</button>
+            <ButtonBase className={styles.textButton} onClick={onRetry}>Try again</ButtonBase>
           </p>
         </div>
       );
@@ -267,7 +268,7 @@ export function SearchResults({
             <div className={styles.state}>
               <StateNote kind="unavailable">Search couldn’t finish.</StateNote>
               <p className={styles.actions}>
-                <button className={styles.textButton} type="button" onClick={onRetry}>Try again</button>
+                <ButtonBase className={styles.textButton} onClick={onRetry}>Try again</ButtonBase>
               </p>
             </div>
           ) : nothing ? (
@@ -276,7 +277,7 @@ export function SearchResults({
                 No Blast {listing(empty.map((entry) => NOUNS[entry.group]), "or")} matches “{view.query}”.
               </StateNote>
               <p className={styles.actions}>
-                <button className={styles.textButton} type="button" onClick={onClear}>Clear search</button>
+                <ButtonBase className={styles.textButton} onClick={onClear}>Clear search</ButtonBase>
                 <Link href="/launch" onClick={onChoose}>Launch a coin</Link>
               </p>
             </div>

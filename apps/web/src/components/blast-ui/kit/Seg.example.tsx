@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import { GridIcon, ListIcon } from "./icons.tsx";
 import styles from "./Seg.example.module.css";
@@ -72,8 +73,8 @@ const examples: KitExample[] = [
     height: 130,
     render: () => (
       <>
-        <header className={`bar ${styles.deskBar}`} />
-        <div className={`${styles.header} ${styles.viewSpot}`}>
+        <header className={clsx("bar", styles.deskBar)} />
+        <div className={clsx(styles.header, styles.viewSpot)}>
           <Seg
             aria-keyshortcuts="G"
             aria-label="View"

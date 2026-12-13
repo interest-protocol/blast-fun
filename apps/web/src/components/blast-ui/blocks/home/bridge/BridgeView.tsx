@@ -1,5 +1,7 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
@@ -272,7 +274,7 @@ function useFlip(rootRef: RefObject<HTMLElement | null>, flippedRef: RefObject<b
 function StepHead({ title, onBack }: Readonly<{ title: string; onBack: () => void }>) {
   return (
     <div className="ws-pkh">
-      <IconButton aria-label="Back" className="ws-bk" onClick={onBack} square tone="raised"><BackIcon weight="bold" /></IconButton>
+      <IconButton aria-label="Back" className={kitSlots.walletBack} onClick={onBack} square tone="raised"><BackIcon weight="bold" /></IconButton>
       <p className="ws-pkt">{title}</p>
     </div>
   );
@@ -301,7 +303,7 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
         </div>
       ) : null}
       {view.search ? (
-        <FieldBox className="ws-sr" element="div" size="md">
+        <FieldBox className={kitSlots.walletSearch} element="div" size="md">
           <SearchIcon />
           <FieldBoxInput aria-label="Search coins" autoComplete="off" id={BRIDGE_FIELD.query} onChange={(event) => on.onQuery(event.target.value)}
             onKeyDown={onKeyDown} placeholder={view.search.placeholder} spellCheck={false} type="search" value={view.search.query} />
@@ -373,7 +375,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         </Button>
       </div>
       <AmountOutput
-        className="ws-get"
+        className={kitSlots.walletReceive}
         fit
         key={`${get.coin.symbol}@${get.coin.chain}`}
         label="To"
@@ -393,7 +395,7 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
         <KitButton aria-disabled={action.off} onClick={on.onPress} size="xl" status={action.busy ? "busy" : "idle"} variant="primary">
           <span className="num">{action.label}</span>
         </KitButton>
-        {view.cancel ? <KitButton className="swap" onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
+        {view.cancel ? <KitButton className={kitSlots.swapAction} onClick={on.onCancel} size="xl">Cancel</KitButton> : null}
       </div>
       {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
       <div className={styles.rate}>
@@ -476,7 +478,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
 
 function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin; label: string; opens: "pay" | "get"; onClick: () => void }>) {
   return (
-    <KitButton aria-haspopup="dialog" aria-label={label} className="k-coin sw-cb ws-tk" data-ws-opens={opens} onClick={onClick}>
+    <KitButton aria-haspopup="dialog" aria-label={label} className={kitSlots.walletCoin} data-ws-opens={opens} onClick={onClick}>
       <CoinMark coin={coin} size={28} />
       <span className="ws-tkn"><b>{coin.symbol}</b><span>{coin.chain}</span></span>
       <CoinCaretIcon />
@@ -490,7 +492,7 @@ function CoinButton({ coin, label, opens, onClick }: Readonly<{ coin: BridgeCoin
  */
 function WalletLine({ text, address }: Readonly<{ text: string; address?: string | null }>) {
   if (!text || !address) return <span className="num">{text}</span>;
-  return <CopyAddress className="num" copyLabel="Copy the wallet address" inline name={text} value={address} />;
+  return <CopyAddress className={uiSlots.number} copyLabel="Copy the wallet address" inline name={text} value={address} />;
 }
 
 /** The coin's logo or letter tile, with its chain's badge (`ws-ic`). A logo that fails falls back to the tile. */
@@ -544,7 +546,7 @@ function FactRows({ coin, details, fees, quoting }: Readonly<{ coin: BridgeCoin;
   /* A rate in flight makes the figures on screen the previous amount's, so they wait rather than lie. */
   const shown = quoting ? null : details;
   return (
-    <dl aria-label={shown ? undefined : "Getting the rate"} className={`ws-rows ${styles.facts}`} role={shown ? undefined : "status"}>
+    <dl aria-label={shown ? undefined : "Getting the rate"} className={clsx("ws-rows", styles.facts)} role={shown ? undefined : "status"}>
       <div>
         {/* Only a route that cannot be re-priced at redemption gets to promise a floor. The two
             predicates that decide it are the same ones V1 uses, so the label cannot drift from the

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { Button, DisclosureButton, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { BlastMenu, BlastMenuTrigger, BlastMenuRadioGroup, BlastMenuRadioItem, BlastMenuRadioItemIndicator } from "#web/components/blast-ui/BlastMenu.tsx";
@@ -899,7 +900,7 @@ function WorkspaceContent(props: Parameters<typeof useWorkspaceContent>[0]) {
         {toolbarTarget ? createPortal(toolbar,toolbarTarget) : toolbar}
         {/* While the activity strip's code loads, the strip and its settings control keep their places. */}
         {Discovery && <Suspense fallback={toolbarTarget ? <>
-          {createPortal(<SkeletonBox className={`${styles.pendingTool} ${styles.pendingIcon} ${styles.pendingSettings}`} />, toolbarTarget)}
+          {createPortal(<SkeletonBox className={clsx(styles.pendingTool, styles.pendingIcon, styles.pendingSettings)} />, toolbarTarget)}
           <StripSkeleton />
         </> : null}><Discovery /></Suspense>}
         <div

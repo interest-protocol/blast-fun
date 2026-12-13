@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import fadeCard from "../../../FadeCard.module.css";
@@ -113,10 +114,10 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   return (
     <>
       <h2 className="vh">{heading}</h2>
-      <div className={`${view === "grid" ? "lg-list" : listClass} ${flush ? styles.flush : styles.list}`}>
-      {empty ? <p className={`k-row-sub ${styles.empty}`}>{empty}</p> : null}
+      <div className={clsx(view === "grid" ? "lg-list" : listClass, flush ? styles.flush : styles.list)}>
+      {empty ? <p className={clsx("k-row-sub", styles.empty)}>{empty}</p> : null}
       {swipeable ? (
-        <div className={`ln-pg nosb ${styles.pager}`} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
+        <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onScroll={onScroll} ref={pager}>
           {panels}
         </div>
       ) : panels}

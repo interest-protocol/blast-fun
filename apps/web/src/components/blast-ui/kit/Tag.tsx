@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import Link from "next/link";
 import type { HTMLAttributes, ReactNode } from "react";
 
@@ -51,7 +52,7 @@ export function BlastTag({ tip = false, href }: MarkTip) {
   }
   return (
     <HoverTip say={BLAST_TAG_TIP}>
-      <MarkFace className={`k-tag live tr-bolt ${hoverTipStyles.trigger}`} href={href} label={BLAST_TAG_TIP}><HelmetMark /></MarkFace>
+      <MarkFace className={clsx("k-tag live tr-bolt", hoverTipStyles.trigger)} href={href} label={BLAST_TAG_TIP}><HelmetMark /></MarkFace>
     </HoverTip>
   );
 }
@@ -119,7 +120,7 @@ export function VerifiedMark({ size = "default", labelled = true, tip = false, h
     // The kit draws the check mask. Keyboard focus shows the same SVG without clipping the outline.
     return (
       <HoverTip say={VERIFIED_MARK_LABEL}>
-        <MarkFace className={`${className} ${hoverTipStyles.trigger}`} href={href} label={VERIFIED_MARK_LABEL}><CheckShape /></MarkFace>
+        <MarkFace className={clsx(className, hoverTipStyles.trigger)} href={href} label={VERIFIED_MARK_LABEL}><CheckShape /></MarkFace>
       </HoverTip>
     );
   }

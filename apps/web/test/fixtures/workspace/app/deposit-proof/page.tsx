@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useState } from "react";
 import { AppShell } from "#web/components/blast-ui/AppShell.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
@@ -43,7 +44,7 @@ export default function DepositProof() {
     setSession(value => value + 1);
     setOpen(true);
   };
-  return <QueryProvider><div className={`${bricolage.variable} ${geist.variable} ${geistMono.variable}`} data-blast-ui="" data-theme={theme} style={{ minHeight: "100dvh", padding: "2rem" }}>
+  return <QueryProvider><div className={clsx(bricolage.variable, geist.variable, geistMono.variable)} data-blast-ui="" data-theme={theme} style={{ minHeight: "100dvh", padding: "2rem" }}>
     <AppShell
       overlays={<FundOpener onFund={() => show({ kind: "fund" })} />}
       portfolio={{ status: "ready", summary: { total_usd: 3660.34, today: null } }}

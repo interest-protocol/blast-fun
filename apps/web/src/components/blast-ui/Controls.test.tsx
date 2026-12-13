@@ -5,6 +5,7 @@ import { installTestDom, testEvent, setInputValue } from "../../../test/fixtures
 const { document } = installTestDom();
 const { act, createRef } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ButtonBase } = await import("./ButtonBase");
 const { Button, IconButton } = await import("./Button");
 const { Checkbox } = await import("./Checkbox");
 const { FieldGroup, TextField } = await import("./TextField");
@@ -252,4 +253,28 @@ test("board additions read the boards' values: chip segments 32 / 12, plain chip
   assert.match(rule(controls, '.button[data-ui-disclosure="plain"]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-icon:15px;/);
   assert.match(rule(controls, '.button[data-ui-disclosure]:not([data-ui-icon])[data-ui-size="chip"]'), /--control-pad-start:12px; --control-pad-end:12px; --control-gap:8px;/);
   assert.match(rule(controls, '.textarea[data-ui-resize="none"]'), /resize:none;/);
+});
+
+test("custom actions keep native focus and form behavior and compose the shared appearance", async t => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); });
+  const ref = createRef<HTMLButtonElement>();
+  let clicks = 0;
+  await act(async () => root.render(<form>
+    <ButtonBase ref={ref} look="smallQuiet" onClick={() => clicks++}>Details</ButtonBase>
+    <ButtonBase type="submit" disabled onClick={() => clicks++}>Submit</ButtonBase>
+  </form>));
+  const [details, submit] = host.querySelectorAll("button");
+  assert.equal(details, ref.current);
+  assert.equal(details.type, "button");
+  assert.equal(details.className, "btn btn-quiet btn-sm");
+  assert.equal(details.hasAttribute("look"), false);
+  assert.equal(submit.type, "submit");
+  details.focus();
+  assert.equal(document.activeElement, details);
+  details.click();
+  submit.click();
+  assert.equal(clicks, 1);
 });

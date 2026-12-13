@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import clsx from "clsx";
 import { useId, useRef, type ChangeEvent, type RefObject } from "react";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { FileField } from "#web/components/blast-ui/TextField.tsx";
@@ -49,7 +51,7 @@ export function GuestDraftRecovery({
   const copy = recoveryCopy(restored);
   return (
     <section
-      className={`${cx("card")} ${styles.recovery}`}
+      className={clsx(cx("card"), styles.recovery)}
       aria-labelledby={`${inputId}-title`}
       data-guest-recovery=""
     >
@@ -85,7 +87,7 @@ export function GuestDraftRecovery({
       <Button
         variant="secondary"
         size="sm"
-        className="btn btn-quiet btn-sm"
+        className={actionClasses.smallQuiet}
         disabled={busy}
         onClick={onRetry}
         type="button"
@@ -94,13 +96,13 @@ export function GuestDraftRecovery({
       </Button>
       {onContinueSeparate ? <>
         <p>Continuing keeps all browser copies intact. This separate draft will not be saved in this browser while those copies are retained or storage is unavailable. Save it to your account to keep your work.</p>
-        <Button variant="secondary" size="sm" className="btn btn-quiet btn-sm" disabled={busy} onClick={onContinueSeparate} type="button">Continue with a separate draft</Button>
+        <Button variant="secondary" size="sm" className={actionClasses.smallQuiet} disabled={busy} onClick={onContinueSeparate} type="button">Continue with a separate draft</Button>
       </> : null}
       {onKeepCurrent ? (
         <Button
           variant="secondary"
           size="sm"
-          className="btn btn-quiet btn-sm"
+          className={actionClasses.smallQuiet}
           disabled={busy}
           onClick={onKeepCurrent}
           type="button"
@@ -165,7 +167,7 @@ function RecoveredDraftAction({ name, busy, unsavedDraft, activeOperation, separ
       : null;
   return <>
     <p>Recovered presale: <strong>{name || "Untitled presale"}</strong></p>
-    <Button variant="primary" size="sm" className="btn btn-primary btn-sm" disabled={busy || unsavedDraft || activeOperation} aria-describedby={explanation ? descriptionId : undefined} onClick={onUse} type="button">
+    <Button variant="primary" size="sm" className={actionClasses.smallPrimary} disabled={busy || unsavedDraft || activeOperation} aria-describedby={explanation ? descriptionId : undefined} onClick={onUse} type="button">
       {separateDraft ? "Use as a separate draft" : "Use recovered draft"}
     </Button>
     {explanation ? <p id={descriptionId}>{explanation}</p> : null}
@@ -195,5 +197,5 @@ function DraftCopyExport({ raw, name, label, onExport }: Readonly<{
   onExport: (raw: string, name: string) => void;
 }>) {
   if (raw === null) return null;
-  return <Button variant="secondary" size="sm" className="btn btn-quiet btn-sm" type="button" onClick={() => onExport(raw, name)}>{label}</Button>;
+  return <Button variant="secondary" size="sm" className={actionClasses.smallQuiet} type="button" onClick={() => onExport(raw, name)}>{label}</Button>;
 }
