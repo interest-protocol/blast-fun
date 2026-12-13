@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useCallback, useRef } from "react";
 
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -61,22 +63,21 @@ function ClaimAction({
   const progressLabel = ariaLabel ? `${progress} · ${ariaLabel}` : progress;
   return (
     <>
-      <button
+      <ButtonBase
         aria-label={busy || done ? progressLabel : ariaLabel}
         aria-describedby={describedBy}
         aria-busy={busy ? true : undefined}
         aria-disabled={inactive ? true : undefined}
-        className={small ? "btn btn-primary btn-sm" : "btn btn-primary btn-lg btn-block"}
+        className={small ? actionClasses.smallPrimary : actionClasses.widePrimary}
         data-claim={done ? undefined : target.kind}
         data-claim-complete={done ? target.kind : undefined}
         disabled={blocked}
         onClick={() => {
           if (!inactive) claims.run(target);
         }}
-        type="button"
       >
         <LoadingIndicator label={progressLabel} loading={busy}>{done ? progress : label}</LoadingIndicator>
-      </button>
+      </ButtonBase>
       {!small && view.state === "failed" ? (
         view.code === "rejected" ? (
           <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status">{view.message}</p>

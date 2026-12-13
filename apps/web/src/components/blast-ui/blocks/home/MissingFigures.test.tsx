@@ -74,6 +74,21 @@ test("desktop and both phone rows describe a fill without unsolicited announceme
   assert.equal(links.some(link => link.closest("[aria-live]")), false);
 });
 
+test("phone rows omit an empty buys and sells pair but announce one-sided activity", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  for (const [buys, sells] of [["0", "0"], ["1", "0"], ["0", "4"]] as const) {
+    const label = `${buys} buys and ${sells} sells`;
+    const activity = { ...BUSY_ACTIVITY, tradeSides: { buys, sells, label } };
+    const coin = { ...BOARD_NEW[0]!, activity };
+    await act(async () => root.render(<PhoneCoinRow coin={coin} lane="new" quickBuy={null} onQuickBuy={() => {}} />));
+    const link = container.querySelector("a[href]")!;
+    assert.equal((link.getAttribute("aria-description") ?? "").includes(label), buys !== "0" || sells !== "0", label);
+  }
+});
+
 test("Trending keeps the focused coin in place while its trade prints, then slides the keyed rows", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -114,7 +129,7 @@ test("Trending keeps the focused coin in place while its trade prints, then slid
   assert.equal(animations.all.length, 2, "reduced motion still adopts the new ranks");
 });
 
-test("a removed rank keeps its slot while another coin's Quick Buy is under the pointer", async (t) => {
+test("only the hovered rank holds its slot, and a departed target cannot be bought", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -136,14 +151,48 @@ test("a removed rank keeps its slot while another coin's Quick Buy is under the 
   await act(() => button.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" })));
   await render([rest, target, next]);
   assert.equal(group.children[2], targetSlot);
-  assert.equal(group.children[0], slot);
-  assert.ok(slot!.hasAttribute("inert"));
-  await act(() => slot!.querySelector("button")!.click());
+  assert.equal(slot!.isConnected, false);
+  assert.equal(group.children[1]?.getAttribute("data-list-row"), next.coin.key);
+  await act(() => button.click());
+  assert.deepEqual(clicked, [target.coin.key]);
+  await render([next, rest, removed]);
+  assert.equal(group.children[2], targetSlot);
+  assert.ok(targetSlot!.hasAttribute("inert"));
   await act(() => button.click());
   assert.deepEqual(clicked, [target.coin.key]);
   await act(() => button.dispatchEvent(testEvent("pointerout", { pointerType: "mouse", relatedTarget: container })));
-  assert.equal(group.children[1], targetSlot);
-  assert.equal(slot!.isConnected, false);
+  assert.equal(targetSlot!.isConnected, false);
+  assert.equal(group.children.length, 3);
+});
+
+test("moving directly between rows transfers only the displayed slot and keeps its figures live", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  const [first, second, third] = BOARD_TRENDING;
+  assert.ok(first && second && third);
+  const render = (rows: readonly (typeof BOARD_TRENDING)[number][]) => act(async () => root.render(
+    <DesktopTrending label="Trending coins" timeframe="1h" other="24h" rows={rows}
+      liquidity={false} sort={null} onSort={() => {}} onQuickBuy={() => {}} />,
+  ));
+  await render([first, second, third]);
+  const group = container.querySelector('[role="rowgroup"]')!;
+  const keys = () => [...group.children].map(node => node.getAttribute("data-list-row"));
+  const hover = (index: number) => act(() => {
+    group.children[index]!.dispatchEvent(testEvent("pointerover", { pointerType: "mouse" }));
+  });
+  await hover(0);
+  await render([third, second, first]);
+  assert.deepEqual(keys(), [first.coin.key, third.coin.key, second.coin.key]);
+  await hover(1);
+  await render([second, first, { ...third, rank: 7, holders: "8,765" }]);
+  assert.deepEqual(keys(), [second.coin.key, third.coin.key, first.coin.key]);
+  assert.match(group.children[1]!.textContent ?? "", /8,765/);
+  assert.equal(group.children[1]!.querySelector(".tr-c0")!.textContent, "7");
 });
 
 test("a list row shows nothing for a figure nobody knows: no dash, no New, no price", async () => {
@@ -299,7 +348,7 @@ test("a busy coin never grows the phone row: one line, its best figure first, th
   for (const gone of ["buys and sells", "of liquidity", "27 trades"]) {
     assert.ok(!said.includes(gone), `"${gone}" is left to the coin page for a reader too, got "${said}"`);
   }
-  // Holders arriving fast are pink to the eye; colour is no signal to a reader, so the words are spoken.
+  // Holders arriving fast appear in bold; weight is no signal to a reader, so the words are spoken.
   assert.ok(said.includes("more in the last 5 minutes"), `fast growth is spoken, not colour alone, got "${said}"`);
 
   // The row's own label says "31m old" in words, so the bare figure here is for the eye only and a
@@ -738,4 +787,72 @@ test("a held row spends its line on the figures, because Sell took the rest", as
   const spoken = (container.querySelector(".k-row-main")?.parentElement?.textContent ?? "").replace(/\s+/g, " ");
   // The age itself, not the word: `includes("old")` was being satisfied by "h-old-ers" on this row.
   assert.ok(spoken.includes(`${coin.age} old`), `the row still speaks the age, got "${spoken}"`);
+});
+
+test("a pinned phone row keeps Sell space through a holdings refresh without keeping a live action", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    container.remove();
+  });
+  const render = (held: boolean, pinned = true) => act(async () => root.render(
+    <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" pinned={pinned} quickBuy={null} onQuickBuy={() => {}}
+      quickSell={{ held, disabled: !held, onSell: () => assert.fail("unexpected sale") }} />
+  ));
+  await render(true);
+  const sell = () => container.querySelector<HTMLButtonElement>("button[data-card]");
+  const live = sell();
+  assert.ok(live);
+  await render(false);
+  assert.equal(live.isConnected, false);
+  assert.ok(sell()?.closest("[inert]"));
+  assert.ok(container.querySelector("[data-sell]"));
+  await render(true);
+  assert.equal(sell()?.closest("[inert]"), null);
+  await render(false);
+  await render(false, false);
+  assert.equal(sell(), null);
+  assert.equal(container.querySelector("[data-sell]"), null);
+  // Pin during the refresh, before any Sell slot exists.
+  await render(false);
+  await render(true);
+  assert.equal(sell(), null);
+  assert.equal(container.querySelector("[data-sell]"), null);
+  await render(true, false);
+  assert.ok(sell());
+});
+
+test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(() => root.unmount()); container.remove(); });
+  const render = (held: boolean, pinned = true) => {
+    const props = { pinned, quickSell: { held, onSell: () => assert.fail("stale sale") }, onQuickBuy: () => assert.fail("unexpected buy") };
+    return act(async () => root.render(<>
+      <ul><DesktopCoinCard coin={NEW_GRID[0]!} quickBuy={QUICK_BUY_2_SUI} {...props} /></ul>
+      <PhoneCoinCard coin={BOARD_NEW[0]!} quickBuy={{ amount: "2", coin: "SUI", enough: true, signs: true }} {...props} />
+    </>));
+  };
+  const sells = () => [...container.querySelectorAll<HTMLButtonElement>("button[data-card]")];
+  await render(true);
+  const previous = sells();
+  assert.equal(previous.length, 2);
+  await render(false);
+  assert.ok(previous.every(button => !button.isConnected));
+  assert.equal(sells().length, 2);
+  for (const button of sells()) {
+    assert.ok(button.hasAttribute("inert"));
+    await act(() => button.click());
+    assert.equal(document.querySelector('[role="menu"]'), null);
+  }
+  await render(false, false);
+  assert.equal(sells().length, 0);
+  await render(false);
+  await render(true);
+  assert.equal(sells().length, 0);
+  await render(true, false);
+  assert.equal(sells().length, 2);
 });

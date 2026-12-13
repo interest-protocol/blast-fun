@@ -5,7 +5,8 @@ import { useState, useSyncExternalStore } from "react";
 import { accountSwitchPending, subscribeAccountSwitch } from "./account-selection";
 import { useSocialViewer } from "./SignInGate";
 
-export type HeaderAccountState = "loading" | "guest" | "guest-pending" | "signed-in";
+import type { HeaderAccountState } from "../blast-ui/header-account-state.ts";
+export type { HeaderAccountState } from "../blast-ui/header-account-state.ts";
 
 const notSwitching = () => false;
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { ButtonBase } from "../../../../src/components/blast-ui/ButtonBase.tsx";
+import { Checkbox } from "../../../../src/components/blast-ui/Checkbox.tsx";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ToastProvider } from "../../../../src/components/blast-ui/Toasts.tsx";
 import { QueryProvider } from "../../../../src/lib/query/provider.tsx";
@@ -65,11 +67,11 @@ function LifetimeContent({ provider }: { provider: ReturnType<typeof createTrans
     <h1>Submitted transaction lifetime</h1>
     <p>Controlled API, signer and sponsor fixture. Real shell hosts, kits, flows and panels. No chain transaction.</p>
     <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-      <button onClick={() => setActive("coin")}>Coin</button><button onClick={() => setActive("presale")}>Presale</button>
+      <ButtonBase onClick={() => setActive("coin")}>Coin</ButtonBase><ButtonBase onClick={() => setActive("presale")}>Presale</ButtonBase>
       <label>Presentation <select aria-label="Presentation" value={presentation} onChange={(e) => setPresentation(e.currentTarget.value)}>{["visible", "hide", "displace", "remove", "mobile", "Data", "exit", "lifecycle"].map((value) => <option key={value}>{value}</option>)}</select></label>
-      <button onClick={() => provider.finish()}>Complete provider</button>
-      <button onClick={() => setActor((value) => value === "original" ? "new" : "original")}>Change current account UI</button>
-      <label>Confirmation <input type="checkbox" checked={confirmation} onChange={(e) => setConfirmation(e.currentTarget.checked)} /></label>
+      <ButtonBase onClick={() => provider.finish()}>Complete provider</ButtonBase>
+      <ButtonBase onClick={() => setActor((value) => value === "original" ? "new" : "original")}>Change current account UI</ButtonBase>
+      <label>Confirmation <Checkbox checked={confirmation} onChange={(e) => setConfirmation(e.currentTarget.checked)} /></label>
       <label>Provider outcome <select aria-label="Provider outcome" onChange={(e) => provider.setMode(e.currentTarget.value as "confirmed" | "unknown" | "cancelled")}><option>confirmed</option><option>unknown</option><option>cancelled</option></select></label>
     </div>
     <output data-counts style={{ display: "block", overflowWrap: "anywhere" }}>{JSON.stringify(provider.counts)}</output>

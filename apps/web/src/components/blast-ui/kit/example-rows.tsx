@@ -3,6 +3,7 @@
  * them (Delta, Price, QuickBuy, Sparkline): a piece is proven where it sits, with the row around it.
  * The rows themselves belong to the block layer; these copy the board's markup exactly.
  */
+import clsx from "clsx";
 import styles from "./example-rows.module.css";
 import { CopyControl } from "./CopyControl.tsx";
 import { Delta, RollText } from "./Delta.tsx";
@@ -16,7 +17,7 @@ import { TileRing } from "./Tile.tsx";
 export function PhoneMoonRow({ busy = false }: Readonly<{ busy?: boolean }>) {
   return (
     <div className={styles.phone}>
-      <div className={`m-qbw ${styles.qbw}`}>
+      <div className={clsx("m-qbw", styles.qbw)}>
         <a className="k-row m lr-rich" href="#moon">
           <TileRing form="rich" progress={24} symbol="MOON" tone="neutral" />
           <span className="k-row-main">
@@ -103,7 +104,7 @@ export const RCLUB_LINE = [
 export function PhoneAugRow() {
   return (
     <div className={styles.phone}>
-      <div className={`m-qbw ${styles.qbw}`}>
+      <div className={clsx("m-qbw", styles.qbw)}>
         <a className="k-row m" href="#aug">
           <TileRing form="line" progress="graduated" symbol="AUG" tone="warn" />
           <span className="k-row-main">

@@ -32,7 +32,7 @@ test("collapsed rail ignores expanded-card offsets and stays below the header as
         <PathnameContext value="/">
           <AppShell
             aside={<div className="card" data-aside-card="" />}
-            asideMini={coins ? <div aria-label="Your coins">{Array.from({ length: coins }, (_, index) => <button key={index} type="button">Coin {index}</button>)}</div> : null}
+            asideMini={coins ? <div role="group" aria-label="Your coins">{Array.from({ length: coins }, (_, index) => <button key={index} type="button">Coin {index}</button>)}</div> : null}
             portfolio={{ status: "unavailable" }}
             signInHref="/sign-in"
             signedIn={false}

@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { WalletTradesProvider } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SUI_POOL_QUOTE, type PoolQuote } from "@blast/core/modules/social/portfolio/core-coins.ts";
@@ -21,7 +22,6 @@ import { createPortal } from "react-dom";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
-import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/social/coins/IndexedPoolTrades.tsx";
 import { CoinTradeVisibility } from "#web/components/social/coins/coin-trade-visibility.ts";
 import { listOriginHistoryState, useListOrigin } from "#web/components/blast-ui/list-restoration.ts";
@@ -62,7 +62,7 @@ import { HolderLine } from "./HolderLine.tsx";
 import { CreatorFees } from "./CreatorFees.tsx";
 import { ChartPriceLaunch, useChartPriceRead, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
+import { ChartLastTrade, TradeHeadline } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
 import { ChartTradeContext } from "#web/components/launchpad/chart/chart-trade-context.ts";
@@ -197,10 +197,10 @@ function circulatingSupply(view: View): MarketCapSupply | null {
   return atoms === null || view.memeDecimals === null ? null : { atoms, decimals: view.memeDecimals };
 }
 
-/** The 24h move of the market cap, from the coin's live stats: undefined while it is still read, null when there is none. */
-function capChange(changeBps: number | null | undefined): PriceMoveLabel | null | undefined {
+/** The 24h price change, from the coin's live stats: undefined while it is still read, null when there is none. */
+function dayPriceChange(changeBps: number | null | undefined): PriceMoveLabel | null | undefined {
   if (changeBps == null) return changeBps;
-  return { value: <>{formatChange(changeBps)} <span>24h</span></>, direction: priceDirection(changeBps) };
+  return { value: <>{formatChange(changeBps)} <span>24h price</span></>, direction: priceDirection(changeBps) };
 }
 
 /**
@@ -267,10 +267,10 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
   const { cap, capUsd } = useCapFigure(units, price, last, tradeId);
   const pending = !read || (read.price !== null && (read.behindFence === true || !units || currency?.pending === true));
   const asOf = read?.price === null && read.coveredByLive ? undefined : read?.provenance.timestampMs;
-  return <MarketPriceRow priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
+  return <MarketPriceRow coinHeader priceLabel="Current pool price" price={price != null && units ? <PriceValue units={units} price={price} tradeId={tradeId} /> : NO_VALUE}
     reserve={price == null && last != null && units ? <PriceValue units={units} price={last} tradeId={null} /> : null}
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
-    cap={cap} change={cap ? capChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
+    cap={cap} change={cap ? dayPriceChange(changeBps) : null} holder={<HolderLine coinType={coinType} capUsd={capUsd} />}
     activity={activity} showCurrency={showCurrency} />;
 }
 
@@ -280,12 +280,12 @@ function PoolMarketPrice({ coinType, streamed, streamJoining, ...price }: Omit<P
 }>) {
   const read = price.read?.price != null ? price.read : null;
   const changeBps = useHomeDayChange(coinType, streamed, price.units, read, streamJoining);
-  return <MarketPrice {...price} changeBps={changeBps} />;
+  return <MarketPrice {...price} coinType={coinType} changeBps={changeBps} />;
 }
 
 function ProgressCard({ view, tradeId, children }: Readonly<{ view: View; tradeId: string | null; children?: ReactNode }>) {
   if (!view.curve || !view.inputs) return null;
-  return <section className={`${styles.card} ${styles.progressCard} ${styles.marketStats}`} aria-label="Launch progress">
+  return <section className={clsx(styles.card, styles.progressCard, styles.marketStats)} aria-label="Launch progress">
     <RaiseProgress view={view} tradeId={tradeId} />
     {children}
   </section>;
@@ -620,12 +620,11 @@ function indexedMarketTiming(page: CoinPage, graduated: boolean) {
 /**
  * The coin's live stats, and whether the page is listening for them.
  *
- * This is the one caller that reports the page's listening flag, and it stays the only one.
- * `useReportListening` sets a single boolean and clears it on unmount -- it does not count its
- * callers -- so a second reporter would clear the flag when it unmounted while this one was still
- * listening, and every market read on the page would fall from its 60 s pace to 15 s. Anything else
- * that wants the same stats takes them from the same tab socket with `useLiveCoin` directly, as the
- * Checks panel does.
+ * This is the page's reporter. It no longer has to be the only one -- `useReportListening` counts
+ * its callers, so one leaving does not speak for the rest -- but it stays the only one here because
+ * there is nothing for a second to add: anything else wanting the same stats takes them from the
+ * same tab socket with `useLiveCoin` directly, as the Checks panel does, and a socket already open
+ * is not opened twice.
  */
 function useConfirmedCoinStats(coin: string | null, confirmed: boolean, poolKey: string | null, checkpoint: number | null, expected: ExpectedDeployment | null) {
   const liveOn = useLiveScreen() && expected !== null && confirmed;
@@ -730,7 +729,7 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated ? overview : null}
       pressure={<CoinPressure view={view} streamed={streamed} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
     {!chart || !graduated ? overview : null}
-    {phoneProgress && facts ? <div className={`${styles.card} ${styles.progressFacts}`}>{facts}</div> : null}
+    {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
     {activity}
   </>;
 }
@@ -1041,8 +1040,8 @@ function coinPageMarket(page: CoinPage, view: View) {
  * every denominator. `curveBps` is what makes that readable and the frame is the only source for
  * it; it is decoded and not yet shown, which is a row for the next change, not a silent omission.
  */
-function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
-  view: View; page: CoinPage; poolKey: string | null; checkpoint: number | null; expected: ExpectedDeployment | null;
+function CoinChecks({ view, page, poolKey, expected }: Readonly<{
+  view: View; page: CoinPage; poolKey: string | null; expected: ExpectedDeployment | null;
 }>) {
   const live = useLiveCoin({
     coin: view.identity.coinType,
@@ -1050,8 +1049,20 @@ function CoinChecks({ view, page, poolKey, checkpoint, expected }: Readonly<{
     expected,
     enabled: useLiveScreen() && expected !== null && page.confirmed,
   });
-  const stats = statsAfterRead(live.stats, checkpoint);
-  const { coin } = useHomeCoin(view.identity.coinType, null);
+  /*
+   * The frame is withheld against Home's read, not the page's -- the same expression the facts row
+   * uses, because `useHomeCoin` is where that row withholds it too.
+   *
+   * Withholding it against the page's own checkpoint instead was a narrower bug than no frame at
+   * all, and still a real one: with a frame at checkpoint 98 carrying a Top 10 of 1873, Home's read
+   * at 95 saying 2130 and the page's read at 100, the row drew 18.7% from the frame while the panel
+   * withheld it and drew 21.3% from the read -- the same share, two figures, one screen, until the
+   * next frame or poll. And the reverse when the page's read is the older of the two.
+   *
+   * One expression is the fix: not "withhold it the same way" but "ask the same question", so the
+   * two cannot be made to differ by a later change to either.
+   */
+  const { coin, stats } = useHomeCoin(view.identity.coinType, live.stats);
   const market = useHomeCoinMarket(view.identity.coinType, null);
   if (!coin) return null;
   const health = { ...traderHealthOf(undefined, "24h", undefined, false, coin), ...frameHealth(stats) };
@@ -1180,7 +1191,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
             <ChartMarketCapSupply value={homeMarket.supply}>
               <ChartCard head={<CoinChartHeader
                 identity={<CoinIdentityHeader coin={{ key: coinType, coinType, iconUrl: logoUrl, round: major }} name={name} symbol={symbol} status={graduated ? "Graduated" : ""} graduated={graduated} mark={mark} compact metadataInChart />}
-                price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<SolidActivity cue={cue} />} />}
+                price={<PoolMarketPrice coinType={major ? null : coinType} streamed={live.stats} streamJoining={live.joining} units={units} read={price} tradeId={price?.price != null && !price.quiet ? price.cursor : null} showCurrency={false} activity={<TradeHeadline activity={cue} />} />}
                 stats={<MarketOverview fdv={major ? null : homeMarket.fdvUsd} fdvFigure={homeMarket.fdvPending} fdvTiming={homeMarket.fdvTiming} holders={homeMarket.holders}
                   volumeFigure={homeMarket.volume} timing={homeMarket} venue={major ? null : poolKey.split(":")[0]} />}
                 metadata={<HeaderMetadata coinType={coinType} createdAt={homeMarket.launchedAt} description={poolCoinMetadata(discovery.market?.description).description}
@@ -1276,7 +1287,7 @@ export function BondingCoinScreen({ page, details, verified = false, slots, expe
           </CoinPriceCurrencyProvider>
         ) : null}
         <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
-          checks={<CoinChecks view={view} page={page} poolKey={poolKey} checkpoint={checkpoint} expected={expected} />} />
+          checks={<CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />} />
         <div className={styles.details}>
           {view.curve ? <details className={styles.card}><DisclosureSummary>Token &amp; fees</DisclosureSummary>
             <div className={styles.pair}><AllocationCard view={view} /><FeesCard view={view} /></div>

@@ -4,6 +4,7 @@
  * sticky header, so they render over the same backdrop and in the same layers as on the board. It draws
  * the shared ring and sparkline gradients once, as the screen root does.
  */
+import clsx from "clsx";
 import type { ReactNode, Ref } from "react";
 
 import { KitDefs } from "../../../kit/icons-coin.tsx";
@@ -14,7 +15,7 @@ export function PhoneStage({ children, over, frameRef }: Readonly<{ children: Re
   return (
     <div className={styles.frame} ref={frameRef}>
       <KitDefs />
-      <div className={`nosb ${styles.scroll}`}>
+      <div className={clsx("nosb", styles.scroll)}>
         <div className={styles.fill}>
           <PhoneHeader homeHref="#home" wallet={{ value: "$14,251", today: { text: "+$96", dir: "up" } }} />
           {children}

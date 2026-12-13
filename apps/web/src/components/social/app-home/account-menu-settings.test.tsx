@@ -82,7 +82,7 @@ test("opening the shell's signed-in account menu on Home warms the saved Setting
   assert.equal(container.querySelector('[data-desktop-home] button[aria-label="Account"]'), null, "Home draws no header of its own");
   assert.deepEqual(settingsReads, [], "a reloaded account does not read settings in the background");
   await press(trigger);
-  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  await waitFor(() => trigger.getAttribute("aria-expanded") === "true", "the account menu opens", 1500);
   await waitFor(() => settingsReads.length, "a settings read while the menu is open", 1500);
   await waitFor(() => client.getQueryData(queryKeys.me.settings(account.account_id)), "the account-scoped settings response", 1500);
   assert.deepEqual(settingsReads, [{ authorization: "Bearer test-token", method: "GET" }]);

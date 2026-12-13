@@ -1,5 +1,6 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { Button } from "@base-ui/react/button";
 import clsx from "clsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
@@ -73,13 +74,13 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
   return (
     <div className={styles.slot}>
       <nav aria-label="Main" className={clsx("rail", styles.rail, open && "mm-on")} {...railOpen}>
-        <Link aria-label="Blast home" className={clsx("press", styles.brand)} href={homeHref}>
+        <Link aria-label="Blast home" className={clsx(kitSlots.press, styles.brand)} href={homeHref}>
           <HelmetMark className={styles.logo} />
           <Name>Blast</Name>
         </Link>
         {launch ? (
           // `data-header-launch` marks the Home board as painted (AppShell hands its header over on it).
-          <Link aria-keyshortcuts={launch.hotkey} aria-label="Launch" className={clsx("nav press", styles.nav, styles.launch)} data-header-launch="" href={launch.href} prefetch>
+          <Link aria-keyshortcuts={launch.hotkey} aria-label="Launch" className={clsx(kitSlots.navigation, styles.nav, styles.launch)} data-header-launch="" href={launch.href} prefetch>
             <PlusIcon />
             <Name>Launch</Name>
           </Link>
@@ -96,13 +97,13 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
               <Name>Send feedback</Name>
             </Button>
           ) : feedbackHref ? (
-            <Link aria-label="Send feedback" className={clsx("nav press", styles.nav, styles.muted)} href={feedbackHref}>
+            <Link aria-label="Send feedback" className={clsx(kitSlots.navigation, styles.nav, styles.muted)} href={feedbackHref}>
               <FeedbackIcon />
               <Name>Send feedback</Name>
             </Link>
           ) : null}
           {blastMode === null ? null : (
-            <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx("nav press bm", styles.nav)} href={blastMode.href}>
+            <Link aria-keyshortcuts={blastMode.hotkey} aria-label="Blast mode" className={clsx(kitSlots.workspaceNavigation, styles.nav)} href={blastMode.href}>
               <BlastModeBolt className={styles.bolt} />
               <Name>Blast mode</Name>
             </Link>
@@ -115,7 +116,7 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
               <Name>Theme</Name>
             </Button>
           ) : null}
-          <Link aria-label="Notifications" className={clsx("nav press", styles.nav, styles.muted)} href={notificationsHref}>
+          <Link aria-label="Notifications" className={clsx(kitSlots.navigation, styles.nav, styles.muted)} href={notificationsHref}>
             <BellIcon />
             <Name>Notifications</Name>
           </Link>
@@ -124,7 +125,7 @@ export function DesktopRail({ launch, items, active, more, sound, moreOpen, onMo
             <MoreMenu groups={more} open={open} onOpenChange={(next) => { setOwn(next); onMoreOpenChange?.(next); }} />
           ) : null}
           {profileHref === null ? null : (
-            <Link aria-label="Your profile" className={clsx("nav press", styles.nav)} href={profileHref}>
+            <Link aria-label="Your profile" className={clsx(kitSlots.navigation, styles.nav)} href={profileHref}>
               <span aria-hidden="true" className={styles.ball}>
                 <AccountFace card={avatarCard} size={28} src={avatar}><ProfileIcon /></AccountFace>
               </span>
@@ -173,11 +174,11 @@ function MoreMenu({ groups, open, onOpenChange }: Readonly<{ groups: DesktopRail
   return (
     <div className={styles.host}>
       <KitMenu onOpenChange={onOpenChange} open={open}>
-        <KitMenuTrigger aria-label="More" className={clsx("nav press mm-host", styles.nav, styles.muted)}>
+        <KitMenuTrigger aria-label="More" className={clsx(kitSlots.moreTrigger, styles.nav, styles.muted)}>
           <DotsIcon />
           <Name>More</Name>
         </KitMenuTrigger>
-        <KitMenuPopup aria-label="More" className={clsx("mm", styles.footMenu)} id={id}>
+        <KitMenuPopup aria-label="More" className={clsx(kitSlots.moreMenu, styles.footMenu)} id={id}>
           {groups.map((group, index) => (
             <Fragment key={group.map((row) => row.label).join()}>
               {index ? <KitMenuSeparator /> : null}

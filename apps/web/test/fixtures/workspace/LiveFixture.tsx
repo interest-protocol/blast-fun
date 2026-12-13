@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "../../../src/components/blast-ui/ButtonBase.tsx";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -71,7 +72,7 @@ export function LiveFixture() {
 }
 function Entry({ ready }: Readonly<{ ready: boolean }>) {
   const run = useShellActions();
-  return <div id="view"><h1>Live ownership fixture</h1><p>Four mixed panels, 31 retained. Controlled provider; no database or chain effects.</p><button disabled={!ready} onClick={() => run("toggleBlastMode")}>Open live workspace</button></div>;
+  return <div id="view"><h1>Live ownership fixture</h1><p>Four mixed panels, 31 retained. Controlled provider; no database or chain effects.</p><ButtonBase disabled={!ready} onClick={() => run("toggleBlastMode")}>Open live workspace</ButtonBase></div>;
 }
 function Observations() {
   const { snapshot, presentation } = useWorkspace();

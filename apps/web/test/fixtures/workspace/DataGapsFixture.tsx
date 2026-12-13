@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useSyncExternalStore } from "react";
 import { AppShell } from "../../../src/components/blast-ui/AppShell.tsx";
 import { bricolage, geist, geistMono } from "../../../src/components/blast-ui/fonts.ts";
@@ -122,7 +123,7 @@ export function DataGapsFixture() {
   const surface = useSyncExternalStore(noSubscription, param("surface", "settings"), () => "settings");
   const volume = useSyncExternalStore(noSubscription, param("volume", "priced"), () => "priced");
   return (
-    <div className={`${geist.variable} ${geistMono.variable} ${bricolage.variable}`} data-blast-ui="" data-theme={theme}>
+    <div className={clsx(geist.variable, geistMono.variable, bricolage.variable)} data-blast-ui="" data-theme={theme}>
       <QueryProvider>
         <AppShell signedIn={false} viewer={null} portfolio={{ status: "unavailable" }} signInHref="/sign-in">
           <Surface surface={surface} volume={volume} />

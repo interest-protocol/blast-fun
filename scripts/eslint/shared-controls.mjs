@@ -2,11 +2,11 @@ import { dirname, relative, resolve } from 'node:path';
 import legacy from './shared-controls-legacy.json' with { type: 'json' };
 
 const nativeControls = new Set(['button', 'input', 'textarea', 'select']);
-const primitives = /components\/blast-ui\/(Button|Checkbox|TextField|Segmented|kit\/[A-Z]\w*)\.tsx$/;
+const primitives = /components\/blast-ui\/(Button|ButtonBase|Checkbox|TextField|Segmented|kit\/[A-Z]\w*)\.tsx$/;
 
 function importedControls(body) {
-  const controlNames = new Set(['Button','ButtonLink','IconButton','DisclosureButton','DisclosureSummary','Checkbox','TextField','TextArea','SelectField','FieldGroup']);
-  const buttons = new Set(['Button', 'IconButton']);
+  const controlNames = new Set(['Button','ButtonBase','ButtonLink','IconButton','DisclosureButton','DisclosureSummary','Checkbox','TextField','TextArea','SelectField','FieldGroup']);
+  const buttons = new Set(['Button', 'ButtonBase', 'IconButton']);
   const chevrons = new Set(['ChevronIcon']);
   for (const node of body) {
     if (node.type === 'ImportDeclaration') recordAliases(node, controlNames, buttons, chevrons);
@@ -16,7 +16,7 @@ function importedControls(body) {
 
 function recordAliases(node, controlNames, buttons, chevrons) {
   const icons = /blast-ui\/Icons(\.tsx)?$/.test(node.source.value);
-  const controls = /blast-ui\/(Button|Checkbox|TextField)(\.tsx)?$/.test(node.source.value);
+  const controls = /(?:blast-ui|\.)\/(Button|ButtonBase|Checkbox|TextField)(\.tsx)?$/.test(node.source.value);
   for (const { imported, local } of node.specifiers.filter(specifier => specifier.type === 'ImportSpecifier')) {
     if (icons && /^(Chevron|Chev).*Icon$/.test(imported.name)) chevrons.add(local.name);
     if (/^(Chevron|Chev).*(Icon)?$/.test(imported.name)) chevrons.add(local.name);

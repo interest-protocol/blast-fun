@@ -12,13 +12,13 @@ import { Ticker, TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
-import { cx } from "./cx";
-import { DashIcon, InfoIcon, LockIcon, PeopleIcon, TickIcon } from "./icons";
+import { cx, presaleSlots } from "./cx";
+import { DashIcon, InfoIcon, LockIcon, PeopleIcon, TickIcon } from "./PresaleIcons";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 
 function Mark({ kind }: Readonly<{ kind: SaleAccess["kind"] }>) {
-  if (kind === "checking") return <SkeletonBox className={cx("access-mark")} round />;
+  if (kind === "checking") return <SkeletonBox className={cx(presaleSlots.accessMark)} round />;
   const icon = { listed: <TickIcon />, not_listed: <DashIcon />, signed_out: <LockIcon />, open: <PeopleIcon />, unknown: <InfoIcon /> }[kind];
   return <span aria-hidden="true" className={cx("access-mark")} data-kind={kind}>{icon}</span>;
 }
@@ -30,7 +30,7 @@ function Status({ access }: Readonly<{ access: SaleAccess }>) {
       <Mark kind={access.kind} />
       <span className={cx("access-who")}>
         <b>{title}</b>
-        {access.kind === "checking" ? <SkeletonBox className={cx("access-sub-skeleton")} /> : sub ? <span>{sub}</span> : null}
+        {access.kind === "checking" ? <SkeletonBox className={cx(presaleSlots.accessSubSkeleton)} /> : sub ? <span>{sub}</span> : null}
       </span>
     </div>
   );
@@ -97,9 +97,9 @@ function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialP
     case "checking":
       return (
         <div aria-hidden="true" className={cx("access-figure")}>
-          <SkeletonBox className={cx("access-skeleton-label")} />
-          <SkeletonBox className={cx("access-skeleton-hero")} />
-          <SkeletonBox className={cx("access-skeleton-note")} />
+          <SkeletonBox className={cx(presaleSlots.accessSkeletonLabel)} />
+          <SkeletonBox className={cx(presaleSlots.accessSkeletonHero)} />
+          <SkeletonBox className={cx(presaleSlots.accessSkeletonNote)} />
         </div>
       );
     default:
@@ -118,13 +118,13 @@ function Body({ access, detail }: Readonly<{ access: SaleAccess; detail: SocialP
  */
 export function SaleAccessContent({ access, detail, retry, retrying }: Readonly<{ access: SaleAccess; detail: SocialPresaleDetail }> & Retry): ReactNode {
   const content = <><Status access={access} /><Body access={access} detail={detail} /></>;
-  if (access.kind === "checking") return <SkeletonRegion className={cx("access-checking")} label="Checking the whitelist">{content}</SkeletonRegion>;
+  if (access.kind === "checking") return <SkeletonRegion className={cx(presaleSlots.accessChecking)} label="Checking the whitelist">{content}</SkeletonRegion>;
   if (access.kind !== "unknown") return content;
   // The failure is announced whole (title, wallet, sentence, code); Try again sits outside it, so its loading state is not re-announced.
   return (
     <>
       <div className={cx("access-alert")} role="alert">{content}</div>
-      <Button className={cx("access-retry")} loading={retrying} loadingLabel="Checking the whitelist" onClick={retry} size="sm">Try again</Button>
+      <Button className={cx(presaleSlots.accessRetry)} loading={retrying} loadingLabel="Checking the whitelist" onClick={retry} size="sm">Try again</Button>
     </>
   );
 }
@@ -134,7 +134,7 @@ export function SignInToCheck({ primary }: Readonly<{ primary: boolean }>) {
   const gate = useSignInGate();
   return (
     <Button
-      className={cx(primary && "btn-block")}
+      className={cx(primary && presaleSlots.btnBlock)}
       disabled={gate.sessionPending}
       onClick={(event: MouseEvent) => {
         gate.openSignIn(event);

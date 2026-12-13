@@ -232,11 +232,13 @@ test("desktop: Enter before the answer opens the top match when it lands; closin
 });
 
 test("desktop: the rail's Search focuses the field and opens the panel", async (t) => {
-  const desk = await openDesk(t);
-  if (!desk) return;
-  await desk.page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Search" }).click();
-  await desk.panel.waitFor();
-  assert.equal(await desk.field.evaluate((el) => el === document.activeElement), true, "the field has focus");
+  const home = await openHome(t, { frame: "desktop", path: SEARCH_PATH });
+  await answerSearchReads(home.page);
+  await home.live();
+  await home.page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Search" }).click();
+  const field = home.page.getByRole("dialog", { name: "Search", exact: true }).getByRole("combobox");
+  await field.waitFor();
+  assert.equal(await field.evaluate((el) => el === document.activeElement), true, "the field has focus");
 });
 
 test("desktop: an opened coin is under Recent after a reload", async (t) => {

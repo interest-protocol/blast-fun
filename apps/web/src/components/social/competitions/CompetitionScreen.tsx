@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
@@ -106,8 +107,8 @@ function MemberRow({ member, you = false }: Readonly<{ member: CompetitionMember
     <li className={styles.member} data-you={you || undefined} data-top={member.rank !== null && member.rank <= 3 ? "" : undefined}>
       <div className={styles.row}>
         <span
-          className={`num ${styles.rank}`}
-          aria-label={member.rank === null ? "Not ranked" : `Rank ${member.rank}`}
+          className={clsx("num", styles.rank)}
+          role="group" aria-label={member.rank === null ? "Not ranked" : `Rank ${member.rank}`}
         >
           {member.rank ?? "—"}
         </span>
@@ -115,7 +116,7 @@ function MemberRow({ member, you = false }: Readonly<{ member: CompetitionMember
         <Link className={styles.name} href={`/@${member.callsign}`} title={hoverExcerpt(name)}>
           {you ? <>You<span className="sr"> ({name})</span></> : name}
         </Link>
-        <span className={`num ${styles.volume}`}>
+        <span className={clsx("num", styles.volume)}>
           {member.volume_usd === null ? (
             <span className={styles.unpriced}>USD unavailable</span>
           ) : (
@@ -285,7 +286,7 @@ function MemberResults({
 
 function Leaderboard({ children, heading }: Readonly<{ children: ReactNode; heading: RefObject<HTMLHeadingElement | null> }>) {
   return (
-    <section className={`card ${styles.board}`} aria-labelledby="leaderboard-title">
+    <section className={clsx("card", styles.board)} aria-labelledby="leaderboard-title">
       <div className={styles.boardHead}>
         <h2 id="leaderboard-title" ref={heading} tabIndex={-1}>
           Leaderboard

@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useEffect, useMemo, type ReactNode } from "react";
@@ -114,9 +115,9 @@ function SortHead({ label, by, className, sort, defaultSort = "relevant", onSort
   const on = sort === by;
   return (
     <span aria-sort={on && table ? "descending" : undefined} className={className} role={role}>
-      <button className={styles.sortHead} data-on={on || undefined} onClick={() => onSort(on ? defaultSort : by)} title={on && defaultSort !== by ? `Back to ${SORT_LABELS[defaultSort]}` : undefined} type="button">
+      <ButtonBase className={styles.sortHead} data-on={on || undefined} onClick={() => onSort(on ? defaultSort : by)} title={on && defaultSort !== by ? `Back to ${SORT_LABELS[defaultSort]}` : undefined}>
         {label}{on ? <span aria-hidden="true">↓</span> : null}
-      </button>
+      </ButtonBase>
     </span>
   );
 }

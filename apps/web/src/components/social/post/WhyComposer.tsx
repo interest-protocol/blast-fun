@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { useMutation } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useEffect, useId, useRef, useState } from "react";
@@ -68,9 +70,9 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
 
   if (!open) {
     return (
-      <button className={clsx("btn btn-quiet btn-sm", styles.add)} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={opener} type="button">
+      <ButtonBase className={clsx(actionClasses.smallQuiet, styles.add)} onClick={(event) => setOpen(event.detail > 0 ? "pointer" : "keyboard")} ref={opener}>
         Add why
-      </button>
+      </ButtonBase>
     );
   }
 
@@ -134,12 +136,12 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
         {error}
       </span>
       <div className={styles.actions}>
-        <button className="btn btn-quiet btn-sm" onClick={close} type="button">
+        <ButtonBase look="smallQuiet" onClick={close}>
           Cancel
-        </button>
-        <button className="btn btn-primary btn-sm" disabled={!canPost} onClick={() => void post()} type="button">
+        </ButtonBase>
+        <ButtonBase look="smallPrimary" disabled={!canPost} onClick={() => void post()}>
           {posting ? "Posting…" : "Post"}
-        </button>
+        </ButtonBase>
       </div>
     </div>
   );

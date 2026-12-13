@@ -179,3 +179,10 @@
   :global([data-blast-ui]) .picker .tool:not([data-disabled]):active { transform: none; opacity: .7; }
   .tool > span > span { transition: none; transform: none; filter: none; }
 }
+
+@media (max-width: 760px) {
+  [data-blast-ui] .trigger.trigger { padding-inline: .375rem; gap: .25rem; }
+}
+@media (max-width: 360px) {
+  .trigger.trigger [data-ui-chevron] { display: none; }
+}

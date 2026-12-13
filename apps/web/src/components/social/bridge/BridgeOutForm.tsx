@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useQuery } from "@tanstack/react-query";
 import { hexlify, toUtf8Bytes } from "ethers";
@@ -619,7 +620,7 @@ function BridgeOutSource({ form }: { form: BridgeOutView }) {
           value={from}
         />
       </div>
-      <div className={`${coinStyles.amtFoot} ${styles.amountBalance}`}>
+      <div className={clsx(coinStyles.amtFoot, styles.amountBalance)}>
         {amountNote ? <span className={styles.amountError} id={`${id}-note`} role={amountError ? "alert" : "status"}><DiagnosticText message={amountNote} /></span> : null}
         {!amountError && balanceLabel !== null ? <span>{balanceLabel}</span> : null}
       </div>
@@ -644,7 +645,7 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
   const { kind, label } = info;
   const [native, usdc] = info.tokens;
   return (
-    <div className={`${coinStyles.amt} ${coinStyles.amtOut}`}>
+    <div className={clsx(coinStyles.amt, coinStyles.amtOut)}>
       <div className={styles.sourceRow}>
         <ChainChoice side="To" chain={chain} disabled={locked} onChange={(next) => edit(() => chooseChain(next))} />
         {source.current ? (

@@ -25,3 +25,16 @@
     background-color: color-mix(in srgb, var(--bg) 94%, transparent);
   }
 }
+
+[data-blast-ui] .tabs.tabs > button[aria-selected=true] { color: var(--pink-text); }
+[data-blast-ui] .tabs.tabs > :global(.mn-ul) { background: var(--pink-text); }
+[data-blast-ui] .bar:global(.mn-row) { gap: 0; }
+[data-blast-ui] .bar.bar > :global(.k-ib.sm) { width: 44px; height: 44px; }
+@media (max-width: 400px) {
+  [data-blast-ui] .bar .tabs.tabs { gap: .5rem; margin-right: 0; }
+  [data-blast-ui] .bar .tabs.tabs > button { font-size: .8125rem; }
+}
+@media (max-width: 22rem) {
+  [data-blast-ui] .bar:global(.mn-row) { margin-inline: -.5rem; }
+  [data-blast-ui] .bar .tabs.tabs { gap: .25rem; }
+}

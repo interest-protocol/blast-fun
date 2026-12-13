@@ -1,5 +1,6 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -14,7 +15,7 @@ import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
 import { encodeTradeAction } from "../coins/swap-model";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { heldTargetOfItem, useHeldBlast } from "../commit/use-held-blast";
-import { ActTicketIcon, BoltIcon, BuyIcon, DownloadIcon, PeopleIcon, SellIcon, TargetIcon, TrendIcon, VerifiedBadge } from "../feed-ui/icons";
+import { ActTicketIcon, BoltIcon, BuyIcon, DownloadIcon, PeopleIcon, SellIcon, TargetIcon, TrendIcon, VerifiedBadge } from "../feed-ui/FeedIcons";
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
 import { presaleHref } from "../feed-ui/shell-bridge-model";
 import { useSocialViewer } from "../SignInGate";
@@ -138,7 +139,7 @@ function Cta({ cta, item, nowMs }: Readonly<{ cta: Exclude<PostCta, { kind: "buy
   const held = useHeldBlast(target);
   if (!mounted) {
     return (
-      <Link className={clsx("btn btn-line", styles.cta)} href={presaleHref(presaleId)}>
+      <Link className={clsx(actionClasses.outline, styles.cta)} href={presaleHref(presaleId)}>
         {cta.label}
       </Link>
     );

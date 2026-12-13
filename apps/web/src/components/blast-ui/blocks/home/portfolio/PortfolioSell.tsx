@@ -1,6 +1,10 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
+import { useState } from "react";
+
+import { holderSell } from "../card-figures.ts";
 
 import { BlastMenu, BlastMenuItem, BlastMenuTrigger } from "../../../BlastMenu.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -22,6 +26,20 @@ export type QuickSellControl = Readonly<{
   slippagePct?: number;
   out?: PayCoin;
 }>;
+
+/** Keep Buy out of Sell's slot during a balance refresh. Only the footprint survives the action. */
+export function useCardSell(name: string, control: QuickSellControl | undefined, pinned: boolean) {
+  const sell = holderSell(control);
+  const [space, setSpace] = useState<boolean | null>(null);
+  const reserved = pinned ? space ?? Boolean(sell) : null;
+  if (reserved !== space) setSpace(reserved);
+  if (reserved === false) return null;
+  if (sell) return <PortfolioSell card compact name={name} {...sell} />;
+  if (!reserved) return null;
+  return <KitButton className={styles.sellTrigger} data-card data-compact inert size="xs" variant="default">
+    <span className={styles.sellLabel}>Sell</span>
+  </KitButton>;
+}
 
 export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, slippagePct, out, compact, card }: QuickSellControl & Readonly<{
   name: string;
@@ -60,7 +78,7 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
         </div>
       ) : null}
       {SELL_PRESETS.map((pct) => (
-        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx("mm-i", styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
+        <BlastMenuItem aria-label={`Sell ${shareOf(pct, name)}${terms ? `. ${terms}.` : ""}`} className={clsx(kitSlots.menuItem, styles.sellPreset)} key={pct} onClick={() => onSell(pct)}>
           {pct === 100 ? "Max" : `${pct}%`}
         </BlastMenuItem>
       ))}

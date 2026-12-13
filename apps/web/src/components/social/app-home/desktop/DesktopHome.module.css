@@ -1,18 +1,6 @@
-/* The rail is followed by the workspace column and its sticky header. */
-/*
- * Home's one measure, read by the header (DesktopHeader.module.css) and the body (.gut below),
- * so the two can never drift apart again: 2560px, centred in the column past that, with
- * 24px on the left and 60px on the right, where the corner dock's 36px strip sits on a window
- * too narrow to leave it room outside. AppShell.module.css repeats the three values on the header
- * skeleton, which renders outside this element.
- */
-.page { display: flex; min-height: 100vh; min-width: 0; --home-measure: 160rem; --home-gutter-left: 1.5rem; --home-gutter-right: 3.75rem; }
-/*
- * The header is the shell's now and overlays this column's first 64px (AppShell.module.css), so the
- * column reserves exactly the room the header used to take inside it. Every sticky offset below
- * still counts from the same 64px.
- */
-.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; padding-top: var(--shell-header-height, 4rem); }
+/* The shell owns the rail and header on every route, including while Home streams. */
+.page { display: flex; min-height: 100vh; min-width: 0; }
+.column { display: flex; flex: 999 1 560px; flex-direction: column; min-width: 0; min-height: 100vh; }
 .kit { display: contents; }
 /* Why 2560. Jose asked for the width the trading sites he compares us with use, and left the
  * number to a recommendation, which he then told us to apply (2026-12-11); the figure is the
@@ -32,7 +20,7 @@
 .lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
-.lanePanel { --pin-top: calc(64px + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
+.lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
 .laneList { --lane-header-top: var(--pin-top); }
 .laneList .lane :global(.lane-hd) {
   position: sticky;
@@ -72,6 +60,10 @@
   z-index: 18;
   padding-block: .25rem;
   background: var(--bg);
+}
+/* The kit already uses muted ink. Keep enabled lane choices readable in both themes. */
+[data-blast-ui] .laneSwitch:global(.gc-tabs) :global(.k-seg) > button[aria-checked="false"]:enabled {
+  opacity: 1;
 }
 /* Cards fade in under the switch instead of meeting a hard edge. */
 .laneSwitch::after {

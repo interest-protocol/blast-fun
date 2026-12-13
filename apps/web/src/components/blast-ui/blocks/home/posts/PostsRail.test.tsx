@@ -13,8 +13,8 @@ function talk(key: string, dir: "up" | "down"): RailTalk {
   };
 }
 
-/** Pink is good news only: a big fall is never marked, however far it moved. */
-test("the rail marks a standout rise pink and leaves a standout fall plain", async () => {
+/** Emphasize gains only: a big fall is never marked, however far it moved. */
+test("the rail marks a standout rise in bold and leaves a standout fall plain", async () => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -23,9 +23,9 @@ test("the rail marks a standout rise pink and leaves a standout fall plain", asy
   const root = createRoot(host);
   await act(async () => root.render(<PostsRail calls={[]} onOpenCall={() => {}} talk={[talk("UP", "up"), talk("DOWN", "down")]} />));
   const [up, down] = [...host.querySelectorAll(".hp-rv")];
-  const pinkIn = (cell: Element) => [...cell.querySelectorAll(`.${standout.pink}`)].map((el) => el.textContent);
-  assert.deepEqual(pinkIn(up!), ["$10K", "+40%"]);
-  assert.deepEqual(pinkIn(down!), ["$10K"], "the falling change stays plain; the cap is still a standout");
+  const emphasizedIn = (cell: Element) => [...cell.querySelectorAll(`.${standout.emphasis}`)].map((el) => el.textContent);
+  assert.deepEqual(emphasizedIn(up!), ["$10K", "+40%"]);
+  assert.deepEqual(emphasizedIn(down!), ["$10K"], "the falling change stays plain; the cap is still a standout");
   await act(async () => root.unmount());
   host.remove();
 });

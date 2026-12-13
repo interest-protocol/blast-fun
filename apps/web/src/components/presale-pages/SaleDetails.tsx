@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { IconButton } from "#web/components/blast-ui/Button.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
@@ -17,7 +18,7 @@ import { SALE_TAGLINE_MAX, type SaleMetadataField, type SocialSaleMetadata, type
 import { saleLinkLabel, saleTaglineLength } from "@blast/core/modules/social/sales/validate.ts";
 import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 
-import { DocIcon, ImageIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./icons";
+import { DocIcon, ImageIcon, LinkIcon, ShieldIcon, TelegramIcon, UploadIcon, XMark } from "./PresaleIcons";
 import { EDIT_DETAILS_FIELDS, coverTooLarge, editFieldMessage, editInputValue, editRequestOf, editValuesOf, fetchSaleDetails, saleDetailsRefusal, saveSaleDetails, uploadSaleCover, type EditDetailsValues } from "./sale-details";
 import styles from "./SaleDetails.module.css";
 
@@ -154,7 +155,7 @@ export function SaleLinks({ sale, metadata, about = false }: Readonly<{ sale: So
       ) : null}
       {metadata?.x_handle ? (
         <Outbound href={`https://x.com/${metadata.x_handle}`}>
-          {about ? <span aria-label={`X, @${metadata.x_handle}`}>X</span> : <><XMark />@{metadata.x_handle}</>}
+          {about ? <span role="img" aria-label={`X, @${metadata.x_handle}`}>X</span> : <><XMark />@{metadata.x_handle}</>}
         </Outbound>
       ) : null}
       {about ? null : (
@@ -264,10 +265,10 @@ export function EditDetailsSheet({
           // eslint-disable-next-line @next/next/no-img-element -- the stored cover, or the picked file's preview
           <img alt="" height={512} src={shownCover} width={1_536} />
         ) : null}
-        <button className="btn btn-quiet btn-sm" disabled={saving} onClick={() => coverInput.current?.click()} type="button">
+        <ButtonBase look="smallQuiet" disabled={saving} onClick={() => coverInput.current?.click()}>
           <UploadIcon />
           {shownCover ? "Replace cover" : "Add a cover"}
-        </button>
+        </ButtonBase>
         <input accept={COVER_TYPES} aria-label={shownCover ? "Replace cover" : "Add a cover"} className={styles.file} onChange={onCover} ref={coverInput} tabIndex={-1} type="file" />
       </div>
       {EDIT_DETAILS_FIELDS.map((field, index) => {
@@ -316,14 +317,14 @@ export function EditDetailsSheet({
         </p>
       ) : null}
       <SheetCta>
-        <button className="btn btn-primary btn-lg btn-block" disabled={bad || saving} onClick={() => void save()} type="button">
+        <ButtonBase look="widePrimary" disabled={bad || saving} onClick={() => void save()}>
           {saving ? (
             <>
               <span aria-hidden="true" className={styles.spin} />
               Saving
             </>
           ) : "Save"}
-        </button>
+        </ButtonBase>
       </SheetCta>
     </Sheet>
   );

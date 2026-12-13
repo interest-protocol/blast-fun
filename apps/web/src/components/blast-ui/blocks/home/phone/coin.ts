@@ -56,7 +56,7 @@ export type PhoneCoin = Readonly<{
   stats?: CoinStats;
   /** The Home feed is still loading trader stats and creator information. */
   statsPending?: boolean;
-  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
   /** A tint the screen picked for the letter tile; otherwise the key picks one. */
   tone?: TileTone;

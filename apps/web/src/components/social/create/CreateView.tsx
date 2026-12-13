@@ -21,7 +21,7 @@ import { CreateReview } from "./CreateReview";
 import { CreateSummary } from "./CreateSummary";
 import { goToStep, useStepLocation } from "./create-navigation";
 import { CREATE_STEPS, STEP_LABEL, stepDone, stepHash, issueStep, type CreateStep } from "./create-steps";
-import { cx } from "./cx";
+import { cx, createSlots } from "./cx";
 import type { AllowlistActions } from "./AllowlistCard";
 import { QuotePicker } from "./QuoteSheet";
 
@@ -37,7 +37,7 @@ function StepBar({ step, issues }: Readonly<{ step: CreateStep; issues: ReturnTy
   return (
     <div className={cx("cr-steps-bar")} data-create-steps="">
       <SegmentedLinks
-        className={cx("cr-steps")}
+        className={cx(createSlots.steps)}
         items={CREATE_STEPS.map((item) => ({
           href: stepHash(item),
           label: stepDone(CREATE_STEPS, item, step, open) ? <><DoneIcon />{STEP_LABEL[item]}</> : STEP_LABEL[item],

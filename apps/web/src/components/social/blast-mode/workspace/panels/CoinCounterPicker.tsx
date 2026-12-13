@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import theme from "../WorkspaceTheme.module.css";
 import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 
@@ -47,7 +48,7 @@ export function CoinCounterPicker({active=true,side,counter,wallet,hidden,disabl
       leadingIcon={<CoinMark coin={counter.choice.coin} size={22}/>}>
       <span className={styles.payText}><span className={styles.payLabel}>{label}</span><span className={styles.paySymbol}>{counter.facts.symbol}</span></span>
     </DisclosureButton>
-    <Sheet className={`${theme.theme} ${pickerStyles.pickerSheet}`} open={open && !disabled} onRequestClose={()=>setOpen(false)} labelledBy={title}>
+    <Sheet className={clsx(theme.theme, pickerStyles.pickerSheet)} open={open && !disabled} onRequestClose={()=>setOpen(false)} labelledBy={title}>
       <SheetClose onClick={()=>setOpen(false)}/><SheetHeading id={title} title={label}/>
       {open && !disabled && <TokenPicker current={counter.choice.coin} wallet={walletCoinViews(wallet)} pins={[]} hidden={hidden} listCoins={counter.listCoins} listHoldings={listHoldings} catalogCoins={ECOSYSTEM_COIN_VIEWS} onPick={coin=>{if(disabled)return;onChange();counter.pick(coin);setOpen(false);}}/>}
     </Sheet>

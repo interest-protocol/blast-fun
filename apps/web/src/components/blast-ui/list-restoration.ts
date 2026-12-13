@@ -101,8 +101,14 @@ function scroller(root: HTMLElement): HTMLElement {
 
 const restorableRow = "[data-list-row]:not([data-visual-copy] *)";
 
+// A coin can occupy several lanes at once. Keep the public coin key intact
+// for row motion, but distinguish anchors when restoring browser history.
+function anchorOf(row: HTMLElement) {
+  return row.dataset.listLane ? JSON.stringify([row.dataset.listLane, row.dataset.listRow]) : row.dataset.listRow;
+}
+
 function rowAt(root: HTMLElement, key: string | null): HTMLElement | undefined {
-  return Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => row.dataset.listRow === key);
+  return Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => anchorOf(row) === key);
 }
 
 function positionOf(root: HTMLElement, target?: Element | null): Position {
@@ -111,7 +117,7 @@ function positionOf(root: HTMLElement, target?: Element | null): Position {
   const focused = document.activeElement;
   const origin = target && root.contains(target) ? target : focused && root.contains(focused) ? focused : null;
   const row = origin?.closest<HTMLElement>(restorableRow) ?? Array.from(root.querySelectorAll<HTMLElement>(restorableRow)).find(row => row.getBoundingClientRect().bottom > edge);
-  return { top: scroll.scrollTop, left: scroll.scrollLeft, row: row?.dataset.listRow ?? null, offset: (row?.getBoundingClientRect().top ?? edge) - edge,
+  return { top: scroll.scrollTop, left: scroll.scrollLeft, row: row ? anchorOf(row) ?? null : null, offset: (row?.getBoundingClientRect().top ?? edge) - edge,
     focus: target?.closest("a[href]")?.getAttribute("href") ?? (focused?.matches("a[href]") && root.contains(focused) ? focused.getAttribute("href") : null) };
 }
 
@@ -122,7 +128,7 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
   const edge = documentScroll ? 0 : scroll.getBoundingClientRect().top;
   const end = documentScroll ? window.innerHeight : edge + scroll.clientHeight;
   for (const row of root.querySelectorAll<HTMLElement>(restorableRow)) {
-    const key = row.dataset.listRow;
+    const key = anchorOf(row);
     if (!key || !surviving.has(key)) continue;
     const rect = row.getBoundingClientRect();
     if (rect.bottom <= edge || rect.top >= end) continue;

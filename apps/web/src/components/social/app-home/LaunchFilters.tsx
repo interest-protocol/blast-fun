@@ -11,6 +11,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Chip } from "#web/components/blast-ui/kit/Chip.tsx";
 import { statKey, type Board } from "./app-home-live";
+import type { Portfolio } from "./portfolio/use-portfolio";
 import { useLaunchFollows, useSignedOut } from "./use-following-rows";
 import styles from "./LaunchFilters.module.css";
 
@@ -78,7 +79,7 @@ export function useLaunchSwitches(enabled: boolean) {
     onlyFollowed: enabled && !signedOut && params.get("followBuys") === "1" };
 }
 
-export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, positions: Positions, signIn: () => void) {
+export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>, { positions, positionOwner }: Pick<Portfolio, "positions" | "positionOwner">, signIn: () => void) {
   const { signedOut, onlyHeld, onlyFollowed } = switches;
   const follows = useLaunchFollows(onlyFollowed);
   const heldKeys = onlyHeld ? positions : undefined;
@@ -90,7 +91,8 @@ export function useLaunchFilters(switches: ReturnType<typeof useLaunchSwitches>,
     <Chip className={styles.chip} aria-label="Following" pressed={onlyFollowed} title="Coins bought by traders you follow in the last 24 hours"
       onClick={signedOut ? signIn : () => selectFilters(onlyHeld, !onlyFollowed)}><FollowingIcon /><span>Following</span></Chip>
   </div>;
-  const key = [onlyHeld, onlyFollowed, follows.viewer, waiting, error].join("|");
+  // A holdings refresh can briefly return pending. Only a different selection owns a new order.
+  const key = JSON.stringify([onlyHeld, onlyFollowed, follows.viewer, onlyHeld ? positionOwner : null]);
   const notice = filterNotice(error, waiting, () => selectFilters(false, false)) ??
     (follows.limit ? <div className={styles.notice} role="status">Following covers only the first {follows.limit} results.</div> : null);
   return { controls, key, notice, waiting, failed: Boolean(error), active: onlyHeld || onlyFollowed,

@@ -1,5 +1,7 @@
 "use client";
 
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -102,13 +104,12 @@ export function WalletChoices({
   return (
     <div className={styles.wallets}>
       {wallets.map((choice) => (
-        <button
+        <ButtonBase
           aria-busy={signing === choice.id || undefined}
-          className={clsx("btn btn-line", styles.wallet)}
+          className={clsx(actionClasses.outline, styles.wallet)}
           disabled={signing !== null}
           key={choice.id}
           onClick={() => onPick(choice)}
-          type="button"
         >
           {signing === choice.id ? (
             <BusyWalletChoice label={busyLabel ?? LINK_COPY.signing(choice.name)} />
@@ -118,7 +119,7 @@ export function WalletChoices({
               {choice.name}
             </>
           )}
-        </button>
+        </ButtonBase>
       ))}
     </div>
   );

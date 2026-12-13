@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { visibleHoldings, type WalletCoinView } from "./coin-model";
 import styles from "./coins.module.css";
-import { SearchIcon } from "./icons";
+import { SearchIcon } from "./CoinPickerIcons";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 
 export type HoldingsPage = Readonly<{ coins: readonly WalletCoinView[]; total: number; page: number }>;

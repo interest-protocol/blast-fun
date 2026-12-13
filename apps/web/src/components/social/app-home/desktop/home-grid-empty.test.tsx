@@ -34,6 +34,10 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
       arrivals: { seq: 0, items: [] },
       curves: new Map(),
       health: "live",
+      poolReady: false,
+      limited: false,
+      livePools: new Set<string>(),
+      trackedPools: "",
       launches: [],
       setPools: noop,
       stats: new Map(),
@@ -107,6 +111,7 @@ test("a failed refresh needs a live result for the selected lane", () => {
   };
 
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "graduating"), true);
+  assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live", laneReady: false }, "graduating"), false);
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "live" }, "new"), false);
   assert.equal(hasCurrentHomeLane(failed, { ...live, health: "stale" }, "graduating"), false);
   assert.equal(hasCurrentHomeLane({ ...failed, isError: false, isPending: true }, { ...live, health: "live" }, "new"), false);

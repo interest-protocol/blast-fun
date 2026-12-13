@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -28,7 +29,7 @@ test("migration masks both columns until the viewer allocation refreshes; ordina
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); globalThis.fetch = before; });
   function Allocation() {
     useViewerPresales([base.presale_id]);
-    return <button>Claim tokens</button>;
+    return <ButtonBase>Claim tokens</ButtonBase>;
   }
   const render = (phase: typeof base.phase, price_usd = base.price_usd) => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="kai">

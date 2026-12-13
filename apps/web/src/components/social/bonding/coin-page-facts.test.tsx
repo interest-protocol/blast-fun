@@ -157,6 +157,27 @@ test("Top 10 is the ten largest wallets' share, not the dev's", () => {
   assert.equal(checkRow(doc, "Dev"), "Dev43%The dev holds 43%");
 });
 
+/*
+ * A coin still filling its curve does not draw this row at all, and that is the board's answer.
+ *
+ * Written because nothing had exercised the curve lifecycle here and "it is the same `rowFigures`
+ * path" looked like enough -- it was not. The row is the migrated page's: a curve coin gets the
+ * bonding progress block in its place, which is what `Coin.dc.html` draws and what the figures
+ * support. Liquidity is the reason it has to be this way round and not a row with dashes in it: a
+ * coin on its curve has no pool, so there is no depth to report, which is not a depth of zero.
+ *
+ * The chips and the pressure band are in the chart header and are drawn for both, so this is a
+ * statement about the row, not about live figures on a curve coin.
+ */
+test("a coin still on its curve draws the progress block, not the market row", () => {
+  const doc = paint({}, "live", { "5m": 120 });
+  assert.equal(doc.querySelector('[aria-label="Market overview"]'), null);
+  assert.equal(cell(doc, "Buyers"), undefined, "no row, so no cell -- not a cell with a dash in it");
+  assert.ok(doc.querySelector('[aria-label="Launch progress"]'), "the progress block stands in its place");
+  // The windows still move: the chips ride the chart header, which both lifecycles draw.
+  assert.ok(doc.body.textContent?.includes("5m+1.20%"), "the move chips are drawn on a curve coin too");
+});
+
 // The row, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
 test("the row reads the board's five and FDV, each figure against its own label", () => {
   const doc = paint();

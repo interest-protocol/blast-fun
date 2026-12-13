@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { Button } from "@base-ui/react/button";
@@ -14,9 +16,9 @@ import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
 import { CardBonding, CardHeadline } from "../CardFigures.tsx";
-import { changeTrend, holderSell } from "../card-figures.ts";
+import { changeTrend } from "../card-figures.ts";
 import { missingChange, missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
-import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
+import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
@@ -29,6 +31,7 @@ export type PhoneCoinCardProps = Readonly<{
   quickBuy: PhoneQuickBuy | null;
   /** When `quickBuy.enough` is false, tapping Quick Buy explains the shortfall. */
   onQuickBuy: (coin: PhoneCoin) => void;
+  pinned?: boolean;
   /** The trader's quick sell for this coin; shown only while they hold it. */
   quickSell?: QuickSellControl;
   busy?: boolean;
@@ -44,35 +47,36 @@ export type PhoneCoinCardProps = Readonly<{
  * Launches' picture grid is a discovery surface: square artwork, name and age,
  * market cap and change, and bonding progress while a curve is filling.
  */
-export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
+export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = false, busy = false, pop, bought = 0, enter }: PhoneCoinCardProps) {
   const wrap = useRef<HTMLDivElement>(null);
+  const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
   useShake(wrap, bought);
   const explained = !coin.marketCap || !coin.change;
   // The outside lines enter with the card only if they were there from the start; lines that move
   // out later (a reading went missing) just appear.
   const [explainedAtEntry] = useState(explained);
-  const headline = <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} standout={coin.standout} tick={coin.tick ?? 0} />;
+  const headline = <CardHeadline before={before} change={coin.change} explain={explained} marketCap={coin.marketCap} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
   return (
-    <div className={`lg-cw ${styles.card}`} ref={wrap}>
-      <Link className={`lg-card${enter === undefined ? "" : ` k-new ${styles.enter}`}`} data-enter={enter} href={coin.href}>
+    <div className={clsx("lg-cw", styles.card)} ref={wrap}>
+      <Link className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
         <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
-        <span className={`lg-nm k-name ${styles.identity}`}>
+        <span className={clsx("lg-nm k-name", styles.identity)}>
           <span>{coin.name}</span>
           {coin.verified ? <VerifiedMark /> : null}
           {/* The pill itself rides the picture, which is hidden whole; this is what speaks it. */}
           {coin.hot ? <span className="vh">, hot</span> : null}
-          {coin.age ? <span aria-hidden="true" className={`num ${styles.age}`}>{coin.age}</span> : null}
+          {coin.age ? <span aria-hidden="true" className={clsx("num", styles.age)}>{coin.age}</span> : null}
         </span>
         {explained ? null : headline}
         <span className="vh">{spokenCard(coin)}</span>
       </Link>
       {/* A missing reading opens its reason on a tap, so its lines sit outside the link (no button in a
           link); the link still covers the whole card (PhoneCoinCard.module.css) and they enter with it. */}
-      {explained ? <div className={`${styles.explained}${enter === undefined || !explainedAtEntry ? "" : ` k-new ${styles.enter}`}`} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
+      {explained ? <div className={clsx(styles.explained, enter === undefined || !explainedAtEntry ? "" : clsx("k-new", styles.enter))} data-enter={explainedAtEntry ? enter : undefined}>{headline}</div> : null}
       {coin.postQuantum ? <CoinPostQuantumLink artwork coinName={coin.name} digest={coin.postQuantum} /> : null}
-      <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={holderSell(quickSell)} onQuickBuy={onQuickBuy} />
+      <CardActions busy={busy} coin={coin} quickBuy={quickBuy} sell={sellAction} onQuickBuy={onQuickBuy} />
     </div>
   );
 }
@@ -81,7 +85,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, busy = fa
 function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   coin: PhoneCoin;
   quickBuy: PhoneQuickBuy | null;
-  sell?: QuickSellControl;
+  sell: ReturnType<typeof useCardSell>;
   busy: boolean;
   onQuickBuy: (coin: PhoneCoin) => void;
 }>) {
@@ -93,14 +97,14 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
   return (
     <span className={styles.actions}>
       {quickBuy ? (
-        <Button aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={`lg-qb ${styles.buy}`}
+        <Button aria-busy={busy} aria-describedby={wait?.id} aria-label={buyLabel} className={clsx("lg-qb", styles.buy)}
           data-unavailable={wait !== null || !quickBuy.enough || undefined}
           onClick={() => {
             if (!busy) onQuickBuy(coin);
           }} title={wait?.text ?? buyLabel}>
           <span>
             <span className={styles.amount}>
-              {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+              Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
               {quickBuy.coin === "SUI" ? (
                 // The shared Sui mark has a fixed paint size. The button already names the currency.
                 // eslint-disable-next-line @next/next/no-img-element
@@ -110,7 +114,7 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
           </span>
         </Button>
       ) : null}
-      {sell ? <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span> : null}
+      {sell ? <span className={styles.sell}>{sell}</span> : null}
     </span>
   );
 }
@@ -121,7 +125,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
   const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
   const bubble = pop ? popView(pop) : null;
   return (
-    <span aria-hidden="true" className={`lg-img ${styles.img}`} data-tone={coin.tone ?? tileTone(coin.key)}>
+    <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
         // eslint-disable-next-line @next/next/no-img-element

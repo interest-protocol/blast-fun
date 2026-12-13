@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { REFERRAL_INVITEES_PATH, referralInviteesSchema, type ReferralInvitee } from "@blast/core/modules/social/referrals/contracts.ts";
@@ -108,7 +109,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
   return (
     <section aria-labelledby="invitees-title">
       <h2 className={styles.heading} id="invitees-title">People you invited</h2>
-      <div className={`card ${styles.people}`}>
+      <div className={clsx("card", styles.people)}>
         {list.isPending ? <PendingPanel label="Loading people you invited" /> : null}
         {people.length > 0 ? (
           <ul aria-label="People you invited" className={styles.list} ref={rows} role="list">

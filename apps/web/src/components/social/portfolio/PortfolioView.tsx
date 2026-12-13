@@ -1,5 +1,8 @@
 "use client";
 
+import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
@@ -23,7 +26,7 @@ import Link from "next/link";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { usePortfolioState } from "./use-portfolio-state";
 
-import { Sparkline } from "#web/components/charts/Sparkline.tsx";
+import { Sparkline } from "#web/components/charts/MarketSparkline.tsx";
 import { EyeIcon, EyeOffIcon, SearchIcon, ArrowDownIcon, ArrowUpIcon, BridgeIcon, COIN_VERIFIED_LABEL } from "#web/components/blast-ui/Icons.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { SETTINGS_PATH } from "#web/components/blast-ui/nav.ts";
@@ -43,7 +46,7 @@ import type { CreatorEarningsRead } from "../creator-earnings/use-creator-earnin
 import { RewardsSection } from "../rewards/RewardsPage";
 import type { RewardCoinView, RewardPayoutView } from "../rewards/rewards-model";
 import { sparkOf } from "../prices/price-client";
-import { ChevIcon, GlobeIcon, LockIcon } from "../profile/icons";
+import { ChevIcon, GlobeIcon, LockIcon } from "../profile/ProfileIcons";
 import { positionView, vestingView, type HoldingCoin } from "../profile/profile-model";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -254,7 +257,7 @@ function PortfolioPrivacy({ isPublic }: Readonly<{ isPublic: PortfolioViewData["
 function Welcome({ data, signIn }: Readonly<{ data: PortfolioViewData; signIn?: ReactNode }>) {
   const run = useShellActions();
   return (
-    <section aria-label="Your portfolio" className={clsx("card", styles.welcome)} id="pfHero">
+    <section aria-label="Your portfolio" className={clsx("card", fadeCard.surface, styles.welcome)} id="pfHero">
       <h2>{data.mode === "visitor" ? "Your coins, presales and unlocks" : "Set up your Blast account"}</h2>
 
       {data.mode === "visitor" ? signIn : null}
@@ -286,7 +289,7 @@ function Hero({ compact, data, signIn }: Readonly<{ compact: boolean; data: Port
   // The range and the chart wait for history: a frame around "no history yet" would be the page's largest element.
   const showHistory = busy || hasHistory(history, period);
   return (
-    <section aria-busy={busy || undefined} aria-label="Your portfolio" className={clsx("card", styles.hero)} data-compact={compact || undefined} id="pfHero">
+    <section aria-busy={busy || undefined} aria-label="Your portfolio" className={clsx("card", fadeCard.surface, styles.hero)} data-compact={compact || undefined} id="pfHero">
       <div className={styles.head}>
         <div className={styles.sum}>
           <HeroLabel hidden={hidden} isPublic={data.isPublic} label={portfolioValueLabel(busy, subtotal, hidden, figures.total)} />
@@ -508,8 +511,8 @@ function Holdings({
   const tabs = portfolioTabs();
   const active = tab === "coins" ? undefined : data.walletSelection?.wallets.find(wallet => wallet.active);
   return (
-    <section aria-label="Your holdings" className={clsx("card", styles.hold)} id="pfHold" ref={cardRef}>
-      <div className={styles.tabs}>
+    <section aria-label="Your holdings" className={clsx("card", fadeCard.surface, styles.hold)} id="pfHold" ref={cardRef}>
+      <div className={clsx(styles.tabs, fadeCard.heading)}>
         <SegmentedLinks id="pfTabs" items={tabs.map(([key, text]) => ({ href: portfolioPath(key), label: text, current: key === tab, id: `pft-${key}`, controls: "pfBody2" }))} label="Holdings" onNavigate={(index) => select(tabs[index]![0])} tabs />
         {tab === "coins" && data.coinPage && data.mode !== "visitor" && data.mode !== "no-account" ? <CoinSearch page={data.coinPage} /> : null}
       </div>
@@ -787,14 +790,14 @@ function CoinRowAction({ coin, target, label, onOpen, children }: Readonly<{
   children: ReactNode;
 }>) {
   // A page is a real link (new tab, long-press); the sheet is a dialog button; an unpriced, uncurated coin opens nothing.
-  if (coin.postQuantum && target) return <div className={`${styles.row} coinActionSurface`} data-list-row={coin.key} data-k={coin.key}>
+  if (coin.postQuantum && target) return <div className={clsx(styles.row, "coinActionSurface")} data-list-row={coin.key} data-k={coin.key}>
     {children}
     {target.kind === "page"
-      ? <IntentLink aria-label={label} className="coinPrimaryAction" href={target.href} />
-      : <button aria-haspopup="dialog" aria-label={label} className="coinPrimaryAction" onClick={onOpen} type="button" />}
+      ? <IntentLink aria-label={label} className={uiSlots.coinAction} href={target.href} />
+      : <ButtonBase aria-haspopup="dialog" aria-label={label} className={uiSlots.coinAction} onClick={onOpen} />}
   </div>;
   if (target?.kind === "page") return <IntentLink aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} href={target.href}>{children}</IntentLink>;
-  if (target) return <button aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen} type="button">{children}</button>;
+  if (target) return <ButtonBase aria-haspopup="dialog" aria-label={label} className={styles.row} data-list-row={coin.key} data-k={coin.key} onClick={onOpen}>{children}</ButtonBase>;
   return <div className={styles.row} data-list-row={coin.key} data-k={coin.key}>{children}</div>;
 }
 

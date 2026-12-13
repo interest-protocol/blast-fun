@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { IconButton, Button } from "#web/components/blast-ui/Button.tsx";
 import { GearIcon } from "#web/components/blast-ui/Icons.tsx";
 import { TextField } from "#web/components/blast-ui/TextField.tsx";
@@ -44,7 +45,7 @@ export function TradePresetEditor({ presets, disabled, settings }: Readonly<{ pr
     <IconButton variant="ghost" size="sm" ref={trigger} className={styles.edit} type="button" disabled={disabled} aria-label={settings ? "Trade settings" : "Edit amount presets"} title={settings ? "Trade settings" : "Edit amount presets"} aria-haspopup="dialog" onClick={() => discarded ? edit(discarded, true) : edit({ presets, slippage: settings?.slippage_bps ?? 50 })}>
       {settings ? <GearIcon aria-hidden="true" /> : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m14 5 5 5M4 20l5-1L20 8a3.5 3.5 0 0 0-5-5L4 14v6Z" /></svg>}
     </IconButton>
-    <Sheet className={`${workspaceStyles.tradeSheet} ${styles.editor}`} open={open} labelledBy={heading} onRequestClose={dismiss} onClosed={() => (undoButton.current ?? trigger.current)?.focus({ preventScroll: true })} hasCta>
+    <Sheet className={clsx(workspaceStyles.tradeSheet, styles.editor)} open={open} labelledBy={heading} onRequestClose={dismiss} onClosed={() => (undoButton.current ?? trigger.current)?.focus({ preventScroll: true })} hasCta>
       <SheetClose onClick={dismiss} />
       <SheetHeading id={heading} title={settings ? "Trade settings" : "Amount presets"} />
       <form onSubmit={event => { event.preventDefault(); if (!valid || disabled) return; if (saveTradePresets(draft)) { settings?.onSave(slippage); setDiscarded(null); setOpen(false); } else setError("Couldn’t save presets in this browser. Please try again."); }}>

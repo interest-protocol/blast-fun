@@ -67,7 +67,7 @@ import { useMarketStream, type StreamedPrice } from "./use-market-stream";
 import { useCoinSummaryFacts, type CoinSummaryFacts, type CoinSummaryRead } from "./coin-summary";
 import { terminalUsd } from "./coin-facts";
 import { PanelIdentity, PanelTabs, TradingStage, type PanelTab } from "./PanelChrome";
-import { ChangePill, Figure } from "./Figures";
+import { ChangePill, Figure } from "./PanelFigures";
 import { ActorCell } from "../ActorCell";
 import { CoinParticipants } from "../CoinParticipants";
 import { actorIdentity } from "../actor-identity";

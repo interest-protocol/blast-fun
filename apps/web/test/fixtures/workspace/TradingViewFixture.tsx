@@ -68,7 +68,7 @@ export function TradingViewFixture() {
     <div data-blast-ui="" data-theme="light">
       <div
         className={theme.theme}
-        style={{ padding: 16, background: "var(--bg)", minHeight: "100vh" }}
+        style={{ padding: 16, background: "var(--bg)", minHeight: "100dvh" }}
       >
         <p>TradingView verification · synthetic data · no transactions</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>

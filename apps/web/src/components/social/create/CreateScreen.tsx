@@ -1,4 +1,5 @@
 "use client";
+import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { CETUS_MOVED_NOTE } from "#web/lib/cetus-paused.ts";
 import { downloadBlob } from "#web/lib/download-blob.ts";
 import { quoteDisplaySymbol } from "./quote-coins";
@@ -357,7 +358,7 @@ function SeparateDraftNotice({ disposition, error, accountId, activeOperation, o
     : "This draft saves to your account. Retained browser backups are kept separate and unchanged.";
   return <p role="status">
     {error ?? copy}
-    {" "}<Button variant="secondary" size="sm" className="btn btn-quiet btn-sm" disabled={activeOperation} onClick={onReview} type="button">Review browser draft</Button>
+    {" "}<Button variant="secondary" size="sm" className={actionClasses.smallQuiet} disabled={activeOperation} onClick={onReview} type="button">Review browser draft</Button>
   </p>;
 }
 

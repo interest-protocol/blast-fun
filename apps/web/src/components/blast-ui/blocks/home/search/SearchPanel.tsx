@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
 import Link from "next/link";
 import { useCallback, type MouseEvent } from "react";
@@ -86,9 +88,9 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
   let n = shownHot.length;
   return (
     <div className={styles.panel}>
-      <SegTabs aria-label="Topics" className="sr-tabs" size="sm" value={topic} onValueChange={onTopic}
+      <SegTabs aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
-      <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={`sr-list ${styles.results}`} id={listId} role="listbox">
+      <div aria-busy={loading || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
         {shownHot.length ? (
           <HotCoins coins={shownHot} onOpen={onOpenHot} option={{
             active: active < shownHot.length ? active : -1,
@@ -137,7 +139,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
 
 function Face({ face }: Readonly<{ face: SearchRowFace }>) {
   return face.kind === "coin"
-    ? <Tile className="sr-av" decorative src={face.src} symbol={face.symbol} tone={face.tone} toneKey={face.toneKey} />
+    ? <Tile className={kitSlots.resultAvatar} decorative src={face.src} symbol={face.symbol} tone={face.tone} toneKey={face.toneKey} />
     : <AvatarBall decorative name={face.name} place="search" src={face.src} tone={face.tone} toneKey={face.toneKey} />;
 }
 
@@ -148,8 +150,8 @@ function Placeholder() {
       <div className="sr-gh">&nbsp;</div>
       {[0, 1, 2].map((row) => (
         <span className="sr-r" key={row}>
-          <Tile className="sr-av" decorative symbol=" " tone="neutral" />
-          <span className="sr-m"><b className={`sr-n ${styles.bar}`} /><span className={`sr-s ${styles.bar} ${styles.short}`} /></span>
+          <Tile className={kitSlots.resultAvatar} decorative symbol=" " tone="neutral" />
+          <span className="sr-m"><b className={clsx("sr-n", styles.bar)} /><span className={clsx("sr-s", styles.bar, styles.short)} /></span>
         </span>
       ))}
     </div>

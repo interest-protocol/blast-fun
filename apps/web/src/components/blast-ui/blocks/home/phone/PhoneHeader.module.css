@@ -86,9 +86,7 @@
   overflow: hidden;
 }
 .account > span:first-child { display: grid; }
-/* The address skeleton stands in for a 32px chip, so it reserves 32px and not the 44px action
-   height the money pill keeps. */
-[data-blast-ui] .bar.bar .account > span:first-child > * { block-size: 2rem; }
+[data-blast-ui] .bar.bar .account > span:first-child > * { block-size: var(--header-action-height); }
 /* Holds a skeleton, Sign in, or the pill, and is the same width for all three. */
 [data-blast-ui] .bar.bar .account > :last-child {
   flex-grow: 0;

@@ -48,7 +48,7 @@ export type HomeCoinView = Readonly<{
    * formatted age, which is a display string and would break the moment its wording changed.
    */
   young: boolean;
-  /** The figures at the top of the coin's lane (`laneStandouts`), drawn pink. */
+  /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
   links: Readonly<{ x?: string; web?: string; telegram?: string }>;
   hot: boolean;
@@ -153,8 +153,8 @@ type MarketFacts = Readonly<{
  *
  * Venue `"blast_curve"` is the curve itself, so there the curve's own word is the whole answer, and
  * a row with no curve to speak — a rank row — is not a pool. A live frame flips a graduating coin's
- * lifecycles and keeps `blast_curve` until the next read (`graduatedRow`, `app-home-live.ts`), so
- * that row's migrated curve is exactly how it says its pool is there.
+ * lifecycles and keeps `blast_curve` until the next read (`closedCurve`, `app-home-live.ts`). It can show
+ * the graduated state, but trade actions wait for a confirmed pool row.
  *
  * Any other migrator venue means a real pool: for an ecosystem coin that was never a Blast launch
  * as much as for one that graduated into it. It outranks a `curve` row that has not caught up,
@@ -258,7 +258,7 @@ export type HomeCoinViewContext = Readonly<{
   tick?: number;
   /** The coin's live market-cap line, when the read has no sparkline. */
   trail?: Trail;
-  /** The figures that stand out in the coin's lane (`laneStandouts`), drawn pink on a row. */
+  /** The figures that stand out in the coin's lane (`laneStandouts`), drawn in bold on a row. */
   standout?: Standouts;
 }>;
 
@@ -266,8 +266,7 @@ export type HomeCoinViewContext = Readonly<{
  * Which values stand out in one lane: at least twice the median of the lane's positive values. The
  * median, not the mean, so one whale coin does not make every other coin look ordinary. Two values
  * cannot clear twice their own median, so a lane needs three to compare. A value below `floor`
- * never stands out, so a quiet lane does not paint 2 holders pink beside coins with 1. Pink stays
- * rare, so it keeps meaning something.
+ * never stands out, so a quiet lane does not emphasize 2 holders beside coins with 1.
  */
 export function standoutValues(values: readonly (number | string | null | undefined)[], floor = 0): boolean[] {
   const numbers = values.map(Number);
@@ -280,8 +279,8 @@ export function standoutValues(values: readonly (number | string | null | undefi
 }
 
 /**
- * Jose, 2026-12-08: colour is signal, on every Home list (a lane, Trending, Following). Every figure
- * a row shows turns pink when it is at the top of its list: market cap, a rise (a fall never does),
+ * Use weight to mark relative activity on every Home list (a lane, Trending, Following). Every figure
+ * a row shows turns bold when it is at the top of its list: market cap, a rise (a fall never does),
  * holders, volume, buys and pool liquidity.
  * Each needs a minimum first (Jose, 2026-12-09), so tiny figures in a quiet lane stay white.
  */
@@ -291,7 +290,7 @@ const STANDOUT_FLOOR = { marketCap: 1_000, change: 1_000, holders: 10, volume: 1
 
 /**
  * `changeOf` picks the move a row's change cell shows, when that is not the figure's own (Trending
- * shows the selected timeframe's move, or nothing), so pink never ranks a hidden figure.
+ * shows the selected timeframe's move, or nothing), so weight never ranks a hidden figure.
  */
 export function laneStandouts(rows: readonly AppHomeCoin[], figures: readonly LiveFigures[], changeOf: ChangeOf = (_, figure) => figure.changeBps): Standouts[] {
   const of = (key: keyof typeof STANDOUT_FLOOR, pick: (row: AppHomeCoin, figure: LiveFigures) => number | string | null | undefined) =>

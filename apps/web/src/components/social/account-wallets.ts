@@ -135,7 +135,7 @@ export function walletTriggerText({ active, activeWallet, user, phone }: Readonl
   const short = phone && activeWallet.label === shortAddress(activeWallet.address);
   return {
     name,
-    label: short ? shortAddress(activeWallet.address, 4, 4) : activeWallet.label,
+    label: short ? `…${activeWallet.address.slice(-4)}` : activeWallet.label,
     description: `${name} · ${activeWallet.address}`,
     ariaLabel: `Wallets, active: ${activeWallet.label}`,
     title: activeWallet.address,

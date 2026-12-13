@@ -31,3 +31,5 @@
   .thumb { width: 44px; height: 44px; }
   .range .input.input { min-height: 44px; font-size: 16px; }
 }
+
+.error { font-size: .8125rem; color: var(--down); }

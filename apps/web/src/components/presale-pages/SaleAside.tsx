@@ -1,5 +1,6 @@
 "use client";
 
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import Link from "next/link";
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 
@@ -24,14 +25,14 @@ import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/
 
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
 import { CspStyles } from "./csp-style";
-import { cx } from "./cx";
+import { cx, presaleSlots } from "./cx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { TokenAmount } from "#web/components/vesting/DetailValues.tsx";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import buyerStyles from "./buyer-vesting.module.css";
 import { heldTargetOfSale } from "./held-target";
-import { BellIcon } from "./icons";
+import { BellIcon } from "./PresaleIcons";
 import { SaleAccessContent, SignInToCheck } from "./SaleAccess";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
@@ -76,9 +77,9 @@ function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const target = { kind: "presale", presale_id: sale.presale_id } as const;
   const on = useViewerFollow(target) === true;
   return (
-    <button
+    <ButtonBase
       aria-pressed={on}
-      className={cx("btn btn-primary btn-lg btn-block notify-btn", on && "on")}
+      className={cx(presaleSlots.largeNotify, on && presaleSlots.on)}
       disabled={gate.sessionPending}
       onClick={async (event: MouseEvent) => {
         if (!gate.signedIn) {
@@ -91,11 +92,10 @@ function NotifyMe({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
         const result = await store.setFollowing(target, !on);
         if (result.status !== "ok") toast("That didn't save", { sub: "Nothing changed. Try again in a moment." });
       }}
-      type="button"
     >
       <BellIcon />
       {on ? "You’ll be notified" : "Notify me"}
-    </button>
+    </ButtonBase>
   );
 }
 

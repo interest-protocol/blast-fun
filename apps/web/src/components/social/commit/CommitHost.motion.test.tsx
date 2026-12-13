@@ -1,3 +1,4 @@
+import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
@@ -12,7 +13,7 @@ const { useCommitHost } = await import("./CommitHost");
 
 function Page() {
   const { node, overlays } = useCommitHost({ presaleDeployed: true });
-  return <><button onClick={() => overlays.openCommitTo?.(ALON_ID, null)}>Open</button>{node}</>;
+  return <><ButtonBase onClick={() => overlays.openCommitTo?.(ALON_ID, null)}>Open</ButtonBase>{node}</>;
 }
 
 test("the real commit host retains the sale through dismissal, then releases it when the exit finishes", async (t) => {

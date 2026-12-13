@@ -1,11 +1,11 @@
 "use client";
 
+import clsx from "clsx";
 import { useId, type MouseEventHandler, type ReactNode } from "react";
 
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
-import { rowAmount } from "./quick-buy-row-amount.ts";
 import { useQuickBuyWait } from "./quick-buy-wallet.ts";
 import { Spinner } from "./Spinner.tsx";
 
@@ -42,8 +42,8 @@ export type QuickBuyProps = Readonly<{
 
 const AMOUNT_BUTTON_VARIANTS = {
   desktop: "",
-  phone: " m-qb",
-  "phone-post": " hp-qb",
+  phone: "m-qb",
+  "phone-post": "hp-qb",
 } satisfies Record<QuickBuyProps["form"], string>;
 
 /**
@@ -52,7 +52,7 @@ const AMOUNT_BUTTON_VARIANTS = {
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
-  const variant = amount === undefined ? " hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
+  const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
   // While the signing wallet loads, the tip says so instead.
   const shown = form === "desktop" ? (wait ? { say: wait.text } : tip ?? { say: label }) : null;
   // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
@@ -62,7 +62,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
     <button aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
       data-unavailable={wait !== null || disabled || undefined}
-      aria-label={label} className={`k-qbuy ct-bolt${variant} ${styles.button}`} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
+      aria-label={label} className={clsx("k-qbuy ct-bolt", variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
       <QuickBuyContent amount={amount} coin={coin} form={form} />
       <Spinner />
     </button>
@@ -91,14 +91,14 @@ function PostContent({ form }: Readonly<{ form: QuickBuyProps["form"] }>) {
   );
 }
 
-/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; on the phone row's small pill a 12px icon and the amount cut short). */
+/** A row's button: the bolt on desktop, the amount, then the pay coin's icon (SUI by default on the phone; on the phone row's small pill a 12px icon). */
 function AmountContent({ form, amount, coin, row }: Readonly<{ form: QuickBuyProps["form"]; amount: string; coin?: PayCoin; row: boolean }>) {
   const pay = coin ?? (form === "phone" ? "SUI" : undefined);
   const size = form === "desktop" ? 14 : row ? 12 : 16;
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{row ? rowAmount(amount) : amount}</span>
+      <span>{row ? `Buy ${amount}` : amount}</span>
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element

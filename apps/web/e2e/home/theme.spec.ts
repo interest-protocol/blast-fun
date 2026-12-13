@@ -35,7 +35,7 @@ async function glassOf(dialog: Locator) {
 
 /** Search and Swap from the Main navigation: desktop Search and Swap share the glass; the phone's Search is the opaque legacy Sheet. */
 async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: string) => Promise<void>) {
-  const nav = page.getByRole("navigation", { name: "Main" });
+  const nav = page.getByRole("navigation", { name: mobile ? "Main" : "Primary" });
   await nav.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("dialog").filter({ has: page.getByRole("combobox", { name: /^Search/ }) });
   let searchGlass: Awaited<ReturnType<typeof glassOf>> = null;

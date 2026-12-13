@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -106,7 +107,7 @@ function WalletList({ address, heading, read }: Readonly<{ address: string; head
  */
 export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Readonly<{ addresses: readonly string[]; read?: Read }>) {
   return (
-    <div data-launchpad-theme="" className={`${theme.theme} ${styles.launches}`}>
+    <div data-launchpad-theme="" className={clsx(theme.theme, styles.launches)}>
       {addresses.length !== 1 ? <EmptyState
         action={<ButtonLink href="/launch" size="sm">Launch a coin</ButtonLink>}
         compact

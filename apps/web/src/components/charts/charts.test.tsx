@@ -10,7 +10,7 @@ import { RAISE_CHART_HEIGHT, raiseData, raiseGeometry, raiseScale } from "#web/c
 import { trendData, trendDomain } from "#web/components/social/profile/portfolio-trend.ts";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 
-import { Sparkline } from "./Sparkline";
+import { Sparkline } from "./MarketSparkline";
 import { gatePixel, gateSparkCoordinates, sparkCoordinates, sparkData, sparkDomain, sparkUp, sparkXDomain, type SparkPoint } from "./spark-model";
 
 /**

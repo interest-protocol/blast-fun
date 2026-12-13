@@ -180,3 +180,8 @@
 [data-blast-ui] .row.row .none { color: var(--c-muted, #98989F); }
 /* The dash is the tip's trigger, so the whole cell answers the cursor rather than the glyph alone. */
 .noGain { cursor: default; }
+
+@container home-header (width < 26rem) {
+  .move { display: none; }
+  .pillSkeleton { width: 6.5rem; }
+}

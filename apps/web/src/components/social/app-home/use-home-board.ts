@@ -1,5 +1,6 @@
 "use client";
 
+import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { BUY_TICKER_MS } from "#web/components/blast-ui/blocks/home/buy-ticker.ts";
 
 import { useQuery } from "@tanstack/react-query";
@@ -26,13 +27,16 @@ import { newerHomePrice, useHomePrices } from "../coin-home/use-home-prices";
 import { useHomeSolid } from "../coin-home/use-home-solid.ts";
 import type { HomeListCoin } from "../coin-home/use-home-rank";
 import { appHomeQuery } from "./app-home-client";
-import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen, type LiveStats } from "./app-home-live";
+import { laneBoard, laneStats, liveBoard, MAX_RECENT_TRADES, noteHomeTrade, rowPool, statKey, viewedPools, visibleArrivals, withLegacyPoolMetrics, type Board, type HomeTradeGroup, type HomeTradeSeen } from "./app-home-live";
 import { LAUNCHES_WINDOW, liveFigures, type LiveFigures } from "./app-home-model";
 import { takeOwnTrade } from "./own-trades.ts";
 import { useOwnWallets } from "./use-own-wallets.ts";
-import { useHomeLive, type Arrival, type StreamHealth } from "./use-home-live";
+import { useHomeLive, type Arrival } from "./use-home-live";
+import { useStreamWord, type StreamWord } from "./use-stream-word";
 import { useHomePools } from "./use-home-pools";
 import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
+
+export type { StreamWord } from "./use-stream-word";
 
 /**
  * How often a visible tab reads the board again (ours). The lane stream carries each row's live
@@ -46,7 +50,6 @@ import { holdTapeName, wantTapeName } from "../buy-alerts/tape-names";
  */
 const BOARD_REFRESH_MS = 30_000;
 const EMPTY_BOARD: Board = { new: [], graduating: [], graduated: [] };
-const NO_STATS: LiveStats = new Map();
 /** A trade hint older than this is a catch-up, not news: it never pops a row or rolls the ticker (ours). */
 const FRESH_TRADE_MS = 60_000;
 /** Slightly longer than the 900 ms bubble so completed cues can't replay as new rows mount. */
@@ -203,6 +206,18 @@ export function useOnPhone(): boolean | null {
   return useSyncExternalStore(phone.subscribe, phone.get, phone.server);
 }
 
+function usePoolFallback(following: boolean, lanesLive: ReturnType<typeof useHomeLive>) {
+  const legacyMetrics = following && lanesLive.legacyMetrics;
+  const poolOwnsMarket = lanesLive.laneless || lanesLive.health === "stale";
+  const [hadMarketFallback, setHadMarketFallback] = useState(false);
+  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
+  // Keep the fallback attached while changing phone lanes on a stale relay.
+  // Dropping it and subscribing to the previous rows again burns two socket
+  // changes per switch, enough to leave the Graduated lane frozen for a minute.
+  const usesPools = following && (poolOwnsMarket || legacyMetrics || (hadMarketFallback && !lanesLive.laneReady));
+  return { legacyMetrics, hadMarketFallback, usesPools };
+}
+
 /**
  * Where the board's live rows come from: the lane feed, or (on a relay without it, or while its
  * publisher is stale) the visible rows' pools. A stale lane publisher can leave the market socket
@@ -213,11 +228,7 @@ function useLaneSource(followed: HomeBoardInput["followed"], hasData: boolean) {
   const lanesLive = useHomeLive(followed);
   const following = followed.length > 0;
   const laneless = lanesLive.laneless;
-  const legacyMetrics = following && lanesLive.legacyMetrics;
-  const poolOwnsMarket = laneless || lanesLive.health === "stale";
-  const [hadMarketFallback, setHadMarketFallback] = useState(false);
-  if (!hadMarketFallback && following && poolOwnsMarket) setHadMarketFallback(true);
-  const usesPools = following && (poolOwnsMarket || legacyMetrics);
+  const { legacyMetrics, hadMarketFallback, usesPools } = usePoolFallback(following, lanesLive);
   const hasLaneBoard = following && APP_HOME_COLUMNS.some((lane) => lanesLive.views[lane] !== undefined);
   const boardRef = useRef<Board | null>(null);
   const pools = useHomePools((hasData || hasLaneBoard) && usesPools, boardRef, LAUNCHES_WINDOW, laneless);
@@ -247,9 +258,11 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const data = read.data;
   const { lanesLive, laneless, legacyMetrics, hadMarketFallback, usesPools, showLaneBoard, staleLaneBoard, boardRef, pools, live } = useLaneSource(followed, data !== undefined);
   const stats = useMemo(() => {
-    const lane = showLaneBoard ? laneStats(lanesLive.views) : NO_STATS;
+    // Membership can fall back to HTTP. Keep the last dated observations for
+    // coins still present, comparing each field against the read independently.
+    const lane = laneStats(lanesLive.views, showLaneBoard ? undefined : data?.columns);
     return pools.stats.size ? withLegacyPoolMetrics(lane, pools.stats, !legacyMetrics || hadMarketFallback) : lane;
-  }, [showLaneBoard, lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback]);
+  }, [lanesLive.views, legacyMetrics, pools.stats, hadMarketFallback, showLaneBoard, data?.columns]);
   const board = useMemo(() => {
     if (!data && !showLaneBoard) return null;
     const columns = data?.columns ?? EMPTY_BOARD;
@@ -258,12 +271,17 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   }, [data, laneless, nowMs, showLaneBoard, lanesLive.views, pools.launches, stats]);
   useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
-  const streamWord = useStreamWord(live.health, () => void read.refetch());
-
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
   const [inView, observeRow] = useRowsInView();
   const viewed = useMemo(() => board && usesPools ? viewedPools(board, inView) : [], [board, usesPools, inView]);
   const poolKey = viewed.join(",");
+  // The visible rows need coverage even before the subscription is applied.
+  // Readiness for the previous viewport cannot clear an active warning.
+  const source = laneless ? poolKey : followed.join(",");
+  const selected = laneless && pools.trackedPools === poolKey;
+  const ready = laneless ? selected && pools.poolReady : lanesLive.laneReady;
+  const word = useStreamWord(source, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
+  const streamWord: StreamWord = selected && pools.limited ? "Partial" : word;
   const { setPools } = pools;
   // `viewed` is read through its key: a new board with the same pools sets nothing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -283,15 +301,15 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   const prices = useHomePrices(graduated as unknown as Parameters<typeof useHomePrices>[0], hasBoard, onPriceTrade);
   const { curves } = pools;
   // A new function whenever a figure input changes, so lanes derived from it recompute then.
-  const feedLive = live.health === "live";
+  const livePools = selected ? pools.livePools : null;
   const figuresOf = useCallback((coin: AppHomeCoin): LiveFigures => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),
     ...(laneless && coin.launch_id ? curves.get(coin.launch_id) : undefined),
     stat: stats.get(statKey(coin.coin_type)),
     window: LAUNCHES_WINDOW,
-    feedLive,
+    feedLive: livePools ? livePools.has(rowPool(coin) ?? "") : ready,
     nowMs,
-  }), [prices, laneless, curves, stats, feedLive, nowMs]);
+  }), [prices, laneless, curves, stats, livePools, ready, nowMs]);
 
   return {
     read, data, board, live, laneless, staleLaneBoard, stats, cues, announcement, figuresOf, streamWord,
@@ -308,7 +326,7 @@ export function hasCurrentHomeLane(
   lane: AppHomeColumn,
 ): boolean {
   return (!read.isError && !read.isPending && !read.isPlaceholderData)
-    || ("views" in live && live.health === "live" && live.views[lane] !== undefined);
+    || ("views" in live && live.laneReady && live.health === "live" && live.views[lane] !== undefined);
 }
 
 export function largeBuyAccent(side: MarketTradeCue["side"], usd: string | null | undefined, now: number, next: number) {
@@ -466,93 +484,33 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
   return [keys, observe];
 }
 
-/** How long "Live" shows after the stream comes back. */
-const BACK_MS = 2_000;
-const STREAM_WORD = { down: "Reconnecting", stale: "Syncing" } as const;
-
-/**
- * The stream's word on screen: "Reconnecting" while the socket is down, "Syncing" while the relay is
- * up but its numbers stopped, "Live" for a moment once back (which also refetches the read).
- */
-function useStreamWord(health: StreamHealth, refetch: () => void): "Reconnecting" | "Syncing" | "Live" | null {
-  const [seen, setSeen] = useState(health);
-  const [back, setBack] = useState(false);
-  if (health !== seen) {
-    setSeen(health);
-    setBack(health === "live");
-  }
-  const onBack = useEffectEvent(refetch);
-  useEffect(() => {
-    if (!back) return;
-    onBack();
-    const timer = window.setTimeout(() => setBack(false), BACK_MS);
-    return () => window.clearTimeout(timer);
-  }, [back]);
-  if (health !== "live") return STREAM_WORD[health];
-  return back ? "Live" : null;
-}
-
-/** A finger's hold ends this long after it lifts, so the tap's click lands on the row it touched (ours). */
-const TOUCH_RELEASE_MS = 300;
-
-type HeldLane = Readonly<{ column: AppHomeColumn; rows: readonly AppHomeCoin[] }>;
 export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>;
 
-/**
- * The lane held still under the reader's pointer or finger. A hold ends when the mouse leaves, after
- * `after` ms of rest (so a parked mouse never freezes a lane), on `release` (the "+N" button), or
- * `TOUCH_RELEASE_MS` after a finger lifts (so the tap's click lands before the lane reorders).
- */
-export function useLaneHold(lanes: HomeLanes, filter = "") {
-  const [held, setHeld] = useState<HeldLane | null>(null);
-  const [previousFilter, setPreviousFilter] = useState(filter);
-  if (filter !== previousFilter) {
-    setPreviousFilter(filter);
-    setHeld(null);
+export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: AppHomeColumn) => string) {
+  const ranks = {
+    new: useRankHold(lanes.new ?? [], homeCoinKey, view + rankKey("new")),
+    graduating: useRankHold(lanes.graduating ?? [], homeCoinKey, view + rankKey("graduating")),
+    graduated: useRankHold(lanes.graduated ?? [], homeCoinKey, view + rankKey("graduated")),
+  };
+  const shown = { ...lanes };
+  for (const column of APP_HOME_COLUMNS) {
+    if (lanes[column]) shown[column] = ranks[column].rows;
   }
-  const timer = useRef<number | null>(null);
-  const stop = () => {
-    if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = null;
-  };
-  const release = () => {
-    stop();
-    setHeld(null);
-  };
-  /** Holds `column`; with `after`, the hold ends that long from now unless held again. */
-  const hold = (column: AppHomeColumn, after?: number) => {
-    stop();
-    const rows = lanes[column];
-    if (rows && held?.column !== column) setHeld({ column, rows });
-    if (after !== undefined) timer.current = window.setTimeout(release, after);
-  };
-  const releaseSoon = () => {
-    stop();
-    timer.current = window.setTimeout(release, TOUCH_RELEASE_MS);
-  };
-  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
-  return { held, hold, release, releaseSoon };
+  return { shown, ranks };
 }
 
 export type HomeGlow = Readonly<{ rows: ReadonlyMap<AppHomeColumn, ReadonlySet<string>>; seq: number }>;
 
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
- * One sound per batch with any; rank churn and filtered-out coins never glow or sound. An arrival
- * into a held lane waits and glows when that lane's hold ends, whichever lane is held next.
+ * One sound per batch with any; rank churn and filtered-out coins never glow or sound.
  */
-export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes, held: AppHomeColumn | null): HomeGlow {
+export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes): HomeGlow {
   const [seen, setSeen] = useState(0);
-  const [waiting, setWaiting] = useState<readonly Arrival[]>([]);
   const [glow, setGlow] = useState<HomeGlow>({ rows: new Map(), seq: 0 });
-  const fresh = arrivals.seq !== seen ? arrivals.items : [];
-  const released = waiting.filter((item) => item.column !== held);
-  if (arrivals.seq !== seen || released.length) {
+  if (arrivals.seq !== seen) {
     setSeen(arrivals.seq);
-    const visible = visibleArrivals([...released, ...fresh], lanes);
-    const kept = waiting.filter((item) => item.column === held);
-    const wait = [...kept, ...fresh.filter((item) => item.column === held && !visible.get(item.column)?.has(item.key))];
-    if (wait.length !== waiting.length || released.length) setWaiting(wait);
+    const visible = visibleArrivals(arrivals.items, lanes);
     if (visible.size) setGlow({ rows: visible, seq: glow.seq + 1 });
   }
   const { play } = useFeelSound();

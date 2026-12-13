@@ -1,5 +1,7 @@
 "use client";
 
+import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
+import clsx from "clsx";
 import { decimalText, keepCaret } from "#web/lib/decimal-input.ts";
 import { Children, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
@@ -12,7 +14,7 @@ import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from 
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { BlastGirlDance } from "../BlastGirlDance.tsx";
-import { boxText } from "../dollar-text.ts";
+import { boxText, capRangeError } from "../dollar-text.ts";
 import type { DesktopLaneKey } from "./DesktopCoinRow.tsx";
 import styles from "./DesktopLane.module.css";
 
@@ -103,6 +105,12 @@ export type DesktopLaneProps = Readonly<{
   children?: ReactNode;
 }>;
 
+const STAGE_ICON = {
+  new: "M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 2v6m-3-3h6",
+  graduating: "M2 12h5l3-9 4 18 3-9h5",
+  graduated: "M1 9l11-5 11 5-11 5zM5 11v6q7 5 14 0v-6M22 10v6",
+};
+
 /**
  * One desktop Home lane: the stage heading with its Filters button, then the rows. The title
  * glows once when a coin lands; the filters apply as they change, and the dot marks any on.
@@ -116,15 +124,18 @@ export function DesktopLane({ lane, title, filter, onFilterChange, filtersOpen, 
     // name the chart's room before the lane runs out, and drops the chart under 366px.
     // `k-card m list` is the board's module surface at its 4px padding: 8px would move every
     // row-level container query by that much and cost the third lane its 1220px window.
-    <div className={`lane-col k-card m list ${styles.lane}${dancing ? ` ${styles.danceLane}` : ""}`}>
-      <div className={`lane-hd ${styles.header}`} data-stage={lane}>
-        <h3 className={`lane-h ${styles.title}`} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
+    <div className={clsx("lane-col k-card m list", styles.lane, dancing ? styles.danceLane : "")}>
+      <div className={clsx("lane-hd", styles.header)} data-stage={lane}>
+        <h3 className={clsx("lane-h", styles.title)} data-glow={arrival ? (arrival % 2 ? "a" : "b") : ""}>
+          <svg aria-hidden="true" fill="none" height="19" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="19">
+            <path d={STAGE_ICON[lane]} />
+          </svg>
           {title}
         </h3>
         {/* What the two figures at the end of every row are. Hidden from a reader who listens: every
             row already speaks "market cap" and "24 hours" in its own label, so saying it again here
             would only be heard between the lane's name and its filter button. */}
-        <span aria-hidden="true" className={`lane-tf ${styles.metrics}`}>MCap · 24h</span>
+        <span aria-hidden="true" className={clsx("lane-tf", styles.metrics)}>MCap · 24h</span>
         <LaneFiltersPopover filter={filter} hidden={hidden} lane={lane} onFilterChange={onFilterChange} onOpenChange={onFiltersOpenChange} open={filtersOpen} place="lane" title={title} />
       </div>
       {notice}
@@ -155,9 +166,9 @@ export function LaneFiltersPopover({ lane, title, filter, onFilterChange, hidden
     <div className={styles.anchor}>
       <KitPopover onOpenChange={onOpenChange} open={open}>
         <KitPopoverTrigger render={place === "lane"
-          ? <IconButton aria-label={label} className="lane-flt" dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
-          : <IconButton aria-label={label} className="hm-flt" dot={on} title="Filters" tone="raised"><FiltersIcon /></IconButton>} />
-        <KitPopoverPopup className="lane-pop">
+          ? <IconButton aria-label={label} className={kitSlots.laneFilter} dot={on} size="xs" title="Filters" tone="muted"><FiltersIcon /></IconButton>
+          : <IconButton aria-label={label} className={kitSlots.filterButton} dot={on} title="Filters" tone="raised"><FiltersIcon /></IconButton>} />
+        <KitPopoverPopup aria-label={`Filters for ${title}`} className={kitSlots.lanePopup}>
           <LaneFilters filter={filter} hidden={hidden} lane={lane} on={on} onChange={onFilterChange} />
         </KitPopoverPopup>
       </KitPopover>
@@ -172,7 +183,7 @@ function LaneEmpty({ dancing, filtered, line }: Readonly<{ dancing: boolean; fil
       <BlastGirlDance />
     </div>;
   }
-  return <p className={`k-row-sub ${styles.empty}`}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
+  return <p className={clsx("k-row-sub", styles.empty)}>{filtered ? "No coins match yet. Widen a filter for more." : line}</p>;
 }
 
 /** Any filter set. */
@@ -192,12 +203,16 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
   // focus, since the saved filter reads it back in short ("1", "10K"). Leaving the box shows the filter.
   const [typing, setTyping] = useState<Partial<Record<CapBox, string>>>({});
   const set = (patch: DesktopLaneFilter) => onChange(withoutEmpty({ ...filter, ...patch }), Object.keys(patch) as (keyof DesktopLaneFilter)[]);
+  const [draft, setDraft] = useState<Partial<Record<CapBox, string>> | null>(null);
+  const error = capRangeError(draft?.mcMin ?? filter.mcMin, draft?.mcMax ?? filter.mcMax);
   const capBox = (box: CapBox) => ({
-    value: typing[box] ?? filter[box] ?? "",
+    "aria-invalid": box === "mcMax" && error ? true : undefined,
+    "aria-describedby": box === "mcMax" && error ? id + "-error" : undefined,
+    value: typing[box] ?? draft?.[box] ?? filter[box] ?? "",
     onBlur: () => setTyping((now) => ({ ...now, [box]: undefined })),
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
       const input = event.target;
-      const before = typing[box] ?? filter[box] ?? "";
+      const before = typing[box] ?? draft?.[box] ?? filter[box] ?? "";
       const { inputType = "" } = event.nativeEvent as Partial<InputEvent>;
       // A comma keypad types the decimal mark as a comma, which `boxText` would otherwise strip ("1,5M" as 15M).
       const text = boxText(decimalText(event), PASTE_INPUT.has(inputType));
@@ -206,7 +221,14 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
       if (shown !== input.value) keepCaret(input, (input.selectionStart ?? input.value.length) - (input.value.length - shown.length), shown);
       if (text === null) return;
       setTyping((now) => ({ ...now, [box]: text }));
-      set({ [box]: text });
+      const patch = { ...draft, [box]: text };
+      const next = { ...filter, ...patch };
+      if (capRangeError(next.mcMin, next.mcMax)) {
+        setDraft(patch);
+        return;
+      }
+      setDraft(null);
+      set(patch);
     },
   });
   const [minHint, maxHint] = MARKET_CAP_HINT[lane];
@@ -229,6 +251,7 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
                   <FieldBoxInput aria-label="Market cap at most, dollars" autoComplete="off" inputMode="decimal" placeholder={maxHint} {...capBox("mcMax")} />
                 </FieldBox>
               </div>
+              {error && <span className={styles.error} id={id + "-error"} role="alert">{error}</span>}
             </div>
           );
         }
@@ -251,8 +274,8 @@ function LaneFilters({ lane, filter, hidden, on, onChange }: LaneFiltersProps) {
         <span><span className="flt-t" id={`${id}-ver`}>Verified</span></span>
         <Switch aria-labelledby={`${id}-ver`} checked={filter.verified ?? false} onCheckedChange={(verified) => set({ verified })} />
       </div>
-      <div className={`k-actions ${styles.actions}`}>
-        <KitButton aria-disabled={!on} className="lead" variant="text" onClick={() => { setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
+      <div className={clsx("k-actions", styles.actions)}>
+        <KitButton aria-disabled={!on} className={kitSlots.amountTrigger} variant="text" onClick={() => { setDraft(null); setTyping({}); onChange({}, Object.keys(filter) as (keyof DesktopLaneFilter)[]); }}>Reset</KitButton>
       </div>
     </>
   );
