@@ -72,3 +72,11 @@ test('previous debt is per file and occurrence, and substitutions are checked', 
   assert.equal(scan('\n.a {color:#444}', sheet, old)[0].line, 2);
   assert.deepEqual(scan('.a {color:var(--muted)}', sheet, old), []);
 });
+
+test('distinguish ordinary copy and fragment links from conditional controls and paints', () => {
+  assert.deepEqual(scan('const title = "Order #123"; const url = "/coins#abc"; <svg fill="url(#abc)" />'), []);
+  assert.equal(scan('<div role={on ? "switch" : "button"}/>').length, 2);
+  assert.equal(scan('<div style={{backgroundColor: dark ? "red" : "blue"}}/>').length, 2);
+  assert.equal(scan('<svg stroke={ok ? "#abc" : "var(--ink)"} />').length, 1);
+  assert.equal(scan('const tint = "#123456";').length, 1);
+});

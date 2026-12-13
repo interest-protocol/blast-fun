@@ -267,7 +267,7 @@ function FlowSummary({ view, window, units, onWindow }: Readonly<{ view: FlowVie
     <div className={styles.body}>
       <div className={styles.windows} role="group" aria-label="Flow window">
         {WINDOW_NAMES.map((name) => (
-          <KitButton key={name} variant="text" size="xs" className={styles.window} aria-pressed={name === window} onClick={() => onWindow(name)}>
+          <KitButton key={name} variant="text" size="xs" aria-pressed={name === window} onClick={() => onWindow(name)}>
             {name === "all" ? "All time" : name}
           </KitButton>
         ))}

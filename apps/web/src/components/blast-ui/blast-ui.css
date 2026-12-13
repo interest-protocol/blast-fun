@@ -1054,6 +1054,26 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --coin-art-gradient: radial-gradient(120% 120% at 28% 18%, var(--white-34), var(--white-0) 52%), linear-gradient(150deg, hsl(var(--face) 72% 56%), hsl(calc(var(--face) + 48) 64% 26%));
 }
 
+[data-blast-ui] .k-btn.txt[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--chip);
+  box-shadow: inset 0 0 0 0.125rem var(--ink);
+}
+
+/* System paints keep the track, selection, knob and keyboard focus distinct. */
+@media (forced-colors: active) {
+  [data-blast-ui] .k-sw[role="switch"] {
+    forced-color-adjust: none;
+    outline: 0.0625rem solid ButtonText;
+    background: ButtonFace;
+  }
+  [data-blast-ui] .k-sw[role="switch"]::before { background: Highlight; }
+  [data-blast-ui] .k-sw[role="switch"] .k-th { background: ButtonText; }
+  [data-blast-ui] .k-sw[aria-checked="true"] .k-th { background: HighlightText; }
+  [data-blast-ui] .k-sw[role="switch"]:focus-visible { outline: 0.125rem solid Highlight; outline-offset: 0.1875rem; }
+  [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
+}
+
 /* Allocation bars and their legend swatches. */
 [data-blast-ui] [data-cr-split] { flex: 1; min-width: 0; display: flex; gap: 0.125rem; height: 0.625rem; }
 [data-blast-ui] [data-cr-split] i { display: block; height: 100%; min-width: 0.5rem; border-radius: 62.4375rem; }

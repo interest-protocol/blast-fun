@@ -55,25 +55,38 @@ const AMOUNT_BUTTON_VARIANTS = {
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
-  const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
-  // While the signing wallet loads, the tip says so instead.
-  const shown = form === "desktop" ? (wait ? { say: wait.text } : tip ?? { say: label }) : null;
-  // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
-  const hintId = useId();
-  const hint = shown?.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
-  const card = form === "phone-card";
+  const { shown, title, description, hint } = useQuickBuyTip(form, label, tip, wait);
   const button = (
     <ActionButton focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
-      aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
+      aria-describedby={description}
       data-unavailable={wait !== null || disabled || undefined}
-      aria-label={label} className={card ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
-      {card ? <CardAmount amount={amount} coin={coin} /> : <>
+      aria-label={label}
+      className={quickBuyClass(form, amount)}
+      onClick={onClick}
+      title={title}
+      type="button"
+    >
+      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} /> : <>
         <QuickBuyContent amount={amount} coin={coin} form={form} />
         <Spinner />
       </>}
     </ActionButton>
   );
   return shown ? <><HoverTip {...shown}>{button}</HoverTip>{hint}</> : button;
+}
+
+function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) {
+  const variant = amount === undefined ? "hp-qb" : AMOUNT_BUTTON_VARIANTS[form];
+  return form === "phone-card" ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button);
+}
+
+/** Desktop uses a styled tip. Phone keeps the title. Both announce the wallet wait first. */
+function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBuyTip | undefined, wait: ReturnType<typeof useQuickBuyWait>) {
+  const hintId = useId();
+  if (form !== "desktop") return { title: wait?.text ?? label, description: wait?.id };
+  const shown: QuickBuyTip = wait ? { say: wait.text } : tip ?? { say: label };
+  const hint = shown.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
+  return { shown, hint, description: wait?.id ?? (hint ? hintId : undefined) };
 }
 
 /** Long fractional amounts can wrap at the decimal on narrow artwork. */

@@ -460,15 +460,14 @@ function paymentNotes(ready: boolean, note: ReactNode) {
 }
 
 function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; disabled: boolean; onChange: (bps: bigint) => void }>) {
+  const value = String(bps);
+  const items = [50n, 100n, 200n].map(amount => ({ value: String(amount), label: bpsPercent(amount) }));
+  if (!items.some(item => item.value === value)) items.push({ value, label: bpsPercent(bps) });
   return <Seg
     aria-label={SLIPPAGE_LABEL}
     size="sm"
-    items={[
-      { value: "50", label: "0.5%" },
-      { value: "100", label: "1%" },
-      { value: "200", label: "2%" },
-    ]}
-    value={String(bps)}
+    items={items}
+    value={value}
     onValueChange={(value) => onChange(BigInt(value))}
     disabled={disabled}
   />;
@@ -839,7 +838,7 @@ function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
           size="xl"
           loading
           loadingLabel={PENDING_LABELS[state.phase]}
-          data-trade=""
+          wrap data-trade=""
         >
           <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
         </KitButton>
@@ -868,7 +867,7 @@ function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
       return (
         <>
           <KitButton
-            data-trade=""
+            wrap data-trade=""
             variant="primary"
             size="xl"
             disabled={!props.canReview || props.blockedByOther}
@@ -1077,7 +1076,7 @@ function TradeEntry<Input extends TradeInput>({
   const action = walletEntryAction(wallet, gate) ?? (
     <>
       {hint ? <p id={hintId} className={styles.note} role="status">{hint}</p> : null}
-      <KitButton data-trade="" variant="primary" size="xl" aria-describedby={hint ? hintId : undefined} disabled={disabled} loading={reading} loadingLabel="Reading trading route" onClick={submit}><span className={styles.actionLabel}>{buttonLabel}</span></KitButton>
+      <KitButton wrap data-trade="" variant="primary" size="xl" aria-describedby={hint ? hintId : undefined} disabled={disabled} loading={reading} loadingLabel="Reading trading route" onClick={submit}><span className={styles.actionLabel}>{buttonLabel}</span></KitButton>
     </>
   );
   return (

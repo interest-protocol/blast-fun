@@ -51,6 +51,14 @@ test("the coin trade rail uses quote marks, exact balances and shared controls w
   assert.equal(bridges, 0);
 });
 
+test("the selected slippage percentage reflects a nonstandard prefill", () => {
+  for (const slippageBps of [300n, 500n]) {
+    const { html } = render({ ...editing, input: { ...input, slippageBps } });
+    const checked = [...html.matchAll(/<button[^>]*aria-checked="true"[^>]*>([^<]*)<\/button>/g)];
+    assert.deepEqual(checked.map(match => match[1]), [String(slippageBps / 100n) + "%"]);
+  }
+});
+
 test("a copied TEST_SUI ticker does not receive the canonical quote alias", () => {
   const copied = { ...asset, quote: { ...asset.quote, coinType: "0x123::copy::TEST_SUI" } };
   const shown = render(editing, { asset: copied });

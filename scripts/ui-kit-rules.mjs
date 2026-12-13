@@ -98,11 +98,19 @@ function jsIssues(file, code, tokens, report) {
   }
 
   function checkValue(node) {
-    const parent = ts.isJsxExpression(node.parent) ? node.parent.parent : node.parent;
+    let parent = node.parent;
+    while (ts.isConditionalExpression(parent) || ts.isParenthesizedExpression(parent) ||
+           ts.isAsExpression(parent) || ts.isJsxExpression(parent) || ts.isBinaryExpression(parent)) {
+      parent = parent.parent;
+    }
     const name = parent.name?.getText(source).replace(/['"]/g, '') ?? '';
     if (!internal && name === 'role' && role.test(node.text)) flag(node, control, 'role=' + node.text);
     if (!internal && kitClass.test(node.text)) flag(node, variant, node.text);
-    if (file !== ui + 'artwork-colors.ts' && hasColor(node.text, name) && !['href', 'id', 'htmlFor', 'aria-controls'].includes(name)) flag(node, palette, node.text);
+    if (file === ui + 'artwork-colors.ts' || ['href', 'id', 'htmlFor', 'aria-controls'].includes(name)) return;
+    // Keep fragment URLs and copy such as "Order #123" out of the paint check.
+    const paint = appearance.test(name) || name.startsWith('--') || /(?:fill|stroke|color|background)\s*[:=]/i.test(node.text);
+    const value = paint || /^#[a-f\d]+$/i.test(node.text) ? node.text : node.text.replace(/#[a-f\d]+/gi, '');
+    if (hasColor(value, name)) flag(node, palette, node.text);
   }
 
   function checkAttribute(node) {

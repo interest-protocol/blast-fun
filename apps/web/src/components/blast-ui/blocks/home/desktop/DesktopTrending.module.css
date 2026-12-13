@@ -4,7 +4,7 @@
   container: trending-coin-title / inline-size;
 }
 
-.paired { composes: pair from "./DesktopQuickTrade.module.css"; }
+.paired { composes: pair from "../../../kit/QuickTrade.module.css"; }
 
 :global([data-blast-ui]) .coinTitle .buyDock {
   --quick-trade-height: 1.625rem;

@@ -23,6 +23,8 @@ type KitButtonLook = {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   /** `.block`: full width. */
   block?: boolean;
+  /** Grow to keep a long action label or asset name readable. */
+  wrap?: boolean;
   /** `.start`: content to the left, for a wide row-like button. */
   start?: boolean;
   /** A leading icon from `kit/icons.tsx`. Give it `className="k-ico"` when the button can be busy or done, so the ring or check replaces it. */
@@ -38,6 +40,7 @@ function classes(
     danger = false,
     size = "md",
     block = false,
+    wrap = false,
     start = false,
   }: KitButtonLook,
   done: boolean,
@@ -51,6 +54,7 @@ function classes(
     danger && "danger",
     size !== "md" && size,
     block && "block",
+    wrap && styles.wrap,
     start && "start",
     done && "is-ok",
     className,
@@ -81,6 +85,7 @@ export function KitButton({
   danger,
   size,
   block,
+  wrap,
   start,
   icon,
   hotkey,
@@ -101,7 +106,7 @@ export function KitButton({
       aria-busy={loading || (status === undefined ? props["aria-busy"] : status === "busy")}
       aria-disabled={status === "done" || props["aria-disabled"] || undefined}
       className={classes(
-        { variant, danger, size, block, start },
+        { variant, danger, size, block, wrap, start },
         status === "done",
         className,
       )}
@@ -128,6 +133,7 @@ export function KitButtonLink({
   danger,
   size,
   block,
+  wrap,
   start,
   icon,
   hotkey,
@@ -139,7 +145,7 @@ export function KitButtonLink({
     <Link
       {...props}
       className={classes(
-        { variant, danger, size, block, start },
+        { variant, danger, size, block, wrap, start },
         false,
         className,
       )}

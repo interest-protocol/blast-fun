@@ -166,7 +166,7 @@
 .gap { margin-top: 0.75rem; }
 
 .actions {
-  composes: pair from "./DesktopQuickTrade.module.css";
+  composes: pair from "../../../kit/QuickTrade.module.css";
   --quick-trade-height: 2.25rem;
   min-width: 7.5rem;
   justify-content: flex-end;
