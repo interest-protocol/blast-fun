@@ -12,6 +12,7 @@ import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { Glass } from "#web/components/blast-ui/kit/Glass.tsx";
 import { CheckIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
@@ -23,6 +24,8 @@ import {
   LAUNCH_LINK_MAX,
   LAUNCH_VENUES,
   launchFigures,
+  launchMaxAmount,
+  launchOwnSui,
   launchSplit,
   launchVenueTiers,
   pct,
@@ -33,6 +36,10 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { refreshWalletCoinBalance, useWalletCoinBalance } from "../coins/use-wallet-coin-balance";
+import { launchFeeLabel, launchShortfall } from "./launch-funding";
 import { UploadIcon } from "../create/create-icons";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
@@ -692,28 +699,63 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
   );
 }
 
-/**
- * Post-quantum publishing, with what it costs either way: the deployment's
- * creation fee, plus the worker's while it is on. The row only exists when the
- * worker has quoted terms — there is nothing to offer otherwise.
- */
+// Resumed launches use the budget of the remaining step. The worker publishes
+// post-quantum coins, so the creator never needs the initial publish reserve there.
+function needsPublishReserve(state: LaunchState): boolean {
+  return !state.publishing && state.networkFees !== "blast" && !selectedPostQuantum(state);
+}
+
 function QuantumRow({ rules, state }: Readonly<{ rules: LaunchRules; state: LaunchState }>) {
   const quantum = selectedPostQuantum(state);
   const offer = !state.publishing ? state.context.post_quantum : state.stored?.post_quantum;
-  if (!offer) return null;
+  const reserve = needsPublishReserve(state);
+  const label = launchFeeLabel(BigInt(rules.creation_fee) + BigInt(quantum?.fee_mist ?? 0), reserve);
+  if (!offer) return reserve ? <p className={styles.cost}>{label}</p> : null;
   return (
     <div className={styles.quantum}>
       <span className={styles.quantumName}>
         <CoinPostQuantumMark decorative />
         Post-quantum
       </span>
-      <span className={styles.quantumFee}>{launchFeeLabel(rules.creation_fee, quantum ? offer.fee_mist : "0")}</span>
+      <span className={styles.quantumFee}>{label}</span>
       <Switch
         aria-label="Post-quantum publishing"
         checked={Boolean(quantum)}
         disabled={state.sheetOpen || state.publishing}
         onCheckedChange={(on) => launchStore.set({ selectPostQuantum: on })}
       />
+    </div>
+  );
+}
+
+/** Check the selected signer before the first publish. Keep per-step checks at signing. */
+function useLaunchFunding({ state, rules }: Form) {
+  const { selfAddress, draft } = state;
+  const check = state.networkFees === "wallet" && state.phase === "ready" && !state.saveConflict
+    && !state.publishedLaunchId && needsPublishReserve(state);
+  const queries = useAppQueryClient();
+  const balance = useWalletCoinBalance(selfAddress, SUI_COIN_TYPE, check);
+  if (!check || !selfAddress) return null;
+  if (balance.status === "loading") return { short: false, reason: "Checking SUI balance…", retry: null };
+  if (balance.status === "unavailable") return { short: false, reason: "Couldn’t check your SUI balance.", retry: balance.retry };
+
+  // Invalid edits belong to field validation. They must never reduce the reserve.
+  const valid = draft.first_buy >= 0 && draft.first_buy <= launchMaxAmount(draft.quote_type);
+  const own = launchOwnSui(valid ? draft : { ...draft, first_buy: 0 }, rules);
+  const reason = launchShortfall(balance.atoms, own);
+  return reason ? { short: true, reason, retry: () => void refreshWalletCoinBalance(queries, selfAddress, SUI_COIN_TYPE) } : null;
+}
+
+function FundingActions({ funding, issues }: Readonly<{
+  funding: NonNullable<ReturnType<typeof useLaunchFunding>>;
+  issues: readonly LaunchIssue[];
+}>) {
+  const run = useShellActions();
+  return (
+    <div className={styles.fundingActions}>
+      {funding.short ? <Button onClick={() => run("openDeposit")} size="sm" variant="secondary">Add funds</Button> : null}
+      {funding.retry ? <Button onClick={funding.retry} size="sm" variant="ghost">Recheck balance</Button> : null}
+      {issues.length > 0 ? <Button onClick={() => reviewLaunch(issues)} size="sm" variant="ghost">Check draft</Button> : null}
     </div>
   );
 }
@@ -725,19 +767,22 @@ function QuantumRow({ rules, state }: Readonly<{ rules: LaunchRules; state: Laun
  * a creator asks what is left, and it answers by showing every field's error
  * at once (`reviewLaunch`) instead of leaving them silent until each field has
  * been visited. Only what the creator cannot fix here — a launch in flight, an
- * unverified wallet, a picture still uploading, a draft that already launched —
+ * unverified or underfunded wallet, a picture still uploading, a draft that already launched —
  * closes it.
  */
 function LaunchAction({ form }: Readonly<{ form: Form }>) {
   const { state, issues } = form;
   const { draft } = state;
   const ready = issues.length === 0;
-  const blocked = launchPublishBlocked(state, true);
-  const reason = launchBlockedReason(state, issues);
+  const noteId = useId();
+  const funding = useLaunchFunding(form);
+  const blocked = launchPublishBlocked(state, true) || funding !== null;
+  const reason = funding?.reason ?? launchBlockedReason(state, issues);
   const cost = blocked || !ready ? null : launchCostSentence(state);
   return (
     <>
       <Button
+        aria-describedby={reason ? noteId : undefined}
         className={styles.launch}
         data-launch=""
         disabled={blocked}
@@ -748,7 +793,10 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
         {state.publishing ? "Resume launch" : draft.symbol ? `Launch $${draft.symbol}` : "Launch"}
       </Button>
       {reason ? (
-        <p className={styles.note}>{reason}</p>
+        <div className={styles.note}>
+          <p id={noteId} role="status">{reason}</p>
+          {funding ? <FundingActions funding={funding} issues={issues} /> : null}
+        </div>
       ) : cost ? (
         <p className={styles.cost}>
           <TickerText symbols={[draft.symbol]} text={cost} />
@@ -762,19 +810,6 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
 function firstBuyShare(firstBuy: number, target: number): number {
   if (!(target > 0) || !(firstBuy > 0)) return 0;
   return Math.min(100, Math.round((firstBuy / target) * 1000) / 10);
-}
-
-/**
- * What launching costs with the toggle as it stands: the deployment's creation
- * fee, plus the post-quantum worker's fee while that is on. Shown on the row
- * itself so the price of the choice is visible before it is made.
- */
-function launchFeeLabel(creationFee: string, quantumFee: string): string {
-  const mist = BigInt(creationFee) + BigInt(quantumFee);
-  if (mist === 0n) return "Free to launch";
-  const sui = Number(mist) / 1e9;
-  const amount = sui >= 1 ? String(Number(sui.toFixed(2))) : String(Number(sui.toFixed(4)));
-  return `${amount} SUI to launch`;
 }
 
 function venueLabel(venue: LaunchVenue): string {
