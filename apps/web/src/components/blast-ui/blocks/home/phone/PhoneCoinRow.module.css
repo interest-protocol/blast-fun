@@ -61,7 +61,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: .25rem;
-  padding-inline-end: .375rem;
+  padding-inline-end: .25rem;
 }
 
 /* Keep the visible controls compact inside separate, full-size touch targets.
@@ -125,21 +125,21 @@
 [data-blast-ui] .wrap .actions[data-long-amount] > :global(.k-qbuy.m-qb)::before { inset-block: 0; }
 
 /* Reserve both second lines even when metadata or the percentage is missing.
-   Title and cap have the same center, with 1.125rem below each for details. */
-[data-blast-ui] .row :global(.k-row-main) { min-block-size: 2.625rem; }
+   Title and cap have the same center, with 1.25rem below each for details. */
+[data-blast-ui] .row :global(.k-row-main) { min-block-size: 2.75rem; }
 [data-blast-ui] .row .figures {
   min-inline-size: 0;
   min-block-size: 2.5rem;
 }
 [data-blast-ui] .row .figures > :global(.lr-mc) {
   font-size: .875rem;
-  line-height: 1.375rem;
+  line-height: 1.25rem;
   font-weight: 660;
   letter-spacing: -.025em;
 }
 [data-blast-ui] .row .figures > :global(.k-delta) {
   font-size: .75rem;
-  line-height: 1.125rem;
+  line-height: 1.25rem;
 }
 [data-blast-ui] .row :global(.k-row-sub) { font-size: .75rem; }
 [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)) {
@@ -217,7 +217,7 @@
 /* The duplicate First buy shortcut sits directly below the title. Its hit
    area must never intercept a tap on the ticker or publication link. */
 [data-blast-ui] .row [data-press] button {
-  line-height: 1.125rem;
+  line-height: 1rem;
 }
 
 [data-blast-ui] .row [data-press] button::after { inset: 0 0 -.75rem; }
@@ -283,11 +283,11 @@
 
 /* Keep AUTOBOTS and its publication link together on 320px screens. */
 @media (width < 22.5rem) {
-  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; column-gap: .375rem; }
+  [data-blast-ui] .wrap > .row:global(.k-row) { padding-inline: .25rem; }
   [data-blast-ui] .row .tile { zoom: .8; }
   [data-blast-ui] .row :is(:global(.lr-l1 > .lr-tk), :global(.k-row-title)),
   [data-blast-ui] .row .figures > :global(.lr-mc) { font-size: .75rem; }
   [data-blast-ui] .wrap .actions { padding-inline-end: .125rem; }
-  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; }
+  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { min-inline-size: 3.25rem; padding-inline: .125rem; }
   [data-blast-ui] .actions :global(.m-qb [data-row]) { gap: .125rem; }
 }
