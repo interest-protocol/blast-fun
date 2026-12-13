@@ -95,8 +95,9 @@ function homeReadCaches() {
     // Each holds a whole window's rows. Discover: Trending's five windows times the few flag sets clients send, a Graduating and
     // a New set beside each (about 30). The app Home: four windows times its three bases (12, some New ones shared with Discover).
     discoverBase: createReadCache<HomeDiscoverBase>(HOME_PAGE_READ_TTL_MS, 64),
-    // The app Home: one answer per window and visibility. Served stale like Discover while it refreshes.
-    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 8, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
+    // The app Home: four windows × two visibilities × two metric views. Keep custom caps from evicting them.
+    appHome: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 16, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home" }),
+    appHomeFiltered: createReadCache<AppHome>(HOME_PAGE_READ_TTL_MS, 64, Date.now, { ms: HOME_DISCOVER_STALE_MS, label: "app.home.filtered" }),
     coins: createReadCache<HomeCoinsByIds>(HOME_PAGE_READ_TTL_MS, 64),
     // The leaderboard's accounting, shared across the fleet by `sharedLoad` so
     // one process's pass serves every instance. It keeps the page TTL

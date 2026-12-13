@@ -320,6 +320,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, options: Re
     // linked wallet's trades; who shares a portfolio is read on the primary.
     const readNow = () => now + (options.elapsedMs?.() ?? 0);
     const caches = options.cached ? {
+      appHome: createReadCache<AppHome>(10_000, 16, readNow),
+      appHomeFiltered: createReadCache<AppHome>(10_000, 64, readNow),
       discover: createReadCache<HomeCoinsPage>(10_000, 64, readNow),
       discoverBase: createReadCache<HomeDiscoverBase>(10_000, 6, readNow),
       coins: createReadCache<HomeCoinsByIds>(10_000, 64, readNow),
@@ -1057,7 +1059,12 @@ test("Home volume and Trending share a committed, full-window Cetus and Bluefin 
     const lanesWithSides = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1&dex_sides=1"), "app-home");
     assert.deepEqual(lanesWithSides.columns.graduated.find((coin) => coin.symbol === "ORBIT")?.dex_swaps,
       { ...expectedCount(2), sides: { buys: 1, sells: 1 } }, "graduated rows carry their verified split");
-    for (const query of ["?window=24h&dex_sides=1", "?window=24h&dex_swaps=0", "?window=24h&dex_swaps=1&dex_swaps=1", "?window=24h&live_metrics=1"]) {
+    const live = await ok<AppHome>(await appHome("?window=24h&dex_swaps=1&dex_sides=1&live_metrics=1"), "app-home");
+    const orbitLive = live.columns.graduated.find((coin) => coin.symbol === "ORBIT");
+    assert.deepEqual(orbitLive?.dex_swaps, { ...expectedCount(2), sides: { buys: 1, sells: 1 } });
+    assert.deepEqual(orbitLive?.volume_5m, { usd: "0.011", usd_complete: true, market_checkpoint: marketCheckpoint, as_of_ms: now });
+    assert.equal(migratedOrbit?.volume_5m, undefined);
+    for (const query of ["?window=24h&dex_sides=1", "?window=24h&dex_swaps=0", "?window=24h&dex_swaps=1&dex_swaps=1", "?window=24h&live_metrics=0", "?window=24h&new_min_cap=-1"]) {
       assert.equal((await appHome(query)).status, 400, query);
     }
     assert.ok(daily.next_cursor);
@@ -2434,8 +2441,8 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
     };
     const trade = (coin_type: string, at: number, checkpoint: number) =>
       activity("trade_buy", W.anon, null, at, { checkpoint, coin_type, coin_amount: "1000000000", quote_amount: "5000000", usd_value: "5" });
-    // 95 low curves (10 %), each traded in the last hour, newest LOW0.
-    const low = await Promise.all(Array.from({ length: 95 }, (_, i) => curve(`a${i.toString(16).padStart(3, "0")}`, `LOW${i}`, 10, (i + 1) * MINUTE)));
+    // 105 low curves (10 %), each traded in the last hour, newest LOW0.
+    const low = await Promise.all(Array.from({ length: 105 }, (_, i) => curve(`a${i.toString(16).padStart(3, "0")}`, `LOW${i}`, 10, (i + 1) * MINUTE)));
     // Curves at 60 to 99 % that never traded in the window, and one ready to migrate whatever its reserve reads.
     const dormant = [99, 95, 90, 85, 80, 75, 70, 65, 60];
     const coinsByPercent = new Map<number, string>();
@@ -2466,6 +2473,21 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
         trade(traded, now - MINUTE, 49_200),
         // D99's latest trade is 3 hours old: outside the 1h window, still its last trade.
         trade(coinsByPercent.get(99)!, now - 3 * HOUR, 48_000),
+      ],
+    });
+    const orbit = coinOf(P.orbit, "ORBIT");
+    // This match is outside the unfiltered 100. Filtering after either preview would lose it.
+    await launched(low[104]!, W.anon, `blast_curve:${hex("a0680")}`, 105 * MINUTE);
+    await seedChainRead(admin, {
+      prices: [{ coin_type: low[104]!, usd_price: "1", as_of_ms: now, source: "pool" }],
+      coin_holder_history: [
+        { coin_type: traded, checkpoint: 49_500, timestamp_ms: now - 5 * MINUTE, holders: 0 },
+        { coin_type: traded, checkpoint: 49_501, timestamp_ms: now - 4 * MINUTE, holders: 6 },
+        { coin_type: traded, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 5 },
+        { coin_type: traded, checkpoint: 99_999, timestamp_ms: now, holders: 42 },
+        { coin_type: orbit, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 41 },
+        { coin_type: low[0]!, checkpoint: 49_502, timestamp_ms: now - MINUTE, holders: 1 },
+        { coin_type: low[104]!, checkpoint: 49_503, timestamp_ms: now - MINUTE, holders: 250 },
       ],
     });
     const response = await appHome("?window=1h");
@@ -2499,7 +2521,50 @@ test("App Home: Graduating is every curve at 40 % or more by fill, however many 
       assert.ok(Object.values(other.columns).flat().every((coin) => coin.activity.window === window), `${window} rows carry ${window} activity`);
     }
     assert.equal((await appHome("?window=7d")).status, 400);
-  }));
+
+    const read = async (suffix: string) => appHomeSchema.parse(await ok<AppHome>(await appHome(`?window=24h&dex_swaps=1${suffix}`), "app-home"));
+    const withHistory = await read("&live_metrics=1");
+    const launchRows = Object.values(withHistory.columns).flat();
+    const counts = (symbol: string) => launchRows.find((coin) => coin.symbol === symbol)?.holder_baseline_5m;
+    const at = { market_checkpoint: withHistory.as_of!.checkpoint, as_of_ms: now };
+    assert.deepEqual(counts("T45"), { ...at, holders: 5, holders_at_start: 0, valid_until_ms: now + MINUTE });
+    assert.equal(launchRows.find((coin) => coin.symbol === "T45")?.holders, 5, "a future checkpoint cannot override history");
+    assert.deepEqual(counts("ORBIT"), { ...at, holders: 41, holders_at_start: 42, valid_until_ms: now + 4 * MINUTE });
+    assert.deepEqual(withHistory.columns.new[0]?.holder_observation, { ...at, holders: 1 });
+    assert.deepEqual(withHistory.columns.new[1]?.holder_observation, { ...at, holders: null });
+    const combined = await read("&live_metrics=1&new_min_cap=1000");
+    assert.deepEqual(combined.columns.new.map((coin) => coin.symbol), ["LOW104"]);
+    assert.deepEqual(combined.columns.new[0]?.holder_observation, { ...at, holders: 250 });
+    assert.deepEqual(combined.columns.graduating, withHistory.columns.graduating);
+    assert.deepEqual(combined.columns.graduated, withHistory.columns.graduated);
+    assert.equal((await read("&new_min_cap=1000.01")).columns.new.length, 0);
+    const filtered = await read("&new_min_cap=1000");
+    assert.deepEqual(filtered.columns.new.map((coin) => coin.symbol), ["LOW104"]);
+    assert.equal(filtered.columns.new[0]?.holder_observation, undefined);
+    const legacy = await read("");
+    assert.equal(legacy.columns.new.length, APP_HOME_COLUMN_ROWS);
+    assert.ok(Object.values(legacy.columns).flat().every((coin) => !coin.holder_observation && !coin.holder_baseline_5m && !coin.volume_5m));
+  }, { cached: true }));
+
+test("Home live metrics value only the selected indexed DEX pool", { skip }, () =>
+  withFixture(async ({ admin, appHome, now }) => {
+    const orbit = coinOf(P.orbit, "ORBIT");
+    const eman = coinOf(P.eman, "EMAN");
+    const reservesAt = now - MINUTE;
+    await admin.query(`INSERT INTO blast_infra_fixture.pool_reserves
+      (coin_type, quote_type, presale_id, pool_id, venue, coin_reserve, quote_reserve, checkpoint, timestamp_ms)
+      VALUES ($1, $2, $3, $4, 'cetus', '900000000000000', '45000000000', 49990, $5),
+             ($6, $2, $7, $4, 'cetus', '900000000000000', '45000000000', 49990, $5)`,
+    [orbit, QUOTE, P.orbit, hex("9001"), reservesAt, eman, P.eman]);
+    const page = await ok<AppHome>(await appHome("?window=24h&live_metrics=1"), "app-home");
+    const pool = { chain: "sui", pool_key: `cetus:${hex("9001")}`, usd: "90000", reserves_as_of_ms: reservesAt };
+    assert.deepEqual(page.columns.graduated.find((row) => row.coin_type === orbit)?.pool_liquidity, pool);
+    const bluefin = page.columns.graduated.find((row) => row.coin_type === eman);
+    assert.equal(bluefin?.venue, "bluefin");
+    assert.equal(bluefin?.pool_liquidity, undefined);
+    const legacy = await ok<AppHome>(await appHome("?window=24h"), "app-home");
+    assert.ok(legacy.columns.graduated.every((row) => row.pool_liquidity === undefined));
+  }, { cached: true }));
 
 test("App Home: HOT marks the coins with attention in the last five minutes, not the big or busy ones", { skip }, () =>
   withFixture(async ({ admin, appHome, now }) => {
