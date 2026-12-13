@@ -574,7 +574,7 @@ test("Signals selects active public curves once per type and explains the displa
   const old = NOW - 90_000_000;
   const rows = [
     curve("c", { launched_ms: old, last_trade_ms: old }),
-    curve("d", { curve: null }), curve("e", { lifecycle: "migrated" }),
+    curve("d", { curve: null }),
     near, hot, near, curve("f"),
   ];
   assert.deepEqual(curveSignals(rows, NOW).map(({ row }) => row.symbol), ["A", "B", "F"]);
@@ -584,4 +584,16 @@ test("Signals selects active public curves once per type and explains the displa
   assert.equal(signalReason(near.row, 89.99, NOW), "More buyers than sellers");
   assert.equal(signalReason({ ...near.row, activity: { buyers: 2, sellers: 7 } }, 85, NOW), "More sellers than buyers");
   assert.equal(curveSignals([], NOW).length, 0);
+});
+
+test("Signals keeps a live curve after launch migration and drops it when the curve migrates", () => {
+  const row = coin("j", {
+    presale_id: null, lifecycle: "migrated", venue: "blast_curve", launched_ms: NOW - 60_000,
+    curve: { lifecycle: "live", progress_bps: 4, quote_remaining: "1" },
+  });
+  const pick = (candidate: AppHomeCoin) => curveSignals([{ row: candidate, column: "new" }], NOW);
+  assert.equal(pick(row)[0]?.row, row);
+  assert.equal(pick({ ...row, venue: "cetus" }).length, 0);
+  assert.equal(pick({ ...row, curve: { lifecycle: "migration_ready", progress_bps: 10_000, quote_remaining: "0" } }).length, 0);
+  assert.equal(pick({ ...row, curve: { lifecycle: "migrated", progress_bps: 10_000, quote_remaining: "0" } }).length, 0);
 });
