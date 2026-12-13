@@ -167,6 +167,7 @@ function SocialShellContent({
       desktopHeader={
         <ShellDesktopHeader
           home={isHomePath(pathname)}
+          onAccountMenuOpen={warmSettings}
           session={shellHeaderSession(headerSession, headerActions)}
           signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
@@ -182,6 +183,7 @@ function SocialShellContent({
       asideMini={<TrendingCoinStrip />}
       banner={banner}
       bridge={bridge}
+      onAccountMenuOpen={warmSettings}
       onRetryAccount={refreshAccount}
       onRetryPortfolio={portfolio.refresh}
       onSoundToggle={setSound}

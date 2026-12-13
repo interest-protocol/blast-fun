@@ -163,6 +163,7 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 
 @media (max-width: 760px) {
   .set { gap: 0.5rem; }
+  .disclosure { scroll-margin-block: var(--stick-top, 4rem) calc(var(--shell-phone-nav-height, 4.5rem) + 1rem); }
   .disclosure[open] > summary { margin-bottom: 0.5rem; }
   .set .group .box { --box-px: 0.9375rem; }
   .explorer, .skeleton.fieldSize { width: 8.75rem; }

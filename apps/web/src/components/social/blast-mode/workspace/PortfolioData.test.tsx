@@ -209,7 +209,7 @@ test("Portfolio presale controls and canonical Add restore without changing page
     assert.equal(page.store.getSnapshot().panels[id]?.presale_id, sale);
     assert.ok(page.requests.some(path => path === "/api/social/me/presales?view=positions"));
     assert.equal(page.store.getSnapshot().data.controls.Portfolio.tab, "presales");
-    assert.equal(window.location.search, "?tab=rewards");
+    assert.equal(window.location.search, "?tab=history");
   } finally { await page.dispose(); }
 });
 
@@ -251,7 +251,7 @@ test("Portfolio search, amount hiding and later refresh failure preserve honest 
     const bytes = JSON.stringify(page.store.getSnapshot());
     assert.match(bytes, /KSTL/);
     assert.doesNotMatch(bytes, /600000000000001|value_usd|amountsHidden/);
-    assert.equal(window.location.search, "?tab=rewards");
+    assert.equal(window.location.search, "?tab=history");
   } finally { setShellPref("amountsHidden", false); await page.dispose(); }
 });
 

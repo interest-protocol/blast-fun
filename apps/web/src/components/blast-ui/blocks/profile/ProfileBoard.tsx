@@ -83,7 +83,7 @@ export function ProfileIdentity({
  * something is owed.
  */
 export function ProfileRecord({
-  label, amount, tone = null, second, note, claim, range, action, sheet,
+  label, amount, tone = null, second, note, claim, range, action,
 }: Readonly<{
   label: string;
   /** The headline figure, already formatted ("+$18.40"), or a placeholder while it loads. */
@@ -99,8 +99,6 @@ export function ProfileRecord({
   range?: ReactNode;
   /** One quiet action beside the headline, such as the shareable PnL card. */
   action?: ReactNode;
-  /** A dialog the action opens; rendered inside the card so it keeps the page's one stacking root. */
-  sheet?: ReactNode;
 }>) {
   return (
     <section className="k-card" aria-label="Trading record">
@@ -108,13 +106,12 @@ export function ProfileRecord({
         <div>
           <div className={styles.lab}>{label}</div>
           <div className={styles.big} data-tone={tone ?? undefined}>{amount}</div>
-          {second ? <div className={styles.second}>{second}</div> : null}
         </div>
         {range ?? action}
       </div>
+      {second ? <div className={styles.second}>{second}</div> : null}
       {note ? <p className={styles.note}>{note}</p> : null}
       {claim ? <div className={styles.claim}>{claim}</div> : null}
-      {sheet}
     </section>
   );
 }

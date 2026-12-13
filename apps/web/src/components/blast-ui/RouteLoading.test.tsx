@@ -35,21 +35,21 @@ const renderProfile = (viewer: string, callsign: string) =>
 test("profile loading preserves the destination's own and other-account headers and actions", () => {
   const own = JSDOM.fragment(renderProfile("kai", "kai"));
   const other = JSDOM.fragment(renderProfile("kai", "mira"));
-  for (const page of [own, other]) {
+  for (const [page, callsign] of [[own, "kai"], [other, "mira"]] as const) {
     // The board is the page, loading or not: the name's place is held, and a profile is a rail
     // destination, so there is no back bar (KA-2, 2026-11-14).
-    assert.equal(page.querySelector("h1")?.textContent, "Display name");
+    assert.equal(page.querySelector("h1")?.textContent, callsign);
     assert.equal(page.querySelector("[data-back-bar]"), null);
     assert.ok(page.querySelector('[aria-busy="true"][aria-label="Loading profile"]'));
   }
 
   const labels = (page: DocumentFragment, selector: string) =>
     [...page.querySelectorAll(selector)].map((element) => element.textContent);
-  // Your own profile opens with Edit and Share, the two sections, and the three doors the board
+  // Your own profile opens with Edit and Share, the three sections, and the three doors the board
   // puts on it. The sections take no press until the viewer is known.
-  assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Positions", "Posts"]);
+  assert.deepEqual(labels(own, "button"), ["Edit", "Share", "Positions", "History", "Posts"]);
   const tabs = [...own.querySelectorAll('[role="tab"]')];
-  assert.equal(tabs.length, 2);
+  assert.equal(tabs.length, 3);
   // `:disabled` rather than the attribute: a locked control reports its own attribute as false (AGENTS.md).
   assert.ok(tabs.every((tab) => tab.matches(":disabled, [aria-disabled='true'], [data-disabled]")), own.querySelector('[role="tablist"]')?.innerHTML);
   // The counts hold their width while their own read is in flight, then the three doors.
