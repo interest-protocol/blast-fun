@@ -14,6 +14,32 @@ async function settled(control: Locator) {
   });
 }
 
+async function checkComposition(card: Locator) {
+  const layout = await card.evaluate(node => {
+    const action = node.querySelector("[data-launch]")!;
+    const finish = action.parentElement!;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const gap = (el: Element) => parseFloat(getComputedStyle(el).rowGap) / rem;
+    const dividers = [...node.querySelectorAll("div, dl, fieldset, hr")].filter(el => {
+      if (el.clientWidth < node.clientWidth * 0.75 || el.matches("[data-ui-field], [data-ui-select]")) return false;
+      const style = getComputedStyle(el);
+      return parseFloat(style.borderTopWidth) || parseFloat(style.borderBottomWidth);
+    });
+    const first = finish.firstElementChild!.getBoundingClientRect();
+    const last = action.previousElementSibling!.getBoundingClientRect();
+    return {
+      oneRule: dividers.length === 1 && dividers[0] === finish && getComputedStyle(finish).borderTopWidth === "1px",
+      cardGap: gap(node),
+      optionsGap: gap(node.querySelector('[data-f="first_buy"]')!.closest("fieldset")!.parentElement!),
+      beforeCosts: (first.top - finish.getBoundingClientRect().top - 1) / rem,
+      beforeAction: (action.getBoundingClientRect().top - last.bottom) / rem,
+    };
+  });
+  assert.ok(layout.oneRule, "only the cost review has a structural hairline");
+  assert.ok(layout.cardGap >= 0.99 && layout.optionsGap >= 0.99, JSON.stringify(layout));
+  assert.ok(layout.beforeCosts >= 1.49 && layout.beforeAction >= 0.99, JSON.stringify(layout));
+}
+
 async function visibleAboveBar(control: Locator) {
   await control.evaluate(node => new Promise<void>((resolve, reject) => {
     const until = performance.now() + 3000;
@@ -85,6 +111,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.ok(before.height >= 52 && before.height <= 56);
     await fees.click();
     await settled(settings);
+    await checkComposition(settings.locator(".k-card").filter({ has: page.locator("[data-launch]") }));
     assert.equal(await graduation.getAttribute("aria-expanded"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await visibleAboveBar(field(page, "creator_fee_bps"));
@@ -337,7 +364,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const { page } = await openHome(t, { frame, path: "/launch", signedIn: true, reducedMotion: true });
     const form = page.locator("[data-launch-page]");
     const action = form.locator("[data-launch]");
-    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1014, 572], [768, 1024]];
+    const sizes = frame === "phone" ? [[390, 844], [320, 680], [407, 850]] : [[1440, 900], [1280, 800], [1221, 656], [1049, 610], [1014, 572], [768, 1024]];
     const card = form.locator(".k-card:visible").filter({ has: page.locator("[data-launch]") });
     await card.getByTitle("Wallet balance").waitFor();
     const hold = Promise.withResolvers<void>();
@@ -384,18 +411,19 @@ for (const frame of ["phone", "desktop"] as const) {
       const bounds = await card.evaluate(node => {
         const { width, height, x, y } = node.getBoundingClientRect();
         const rail = document.querySelector("[data-shell-rail]")!.getBoundingClientRect().right;
-        const offset = x + width / 2 - (document.documentElement.clientWidth + rail) / 2;
+        // The shell reserves a stable scrollbar gutter even when the form fits.
+        const offset = x + width / 2 - (document.body.getBoundingClientRect().right + rail) / 2;
         return { width, height, y, offset };
       });
       assert.ok(Math.abs(heights.get(width)! - bounds.height) < 4, `${width}: loading ${heights.get(width)}, ready ${bounds.height}`);
       assert.ok(bounds.width <= 720 && bounds.y > 0);
       assert.ok(Math.abs(bounds.offset) <= 1, `${width}: form is off center by ${bounds.offset}px`);
       assert.ok(await form.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      if (width === 320 || width === 1014) await action.scrollIntoViewIfNeeded();
-      if (width === 320) await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
+      await checkComposition(card);
+      await action.evaluate(node => node.scrollIntoView({ block: "end", behavior: "instant" }));
       const nav = await page.locator("[data-shell-tabbar]").boundingBox();
       const rect = (await action.boundingBox())!;
-      assert.ok(rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
+      assert.ok(rect.y >= 0 && rect.y + rect.height <= (nav?.y ?? height), `${width}: Launch must clear the navigation`);
     }
   });
 }

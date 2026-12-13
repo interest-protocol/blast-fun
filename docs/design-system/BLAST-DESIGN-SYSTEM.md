@@ -195,6 +195,30 @@ input, a new payment interaction, financial copy or an animation library.
    campaign/access/legal/tool/fallback surfaces. Assign exact files per slice;
    do not treat one shared-token change as a completed all-UI pass.
 
+## Grouping and dividers
+
+Start with alignment, type and white space. Keep related fields one component
+step apart (`--blast-space-4`, 16px at default text size). Give a new group
+24–32px (`--blast-space-6` or `--blast-space-8`). Reserve smaller steps for
+details such as a label and its value. Let short screens scroll. Stack columns
+when space runs out and keep the last action reachable above fixed navigation.
+
+Keep a disclosure and its fields on the parent surface. Use indentation and
+a larger trailing gap to show where it ends. Before adding a card, fill, rule,
+inset shadow or pseudo-element, name the change in task it communicates.
+Remove it if spacing alone communicates that change. Controls, selected states,
+focus rings, validation and boundaries of floating surfaces keep their cues.
+
+Launch uses one fade card. Identity leads into configuration with 32px of space.
+One 1px theme hairline starts the financial review, with 24px before costs and
+at least 16px before the action. The review owns the line in loading, collapsed
+and expanded states. Increase its contrast when requested.
+
+Review both themes at phone and short desktop sizes, with disclosures open and
+closed. Check the actual gaps, control focus and scroll clearance. The web
+`composition.test.ts` guard flags common structural CSS patterns. Record the
+purpose and visual evidence for any new exception in the PR.
+
 ## Fade cards
 
 Use [FadeCard.module.css](../../apps/web/src/components/blast-ui/FadeCard.module.css)
@@ -484,7 +508,7 @@ prior styling frozen.
     for every missing value.
 24. Secondary settings fold into rows that show their value. A step keeps its
     main card open; each secondary card becomes one plain row in a single card
-    (no border or fill of its own, one hairline between rows, 44 px tall, a
+    (no border or fill of its own, spaced rows, at least 44 px tall, a
     visible focus ring), its label at most six words and its value short enough
     for one line at 390 px ("Buyer vesting · 6 mo, 1-mo cliff", "Who can join ·
     Anyone, 30,000 max"). Pressing the row opens it in place (`FoldList`, `FoldSection`,
