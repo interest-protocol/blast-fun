@@ -50,7 +50,7 @@
 }
 /* A 44 px tall hit area around the one-line cue, wider than the words too. */
 [data-blast-ui] .firstBuyButton::after { content: ""; position: absolute; inset: calc((1rem - 2.75rem) / 2) -.5rem; }
-[data-blast-ui] .firstBuyButton:focus-visible { outline: 0.125rem solid var(--pink-text); outline-offset: 0.125rem; border-radius: var(--rd-xs); }
+[data-blast-ui] .firstBuyButton:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offset: 0.125rem; border-radius: var(--rd-xs); }
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .firstBuyButton:hover { text-decoration: underline; text-underline-offset: 0.125rem; }
 }

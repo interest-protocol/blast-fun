@@ -8,6 +8,7 @@ import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { AmountField, AmountOutput, FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
+import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { CoinCaretIcon, SearchIcon } from "../../../kit/icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -399,10 +400,9 @@ function FormStep({ view, on }: Readonly<{ view: BridgeFormStep; on: BridgeViewA
       {/* This row holds its place on the form step like the ones above the button, so Recent stays put. */}
       <div className={styles.rate}>
         {details ? (
-          <BoardAction surface="walletDetails" aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} onClick={on.onDetails}>
-            <span className="num">{details.rate}</span>
-            <span className="ws-dtl">Details<CoinCaretIcon /></span>
-          </BoardAction>
+          <DisclosureButton rate={details.rate} aria-controls={BRIDGE_FIELD.details} aria-expanded={details.open} onClick={on.onDetails}>
+            Details
+          </DisclosureButton>
         ) : null}
       </div>
       {/* Opening the details is the trader's own press, so this is the one thing under here that grows. */}

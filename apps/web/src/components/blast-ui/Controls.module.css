@@ -109,7 +109,8 @@
 /* An icon-only disclosure keeps the 16px glyph at every size. */
 .button[data-ui-icon] > .disclosureIcon { --control-chevron:1rem; }
 .button:is([data-ui-variant="secondary"],[data-ui-variant="picker"],[data-ui-variant="nav"]) > .disclosureIcon { color:var(--muted); }
-.button[aria-expanded="true"] > .disclosureIcon { transform:rotate(180deg); }
+.button[aria-expanded="true"] > .disclosureIcon,
+[data-ui-disclosure][aria-expanded="true"] > :global(.ws-dtl) > .disclosureIcon { transform:rotate(180deg); }
 .summary { list-style:none; justify-content:space-between; }
 .summary::-webkit-details-marker { display:none; }
 details[open] > .summary > .disclosureIcon { transform:rotate(180deg); }

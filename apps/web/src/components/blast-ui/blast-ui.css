@@ -859,7 +859,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-accent: light-dark(#fe4c98, #fe4c98);
   --lp-accent-ink: light-dark(#171218, #101721);
   --lp-accent-text: light-dark(#b8135f, #ff8cbf);
-  --lp-focus: light-dark(#b8135f, #fe4c98);
+  --lp-focus: var(--focus-color, var(--lp-ink));
   --lp-up: light-dark(#1f6e45, #72c89a);
   --lp-down: light-dark(#b0284a, #f7a08a);
   --lp-caution: light-dark(#8a4b00, #e8b25a);
@@ -982,7 +982,7 @@ html[data-blast-input="keyboard"].blast-shell-changing::view-transition-old(root
   --lp-canvas: var(--card);
   --lp-caution: var(--warn);
   --lp-down: var(--down);
-  --lp-focus: var(--pink-accent);
+  --lp-focus: var(--focus-color);
   --lp-font-mono: var(--mono);
   --lp-ink: var(--ink);
   --lp-line: var(--hair);

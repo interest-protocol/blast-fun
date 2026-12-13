@@ -16,6 +16,7 @@ to find existing patterns. Import the specific kit module directly.
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
 | Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
+| Expandable controls | `kit/DisclosureButton.tsx` owns the chevron, including the `rate` variant for quotes |
 | Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `KitTooltip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 

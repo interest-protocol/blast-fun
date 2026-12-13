@@ -42,6 +42,20 @@ test('aliases used again count even if the import was already present', () => {
   ]) assert.equal(scan(prefix + jsx, page, prefix).length, 1);
 });
 
+test('copying JSX from an existing require or dynamic import counts as a new control', () => {
+  for (const [prefix, jsx] of [
+    ['const Base = require("@base-ui/react");', '<Base.Button/>'],
+    ['const { Button: Tap } = require("@base-ui/react");', '<Tap/>'],
+    ['const Tap = require("@base-ui/react").Button;', '<Tap/>'],
+    ['const Base = await import("@base-ui/react");', '<Base.Switch/>'],
+  ]) {
+    const before = prefix + 'const first = ' + jsx + ';';
+    assert.deepEqual(scan(before, page, before), []);
+    assert.equal(scan(before + 'const copy = ' + jsx + ';', page, before).length, 1);
+  }
+  assert.deepEqual(scan('const Base = require("./Card"); <Base.Card/>'), []);
+});
+
 test('local CSS colors, tints, overrides and new theme branches fail', () => {
   for (const css of [
     'color:red', 'color: var(--ink,#fff)', 'background: linear-gradient(white, transparent)',

@@ -87,11 +87,29 @@ function jsIssues(file, code, tokens, report) {
     }
   }
 
+  function recordBinding(name) {
+    if (ts.isIdentifier(name)) imports.add(name.text);
+    else for (const element of name.elements) {
+      if (ts.isBindingElement(element)) recordBinding(element.name);
+    }
+  }
+
+  function restrictedInitializer(value) {
+    while (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value) ||
+           ts.isAwaitExpression(value) || ts.isAsExpression(value) || ts.isParenthesizedExpression(value)) {
+      value = value.expression;
+    }
+    if (!ts.isCallExpression(value)) return false;
+    const arg = value.arguments[0];
+    return arg && ts.isStringLiteralLike(arg) && ['require', 'import'].includes(value.expression.getText(source).split('.').at(-1)) &&
+      restricted(file, arg.text);
+  }
+
   function checkCall(node) {
     const callee = node.expression.getText(source).split('.').at(-1);
     const arg = node.arguments[0];
     if (!arg || !ts.isStringLiteralLike(arg)) return;
-    if (!internal && ['require', 'import'].includes(callee) && restricted(file, arg.text)) flag(node, control, arg.text);
+    if (!internal && restrictedInitializer(node)) flag(node, control, arg.text);
     if (!internal && callee === 'createElement' && native.test(arg.text)) flag(node, control, arg.text);
     if (callee === 'setProperty' && tokens.has(arg.text)) flag(node, theme, arg.text);
     if (callee === 'setAttribute' && arg.text === 'data-theme') flag(node, theme, arg.text);
@@ -120,9 +138,15 @@ function jsIssues(file, code, tokens, report) {
   }
 
   // Bind names before checking JSX, including imports below their first use.
-  if (!internal) for (const statement of source.statements) {
-    if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) recordImport(statement);
+  function collectBindings(node) {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) recordImport(node);
+    if (ts.isVariableDeclaration(node) && node.initializer && restrictedInitializer(node.initializer)) {
+      recordBinding(node.name);
+    }
+    ts.forEachChild(node, collectBindings);
   }
+  if (!internal) collectBindings(source);
+
   function visit(node) {
     if (!internal && (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node))) {
       const tag = node.tagName.getText(source);

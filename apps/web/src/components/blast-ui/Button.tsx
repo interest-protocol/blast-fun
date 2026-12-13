@@ -1,6 +1,7 @@
 "use client";
 
 import { ActionButton } from "./kit/ActionButton.tsx";
+import { BoardAction } from "./kit/BoardAction.tsx";
 import clsx from "clsx";
 import { RouteLink as Link } from "./NavigationLink.tsx";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
@@ -88,8 +89,23 @@ type DisclosureButtonProps = ButtonProps & (
   | { iconOnly?: false; children: ReactNode; leadingIcon?: ReactNode; chevron?: boolean }
 );
 
+type RateDisclosureProps = Pick<ComponentPropsWithRef<"button">, "ref" | "onClick"> & {
+  rate: string;
+  "aria-controls": string;
+  "aria-expanded": boolean;
+  children: ReactNode;
+};
+
 /** Popup/collapsible adapters supply aria-expanded; the shared control owns its chevron. */
-export function DisclosureButton({ iconOnly = false, children, leadingIcon, chevron = true, ...props }: DisclosureButtonProps) {
+export function DisclosureButton(input: DisclosureButtonProps | RateDisclosureProps) {
+  if ("rate" in input) {
+    const { rate, children, ...button } = input;
+    return <BoardAction {...button} surface="walletDetails" data-ui-disclosure="">
+      <span className="num">{rate}</span>
+      <span className="ws-dtl">{children}<ControlChevron /></span>
+    </BoardAction>;
+  }
+  const { iconOnly = false, children, leadingIcon, chevron = true, ...props } = input;
   const { className, variant, ...buttonProps } = props;
   return <Button {...buttonProps} className={clsx(iconOnly && styles.iconButton, className)} variant={variant ?? (iconOnly ? "ghost" : "secondary")} data-ui-icon={iconOnly ? "" : undefined} data-ui-disclosure={chevron ? "" : "plain"}>
     {!iconOnly && leadingIcon ? <span aria-hidden="true" data-ui-leading="" className={styles.leadingIcon}>{leadingIcon}</span> : null}
