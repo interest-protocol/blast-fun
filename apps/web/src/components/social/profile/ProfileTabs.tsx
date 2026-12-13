@@ -15,6 +15,8 @@ import { ProfileListNote, ProfileSections } from "#web/components/blast-ui/block
 import { socialProfileItemsPath } from "@blast/core/web/contracts/profiles.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
+import { useHomeHeaderWallet } from "../app-home/use-trading-portfolio.ts";
 import { OwnProfileActivity } from "../post/own-profile-activity";
 import { FeedList } from "../FeedList";
 import { OwnPositions, PublicPositions } from "./ProfilePositions";
@@ -40,6 +42,18 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
+/**
+ * Which address the positions are. The record above sums every wallet linked to the account, while
+ * this list is the one address the header pill shows (Jose, 2026-12-11: the social half belongs to
+ * the account, the money half to the address), so the page says which is which instead of leaving
+ * the trader to reconcile two figures. It reads the pill's own hook, so it cannot name a different
+ * address and costs no further request.
+ */
+function PositionsAddress() {
+  const { wallet } = useHomeHeaderWallet();
+  return wallet ? <CopyAddress copyLabel="Copy your address" inline value={wallet.address} /> : null;
+}
+
 export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = false }: Readonly<{
   callsign: string;
   holdings: ProfileHoldings | null;
@@ -60,6 +74,7 @@ export function ProfileSectionsCard({ callsign, holdings, nowMs, own, loading = 
   return (
     <>
       <ProfileSections
+        filter={!loading && tab === "positions" && holdings?.kind === "own" ? <PositionsAddress /> : null}
         tabs={<SegTabs aria-label="Profile sections" fit items={items} onValueChange={select} value={tab} />}
       />
       <section aria-labelledby={`profile-tab-${tab}`} className="k-card list" id={PANEL} role="tabpanel">
