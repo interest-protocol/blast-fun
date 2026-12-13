@@ -56,7 +56,7 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import { CoinPageWallet } from "#web/components/blast-ui/CoinPageWallet.tsx";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { ExternalIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
+import { ExternalIcon, GridIcon, InfoIcon, PreviousIcon, TelegramIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { useCoinTrade } from "./use-coin-trade.ts";
@@ -563,11 +563,11 @@ function AboutLinks({ links }: Readonly<{ links: LaunchPageDetails["links"] }>) 
 }
 
 /** `place`: a graduated coin goes back to Home's Graduated tab, every other coin to Home. */
-function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
+function BackAnchor({ origin, place, iconOnly = false }: Readonly<{ origin: string | null; place: BackPlace; iconOnly?: boolean }>) {
   const from = coinBackOrigin(origin);
   const href = from ? `${from.pathname}${from.search}${from.hash}` : BACK_PLACES[place].href;
 
-  const link = (
+  return (
     <Link className={styles.backLink} href={href} replace onNavigate={(event) => {
       if (!from || window.history.length < 2) {
         return;
@@ -584,9 +584,17 @@ function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ o
       event.preventDefault();
       window.history.back();
     }}>
-      <PreviousIcon strokeWidth="2" />{from ? originLabel(from) : BACK_PLACES[place].label}
+      <PreviousIcon strokeWidth="2" /><span className={iconOnly ? "sr" : undefined}>{from ? originLabel(from) : BACK_PLACES[place].label}</span>
     </Link>
   );
+}
+
+function DockBack({ launchId, graduated }: Readonly<{ launchId: string; graduated: boolean }>) {
+  return <BackAnchor origin={useListOrigin(launchId)} place={graduated ? "graduated" : "home"} iconOnly />;
+}
+
+function CoinBackLink({ origin, tradeJump = true, place = "home" }: Readonly<{ origin: string | null; tradeJump?: boolean; place?: BackPlace }>) {
+  const link = <BackAnchor origin={origin} place={place} />;
   return <>
     {/*
       * From 761px up this row is hidden and the link is drawn in the shell's header, in the empty
@@ -768,16 +776,17 @@ function CoinMarketCards({ graduated, view, tick, tradeId, stats, streamed, iden
 }>) {
   const phone = usePhoneLayout();
   const phoneProgress = phone && !graduated;
+  const pressure = chart && <CoinPressure view={view} streamed={streamed} compact={phone} />;
   const facts = view.curve && view.inputs ? <ProgressFacts view={view} tradeId={tradeId} stats={stats} streamed={streamed} /> : null;
   const overview = graduated ? <GraduatedMarketOverview view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} /> : (
     <ProgressCard view={view} tradeId={tradeId}>{phone ? null : facts}</ProgressCard>
   );
   return <>
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} stats={graduated && !phone ? overview : null}
-      pressure={phone ? null : <CoinPressure view={view} streamed={streamed} />} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
-    {!chart || !graduated || phone ? overview : null}
+      pressure={phone ? null : pressure} metadata={metadata} />} foot={foot}>{chart}</ChartCard> : price}
+    {!(chart && graduated && !phone) && overview}
     {phoneProgress && facts ? <div className={clsx(styles.card, styles.progressFacts)}>{facts}</div> : null}
-    {chart && phone ? <CoinPressure view={view} streamed={streamed} compact /> : null}
+    {phone && pressure}
     {activity}
   </>;
 }
@@ -1122,7 +1131,7 @@ function CoinChecks({ view, page, poolKey, expected }: Readonly<{
 }
 
 
-function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
+function CoinTradePlacement({ execution, checks, symbol, back }: Readonly<{ back?: ReactNode; execution: ReactNode; checks?: ReactNode; symbol: string | null }>) {
   const phone = usePhoneLayout();
   const hydrated = useHydrated();
   const [open, setOpen] = useState(false);
@@ -1143,10 +1152,12 @@ function CoinTradePlacement({ execution, checks, symbol }: Readonly<{ execution:
             shipped a panel that exists on one width only. */}
         {checks}
         <div className={styles.tradeDock} data-coin-trade-dock="">
+          {back}
           <Button aria-haspopup="dialog" onClick={(event) => {
             event.currentTarget.focus({ preventScroll: true });
             setOpen(true);
           }} size="lg" variant="primary">Trade</Button>
+          {back && <a className={styles.dockDetails} href="#coin-details" aria-label="Coin details"><GridIcon /></a>}
         </div>
         <TradeSheet open={open} title={symbol ? `Trade $${symbol}` : "Trade"} onClose={() => setOpen(false)}>
           <div ref={placeExecution} />
@@ -1337,9 +1348,9 @@ export function BondingCoinScreen({ page, details, poolFees, verified = false, s
             />
           </CoinPriceCurrencyProvider>
         ) : null}
-        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol}
+        <CoinTradePlacement execution={slot("execution")} symbol={view.identity.symbol} back={<DockBack launchId={page.launchId} graduated={graduated} />}
           checks={<CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />} />
-        <div className={styles.details}>
+        <div className={styles.details} id="coin-details" tabIndex={-1}>
           <CoinDetails key={page.launchId} launchId={page.launchId} poolFees={poolFees} view={view} graduated={graduated} details={details} />
           {(!showMarket || marketOffline) && <Disclosure title="Theses">{slot("theses")}</Disclosure>}
           <CoinCreatorFees launchId={page.launchId} view={view} details={details} expected={expected} />

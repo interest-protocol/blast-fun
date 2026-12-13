@@ -775,3 +775,32 @@
     line-height: 1.25;
   }
 }
+
+@media (max-width: 760px) {
+  .page[data-bonding-coin]:has(.tradeDock) .back { padding: 0; justify-content: flex-end; }
+  .page[data-bonding-coin]:has(.tradeDock) .back > :is(.backLink, .tradeJump) { display: none; }
+  .page[data-bonding-coin] .tradeDock {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    align-items: center;
+    gap: .5rem;
+    inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--shell-phone-nav-height, 0px) + env(safe-area-inset-bottom, 0px) + .75rem);
+    padding: .375rem;
+    border-radius: var(--r-sm);
+    background: var(--card);
+    box-shadow: var(--sh-pop);
+  }
+  .tradeDock .backLink, .dockDetails {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 2.75rem;
+    border-radius: 50%;
+    color: var(--ink);
+    background: var(--raised);
+  }
+  .dockDetails svg, .tradeDock .backLink svg { width: 1.25rem; height: 1.25rem; }
+  .page[data-bonding-coin] .tradeDock button { border-radius: 999px; }
+  .details[id] { scroll-margin-block-start: 5rem; }
+}

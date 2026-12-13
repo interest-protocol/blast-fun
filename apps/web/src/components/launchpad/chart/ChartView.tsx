@@ -653,7 +653,9 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
       const before = plotBounds.top + window.scrollY;
       const bar = dock.getBoundingClientRect().height;
       const bottom = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
-      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - plotBounds.bottom);
+      // Include the status below the canvas when the toolbar follows the plot.
+      const canvas = stage.querySelector("[data-kline-plot]");
+      const after = Math.max(0, toolbar.getBoundingClientRect().bottom - (canvas?.getBoundingClientRect().bottom ?? plotBounds.bottom));
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
     const resize = new ResizeObserver(measure);
@@ -669,6 +671,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     waiting.observe(page, { childList: true, subtree: true });
     attachDock();
     resize.observe(toolbar);
+    resize.observe(stage);
     if (stage.nextElementSibling) resize.observe(stage.nextElementSibling);
     // Headings and other rows before the plot can wrap without resizing the chart itself.
     for (let row: Element | null = stage; row && row !== page; row = row.parentElement) {
