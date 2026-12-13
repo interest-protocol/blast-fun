@@ -477,14 +477,17 @@ test("a phone measures a resized trade dock without adding a connection notice",
     const status = frame.querySelector<HTMLElement>("[data-plot-status]")!;
     warningHeight = 96;
     callbacks.get(status)!();
+    await new Promise(window.requestAnimationFrame.bind(window));
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "477px", "count a wrapped warning before the canvas mounts");
     warningHeight = 0;
     callbacks.get(status)!();
     dockHeight = 107;
     callbacks.get(dock)!();
+    await new Promise(window.requestAnimationFrame.bind(window));
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "407px");
     dockHeight = 81;
     callbacks.get(dock)!();
+    await new Promise(window.requestAnimationFrame.bind(window));
     assert.equal(frame.style.getPropertyValue("--coin-chart-dock-chrome"), "381px");
   } finally {
     await act(async () => root.unmount());

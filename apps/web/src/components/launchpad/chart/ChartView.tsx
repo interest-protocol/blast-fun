@@ -698,7 +698,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     const property = "--coin-chart-dock-chrome";
     const status = stage.querySelector("[data-plot-status]");
     const measure = () => {
-      if (!dock) return;
+      if (!dock || frame.closest("dialog[open]")) return;
       // The document position and the dock's bottom inset hold steady as the page scrolls.
       const plotBounds = stage.getBoundingClientRect();
       const before = plotBounds.top + window.scrollY;
@@ -710,7 +710,15 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
         + (status?.getBoundingClientRect().height ?? 0);
       frame.style.setProperty(property, `${Math.ceil(before + bar + bottom + after)}px`);
     };
-    const resize = new ResizeObserver(measure);
+    // A height write inside the observer can resize the observed plot again
+    // mid-delivery. Batch dock and warning changes in the next frame.
+    let pending: number | undefined;
+    const resize = new ResizeObserver(() => {
+      pending ??= window.requestAnimationFrame(() => {
+        pending = undefined;
+        measure();
+      });
+    });
     const attachDock = () => {
       dock = page.querySelector<HTMLElement>("[data-coin-trade-dock]");
       if (!dock) return;
@@ -734,6 +742,7 @@ function useTradeDockSpace(chart: RefObject<HTMLDivElement | null>, controls: Re
     return () => {
       waiting.disconnect();
       resize.disconnect();
+      if (pending !== undefined) window.cancelAnimationFrame(pending);
       window.removeEventListener("resize", measure);
       frame.style.removeProperty(property);
     };
