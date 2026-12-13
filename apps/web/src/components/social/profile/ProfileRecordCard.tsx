@@ -44,6 +44,21 @@ function claimText(total: string): string | null {
   return amount ? `$${groupDigits(fixedExact(amount, 2))}` : null;
 }
 
+/**
+ * The one line under the figure, when there is something to say: the read failed, the wallet's
+ * history is still arriving, or part of it is still missing, in that order.
+ */
+function RecordNote({ failed, syncing, partial, retry }: Readonly<{
+  failed: boolean;
+  syncing: boolean;
+  partial: boolean;
+  retry?: () => void;
+}>) {
+  if (failed) return <>Your record could not load. {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : null}</>;
+  if (syncing) return <>Syncing wallet history…</>;
+  return partial ? <>Waiting for complete wallet history.</> : null;
+}
+
 export function ProfileRecordCard({ pnl, hidden, own, ownerCallsign, claimable, retry }: Readonly<{
   pnl: Loadable<SocialPnl>;
   hidden: boolean;
@@ -61,29 +76,25 @@ export function ProfileRecordCard({ pnl, hidden, own, ownerCallsign, claimable, 
   const unrealized = pnlFigure(value?.totals.unrealized_usd ?? null, hidden);
   const syncing = value?.wallet_sync.status === "syncing";
   const waiting = pnl.status === "loading" || pnl.status === "none" || (syncing && value?.totals.total_usd === null);
+  const failed = pnl.status === "error";
   const shareable = own && value !== null && !hidden && value.history_complete && canCreatePnlCard(value.totals);
-  const claim = claimable === null ? null : claimText(claimable);
+  // The claim row is yours alone, and only while something is owed.
+  const claim = own && claimable !== null ? claimText(claimable) : null;
   return (
     <ProfileRecord
       action={shareable ? (
         <KitButton aria-haspopup="dialog" onClick={() => setCard({ callsign: ownerCallsign, figures: value.totals })} size="sm" variant="line">PnL card</KitButton>
       ) : null}
-      amount={waiting ? <SkeletonText>+$0.00</SkeletonText> : pnl.status === "error" ? "Unavailable" : total.text}
-      claim={own && claim ? (
+      amount={waiting ? <SkeletonText>+$0.00</SkeletonText> : failed ? "Unavailable" : total.text}
+      claim={claim ? (
         <ProfileClaimRow
           action={<KitButtonLink href={CLAIMS_PATH} size="sm" variant="primary">Claim</KitButtonLink>}
           total={claim}
         />
       ) : null}
       label={LABEL}
-      note={
-        pnl.status === "error"
-          ? <>Your record could not load. {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : null}</>
-          : syncing ? "Syncing wallet history…"
-            : value && !value.history_complete ? "Waiting for complete wallet history."
-              : null
-      }
-      second={waiting || pnl.status === "error" ? null : <><b>Realized {realized.text}</b> · <b>Unrealized {unrealized.text}</b></>}
+      note={<RecordNote failed={failed} partial={value !== null && !value.history_complete} retry={retry} syncing={syncing} />}
+      second={waiting || failed ? null : <><b>Realized {realized.text}</b> · <b>Unrealized {unrealized.text}</b></>}
       sheet={card ? (
         <Suspense fallback={<PnlCardLoading onClose={() => setCard(null)} />}>
           <PnlCardSheet card={card} onClose={() => setCard(null)} />

@@ -51,6 +51,43 @@ export type ProfileScreenData = Readonly<{
   trading?: boolean;
 }>;
 
+/** Your own card acts on itself; on someone else's, Follow takes Edit's place. */
+function Actions({ own, callsign, onEdit, onShare }: Readonly<{
+  own: boolean;
+  callsign: string;
+  onEdit: () => void;
+  onShare: () => void;
+}>) {
+  return (
+    <>
+      {own
+        ? <KitButton icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
+        : <ProfileFollow callsign={callsign} />}
+      <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
+    </>
+  );
+}
+
+/** The three screens the profile keeps behind it, each with its own back bar. */
+function Doors() {
+  return (
+    <>
+      <KitButtonLink href={SETTINGS_PATH} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
+      <KitButtonLink href={INVITES_PATH} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
+      <KitButtonLink href={CLAIMS_PATH} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
+    </>
+  );
+}
+
+/** Their X account, beside the handle. */
+function XLink({ handle }: Readonly<{ handle: string }>) {
+  return (
+    <a aria-label={`@${handle} on X (opens in a new tab)`} href={`https://x.com/${encodeURIComponent(handle)}`} rel="noopener noreferrer" target="_blank">
+      <XLogo />
+    </a>
+  );
+}
+
 export function ProfileScreen({
   profile,
   data,
@@ -76,32 +113,16 @@ export function ProfileScreen({
   return (
     <ProfileBoard busy={loading} label={loading ? "Loading profile" : own ? "Your profile" : `${name}'s profile`}>
       <ProfileIdentity
-        actions={own
-          ? <>
-            <KitButton icon={<PenIcon />} onClick={onEdit} size="sm" variant="line">Edit</KitButton>
-            <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
-          </>
-          : <>
-            <ProfileFollow callsign={profile.callsign} />
-            <KitButton icon={<ShareIcon />} onClick={onShare} size="sm" variant="line">Share</KitButton>
-          </>}
+        actions={<Actions callsign={profile.callsign} onEdit={onEdit} onShare={onShare} own={own} />}
         avatar={<AvatarBall decorative name={name || profile.callsign} size="xl" src={profile.avatar_url} toneKey={profile.callsign} />}
         bio={profile.bio}
-        doors={own
-          ? <>
-            <KitButtonLink href={SETTINGS_PATH} icon={<GearIcon />} size="sm" variant="text">Settings</KitButtonLink>
-            <KitButtonLink href={INVITES_PATH} icon={<MailIcon />} size="sm" variant="text">Invites</KitButtonLink>
-            <KitButtonLink href={CLAIMS_PATH} icon={<BoltIcon />} size="sm" variant="text">Claims</KitButtonLink>
-          </>
-          : null}
+        doors={own ? <Doors /> : null}
         handle={profile.callsign}
         mark={profile.verified && !squatting ? <AccountCheck /> : null}
         name={loading ? name || "…" : name}
         stats={<ProfileConnectionStats own={own} profile={profile} />}
         tag={!loading && squatting ? <Tag>Unverified</Tag> : null}
-        x={profile.x_handle
-          ? <a aria-label={`@${profile.x_handle} on X (opens in a new tab)`} href={`https://x.com/${encodeURIComponent(profile.x_handle)}`} rel="noopener noreferrer" target="_blank"><XLogo /></a>
-          : null}
+        x={profile.x_handle ? <XLink handle={profile.x_handle} /> : null}
       />
       {closed ? (
         <PrivateNote />
