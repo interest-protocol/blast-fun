@@ -165,7 +165,11 @@ export class DisplayPriceFeed {
           last.set(coin, price);
           return [price];
         });
-        if (changed.length) send({ checkpoint: frame.checkpoint, prices: changed });
+        // A wide grid still receives the same bounded frames as a small list.
+        const size = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
+        for (let start = 0; start < changed.length; start += size) {
+          send({ checkpoint: frame.checkpoint, prices: changed.slice(start, start + size) });
+        }
       }
     } catch {
       if (!read.signal.aborted) {
