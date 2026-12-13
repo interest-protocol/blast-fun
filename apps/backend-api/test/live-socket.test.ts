@@ -237,6 +237,39 @@ const set = async (
 };
 const admitted = (client: Client) => until(() => client.messages.length > 0);
 
+test("a verified browser expands a single socket to the entire visible Home page", async () => {
+  const { server, open } = harness();
+  try {
+    const key = liveBrowserBucket(SECRET, ORIGIN, "grid");
+    const client = open("activity=true", mintLiveTicket(SECRET, ORIGIN, Date.now(), key).ticket);
+    await admitted(client);
+    const rows = rowsOf(1, 50);
+    const coins = Array.from({ length: 52 }, (_, i) => coin(i + 1));
+    assert.equal((await set(client, 1, rows, coins)).ok, true);
+    assert.equal((await set(client, 2, rows.slice(-1), coins.slice(-1))).ok, true);
+    sendSet(client, 3, rowsOf(1, 51));
+    assert.equal((await client.closed).code, LIVE_CLOSE.message);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a full grid can reconnect repeatedly without paying twice for its expansion", async () => {
+  const { server, live, open } = harness();
+  try {
+    const key = liveBrowserBucket(SECRET, ORIGIN, "resume-grid");
+    for (let i = 0; i < 8; i++) {
+      const ticket = mintLiveTicket(SECRET, ORIGIN, Date.now(), key).ticket;
+      const client = open(rowsUrl(1, 24), ticket);
+      await admitted(client);
+      assert.equal((await set(client, 1, rowsOf(1, 50))).ok, true);
+      await closeAndWait(live, client);
+    }
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("browsers sharing a network get independent socket and subscription budgets", async () => {
   const shared = store();
   const { server, open } = harness(undefined, false, shared);

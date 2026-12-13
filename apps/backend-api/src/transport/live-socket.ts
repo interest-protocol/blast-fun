@@ -29,6 +29,7 @@ import {
   trackedSwapCoins,
   type MarketSet,
   type MarketSubscription,
+  type MarketSubscribeOptions,
 } from "@blast/server/modules/launchpad-market/stream-relay.ts";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { TrustedSite } from "./contracts.ts";
@@ -47,7 +48,12 @@ export const LIVE_SOCKET = Object.freeze({
   // Covers 500 simultaneous tabs and three full reconnect waves in the same minute.
   network: Object.freeze({ sockets: 1_024, opensPerMinute: 2_000 }),
   // Scrolling a 50-row page and switching views can join rows, tapes and indexed pools.
-  browser: Object.freeze({ addedPoolsPerMinute: 192, setsPerMinute: 60 }),
+  browser: Object.freeze({
+    addedPoolsPerMinute: 192,
+    setsPerMinute: 60,
+    pools: 2 * MARKET_STREAM_BUDGET.maxSetPools,
+    priceCoins: 2 * MARKET_STREAM_BUDGET.maxSetPriceCoins,
+  }),
   // Per browser for scoped tickets, per address for legacy clients.
   perIp: Object.freeze({
     sockets: 8,
@@ -69,12 +75,12 @@ export const LIVE_SOCKET = Object.freeze({
    */
   maxResumes: MARKET_STREAM_BUDGET.maxPoolsPerClient,
   /** Longest client frame per op, in characters. */
-  maxClientMessage: Object.freeze({ ping: 128, set: 8_192 }),
+  maxClientMessage: Object.freeze({ ping: 128, set: 24_576 }),
   minPingIntervalMs: 1_000,
   setsPerMinute: 10,
   lifetimeMs: Object.freeze({ min: 30 * 60_000, max: 60 * 60_000 }),
   idleTimeoutSeconds: 60,
-  maxPayloadBytes: 8_192,
+  maxPayloadBytes: 24_576,
   backpressureBytes: 256 * 1_024,
 });
 
@@ -139,7 +145,7 @@ export type LiveRelay = Readonly<{
   subscribe(
     request: Request,
     sink: HintSink,
-    options: Readonly<{ resume?: ReadonlyMap<string, string>; homeRank?: HomeRankFeed }>,
+    options: MarketSubscribeOptions,
   ): Response | MarketSubscription;
 }>;
 
@@ -204,6 +210,8 @@ export type LiveSocketData = {
   streamed?: boolean;
   /** A rowless open can request its trade cues only after the handshake. */
   canResumeCues?: boolean;
+  /** The first expansion can finish a page that did not fit the upgrade URL. */
+  canExpand?: boolean;
   /** Only paid rows and trade cues can earn a reconnect stamp on release. */
   paid?: Set<string>;
   /** Pools this open reserved in the churn budget while Redis answers; cleared once, by close or settle. */
@@ -361,7 +369,10 @@ function laneFeatures(
  * A client `set`: the whole wanted set, checked by the same parsers as the URL so the rules
  * cannot drift. `activity` stays as the socket opened. Throws on anything else.
  */
-export function liveSetMessage(frame: Record<string, unknown>): { seq: number } & MarketSet {
+export function liveSetMessage(
+  frame: Record<string, unknown>,
+  wide = false,
+): { seq: number } & MarketSet {
   const {
     discovery,
     home_rank: homeRank,
@@ -407,8 +418,8 @@ export function liveSetMessage(frame: Record<string, unknown>): { seq: number } 
   const request = new Request(`https://live.internal${MARKET_STREAM_PATH}?${params}`);
   return {
     seq: seq as number,
-    pools: marketStreamPools(request),
-    priceCoins: marketStreamPriceCoins(request),
+    pools: marketStreamPools(request, wide),
+    priceCoins: marketStreamPriceCoins(request, wide),
     presale: marketStreamPresale(request),
     ...(discovery === true ? { discovery: true } : {}),
     ...(homeRank === true ? { homeRank: true } : {}),
@@ -726,13 +737,18 @@ export function createLiveSocket(options: LiveSocketOptions) {
   });
 
   /** This instance's tables: distinct pools and coins for one address. */
-  const crowded = (rateKey: string, pools: readonly string[], priceCoins: readonly string[]) => {
-    const entry = addresses.get(rateKey);
+  const crowded = (
+    data: LiveSocketData,
+    pools: readonly string[],
+    priceCoins: readonly string[],
+  ) => {
+    const entry = addresses.get(data.rateKey);
+    const limits = data.networkKey ? LIVE_SOCKET.browser : LIVE_SOCKET.perIp;
     return (
       !!entry &&
-      (distinct(entry.pools, pools) > LIVE_SOCKET.perIp.pools ||
+      (distinct(entry.pools, pools) > limits.pools ||
         new Set(limitedPriceCoins([...entry.priceCoins.keys(), ...priceCoins])).size >
-          LIVE_SOCKET.perIp.priceCoins)
+          limits.priceCoins)
     );
   };
   const setBudget = (data: LiveSocketData) =>
@@ -746,7 +762,14 @@ export function createLiveSocket(options: LiveSocketOptions) {
     // Once a socket joins any upstream topics, switching away and back pays as usual.
     const resumeCues = data.canResumeCues && next.tradeCues && !next.pools.length && !next.swapCoin;
     const additions = [...nextPoolTopics].filter((topic) => !keptPoolTopics.has(topic));
-    return resumeCues ? joinsOf(data.rateKey, additions) : unheld(data.rateKey, additions);
+    const expanding =
+      data.canExpand &&
+      kept.pools.length === MARKET_STREAM_BUDGET.maxPoolsPerClient &&
+      next.pools.length > kept.pools.length &&
+      !next.swapCoin;
+    return resumeCues || expanding
+      ? joinsOf(data.rateKey, additions)
+      : unheld(data.rateKey, additions);
   };
   /** Moves this socket's share of the address tables from what it holds to `next`. */
   const take = (data: LiveSocketData, next: MarketSet) => {
@@ -873,7 +896,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     } catch {
       return shut(ws, LIVE_CLOSE.query);
     }
-    if (crowded(data.rateKey, query.pools, query.priceCoins)) {
+    if (crowded(data, query.pools, query.priceCoins)) {
       return shut(ws, LIVE_CLOSE.perIp, "subscriptions");
     }
     if (draining || !options.relay.admits(query.pools, query.priceCoins)) {
@@ -921,6 +944,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     const result = options.relay.subscribe(query.request, sink(ws), {
       resume: query.resume,
       homeRank: siteRank(data.site),
+      wideSets: Boolean(data.networkKey),
     });
     if (result instanceof Response) {
       if (!data.closing) {
@@ -934,6 +958,8 @@ export function createLiveSocket(options: LiveSocketOptions) {
     data.relay = result;
     data.streamed = true;
     data.canResumeCues = !data.pools.length;
+    data.canExpand =
+      Boolean(data.networkKey) && data.pools.length === MARKET_STREAM_BUDGET.maxPoolsPerClient;
     data.paid = new Set();
     charge(data, joins, now);
     address(data.rateKey).streams.add(data);
@@ -955,7 +981,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     let seq: number;
     let next: MarketSet;
     try {
-      ({ seq, ...next } = liveSetMessage(frame));
+      ({ seq, ...next } = liveSetMessage(frame, Boolean(data.networkKey)));
       if (next.homeRank && !siteRank(data.site)) {
         next = { ...next, homeRank: undefined };
       }
@@ -1016,7 +1042,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     }
     const pools = next.pools.filter((pool) => !kept.pools.includes(pool));
     const coins = next.priceCoins.filter((coin) => !kept.priceCoins.includes(coin));
-    if (crowded(data.rateKey, pools, coins)) {
+    if (crowded(data, pools, coins)) {
       return answer("per_ip", SET_RETRY_MS.per_ip);
     }
     const poolJoins = joinsForSet(data, kept, next);
@@ -1027,6 +1053,7 @@ export function createLiveSocket(options: LiveSocketOptions) {
     if (!options.relay.fits(pools, next.tradeCues ? next.priceCoins : coins, next)) {
       return answer("busy", SET_RETRY_MS.busy);
     }
+    data.canExpand = false;
     take(data, next);
     charge(data, poolJoins, now);
     answer();

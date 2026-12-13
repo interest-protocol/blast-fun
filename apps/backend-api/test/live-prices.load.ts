@@ -1,7 +1,8 @@
 /**
  * Load check for Home's live prices on the direct socket: each tab follows 20 coins' display prices, and in this
  * worst case every coin moves on every 1 s read, so every tab gets one `prices` frame a second.
- * Not part of the suite. Run: `bun test/live-prices.load.ts <sockets> [seconds] [batch]`.
+ * Run `bun test/live-prices.load.ts <sockets> [seconds] [batch] [wide]`.
+ * With local Redis and wide, each tab expands to 50 prices and verifies coverage across frames.
  * The server runs in a child process, so its CPU and RSS are its own. Latency is from the read to the tab, same host.
  */
 import { createRedisConnection } from "@blast/core/lib/redis.ts";
@@ -27,16 +28,42 @@ const FINGERPRINT = "a".repeat(64);
 const PER_TAB = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
 // Every Home tab sees about the same first page: 40 coins across the tabs, 20 per tab.
 const COINS = Array.from(
-  { length: 40 },
+  { length: process.argv[5] === "wide" ? 50 : 40 },
   (_, i) => `0x${(i + 1).toString(16).padStart(64, "0")}::coin::COIN`,
 );
 
 if (process.argv[2] === "server") {
-  let upstream: RelaySocket | undefined;
   let checkpoint = 10;
   const relay = new MarketStreamRelay(
     () => {
-      upstream = { onmessage: null, onclose: null, onerror: null, send() {}, close() {} };
+      const receive = (frame: unknown) =>
+        upstream.onmessage?.({ data: JSON.stringify(frame) } as never);
+      const upstream: RelaySocket = {
+        onmessage: null,
+        onclose: null,
+        onerror: null,
+        send(message) {
+          if (JSON.parse(message).op === "ping") {
+            queueMicrotask(() => receive({ type: "pong", activity_checkpoint: 1 }));
+          }
+        },
+        close() {},
+      };
+      // HTTP upgrade finishes before Redis admission. Only greet an attached reader.
+      queueMicrotask(() => {
+        receive({
+          type: "hello",
+          protocol: 1,
+          provenance: {
+            network: "mainnet",
+            deployment_fingerprint: FINGERPRINT,
+            checkpoint: 1,
+            timestamp_ms: 1_000,
+            observed_ms: 1_000,
+            lag_ms: 0,
+          },
+        });
+      });
       return upstream;
     },
     { network: "mainnet", deployment: FINGERPRINT },
@@ -71,23 +98,6 @@ if (process.argv[2] === "server") {
       if (new URL(request.url).pathname === "/v1/socket") {
         return live.upgrade(request, native, native.requestIP(request)?.address ?? null);
       }
-      if (new URL(request.url).pathname === "/hello") {
-        const receive = (frame: unknown) =>
-          upstream?.onmessage?.({ data: JSON.stringify(frame) } as never);
-        receive({
-          type: "hello",
-          protocol: 1,
-          provenance: {
-            network: "mainnet",
-            deployment_fingerprint: FINGERPRINT,
-            checkpoint: 1,
-            timestamp_ms: 1_000,
-            observed_ms: 1_000,
-            lag_ms: 0,
-          },
-        });
-        receive({ type: "pong" });
-      }
       return Response.json({
         rss: process.memoryUsage().rss,
         cpu: process.cpuUsage(),
@@ -100,6 +110,8 @@ if (process.argv[2] === "server") {
   const sockets = Number(process.argv[2] ?? 1_000);
   const seconds = Number(process.argv[3] ?? 20);
   const batch = Number(process.argv[4] ?? 50);
+  const wide = process.argv[5] === "wide";
+  if (wide && !redisUrl) throw new Error("Wide sets require scoped tickets and loopback Redis");
   const child = Bun.spawn(["bun", import.meta.path, "server", String(sockets + 1)], {
     stdout: "pipe",
     stderr: "inherit",
@@ -142,7 +154,13 @@ if (process.argv[2] === "server") {
           ],
         } as unknown as string[],
       );
+      const seen = new Set<string>();
       ws.onmessage = (event) => {
+        if (wide && String(event.data).includes('"wide_sets":true')) {
+          ws.send(
+            JSON.stringify({ op: "set", seq: 1, pools: [], price_coins: COINS, presale: null }),
+          );
+        }
         if (!measuring) {
           return;
         }
@@ -152,13 +170,16 @@ if (process.argv[2] === "server") {
           return;
         }
         const frame = JSON.parse(text.slice(text.indexOf("data: ") + 6)) as {
-          prices: { as_of_ms: number }[];
+          prices: { coin_type: string; as_of_ms: number }[];
         };
         const first = frame.prices[0];
         if (!first) {
           return;
         }
-        recipients.add(index);
+        if (wide) {
+          for (const price of frame.prices) seen.add(price.coin_type);
+        }
+        if (!wide || seen.size === COINS.length) recipients.add(index);
         frames++;
         if (frames % 10 === 0) {
           lag.push(Date.now() - first.as_of_ms);
@@ -179,7 +200,6 @@ if (process.argv[2] === "server") {
     );
   }
   console.error(`opened ${clients.length} in ${Math.round(performance.now())} ms`);
-  await stats("/hello");
   await Bun.sleep(3_000);
   const before = await stats();
   const started = performance.now();

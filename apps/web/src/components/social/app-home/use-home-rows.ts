@@ -40,7 +40,7 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
   const pools = useMemo(() => followingPools(active, all), [active, all]);
   const { stats, poolStates } = usePoolStats(pools);
   const trades = useHomeTrades(rows, rows.length > 0, tradeHistory);
-  const prices = useHomePrices(active as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade);
+  const prices = useHomePrices(active as unknown as Parameters<typeof useHomePrices>[0], rows.length > 0, trades.onTrade, MARKET_STREAM_BUDGET.maxSetPriceCoins);
   /** A row's live figures over the list's window, or over `over` (Trending's second change column). */
   const figuresOf = (coin: AppHomeCoin, over: TrendingWindow | typeof HOME_DEFAULT_WINDOW = window) => liveFigures(coin, {
     price: newerHomePrice(prices, coin as unknown as Parameters<typeof newerHomePrice>[1], coin.live_inputs?.price_checkpoint ?? 0),

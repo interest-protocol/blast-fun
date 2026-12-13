@@ -2120,6 +2120,25 @@ test("Home lanes on a relay without them: unavailable once the hello says so, th
   lanes.stop();
 });
 
+test("a wide grid joins all 50 rows over one socket after the relay advertises support", () => {
+  const pools = Array.from({ length: 50 }, (_, i) => `blast_curve:0x${i.toString(16).padStart(64, "0")}`);
+  const priceCoins = Array.from({ length: 50 }, (_, i) => `0x${"a".repeat(64)}::coin::C${i}`);
+  const s = setup();
+  const tab = s.hub.subscribe({ pools, priceCoins, expected: null, listener: { state() {} } });
+  const source = s.source();
+  assert.equal(tab.state(pools[49]!), "over_budget");
+  assert.equal(source.pools().length, 24);
+  assert.equal(new URL(source.url, "https://blast.test").searchParams.getAll("price_coin").length, 20);
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, wide_sets: true });
+  assert.deepEqual(source.sets()[0]?.pools, pools);
+  assert.deepEqual(source.sets()[0]?.price_coins, priceCoins);
+  source.answer();
+  source.fence(5, pools[49]!);
+  assert.equal(tab.state(pools[49]!), "live");
+  assert.equal(s.source(), source);
+  tab.stop();
+});
+
 test("a background ticker takes only spare slots after visible prices", async () => {
   const s = setup();
   const prices = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoinsPerClient }, (_, i) => `0x${"a".repeat(64)}::coin::C${i}`);

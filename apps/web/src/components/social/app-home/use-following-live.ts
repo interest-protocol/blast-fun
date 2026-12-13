@@ -34,7 +34,7 @@ export function poolLive(states: ReadonlyMap<string, MarketStreamState>, pool: s
 }
 
 /**
- * Live `coin_stats` for the given pools (the Following rows in view, at most the board's cap), through
+ * Live `coin_stats` for the given pools (the Trending or Following rows in view), through
  * the tab's one market socket. An empty list subscribes to nothing.
  */
 export function usePoolStats(pools: readonly string[]): Readonly<{
