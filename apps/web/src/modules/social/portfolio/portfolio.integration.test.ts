@@ -16,7 +16,7 @@ import {
   type ChainPresaleRow,
 } from "../../../../../../packages/core/test/fixtures/modules/database/chain-read-rows.ts";
 import { createPool, createRuntimePool } from "@blast/core/modules/database/pool.ts";
-import { advanceWatermark, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
+import { advanceWatermark, seedTradeReceipts, urlAs } from "../../../../../../packages/core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../../packages/core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, type ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
@@ -1246,6 +1246,7 @@ test("history pages equal-time events across linked wallets without leaking anot
     await admin.query(advanceWatermark(ledgerCheckpoint));
     const market = await read();
     assert.equal(market.events.length, 100);
+    assert.equal(market.events[0].settlement, "gross");
     assert.equal(market.next, null);
     assert.equal(market.events[99].decimals, null);
     await admin.query(advanceWatermark(claim.checkpoint, 0, "presale"));
@@ -1270,5 +1271,43 @@ test("history pages equal-time events across linked wallets without leaking anot
     assert.deepEqual(new Set(events.map((event) => event.wallet)), new Set([W.kai, KAI_SECOND_WALLET]));
     await refused(await getHistory({ authorization: KAI }, cursor + "&wallet=" + W.kai), 400, "invalid_parameter");
     await refused(await getHistory({ authorization: KAI }, "?wallet=" + W.nova), 404, "not_found");
+  });
+});
+
+test("history includes both directions between linked wallets and paid rewards, with ambiguous movements excluded", { skip }, async () => {
+  await withFixture(async ({ admin, getHistory }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    await admin.query(advanceWatermark(100000));
+    await admin.query(advanceWatermark(70000, 0, "presale"));
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_coverage VALUES ($1,1,80002)", [coinOf(TRADED)]);
+    await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES
+      ($1,$3,80001,1,$4,'Move',$2,0,500,false), ($2,$3,80001,1,$4,'Move',$1,500,0,false),
+      ($1,$3,80002,1,$4,'Unknown',NULL,0,100,true)`, [W.kai, KAI_SECOND_WALLET, coinOf(TRADED), NOW]);
+    await admin.query(`INSERT INTO blast_infra_fixture.vaults (vault_id,meme_type,venue_type,pool_id,quote_type,created_checkpoint)
+      VALUES ('vault',$1,'cetus','pool',$2,1)`, [coinOf(TRADED), USDC]);
+    await admin.query("INSERT INTO blast_infra_fixture.vault_rounds VALUES ('round','vault',1)");
+    await admin.query(`INSERT INTO blast_infra_fixture.vault_reward_payouts VALUES
+      ('round',1,'vault',$1,5,700,80003,1,1,$2,'Paid',NULL)`, [W.kai, NOW + 1]);
+    const page = await (await getHistory({ authorization: KAI })).json();
+    assert.equal(page.transfers_through, "80002");
+    assert.deepEqual(page.events.map((row: { kind: string }) => row.kind).sort(), ["reward_paid", "transfer_in", "transfer_out"]);
+    assert.equal(page.events[0].quote_atoms, "700");
+    assert.equal(page.events[1].coin_atoms, "500");
+    assert.equal(page.events[1].usd_value, null);
+    assert.equal(page.events[1].counterparty, page.events[2].wallet);
+    await admin.query(advanceWatermark(80002));
+    await admin.query(advanceWatermark(100000, 0, "presale"));
+    const behind = await (await getHistory({ authorization: KAI })).json();
+    assert.equal(behind.events.length, 2);
+    const sale = { ...tradeRow("sell", TRADED, "1000000000", "100"), actor: W.kai, tx_sender: W.kai };
+    await seedChainRead(admin, { activity: [sale] });
+    await seedTradeReceipts(admin);
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_settlements SET quote_amount=99000000, usd_value=99");
+    const walletPage = await (await getHistory({ authorization: KAI })).json();
+    const trade = walletPage.events.find((event: { kind: string }) => event.kind === "trade_sell");
+    assert.equal(trade.settlement, "wallet");
+    assert.equal(trade.quote_atoms, "99000000");
+    assert.equal(trade.usd_value, "99");
   });
 });
