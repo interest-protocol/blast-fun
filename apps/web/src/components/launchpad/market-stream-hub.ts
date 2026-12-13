@@ -591,6 +591,13 @@ export class MarketStreamHub {
     });
   }
 
+  /** A full visible list can grow the budget. Unrelated small subscribers keep sharing the normal one. */
+  private poolLimit(expected: ExpectedDeployment | null): number {
+    if (!this.connection?.wideSets) return MARKET_STREAM_BUDGET.maxPoolsPerClient;
+    return Math.max(MARKET_STREAM_BUDGET.maxPoolsPerClient,
+      ...this.subscribers.map(({ request }) => fitsExpected(request, expected) ? request.pools.length : 0));
+  }
+
   /**
    * Newest subscribers first, pool by pool while they fit one stream: a request over the budget gets
    * the part that fits, and the rest is `over_budget` until a slot frees.
@@ -600,12 +607,8 @@ export class MarketStreamHub {
     const priceCoins = new Set<string>();
     const presale = this.subscribers.find(({ request }) => request.presale !== undefined)?.request.presale;
     const expected = this.subscribers.find(({ request }) => request.pools.length > 0 || request.expected !== null)?.request.expected ?? null;
-    // A single visible list may need the whole page. Retain the normal
-    // budget for unrelated small subscribers sharing the socket.
-    const wide = this.connection?.wideSets;
-    const priceLimit = wide ? MARKET_STREAM_BUDGET.maxSetPriceCoins : MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
-    const poolLimit = !wide ? MARKET_STREAM_BUDGET.maxPoolsPerClient : Math.max(MARKET_STREAM_BUDGET.maxPoolsPerClient,
-      ...this.subscribers.map(({ request }) => fitsExpected(request, expected) ? request.pools.length : 0));
+    const priceLimit = this.connection?.wideSets ? MARKET_STREAM_BUDGET.maxSetPriceCoins : MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
+    const poolLimit = this.poolLimit(expected);
     const coins: string[] = [];
     const ticker: string[] = [];
     for (const { request } of this.subscribers) {

@@ -111,7 +111,9 @@ if (process.argv[2] === "server") {
   const seconds = Number(process.argv[3] ?? 20);
   const batch = Number(process.argv[4] ?? 50);
   const wide = process.argv[5] === "wide";
-  if (wide && !redisUrl) throw new Error("Wide sets require scoped tickets and loopback Redis");
+  if (wide && !redisUrl) {
+    throw new Error("Wide sets require scoped tickets and loopback Redis");
+  }
   const child = Bun.spawn(["bun", import.meta.path, "server", String(sockets + 1)], {
     stdout: "pipe",
     stderr: "inherit",
@@ -177,9 +179,13 @@ if (process.argv[2] === "server") {
           return;
         }
         if (wide) {
-          for (const price of frame.prices) seen.add(price.coin_type);
+          for (const price of frame.prices) {
+            seen.add(price.coin_type);
+          }
         }
-        if (!wide || seen.size === COINS.length) recipients.add(index);
+        if (!wide || seen.size === COINS.length) {
+          recipients.add(index);
+        }
         frames++;
         if (frames % 10 === 0) {
           lag.push(Date.now() - first.as_of_ms);
