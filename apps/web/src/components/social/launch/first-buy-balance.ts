@@ -16,28 +16,28 @@ function firstBuyBalance(portfolio: SocialPortfolio | undefined, quote: string) 
 }
 
 export type WalletSource = Readonly<{
-  address: string; quote: string; single: boolean; token: Parameters<typeof portfolioQuery>[0];
+  address: string; checkSigner: boolean; quote: string; single: boolean; token: Parameters<typeof portfolioQuery>[0];
 }>;
 
 /** Read the header cache passively. An observer with enabled:false would keep old
  * holdings alive and miss invalidation when the retained data itself is unchanged. */
-export function balanceSource(client: QueryClient, { address, quote, single, token }: WalletSource) {
+export function balanceSource(client: QueryClient, { address, checkSigner, quote, single, token }: WalletSource) {
   const cash = quote === SUI_COIN_TYPE || quote === USDC_COIN_TYPE;
   const scoped = portfolioQuery(token, undefined, cash, address).queryKey;
   // Only a sole wallet can use the phone's combined summary.
   const fallback = cash && single ? portfolioQuery(token).queryKey : null;
   // Standard publishing already checks the signer. A top-up can reach that
   // check before it reaches the portfolio index.
-  const signer = quote === SUI_COIN_TYPE ? walletCoinBalanceQuery(address, quote, token).queryKey : null;
+  const signer = checkSigner && quote === SUI_COIN_TYPE ? walletCoinBalanceQuery(address, quote, token).queryKey : null;
   const hashes = new Set([hashKey(scoped), fallback && hashKey(fallback), signer && hashKey(signer)]);
   return {
     subscribe: (notify: () => void) => client.getQueryCache().subscribe(({ query }) => {
       if (hashes.has(query.queryHash)) notify();
     }),
     snapshot: () => {
-      const verified = signer && client.getQueryState(signer);
-      if (verified && (verified.status !== "pending" || verified.fetchStatus !== "idle")) {
-        if (verified.status !== "success" || verified.isInvalidated || verified.fetchStatus !== "idle") return null;
+      if (signer) {
+        const verified = client.getQueryState(signer);
+        if (verified?.status !== "success" || verified.isInvalidated || verified.fetchStatus !== "idle") return null;
         return amtExact({ n: verified.data.atoms, scale: 9 }, "floor");
       }
       const read = client.getQueryState(scoped) ?? (fallback && client.getQueryState(fallback));

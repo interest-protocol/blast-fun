@@ -652,7 +652,7 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
         <div className={styles.buyLabel}>
           <label htmlFor={id}>First buy <span>Optional</span></label>
           <span id={id + "-balance"}>
-            <FirstBuyBalance accountId={state.accountId} address={state.selfAddress} quote={state.draft.quote_type}><Unit symbol={unit} /></FirstBuyBalance>
+            <FirstBuyBalance accountId={state.accountId} address={state.selfAddress} checkSigner={checksSigner(state)} quote={state.draft.quote_type}><Unit symbol={unit} /></FirstBuyBalance>
           </span>
         </div>
         <Field describedBy={`${id}-balance ${id}-progress`} form={form} id={id} label={`Your first buy in ${unit}`} path="first_buy" suf={<Unit symbol={unit} />} type="money" />
@@ -785,11 +785,15 @@ function needsPublishReserve(state: LaunchState): boolean {
   return !state.publishing && state.networkFees !== "blast" && !selectedPostQuantum(state);
 }
 
+function checksSigner(state: LaunchState): boolean {
+  return state.networkFees === "wallet" && state.phase === "ready" && !state.saveConflict
+    && !state.publishedLaunchId && needsPublishReserve(state);
+}
+
 /** Check the selected signer before the first publish. Keep per-step checks at signing. */
 function useLaunchFunding({ state, rules }: Form) {
   const { selfAddress, draft } = state;
-  const check = state.networkFees === "wallet" && state.phase === "ready" && !state.saveConflict
-    && !state.publishedLaunchId && needsPublishReserve(state);
+  const check = checksSigner(state);
   const queries = useAppQueryClient();
   const balance = useWalletCoinBalance(selfAddress, SUI_COIN_TYPE, check);
   if (!check || !selfAddress) return null;

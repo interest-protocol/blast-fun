@@ -11,9 +11,9 @@ import { SocialAccountContext } from "../use-social-account";
 import { balanceSource, type WalletSource } from "./first-buy-balance";
 import styles from "./launch-card.module.css";
 
-type BalanceProps = Readonly<{ address: string | null; accountId: string | null; quote: string; children: ReactNode }>;
+type BalanceProps = Readonly<{ address: string | null; accountId: string | null; checkSigner: boolean; quote: string; children: ReactNode }>;
 
-export function FirstBuyBalance({ address, accountId, quote, children }: BalanceProps) {
+export function FirstBuyBalance({ address, accountId, checkSigner, quote, children }: BalanceProps) {
   const session = useContext(SocialAccountContext);
   const viewer = useSocialViewer();
   const { amountsHidden } = useShellPrefs();
@@ -21,12 +21,12 @@ export function FirstBuyBalance({ address, accountId, quote, children }: Balance
   if (session?.status !== "ready" || session.account?.account_id !== accountId) return null;
   const { wallets } = session.account;
   if (!wallets.some(wallet => wallet.address === address)) return null;
-  return <WalletAmount address={address} quote={quote} single={wallets.length === 1} token={viewer.getAccessToken}>{children}</WalletAmount>;
+  return <WalletAmount address={address} checkSigner={checkSigner} quote={quote} single={wallets.length === 1} token={viewer.getAccessToken}>{children}</WalletAmount>;
 }
 
-function WalletAmount({ address, quote, single, token, children }: WalletSource & { children: ReactNode }) {
+function WalletAmount({ address, checkSigner, quote, single, token, children }: WalletSource & { children: ReactNode }) {
   const client = useAppQueryClient();
-  const source = useMemo(() => balanceSource(client, { address, quote, single, token }), [client, address, quote, single, token]);
+  const source = useMemo(() => balanceSource(client, { address, checkSigner, quote, single, token }), [client, address, checkSigner, quote, single, token]);
   const amount = useSyncExternalStore(source.subscribe, source.snapshot, () => null);
   if (amount === null) return null;
   return (

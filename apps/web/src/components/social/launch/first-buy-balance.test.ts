@@ -9,7 +9,7 @@ import { balanceSource } from "./first-buy-balance";
 
 const token = async () => null;
 const address = "0x" + "1".repeat(64);
-const input = { address, quote: SUI_COIN_TYPE, single: true, token };
+const input = { address, checkSigner: false, quote: SUI_COIN_TYPE, single: true, token };
 const portfolio = {
   balances: { sui: { atoms: "4263884140", usd: null }, usdc: { atoms: "0", usd: "0.00" } },
   positions: [], commitments: null, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null,
@@ -60,10 +60,10 @@ test("first buy follows the selected signer’s gas check and top-up without sta
   const client = createTestQueryClient();
   t.after(() => client.clear());
   client.setQueryData(portfolioQuery(token).queryKey, portfolio);
-  const source = balanceSource(client, input);
+  const source = balanceSource(client, { ...input, checkSigner: true });
   let shown = source.snapshot();
   t.after(source.subscribe(() => { shown = source.snapshot(); }));
-  assert.equal(shown, "4.26");
+  assert.equal(shown, null);
   const key = walletCoinBalanceQuery(address, SUI_COIN_TYPE, token).queryKey;
   client.setQueryData(key, { atoms: 0n, asOfMs: 120 });
   assert.equal(shown, "0");
@@ -72,5 +72,12 @@ test("first buy follows the selected signer’s gas check and top-up without sta
   assert.equal(shown, null);
   client.setQueryData(key, { atoms: 3_000_000_000n, asOfMs: 130 });
   assert.equal(shown, "3");
+  const postQuantum = balanceSource(client, input);
+  const updated = { ...portfolio, balances: { ...portfolio.balances, sui: { atoms: "5000000000", usd: null } } };
+  client.setQueryData(portfolioQuery(token, undefined, true, address).queryKey, updated);
+  assert.equal(postQuantum.snapshot(), "5");
+  await client.invalidateQueries({ queryKey: key, exact: true });
+  assert.equal(postQuantum.snapshot(), "5");
+  assert.equal(shown, null);
   assert.equal(client.isFetching(), 0);
 });

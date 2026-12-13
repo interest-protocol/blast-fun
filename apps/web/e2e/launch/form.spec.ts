@@ -151,7 +151,8 @@ test("keyboard and reduced motion: links, pair search, costs, preview and saved 
   await balance.waitFor();
   const reads: string[] = [];
   page.on("request", request => {
-    if (new URL(request.url()).pathname === "/api/social/me/portfolio") reads.push(request.url());
+    const url = new URL(request.url());
+    if (url.pathname === "/api/social/me/portfolio" || url.searchParams.has("balance_coin")) reads.push(request.url());
   });
   await button(page, /^USDC$/).click();
   assert.match(await balance.textContent() ?? "", /25 USDC/);
