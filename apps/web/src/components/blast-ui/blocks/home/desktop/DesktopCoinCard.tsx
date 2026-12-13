@@ -24,7 +24,7 @@ import { changeTrend, holderSell } from "../card-figures.ts";
 import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
-import { useRankMotion } from "../../../use-rank-motion.ts";
+import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
 import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { PortfolioSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -102,9 +102,9 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, busy = false, onQui
 /** The grid of cards (`gc-grid`): as many 240 px-or-wider columns as fit, two on a phone. */
 export function DesktopCoinGrid({ label, children, ranking }: Readonly<{
   label: string; children: ReactNode;
-  ranking?: Readonly<{ group: string; order: string; controls: HTMLAttributes<HTMLUListElement> }>;
+  ranking?: Readonly<{ group: string; order: string; anchor?: RankAnchor; controls: HTMLAttributes<HTMLUListElement> }>;
 }>) {
-  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order });
+  const list = useRankMotion<HTMLUListElement>(ranking?.group ?? "grid", { order: ranking?.order, anchor: ranking?.anchor });
   return <ul aria-label={label} className={clsx("gc-grid", styles.grid)} ref={ranking ? list : undefined} role="list" {...ranking?.controls}>{children}</ul>;
 }
 

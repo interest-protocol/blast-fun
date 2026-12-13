@@ -189,9 +189,10 @@ test("moving directly between rows transfers only the displayed slot and keeps i
   await render([third, second, first]);
   assert.deepEqual(keys(), [first.coin.key, third.coin.key, second.coin.key]);
   await hover(1);
-  await render([second, first, { ...third, holders: "8,765" }]);
+  await render([second, first, { ...third, rank: 7, holders: "8,765" }]);
   assert.deepEqual(keys(), [second.coin.key, third.coin.key, first.coin.key]);
   assert.match(group.children[1]!.textContent ?? "", /8,765/);
+  assert.equal(group.children[1]!.querySelector(".tr-c0")!.textContent, "7");
 });
 
 test("a list row shows nothing for a figure nobody knows: no dash, no New, no price", async () => {

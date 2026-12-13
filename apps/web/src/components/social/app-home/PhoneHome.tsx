@@ -424,7 +424,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
         className={home.view === "grid" ? styles.gridRank : undefined}
         group={JSON.stringify(["launches", column, home.view, choices[column], personal.key])}
         order={JSON.stringify(rows.map(homeCoinKey))}
-        {...ranks[column].controls}
+        anchor={ranks[column].anchor} {...ranks[column].controls}
       >
         {rows.map((row, index) => {
           const key = homeCoinKey(row);
@@ -437,7 +437,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
             ref={column === lane && !inactive ? observe : undefined}>{coinNode(row, {
             column, figures: figures[index]!, hot: row.hot ?? false, nowMs, trail: live.trails.get(stat), view: home.view, standout: standout[index],
             buy, busy: home.buys.busy.has(key), bought: home.buys.bought.get(key),
-            pinned: ranks[column].pinned === key, quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
+            pinned: ranks[column].anchor?.key === key, quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
             pop: trades.pops.get(key) ?? null, arrival: glow.rows.get(column)?.has(stat) ? glow.seq : undefined, onBuy: inactive ? () => {} : tap,
           })}</div>;
         })}
@@ -622,7 +622,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   motionVersion?: number;
   showChart?: boolean;
 }>) {
-  const { rows: shown, controls, inactive } = useRankHold(rows, homeCoinKey, rankGroup);
+  const { rows: shown, controls, inactive, anchor } = useRankHold(rows, homeCoinKey, rankGroup);
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string) {
     if (!("activity" in row)) {
@@ -642,7 +642,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     key: heading,
     label: heading,
-    rows: <RankMotion group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} {...controls}>
+    rows: <RankMotion anchor={anchor} group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} {...controls}>
       {nodes}
     </RankMotion>,
   }]} />;

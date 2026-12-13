@@ -192,7 +192,7 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
     group: JSON.stringify(["launches", column, choices[column], limit, personal.key]),
-    order: JSON.stringify(rows.map(homeCoinKey)),
+    order: JSON.stringify(rows.map(homeCoinKey)), anchor: ranks[column].anchor,
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
     // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
@@ -337,7 +337,7 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
   }
   return view === "grid"
     ? <DesktopCoinGrid label={label} ranking={{
-      group: `${rankGroup}:${motionVersion}`, order: JSON.stringify(shown.map(homeCoinKey)), controls: held.controls,
+      group: `${rankGroup}:${motionVersion}`, order: JSON.stringify(shown.map(homeCoinKey)), anchor: held.anchor, controls: held.controls,
     }}>{nodes}</DesktopCoinGrid>
     : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
 }

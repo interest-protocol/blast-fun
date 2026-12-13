@@ -6,6 +6,14 @@ import { instantFeedback } from "./feedback-motion.ts";
 import { EASE_IN_OUT, EASE_OUT } from "./motion-tokens.ts";
 
 type RowPosition = Readonly<{ id: string; top: number; left: number }>;
+export type RankAnchor = Readonly<{ element: HTMLElement; top: number; left: number }>;
+
+/** Include any in-flight rank translation at the moment the pointer reaches the target. */
+export function rankAnchor(element: HTMLElement): RankAnchor {
+  const [x, y] = (getComputedStyle(element).translate ?? "").split(" ").map(Number.parseFloat);
+  return { element, top: element.offsetTop + (y || 0), left: element.offsetLeft + (x || 0) };
+}
+
 type RankAnimations = Map<HTMLElement, Animation>;
 
 function reordered(before: readonly RowPosition[], after: readonly RowPosition[]): boolean {
@@ -31,8 +39,8 @@ function moveFrames(row: HTMLElement, old: RowPosition, position: RowPosition, t
 }
 
 function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], positions: readonly RowPosition[], before: readonly RowPosition[], {
-  duration, twoDimensional,
-}: Readonly<{ duration: number; twoDimensional: boolean }>) {
+  duration, twoDimensional, anchor,
+}: Readonly<{ duration: number; twoDimensional: boolean; anchor?: RankAnchor }>) {
   const oldPositions = new Map(before.map(row => [row.id, row]));
   const moves = rows.map((row, index) => {
     const position = positions[index]!;
@@ -45,7 +53,7 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
   });
   cancelAnimations(animations);
   for (const { row, frames, easing } of moves) {
-    if (!frames || typeof row.animate !== "function") continue;
+    if (row === anchor?.element || !frames || typeof row.animate !== "function") continue;
     const animation = row.animate(frames, { duration, easing });
     animations.set(row, animation);
     animation.onfinish = () => animations.delete(row);
@@ -58,13 +66,29 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
  * a new `group` (another source or page) starts without motion. While `holding` (the previous
  * view's rows shown during a load), a Back/Forward restore stays motionless until the new rows land.
  */
-export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: string, { group = view, holding = false, order }: Readonly<{
-  group?: string; holding?: boolean; order?: string;
+export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: string, { group = view, holding = false, order, anchor }: Readonly<{
+  group?: string; holding?: boolean; order?: string; anchor?: RankAnchor;
 }> = {}) {
   const root = useRef<T>(null);
   const previous = useRef<{ view: string; group: string; order?: string; rows: RowPosition[] } | null>(null);
   const restoring = useRef(false);
   const animations = useRef<RankAnimations>(new Map());
+
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const { element } = anchor;
+    animations.current.get(element)?.cancel();
+    animations.current.delete(element);
+    return () => { element.style.removeProperty("translate"); };
+  }, [anchor]);
+
+  // A taller grid row above the target can change its layout position without changing its rank.
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const { element, left, top } = anchor;
+    const shift = `${left - element.offsetLeft}px ${top - element.offsetTop}px`;
+    element.style.setProperty("translate", shift);
+  });
 
   useLayoutEffect(() => {
     const list = root.current;
@@ -88,7 +112,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     }
     if (!reordered(before.rows, positions)) return;
     animateMoves(animations.current, rows, positions, before.rows, {
-      duration: order !== undefined ? 235 : before.view === view ? 180 : 240, twoDimensional: order !== undefined,
+      duration: order !== undefined ? 235 : before.view === view ? 180 : 240, anchor, twoDimensional: order !== undefined,
     });
   });
 

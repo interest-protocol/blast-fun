@@ -2,7 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
-type Slot<T> = Readonly<{ group: string; key: string; index: number; row: T; element: HTMLElement }>;
+import { rankAnchor, type RankAnchor } from "../../use-rank-motion.ts";
+
+type Slot<T> = RankAnchor & Readonly<{ group: string; key: string; index: number; row: T }>;
 
 function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>, rows: readonly T[], group: string) {
   const element = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-list-row]") : null;
@@ -10,7 +12,7 @@ function findSlot<T>(event: PointerEvent<HTMLElement> | FocusEvent<HTMLElement>,
   const index = Array.prototype.indexOf.call(event.currentTarget.children, element);
   const row = rows[index];
   const key = element.dataset.listRow;
-  return row && key ? { group, key, index, row, element } : null;
+  return row && key ? { group, key, index, row, ...rankAnchor(element) } : null;
 }
 
 /** Reserve one displayed slot. Every other coin follows the live order, including new arrivals. */
@@ -77,5 +79,5 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     onPointerCancel: endPress,
     onPointerLeave: () => { update("hover", null); endPress(); },
   };
-  return { ...shown, controls, pinned: pinned?.key };
+  return { ...shown, controls, anchor: pinned ?? undefined };
 }

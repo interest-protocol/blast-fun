@@ -71,12 +71,12 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
 });
 
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
-  const { page, row, live } = await openHome(t, { frame: "phone", reducedMotion: true });
+  const { page, row, live } = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
   await page.setViewportSize({ width: 320, height: 844 });
   const coin = row("PICO");
-  const count = coin.locator("[data-holder-count]");
-  await count.locator("svg").waitFor();
-  assert.ok(await count.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 12));
+  const count = coin.locator('[title*=" holders"]').filter({ visible: true }).first();
+  await coin.waitFor();
+  assert.ok(await coin.locator('[title*=" holders"]').first().evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 12));
   for (const ticker of ["PICO", "MOON"]) {
     const size = await row(ticker).locator(".lr-l1 .lr-tk").evaluate((node) => {
       const tickerText = document.createRange();
@@ -91,17 +91,23 @@ test("phone: the holder count fits a narrow row and updates without resizing", a
   }
   await live();
   await page.getByRole("tab", { name: /^Trending/ }).click();
-  await count.locator("svg").waitFor();
-  const before = await count.boundingBox();
-  assert.ok(before);
+  await coin.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const geometry = () => coin.evaluate(node => ({
+    height: node.clientHeight,
+    figures: node.querySelector(".lr-end")!.getBoundingClientRect().x,
+    buy: node.querySelector(".m-qb")!.getBoundingClientRect().y,
+  }));
+  const before = await geometry();
 
   await stub.tick({ symbol: "PICO", capPct: 0, holders: 0 });
-  await coin.getByRole("link", { name: /\b0 holders\b/ }).waitFor();
+  await coin.locator('[title*=" holders"]').waitFor({ state: "detached" });
+  assert.deepEqual(await geometry(), before);
   await stub.tick({ symbol: "PICO", capPct: 0, holders: 1200 });
   await coin.getByRole("link", { name: /\b1,200 holders\b/ }).waitFor();
-  assert.equal(await count.locator("span[aria-hidden]").innerText(), "1.2K");
-  assert.deepEqual(await count.boundingBox(), before);
-  const number = await count.locator("span[aria-hidden]").boundingBox();
+  assert.equal(await count.locator(":scope > span[aria-hidden]").innerText(), "1,200");
+  assert.deepEqual(await geometry(), before);
+  const number = await count.locator(":scope > span[aria-hidden]").boundingBox();
   const figures = await coin.locator(".lr-end").boundingBox();
   assert.ok(number && figures && number.x + number.width <= figures.x);
 });
@@ -262,7 +268,7 @@ test("phone: Quick Buy shows when SUI is short in list and grid views", async (t
   assert.equal(await button.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
   await page.getByRole("button", { name: "Show as grid" }).tap();
   const gridBuy = row("MOON").getByRole("button", { name: /^You have 140\.10 SUI, this buy needs 200/ });
-  await gridBuy.getByText("200", { exact: true }).waitFor();
+  await gridBuy.getByText("Buy 200", { exact: true }).waitFor();
   assert.equal(await gridBuy.locator("img").getAttribute("src"), "/blast-ui/coins/sui.svg");
   assert.equal(await gridBuy.getAttribute("data-unavailable"), "true");
   await gridBuy.tap();

@@ -30,13 +30,71 @@ for (const view of ["list", "grid"] as const) {
     assert.equal(await index(), start);
     const after = await moon.boundingBox();
     assert.ok(after && Math.abs(after.y - before.y) < 1 && Math.abs(after.x - before.x) < 1);
-    await page.mouse.move(0, 0);
+    await page.mouse.move(700, 10);
     await page.waitForFunction(({ key, expected }) => {
       const row = Array.from(document.querySelectorAll<HTMLElement>("[data-list-row]")).find(el => el.dataset.listRow === key);
       return row && Array.from(row.parentElement!.children).indexOf(row) === expected;
     }, { key: await moon.evaluate(el => el.closest<HTMLElement>("[data-list-row]")!.dataset.listRow), expected: start + 1 });
   });
 }
+
+test("desktop grid: a taller first row cannot shift the card under the pointer", async (t) => {
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: false });
+  const { page } = home;
+  await home.row("MOON").waitFor();
+  await home.live();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("radio", { name: "Grid" }).click();
+  const target = page.locator(".gc:visible").nth(5);
+  await target.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await target.hover({ position: { x: 90, y: 30 } });
+  const key = await target.getAttribute("data-list-row");
+  const before = await target.boundingBox();
+  assert.ok(before);
+  await stub.addCoin({ lane: "new", symbol: "SUPERCYCLECOMMUNITYTOKEN2026SUIX", name: "Global Community" });
+  await page.getByRole("link", { name: /Global Community/ }).first().waitFor();
+  await target.evaluate(async el => {
+    await Promise.allSettled(Array.from(el.parentElement!.children).flatMap(row => row.getAnimations().map(anim => anim.finished)));
+  });
+  const after = await target.boundingBox();
+  assert.equal(await target.getAttribute("data-list-row"), key);
+  assert.ok(after && Math.abs(after.y - before.y) < 1 && Math.abs(after.x - before.x) < 1);
+  assert.ok(await target.evaluate(node => node.matches(":hover")));
+});
+
+test("desktop: entering a moving row holds its current visual position", async (t) => {
+  const home = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: false });
+  const { page } = home;
+  const moon = home.row("MOON");
+  await moon.waitFor();
+  await home.live();
+  await page.mouse.move(700, 10);
+  // Slow the real rank animation so the pointer reliably enters during it.
+  await moon.evaluate(node => {
+    const row = node.closest<HTMLElement>("[data-list-row]")!;
+    const animate = row.animate.bind(row);
+    row.animate = (frames, options) => {
+      const animation = animate(frames, options);
+      animation.currentTime = 50;
+      animation.playbackRate = 0.001;
+      return animation;
+    };
+  });
+  await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
+  await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+  const before = await moon.boundingBox();
+  assert.ok(before);
+  assert.ok(await moon.evaluate(node => node.closest("[data-list-row]")!.getAnimations().length > 0));
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.waitForFunction(() => Array.from(document.querySelectorAll<HTMLElement>("[data-list-row]:hover")).some(row => !!row.style.translate));
+  await moon.evaluate(node => {
+    for (const animation of node.closest("[data-list-row]")!.getAnimations()) animation.finish();
+  });
+  const after = await moon.boundingBox();
+  assert.ok(after && Math.abs(before.y - after.y) < 1);
+  assert.ok(await moon.evaluate(node => node.matches(":hover")));
+});
 
 test("phone: arrivals go straight into the list without a pause control", async (t) => {
   const home = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
