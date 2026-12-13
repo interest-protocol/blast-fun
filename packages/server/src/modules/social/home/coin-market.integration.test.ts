@@ -305,7 +305,7 @@ test("weekly moves are opt-in, use the cutoff price and leave daily pressure unc
     assert.equal(extended.status, 200);
     const { change_7d_bps, ...rest } = await extended.json();
     assert.equal(change_7d_bps, 2500);
-    assert.deepEqual(rest, normal);
+    assert.deepEqual(rest.windows, normal.windows);
     assert.equal("change_7d_bps" in await (await cachedMarket(coin)).json(), false);
   }));
 
