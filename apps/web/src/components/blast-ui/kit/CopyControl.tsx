@@ -16,7 +16,7 @@ export type CopyControlProps = Readonly<{
   value: string;
   /** Its accessible name, e.g. "Copy Radial address". */
   "aria-label": string;
-  /** The toast after a copy. */
+  /** Accessible confirmation after a copy. */
   done?: string;
   /** Layout only. */
   className?: string;
@@ -29,7 +29,7 @@ export type CopyControlProps = Readonly<{
 
 /**
  * The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies
- * `value`, turns into a green check for 1.4 s and shows the "Address copied" toast. Only an
+ * `value`, turns into a green check for 1.4 s and announces success. Only an
  * acknowledged clipboard write shows success; a blocked one says so. It never triggers the
  * link around it (the desktop rich row's link covers the row).
  *
@@ -45,13 +45,13 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
       kitToast({ tone: "err", text: "Couldn’t copy the address." });
       return;
     }
-    if (variant === "icon") kitToast({ text: done });
+
     setCopies((n) => n + 1);
   }
   if (variant === "button") return <CopyButton className={className} done={done} held={copies} label={label} onCopy={() => void copy()} onRest={setCopies} />;
   return (
     <button
-      aria-label={label}
+      aria-label={copies ? done : label}
       className={clsx("lr2-cp", className)}
       onClick={(event) => {
         event.preventDefault();
@@ -61,7 +61,7 @@ export function CopyControl({ value, "aria-label": label, done = "Address copied
       title="Copy address"
       type="button"
     >
-      <span className={styles.icon} data-copied={copies > 0 || undefined} key={copies}>
+      <span onAnimationEnd={event => { if (event.target === event.currentTarget.lastElementChild) setCopies(0); }} className={styles.icon} data-copied={copies > 0 || undefined} key={copies}>
         <svg aria-hidden="true" className={styles.glyph} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24">
           <rect height="11" rx="2.5" width="11" x="9" y="9" />
           <path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4h-6A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9" />

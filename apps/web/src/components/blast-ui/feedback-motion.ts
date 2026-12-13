@@ -20,7 +20,7 @@ export function useFeedbackReveal<T extends HTMLElement>(value: string, target: 
   useLayoutEffect(() => {
     if (previous.current === value) return;
     previous.current = value;
-    if (instantFeedback() || !target.current?.animate) return;
+    if (document.hidden || instantFeedback() || !target.current?.animate) return;
     const frames = offset ? [
       { opacity: 0, transform: `translateY(${offset}px)` },
       { opacity: 1, transform: "translateY(0)" },

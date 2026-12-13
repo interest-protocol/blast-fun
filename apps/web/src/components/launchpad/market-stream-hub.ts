@@ -64,7 +64,7 @@ export type MarketStreamListener = Readonly<{
   stats?: (frame: CoinStatsFrame) => void;
   homeRank?: (snapshot: HomeRankSnapshot, catchUp: boolean) => void;
   /** A Home lane, whole, after each change; a late subscriber gets the latest. */
-  homeLane?: (lane: AppHomeColumn, view: HomeLaneView, datedMetrics: boolean) => void;
+  homeLane?: (lane: AppHomeColumn, view: HomeLaneView, datedMetrics: boolean, delta: boolean) => void;
   discovery?: (page: DiscoveryResponse) => void;
   presale?: (frame: PresaleMarketFrame, historical?: boolean) => void;
   presaleReady?: (checkpoint: number | null) => void;
@@ -928,7 +928,7 @@ export class MarketStreamHub {
     if (request.homeRank && snapshot) safely(() => request.listener.homeRank?.(snapshot, true));
     for (const lane of request.homeLanes ?? []) {
       const view = connection.laneStates.get(lane)?.view;
-      if (view && connection.held.homeLanes?.includes(lane)) safely(() => request.listener.homeLane?.(lane, view, connection.homeLaneMetricsSupported === true));
+      if (view && connection.held.homeLanes?.includes(lane)) safely(() => request.listener.homeLane?.(lane, view, connection.homeLaneMetricsSupported === true, false));
     }
     if (request.discovery) for (const { page } of connection.discoveryPages.values()) safely(() => request.listener.discovery?.(page));
   }
@@ -1051,10 +1051,10 @@ export class MarketStreamHub {
     }
   }
 
-  private publishLane(connection: Connection, lane: AppHomeColumn, view: HomeLaneView): void {
+  private publishLane(connection: Connection, lane: AppHomeColumn, view: HomeLaneView, delta: boolean): void {
     for (const subscriber of [...this.subscribers]) {
       if (subscriber.request.homeLanes?.includes(lane) && !subscriber.pending && this.active.has(subscriber) && fitsExpected(subscriber.request, connection.expected)) {
-        safely(() => subscriber.request.listener.homeLane?.(lane, view, connection.homeLaneMetricsSupported === true));
+        safely(() => subscriber.request.listener.homeLane?.(lane, view, connection.homeLaneMetricsSupported === true, delta));
       }
     }
   }
@@ -1260,7 +1260,7 @@ export class MarketStreamHub {
       const next = applyHomeLaneFrame(before, frame.data);
       if (!next) return this.reconnect();
       connection.laneStates.set(lane, next);
-      if (next.view && next.view !== before.view) this.publishLane(connection, lane, next.view);
+      if (next.view && next.view !== before.view) this.publishLane(connection, lane, next.view, !frame.data.part);
       if (!before.view && next.view) this.publish();
     });
     source.addEventListener("discovery", (event) => {

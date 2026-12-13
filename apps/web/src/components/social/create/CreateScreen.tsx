@@ -36,7 +36,7 @@ const RETRY_MS = [2_000, 5_000, 10_000, 30_000] as const;
 type AdoptedGuest = Readonly<{ ownerId: string; draftId: string; source: string }>;
 
 const LOGO_REFUSALS: Readonly<Record<string, string>> = {
-  invalid_logo: "Use a PNG, JPEG or WebP image, at least 64 pixels on each side",
+  invalid_logo: "Use PNG, JPEG, GIF or WebP. Loops can be up to 6 seconds and 60 frames",
   logo_upload_unavailable: "Logo uploads aren’t available right now. Try again later",
 };
 

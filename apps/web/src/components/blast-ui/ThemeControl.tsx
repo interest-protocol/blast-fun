@@ -1,5 +1,6 @@
 "use client";
 
+import { MODES, setMotionMode, useMotionMode } from "../ui-libraries/motion-mode";
 import { THEME_SETTINGS, themeLabel } from "./prefs";
 import { SegThumb } from "./SegThumb";
 import { applyTheme, useShellPrefs } from "./use-shell-prefs";
@@ -11,21 +12,20 @@ import { applyTheme, useShellPrefs } from "./use-shell-prefs";
  */
 export function ThemeControl() {
   const { theme } = useShellPrefs();
-  return (
-    <div aria-label="Theme" className="seg" role="group">
-      {THEME_SETTINGS.map((setting) => (
-        <button
-          aria-pressed={theme === setting}
-          key={setting}
-          onClick={(event) => {
-            if (setting !== theme) applyTheme(setting, event.currentTarget);
-          }}
-          type="button"
-        >
-          {themeLabel(setting)}
-        </button>
-      ))}
-      <SegThumb on={theme} />
-    </div>
-  );
+  return <Choice label="Theme" items={THEME_SETTINGS} current={theme} name={themeLabel} change={applyTheme} />;
+}
+
+export function AnimationControl() {
+  const mode = useMotionMode();
+  return <Choice label="Animations" items={MODES} current={mode} name={value => value} change={setMotionMode} />;
+}
+
+function Choice<T extends string>({ label, items, current, name, change }: {
+  label: string; items: readonly T[]; current: T; name: (value: T) => string; change: (value: T, button: HTMLButtonElement) => void;
+}) {
+  return <div aria-label={label} className="seg" role="group">
+    {items.map(value => <button aria-pressed={value === current} key={value} type="button"
+      onClick={event => { if (value !== current) change(value, event.currentTarget); }}>{name(value)}</button>)}
+    <SegThumb on={current} />
+  </div>;
 }

@@ -86,7 +86,7 @@ The board's pill chip (`.k-chip`): a small action or an on/off filter.
 
 [kit/CopyControl.tsx](kit/CopyControl.tsx) · examples [kit/CopyControl.example.tsx](kit/CopyControl.example.tsx) · `/dev/ui#kit/CopyControl`
 
-The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and shows the "Address copied" toast.
+The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and announces success.
 
 | Example | Title | Frame |
 | --- | --- | --- |

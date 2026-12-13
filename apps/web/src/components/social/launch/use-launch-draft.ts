@@ -668,7 +668,7 @@ function adoptMediaResponse(body: LaunchDraftResponse): void {
 
 function reportImageFailure(answer: Exclude<Awaited<ReturnType<typeof uploadLaunchLogo>>, { status: "ok" }>, kind: "logo" | "cover", toast: ReturnType<typeof useToast>): void {
   const invalid = answer.status === "refused" && (answer.code === "invalid_logo" || answer.code === "invalid_cover");
-  const sub = diagnosticMessage(invalid ? "Use a still PNG, JPEG or WebP image." : "Try again in a moment.", answer);
+  const sub = diagnosticMessage(invalid ? (kind === "logo" ? "Use PNG, JPEG, GIF or WebP. Loops can be up to 6 seconds and 60 frames." : "Use a still PNG, JPEG or WebP image.") : "Try again in a moment.", answer);
   toast(kind === "logo" ? "The logo didn’t upload" : "The cover didn’t upload", { tone: "error", sub });
 }
 

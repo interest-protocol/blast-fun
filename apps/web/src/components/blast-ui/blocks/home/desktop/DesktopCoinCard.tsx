@@ -1,5 +1,7 @@
 "use client";
 
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
+
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
@@ -53,7 +55,7 @@ export type DesktopCoinCardProps = Readonly<{
   arrival?: number;
   pop?: TradePop | null;
   inactive?: boolean;
-  watch?: Readonly<{ key: string; ref: RefCallback<HTMLLIElement> }>;
+  watch?: Readonly<{ lane?: string; key: string; ref?: RefCallback<HTMLLIElement> }>;
   variant?: DesktopCoinCardVariant;
 }>;
 
@@ -75,7 +77,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
     ? { label: `First buy: ${quickBuyLabel(quickBuy, coin.name)}`, onPress: (event) => onQuickBuy(coin, event.shiftKey) }
     : undefined;
   return (
-    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
+    <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-list-lane={watch?.lane} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
       <Link aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
@@ -151,8 +153,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
     <span className={clsx("gc-img", styles.art, face.className, quickSell && tradeStyles.cardImage)} data-face={face["data-face"]}>
       {url ? (
         // Public metadata can use any HTTPS host; the square picture reserves the size.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
+        <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" key={url} referrerPolicy="no-referrer" src={url}
           onError={() => images.fail(url)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, url, images.fail)} />
       ) : (

@@ -321,12 +321,13 @@
   background: var(--c-track, #22222A);
 }
 .track::-webkit-progress-bar { background: var(--c-track, #22222A); }
-.track::-webkit-progress-value { background: var(--c-pink-ink, #FF4D8D); transition: inline-size .5s cubic-bezier(.23, 1, .32, 1); }
+.track::-webkit-progress-value { background: var(--c-pink-ink, #FF4D8D); transition: inline-size var(--t3) var(--ease-std); }
 .track::-moz-progress-bar { background: var(--c-pink-ink, #FF4D8D); }
 /* From 90% the curve turns gold, as the graduation ring does (Jose's ruling for the last stretch). */
 .bonding[data-gold] > .bondingPercent { color: var(--c-warn, #F4C063); }
 .bonding[data-gold] > .track::-webkit-progress-value { background: linear-gradient(90deg, #F4C063, #FFE29A); }
 .bonding[data-gold] > .track::-moz-progress-bar { background: linear-gradient(90deg, #F4C063, #FFE29A); }
+:global(html[data-blast-motion="Off"]) .track::-webkit-progress-value { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .track::-webkit-progress-value { transition: none; }
 }

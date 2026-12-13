@@ -11,7 +11,7 @@ import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, Quic
 
 /** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
 export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
-export type QuickBuyEvent = Readonly<{ type: "start" | "success" | "failure"; key: string }>;
+export type QuickBuyEvent = Readonly<{ type: "start" | "submitted" | "success" | "failure"; key: string }>;
 export const NO_QUICK_BUYS: QuickBuyState = { busy: new Set(), bought: new Map() };
 
 /**
@@ -26,7 +26,7 @@ export function quickBuyReducer(state: QuickBuyState, { type, key }: QuickBuyEve
   if (!state.busy.has(key)) return state;
   const busy = new Set(state.busy);
   busy.delete(key);
-  if (type === "failure") return { ...state, busy };
+  if (type !== "success") return { ...state, busy };
   return { busy, bought: new Map(state.bought).set(key, (state.bought.get(key) ?? 0) + 1) };
 }
 

@@ -34,7 +34,7 @@ export function useTradeReceiptToast() {
       ? status === "confirmed" ? "Bought" : "Buying"
       : status === "confirmed" ? "Sold" : "Selling";
     kitToast({
-      icon: <CoinMark coin={{ ...coin, key: coin.coinType }} size={22} />,
+      icon: <span data-trade-receipt={status}><CoinMark coin={{ ...coin, key: coin.coinType }} size={22} /></span>,
       text: <>{verb} <KitToastStrong>{coin.symbol}</KitToastStrong>{paid && <> for {paid}</>}</>,
       num: paid !== undefined,
       action: href ? { label: "View", ariaLabel: "View transaction in explorer", href, target: "_blank" } : undefined,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import clsx from "clsx";
 import { Dialog } from "@base-ui/react/dialog";
 
@@ -248,9 +249,11 @@ function pillName(portfolio: DesktopPortfolioProps, shown: boolean) {
 function BalanceFace({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today } = portfolio;
   const [whole, cents] = splitCents(total);
+  const amount = useRef<HTMLSpanElement>(null);
+  useFeedbackReveal(whole, amount);
   return (
     <>
-      <span aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{whole}<small className={styles.cents} data-keep={/[1-9]/.test(whole) ? undefined : ""}>{cents}</small></span>
       {today ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {today.amount}

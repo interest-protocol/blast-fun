@@ -88,7 +88,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
 
   const onSettled = useCallback((job: QuickBuyJob, outcome: QuickBuyOutcome) => {
     active.current.delete(lockKey(job.buy));
-    dispatch({ type: outcome.kind === "ok" ? "success" : "failure", key: job.key });
+    dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
     if (!job.isCurrentViewer()) return;
     if (outcome.kind === "fallback") {
       quickBuyError(`quick-buy:${job.key}`, "Quick Buy unavailable. Use Swap.", "quick_buy_unavailable");

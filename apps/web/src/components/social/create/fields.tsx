@@ -1,5 +1,7 @@
 "use client";
 
+import { useMotionMode } from "#web/components/ui-libraries/motion-mode.ts";
+import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -248,7 +250,10 @@ export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
 export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDraft, "name">; logo: string | null; size: CoinMarkSize }>) {
   // One gradient id per mark: the page draws the right column twice (beside the step, and under it below 1220px).
   const gradient = useId();
-  if (logo) {
+  // Local files can contain raw animation until the server returns the sanitized poster.
+  const mode = useMotionMode();
+  const reduced = useReducedMotion();
+  if (logo && (!logo.startsWith("blob:") || (mode === "Full" && !reduced))) {
     return (
       <span className={cx("mk", size)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded logo, any https host */}

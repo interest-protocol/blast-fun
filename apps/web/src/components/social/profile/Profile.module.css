@@ -76,7 +76,7 @@
 }
 
 /* Follow on a profile: 40 high, ink; "Following" and hover "Unfollow" (§3.3). */
-.follow { min-width: 7.25rem; transition: transform 140ms ease-out, opacity 140ms ease-out; }
+.follow { min-width: 7.25rem; transition: transform var(--t1) var(--ease-std), opacity var(--t1) ease, background-color var(--t2) ease, color var(--t2) ease; }
 .follow:active:not([aria-disabled="true"]) { transform: scale(.97); }
 .follow[aria-disabled="true"] { opacity: .7; cursor: wait; }
 @media (prefers-reduced-motion: reduce) { .follow { transition: none; } .follow:active:not([aria-disabled="true"]) { transform: none; opacity: .7; } }

@@ -5,7 +5,8 @@ import clsx from "clsx";
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { PARTIAL_BALANCE_NOTE } from "../../../account-balance-model.ts";
@@ -54,6 +55,8 @@ function walletLabel(wallet: PhoneWallet): string {
  * bar's profile menu (`PhoneProfileMenu`), not here (Jose, 2026-12-11).
  */
 export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountState, switchingWallet = false, walletOpen = false, onWallet, onSignIn }: PhoneHeaderProps) {
+  const amount = useRef<HTMLSpanElement>(null);
+  useFeedbackReveal(wallet?.value?.split(".")[0] ?? "", amount);
   return (
     <header className={clsx("bar", styles.bar)}>
       <Link aria-label="Blast home" className={kitSlots.homeLink} href={homeHref}>
@@ -68,7 +71,7 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountS
           <>
             {walletSwitcher}
             <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
-              <span className="mp-v">{wallet.value ?? "Wallet"}</span>
+              <span ref={amount} className="mp-v">{wallet.value ?? "Wallet"}</span>
               {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
             </Button>
           </>

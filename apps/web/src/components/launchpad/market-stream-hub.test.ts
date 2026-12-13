@@ -1986,9 +1986,11 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   const states: MarketStreamState[] = [];
   const holderSamples: (number | undefined)[] = [];
   const datedMetricsSamples: boolean[] = [];
+  const deltas: boolean[] = [];
   const sub = s.hub.subscribe({
     pools: [], homeLanes: ["new", "graduated"], expected: null,
-    listener: { state: (state) => states.push(state), homeLane: (lane, view, datedMetrics) => {
+    listener: { state: (state) => states.push(state), homeLane: (lane, view, datedMetrics, delta) => {
+      deltas.push(delta);
       views.push([lane, view.seq, view.coins.size]);
       holderSamples.push(view.coins.get(1)?.s.ht);
       datedMetricsSamples.push(datedMetrics);
@@ -2018,6 +2020,7 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   assert.deepEqual(views, [["new", 4, 2], ["graduated", 1, 0], ["new", 5, 2]], "a lane the socket does not hold is ignored");
   assert.equal(holderSamples.at(-1), 2);
   assert.deepEqual(datedMetricsSamples, [true, true, true]);
+  assert.deepEqual(deltas, [false, false, true], "only incremental frames can trigger live motion");
   // An upstream disconnect retains snapshots but is distinct from a live lane.
   source.emit("status", { state: "recovering" });
   assert.equal(states.at(-1), "recovering");

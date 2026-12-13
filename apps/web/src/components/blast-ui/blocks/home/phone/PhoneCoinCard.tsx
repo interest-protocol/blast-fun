@@ -1,5 +1,9 @@
 "use client";
 
+import { useConfirmedBuy } from "../use-confirmed-buy.ts";
+
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
+
 import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
@@ -7,7 +11,7 @@ import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
 import { Button } from "@base-ui/react/button";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 
 import { coinLogoUrl, settledImage, useCoinImages } from "../../../coin-images.ts";
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
@@ -23,9 +27,6 @@ import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.t
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
 
-/** How long a bought card wobbles: the board's `hm-shake` runs 600 ms. */
-const SHAKE_MS = 650;
-
 export type PhoneCoinCardProps = Readonly<{
   coin: PhoneCoin;
   /** The screen's one quick-buy amount; null hides Quick Buy on the pay coin's own card. */
@@ -38,7 +39,7 @@ export type PhoneCoinCardProps = Readonly<{
   busy?: boolean;
   /** The latest trade on this coin; a new `id` pops its bubble once beside the market cap. */
   pop?: TradePop | null;
-  /** Counts the user's own finished buys of this coin; each new count wobbles the card once. */
+  /** Counts the user's own finished buys of this coin; each new count lights the bolt once. */
   bought?: number;
   /** A card that came in with "load more": its place in that batch (0 to 6) staggers its fade-in. */
   enter?: number;
@@ -52,7 +53,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = 
   const wrap = useRef<HTMLDivElement>(null);
   const sellAction = useCardSell(coin.name, quickSell, pinned);
   const before = useBefore(coin);
-  useShake(wrap, bought);
+  useConfirmedBuy(wrap, bought);
   const explained = !coin.marketCap || !coin.change;
   // The outside lines enter with the card only if they were there from the start; lines that move
   // out later (a reading went missing) just appear.
@@ -129,8 +130,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
     <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
+        <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" key={logo} referrerPolicy="no-referrer" src={logo}
           onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, logo, images.fail)} />
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
@@ -149,20 +149,4 @@ function spokenCard(coin: PhoneCoin): string {
   if (coin.change) parts.push(`${spokenChange(coin.change)} in ${coin.changePeriod ?? "24 hours"}`);
   if (coin.progress !== null) parts.push(`bonding ${bondingPercent(coin.progress)}%`);
   return `, ${parts.join(", ")}`;
-}
-
-/** The user's own buy wobbles the card once; kit.css drops it under reduced motion. */
-function useShake(wrap: RefObject<HTMLDivElement | null>, bought: number) {
-  const seen = useRef(bought);
-  useEffect(() => {
-    const node = wrap.current;
-    if (bought === seen.current || !node) return;
-    seen.current = bought;
-    node.classList.add("hm-shake");
-    const timer = setTimeout(() => node.classList.remove("hm-shake"), SHAKE_MS);
-    return () => {
-      clearTimeout(timer);
-      node.classList.remove("hm-shake");
-    };
-  }, [bought, wrap]);
 }

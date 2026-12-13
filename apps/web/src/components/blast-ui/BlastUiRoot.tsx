@@ -11,6 +11,7 @@ import { QueryProvider } from "#web/lib/query/provider.tsx";
 import "./blast-ui.css";
 import "./kit/kit.css";
 import "./cursors.css";
+import "./coin-motion.css";
 import { CursorMount } from "./CursorMount";
 import { bricolage, geist, geistMono } from "./fonts";
 import { ShellPrefsBoot } from "./ShellPrefsBoot";

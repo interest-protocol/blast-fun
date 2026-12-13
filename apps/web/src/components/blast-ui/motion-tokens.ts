@@ -28,3 +28,10 @@ export const STAGGER_CAP = 6;
 export function staggerDelay(index: number): number {
   return Math.min(Math.max(0, index), STAGGER_CAP) * STAGGER_MS;
 }
+
+/** One-shot data events. Longer than interactions, never on their critical path. */
+export const MOTION = {
+  instant: 80, fast: T1, standard: T2, smooth: T3,
+  expressive: 400, celebration: 650, highlight: 1000,
+  enter: EASE_OUT, exit: "ease", reposition: EASE_OUT, spring: EASE_OUT, background: "linear",
+} as const;

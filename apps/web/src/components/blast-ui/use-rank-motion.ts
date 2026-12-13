@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { instantFeedback } from "./feedback-motion.ts";
-import { EASE_IN_OUT, EASE_OUT } from "./motion-tokens.ts";
+import { EASE_IN_OUT, EASE_OUT, MOTION } from "./motion-tokens.ts";
 
 type RowPosition = Readonly<{ id: string; top: number; left: number }>;
 export type RankAnchor = Readonly<{ element: HTMLElement; top: number; left: number }>;
@@ -42,7 +42,11 @@ function animateMoves(animations: RankAnimations, rows: readonly HTMLElement[], 
   duration, twoDimensional, anchor,
 }: Readonly<{ duration: number; twoDimensional: boolean; anchor?: RankAnchor }>) {
   const oldPositions = new Map(before.map(row => [row.id, row]));
-  const moves = rows.map((row, index) => {
+  const moves = rows.flatMap((row, index) => {
+    if (twoDimensional) {
+      const box = row.getBoundingClientRect();
+      if (!box.width || box.top > window.innerHeight || box.bottom < 0 || box.left > window.innerWidth || box.right < 0) return [];
+    }
     const position = positions[index]!;
     const old = oldPositions.get(position.id);
     return {
@@ -94,7 +98,7 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     const list = root.current;
     if (!list) return;
     const before = previous.current;
-    const reduce = instantFeedback();
+    const reduce = instantFeedback() || document.visibilityState === "hidden";
     if (order !== undefined && before?.order === order && before.group === group && !restoring.current) {
       if (reduce) cancelAnimations(animations.current);
       return;
@@ -112,15 +116,18 @@ export function useRankMotion<T extends HTMLElement = HTMLOListElement>(view: st
     }
     if (!reordered(before.rows, positions)) return;
     animateMoves(animations.current, rows, positions, before.rows, {
-      duration: order !== undefined ? 235 : before.view === view ? 180 : 240, anchor, twoDimensional: order !== undefined,
+      duration: order !== undefined ? MOTION.smooth : before.view === view ? 180 : 240, anchor, twoDimensional: order !== undefined,
     });
   });
 
   useLayoutEffect(() => {
     const active = animations.current;
     const onRestore = () => { restoring.current = true; };
+    const stop = () => cancelAnimations(active);
+    document.addEventListener("visibilitychange", stop);
     window.addEventListener("popstate", onRestore);
     return () => {
+      document.removeEventListener("visibilitychange", stop);
       window.removeEventListener("popstate", onRestore);
       cancelAnimations(active);
     };

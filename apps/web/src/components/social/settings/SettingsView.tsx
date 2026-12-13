@@ -16,7 +16,7 @@ import { Button, DisclosureSummary } from "#web/components/blast-ui/Button.tsx";
 import { ServiceStatus } from "#web/components/blast-ui/ServiceStatus.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
-import { ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
+import { AnimationControl, ThemeControl } from "#web/components/blast-ui/ThemeControl.tsx";
 import type { SocialAccountWallet } from "@blast/core/web/contracts/me.ts";
 import { SOCIAL_EXPLORERS, type NotificationPreferenceKey, type SocialExplorer, type SocialSettingsResponse } from "@blast/core/web/contracts/settings.ts";
 
@@ -272,6 +272,10 @@ export function SettingsView(input: SettingsViewProps) {
         <div className={styles.row}>
           <Text title={COPY.theme.title} />
           <ThemeControl />
+        </div>
+        <div className={styles.row}>
+          <Text title="Animations" />
+          <AnimationControl />
         </div>
         {/* What the live tape shows, not something the viewer is told about: it belongs here, not under Notifications. */}
         <SwitchRow

@@ -177,7 +177,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   draft_limit: "You have the most drafts allowed. Delete one first.",
   draft_incomplete: "Finish the draft before publishing.",
   allowlist_not_found: "That allowlist was not found. Upload it again.",
-  invalid_logo: "Use a PNG, JPEG or WebP image from 64 to 4,096 pixels on each side, under 2 MB.",
+  invalid_logo: "Use PNG, JPEG, GIF or WebP up to 2 MB. Loops can be up to 6 seconds and 60 frames.",
   publish_unavailable: "Publishing is not available yet.",
   creator_x_not_found: "We couldn’t find that X account. Check the handle and try again.",
   creator_x_unavailable: "Assigning fees to X is temporarily unavailable. Try again shortly.",
