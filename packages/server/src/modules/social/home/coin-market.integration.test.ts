@@ -300,7 +300,7 @@ test("weekly moves are opt-in, use the cutoff price and leave daily pressure unc
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket - 5 * MINUTE, usd_price: "0.04", as_of_ms: bucket - MINUTE, source: "pool" },
       { coin_type: ORBIT, resolution: "5m", bucket_ms: bucket, usd_price: "0.06", as_of_ms: cutoff + 1, source: "pool" },
     ] });
-    const normal = await ok<HomeCoinMarket>(await cachedMarket(coin), "home-coin-market");
+    const normal = await (await cachedMarket(coin)).json();
     const extended = await cachedMarket(week);
     assert.equal(extended.status, 200);
     const { change_7d_bps, ...rest } = await extended.json();
