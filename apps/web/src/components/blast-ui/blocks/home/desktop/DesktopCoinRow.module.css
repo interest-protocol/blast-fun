@@ -39,3 +39,7 @@
 [data-blast-ui] .line > :global(.coinPostQuantumLink) {
   --coin-post-quantum-link-margin: 0 -0.25rem;
 }
+
+[data-blast-ui] .row:global(.lr2) { min-height: 4.375rem; }
+[data-blast-ui] .row .line > b.ticker,
+[data-blast-ui] .row :global(.lr-mc) { font-size: 1rem; font-weight: 720; }

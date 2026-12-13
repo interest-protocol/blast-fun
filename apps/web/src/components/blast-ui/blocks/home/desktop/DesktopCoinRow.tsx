@@ -22,6 +22,7 @@ import tradeStyles from "./DesktopQuickTrade.module.css";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
 import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
+import { RowProgress } from "../RowProgress.tsx";
 
 export type DesktopLaneKey = "new" | "graduating" | "graduated";
 
@@ -86,7 +87,7 @@ type RowProps = Readonly<{ coin: DesktopCoin; before: Before; tick: number; arri
 function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps & Readonly<{ pop?: TradePop | null; firstBuy?: FirstBuyPress }>) {
   const graduated = lane === "graduated";
   return (
-    <div className={clsx("k-row lr2", arrived)}>
+    <div className={clsx("k-row lr2", styles.row, arrived)}>
       <Link aria-description={tradeDescription(pop)} aria-label={rowLabel(coin, lane !== "graduating")} className="lr2-lnk" href={coin.href} />
       <span className={styles.tile}>
         <TileRing form="desktop" progress={graduated ? null : coin.progress} src={coin.logo} symbol={coin.symbol} toneKey={coin.key} />
@@ -102,6 +103,7 @@ function CoinRow({ pop, coin, before, tick, arrived, lane, firstBuy }: RowProps 
         </span>
         <CoinMeta pop={pop} activity={coin.activity} age={lane === "new" ? coin.age : null} holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} />
       </span>
+      {lane === "graduating" && coin.progress !== null && <RowProgress progress={coin.progress} />}
       {graduated && hasSpark(coin.spark) ? <Sparkline form="row" trend={coin.sparkTrend} values={coin.spark} /> : null}
       <span aria-hidden="true" className="num lr-end">
         {/* A figure nobody knows yet shows nothing: a dash or "New" in a number column reads as broken. */}

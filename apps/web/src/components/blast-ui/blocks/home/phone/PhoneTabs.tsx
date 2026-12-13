@@ -1,11 +1,13 @@
 "use client";
 
+import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { useLayoutEffect, useRef } from "react";
 
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { FiltersIcon, SortIcon } from "../../../kit/icons.tsx";
 import { ViewGlyphs } from "./phone-icons.tsx";
+import { RankingPause } from "../RankingPause.tsx";
 import styles from "./PhoneTabs.module.css";
 
 /** Home's three lists, in the phone's tab row. The coins your traders bought are Trending's Following chip. */
@@ -20,6 +22,7 @@ export const PHONE_TAB_NAME: Readonly<Record<PhoneHomeTab, string>> = {
 /** The filter button at the end of the row. */
 export type PhoneTabsFilter = Readonly<{
   /** Its name, e.g. "New filters, set" or "Filters: sorted by Market cap". */
+  handle?: Dialog.Handle;
   "aria-label": string;
   /** Any filter on: the pink dot. */
   on: boolean;
@@ -93,7 +96,7 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
 
   return (
     <div className={view === "list" ? `mn-st ${styles.heading}` : "mn-st"} data-stuck={stuck ? "true" : "false"}>
-      <Tabs.Root className="mn-row" onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
+      <Tabs.Root className={`mn-row ${styles.bar}`} onValueChange={(next) => onTab(next as PhoneHomeTab)} value={tab}>
         <Tabs.List aria-label="Home lists" className={`mn-tabs ${styles.tabs}`} ref={list}>
           {tabs.map((id) => {
             const dot = id !== tab && !!unread?.[id];
@@ -106,6 +109,7 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
           })}
           <span aria-hidden="true" className="mn-ul" />
         </Tabs.List>
+        {tab !== "posts" && <RankingPause />}
         {view ? (
           <IconButton
             aria-label={view === "grid" ? "Show as list" : "Show as grid"}
@@ -117,7 +121,9 @@ export function PhoneTabs({ tabs, tab, onTab, unread, view, onView, filter, onFi
         ) : (
           <span aria-hidden="true" className="mn-sp" />
         )}
-        {filter ? (
+        {filter?.handle ? (
+          <Dialog.Trigger handle={filter.handle} render={<IconButton aria-label={filter["aria-label"]} className="hm-flt" dot={filter.on} size="sm"><FiltersIcon /></IconButton>} />
+        ) : filter ? (
           <IconButton
             aria-expanded={filter.open}
             aria-haspopup="dialog"

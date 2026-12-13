@@ -10,7 +10,7 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { HotTag, VERIFIED_MARK_LABEL, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
-import { TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
+import { bondingPercent, TileRing, type TileRingForm } from "../../../kit/Tile.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { holderSell } from "../card-figures.ts";
 import type { FirstBuyPress } from "../CoinActivity.tsx";
@@ -22,6 +22,7 @@ import { quickBuyLabel, spokenChange, spokenLinks, useBefore, type PhoneCoin, ty
 import { LinkGlyph } from "./phone-icons.tsx";
 import styles from "./PhoneCoinRow.module.css";
 import standout from "../Standout.module.css";
+import { RowProgress } from "../RowProgress.tsx";
 
 /** How long a bought row wobbles: the board's `hm-shake` runs 600 ms. */
 const SHAKE_MS = 650;
@@ -127,14 +128,10 @@ function RichLink({ coin, className, enter, pop, chart, held = false, showAge, f
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
-        {/* A held row gives its line to the figures: Sell beside the bolt takes 8rem of the row at
-            390px, which leaves the line 90px against an unheld row's 130px, and the age plus a dot
-            plus the widest figure needs 93.6px of it. The age went, the whole line wrapped, and the
-            row showed its ticker and its age and nothing else. `RichLabel` still speaks the age, and
-            the coin page has it. The links stay: they are last and `flex: none`, so when they do not
-            fit only they wrap, and on the widest held rows there is room for them. */}
-        <CoinMeta pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
-          trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />
+        {!showAge && coin.progress !== null && !pop && !coin.activity?.firstBuy
+          ? <RowProgress progress={coin.progress} />
+          : <CoinMeta pop={pop} activity={coin.activity} age={held || !showAge ? null : coin.age} compact holderChange={coin.holderChange} holders={coin.holders} onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held}
+          trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />}
       </span>
       <span className={`num lr-end ${styles.figures}`} id={id + "-figures"}>
         {marketCap ? <span aria-hidden="true" className="lr-mc">{marketCap}</span> : null}
@@ -157,7 +154,7 @@ function LineLink({ coin, className, enter, pop, chart, held = false }: LinkProp
       <RowTile coin={coin} form="line" verificationId={verificationId} />
       <span className="k-row-main" id={id + "-main"}>
         <span className="k-row-title k-name">
-          <span>{coin.name}<span className="vh">, {coin.symbol}</span></span>
+          <span><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
         </span>
         {/* Held here too: this lane never had an age to give up, so before this it pinned its leader
@@ -232,6 +229,7 @@ function RichLabel({ coin, id, showAge }: Readonly<{ coin: PhoneCoin; id: string
     <span className="vh" id={id}>
       {coin.marketCap ? <>, market cap <span>{coin.marketCap}</span></> : null}
       {change ? <>, <span>{change}</span></> : null}
+      {!showAge && coin.progress !== null ? <span>{`, Bonding ${bondingPercent(coin.progress)}%`}</span> : null}
       {tail.length ? <span>{`, ${tail.join(", ")}`}</span> : null}
     </span>
   );

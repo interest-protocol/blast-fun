@@ -25,7 +25,7 @@ import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.
 
 import { homeCoinKey } from "../../coin-home/home-model";
 import { followedOrder, followingColumn } from "../app-home-following";
-import { heldLane, statKey, type Trail } from "../app-home-live";
+import { statKey, type Trail } from "../app-home-live";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure, TrendingDetailsNotice } from "../HomeRetry.tsx";
 import { ListEnd } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
@@ -168,18 +168,6 @@ function revealBelowPinnedBar(panel: HTMLElement, target: EventTarget) {
 
 const LANE_ITEMS = APP_HOME_COLUMNS.map((column) => ({ value: column, label: LANE_WORD[column] }));
 
-/** A filter change releases a paused lane before the next row can be bought. */
-function useHeldLaunches(lanes: Parameters<typeof useLaneHold>[0], key: string) {
-  const { held, hold, release } = useLaneHold(lanes, key);
-  const heldView = useMemo(() => {
-    const current = held && lanes[held.column];
-    return held && current ? heldLane(held.rows, current) : null;
-  }, [lanes, held]);
-  const shown = held && heldView ? { ...lanes, [held.column]: heldView.rows } : lanes;
-  const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
-  return { held, hold, release, shown, isInactive };
-}
-
 /** Launches: live New, Bonding and Graduated lanes, shown together where they fit. */
 export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoard, figuresOf, pops, view, observe, presses, onMore, ...rest }: DesktopListContext & Omit<TabListing, "filter"> & Readonly<{
   personal: LaunchSelection;
@@ -201,14 +189,14 @@ export function LaunchesPanel({ personal, read, board, live, stats, staleLaneBoa
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
   const lanes = personal.filter(filtered.lanes);
   const limit = shownRows("launches", presses);
-  const { held, hold, release, shown, isInactive } = useHeldLaunches(lanes, filtered.holdKey + personal.key);
+  const { held, hold, release, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
   const rank = (column: AppHomeColumn, rows: readonly AppHomeCoin[]) => ({
     group: JSON.stringify(["launches", column, choices[column], limit, personal.key]),
-    order: JSON.stringify(rows.map(homeCoinKey)), paused: held?.column === column,
+    order: JSON.stringify(rows.map(homeCoinKey)), paused: paused(column),
   });
   const rowsOf = (column: AppHomeColumn, as: DesktopView, rows: readonly AppHomeCoin[]) => {
     // Standouts compare the whole loaded lane, not only the rows on screen; the visible rows are its
@@ -332,7 +320,7 @@ function CoinList({ label, rows, view, figuresOf, changeOf, pops, ctx, loading, 
   showEmptyDance?: boolean;
   rankGroup?: string;
 }>) {
-  const held = useRankHold(rows, homeCoinKey);
+  const held = useRankHold(rows, homeCoinKey, rankGroup ?? "");
   const rankedGrid = view === "grid" && rankGroup !== undefined;
   const shown = rankedGrid ? held.rows : rows;
   const standouts = listStandouts(rows, figuresOf, changeOf);

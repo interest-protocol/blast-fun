@@ -5,7 +5,7 @@
   align-items: center;
   gap: 0.125rem 0.25rem;
   min-width: 0;
-  color: var(--c-muted, #98989F);
+  color: color-mix(in srgb, var(--muted) 76%, var(--ink));
   font-size: 0.8125rem;
   line-height: 1.25rem;
   white-space: normal;
@@ -30,7 +30,7 @@
 [data-blast-ui] .part + .part::before {
   content: "·";
   margin-right: 0.3125rem;
-  color: var(--c-muted, #98989F);
+  color: color-mix(in srgb, var(--muted) 76%, var(--ink));
 }
 
 /* One row: parts that do not fit wrap onto a second line that is clipped away, so none is cut mid-figure. */
@@ -193,4 +193,9 @@
 }
 @keyframes trade-in { from { opacity:.3; transform:translateY(.1875rem); } to { opacity:1; transform:none; } }
 @keyframes tile-hit { 32% { scale:var(--hit-scale,1.04); } }
-@keyframes trade-light { 14% { background-color:color-mix(in srgb, var(--wash-color) 10%, transparent); } }
+@keyframes trade-light {
+  14%, 48% {
+    background-color: color-mix(in srgb, var(--wash-color) 10%, transparent);
+    box-shadow: inset .1875rem 0 var(--wash-color);
+  }
+}

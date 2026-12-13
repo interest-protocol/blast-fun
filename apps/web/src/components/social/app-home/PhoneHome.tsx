@@ -1,5 +1,6 @@
 "use client";
 
+import { Dialog } from "@base-ui/react/dialog";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -42,7 +43,7 @@ import { useLaunchFilters, useLaunchSwitches, type LaunchSelection } from "./Lau
 import { useFilteredLaunches } from "./use-filtered-launches";
 import { appHomeQuery } from "./app-home-client";
 import { followedOrder, followingColumn } from "./app-home-following";
-import { heldLane, statKey, type Trail } from "./app-home-live";
+import { statKey, type Trail } from "./app-home-live";
 import {
   APP_HOME_TABS, DEFAULT_QUICK_AMOUNT, FOLLOWING_UNAVAILABLE, followingWindow, LANE_EMPTY_WORD, LANE_WORD, LAUNCHES_WINDOW, liveFigures, NO_CHOICE, quickAmountOf, TRENDING_WINDOWS, type LaneChoice, type LiveFigures, type QuickPay, type TrendingWindow,
 } from "./app-home-model";
@@ -401,15 +402,10 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices);
   const lanes = personal.filter(filtered.lanes);
 
-  const { held, hold, releaseSoon } = useLaneHold(lanes, filtered.holdKey + personal.key);
-  const heldView = useMemo(() => {
-    const current = held && lanes[held.column];
-    return held && current ? heldLane(held.rows, current) : null;
-  }, [lanes, held]);
-  const shown = held && heldView ? { ...lanes, [held.column]: heldView.rows } : lanes;
-  const isInactive = (column: AppHomeColumn, key: string) => held?.column === column && heldView?.inactive.has(key);
+  const { held, hold, releaseSoon, shown, isInactive, paused } = useLaneHold(lanes, filtered.holdKey + personal.key);
   const glow = useVisibleArrivals(live.arrivals, shown, held?.column ?? null);
   const [position, setPosition] = useState<number | null>(null);
+  const [handle] = useState(() => Dialog.createHandle());
   const [sheet, setSheet] = useState(false);
 
   const choice = home.choice(lane);
@@ -427,7 +423,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
         className={home.view === "grid" ? styles.gridRank : undefined}
         group={JSON.stringify(["launches", column, home.view, choices[column], personal.key])}
         order={JSON.stringify(rows.map(homeCoinKey))}
-        paused={held?.column === column}
+        paused={paused(column)}
       >
         {rows.map((row, index) => {
           const key = homeCoinKey(row);
@@ -456,13 +452,13 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
   // figures hold their leader rather than take turns on numbers we cannot prove are arriving.
   return <FeedLive live={"laneReady" in live && live.laneReady}><PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
-    filter={{ "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
+    filter={{ handle, "aria-label": filterLabel("launches", on, lane, home.sort), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     streamStatus={<LaunchesStaleNotice visible={staleLaneBoard} streamWord={streamWord} />}
     pill={<LanePill arrival={glow.rows.has("new") ? glow.seq : 0} lane={lane} onLane={pick} position={position} />}
-    sheet={<PhoneFilterSheet
+    sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet}
       onReset={on ? () => choose(NO_CHOICE) : null}
       onRow={(key, value) => choose({ ...choice, rows: { ...choice.rows, [key]: value } })}
@@ -497,6 +493,7 @@ function LaunchesTab({ personal, home, nowMs, trading, tap, balances, portfolio,
  */
 function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPosts, onSwap, ticker, live, tradeHistory }: TabProps & Readonly<{ live: boolean }>) {
   const window = home.trendingWindow;
+  const [handle] = useState(() => Dialog.createHandle());
   const [sheet, setSheet] = useState(false);
   const sort = chipSort(home.sort);
   const signedOut = useSignedOut();
@@ -509,12 +506,12 @@ function TrendingTab({ home, nowMs, trading, tap, balances, portfolio, unreadPos
   const list = { home, nowMs, trading, tap, balances, tradeHistory, window: shown, sort };
   return <PhoneScreen
     unreadPosts={unreadPosts} onSwap={onSwap}
-    filter={{ "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
+    filter={{ handle, "aria-label": filterLabel("trending", on, home.lane, sort), on, open: sheet }}
     home={home}
     onFilter={() => setSheet((open) => !open)}
     portfolio={portfolio}
     ticker={ticker}
-    sheet={<PhoneFilterSheet
+    sheet={<PhoneFilterSheet handle={handle}
       onOpenChange={setSheet} onReset={on ? () => home.setSort("trending") : null} onSort={home.setSort}
       open={sheet} sort={{ ...TRENDING_SORT, value: sort }} tabs={APP_HOME_TABS}
     />}
@@ -621,7 +618,7 @@ function ListCard({ heading, rows, figuresOf, window, pops, home, nowMs, trading
   rankGroup?: string;
   showChart?: boolean;
 }>) {
-  const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey);
+  const { rows: held, controls, paused, inactive } = useRankHold(rows, homeCoinKey, rankGroup ?? "");
   const shown = rankGroup ? held : rows;
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string) {

@@ -104,9 +104,9 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
-  const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key);
-  const waiting = wait !== undefined;
   const group = `${timeframe}:${motionVersion}`;
+  const { rows: shown, inactive, controls, paused } = useRankHold(rows, (row) => row.coin.key, group);
+  const waiting = wait !== undefined;
   const { tableRef, skeletonRef } = useBodyHeight(waiting, group, wait?.height ?? 0, onBodyHeight);
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
   // when the first figure arrives.

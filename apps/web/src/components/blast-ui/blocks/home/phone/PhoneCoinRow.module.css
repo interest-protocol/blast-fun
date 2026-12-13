@@ -78,50 +78,42 @@
 }
 
 /* Bolt reserve (5.5rem), Sell (2.75rem) and the .5rem action gap, less the row's own .25rem gap. */
-[data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 8.5rem; }
-
-/* A held row gives its first line to the ticker: the HOT pill steps aside for Sell. */
-[data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-hot) { display: none; }
-
-/* Keep more room for the ticker while Buy and Sell sit side by side. */
-@media (max-width: 25rem) {
-  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 8rem; }
-  [data-blast-ui] .wrap[data-sell] :global(.lr-l1 > .lr-tk) { font-size: 13px; }
+/* Let the preset set its own width so it never covers a live cap. */
+[data-blast-ui] .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
-
-/* Let the stacked buttons grow the row so their 44px hit areas stay inside it, with 8px between them. */
-@media (max-width: 22.5rem) {
-  [data-blast-ui] .wrap[data-sell] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  [data-blast-ui] .wrap[data-sell] > :is(.row, .actions) { grid-area: 1 / 1; }
-
-  [data-blast-ui] .wrap[data-sell] .actions {
-    position: relative;
-    inset: auto;
-    justify-self: end;
-    margin-inline-end: .75rem;
-    padding-block: .5rem;
-    flex-direction: column-reverse;
-    align-items: stretch;
-    justify-content: center;
-    gap: 1.5rem;
-  }
-
-  [data-blast-ui] .wrap[data-sell] .sell :global(.k-btn) { inline-size: 100%; }
-  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]) > .row { padding-inline-end: 5.5rem; }
+[data-blast-ui] .wrap > .row { padding-inline-end: .375rem; min-height: 4.5rem; }
+[data-blast-ui] .wrap .actions {
+  position: static;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1rem;
+  padding: .5rem .375rem .5rem 0;
 }
-
-/* PortfolioSell hides a disabled Sell on touch; drop its wrapper too, so the bolt keeps its place. */
+[data-blast-ui] .wrap .sell :global(.k-btn) { inline-size: 100%; }
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
+  height: 2rem;
+  font-size: .8125rem;
+  padding-inline: .5rem;
+}
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
+  color: var(--pink-text);
+  background: color-mix(in srgb, var(--pink-text) 12%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--pink-line);
+}
+[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::after { inset: -6px 0; }
+[data-blast-ui] .row :global(.lr-tk),
+[data-blast-ui] .row :global(.k-row-title),
+[data-blast-ui] .row :global(.lr-mc) { font-weight: 720; }
+@media (max-width: 360px) {
+  [data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) { font-size: .75rem; padding-inline: .25rem; }
+  [data-blast-ui] .wrap .actions { padding-inline-end: .125rem; }
+}
 @media (hover: none) and (pointer: coarse) {
   [data-blast-ui] .sell:has(> [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) { display: none; }
-  [data-blast-ui] .wrap[data-sell]:not([data-details-pending]):has(.sell > [data-card]:is(:disabled, [data-disabled], [aria-disabled="true"]):not([aria-busy="true"])) > .row { padding-inline-end: 5.5rem; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-blast-ui] .wrap > .row { transition: padding-inline-end 200ms var(--ease-std); }
 }
 
 [data-blast-ui] .rowLink {

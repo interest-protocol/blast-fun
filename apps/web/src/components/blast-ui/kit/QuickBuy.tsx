@@ -98,7 +98,7 @@ function AmountContent({ form, amount, coin, row }: Readonly<{ form: QuickBuyPro
   return (
     <>
       {form === "desktop" ? <Bolt /> : null}
-      <span>{row ? rowAmount(amount) : amount}</span>
+      <span>{row ? `Buy ${rowAmount(amount)}` : amount}</span>
       {pay ? (
         // A local static icon at a fixed size.
         // eslint-disable-next-line @next/next/no-img-element

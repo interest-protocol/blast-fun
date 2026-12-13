@@ -65,3 +65,10 @@
 .over :global(*) {
   pointer-events: auto;
 }
+
+/* The document scrolls behind the sticky header, tabs and fixed navigation. */
+@media (max-width: 760px) {
+  :global(html):has(.screen) {
+    scroll-padding-block: 7rem calc(9.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}

@@ -1,0 +1,32 @@
+.progress {
+  --fill: var(--pink-text);
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  width: 5.75rem;
+  max-width: 100%;
+}
+.progress[data-gold] { --fill: var(--warn); color: var(--warn); }
+.progress progress {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: .25rem;
+  border: none;
+  border-radius: var(--rd-s);
+  overflow: hidden;
+  background: var(--track);
+}
+.progress progress::-webkit-progress-bar { background: var(--track); }
+.progress progress::-webkit-progress-value { background: var(--fill); }
+.progress progress::-moz-progress-bar { background: var(--fill); }
+@media (min-width: 761px) {
+  .progress { flex: 0 0 5rem; }
+  @container (width < 24rem) {
+    .progress { flex-basis: 3.75rem; }
+  }
+}

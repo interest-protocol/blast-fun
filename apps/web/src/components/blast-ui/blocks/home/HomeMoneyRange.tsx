@@ -2,7 +2,7 @@
 
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { Slider } from "@base-ui/react/slider";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type Ref } from "react";
 
 import { FieldGroup, FieldInput } from "../../kit/Field.tsx";
 import { capNumber, exactRangeText, rangeInputText } from "./dollar-text.ts";
@@ -44,9 +44,11 @@ function rangeLabel(min: number | null, max: number | null) {
 }
 
 /** Preview the drag in place. Update the list on release or with either exact input. */
-export function HomeMoneyRange({ range, bounds, onChange }: Readonly<{
+export function HomeMoneyRange({ range, bounds, onChange, error, maxRef }: Readonly<{
   range: MoneyRange;
   bounds?: Bounds;
+  error?: string;
+  maxRef?: Ref<HTMLInputElement>;
   onChange: (end: End, text: string) => void;
 }>) {
   const id = useId();
@@ -70,7 +72,7 @@ export function HomeMoneyRange({ range, bounds, onChange }: Readonly<{
     <div aria-labelledby={id} className={styles.range} role="group">
       <div className={styles.header}>
         <span className={styles.label} id={id}>{range.label}</span>
-        <span className={`num ${styles.value}`}>{rangeLabel(...amounts)}</span>
+        <span className={`num ${styles.value}`}>{error ? null : rangeLabel(...amounts)}</span>
       </div>
       <Slider.Root className={styles.slider} max={STEPS} thumbCollisionBehavior="none" value={preview?.positions ?? positions}
         onValueChange={(next, { activeThumbIndex }) => {
@@ -102,16 +104,19 @@ export function HomeMoneyRange({ range, bounds, onChange }: Readonly<{
       <div aria-hidden="true" className={`num ${styles.ends}`}><span>{dollars(range.low)}</span><span>{dollars(range.high)}</span></div>
       <div className={styles.pair}>
         {ENDS.map((end) => (
-          <MoneyInput id={`${id}-${end}`} key={end} label={end === "min" ? "Min" : "Max"}
+          <MoneyInput errorId={end === "max" && error ? id + "-error" : undefined} inputRef={end === "max" ? maxRef : undefined} id={`${id}-${end}`} key={end} label={end === "min" ? "Min" : "Max"}
             onChange={(text) => onChange(end, text)} placeholder={range.placeholder} value={bounds?.[end] ?? ""} />
         ))}
       </div>
+      {error && <span className={styles.error} id={id + "-error"} role="alert">{error}</span>}
     </div>
   );
 }
 
-function MoneyInput({ id, label, onChange, placeholder, value }: Readonly<{
+function MoneyInput({ id, errorId, inputRef, label, onChange, placeholder, value }: Readonly<{
   id: string;
+  errorId?: string;
+  inputRef?: Ref<HTMLInputElement>;
   label: string;
   onChange: (value: string) => void;
   placeholder: string;
@@ -120,7 +125,7 @@ function MoneyInput({ id, label, onChange, placeholder, value }: Readonly<{
   const [editing, setEditing] = useState<string | null>(null);
   return (
     <FieldGroup htmlFor={id} label={label} tone="soft">
-      <FieldInput autoComplete="off" className={styles.input} id={id} inputMode="decimal" num placeholder={placeholder} size="md"
+      <FieldInput aria-describedby={errorId} aria-invalid={errorId ? true : undefined} ref={inputRef} autoComplete="off" className={styles.input} id={id} inputMode="decimal" num placeholder={placeholder} size="md"
         onBlur={() => setEditing(null)}
         {...decimalFieldProps((typed) => {
           setEditing(typed);

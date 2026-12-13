@@ -13,6 +13,7 @@ import { GridIcon, ListIcon, SortIcon } from "../../../kit/icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitPopover, KitPopoverPopup, KitPopoverTitle, KitPopoverTrigger } from "../../../kit/KitPopover.tsx";
 import { Seg, SegTabs } from "../../../kit/Seg.tsx";
+import { RankingPause } from "../RankingPause.tsx";
 import styles from "./DesktopTabs.module.css";
 import { useLandFocus } from "./land-focus.ts";
 
@@ -82,6 +83,7 @@ export function DesktopTabs({ tabs, keys, tab, onTab, unread, search, launchFilt
       {launchFilters}
       {search}
       <div className={`hm-lhd-r ${styles.actions}`}>
+        {tab !== "posts" && <RankingPause />}
         {view ? (
           <Seg aria-keyshortcuts={viewKey} aria-label="View" className="hm-view" fit
             onValueChange={(next) => onView?.(next)} value={view}
