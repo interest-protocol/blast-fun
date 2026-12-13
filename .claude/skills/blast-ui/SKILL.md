@@ -100,19 +100,20 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 
 ## The library
 
+Follow the [kit guide](../../../docs/design-system/BLAST-DESIGN-SYSTEM.md#building-a-page-on-dev).
+Import controls from `#web/components/blast-ui/kit/`. Add variants to the kit,
+define colors and tints in `blast-ui.css`, and run `npm run lint:ui` at the root.
+
 | Need | Use | Never |
 | --- | --- | --- |
-| Tabs, single choice, view switch | `Segmented` (`tabs`, `tabId`/`panelId`, `optionDisabled`, `size` `sm` 28 / `md` 32 / `chip` 36, `stretch`) | `role="tablist"` or `.seg` markup in a feature |
-| Tabs that are places (URL) | `SegmentedLinks` (`tabs`, `onNavigate`, per-item `id`/`controls`, `stretch`) | links styled as tabs by hand |
-| Action | `Button` (`primary` / `secondary` / `ghost` / `danger` / `positive` / `ink`; `xs` 28, `sm` 32, `chip` 36 for the top bar, `md` 40, `lg` 52), `IconButton` | `.btn` classes on new code |
-| Icon-only place, copy | `IconButtonLink` (`size` `chip` 36, `touch` 44); `CopyButton` (`variant` ghost/secondary/primary, `size`) | an icon in a styled `<a>`, a hand-built copy chip |
-| Rail row, coin picker | `Button` / `DisclosureButton` with `variant="nav"` (`size="lg"`: the avatar row) or `variant="picker"` | a hand-styled row or pill |
-| Place that looks like an action | `ButtonLink` | `<Link className="btn …">` |
-| Dropdown, menu, select, coin picker, disclosure | `DisclosureButton` (Base UI `render`; `chevron={false}` for a plain chip; `variant="picker"` for coins), `SelectField` | a hand-drawn chevron SVG |
-| Money action (Swap, Launch, Publish) | `Button`: one press starts the action | a countdown, a confirm dialog or an acknowledgement checkbox |
-| A step's secondary settings | `FoldList`, `FoldSection`, `useFold` (`social/create/fields.tsx`): one row per card showing its value | a new step, a stack of always-open cards |
-| Text input, search, amount with prefix or Max | `TextField`, `FieldGroup` (`size` `md` 40 search, `lg` 44 forms), `TextArea` (`resize`) | a bordered wrapper with its own focus ring |
-| Checkbox, on/off | `Checkbox` inside a `<label>`, `Switch` (both from `Checkbox.tsx`; on is ink) | `accent-color`, a hand-built toggle |
+| Tabs or single choice | `SegTabs` or `Seg` from `kit/Seg.tsx` | `role="tablist"` or hand-built tracks |
+| Action | `KitButton` (default, primary, line, text, danger) or `IconButton` | local button classes |
+| Navigation | `KitButtonLink` or `IconButtonLink` | links styled as buttons |
+| Dropdown, dialog or sheet | `KitMenu`, `KitPopover`, `KitDialog`, `KitSheet` | page-level Base UI imports |
+| Money action | `KitButton` or `QuickBuy` | duplicate activation logic |
+| Text, search, amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, `AmountField` from `kit/Field.tsx` | a local focus frame |
+| File, radio, select, multiline | `FileField`, `RadioField`, `SelectField`, `TextArea` from `kit/FormFields.tsx` | native markup in a page |
+| Checkbox, on/off | `kit/Checkbox.tsx`, `kit/Switch.tsx` | a hand-built toggle |
 | Empty, not-found, couldn't-load | `EmptyState` (`title` with no trailing period, one sentence, one `action`, `framed`, `role`, `heading`) | `.empty`, ad-hoc "No … yet." blocks |
 | Pagination | `Pager` (`pages` or `hasMore`; `alwaysShow` keeps a single page) | Previous/Next markup |
 | Page title | `PageHeader` | a bare `<h1>` in a route view |
@@ -142,7 +143,7 @@ Pages sit on shared parts: tokens, then Base UI behaviour, then components (`bla
 - **No placeholder as data:** a required value that is missing, loading or failed shows the muted `—` (`NO_VALUE` from `@blast/core/web/format.ts`), never a zero, a sample like "Ticker", or filler in data styling. One dash glyph: `—`.
 - **One Edit path, the stepper:** review and summary screens carry no per-group Edit links.
 - **A disabled primary says why:** one line beside it (linked with `aria-describedby`) names only what is missing, e.g. "Add a name and a logo to launch."
-- **Rarely changed options fold:** put them behind one collapsed `DisclosureButton` ("Advanced …") whose label notes the current values; it opens itself when a shown error is inside. Green and red mark price moves, PnL, and the labeled swap directions in Launch activity. Use `--warn` for to-dos and neutral ink for “Successful”. A preview card shows at most three numbers; one to-do per missing thing. Stage colours come from `.status` with `data-tone`.
+- **Rarely changed options fold:** put them behind one collapsed kit disclosure ("Advanced …") whose label notes the current values; it opens itself when a shown error is inside. Green and red mark price moves, PnL, and the labeled swap directions in Launch activity. Use `--warn` for to-dos and neutral ink for “Successful”. A preview card shows at most three numbers; one to-do per missing thing. Stage colours come from `.status` with `data-tone`.
 - **Hierarchy:**
   - page titles are 36/650 at -.04em, line-height 1.05 (32/650 at 1.1 on phones), the System board's page title, always through `PageHeader`;
   - section headers above a card are 20/650;

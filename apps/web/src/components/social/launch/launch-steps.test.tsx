@@ -308,7 +308,7 @@ test("Review lists every group and Launch waits for a finished draft", () => {
 });
 
 test("Launch is one action with one reason line, and the right column never draws a second", () => {
-  const primary = (html: string) => html.match(/data-ui-variant="primary"/g)?.length ?? 0;
+  const primary = (html: string) => html.match(/class="k-btn pri\b/g)?.length ?? 0;
   const blocked = { ...ready(), step: "review" as const, logoUrl: null };
   const card = launchCard(blocked);
   assert.equal(card.match(/data-launch=""/g)?.length, 1);

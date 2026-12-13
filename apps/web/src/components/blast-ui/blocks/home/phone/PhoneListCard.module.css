@@ -10,7 +10,7 @@
 [data-blast-ui] .empty.empty {
   margin: 0;
   padding: 16px;
-  color: var(--c-muted, #98989f);
+  color: var(--muted);
 }
 
 /*

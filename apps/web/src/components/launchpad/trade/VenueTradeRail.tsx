@@ -1,6 +1,10 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
+
+import { RadioField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { FieldInput } from "#web/components/blast-ui/kit/Field.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useId, useSyncExternalStore } from "react";
 
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -92,7 +96,7 @@ function VenuePanel({ direction, hidden }: Readonly<{ direction: TradeDirection;
         <div className={styles.choices}>
           {SLIPPAGE_CHOICES.map((bps) => (
             <label key={String(bps)} className={styles.choice}>
-              <input type="radio" name={`${id}-slippage`} checked={input.slippageBps === bps} onChange={() => edit({ slippageBps: bps })} />
+              <RadioField name={`${id}-slippage`} checked={input.slippageBps === bps} onChange={() => edit({ slippageBps: bps })} />
               <span>{bpsPercent(bps)}</span>
             </label>
           ))}
@@ -125,21 +129,7 @@ export function VenueTradeRail() {
   const { direction, setDirection } = useVenueTrade();
   return (
     <div className={styles.rail} data-venue-rail="">
-      <div className={styles.tabs} role="tablist" aria-label="Trade direction">
-        {(["buy", "sell"] as const).map((entry) => (
-          <ButtonBase
-            key={entry}
-            id={`venue-tab-${entry}`}
-            role="tab"
-            className={styles.tab}
-            aria-selected={direction === entry}
-            aria-controls={`venue-panel-${entry}`}
-            onClick={() => setDirection(entry)}
-          >
-            {entry === "buy" ? "Buy" : "Sell"}
-          </ButtonBase>
-        ))}
-      </div>
+      <TradeDirectionTabs prefix="venue" direction={direction} setDirection={setDirection} />
 
       <VenuePanel direction="buy" hidden={direction !== "buy"} />
       <VenuePanel direction="sell" hidden={direction !== "sell"} />
@@ -181,9 +171,9 @@ function VenueActions({ state, controller, kinds, unresolved, canReview, verb, g
               <StatusText tone="caution">{state.notice.message}</StatusText>
             </p>
           ) : null}
-          <ButtonBase className={styles.primary} disabled={!canReview} onClick={() => controller.submit()}>
+          <KitButton variant="primary" size="lg" block disabled={!canReview} onClick={() => controller.submit()}>
             Review {verb.toLowerCase()}
-          </ButtonBase>
+          </KitButton>
         </>
       ) : null}
       {state.phase === "choosing-signer" ? (
@@ -191,13 +181,13 @@ function VenueActions({ state, controller, kinds, unresolved, canReview, verb, g
 
           <div className={styles.actions}>
             {kinds.map((kind) => (
-              <ButtonBase key={kind} className={styles.secondary} disabled={unresolved !== null} onClick={() => controller.chooseSigner(kind)}>
+              <KitButton key={kind} variant="line" size="lg" disabled={unresolved !== null} onClick={() => controller.chooseSigner(kind)}>
                 {SIGNER_LABELS[kind]}
-              </ButtonBase>
+              </KitButton>
             ))}
-            <ButtonBase className={styles.quiet} onClick={controller.cancel}>
+            <KitButton variant="text" size="lg" onClick={controller.cancel}>
               Cancel
-            </ButtonBase>
+            </KitButton>
           </div>
         </div>
       ) : null}
@@ -225,9 +215,9 @@ function VenueActions({ state, controller, kinds, unresolved, canReview, verb, g
               View the transaction
             </a>
           ) : null}
-          <ButtonBase className={styles.secondary} onClick={controller.acknowledge}>
+          <KitButton variant="line" size="lg" onClick={controller.acknowledge}>
             Trade again
-          </ButtonBase>
+          </KitButton>
         </div>
       ) : null}
       {guidance ? <VenueGuidance state={state} controller={controller} unresolved={unresolved} guidance={guidance} refresh={refresh} problem={problem} /> : null}
@@ -276,12 +266,12 @@ function VenueReview({ state, controller, unresolved, verb, recorded, expired }:
         </p>
       ) : null}
       <div className={styles.actions}>
-        <ButtonBase className={styles.primary} disabled={unresolved !== null} onClick={() => controller.approve(state.review.id)}>
+        <KitButton variant="primary" size="lg" block disabled={unresolved !== null} onClick={() => controller.approve(state.review.id)}>
           {expired ? "Get a fresh quote" : `${verb} and sign`}
-        </ButtonBase>
-        <ButtonBase className={styles.quiet} onClick={controller.cancel}>
+        </KitButton>
+        <KitButton variant="text" size="lg" onClick={controller.cancel}>
           Cancel
-        </ButtonBase>
+        </KitButton>
       </div>
 
     </div>
@@ -304,17 +294,17 @@ function VenueGuidance({ state, controller, unresolved, guidance, refresh, probl
       <div className={styles.actions}>
         {state.phase === "ambiguous" ? (
           // Reconciles by the transaction digest only: it never signs or submits again.
-          <ButtonBase className={styles.secondary} onClick={controller.recheck}>
+          <KitButton variant="line" size="lg" onClick={controller.recheck}>
             Reconcile and continue
-          </ButtonBase>
+          </KitButton>
         ) : guidance.action === "stop" ? (
-          <ButtonBase className={styles.secondary} onClick={() => (refresh(), controller.cancel())}>
+          <KitButton variant="line" size="lg" onClick={() => (refresh(), controller.cancel())}>
             Back
-          </ButtonBase>
+          </KitButton>
         ) : (
           <>
-            <ButtonBase
-              className={styles.secondary}
+            <KitButton
+              variant="line" size="lg"
               disabled={unresolved !== null}
               onClick={() => {
                 refresh();
@@ -322,10 +312,10 @@ function VenueGuidance({ state, controller, unresolved, guidance, refresh, probl
               }}
             >
               Review again
-            </ButtonBase>
-            <ButtonBase className={styles.quiet} onClick={state.phase === "blocked" ? controller.cancel : controller.acknowledge}>
+            </KitButton>
+            <KitButton variant="text" size="lg" onClick={state.phase === "blocked" ? controller.cancel : controller.acknowledge}>
               Change the amount
-            </ButtonBase>
+            </KitButton>
           </>
         )}
       </div>
@@ -343,9 +333,9 @@ function VenueReadStatus({ route, availability, refresh }: Readonly<{ route: Ret
 
     <div className={styles.notice}>
       <StatusText tone="caution">{route.message}</StatusText>
-      <ButtonBase className={styles.secondary} onClick={refresh}>
+      <KitButton variant="line" size="lg" onClick={refresh}>
         Read the route again
-      </ButtonBase>
+      </KitButton>
     </div>
   );
   if (route.status === "refused") return (
@@ -379,9 +369,8 @@ function VenueAmount({ id, direction, unit, amount, editable, recorded, amountEr
       <label className={styles.label} htmlFor={`${id}-amount`}>
         {direction === "buy" ? "You pay" : "You sell"} <span className={styles.unit}>({unit})</span>
       </label>
-      <input
+      <FieldInput
         id={`${id}-amount`}
-        className={styles.input}
         inputMode="decimal"
         autoComplete="off"
         placeholder="0"

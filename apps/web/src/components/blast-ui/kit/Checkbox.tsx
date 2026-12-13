@@ -1,6 +1,8 @@
 "use client";
 
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
+import type { ComponentPropsWithRef } from "react";
+import styles from "../Controls.module.css";
 import clsx from "clsx";
 import type { ChangeEvent, ReactNode } from "react";
 
@@ -66,4 +68,9 @@ export function Checkbox({ look = "box", checked, defaultChecked, onCheckedChang
       {children}
     </BaseCheckbox.Root>
   );
+}
+
+/** A native checkbox inside a `<label>`; checked is ink (System board). */
+export function CheckboxInput({ className, ...props }: Omit<ComponentPropsWithRef<"input">, "type" | "style">) {
+  return <input {...props} type="checkbox" data-ui-checkbox="" className={clsx(styles.checkbox, className)} />;
 }

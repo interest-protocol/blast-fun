@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
@@ -45,9 +45,9 @@ export function PhoneProfileMenu({ profileHref, notificationsHref, unread = fals
   const face = <ProfileBall avatar={avatar} avatarCard={avatarCard} pending={pending} unread={unread} />;
   if (blocked || onSignIn) {
     return (
-      <Button aria-haspopup={onSignIn ? "dialog" : undefined} aria-label={pending ? "Loading profile" : onSignIn ? "Sign in to your profile" : ownProfileLabel(unread)} className={className} data-header-profile="" disabled={blocked} onClick={onSignIn}>
+      <BoardAction surface="profileTab" aria-haspopup={onSignIn ? "dialog" : undefined} aria-label={pending ? "Loading profile" : onSignIn ? "Sign in to your profile" : ownProfileLabel(unread)} className={styles.ball} data-header-profile="" disabled={blocked} onClick={onSignIn}>
         {face}
-      </Button>
+      </BoardAction>
     );
   }
   return (

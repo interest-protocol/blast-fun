@@ -1,0 +1,148 @@
+import { posix as path } from 'node:path';
+import colors from 'color-name';
+import postcss from 'postcss';
+import ts from 'typescript';
+
+const ui = 'apps/web/src/components/blast-ui/';
+const kit = ui + 'kit/';
+export const themeFiles = [ui + 'blast-ui.css', kit + 'kit.css'];
+
+export function themeProperties(sources) {
+  const tokens = new Set();
+  for (const source of sources) {
+    postcss.parse(source).walkDecls(/^--/, decl => {
+      if (decl.parent.selector === ':root' || /\[data-blast-ui\]\)?(?::not\([^)]+\)|\[data-theme[^\]]+\])?$/.test(decl.parent.selector)) tokens.add(decl.prop);
+    });
+  }
+  return tokens;
+}
+
+const palette = 'Use a semantic color or tint from blast-ui.css.';
+const variant = 'Use a kit variant instead of restyling the control.';
+const theme = 'Define theme values and modes only in blast-ui.css.';
+const control = 'Use a shared component from blast-ui/kit.';
+const rawColor = /#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})\b|\b(?:rgba?|hsla?|hwb|(?:ok)?l(?:ab|ch)|color(?:-mix)?|light-dark|device-cmyk)\(/i;
+const appearance = /color|background|border|shadow|outline|fill|stroke|gradient|decoration|caret|filter/i;
+const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]+)?|k-(?:btn|field|sw|switch|seg|check|ib|ico-btn|ibtn|qbuy|chip|sheet|dialog|tooltip|popover))(?=\s|$|[.:)])/;
+const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slider|spinbutton|searchbox)$/;
+const native = /^(?:button|input|textarea|select|dialog)$/;
+
+function hasColor(value, prop) {
+  const clean = value.replace(/url\([^)]*\)/gi, '');
+  return rawColor.test(clean) || (appearance.test(prop) || prop.startsWith('--')) &&
+    clean.split(/[\s,()]+/).some(word => Object.hasOwn(colors, word.toLowerCase()));
+}
+
+function cssIssues(file, code, tokens, report) {
+  if (themeFiles.includes(file)) return;
+  const sheet = postcss.parse(code, { from: file });
+  sheet.walkAtRules('media', at => {
+    if (/prefers-color-scheme/i.test(at.params)) report(at.source.start.line, theme, at.params);
+  });
+  sheet.walkRules(rule => {
+    if (/\[data-theme\b/.test(rule.selector)) report(rule.source.start.line, theme, rule.selector);
+  });
+  sheet.walkDecls(decl => {
+    const { prop, value } = decl;
+    const selector = decl.parent.selector ?? '';
+    const flag = message => report(decl.source.start.line, message, selector + ' ' + prop + ': ' + value);
+    if (tokens.has(prop) || prop === 'color-scheme') flag(theme);
+    if (hasColor(value, prop)) flag(palette);
+    if (!file.startsWith(kit) && (kitClass.test(selector) || /\[data-ui-(?:input|button|switch|field|select)\b/.test(selector))
+      && (appearance.test(prop) || /^(?:font.*|padding.*|opacity|height|min-height|block-size|--.*)$/.test(prop))) flag(variant);
+    if (/^(?:box-shadow|text-shadow|font-family)$/.test(prop) && !/^(?:inherit|none|var\()/.test(value) && !value.includes('var(--')) {
+      flag('Choose a shared shadow or font token.');
+    }
+    if (/^border.*radius$/.test(prop) && !/^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/.test(value)) {
+      flag('Use a shared --rd-* corner, circle or pill.');
+    }
+  });
+}
+
+function restricted(file, specifier) {
+  const target = specifier.startsWith('.') ? path.join(path.dirname(file), specifier) :
+    path.normalize(specifier.replace(/^#web\//, 'apps/web/src/'));
+  return /^@(?:base-ui\/react|radix-ui\/react-)/.test(target) ||
+    target.startsWith(ui) && /^(?:Button|ButtonBase|TextField|Checkbox|Segmented|Sheet|Popover|Tooltip|kit\/ActionButton|Controls\.module\.css)(?:\.[jt]sx?)?$/.test(target.slice(ui.length));
+}
+
+function jsIssues(file, code, tokens, report) {
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+  const internal = (file.startsWith(kit) && !file.includes('.example.')) ||
+    file === ui + 'Button.tsx' || file === ui + 'ButtonBase.tsx';
+  const imports = new Set();
+  const flag = (node, message, value) => report(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, message, value);
+
+  function recordImport(node) {
+    if (!node.moduleSpecifier || !restricted(file, node.moduleSpecifier.text)) return;
+    const target = node.moduleSpecifier.text;
+    flag(node, control, target);
+    const clause = node.importClause;
+    if (clause?.name) imports.add(clause.name.text);
+    const bindings = clause?.namedBindings;
+    if (bindings && ts.isNamespaceImport(bindings)) imports.add(bindings.name.text);
+    else for (const binding of bindings?.elements ?? []) {
+      imports.add(binding.name.text);
+      flag(binding, control, target + ' / ' + (binding.propertyName ?? binding.name).text);
+    }
+  }
+
+  function checkCall(node) {
+    const callee = node.expression.getText(source).split('.').at(-1);
+    const arg = node.arguments[0];
+    if (!arg || !ts.isStringLiteralLike(arg)) return;
+    if (!internal && ['require', 'import'].includes(callee) && restricted(file, arg.text)) flag(node, control, arg.text);
+    if (!internal && callee === 'createElement' && native.test(arg.text)) flag(node, control, arg.text);
+    if (callee === 'setProperty' && tokens.has(arg.text)) flag(node, theme, arg.text);
+    if (callee === 'setAttribute' && arg.text === 'data-theme') flag(node, theme, arg.text);
+  }
+
+  function checkValue(node) {
+    const parent = ts.isJsxExpression(node.parent) ? node.parent.parent : node.parent;
+    const name = parent.name?.getText(source).replace(/['"]/g, '') ?? '';
+    if (!internal && name === 'role' && role.test(node.text)) flag(node, control, 'role=' + node.text);
+    if (!internal && kitClass.test(node.text)) flag(node, variant, node.text);
+    if (file !== ui + 'artwork-colors.ts' && hasColor(node.text, name) && !['href', 'id', 'htmlFor', 'aria-controls'].includes(name)) flag(node, palette, node.text);
+  }
+
+  function checkAttribute(node) {
+    const name = node.name.text;
+    if (name === 'data-theme') flag(node, theme, name);
+    if (!internal && /^data-ui-(?:input|button|switch|field|select|variant)$/.test(name)) flag(node, variant, name);
+  }
+
+  // Bind names before checking JSX, including imports below their first use.
+  if (!internal) for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) recordImport(statement);
+  }
+  function visit(node) {
+    if (!internal && (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node))) {
+      const tag = node.tagName.getText(source);
+      if (native.test(tag) || imports.has(tag.split('.')[0])) flag(node, control, '<' + tag + '>');
+    }
+    if (ts.isCallExpression(node)) checkCall(node);
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) checkValue(node);
+    if (ts.isPropertyAssignment(node) && tokens.has(node.name.text)) flag(node, theme, node.name.text);
+    if (ts.isJsxAttribute(node)) checkAttribute(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+}
+
+// Match individual occurrences within the same file. Moving lines is free, copying
+// one old control or swapping one literal for another is a new violation.
+export function newIssues(file, before, after, tokens) {
+  const scan = file.endsWith('.css') ? cssIssues : jsIssues;
+  const old = new Map();
+  const issues = [];
+  scan(file, before, tokens, (_line, message, value) => {
+    const key = message + value;
+    old.set(key, (old.get(key) ?? 0) + 1);
+  });
+  scan(file, after, tokens, (line, message, value) => {
+    const key = message + value;
+    if (old.get(key)) old.set(key, old.get(key) - 1);
+    else issues.push({ line, message, value });
+  });
+  return issues;
+}

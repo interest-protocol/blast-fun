@@ -1,15 +1,15 @@
 "use client";
 
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import clsx from "clsx";
 import { personName } from "@blast/core/web/format.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { useEffect, useState } from "react";
-import { Button } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PublicError, diagnosticMessage } from "#web/lib/errors.ts";
@@ -48,7 +48,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
       <ConnectionTabs callsign={profile.callsign} tab={activeTab} counts={hidden ? undefined : counts.data} countsLoading={!hidden && counts.isLoading} prefetch={prefetch} select={(selected) => {
         setSelection({ route: tab, selected }); setListVisit((visit) => visit + 1); setSearch(""); setQuery("");
       }} />
-      {!hidden && counts.isError ? <Button className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="ghost">Retry counts</Button> : null}
+      {!hidden && counts.isError ? <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="sm" variant="text">Retry counts</KitButton> : null}
       {hidden ? <EmptyState title="These connections are private">Only the account owner can view this list.</EmptyState> : <>
         <FieldGroup className={styles.search}>
           <SearchIcon />
@@ -96,7 +96,7 @@ function ConnectionList({ query, tab, q, searching, count, ownProfile }: Readonl
       {visible.map((account) => <ConnectionRow hideFollowsYou={ownProfile && tab === "followers"} key={account.callsign} account={account} own={viewer.signedIn && viewer.callsign === account.callsign} removed={retained.get(account.callsign)?.removed ?? false} followingHint={ownProfile && tab === "following" ? !(retained.get(account.callsign)?.removed ?? false) : undefined} />)}
     </ul>
     {query.isError ? <ConnectionError error={query.error} retry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())} /> : null}
-    {query.hasNextPage ? <div className={styles.more}><Button disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? <LoadingIndicator label="Loading more connections">Load more</LoadingIndicator> : "Load more"}</Button></div> : null}
+    {query.hasNextPage ? <div className={styles.more}><KitButton disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>{query.isFetchingNextPage ? <LoadingIndicator label="Loading more connections">Load more</LoadingIndicator> : "Load more"}</KitButton></div> : null}
   </>;
 }
 
@@ -118,7 +118,7 @@ function ConnectionRow({ account, own, removed, followingHint, hideFollowsYou }:
 }
 
 function ConnectionError({ error, retry }: Readonly<{ error: unknown; retry: () => void }>) {
-  return <EmptyState action={<Button onClick={retry}>Try again</Button>} role="alert" title="This list couldn’t load">
+  return <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title="This list couldn’t load">
     {diagnosticMessage("Check your connection and try again.", error instanceof PublicError ? error : { code: "network_unavailable" })}
   </EmptyState>;
 }

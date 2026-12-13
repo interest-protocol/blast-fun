@@ -1,5 +1,8 @@
 "use client";
 
+import { TradeDirectionTabs } from "./TradeDirectionTabs.tsx";
+
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 
@@ -10,17 +13,17 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
 import { compactTradeText, tradePresetAmount } from "./trade-display.ts";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { Button, ButtonLink, DisclosureButton } from "#web/components/blast-ui/Button.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/Button.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import {
   SkeletonBox,
   SkeletonRegion,
 } from "#web/components/blast-ui/Skeleton.tsx";
-import { TextField, FieldGroup } from "#web/components/blast-ui/TextField.tsx";
+import { TextField, FieldGroup } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { coinDisplay } from "#web/components/social/coins/coin-display.ts";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
@@ -362,28 +365,16 @@ export function TradeRail<Input extends TradeInput>({
   />;
   return (
     <div className={clsx(styles.rail, swapStyles.swapDialog)} data-coin-trade={venue ?? "blast_curve"} data-compact-sell={compactSell || undefined} data-trade-dock={docked || undefined}>
-      <Segmented
-        label="Trade direction"
-        options={[
-          ["buy", "Buy"],
-          ["sell", "Sell"],
-        ]}
-        value={direction}
-        onChange={session.setDirection}
-        tabs
-        stretch
-        tabId={(key) => `${id}-${key}`}
-        panelId={(key) => `${id}-${key}-panel`}
-      />
+      <TradeDirectionTabs prefix={id} direction={direction} setDirection={session.setDirection} />
       <RouteStatus
         venue={venue}
         problem={problem}
         refresh={session.refresh}
       />
       <div
-        id={`${id}-${direction}-panel`}
+        id={`${id}-panel-${direction}`}
         role="tabpanel"
-        aria-labelledby={`${id}-${direction}`}
+        aria-labelledby={`${id}-tab-${direction}`}
         className={swapStyles.tradeBody}
       >
         <TradeAmount
@@ -469,14 +460,17 @@ function paymentNotes(ready: boolean, note: ReactNode) {
 }
 
 function SlippageChoices({ bps, disabled, onChange }: Readonly<{ bps: bigint; disabled: boolean; onChange: (bps: bigint) => void }>) {
-  return <Segmented
-    label={SLIPPAGE_LABEL}
+  return <Seg
+    aria-label={SLIPPAGE_LABEL}
     size="sm"
-    options={[["50", "0.5%"], ["100", "1%"], ["200", "2%"]]}
+    items={[
+      { value: "50", label: "0.5%" },
+      { value: "100", label: "1%" },
+      { value: "200", label: "2%" },
+    ]}
     value={String(bps)}
-    onChange={(value) => onChange(BigInt(value))}
+    onValueChange={(value) => onChange(BigInt(value))}
     disabled={disabled}
-    stretch
   />;
 }
 
@@ -512,7 +506,7 @@ function RouteStatus({
         <EmptyState
           title="Trading couldn't load"
           role="alert"
-          action={<Button onClick={refresh}>Try again</Button>}
+          action={<KitButton onClick={refresh}>Try again</KitButton>}
         >
           {problem}
         </EmptyState>
@@ -637,7 +631,7 @@ function AmountHelp({ amount, asset, compactSell }: Readonly<{
   if (amount.error) return amount.error;
   if (amount.balanceText === null) return <>
     {missingBalanceHelp(wallet, amount.balancesPending)}
-    {amount.retryBalance && <> <Button variant="ghost" size="xs" onClick={amount.retryBalance}>Retry balance</Button></>}
+    {amount.retryBalance && <> <KitButton variant="text" size="xs" onClick={amount.retryBalance}>Retry balance</KitButton></>}
   </>;
 
   const ticker = amount.buying ? asset?.quote.symbol : asset?.symbol;
@@ -789,15 +783,15 @@ function TradeAction<Input extends TradeInput>(props: StateProps<Input>) {
     case "signing":
     case "reconciling":
       return (
-        <Button
+        <KitButton
           variant="primary"
-          size="lg"
+          size="xl"
           loading
           loadingLabel={PENDING_LABELS[state.phase]}
         >
           {props.verb}
           {props.asset ? ` ${props.asset.symbol}` : ""}
-        </Button>
+        </KitButton>
       );
     case "choosing-signer":
       return <SignerChoice controller={controller} />;
@@ -810,9 +804,9 @@ function TradeAction<Input extends TradeInput>(props: StateProps<Input>) {
             {state.message}
           </p>
           <p className={styles.digest}>{state.digest}</p>
-          <Button size="lg" onClick={controller.recheck}>
+          <KitButton size="xl" onClick={controller.recheck}>
             Check transaction
-          </Button>
+          </KitButton>
         </div>
       );
     case "succeeded":
@@ -840,51 +834,51 @@ function CurveTradeButton<Input extends TradeInput>(props: StateProps<Input>) {
     case "signing":
     case "reconciling":
       return (
-        <Button
+        <KitButton
           variant="primary"
-          size="lg"
+          size="xl"
           loading
           loadingLabel={PENDING_LABELS[state.phase]}
           data-trade=""
         >
           <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
-        </Button>
+        </KitButton>
       );
     case "choosing-signer":
       return <SignerChoice controller={controller} />;
     case "ambiguous":
       return (
-        <Button size="lg" onClick={controller.recheck}>
+        <KitButton size="xl" onClick={controller.recheck}>
           Check transaction
-        </Button>
+        </KitButton>
       );
     case "blocked":
       return (
-        <Button
-          size="lg"
+        <KitButton
+          size="xl"
           onClick={() => {
             controller.cancel();
             props.refresh();
           }}
         >
           Refresh quote
-        </Button>
+        </KitButton>
       );
     case "review":
       return (
         <>
-          <Button
+          <KitButton
             data-trade=""
             variant="primary"
-            size="lg"
+            size="xl"
             disabled={!props.canReview || props.blockedByOther}
             onClick={() => controller.approve(state.review.id)}
           >
             <span className={styles.actionLabel}>{props.label ?? tradeLabel(verb, props.asset)}</span>
-          </Button>
-          <Button variant="ghost" onClick={controller.cancel}>
+          </KitButton>
+          <KitButton variant="text" onClick={controller.cancel}>
             Cancel
-          </Button>
+          </KitButton>
         </>
       );
     default:
@@ -937,19 +931,19 @@ function SignerChoice<Input>({
   return (
     <div className={styles.actions}>
       {signers.kinds.map((kind) => (
-        <Button
+        <KitButton
           key={kind}
-          size="lg"
+          size="xl"
           onClick={() => controller.chooseSigner(kind)}
         >
           {kind === "privy"
             ? "Continue with Blast wallet"
             : "Connect Sui wallet"}
-        </Button>
+        </KitButton>
       ))}
-      <Button variant="ghost" onClick={controller.cancel}>
+      <KitButton variant="text" onClick={controller.cancel}>
         Cancel
-      </Button>
+      </KitButton>
     </div>
   );
 }
@@ -1007,17 +1001,17 @@ function TradeReview<Input extends TradeInput>({
           </Fact>
         ))}
       </dl>
-      <Button
+      <KitButton
         variant="primary"
-        size="lg"
+        size="xl"
         disabled={!canReview || blockedByOther}
         onClick={() => controller.approve(state.review.id)}
       >
         {verb} and sign
-      </Button>
-      <Button variant="ghost" onClick={controller.cancel}>
+      </KitButton>
+      <KitButton variant="text" onClick={controller.cancel}>
         Cancel
-      </Button>
+      </KitButton>
     </div>
   );
 }
@@ -1037,9 +1031,9 @@ function TradeReceipt<Input extends TradeInput>({
         </p>
         {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}
       </div>
-      <Button size="lg" onClick={controller.acknowledge}>
+      <KitButton size="xl" onClick={controller.acknowledge}>
         Trade again
-      </Button>
+      </KitButton>
     </div>
   );
 }
@@ -1083,7 +1077,7 @@ function TradeEntry<Input extends TradeInput>({
   const action = walletEntryAction(wallet, gate) ?? (
     <>
       {hint ? <p id={hintId} className={styles.note} role="status">{hint}</p> : null}
-      <Button data-trade="" variant="primary" size="lg" aria-describedby={hint ? hintId : undefined} disabled={disabled} loading={reading} loadingLabel="Reading trading route" onClick={submit}><span className={styles.actionLabel}>{buttonLabel}</span></Button>
+      <KitButton data-trade="" variant="primary" size="xl" aria-describedby={hint ? hintId : undefined} disabled={disabled} loading={reading} loadingLabel="Reading trading route" onClick={submit}><span className={styles.actionLabel}>{buttonLabel}</span></KitButton>
     </>
   );
   return (
@@ -1103,8 +1097,8 @@ function TradeEntry<Input extends TradeInput>({
 }
 
 function walletEntryAction(wallet: ReturnType<typeof useCoinTradeWallet>, gate: ReturnType<typeof useSignInGate>) {
-  if (wallet && !wallet.signedIn) return <ButtonLink variant="primary" size="lg" href={gate.signInHref} onClick={gate.openSignIn}>Sign in to trade</ButtonLink>;
-  if (wallet?.problem) return <Button size="lg" onClick={wallet.retry}>Try again</Button>;
+  if (wallet && !wallet.signedIn) return <KitButtonLink variant="primary" size="xl" href={gate.signInHref} onClick={gate.openSignIn}>Sign in to trade</KitButtonLink>;
+  if (wallet?.problem) return <KitButton size="xl" onClick={wallet.retry}>Try again</KitButton>;
   return null;
 }
 

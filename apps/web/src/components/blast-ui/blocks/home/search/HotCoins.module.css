@@ -15,7 +15,7 @@
   font-size: .75rem;
   font-weight: 600;
   line-height: 1rem;
-  color: var(--c-muted, #98989f);
+  color: var(--muted);
 }
 
 /* A thin scrollbar, not a hidden one: the rail holds far more than it shows, and a
@@ -29,48 +29,7 @@
   scroll-snap-type: inline mandatory;
   scroll-padding-inline: .5rem;
   scrollbar-width: thin;
-  scrollbar-color: rgba(var(--c-fg-rgb, 255, 255, 255), .2) transparent;
-}
-
-[data-blast-ui] .card {
-  display: grid;
-  gap: .5rem;
-  flex: 0 0 auto;
-  inline-size: 10.5rem;
-  padding: .75rem;
-  border: 1px solid rgba(var(--c-fg-rgb, 255, 255, 255), 0.08);
-  border-radius: var(--rd-m);
-  color: inherit;
-  text-align: start;
-  text-decoration: none;
-  scroll-snap-align: start;
-  transition: background-color 0.16s cubic-bezier(0.23, 1, 0.32, 1), transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-/* Hover only where there is a pointer, so the background does not stick after a tap. */
-@media (hover: hover) {
-  [data-blast-ui] .card:hover {
-    background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
-  }
-}
-
-[data-blast-ui] .card:focus-visible {
-  background: rgba(var(--c-fg-rgb, 255, 255, 255), 0.06);
-}
-
-[data-blast-ui] .card:active {
-  transform: scale(0.97);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-blast-ui] .card {
-    transition: none;
-  }
-
-  [data-blast-ui] .card:active {
-    transform: none;
-    opacity: .7;
-  }
+  scrollbar-color: var(--board-tint-20) transparent;
 }
 
 /* The tile sizes itself: a fixed column would drift from it as the phone root scales. */
@@ -103,7 +62,7 @@
 [data-blast-ui] .ticker {
   font-size: .75rem;
   line-height: 1rem;
-  color: var(--c-muted, #98989f);
+  color: var(--muted);
 }
 
 /* The line keeps a fixed band, so a coin without one never shortens its card. */

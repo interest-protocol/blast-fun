@@ -28,9 +28,9 @@ export default function TrendPlot({
           })),
         ),
         options: {
-          lineColor: "rgba(255,255,255,.7)",
-          topColor: "rgba(255,255,255,.22)",
-          bottomColor: "rgba(255,255,255,0)",
+          lineColor: "var(--portfolio-chart-line)",
+          topColor: "var(--portfolio-chart-top)",
+          bottomColor: "var(--portfolio-chart-bottom)",
         },
       },
     ],

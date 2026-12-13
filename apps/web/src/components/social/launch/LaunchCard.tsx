@@ -5,13 +5,14 @@ import clsx from "clsx";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { PayMark } from "#web/components/blast-ui/blocks/trade/PayMark.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { CoinPostQuantumMark } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
-import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/TextField.tsx";
-import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { FieldGroup, FileField, SelectField, TextArea, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { INITIAL_LAUNCH_GAS_RESERVE_MIST } from "@blast/core/web/contracts/launch.ts";
 import { groupedExact } from "@blast/core/lib/exact-amount.ts";
@@ -851,7 +852,7 @@ function FundingActions({ funding, issues }: Readonly<{
   if (!funding.rechecking && !funding.retry) return null;
   return (
     <div className={styles.fundingActions}>
-      {funding.short ? <Button onClick={() => run("openDeposit")} size="sm" variant="secondary">Add funds</Button> : null}
+      {funding.short ? <KitButton onClick={() => run("openDeposit")} size="sm">Add funds</KitButton> : null}
       <Button
         focusableDisabled
         loading={funding.rechecking}
@@ -860,7 +861,7 @@ function FundingActions({ funding, issues }: Readonly<{
         size="sm"
         variant="ghost"
       >Recheck balance</Button>
-      {issues.length > 0 ? <Button onClick={() => reviewLaunch(issues)} size="sm" variant="ghost">Check draft</Button> : null}
+      {issues.length > 0 ? <KitButton onClick={() => reviewLaunch(issues)} size="sm" variant="text">Check draft</KitButton> : null}
     </div>
   );
 }
@@ -904,18 +905,19 @@ function LaunchAction({ form }: Readonly<{ form: Form }>) {
           <span className="sr-only">Launching locks the curve and pool.</span>
         </div>
       ) : null}
-      <Button
+      <KitButton
         aria-describedby={reason || showGas ? id : undefined}
         title={showGas ? "Launching locks the curve and pool." : undefined}
         className={styles.launch}
         data-launch=""
         disabled={blocked}
         onClick={() => (ready ? launchPublishAction.get()?.() : reviewLaunch(issues))}
-        size="lg"
+        size="xl"
+        block
         variant="primary"
       >
         {launchActionLabel(state, ready)}
-      </Button>
+      </KitButton>
     </div>
   );
 }

@@ -73,19 +73,6 @@
 }
 
 [data-blast-ui] .wrap > .row { padding-inline-end: .25rem; min-height: 4.5rem; padding-block: .25rem; }
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb) {
-  height: auto;
-  min-height: 2rem;
-  max-inline-size: 100%;
-  font-size: .8125rem;
-  padding-inline: .5rem;
-}
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
-  color: var(--pink-text);
-  background: color-mix(in srgb, var(--pink-text) 12%, var(--card));
-  box-shadow: inset 0 0 0 1px var(--pink-line);
-}
-[data-blast-ui] .wrap .actions > :global(.k-qbuy.m-qb)::after { inset: -6px 0; }
 [data-blast-ui] .row :global(.lr-tk),
 [data-blast-ui] .row :global(.k-row-title),
 [data-blast-ui] .row :global(.lr-mc) { font-weight: 720; }
@@ -172,23 +159,23 @@
   place-items: center;
   padding: .125rem;
   border-radius: 50%;
-  background: var(--card-ground, #0a0a0d);
+  background: var(--card-ground);
   pointer-events: none;
 }
 
 [data-blast-ui] .rowLink:focus-visible {
-  outline: 0.125rem solid var(--focus-color, var(--c-ink, #F5F5F7));
+  outline: 0.125rem solid var(--focus-color, var(--ink));
   outline-offset: -0.125rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .row:has(> .rowLink:hover) {
-    background-color: var(--c-fill, #1D1D23);
+    background-color: var(--chip);
   }
 }
 
 [data-blast-ui] .row:has(> .rowLink:active) {
-  background-color: var(--c-fill, #1D1D23);
+  background-color: var(--chip);
 }
 
 @media (prefers-reduced-motion: no-preference) {

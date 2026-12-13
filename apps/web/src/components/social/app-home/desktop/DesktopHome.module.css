@@ -46,7 +46,7 @@
     min-block-size: 2.75rem;
     padding-block: 0;
     /* The lane panel is `bare` here, so the switch covers the page, not a card surface. */
-    background: var(--c-bg, #0a0a0d);
+    background: var(--bg);
   }
   .laneList .compactSwitch::after { display: none; }
 }

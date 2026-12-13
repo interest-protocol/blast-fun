@@ -1,10 +1,10 @@
 "use client";
 
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
@@ -58,7 +58,7 @@ export function CallsList({ calls, onRetry }: Readonly<{ calls: Loadable<SocialP
   }
   if (calls.status === "error") {
     return (
-      <EmptyState action={onRetry ? <Button onClick={onRetry} size="sm">Try again</Button> : null} role="alert" title="Calls could not load">
+      <EmptyState action={onRetry ? <KitButton onClick={onRetry} size="sm">Try again</KitButton> : null} role="alert" title="Calls could not load">
         {calls.message ?? diagnosticMessage("Nothing changed. Check your connection and try again.")}
       </EmptyState>
     );
@@ -101,13 +101,13 @@ export function CreatedPresalesList({ presales, onRetry }: Readonly<{ presales: 
   }
   if (presales.status === "error") {
     return (
-      <EmptyState action={onRetry ? <Button onClick={onRetry} size="sm">Try again</Button> : null} role="alert" title="Your created presales could not load">
+      <EmptyState action={onRetry ? <KitButton onClick={onRetry} size="sm">Try again</KitButton> : null} role="alert" title="Your created presales could not load">
         {presales.message ?? diagnosticMessage("Check your connection and try again.")}
       </EmptyState>
     );
   }
   if (presales.value.length === 0) {
-    return <EmptyState action={<ButtonLink href="/create" size="sm">Create a presale</ButtonLink>} title="No created presales yet" />;
+    return <EmptyState action={<KitButtonLink href="/create" size="sm">Create a presale</KitButtonLink>} title="No created presales yet" />;
   }
   return (
     <div className={styles.rows}>

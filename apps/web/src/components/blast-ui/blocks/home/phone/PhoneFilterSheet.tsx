@@ -2,7 +2,8 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Button } from "@base-ui/react/button";
+import { KitButton } from "../../../kit/KitButton.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useId, useRef, useState } from "react";
 
 import { ChipGroup } from "../../../kit/Chip.tsx";
@@ -87,14 +88,14 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
         <KitSheetHeader title="Filters" />
         <div className={styles.body}>
           {onTabs ? (
-            <Button aria-haspopup="dialog" className="tb-open" onClick={onTabs}>
+            <BoardAction surface="openTab" aria-haspopup="dialog" onClick={onTabs}>
               <span className="flt-t">Tabs</span>
               <span aria-hidden="true" className="tb-ord">
                 {tabs.map((tab) => <ListGlyph key={tab} list={tab} />)}
               </span>
               <span className="vh"><span>{`Order: ${tabs.map((tab) => PHONE_TAB_NAME[tab]).join(", ")}`}</span></span>
               <RowChevron />
-            </Button>
+            </BoardAction>
           ) : null}
           {sort ? (
             <div className="flt-g">
@@ -143,7 +144,7 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
         <div className="k-actions">
           {/* Always drawn, so Apply keeps its width as filters go on and off; nothing to clear disables it. */}
           <KitSheetClose className={kitSlots.action} disabled={!onReset} onClick={onReset ?? undefined}>Reset</KitSheetClose>
-          <Button ref={applyRef} className={kitSlots.primaryAction} onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</Button>
+          <KitButton ref={applyRef} variant="primary" size="xl" onClick={() => error ? maxRef.current?.focus() : onOpenChange(false)}>Apply</KitButton>
         </div>
       </KitSheetPopup>
     </KitSheet>

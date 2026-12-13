@@ -4,7 +4,7 @@ import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useRef } from "react";
 
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
@@ -172,11 +172,11 @@ function WithdrawList({ view }: Readonly<{ view: Extract<WalletWithdrawView, { s
           <ul aria-label="Your coins" className="ws-cl">
             {view.rows.map((row) => (
               <li key={row.key}>
-                <Button aria-label={row.aria} className="ws-cr" onClick={() => view.onPick(row.key)}>
+                <BoardAction surface="walletChoice" aria-label={row.aria} onClick={() => view.onPick(row.key)}>
                   <Mark mark={row.mark} size={32} />
                   <span className="ws-crn"><b>{row.mark.symbol}</b><span>{row.name}</span></span>
                   <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
-                </Button>
+                </BoardAction>
               </li>
             ))}
           </ul>
@@ -222,7 +222,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         {...decimalFieldProps(view.onAmount, { locked: held })}
         readOnly={held}
         sub={<><span>{view.usd}</span>{from ? <CopyAddress className={uiSlots.number} copyLabel="Copy the sending wallet address" inline label="From" name={from.name} value={from.address} /> : null}</>}
-        top={<span className="num ws-bl">{view.available}<Button aria-disabled={held || undefined} className="ws-lk" onClick={view.onMax}>Max</Button></span>}
+        top={<span className="num ws-bl">{view.available}<BoardAction surface="walletLink" aria-disabled={held || undefined} onClick={view.onMax}>Max</BoardAction></span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
             <Mark mark={view.mark} size={28} />
@@ -267,12 +267,12 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
       </dl>
       <p aria-live="polite" className={clsx("ws-line", styles.line)} data-err={view.line.err ? "true" : "false"} id={WITHDRAW_FIELD.line}>{view.line.text}</p>
       <div className="ws-go">
-        {/* Base UI's Button, not KitButton: an unready press still runs, to focus the field that needs work. */}
-        <Button aria-busy={view.sending} aria-disabled={view.off} className="k-btn pri xl" onClick={view.onPress}>
+        <KitButton aria-busy={view.sending} aria-disabled={view.off} variant="primary" size="xl"
+          onClick={view.onPress} onUnavailablePress={view.onPress}>
           <Spinner weight="thin" />
           <CheckIcon className="k-ok" weight="thin" />
           <span className="num">{view.label}</span>
-        </Button>
+        </KitButton>
         {view.counting ? <KitButton className={kitSlots.swapAction} onClick={view.onUndo} size="xl">Undo</KitButton> : null}
       </div>
     </>

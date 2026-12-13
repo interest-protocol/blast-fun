@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonBase } from "./ButtonBase.tsx";
+import { ActionButton } from "./kit/ActionButton.tsx";
 import clsx from "clsx";
 import { RouteLink as Link } from "./NavigationLink.tsx";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
@@ -33,30 +33,21 @@ export type ButtonProps = ButtonOwnProps & { size?: ButtonSize };
 function ButtonControl({
   variant = "secondary", size = "md", type = "button", className, children,
   loading = false, loadingLabel, disabled = false, focusableDisabled = false,
-  onClickCapture, onKeyDownCapture, ...props
+  ...props
 }: ButtonOwnProps & { size?: ButtonSize | "touch" }) {
-  const unavailable = disabled || loading || props["aria-disabled"] === true || props["aria-disabled"] === "true" || props["aria-busy"] === true || props["aria-busy"] === "true";
-  return <ButtonBase
+  return <ActionButton
     {...props}
     type={type}
     className={clsx(styles.button, className)}
     data-ui-button=""
     data-ui-size={size}
     data-ui-variant={variant}
-    disabled={unavailable && !focusableDisabled}
-    aria-disabled={unavailable || undefined}
+    disabled={disabled}
+    focusableDisabled={focusableDisabled}
     aria-busy={loading || props["aria-busy"] || undefined}
-    onClickCapture={event => {
-      if (unavailable) { event.preventDefault(); event.stopPropagation(); return; }
-      onClickCapture?.(event);
-    }}
-    onKeyDownCapture={event => {
-      if (unavailable && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.stopPropagation(); return; }
-      onKeyDownCapture?.(event);
-    }}
   >
     {loading ? <LoadingIndicator label={loadingLabel!}>{children}</LoadingIndicator> : children}
-  </ButtonBase>;
+  </ActionButton>;
 }
 
 /** Labelled buttons take the shared control sizes; `touch` stays with the icon-only controls. */

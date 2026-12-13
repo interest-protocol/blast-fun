@@ -1,5 +1,48 @@
 # BLAST.FUN interface direction
 
+## Building a page on dev
+
+Use [Blast UI](../../apps/web/src/components/blast-ui/kit/) for controls and
+[blast-ui.css](../../apps/web/src/components/blast-ui/blast-ui.css) for the theme.
+The app layout mounts `BlastUiRoot`. Keep pages inside that scope, including
+portals. Use the [catalog](../../apps/web/src/components/blast-ui/CATALOG.md)
+to find existing patterns. Import the specific kit module directly.
+
+| Need | Use |
+| --- | --- |
+| Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx` |
+| Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
+| On/off or inclusion | `kit/Switch.tsx` or `kit/Checkbox.tsx` |
+| Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
+| Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
+| Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx` |
+| Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `KitTooltip` |
+| Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
+
+A page supplies content, state and layout. Choose a named variant for the
+control's appearance. Add a missing variant inside the kit with an example and
+a test covering keyboard access, disabled and pending states. Use `status="busy"`
+for an in-flight action or `loading` with a spoken `loadingLabel`. Leave an
+incomplete form actionable when its press takes the user to the missing field.
+Use the shared decimal input readers for money amounts.
+
+Use role tokens such as `--ink`, `--muted`, `--card`, `--pink-accent`, `--up`,
+`--down`, `--board-tint-8` and `--rd-m`. Put new materials and color mixes in
+the shared theme. Check light, dark, system and increased contrast. Prefer
+existing tints. Keep logo paints and standalone image palettes in
+[artwork-colors.ts](../../apps/web/src/components/blast-ui/artwork-colors.ts). Never hand-edit the generated `kit.css`.
+
+Run `npm run lint:ui` at the repository root. The standard `npm run lint`
+includes this check. Contributor CI compares the proposed merge to its first
+parent. Locally the check compares to the common ancestor with `origin/dev`,
+or HEAD without that remote ref. Set `BLAST_UI_BASE` to an explicit commit
+when reviewing another diff. New source files, including untracked files, start
+with zero allowances. In existing files the check compares individual recorded
+occurrences. Removing an old use shrinks the baseline on the next merge.
+Compatibility controls still serve existing call sites. Do not copy them into
+new work. Static checks cover source patterns, so verify computed appearance
+and interactions at phone and desktop sizes too.
+
 ## Direction
 
 A plain frame and a loud, live game. The frame (layout, navigation, labels,

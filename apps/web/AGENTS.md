@@ -30,6 +30,11 @@ three before committing any Home V2 change.
 
 ## Interface quality
 
+For new work follow [the kit guide](../../docs/design-system/BLAST-DESIGN-SYSTEM.md#building-a-page-on-dev).
+Import controls from `#web/components/blast-ui/kit/` and consume the shared
+`blast-ui.css` theme. Add variants there. Run `npm run lint:ui` from the repo
+root before handoff. Keep compatibility imports confined to existing call sites.
+
 For UI or CSS changes and reviews, use the
 [Blast UI skill](../../.claude/skills/blast-ui/SKILL.md) for components, tokens,
 states, the lint guard, browser captures and independent review. Use the

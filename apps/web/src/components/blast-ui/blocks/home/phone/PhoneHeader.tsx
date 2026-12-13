@@ -2,7 +2,7 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 
 import type { ReactNode } from "react";
@@ -67,15 +67,15 @@ export function PhoneHeader({ homeHref, wallet, walletSwitcher, status, accountS
         ) : wallet ? (
           <>
             {walletSwitcher}
-            <Button {...touchPress} disabled={switchingWallet} focusableWhenDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} className="mp press num" onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
+            <BoardAction surface="balance" {...touchPress} disabled={switchingWallet} focusableDisabled aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={wallet.pricedSubtotal ? `${walletLabel(wallet)} ${PARTIAL_BALANCE_NOTE}` : walletLabel(wallet)} onClick={onWallet} title={wallet.pricedSubtotal ? PARTIAL_BALANCE_NOTE : undefined}>
               <span className="mp-v">{wallet.value ?? "Wallet"}</span>
               {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
-            </Button>
+            </BoardAction>
           </>
         ) : (
-          <Button {...touchPress} className="mp press" data-header-sign-in="" disabled={accountState === "guest-pending"} focusableWhenDisabled onClick={onSignIn}>
+          <BoardAction surface="account" {...touchPress} data-header-sign-in="" disabled={accountState === "guest-pending"} focusableDisabled onClick={onSignIn}>
             <span className="mp-v">Sign in</span>
-          </Button>
+          </BoardAction>
         )}
       </div>
     </header>

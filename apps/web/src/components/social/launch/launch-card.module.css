@@ -47,7 +47,6 @@
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .names { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
 .card [data-ui-field] {
-  --control-field: color-mix(in srgb, var(--ink) 5%, var(--card));
   --control-field-edge: inset 0 0 0 1px var(--hair-2), inset 0 1px 0 var(--card-lit);
 }
 .card [data-ui-input] { font-weight: 550; }
@@ -277,7 +276,6 @@
 .gas { display: contents; }
 .note { text-align: center; margin: 0; overflow-wrap: anywhere; }
 .finish .launch {
-  --action-fill: linear-gradient(var(--blast-light-pink-ink), var(--action-press));
   inline-size: 100%;
   min-width: 0;
   overflow-wrap: anywhere;

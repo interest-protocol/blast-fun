@@ -10,7 +10,7 @@ import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
 import { pctText } from "@blast/core/modules/social/create/model.ts";
 import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
 import { DisclosureButton, DisclosureSummary, type ControlSize } from "#web/components/blast-ui/Button.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";

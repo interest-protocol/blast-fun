@@ -3,6 +3,8 @@
 import clsx from "clsx";
 import { useId, type MouseEventHandler, type ReactNode } from "react";
 
+import { kitSlots } from "./board-slots.ts";
+import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
 import { BOLT_PATH, PAY_COIN_ICON, type PayCoin } from "./icons-coin.tsx";
 import styles from "./QuickBuy.module.css";
@@ -19,7 +21,7 @@ export type QuickBuyProps = Readonly<{
    * with either Buy or an amount and coin. `desktop`: the bolt, the amount, then the pay
    * coin's icon when `coin` is set.
    */
-  form: "phone" | "phone-post" | "desktop";
+  form: "phone-card" | "phone" | "phone-post" | "desktop";
   /** The amount one tap spends, as shown ("10"). Omit for the Posts tab's "Buy" button (`hp-qb`). */
   amount?: string;
   /** The coin it pays with; its icon follows the amount (always on the phone). */
@@ -44,6 +46,7 @@ const AMOUNT_BUTTON_VARIANTS = {
   desktop: "",
   phone: "m-qb",
   "phone-post": "hp-qb",
+  "phone-card": "lg-qb",
 } satisfies Record<QuickBuyProps["form"], string>;
 
 /**
@@ -58,16 +61,32 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
   // The tip is for the eyes only, so its quieter line (Shift-click) reaches a screen reader as the description.
   const hintId = useId();
   const hint = shown?.hint ? <span hidden id={hintId}>{shown.hint}</span> : null;
+  const card = form === "phone-card";
   const button = (
-    <button aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
+    <ActionButton focusableDisabled aria-busy={busy} aria-disabled={(disabled && !onClick) || undefined}
       aria-describedby={wait?.id ?? (hint ? hintId : undefined)}
       data-unavailable={wait !== null || disabled || undefined}
-      aria-label={label} className={clsx("k-qbuy ct-bolt", variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
-      <QuickBuyContent amount={amount} coin={coin} form={form} />
-      <Spinner />
-    </button>
+      aria-label={label} className={card ? clsx(variant, styles.card) : clsx(kitSlots.quickBuy, variant, styles.button)} onClick={onClick} title={shown ? undefined : wait?.text ?? label} type="button">
+      {card ? <CardAmount amount={amount} coin={coin} /> : <>
+        <QuickBuyContent amount={amount} coin={coin} form={form} />
+        <Spinner />
+      </>}
+    </ActionButton>
   );
   return shown ? <><HoverTip {...shown}>{button}</HoverTip>{hint}</> : button;
+}
+
+/** Long fractional amounts can wrap at the decimal on narrow artwork. */
+function CardAmount({ amount, coin }: Pick<QuickBuyProps, "amount" | "coin">) {
+  const [whole, fraction] = amount?.split(".") ?? [];
+  return <span><span className={styles.amount}>
+    Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
+    {coin === "SUI" ? (
+      // A local static mark with a fixed paint size.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
+    ) : coin}
+  </span></span>;
 }
 
 function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {

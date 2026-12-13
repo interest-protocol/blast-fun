@@ -17,12 +17,12 @@
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1rem;
-  color: var(--c-ink, #f5f5f7);
-  background: linear-gradient(180deg, var(--c-btn-hi, #232329), var(--c-btn-lo, #1a1a20));
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--board-btn-hi), var(--board-btn-lo));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.06),
-    0 0.625rem 1.25rem -0.75rem rgba(0, 0, 0, calc(0.85 * var(--c-sh, 1)));
+    inset 0 1px 0 var(--white-8),
+    0 0 0 1px var(--board-tint-6),
+    0 0.625rem 1.25rem -0.75rem var(--board-shadow-85);
   pointer-events: none;
   transform-origin: var(--transform-origin);
   transition: opacity var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
@@ -41,7 +41,7 @@
 .hint {
   font-size: 0.75rem;
   font-weight: 400;
-  color: var(--c-muted, #98989f);
+  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -57,8 +57,8 @@
 
 @media (prefers-contrast: more) {
   .tip {
-    background: var(--c-fill, #1d1d23);
-    box-shadow: inset 0 0 0 1.5px rgba(var(--c-fg-rgb, 255, 255, 255), 0.4);
+    background: var(--chip);
+    box-shadow: inset 0 0 0 1.5px var(--board-tint-40);
   }
 }
 
@@ -80,7 +80,7 @@
 }
 
 :global([data-blast-ui]) .trigger:focus-visible {
-  outline: 0.125rem solid var(--focus-color, var(--c-ink, #f5f5f7));
+  outline: 0.125rem solid var(--focus-color, var(--ink));
   outline-offset: 0.125rem;
   border-radius: var(--rd-xs, 0.25rem);
 }
@@ -95,5 +95,5 @@
   display: block;
   width: 100%;
   height: 100%;
-  fill: var(--c-pink-ink, #FF4C98);
+  fill: var(--pink-accent);
 }

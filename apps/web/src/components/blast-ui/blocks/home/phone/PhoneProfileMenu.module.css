@@ -13,7 +13,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--c-ink-3, #b4b4bb);
+  color: var(--board-ink-soft);
 }
 
 /* Match the size of the other navigation icons. */
@@ -25,9 +25,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(120% 120% at 28% 18%, rgba(255, 255, 255, 0.16), transparent 46%), linear-gradient(150deg, var(--c-ball-hi, #36363e), var(--c-ball-lo, #1d1d23) 70%);
-  color: var(--c-ink-2, #d1d1d6);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, calc(0.45 * var(--c-sh, 1))), 0 0 0 1px rgba(var(--c-fg-rgb, 255, 255, 255), 0.05), 0 8px 16px -8px rgba(0, 0, 0, calc(0.8 * var(--c-sh, 1)));
+  background: radial-gradient(120% 120% at 28% 18%, var(--white-16), transparent 46%), linear-gradient(150deg, var(--board-ball-hi), var(--board-ball-lo) 70%);
+  color: var(--ink-2);
+  box-shadow: inset 0 1px 0 var(--white-14), inset 0 -1px 1px var(--board-shadow-45), 0 0 0 1px var(--board-tint-5), 0 8px 16px -8px var(--board-shadow-80);
 }
 
 [data-blast-ui] .place {
@@ -42,6 +42,6 @@
   width: 0.4375rem;
   height: 0.4375rem;
   border-radius: 50%;
-  background: var(--c-pink-ink, #ff4c98);
-  box-shadow: 0 0 0 2px var(--c-bg, #0a0a0d);
+  background: var(--pink-accent);
+  box-shadow: 0 0 0 2px var(--bg);
 }

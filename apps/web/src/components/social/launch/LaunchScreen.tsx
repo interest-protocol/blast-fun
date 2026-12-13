@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
@@ -45,7 +45,7 @@ export function StepBody({ state, onLogo, reset }: Readonly<{ reset?: ReactNode;
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
     return (
-      <EmptyState action={<Button onClick={() => location.reload()} size="sm">Try again</Button>} framed role="alert" title="Your draft couldn’t load">
+      <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(NOT_LOADED)} />
       </EmptyState>
     );
@@ -177,7 +177,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <Button className={lcx(launchSlots.reset)} onClick={start} size="xs" variant="danger">Reset draft</Button>;
+  return <KitButton className={lcx(launchSlots.reset)} onClick={start} size="xs" danger>Reset draft</KitButton>;
 }
 
 /**
@@ -199,7 +199,7 @@ export function LaunchWayOut({ onStartAnother, state }: Readonly<{ onStartAnothe
     <p className={cx("snote")} id="lc-way-out-note">
       <TickerText symbols={coinTickers(state)} text={`${coinName(state)} stays here while you start another.`} />
     </p>
-    <Button aria-describedby="lc-way-out-note" onClick={onStartAnother} size="md" variant="secondary">Start another coin</Button>
+    <KitButton aria-describedby="lc-way-out-note" onClick={onStartAnother} size="md" variant="default">Start another coin</KitButton>
   </div>;
 }
 
@@ -227,20 +227,20 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
   // the danger tone — nothing of the creator's is destroyed.
   const started = state.publishing || state.publishedLaunchId !== null;
   const reset = !state.sheetOpen && canStartAnotherLaunchDraft(state)
-    ? <Button className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" variant={started ? "secondary" : "danger"}>{started ? "Start another coin" : "Reset draft"}</Button>
+    ? <KitButton className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" danger={!started}>{started ? "Start another coin" : "Reset draft"}</KitButton>
     : <ResetDraft save={save} state={state} />;
   return (
     <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="" data-step={state.step}>
       {before}
       <PageHeader actions={<>
         {edit && !state.sheetOpen && canRequestLaunchEdit(state) ? (
-          <Button disabled={state.checkingDraftEdit} onClick={edit} size="chip" variant="secondary">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</Button>
+          <KitButton disabled={state.checkingDraftEdit} onClick={edit} size="sm" variant="default">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</KitButton>
         ) : null}
         {state.phase === "ready" && <LaunchPreview state={state} />}
       </>} title="Launch a coin" />
       <div aria-label="Launch a coin" className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
-          <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
+          <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Reload saved draft</KitButton>} framed role="alert" title="Draft saving is paused">
             Your edits are still on this page. Copy anything you want to keep before reloading or resetting. Images can’t change until you reload.
           </EmptyState>
         ) : null}
@@ -283,7 +283,7 @@ export function LaunchAccountFallback({ accountState, context }: Readonly<{
   const unavailable = accountState.status === "error" || accountState.status === "signed_out";
   return <LaunchPageFrame state={initialLaunchState(context)}>
     {unavailable ? (
-      <EmptyState action={<Button onClick={accountState.refresh} size="sm">Try again</Button>} framed role="alert" title="Your account couldn’t load">
+      <EmptyState action={<KitButton onClick={accountState.refresh} size="sm">Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
       </EmptyState>
     ) : <LaunchLoadingFields />}

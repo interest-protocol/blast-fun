@@ -1,6 +1,7 @@
 "use client";
 
-import { Button } from "@base-ui/react/button";
+import { bondingPaint } from "#web/components/blast-ui/artwork-colors.ts";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import Link from "next/link";
 
@@ -40,7 +41,7 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
           {author.verified ? <VerifiedMark size="s" tip /> : null}
           <span className="hp-meta">{meta}</span>
         </div>
-        <Button aria-expanded={post.open} aria-label={post.label} className="hp-body hp-open" onClick={() => handlers.onToggle(post.id)}>
+        <BoardAction surface="postOpen" aria-expanded={post.open} aria-label={post.label} onClick={() => handlers.onToggle(post.id)}>
           {post.head ? (
             <span className="hp-hd num" data-k={post.headKind}>
               {post.head}
@@ -48,7 +49,7 @@ export function DesktopPost({ post, handlers }: Readonly<{ post: PostView; handl
             </span>
           ) : null}
           {post.text ? <span className="hp-text">{post.text}</span> : null}
-        </Button>
+        </BoardAction>
         {post.coin ? <CoinWell coin={post.coin} post={post} onBuy={() => handlers.onBuy(post.id)} /> : null}
         <PostActions handlers={handlers} post={post} />
         {post.open && post.replies ? <PostRepliesRegion form="desktop" handlers={handlers} id={post.id} replies={post.replies} /> : null}
@@ -62,18 +63,18 @@ function PostActions({ post, handlers }: Readonly<{ post: PostView; handlers: Po
   return (
     <div className="hp-acts">
       {post.replies ? (
-        <Button aria-expanded={post.open} aria-label={replyWords(post.replies.count)} className="hp-n hp-rk" onClick={() => handlers.onToggle(post.id)}>
+        <BoardAction surface="postReply" aria-expanded={post.open} aria-label={replyWords(post.replies.count)} onClick={() => handlers.onToggle(post.id)}>
           <ReplyIcon className="i" />
           {post.replies.count ? <span className="num">{post.replies.count}</span> : null}
-        </Button>
+        </BoardAction>
       ) : null}
-      <Button aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} className="hp-n hp-rk" onClick={() => handlers.onRocket(post.id)}>
+      <BoardAction surface="postReply" aria-label={rocketWords(post.rockets.count)} aria-pressed={post.rockets.pressed} onClick={() => handlers.onRocket(post.id)}>
         <RocketIcon className="i" />
         {post.rockets.count ? <span className="num">{post.rockets.count}</span> : null}
-      </Button>
-      <Button aria-label={post.shared ? "Link copied" : "Share"} className="hp-n hp-rk hp-sh" data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
+      </BoardAction>
+      <BoardAction surface="postShare" aria-label={post.shared ? "Link copied" : "Share"} data-on={String(post.shared)} onClick={() => handlers.onShare(post.id)}>
         {post.shared ? <SharedIcon className="i ok-in" /> : <ShareIcon className="i" form="desktop" />}
-      </Button>
+      </BoardAction>
     </div>
   );
 }
@@ -130,9 +131,8 @@ function CoinFigures({ coin }: Readonly<{ coin: PostCoin }>) {
  * Exported for the tests and the examples.
  */
 export function curveColor(percent: number): string {
-  if (percent >= 90) return "var(--c-gold,#F4C063)";
-  const k = Math.min(percent / 90, 1);
-  return `hsl(332 ${40 + k * 60}% ${62 - k * 6}%)`;
+  if (percent >= 90) return "var(--bonding-gold)";
+  return bondingPaint(percent, "post");
 }
 
 /** The curve bar (`hp-cv`); its width and colour are set on the element (no inline style attribute). */

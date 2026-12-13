@@ -2,7 +2,7 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
@@ -13,7 +13,8 @@ import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CoinCaretIcon, FlipArrowIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { CoinCaretIcon, GroupIcon, SearchIcon, WalletIcon } from "../../../kit/icons.tsx";
+import { FlipButton } from "../../../kit/IconButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitDialog, KitDialogBack, KitDialogHeader, KitDialogPopup } from "../../../kit/KitDialog.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
@@ -234,9 +235,7 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
       />
 
       <div className={clsx("sw-flipw", styles.flipRow)}>
-        <Button aria-disabled={flip.off} aria-label="Swap sell and receive coins" className="sw-flip" onClick={() => { if (!flip.off) on.onFlip(); }}>
-          <FlipArrowIcon />
-        </Button>
+        <FlipButton label="Swap sell and receive coins" off={flip.off} onFlip={on.onFlip} />
       </div>
       <AmountOutput
         className={clsx(kitSlots.swapReceive, styles.receive)}
@@ -247,9 +246,9 @@ function FormStep({ view, on, payId, lineId, payRef }: Readonly<{
         top={get.coin === null && get.quickPicks.length ? (
           <span aria-label="Quick picks" className="sw-hp" role="group">
             {get.quickPicks.map((coin) => (
-              <Button aria-label={`Pick ${coin.symbol}`} className="sw-hpi" key={coin.key} onClick={() => on.onChoose(coin.key, "get")} title={coin.symbol}>
+              <BoardAction surface="swapPick" aria-label={`Pick ${coin.symbol}`} key={coin.key} onClick={() => on.onChoose(coin.key, "get")} title={coin.symbol}>
                 <CoinFace coin={coin} />
-              </Button>
+              </BoardAction>
             ))}
           </span>
         ) : null}
@@ -384,7 +383,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
               ? <TrendingPickerFeedback feedback={picker.trendingFeedback} hasRows={group.rows.length > 0} onRetry={onTrendingRetry} />
               : null}
             {group.rows.map((row) => (
-              <Button aria-current={row.current} aria-label={row.label} className="k-row sw-row" key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
+              <BoardAction surface="swapRow" aria-current={row.current} aria-label={row.label} key={row.coin.key} onClick={() => onChoose(row.coin.key, picker.side)}>
                 <CoinFace coin={row.coin} lazy />
                 <span className="k-row-main">
                   <span className="k-row-title">{row.coin.name}</span>
@@ -394,7 +393,7 @@ function PickerStep({ picker, onQuery, onQueryEnter, onTrendingRetry, onChoose, 
                   <span>{row.top}</span>
                   <span className="sw-r2" data-dir={row.dir}>{row.sub}</span>
                 </span>
-              </Button>
+              </BoardAction>
             ))}
           </section>
         ))}

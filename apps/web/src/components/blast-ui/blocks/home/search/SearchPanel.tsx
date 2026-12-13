@@ -2,7 +2,7 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Button } from "@base-ui/react/button";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import Link from "next/link";
 import { useCallback, type MouseEvent } from "react";
 
@@ -130,7 +130,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
         <span aria-hidden="true"><KeyChip>↵</KeyChip>Open</span>
         <span aria-hidden="true"><KeyChip>Esc</KeyChip>Close</span>
         {helpKey && onHotkeys ? (
-          <Button aria-keyshortcuts={helpKey} className="sr-hk" onClick={onHotkeys}>Hotkeys</Button>
+          <BoardAction surface="searchShortcut" aria-keyshortcuts={helpKey} onClick={onHotkeys}>Hotkeys</BoardAction>
         ) : null}
       </div>
     </div>

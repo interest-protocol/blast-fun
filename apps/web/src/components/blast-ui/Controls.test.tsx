@@ -103,14 +103,14 @@ test("selects retain native labels, refs, form values and change handling with a
 });
 
 test("the switch is a native role=switch button: it toggles by click and label, names itself, and stays put when disabled", async t => {
-  const { Switch } = await import("./Checkbox");
+  const { Switch } = await import("./kit/Switch");
   const container = document.createElement("div"); document.body.append(container);
   const root = createRoot(container), ref = createRef<HTMLButtonElement>();
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   let checked = false, calls = 0;
   const render = async (disabled = false) => act(async () => root.render(<>
     <Switch ref={ref} aria-label="Sound" checked={checked} disabled={disabled} onCheckedChange={next => { calls++; checked = next; }} />
-    <label><Switch checked={false} onCheckedChange={() => { calls++; }} />Celebrations</label>
+    <label><Switch aria-label="Celebrations" checked={false} onCheckedChange={() => { calls++; }} />Celebrations</label>
   </>));
   await render();
   assert.equal(ref.current!.tagName, "BUTTON");
@@ -184,9 +184,10 @@ test("System board geometry: control sizes, the nav row, field, checkbox and swi
   assert.match(rule(".fieldGroup[data-ui-size] .input"), /align-self:stretch/, "a sized field's input fills its frame, so the frame is its touch target");
   assert.match(rule('.fieldGroup > .button:not(.iconButton)'), /--control-height:32px; --control-radius:8px; --control-pad-start:12px; --control-pad-end:12px;/);
   assert.match(rule(".checkbox"), /width:20px !important; height:20px !important;[\s\S]*box-shadow:inset 0 0 0 1.5px var\(--muted\)/);
-  assert.match(rule(".switch"), /width:48px; height:28px;[\s\S]*padding:4px;/);
-  assert.match(rule(".switchKnob"), /width:20px; height:20px;/);
-  assert.match(rule('.switch[aria-checked="true"] > .switchKnob'), /translateX\(20px\)/);
+  const kit = readFileSync(new URL("./kit/kit.css", import.meta.url), "utf8");
+  assert.match(kit, /\.k-sw\{[^}]*width:56px;height:32px/);
+  assert.match(kit, /\.k-sw\.sm\{[^}]*width:44px;height:26px/);
+
 });
 
 test("board additions stay backwards compatible: chip segments, a plain disclosure, the icon link, touch icons and a fixed text area", async t => {
@@ -278,4 +279,35 @@ test("custom actions keep native focus and form behavior and compose the shared 
   details.click();
   submit.click();
   assert.equal(clicks, 1);
+});
+
+test("kit actions block repeat clicks and allow a focused explanation only when unavailable", async t => {
+  const { KitButton } = await import("./kit/KitButton.tsx");
+  const { IconButton: KitIcon } = await import("./kit/IconButton.tsx");
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  let actions = 0, hints = 0;
+  const click = () => { actions++; };
+  const explain = () => { hints++; };
+  await act(async () => root.render(<>
+    <KitButton status="busy" onClick={click} onUnavailablePress={explain}>Save</KitButton>
+    <KitButton status="done" onClick={click}>Sent</KitButton>
+    <KitIcon aria-label="Refresh" busy onClick={click}><svg /></KitIcon>
+    <KitButton aria-disabled onClick={click} onUnavailablePress={explain}>Check form</KitButton>
+  </>));
+  const buttons = [...container.querySelectorAll("button")];
+  assert.equal(buttons.length, 4);
+  for (const button of buttons) {
+    assert.equal(button.type, "button");
+    assert.equal(button.disabled, false);
+    assert.equal(button.getAttribute("aria-disabled"), "true");
+    await act(async () => button.click());
+  }
+  assert.equal(actions, 0);
+  assert.equal(hints, 1);
+  await act(async () => root.render(<KitButton onClick={click}>Save</KitButton>));
+  await act(async () => container.querySelector("button")!.click());
+  assert.equal(actions, 1);
 });
