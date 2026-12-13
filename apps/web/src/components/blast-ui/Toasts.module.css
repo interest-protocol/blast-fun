@@ -197,7 +197,7 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.375rem 0.375rem 0.375rem 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
 
   .text { padding-right: 0; }
   .retry { border: 0; color: var(--toast-link); font-size: inherit; }
