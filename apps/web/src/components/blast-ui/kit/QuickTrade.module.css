@@ -111,6 +111,9 @@
   border-radius: 62.4375rem;
   padding-inline: .5rem;
   gap: .25rem;
+  /* Keep the shared hover and press states dark under the light amount. */
+  --trade-accent-20: var(--art-edge);
+  --trade-accent-28: var(--art-ground);
   color: var(--on-art);
   background: var(--art-85);
   font-size: .75rem;

@@ -35,9 +35,9 @@ existing tints. Keep logo paints and standalone image palettes in
 
 Run `npm run lint:ui` at the repository root. The standard `npm run lint`
 includes this check. Contributor CI compares the proposed merge to its first
-parent. Locally the check compares to the common ancestor with `origin/dev`,
-or HEAD without that remote ref. Set `BLAST_UI_BASE` to an explicit commit
-when reviewing another diff. New source files, including untracked files, start
+parent. Locally the check compares to the common ancestor with `origin/dev`.
+If that ref is missing, the check stops. Fetch `origin/dev` or set
+`BLAST_UI_BASE` to an explicit base commit. New source files, including untracked files, start
 with zero allowances. In existing files the check compares individual recorded
 occurrences. Removing an old use shrinks the baseline on the next merge.
 Compatibility controls still serve existing call sites. Do not copy them into

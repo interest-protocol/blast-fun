@@ -67,10 +67,7 @@
   scrollbar-width: none;
 }
 
-[data-blast-ui] .toolbar.toolbar {
-  background: var(--chip);
-  box-shadow: inset 0 0 0 1px var(--card-edge-color);
-}
-@media (prefers-contrast: more) {
-  [data-blast-ui] .toolbar.toolbar { box-shadow: inset 0 0 0 1px var(--muted); }
+[data-blast-ui] .toolbar.toolbar { background: var(--chip); }
+[data-blast-ui] .toolbar.toolbar:not(:focus-within, [aria-expanded="true"], [aria-invalid="true"], :has([aria-invalid="true"])) {
+  box-shadow: none;
 }

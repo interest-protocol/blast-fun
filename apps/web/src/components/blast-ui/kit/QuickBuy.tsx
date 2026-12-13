@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useId, type MouseEventHandler, type ReactNode } from "react";
 
+import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { kitSlots } from "./board-slots.ts";
 import { ActionButton } from "./ActionButton.tsx";
 import { HoverTip, type HoverTipWords } from "./HoverTip.tsx";
@@ -51,7 +52,7 @@ const AMOUNT_BUTTON_VARIANTS = {
 
 /**
  * The board's one-tap buy (`k-qbuy ct-bolt`): a dark pill with the pink bolt, its press a CSS
- * `:active` scale. The spinner is always rendered and shown by kit.css while `aria-busy`.
+ * `:active` scale. Phone cards keep their size while LoadingIndicator covers the amount.
  */
 export function QuickBuy({ form, amount, coin, label, busy = false, disabled, signs = false, tip, onClick }: QuickBuyProps) {
   const wait = useQuickBuyWait(signs);
@@ -67,7 +68,7 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, si
       title={title}
       type="button"
     >
-      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} /> : <>
+      {form === "phone-card" ? <CardAmount amount={amount} coin={coin} busy={busy} /> : <>
         <QuickBuyContent amount={amount} coin={coin} form={form} />
         <Spinner />
       </>}
@@ -91,16 +92,16 @@ function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBu
 }
 
 /** Long fractional amounts can wrap at the decimal on narrow artwork. */
-function CardAmount({ amount, coin }: Pick<QuickBuyProps, "amount" | "coin">) {
+function CardAmount({ amount, coin, busy }: Pick<QuickBuyProps, "amount" | "coin" | "busy">) {
   const [whole, fraction] = amount?.split(".") ?? [];
-  return <span><span className={styles.amount}>
+  return <span><LoadingIndicator label="Buying" loading={busy}><span className={styles.amount}>
     Buy {whole}{fraction ? <><wbr />.{fraction}</> : null}{"\u00a0"}
     {coin === "SUI" ? (
       // A local static mark with a fixed paint size.
       // eslint-disable-next-line @next/next/no-img-element
       <img alt="" className={styles.payIcon} height={12} src={PAY_COIN_ICON.SUI} width={12} />
     ) : coin}
-  </span></span>;
+  </span></LoadingIndicator></span>;
 }
 
 function QuickBuyContent({ amount, coin, form }: Pick<QuickBuyProps, "amount" | "coin" | "form">) {

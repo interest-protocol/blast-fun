@@ -25,6 +25,8 @@ const rawColor = /#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})\b|\b(?:rgba?|hsla?|hwb
 const appearance = /color|background|border|shadow|outline|fill|stroke|gradient|decoration|caret|filter/i;
 const kitClass = /(?:^|\s|\.)(?:btn(?:-[\w-]+)?|k-(?:btn|field|sw|switch|seg|check|ib|ico-btn|ibtn|qbuy|chip|sheet|dialog|tooltip|popover))(?=\s|$|[.:)])/;
 const role = /^(?:button|switch|checkbox|radio|textbox|combobox|tab|tablist|slider|spinbutton|searchbox)$/;
+const radiusMessage = 'Use a shared --rd-* corner, circle or pill.';
+const sharedRadius = /^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/;
 const native = /^(?:button|input|textarea|select|dialog)$/;
 
 function hasColor(value, prop) {
@@ -53,9 +55,7 @@ function cssIssues(file, code, tokens, report) {
     if (/^(?:box-shadow|text-shadow|font-family)$/.test(prop) && !/^(?:inherit|none|var\()/.test(value) && !value.includes('var(--')) {
       flag('Choose a shared shadow or font token.');
     }
-    if (/^border.*radius$/.test(prop) && !/^(?:0|50%|62\.4375rem|var\(--rd-[\w-]+\))$/.test(value)) {
-      flag('Use a shared --rd-* corner, circle or pill.');
-    }
+    if (/^border.*radius$/.test(prop) && !sharedRadius.test(value)) flag(radiusMessage);
   });
 }
 
@@ -94,23 +94,37 @@ function jsIssues(file, code, tokens, report) {
     }
   }
 
-  function restrictedInitializer(value) {
+  function bindingRoot(value) {
     while (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value) ||
            ts.isAwaitExpression(value) || ts.isAsExpression(value) || ts.isParenthesizedExpression(value)) {
       value = value.expression;
     }
+    return value;
+  }
+
+  function restrictedInitializer(initializer) {
+    const value = bindingRoot(initializer);
     if (!ts.isCallExpression(value)) return false;
     const arg = value.arguments[0];
     return arg && ts.isStringLiteralLike(arg) && ['require', 'import'].includes(value.expression.getText(source).split('.').at(-1)) &&
       restricted(file, arg.text);
   }
 
+  function checkElement(node, arg) {
+    if (ts.isStringLiteralLike(arg)) {
+      if (native.test(arg.text)) flag(node, control, arg.text);
+    } else if (imports.has(bindingRoot(arg).getText(source))) {
+      flag(node, control, arg.getText(source));
+    }
+  }
+
   function checkCall(node) {
     const callee = node.expression.getText(source).split('.').at(-1);
     const arg = node.arguments[0];
-    if (!arg || !ts.isStringLiteralLike(arg)) return;
+    if (!arg) return;
+    if (!internal && callee === 'createElement') checkElement(node, arg);
+    if (!ts.isStringLiteralLike(arg)) return;
     if (!internal && restrictedInitializer(node)) flag(node, control, arg.text);
-    if (!internal && callee === 'createElement' && native.test(arg.text)) flag(node, control, arg.text);
     if (callee === 'setProperty' && tokens.has(arg.text)) flag(node, theme, arg.text);
     if (callee === 'setAttribute' && arg.text === 'data-theme') flag(node, theme, arg.text);
   }
@@ -129,6 +143,17 @@ function jsIssues(file, code, tokens, report) {
     const paint = appearance.test(name) || name.startsWith('--') || /(?:fill|stroke|color|background)\s*[:=]/i.test(node.text);
     const value = paint || /^#[a-f\d]+$/i.test(node.text) ? node.text : node.text.replace(/#[a-f\d]+/gi, '');
     if (hasColor(value, name)) flag(node, palette, node.text);
+  }
+
+  function checkRadius(value) {
+    if (ts.isConditionalExpression(value)) {
+      checkRadius(value.whenTrue);
+      checkRadius(value.whenFalse);
+      return;
+    }
+    if (ts.isParenthesizedExpression(value) || ts.isAsExpression(value)) return checkRadius(value.expression);
+    const radius = ts.isStringLiteralLike(value) ? value.text : value.getText(source);
+    if (!sharedRadius.test(radius)) flag(value, radiusMessage, radius);
   }
 
   function checkAttribute(node) {
@@ -154,7 +179,10 @@ function jsIssues(file, code, tokens, report) {
     }
     if (ts.isCallExpression(node)) checkCall(node);
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) checkValue(node);
-    if (ts.isPropertyAssignment(node) && tokens.has(node.name.text)) flag(node, theme, node.name.text);
+    if (ts.isPropertyAssignment(node)) {
+      if (tokens.has(node.name.text)) flag(node, theme, node.name.text);
+      if (/^border.*radius$/i.test(node.name.text)) checkRadius(node.initializer);
+    }
     if (ts.isJsxAttribute(node)) checkAttribute(node);
     ts.forEachChild(node, visit);
   }

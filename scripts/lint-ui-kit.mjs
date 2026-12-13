@@ -12,7 +12,8 @@ function comparisonBase() {
   const ref = process.env.BLAST_UI_BASE || (process.env.GITHUB_ACTIONS === 'true' ? 'HEAD^1' : '');
   if (ref) return git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').trim();
   const dev = git('branch', '--list', '--remote', 'origin/dev').trim();
-  return dev ? git('merge-base', 'HEAD', 'origin/dev').trim() : 'HEAD';
+  if (!dev) throw new Error('Missing origin/dev. Fetch origin/dev or set BLAST_UI_BASE to a base commit before running lint:ui.');
+  return git('merge-base', 'HEAD', 'origin/dev').trim();
 }
 
 const base = comparisonBase();
