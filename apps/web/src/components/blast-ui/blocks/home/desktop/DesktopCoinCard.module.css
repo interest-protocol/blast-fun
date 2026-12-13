@@ -285,7 +285,7 @@
   gap: .125rem .25rem;
   align-items: center;
 }
-.holders:has([data-holder-change]) > svg { display: block; color: var(--c-muted); }
+.holders:has([data-holder-change]) > svg { display: block; color: var(--muted); }
 .holders > [data-holder-change] { grid-column: 1 / -1; }
 
 /* The First buy press keeps its 44 px hit area, so the cell does not clip it; at 12 px it fits the
