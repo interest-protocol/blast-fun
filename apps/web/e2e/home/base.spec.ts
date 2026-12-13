@@ -60,9 +60,11 @@ test("desktop: expired access keeps the warning and a way to reload inside Servi
 });
 
 test("desktop: the price warning stays yellow while the fallback waits for visible rows", async (t) => {
-  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  const { page, live } = await openHome(t, { frame: "desktop", reducedMotion: true, autoTicker: false });
+  await live({ scope: "home:new" });
+  await stub.laneMode("no-lanes");
   await page.addInitScript(() => {
-    // A refused ticket moves Home from lanes to row subscriptions. Hold the
+    // A relay without lanes moves Home to row subscriptions. Hold the
     // first row report so the test can inspect both sides of that handoff.
     window.IntersectionObserver = class extends IntersectionObserver {
       constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
@@ -74,7 +76,6 @@ test("desktop: the price warning stays yellow while the fallback waits for visib
       }
     };
   });
-  await page.route("**/api/launchpad/market/ticket", (route) => route.abort());
   await page.reload({ waitUntil: "domcontentloaded" });
   const dot = delayedPrices(page);
   await dot.waitFor();
@@ -82,7 +83,7 @@ test("desktop: the price warning stays yellow while the fallback waits for visib
   await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 500)));
   assert.ok(await dot.locator('[data-tone="degraded"]').isVisible(), "unmeasured rows are not a recovery");
   await page.evaluate(() => Reflect.get(window, "__reportRows")());
-  await page.getByRole("button", { name: /Service status: Reconnecting/ }).waitFor();
+  await live({ scope: `pool:${poolOf(COINS.MOON!)}` });
   assert.ok(await dot.locator('[data-tone="degraded"]').isVisible());
 });
 
@@ -92,6 +93,16 @@ for (const frame of FRAMES) {
     // Let the initial document finish connecting so all failures belong to the reload.
     await live({ scope: "home:new" });
     const attempts: number[] = [];
+    const rowCounts: number[] = [];
+    page.on("websocket", (socket) => {
+      const url = new URL(socket.url());
+      if (url.host !== new URL(STUB_URL).host) return;
+      rowCounts.push(url.searchParams.getAll("pool").length);
+      socket.on("framesent", ({ payload }) => {
+        const message = JSON.parse(String(payload));
+        if (message.op === "set") rowCounts.push(message.pools.length);
+      });
+    });
     await page.route("**/api/launchpad/market/ticket", async (route) => {
       attempts.push(Date.now());
       if (attempts.length <= 3) await route.abort();
@@ -103,6 +114,7 @@ for (const frame of FRAMES) {
     await livePrices(page).waitFor({ timeout: 20_000 });
     await page.getByRole("button", { name: "Service status: Services online" }).locator('[data-tone="healthy"]').waitFor();
     assert.equal(attempts.length, 4);
+    assert.ok(rowCounts.length > 1 && rowCounts.every((count) => count === 0), "recovery uses shared lanes without row subscriptions");
     const wait = attempts[3]! - attempts[2]!;
     t.diagnostic(`Next ticket after ${wait} ms. Live prices after ${Date.now() - attempts[2]!} ms.`);
     assert.ok(wait >= 4_000 && wait < 16_000, "one early retry with room for browser scheduling");
@@ -803,7 +815,8 @@ for (const frame of FRAMES) {
     assert.match((await ticker.getAttribute("aria-label")) ?? "", /^A trader bought/);
     const line = ticker.locator(".tk-in").first();
     const animation = await line.getAttribute("class");
-    const pop = trending.locator(".hm-pop");
+    // Phone rows show the cue inline. Desktop draws a bubble over the coin.
+    const pop = trending.locator(frame === "phone" ? ".k-row-sub [data-side][data-tier]" : ".hm-pop");
     await pop.waitFor();
     await pop.waitFor({ state: "detached" });
 

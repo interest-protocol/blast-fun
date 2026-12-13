@@ -1558,7 +1558,7 @@ test("a set re-adding cue pools and a tape a sibling socket streams pays nothing
   }
 });
 
-test("a paid cue pool gets the reconnect minute when its socket closes", async () => {
+test("paid trade cues resume once per reconnect as cues or rows even at the churn limit", async () => {
   const clock = fakeClock();
   const { live, server, open } = harness(
     undefined,
@@ -1587,12 +1587,41 @@ test("a paid cue pool gets the reconnect minute when its socket closes", async (
     await admitted(more);
     clock.at += 5_000;
     await closeAndWait(live, watcher);
-    // The budget is spent: the cue pools reopen as rows only because the paid close let them go.
     clock.at += 10_000;
+    // The budget is spent. A rowless reconnect can join lanes first and then resume both
+    // the indexed pools and their tape, without giving a free pass to new topics or flips.
+    const resume = open(`activity=true&price_coin=${trackedCoin}`);
+    await admitted(resume);
+    assert.equal((await set(resume, 1, [], [trackedCoin])).ok, true);
+    assert.equal((await set(resume, 2, [], [trackedCoin], { trade_cues: true })).ok, true);
+    assert.equal((await set(resume, 3, [], [trackedCoin])).ok, true);
+    assert.equal((await set(resume, 4, [], [trackedCoin], { trade_cues: true })).reason, "churn");
+    await closeAndWait(live, resume);
+    const fresh = open("activity=true");
+    await admitted(fresh);
+    assert.equal(
+      (await set(fresh, 1, [], [INDEXED_POOL_COINS[1]!.coinType], { trade_cues: true })).reason,
+      "churn",
+    );
+    await closeAndWait(live, fresh);
     const back = open(cuePools.map((key) => `pool=${key}`).join("&"));
     await admitted(back);
     assert.match(back.messages[0]!, /^event: status/, "a reconnect inside the minute is free");
     for (const client of [back, rows, more]) {
+      await closeAndWait(live, client);
+    }
+
+    // Just past the paid close's minute, but within a minute of the free rejoin. Leave
+    // room for all but one topic so even a single renewed tape stamp would let this pass.
+    clock.at += 51_000;
+    const full = open(rowsUrl(201, 24));
+    await admitted(full);
+    const rest = open(rowsUrl(301, 25 - topics));
+    await admitted(rest);
+    const late = open("activity=true");
+    await admitted(late);
+    assert.equal((await set(late, 1, [], [trackedCoin], { trade_cues: true })).reason, "churn");
+    for (const client of [late, full, rest]) {
       await closeAndWait(live, client);
     }
   } finally {

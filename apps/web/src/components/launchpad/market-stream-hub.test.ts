@@ -2039,6 +2039,44 @@ test("Home lanes: one set names the lanes, a snapshot then deltas build each lan
   sub.stop();
 });
 
+test("Home lane cooldown keeps the next open free of row pools until the hello confirms no lanes", async () => {
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: (state) => states.push(state) } });
+  await settle();
+  s.source().listeners.get("refused")![0]!({ data: "8000" });
+  assert.equal(states.at(-1), "reconnecting");
+  s.fire(8_000);
+  assert.equal(states.includes("unavailable"), false);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(1), set: true });
+  assert.equal(states.at(-1), "unavailable");
+});
+
+test("Home joins lanes before optional trade cues so a churn refusal leaves the board live", async () => {
+  const s = setup();
+  const states: MarketStreamState[] = [];
+  s.hub.subscribe({ pools: [], homeLanes: ["new"], expected: null, listener: { state: (state) => states.push(state) } });
+  s.hub.subscribe({ pools: [], priceCoins: [SUI], expected: null, listener: { state() {}, tradeCue() {} } });
+  await settle();
+  const source = s.source();
+  source.emit("hint", { type: "hello", provenance: wireProvenance(1), set: true, home_lanes: true, trade_cues: true });
+  const held = { pools: [], price_coins: [SUI], presale: null, home_lanes: ["new"] };
+  assert.deepEqual(source.sets(), [{ op: "set", seq: 1, ...held, trade_cues: false }]);
+  source.emit("set", { seq: 1, ok: true, held });
+  source.emit("status", { state: "stale", home_lanes: true });
+  source.emit("home_lane", { lane: "new", seq: 1, part: [0, 1], add: [], order: { "5m": [], "1h": [], "6h": [], "24h": [] } });
+  assert.equal(source.sets().length, 1, "leave capacity for visible pools while lanes are stale");
+  source.emit("status", { state: "fresh", home_lanes: true });
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 2, ...held, trade_cues: true });
+  source.emit("set", { seq: 2, ok: false, held, reason: "churn", retry_ms: 20_000 });
+  assert.equal(states.at(-1), "live");
+  s.advance(19_999);
+  assert.equal(source.sets().length, 2);
+  s.advance(1);
+  assert.deepEqual(source.sets().at(-1), { op: "set", seq: 3, ...held, trade_cues: true });
+  assert.equal(s.sources.length, 1);
+});
+
 test("Home lanes on a relay without them: unavailable once the hello says so, then a hello with lanes leaves the pool fallback", async () => {
   const s = setup();
   const states: MarketStreamState[] = [];

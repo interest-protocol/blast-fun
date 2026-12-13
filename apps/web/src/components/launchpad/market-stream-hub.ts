@@ -794,7 +794,15 @@ export class MarketStreamHub {
     const connection = this.connection;
     const source = connection?.source;
     if (!connection || !source || !connection.settable || connection.sent || this.cancelRetry) return;
-    const next = topics(connection);
+    // A set's additions are all-or-nothing. Join Home first so an optional
+    // trade-cue subscription cannot hold the lanes behind a pool churn limit.
+    const wanted = topics(connection);
+    // A stale publisher needs the same budget for visible fallback rows.
+    // Keep already admitted cues since dropping and rejoining costs more.
+    const next = wanted.tradeCues && !connection.held.tradeCues && wanted.homeLanes?.length
+      && homeLanesState(connection, wanted.homeLanes) !== "live"
+      ? { ...wanted, tradeCues: false }
+      : wanted;
     if (sameTopics(next, connection.held)) return;
     const seq = ++this.seq;
     if (!source.send(JSON.stringify({
@@ -973,7 +981,10 @@ export class MarketStreamHub {
     const all = [...states];
     if (request.presale && request.presale !== connection.presale ||
       [...subscriber.priceCoins].some((coin) => !connection.priceCoins.has(coin))) all.push("over_budget");
-    if (this.socket !== "open") all.push(this.socket === "refused" ? "unavailable" : this.socket);
+    // Only the relay's hello can tell Home that lanes are unsupported. A
+    // ticket cooldown must not turn a retry into an open for 24 row pools.
+    if (this.socket === "refused") all.push(request.homeLanes?.length ? "reconnecting" : "unavailable");
+    else if (this.socket !== "open") all.push(this.socket);
     else {
       all.push(...topicStates(connection, request, subscriber.priceCoins));
     }
@@ -1261,7 +1272,10 @@ export class MarketStreamHub {
       if (!next) return this.reconnect();
       connection.laneStates.set(lane, next);
       if (next.view && next.view !== before.view) this.publishLane(connection, lane, next.view);
-      if (!before.view && next.view) this.publish();
+      if (!before.view && next.view) {
+        this.publish();
+        if (connection.tradeCues && !connection.held.tradeCues) this.sync();
+      }
     });
     source.addEventListener("discovery", (event) => {
       if (current()) this.discover(connection, event.data ?? "");
@@ -1455,7 +1469,10 @@ export class MarketStreamHub {
     else if (status.home_lanes === true) changed = lanesStatus(connection, status.state);
     else changed = upstreamStatus(connection, status.state);
     if (previous !== connection.upstream && connection.presaleFence !== null) this.notifyPresale(connection);
-    if (changed && this.connection === connection) this.publish();
+    if (changed && this.connection === connection) {
+      this.publish();
+      if (status.state === "fresh") this.sync();
+    }
   }
 
   /** A `status` naming a pool; false when it changes nothing. */
