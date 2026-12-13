@@ -34,7 +34,7 @@
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: .375rem;
+  gap: .125rem;
   border-radius: inherit;
   background: var(--control-field);
   color: var(--ink);
@@ -42,14 +42,19 @@
   font-size: .8125rem;
 }
 .uploading { position: absolute; inset: auto 0 0; background: var(--card); padding-block: .25rem; font-size: .75rem; }
-.uploadLabel svg { width: 1.5rem; height: 1.5rem; }
+.uploadLabel svg { width: 1.5rem; height: 1.5rem; margin-block-end: .125rem; }
+.uploadLabel > span { color: var(--muted); font-weight: 500; font-size: .75rem; }
 .logo[data-f] .upload { background: var(--ink); color: var(--card); }
 .names { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
 .card [data-ui-field] {
   --control-field: color-mix(in srgb, var(--ink) 5%, var(--card));
   --control-field-edge: inset 0 0 0 1px var(--hair-2), inset 0 1px 0 var(--card-lit);
 }
-.card [data-ui-input] { font-size: 1rem; font-weight: 550; }
+.card [data-ui-input] { font-weight: 550; }
+/* Let large text grow past the shared coarse-pointer floor. */
+[data-blast-ui] .card [data-ui-input][data-f],
+[data-blast-ui] .search input[data-ui-input],
+[data-blast-ui] .linkField input[data-ui-input] { font-size: max(1rem, 16px); }
 .links { display: flex; align-items: center; gap: .25rem; }
 .links .slot, .links .description {
   --control-height: 2.75rem;
@@ -60,7 +65,6 @@
 }
 .links .description { margin-inline-start: -.5rem; }
 .links .slot { min-inline-size: 2.75rem; }
-.slotLabel { position: absolute; clip-path: inset(50%); }
 .card .about { margin-top: .5rem; width: 100%; }
 /* One line per bad link, under the row of pills. */
 .linkError {
@@ -98,7 +102,6 @@
 }
 .linkEditor:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: scale(0.97); }
 .linkField { font-size: 0.9375rem; }
-.linkField input[data-ui-input] { font-size: 1rem; }
 .linkActions { display: flex; justify-content: flex-end; gap: 0.75rem; }
 .linkActions [data-ui-button] { min-block-size: 2.75rem; }
 .linkActions [data-ui-variant="ghost"] { margin-inline-end: auto; color: var(--down); }
@@ -152,6 +155,7 @@
 .seg { display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--rd-l); max-width: 100%; }
 
 .segButton {
+  position: relative;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -177,6 +181,7 @@
 }
 
 .seg .segButton { min-block-size: 2.75rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.seg .selectedPair { position: absolute; inset-block-start: .125rem; inset-inline-end: .125rem; width: .75rem; height: .75rem; }
 .segButton:active { transform: scale(0.97); }
 .segButton:disabled { opacity: 0.5; cursor: default; }
 
@@ -357,7 +362,7 @@
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary > div:last-child { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
   .summary > div:nth-child(2) { text-align: end; }
-  .feeFields { grid-template-columns: minmax(0, 1fr); }
+  .feeFields > div { grid-column: 1 / -1; }
   .detail { position: static; clip-path: none; }
   .quantum { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
   .quantumFee { margin-inline: 0; }

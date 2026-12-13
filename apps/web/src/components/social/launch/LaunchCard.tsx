@@ -146,7 +146,7 @@ function LinkSlot({ form, link }: Readonly<{ form: Form; link: (typeof LINKS)[nu
         title={error || value || label}
       >
         {link.mark}
-        <span className={styles.slotLabel} data-kind={link.kind}>{value || link.label}</span>
+        <span className="sr-only" data-kind={link.kind}>{value || link.label}</span>
         {value && !error ? <CheckIcon aria-hidden="true" /> : null}
       </Popover.Trigger>
       <LinkEditor errorId={errorId} link={link} locked={locked} onClose={() => changeOpen(false)} value={value} />
@@ -338,6 +338,7 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
   const split = launchSplit(draft, rules);
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
   const creatorRecipient = creatorRecipientLabel(draft);
+  const creatorLabel = creatorRecipient ? `${creatorRecipient} keeps` : "You keep";
 
   const available = LAUNCH_VENUES.filter(venue => launchVenueTiers(rules, venue, draft.quote_type).length);
   const { feeTotal, allocationIssues, feeRecipientIssues, curveWarning, poolWarning, feeWarning, warning } = advancedWarnings(form);
@@ -376,10 +377,10 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
               <Field form={form} id={`${ids}-t`} label={`Raise target in ${unit}`} path="graduation_target" suf={<Unit symbol={unit} />} type="money" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "curve_bps")} path="curve_bps" />} htmlFor={`${ids}-curve`} label="Curve allocation">
-              <Field form={form} id={`${ids}-curve`} label="Share of supply on the curve" path="curve_bps" suf="%" type="pct" />
+              <Field form={form} id={`${ids}-curve`} label="Curve allocation (% of supply)" path="curve_bps" suf="%" type="pct" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "pool_bps")} path="pool_bps" />} htmlFor={`${ids}-pool`} label="Pool allocation">
-              <Field form={form} id={`${ids}-pool`} label="Share of supply in the pool" path="pool_bps" suf="%" type="pct" />
+              <Field form={form} id={`${ids}-pool`} label="Pool allocation (% of supply)" path="pool_bps" suf="%" type="pct" />
             </CrField>
           </div>
           <div className={styles.allocation}>
@@ -466,18 +467,18 @@ function AdvancedSection({ form, creatorXAvailable, ids, locked, reset }: Readon
             <CrField
               error={<CrErr message={shown(form, "creator_fee_bps")} path="creator_fee_bps" />}
               htmlFor={`${ids}-you`}
-              label={creatorRecipient ? `${creatorRecipient} keeps` : "You keep"}
+              label={creatorLabel}
             >
-              <Field form={form} id={`${ids}-you`} label="Your share of pool fees" path="creator_fee_bps" suf="%" type="pct" />
+              <Field form={form} id={`${ids}-you`} label={`${creatorLabel} (% of pool fees)`} path="creator_fee_bps" suf="%" type="pct" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "holders_fee_bps")} path="holders_fee_bps" />} htmlFor={`${ids}-hold`} label="Holders">
-              <Field form={form} id={`${ids}-hold`} label="Holders’ share of pool fees" path="holders_fee_bps" suf="%" type="pct" />
+              <Field form={form} id={`${ids}-hold`} label="Holders (% of pool fees)" path="holders_fee_bps" suf="%" type="pct" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "auto_lp_fee_bps")} path="auto_lp_fee_bps" />} htmlFor={`${ids}-lp`} label="Back into the pool">
-              <Field form={form} id={`${ids}-lp`} label="Auto-LP share of pool fees" path="auto_lp_fee_bps" suf="%" type="pct" />
+              <Field form={form} id={`${ids}-lp`} label="Back into the pool (% of fees)" path="auto_lp_fee_bps" suf="%" type="pct" />
             </CrField>
             <CrField error={<CrErr message={shown(form, "burn_fee_bps")} path="burn_fee_bps" />} htmlFor={`${ids}-burn`} label="Burned">
-              <Field form={form} id={`${ids}-burn`} label="Buyback and burn share of pool fees" path="burn_fee_bps" suf="%" type="pct" />
+              <Field form={form} id={`${ids}-burn`} label="Burned (% of pool fees)" path="burn_fee_bps" suf="%" type="pct" />
             </CrField>
             <span className={styles.fieldsLabel}>Adds up to</span>
             <span className={styles.total} data-over={feeTotal !== 10_000 || undefined}>
@@ -530,6 +531,7 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
               variant="segment"
             >
               <PairMark symbol={quoteLabel(quote)} />
+              {quote === draft.quote_type && <CheckIcon aria-hidden="true" className={styles.selectedPair} />}
             </Button>
           ))}
           {rules.quotes.length > shortlist.length ? (
@@ -544,6 +546,7 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
               variant="segment"
             >
               {picked ? <PairMark symbol={quoteLabel(picked)} /> : "More"}
+              {picked && <CheckIcon aria-hidden="true" className={styles.selectedPair} />}
               <ControlChevron />
             </Button>
           ) : null}
@@ -666,15 +669,20 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
   const locked = launchFieldsLocked(state);
   const file = useRef<HTMLInputElement>(null);
   const logo = state.logoPreview ?? state.logoUrl;
+  const logoLabel = state.logoPreview ? "Uploading logo" : logo ? "Replace logo" : "Upload logo (required)";
+  const logoError = shown(form, "logo");
+  const descriptionError = shown(form, "description");
   return (
     <div>
       <div className={styles.identity}>
         <fieldset className={styles.settings} disabled={locked}>
           <div className={`${cx("cr-logo-col")} ${styles.logoCol}`}>
             <IconButton size="touch"
-              aria-label={state.logoPreview ? "Uploading logo" : logo ? "Replace logo" : "Upload logo"}
+              aria-label={logoLabel}
+              aria-describedby={logoError ? "cr-error-logo" : undefined}
+              aria-invalid={Boolean(logoError) || undefined}
               aria-busy={Boolean(state.logoPreview)}
-              title={state.logoPreview ? "Uploading logo" : logo ? "Replace logo" : "Upload logo (required)"}
+              title={logoLabel}
               data-empty={!logo || undefined}
               className={`${cx("cr-logo")} ${styles.logo}`}
               data-f="logo"
@@ -682,7 +690,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               onClick={() => file.current?.click()}
               variant="ghost"
             >
-              {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo</span>}
+              {logo ? <CoinMark draft={draft} logo={logo} size="s112" /> : <span className={styles.uploadLabel}><UploadIcon />Upload logo<span>Required</span></span>}
               {state.logoPreview && <span className={styles.uploading}>Uploading…</span>}
               {logo && !state.logoPreview && <span aria-hidden="true" className={`${cx("cr-logo-badge")} ${styles.upload}`}>
                 <UploadIcon />
@@ -699,7 +707,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
               }}
               ref={file}
             />
-            <CrErr message={shown(form, "logo")} path="logo" />
+            <CrErr message={logoError} path="logo" />
           </div>
           <div className={styles.names}>
             <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">
@@ -724,12 +732,14 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
         </div>
       </div>
       <Collapse id={descriptionId} open={state.descriptionOpen} data-advanced-panel="">
-        <TextArea aria-label="What this coin is" className={styles.about} data-f="description" disabled={locked}
+        <TextArea aria-label="Description" aria-invalid={Boolean(descriptionError) || undefined}
+          aria-describedby={descriptionError ? "cr-error-description" : undefined}
+          className={styles.about} data-f="description" disabled={locked}
           maxLength={LAUNCH_DESCRIPTION_MAX} placeholder="What’s your coin about?" rows={3}
           onBlur={() => launchStore.touch("description")}
           onChange={(event) => edit({ description: event.currentTarget.value })} value={draft.description} />
       </Collapse>
-      {shown(form, "description") && <CrErr message={shown(form, "description")} path="description" />}
+      {descriptionError && <CrErr message={descriptionError} path="description" />}
     </div>
   );
 }

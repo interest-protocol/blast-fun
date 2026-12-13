@@ -37,10 +37,16 @@ for (const frame of ["phone", "desktop"] as const) {
     await field(page, "name").waitFor();
     assert.equal(await page.locator("aside[data-shell-column]").count(), 0);
     assert.ok(await button(page, /^Preview/).isDisabled());
+    await button(page, /^Upload logo .*required/i).getByText("Required").waitFor();
+    for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
+    assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
     for (const symbol of ["SUI", "USDC"]) {
       const pair = settings.getByRole("button", { name: symbol, exact: true });
       assert.equal(await pair.getAttribute("title"), symbol);
-      assert.ok(await pair.locator("svg").isVisible());
+      assert.ok(await pair.locator("span svg").isVisible());
+      const selected = symbol === "SUI";
+      assert.equal(await pair.getAttribute("aria-pressed"), String(selected));
+      assert.equal(await pair.locator(":scope > svg").count(), selected ? 1 : 0, "the current pair also has a checkmark");
       assert.equal(await pair.locator(".sr-only").textContent(), symbol);
     }
     const units = settings.locator('dd [title="SUI"]');
@@ -81,8 +87,19 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(await graduation.getAttribute("aria-expanded"), "true");
     assert.ok(Math.abs((await fees.boundingBox())!.y - before.y) < 2, "opening Fees keeps the tapped row still");
     await visibleAboveBar(field(page, "creator_fee_bps"));
+    for (const path of ["curve_bps", "pool_bps", "creator_fee_bps", "holders_fee_bps", "auto_lp_fee_bps", "burn_fee_bps"]) {
+      const input = field(page, path);
+      const label = await input.evaluate((node: HTMLInputElement) => node.labels?.[0]?.textContent);
+      assert.ok(label && (await input.getAttribute("aria-label"))?.startsWith(label), path);
+    }
     await field(page, "creator_fee_bps").fill("60");
     await field(page, "creator_fee_bps").blur();
+    if (frame === "phone") {
+      await page.setViewportSize({ width: 320, height: 680 });
+      const label = (await settings.getByText("Adds up to", { exact: true }).boundingBox())!;
+      const total = (await settings.getByText("110%", { exact: true }).boundingBox())!;
+      assert.ok(Math.abs(label.y - total.y) < 3, "the fee total stays beside its label");
+    }
     await fees.click();
     assert.match(await fees.innerText(), /110% total/);
     const pool = button(page, /^Pool/);
@@ -211,6 +228,8 @@ test("failed logo upload leaves the draft editable and the requirement visible",
   await page.getByText("Add a logo to launch.").waitFor();
   await action.click();
   await field(page, "logo").and(page.locator(":focus")).waitFor();
+  assert.equal(await field(page, "logo").getAttribute("aria-describedby"), "cr-error-logo");
+  assert.equal(await field(page, "logo").getAttribute("aria-invalid"), "true");
   const hold = Promise.withResolvers<void>();
   await page.route("**/api/social/me/launches/*/logo?*", async route => {
     await hold.promise;

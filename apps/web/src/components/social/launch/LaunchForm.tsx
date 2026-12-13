@@ -88,6 +88,7 @@ export function Field(props: Readonly<{ form: Form; path: string; type: FieldTyp
       placeholder={props.placeholder}
       pre={props.pre}
       precision={props.type === "money" ? launchAmountDecimals(form.state.draft.quote_type) : undefined}
+      required={path === "name" || path === "symbol" || undefined}
       size={props.size ?? "lg"}
       suf={props.suf}
       type={props.type}
