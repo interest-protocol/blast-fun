@@ -59,7 +59,7 @@ export function useLaunchFollows(active: boolean) {
     return followedBuyKeys(data.pages.flatMap(page => withoutTestCoins(page).coins));
   }, [active, data, enabled, read.isError]);
   const limit = keys && data && followingTruncated(data.pages) ? FOLLOWING_PAGE_CAP * FOLLOWING_READ_LIMIT : null;
-  return { keys, limit, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
+  return { keys, limit, following: data?.pages[0]?.following, viewer: viewer.callsign, failed: read.isError || (!enabled && !viewer.sessionPending && active) };
 }
 
 type MarketRead = Readonly<{ data?: Readonly<{ coins: readonly HomeCoin[] }>; isError: boolean }>;

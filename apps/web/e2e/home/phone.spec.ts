@@ -11,6 +11,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
+import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
 import { openHome, stub } from "../lib/home.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -68,6 +69,11 @@ test("phone: Home ignores old lane cookies and remembers a newly chosen lane", a
   await home.page.reload({ waitUntil: "domcontentloaded" });
   await home.row("AUG").waitFor();
   assert.equal(await checkedLane(home.page), "Graduated");
+});
+
+test("phone: publication links, Sell and long presets keep the same two-line launch row", async (t) => {
+  const { page } = await openHome(t, { frame: "phone", path: "/dev/ui/frame/phone-coin-row-states", reducedMotion: true });
+  await assertLaunchRowLayout(page);
 });
 
 test("phone: the holder count fits a narrow row and updates without resizing", async (t) => {
@@ -168,11 +174,11 @@ test("phone: the five navigation icons keep accessible names and Launch opens th
   const home = await openHome(t, { frame: "phone" });
   await home.page.setViewportSize({ width: 320, height: 844 });
   const nav = home.page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("button", { name: "Sign in to your profile", exact: true }).waitFor();
+  await nav.getByRole("button", { name: "Profile menu", exact: true }).waitFor();
   assert.equal((await nav.innerText()).trim(), "", "the bar shows icons without text");
   const controls = nav.getByRole("link").or(nav.getByRole("button"));
   assert.deepEqual(await controls.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label"))),
-    ["Home", "Swap", "Launch a coin", "Search", "Sign in to your profile"]);
+    ["Home", "Swap", "Launch a coin", "Search", "Profile menu"]);
   assert.ok(await controls.evaluateAll((elements) => elements.every((element) => {
     const { width, height } = element.getBoundingClientRect();
     return width >= 44 && height >= 44;
@@ -415,8 +421,11 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
   await row("MOON").first().waitFor();
   await page.setViewportSize({ width: 320, height: 568 });
-  const speaker = page.getByRole("button", { name: "Sound, effects off, music off" });
-  await speaker.click();
+  const profile = page.getByRole("button", { name: "Profile menu" });
+  assert.equal(await page.getByRole("button", { name: /^Sound,/ }).count(), 0);
+  await profile.click();
+  const sound = page.getByRole("menuitem", { name: "Sound", exact: true });
+  await sound.click();
   const sheet = page.getByRole("dialog", { name: "Sound", exact: true });
   const close = sheet.getByRole("button", { name: "Close", exact: true });
   const rewards = sheet.getByRole("switch", { name: "Rewards", exact: true });
@@ -434,8 +443,10 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
-  await speaker.evaluate(node => { if (node !== document.activeElement) throw new Error("Speaker lost focus"); });
-  await speaker.press("Enter");
+  // The dialog returns focus after its exit transition, once the profile button is interactive again.
+  await profile.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Enter");
+  await sound.click();
   await rewards.waitFor();
   assert.equal(await rewards.getAttribute("aria-checked"), "true");
   await close.click();

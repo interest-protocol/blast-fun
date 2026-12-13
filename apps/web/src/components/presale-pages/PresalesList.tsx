@@ -1,5 +1,6 @@
 "use client";
 
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { personName } from "@blast/core/web/format.ts";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { spreadMs } from "#web/lib/query/polling.ts";
@@ -414,7 +415,7 @@ function EmptyPresales({ scope, status, signedIn, watchTotal, showAllHref, onSho
     title = watchTotal === 0 ? "No saved presales yet" : `No ${status} presales in your watchlist`;
     message = watchTotal === 0 ? "Select Add to watchlist on a presale." : null;
   }
-  return <EmptyState action={browseAction} framed title={title}>{message}</EmptyState>;
+  return <EmptyState action={browseAction} framed icon={<HelmetMark />} title={title}>{message}</EmptyState>;
 }
 
 function EmptyPresaleSearch({ search, more, onClear }: Readonly<{ search: string; more: boolean; onClear: () => void }>) {
@@ -423,9 +424,10 @@ function EmptyPresaleSearch({ search, more, onClear }: Readonly<{ search: string
       action={search ? <Button onClick={onClear} size="sm" variant="ghost">Clear search</Button> : null}
       framed
       role="status"
+      icon={<HelmetMark />}
       title={search ? more ? "No matches in loaded presales" : "No matching presales" : "No presales in this view"}
     >
-      {more ? "Load more to search further." : null}
+      {more ? "Load more to search further." : search ? "Try another name or ticker." : "Try another stage."}
     </EmptyState>
   );
 }

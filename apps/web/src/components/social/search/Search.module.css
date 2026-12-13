@@ -113,6 +113,10 @@
   scrollbar-gutter: stable;
 }
 
+.home .people {
+  block-size: min(16rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem));
+}
+
 .home::before {
   display: none;
 }

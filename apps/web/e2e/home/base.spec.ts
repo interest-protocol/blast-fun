@@ -316,10 +316,8 @@ test("phone: the ticker pill is one 36px line, and a coin symbol wraps only when
     const worst = await measure("phone-ticker-worst");
     assert.ok(worst.lines <= 3, `${width}: a large amount leaves room for the ticker`);
     assert.ok(worst.whoCut && worst.lines > 1 && worst.inside, `${width}: the handle gives way first, then the 32-character symbol wraps inside a taller pill`);
-    await page.getByRole("button", { name: "Trade details" }).click();
-    const details = page.getByRole("dialog", { name: "Trade details" });
-    await details.getByText(/9,999,999,999\.5 USDC/).waitFor();
-    await page.keyboard.press("Escape");
+    assert.equal(await page.getByRole("button", { name: "Trade details" }).count(), 0);
+    await page.getByRole("link", { name: /9,999,999,999\.5 USDC/ }).waitFor();
   }
 });
 
@@ -340,6 +338,44 @@ for (const frame of FRAMES) {
     await split.waitFor();
     assert.match(await split.innerText(), /21 buys · 7 sells/);
   });
+
+  for (const following of [0, 4]) {
+    test(`${frame}: Following distinguishes ${following} traders with no buys`, async (t) => {
+      const home = await openHome(t, { frame, signedIn: true });
+      const { page } = home;
+      await page.route("**/api/social/me/home/following*", (route) => {
+        const data = route.request().postDataJSON();
+        if (data.mode !== "coins") return route.fallback();
+        const now = Date.now();
+        return route.fulfill({ json: {
+          mode: "coins", window: data.window, clock_ms: now, as_of: { checkpoint: 1, timestamp_ms: now, lag_ms: 0 },
+          following, coins: [], next_cursor: null, page: 1, pages: 1, total: 0,
+        } });
+      });
+      await home.row("PICO").waitFor();
+      const chip = page.getByRole("group", { name: "Filter launches" }).getByRole("button", { name: "Following" });
+      await chip.click();
+      if (following === 0) {
+        await page.getByText("You’re not following anyone yet").waitFor();
+        await page.getByRole("button", { name: "Find traders" }).click();
+        const sheet = page.getByRole("dialog", { name: "Find traders" });
+        await sheet.getByRole("group", { name: "People" }).waitFor();
+        assert.equal(await sheet.getByRole("group", { name: "Coins" }).count(), 0);
+        await sheet.getByRole("combobox").fill("zzzz");
+        await sheet.getByText("No matching traders").waitFor();
+        await sheet.getByRole("button", { name: "Start over" }).click();
+        await sheet.getByRole("group", { name: "People" }).waitFor();
+        await page.keyboard.press("Escape");
+        await sheet.waitFor({ state: "hidden" });
+        await chip.click();
+      } else {
+        await page.getByText("No recent buys", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "All coins", exact: true }).click();
+      }
+      await home.row("PICO").waitFor();
+      assert.equal(new URL(page.url()).searchParams.has("followBuys"), false);
+    });
+  }
 
   test(`${frame}: Positions and Following toggle independently and clear back to all launches`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
@@ -866,19 +902,10 @@ for (const frame of FRAMES) {
     assert.equal(await ticker.count(), 0, "the newer sell replaces the buy");
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
-      const trigger = home.page.getByRole("button", { name: "Trade details" });
-      await trigger.click();
-      const popover = home.page.getByRole("dialog", { name: "Trade details" });
-      await popover.getByText(details).waitFor();
-      assert.equal(await popover.getByText(/Trade fee/).count(), 0, "a DEX trade with no known fee shows no fee line");
-      await eventually(async () => {
-        const [panel, button] = await Promise.all([popover.boundingBox(), trigger.boundingBox()]);
-        return !!(panel && button && panel.width >= 200 && panel.x >= 0 && panel.x + panel.width <= 320 && panel.y >= button.y + button.height);
-      }, "the trade details are readable below the button on a 320px phone");
-      await popover.getByText(/sold August for 7 SUI/).waitFor();
+      assert.equal(await home.page.getByRole("button", { name: "Trade details" }).count(), 0);
+      assert.equal(await home.page.getByRole("button", { name: /^Sound,/ }).count(), 0);
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
-      assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true);
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
       const slot = await lastSale.boundingBox();
       const timer = home.page.locator("[data-home-live-trade] [data-buy-lifetime]");
@@ -887,11 +914,6 @@ for (const frame of FRAMES) {
       assert.equal(await lastSale.isVisible(), true, "the last trade stays in the ticker after its timer runs out");
       assert.equal(await home.page.locator("[data-home-live-trade] .tk-out").count(), 0, "the 7 SUI line that rolled out does not resurface under the kept trade");
       assert.deepEqual(await lastSale.boundingBox(), slot, "the expired trade keeps its place");
-      assert.equal(await popover.getByText(/sold August for 7 SUI/).isVisible(), true, "an open trade stays readable after the ticker expires");
-      await home.page.keyboard.press("Escape");
-      await popover.waitFor({ state: "hidden" });
-      assert.equal(await trigger.isVisible(), true, "the last trade keeps its details button");
-      assert.equal(await trigger.evaluate((button) => button === document.activeElement), true, "closing the details returns focus to their button");
       const tabs = await home.page.getByRole("tab", { name: "Launches", exact: true }).boundingBox();
       await home.page.getByRole("tab", { name: "Launches", exact: true }).click();
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();

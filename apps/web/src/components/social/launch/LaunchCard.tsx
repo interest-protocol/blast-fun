@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -239,7 +240,10 @@ function PairSearch({ form, onClose, search }: Readonly<{ form: Form; onClose: (
       </FieldGroup>
       <div className={styles.pickerList}>
         {matches.length === 0 ? (
-          <p className={styles.pickerNone} role="status">No coin matches “{query.trim()}”.</p>
+          <EmptyState className={styles.pickerNone} compact icon={<SearchIcon />} role="status" title="No matching coins"
+            action={query.trim() && <Button onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</Button>}>
+            {query.trim() ? null : "Available pairs will appear here."}
+          </EmptyState>
         ) : matches.map((quote) => (
             <Button
               aria-pressed={quote === form.state.draft.quote_type}

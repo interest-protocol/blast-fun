@@ -1,5 +1,7 @@
 "use client";
 
+import { ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { PieIcon } from "#web/components/blast-ui/Icons.tsx";
 import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -107,7 +109,7 @@ export function PositionsList({
   compact = false,
 }: Readonly<{ positions: readonly MePresalePosition[]; hidden: boolean; compact?: boolean; nowMs: number; classes?: ListClasses; claims?: Claims }>) {
   const list = useHoldingSearch(positions, position => `${position.presale.name} ${position.presale.symbol} ${position.presale.presale_id}`, compact ? "claimable-presales" : "presales");
-  if (positions.length === 0) return <EmptyState title="Presales you back appear here" />;
+  if (positions.length === 0) return <EmptyState icon={<PieIcon />} title="Presales you back appear here" action={<ButtonLink href="/presale">Browse presales</ButtonLink>} />;
   return (
     <div className={join(styles.pfList, classes.list)}>
       {list.search}
@@ -136,7 +138,7 @@ export function VestingsList({
   compact = false,
 }: Readonly<{ vestings: readonly MeVesting[]; hidden: boolean; compact?: boolean; nowMs: number; classes?: ListClasses; claims?: Claims }>) {
   const list = useHoldingSearch(vestings, vesting => `${vesting.presale.name} ${vesting.presale.symbol} ${vesting.symbol ?? ""} ${vesting.schedule_id}`, compact ? "claimable-vestings" : "presale-vestings");
-  if (vestings.length === 0) return <EmptyState title="Nothing vesting" />;
+  if (vestings.length === 0) return <EmptyState icon={<PieIcon />} title="Nothing vesting">Your token unlock schedules will appear here.</EmptyState>;
   return (
     <div className={join(styles.pfList, classes.list)}>
       {list.search}

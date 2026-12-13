@@ -1,5 +1,6 @@
 "use client";
 
+import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -116,7 +117,7 @@ export function InviteesList({ callsign, getAccessToken }: Readonly<{
             {people.map((person) => <InviteeRow key={person.id} person={person} />)}
           </ul>
         ) : null}
-        {people.length === 0 && list.isSuccess ? <EmptyState compact title="No invites yet" /> : null}
+        {people.length === 0 && list.isSuccess ? <EmptyState compact icon={<PeopleIcon />} title="No invites yet">Share your invite link to bring a friend to Blast.</EmptyState> : null}
         {list.isError ? (
           <EmptyState
             action={<Button loading={list.isFetching} loadingLabel="Retrying invites" onClick={(event) => void (list.isFetchNextPageError ? loadMore(event.currentTarget) : list.refetch())}>Try again</Button>}
