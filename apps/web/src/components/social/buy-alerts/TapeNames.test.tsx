@@ -211,3 +211,24 @@ test("a fill already waiting when the host mounts is read without waiting for th
     forgetTapeNames();
   }
 });
+
+test("the return lookup asks once per sell, accepts an unnamed result and falls back on an older API", async () => {
+  const { loadTraderName } = await import("./trader-name-read.ts");
+  const calls: string[] = [];
+  const cursor = "150:2:3:0";
+  const enriched = { profile: null, sellReturn: { costAtoms: "100", proceedsAtoms: "300" } };
+  const signal = AbortSignal.timeout(1000);
+  assert.deepEqual(await loadTraderName(cursor, signal, async (url) => {
+    calls.push(String(url));
+    return Response.json(enriched);
+  }, true), enriched);
+  assert.deepEqual(calls, [`/api/social/home/trade/${cursor}/trader?return=1`]);
+  const profile = { callsign: "maya", avatarUrl: null };
+  calls.length = 0;
+  assert.deepEqual(await loadTraderName(cursor, signal, async (url) => {
+    calls.push(String(url));
+    return calls.length === 1 ? new Response("", { status: 400 }) : Response.json(profile);
+  }, true), profile);
+  assert.deepEqual(calls, [`/api/social/home/trade/${cursor}/trader?return=1`, `/api/social/home/trade/${cursor}/trader`]);
+  assert.deepEqual(await loadTraderName(cursor, signal, async () => Response.json({ profile, sellReturn: { costAtoms: "0" } }), true), profile);
+});

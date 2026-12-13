@@ -1,6 +1,6 @@
 "use client";
 
-import { TradeFlash } from "../TradeFlash.tsx";
+import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
 
@@ -26,7 +26,7 @@ import { CoinLinks } from "./CoinLinks.tsx";
 import { HolderChange } from "../HolderCount.tsx";
 import { holdersLabel, holdersText } from "../holder-count-text.ts";
 import { useRankMotion, type RankAnchor } from "../../../use-rank-motion.ts";
-import { missingChange, missingMarketCap, popView, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
+import { missingChange, missingMarketCap, tradeDescription, quickBuyLabel, quickBuyTip, type DesktopCoin, type QuickBuyPress, type QuickBuySetting, type TradePop } from "./coin.ts";
 import styles from "./DesktopCoinCard.module.css";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import tradeStyles from "./DesktopQuickTrade.module.css";
@@ -77,7 +77,7 @@ export function DesktopCoinCard({ coin, quickBuy, quickSell, pinned = false, bus
   return (
     <li className={clsx("gc", styles.card, arrived)} data-list-row={coin.key} data-stat={watch?.key} data-variant={variant} inert={inactive} ref={watch?.ref}>
       <TradeFlash pop={pop} />
-      <Link aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
+      <Link aria-description={tradeDescription(pop)} aria-label={cardLabel(coin)} className={kitSlots.gridLink} href={coin.href} />
       <span className={clsx("gc-b", styles.body)}>
         <CardImage busy={busy} coin={coin} pop={pop ?? null} quickBuy={quickBuy} quickSell={sellAction} onQuickBuy={onQuickBuy} />
         <span className={styles.info}>
@@ -144,7 +144,6 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
   const images = useCoinImages();
   const url = coinLogoUrl(coin.logo, coin.key, images.failed);
   const face = tileFace(coin.key);
-  const bubble = pop ? popView(pop) : null;
   // Enough samples draw the line. Its colour is the producer's (neutral when the line covers another
   // window than the change), else the change's, else the line's own direction.
   const spark = hasSpark(coin.spark) ? coin.spark : null;
@@ -162,7 +161,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
       {spark ? <span aria-hidden="true" className={styles.fade} /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
       {coin.hot ? <HotTag form="card" /> : null}
-      {pop && bubble ? <span aria-hidden="true" className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</span> : null}
+      <TradeBubble pop={pop} />
       <CardActions busy={busy} coin={coin} quickBuy={quickBuy} quickSell={quickSell} onQuickBuy={onQuickBuy} />
     </span>
   );

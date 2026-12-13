@@ -233,7 +233,7 @@ test("profiles build up from the lookup's answers, from the earliest trade they 
   assert.equal(profileAt(seen, B, T0), null);
   // The same answer again changes nothing; an earlier one widens it.
   assert.equal(rememberProfiles(seen, [{ [`${A}:${T0 + 5_000}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }]), seen);
-  const wider = rememberProfiles(seen, [{ [`${A}:${T0}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }]);
+  const wider = rememberProfiles(seen, [{ profiles: { [`${A}:${T0}`]: { callsign: "pilot", avatarUrl: "https://x/a.png" } }, sellReturns: {} }]);
   assert.equal(profileAt(wider, A, T0)?.callsign, "pilot");
 });
 

@@ -6,12 +6,13 @@ import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { traderProfileKey, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { traderProfileKey, type SellReturn, type TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { ActivityAmount, CompactTradeList, CompactTradeRow, Transaction, useTradeInspector, useTradeVisibility, type TradeExplorer, type TradeRowState, type TransactionExplorer } from "./CompactTradeList";
 import { WalletAddress } from "./WalletAddress";
 import { recentTrades } from "./recent-trades";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { recordedTradeUsd } from "../chart/last-trade-usd";
+import { usePublishWalletSellReturns } from "./wallet-trades";
 import { useTraderProfiles } from "./trader-profiles";
 import { Button } from "#web/components/blast-ui/Button.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
@@ -483,20 +484,23 @@ export const TradeList = memo(function TradeList({ rows, availableRows, units, e
     },
     filter ?? ownFilter,
   );
-  const profiles = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows, leaving);
+  const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows, leaving);
+  usePublishWalletSellReturns(sellReturns);
   if (!rows.length) return <EmptyState title={next ? "No trades in this page of activity" : "No trades in the loaded activity"} />;
   return <CompactTradeList visibility={visibility} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
+      sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
       profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
     />}
   </CompactTradeList>;
 });
 
-const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile, ...state }: TradeRowState & Readonly<{
+const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
   row: ActivityRow;
   units: ActivityUnits;
   explorer: TradeExplorer;
   profile: TraderProfile | null;
+  sellReturn?: SellReturn;
 }>) {
   const onInspect = useTradeInspector();
   return <CompactTradeRow
@@ -504,6 +508,7 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ row, units, explorer, prof
     side={row.kind === "curve_sell" || row.kind === "venue_sell" ? "sell" : "buy"}
     trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" onInspect={onInspect} /> : <span>Unknown trader</span>}
     profile={profile}
+    sellReturn={sellReturn}
     wallet={row.actor}
     timestampMs={row.timestampMs}
     tokens={<ActivityAmount amount={row.amounts.meme} fee={row.fees?.meme} {...unitOf(units, "meme")} compact iconOnly onInspect={onInspect} />}

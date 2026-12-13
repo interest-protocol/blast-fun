@@ -45,3 +45,15 @@ test("a trade's URL is one spelling of four bounded numbers, and nothing else", 
   assert.equal(parse(`/api/social/home/trade/${id}`), null, "the suffix is required");
   assert.equal(parse("/api/social/home/trader-profiles"), null, "and the batch route is not this one");
 });
+
+test("return requests are explicit and preserve separate fills at one instant", () => {
+  const first = { ...trader, position: "150:2:1:0" };
+  const second = { ...trader, position: "150:2:2:0" };
+  assert.deepEqual(parse([first, second, first]), [first, second]);
+  assert.equal(parse([{ ...first, position: "150:2:1" }]), null);
+  const url = new URL(tradeTraderPath(first.position, true), "https://blast.fun");
+  assert.equal(url.search, "?return=1");
+  assert.equal(parseTradeTraderRequest(url), first.position);
+  url.searchParams.append("return", "1");
+  assert.equal(parseTradeTraderRequest(url), null);
+});

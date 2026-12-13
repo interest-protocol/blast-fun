@@ -1,3 +1,5 @@
+import type { SellReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { sellReturnLabel } from "../../../sell-return.ts";
 import { atLeastPow10, exactDecimal, exactNumber } from "@blast/core/lib/exact-amount.ts";
 import { readableUsd, readableUsdPrice } from "../../../../../lib/market-format.ts";
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
@@ -87,6 +89,8 @@ export type QuickBuySetting = Readonly<{
 export type TradePop = Readonly<{
   id: number;
   side: "buy" | "sell";
+  sellPosition?: string;
+  sellReturn?: SellReturn;
   expiresAt?: number;
 }> & (Readonly<{ usd: string | number; huge?: boolean }> | Readonly<{ usd: null; quote: string | null }>);
 
@@ -130,6 +134,8 @@ function greenBuy(usd: string | number): boolean {
 export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge"; text: string }> {
   const tier = pop.side === "sell" || pop.usd === null ? "small" : pop.huge ? "huge" : greenBuy(pop.usd) ? "big" : "small";
   const amount = pop.usd === null ? pop.quote : readableUsd(String(pop.usd));
+  // Once a return sits beside the proceeds, a minus on the proceeds looks like a loss.
+  if (pop.side === "sell" && pop.sellPosition) return { tier, text: amount || "Sell" };
   const text = amount ? `${pop.side === "sell" ? "−" : "+"}${amount}` : pop.side === "buy" ? "Buy" : "Sell";
   return { tier, text };
 }
@@ -138,8 +144,9 @@ export function popView(pop: TradePop): Readonly<{ tier: "small" | "big" | "huge
 export function tradeDescription(pop: TradePop | null | undefined): string | undefined {
   if (!pop) return undefined;
   const { text } = popView(pop);
-  if (pop.usd === null && !pop.quote) return text;
-  return (pop.side === "buy" ? "Buy " : "Sell ") + text;
+  const action = pop.usd === null && !pop.quote ? text : (pop.side === "buy" ? "Buy " : "Sell ") + text;
+  const result = pop.side === "sell" && sellReturnLabel(pop.sellReturn);
+  return result ? `${action}, return on tokens sold ${result}` : action;
 }
 
 /**

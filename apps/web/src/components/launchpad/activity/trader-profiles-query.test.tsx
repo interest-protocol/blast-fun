@@ -33,7 +33,7 @@ test("public profile links stay visible during refresh and clear on errors, stal
   function Probe({ launchId, state, rows, leaving }: Readonly<{
     launchId: string; state: ListState<ActivityRow>; rows?: readonly ActivityRow[]; leaving?: ActivityRow;
   }>) {
-    shown = useTraderProfiles(launchId, state, true, rows, leaving);
+    shown = useTraderProfiles(launchId, state, true, rows, leaving).profiles;
     return null;
   }
   const show = async (launchId: string, state = activity, rows?: readonly ActivityRow[], leaving?: ActivityRow) => {
@@ -93,4 +93,62 @@ test("profiles rest at 60 s while the live screen listens and every shown trader
   assert.equal(profilesPollMs(true, [alice, bob], answered), 15_000, "a new trader is asked for on the fast pace");
   assert.equal(profilesPollMs(false, [alice], answered), 15_000);
   assert.equal(profilesPollMs(true, [alice], undefined), 15_000);
+});
+
+test("streamed sells share the tape read before history loads and update on every cursor", async (t) => {
+  const { forgetTapeNames, setTapeNamesEnabled, tapeNamesWanted, wantsSellReturn, learnTapeName } = await import("#web/components/social/buy-alerts/tape-names.ts");
+  const body = classifiedActivityBody("live", { limit: 100 }, 1_790_235_061_630);
+  const page = parseClassifiedActivityPage(COIN_FIXTURE.launchId, body);
+  const sell = page.activity.find((item) => item.kind === "curve_sell")!;
+  const first = { ...sell, amounts: { ...sell.amounts, quote: 300n }, position: "15:0:1:0" };
+  const second = { ...sell, amounts: { ...sell.amounts, quote: 70n }, position: "15:0:2:0" };
+  const gain = { costAtoms: "100", proceedsAtoms: "300" };
+  const loss = { costAtoms: "100", proceedsAtoms: "70" };
+  const requests: Array<(response: Response) => void> = [];
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>((resolve) => requests.push(resolve)));
+  const client = createTestQueryClient();
+  const root = createRoot(dom.document.createElement("div") as unknown as Element);
+  let state = initialList<ActivityRow>();
+  let shown: ReturnType<typeof useTraderProfiles>["sellReturns"] = {};
+  function Probe({ row }: Readonly<{ row: ActivityRow }>) {
+    shown = useTraderProfiles(COIN_FIXTURE.launchId, state, true, [row]).sellReturns;
+    return null;
+  }
+  const show = async (row: ActivityRow) => act(async () => root.render(withQueryClient(client, <Probe row={row} />)));
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  try {
+    await show({ ...first, kind: "venue_sell" });
+    assert.deepEqual(tapeNamesWanted(), []);
+    await show(first);
+    assert.deepEqual(tapeNamesWanted(), [first.position]);
+    assert.ok(wantsSellReturn(first.position));
+    await act(async () => learnTapeName(first.position, { profile: null, sellReturn: gain }));
+    assert.deepEqual(shown, { [first.position]: gain });
+    await show({ ...first, amounts: second.amounts });
+    assert.deepEqual(shown, {}, "a mismatched payment cannot carry the result");
+    await show(second);
+    assert.deepEqual(shown, {}, "a result never follows a wallet to a different sell");
+    assert.deepEqual(tapeNamesWanted(), [second.position]);
+    await act(async () => learnTapeName(second.position, { profile: null, sellReturn: loss }));
+    assert.deepEqual(shown, { [second.position]: loss });
+    await show(first);
+    assert.deepEqual(shown, { [first.position]: gain });
+    assert.deepEqual(tapeNamesWanted(), [], "reuse a cursor the tape has already read");
+    assert.equal(requests.length, 0, "no batch reads for live-only fills");
+    state = afterRefresh(state, { kind: "rows", rows: [first], next: null, provenance: parseInfraProvenance(body.provenance), lagging: false }, activityKey);
+    await show(first);
+    assert.deepEqual(shown, { [first.position]: gain }, "the live result stays until the confirmed read answers");
+    const resolve = requests.shift();
+    assert.ok(resolve);
+    await act(async () => {
+      resolve(Response.json({ profiles: { [`${first.actor}:${first.timestampMs}`]: null }, sellReturns: {} }));
+      await settleQueries(client);
+    });
+    assert.deepEqual(shown, {}, "a confirmed answer withholding the result supersedes the tape");
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    forgetTapeNames();
+  }
 });

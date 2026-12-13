@@ -1,6 +1,6 @@
 "use client";
 
-import { TradeFlash } from "../TradeFlash.tsx";
+import { TradeBubble, TradeFlash } from "../TradeFlash.tsx";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { CoinPostQuantumLink } from "../../../CoinPostQuantumLink.tsx";
@@ -18,7 +18,7 @@ import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
 import { CardBonding, CardHeadline } from "../CardFigures.tsx";
 import { changeTrend } from "../card-figures.ts";
-import { missingChange, missingMarketCap, popView, type TradePop } from "../desktop/coin.ts";
+import { missingChange, missingMarketCap, tradeDescription, type TradePop } from "../desktop/coin.ts";
 import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.tsx";
 import { quickBuyLabel, spokenChange, useBefore, type PhoneCoin, type PhoneQuickBuy } from "./coin.ts";
 import styles from "./PhoneCoinCard.module.css";
@@ -61,7 +61,7 @@ export function PhoneCoinCard({ coin, quickBuy, onQuickBuy, quickSell, pinned = 
   return (
     <div className={clsx("lg-cw", styles.card)} ref={wrap}>
       <TradeFlash pop={pop} />
-      <Link className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
+      <Link aria-description={tradeDescription(pop)} className={clsx(kitSlots.phoneCard, enter === undefined ? "" : clsx(kitSlots.enter, styles.enter))} data-enter={enter} href={coin.href}>
         <CardPicture coin={coin} pop={pop} />
         {coin.progress === null ? null : <CardBonding progress={coin.progress} />}
         <span className={clsx("lg-nm k-name", styles.identity)}>
@@ -125,7 +125,6 @@ function CardActions({ coin, quickBuy, sell, busy, onQuickBuy }: Readonly<{
 function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
   const images = useCoinImages();
   const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
-  const bubble = pop ? popView(pop) : null;
   return (
     <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
       {logo ? (
@@ -137,7 +136,7 @@ function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop |
       ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
-      {pop && bubble ? <i className="hm-pop" data-side={pop.side} data-tier={bubble.tier} key={pop.id}>{bubble.text}</i> : null}
+      <TradeBubble pop={pop} />
     </span>
   );
 }

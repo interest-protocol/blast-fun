@@ -380,6 +380,7 @@ export function desktopBuyOf(buy: PhoneTickerBuy | null): DesktopBuy | null {
     ...(buy.verb === "sold" && { sell: true }),
     ...(buy.details && { details: buy.details }),
     ...(buy.fee && { fee: buy.fee }),
+    ...(buy.verb === "sold" && buy.sellReturn && { sellReturn: buy.sellReturn }),
     coin: { symbol: buy.coin.symbol, name: buy.coin.name, logo: buy.coin.logo, tone: buy.coin.tone, toneKey: buy.coin.toneKey },
     href: buy.coin.href,
     big: buy.big,

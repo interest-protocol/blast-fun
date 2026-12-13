@@ -1,0 +1,16 @@
+.result {
+  display: inline-block;
+  flex: none;
+  padding-inline: .25rem;
+  border-radius: var(--rd-xs);
+  background: var(--chip);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+.result[data-result="gain"] { background: var(--up-soft); color: var(--up); }
+.result[data-result="loss"] { background: var(--down-soft); color: var(--down); }

@@ -283,7 +283,7 @@ export type SeenProfile = Readonly<{ profile: TraderProfile; sinceMs: number }>;
 export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers: readonly unknown[]): ReadonlyMap<string, SeenProfile> {
   let next: Map<string, SeenProfile> | null = null;
   for (const answer of answers) {
-    const parsed = traderProfilesSchema.safeParse(answer);
+    const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);
     if (!parsed.success) continue;
     for (const [key, profile] of Object.entries(parsed.data)) {
       const split = key.lastIndexOf(":");

@@ -545,6 +545,55 @@ test("compact mode preserves the complete durable-link view", () => {
   assert.match(text(html), /Showing the linked event and earlier activity/);
 });
 
+test("recent trades show only a matched curve sell’s return, including two fills by one unnamed wallet at the same time", async (t) => {
+  const state = activity("live");
+  const sell = state.view!.rows.find((item) => item.kind === "curve_sell")!;
+  const rows = [
+    { ...sell, position: "15:0:4:0", amounts: { quote: 300n, meme: 1n } },
+    { ...sell, position: "15:0:3:0", amounts: { quote: 70n, meme: 1n } },
+    { ...sell, position: "15:0:2:0", kind: "venue_sell" as const },
+    { ...sell, position: "15:0:1:0", kind: "curve_buy" as const },
+  ];
+  const shown = { ...state, view: { ...state.view!, rows } };
+  const requests: (readonly TraderProfileRequest[])[] = [];
+  t.mock.method(globalThis, "fetch", async (resource: string) => {
+    const traders = parseTraderProfilesRequest(new URL(resource, "https://blast.fun"), sell.timestampMs);
+    assert.ok(traders);
+    requests.push(traders);
+    return Response.json({
+      profiles: { [`${sell.actor}:${sell.timestampMs}`]: null },
+      sellReturns: {
+        "15:0:4:0": { costAtoms: "100", proceedsAtoms: "300" },
+        "15:0:3:0": { costAtoms: "100", proceedsAtoms: "70" },
+      },
+    });
+  });
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const show = async (activity: ListState<ActivityRow>, confirmedActivity = activity) =>
+    act(async () => root.render(withQueryClient(client, activityElement({ compact: true, activity, confirmedActivity }))));
+  await show(shown);
+  await act(async () => settleQueries(client));
+  assert.deepEqual(requests.map((batch) => batch.flatMap((item) => item.position ?? [])), [["15:0:4:0", "15:0:3:0"]]);
+  const badges = () => [...container.querySelectorAll('[aria-label="Recent trades"] [data-result]')].map((item) => item.textContent);
+  assert.deepEqual(badges(), ["Return on tokens sold 3×", "Return on tokens sold −30%"]);
+  const mismatched = { ...shown, view: { ...shown.view, rows: [{ ...rows[0]!, amounts: { quote: 200n, meme: 1n } }] } };
+  await show(mismatched);
+  assert.deepEqual(badges(), [], "an amount mismatch hides the badge");
+  await show(shown, { ...shown, latest: { kind: "failed", reason: "unreachable" } });
+  assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
+});
+
 test("recent trades link only named event-time profiles and retain wallet identities", () => {
   const state = activity("migrated");
   const row = state.view!.rows.find((row) => row.actor && (row.kind === "venue_buy" || row.kind === "curve_buy"))!;
@@ -552,7 +601,7 @@ test("recent trades link only named event-time profiles and retain wallet identi
   const rows = [row, other];
   const confirmedActivity = { ...state, view: { ...state.view!, rows } };
   const client = createTestQueryClient();
-  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { [`${row.actor}:${row.timestampMs}`]: { callsign: "alice", avatarUrl: "https://example.com/avatar.png" } });
+  client.setQueryData(["trader-profiles", COIN_FIXTURE.launchId, true], { profiles: { [`${row.actor}:${row.timestampMs}`]: { callsign: "alice", avatarUrl: "https://example.com/avatar.png" } }, sellReturns: {} });
   const html = renderToStaticMarkup(withQueryClient(client, activityElement({ compact: true, activity: confirmedActivity, confirmedActivity })));
   client.clear();
   assert.match(html, /href="\/@alice"/);

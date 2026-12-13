@@ -856,3 +856,32 @@ test("a wallet refresh cannot move Grid Buy into a pinned Sell slot", async (t) 
   await render(true, false);
   assert.equal(sells().length, 2);
 });
+
+test("a delayed sell result reaches the matching phone and desktop cards and rows without replaying the fill", async (t) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const sell = { id: 1, side: "sell", usd: "3.08", sellPosition: "150:2:3:0" } as const;
+  const render = (pop: Parameters<typeof DesktopCoinCard>[0]["pop"]) => {
+    const props = { quickBuy: null, onQuickBuy: () => {}, pop };
+    return act(async () => root.render(<>
+      <DesktopCoinCard coin={priced} {...props} />
+      <PhoneCoinCard coin={BOARD_NEW[0]!} {...props} />
+      <DesktopCoinRow coin={priced} lane="new" {...props} />
+      <PhoneCoinRow coin={BOARD_NEW[0]!} lane="new" {...props} />
+    </>));
+  };
+  await render(sell);
+  const bubbles = [...container.querySelectorAll(".hm-pop")];
+  assert.equal(bubbles.length, 2);
+  assert.equal(bubbles[0]?.textContent, "Sold $3.08");
+  assert.equal(container.querySelector("[data-result]"), null);
+  const sellReturn = { costAtoms: "1", proceedsAtoms: "3" };
+  await render({ ...sell, sellReturn });
+  assert.equal(container.querySelectorAll('[data-result="gain"]').length, 4);
+  assert.equal(container.querySelectorAll('a[aria-description*="3×"]').length, 4);
+  assert.deepEqual([...container.querySelectorAll(".hm-pop")], bubbles);
+  await render({ ...sell, id: 2, side: "buy", sellReturn });
+  assert.equal(container.querySelector("[data-result]"), null);
+});

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { SocialFollowingWallets } from "@blast/core/modules/social/contracts/buy-alerts.ts";
-import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import type { SellReturn, TraderProfile, TradeTraderWithReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 
 /**
@@ -45,7 +45,7 @@ export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone:
  * holding a name can tell the difference between "nobody is named" and "names are off". A pinned or
  * snapshotted name has to go when the switch does, and an empty map alone does not say which it is.
  */
-export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; people: ReadonlyMap<string, TapeName>; naming: boolean }>;
+export type TapeNames = Readonly<{ trades: ReadonlyMap<string, TapeName>; people: ReadonlyMap<string, TapeName>; returns?: ReadonlyMap<string, SellReturn>; naming: boolean }>;
 
 /**
  * How long an answer stands before it is read again. A name shown to every viewer must drop soon
@@ -73,7 +73,8 @@ const listeners = new Set<() => void>();
 const wantListeners = new Set<() => void>();
 
 /** The fill on screen now, renewed in place by `expireTapeNames` rather than dropped. */
-let held: Readonly<{ tradeId: string; actor: string }> | null = null;
+type TapeFill = Readonly<{ tradeId: string; actor: string; withReturn: boolean }>;
+let held: TapeFill | null = null;
 
 /** Off until the host says otherwise: nothing is named, and nothing is asked. */
 let naming = false;
@@ -83,9 +84,9 @@ let followed: ReadonlyMap<string, TapeName> = NOBODY;
  * One entry per trade read, `name: null` when nothing names its trader. `atMs` is when it was
  * answered, and `rereading` marks an answer past its window still on screen while it is asked again.
  */
-const looked = new Map<string, Readonly<{ name: TapeName | null; atMs: number; rereading?: true }>>();
+const looked = new Map<string, Readonly<{ name: TapeName | null; sellReturn?: SellReturn; atMs: number; rereading?: true }>>();
 /** Trades the tape has shown and nothing can name, with the time each was asked about. */
-const wanted = new Map<string, Readonly<{ askedFor: number }>>();
+const wanted = new Map<string, Readonly<{ askedFor: number; withReturn: boolean }>>();
 /**
  * Fills the reader did not have yet, so their ask stands for one more turn. Bounded like the rest: a
  * fill that misses twice is settled, so this can only ever hold the fills of one turn's worth of asks.
@@ -98,7 +99,7 @@ let shown: TapeNames = NO_NAMES;
  * rather than waiting for the next fill. One slot: it is only ever the latest fill, and on a quiet
  * tape that fill can sit there for minutes.
  */
-let offered: Readonly<{ tradeId: string; actor: string }> | null = null;
+let offered: TapeFill | null = null;
 
 function nameOf(callsign: string, avatar: string | null): TapeName {
   // A tint of their own, from the callsign: the phone draws no ball at all without one, and a person
@@ -115,8 +116,12 @@ function nameOf(callsign: string, avatar: string | null): TapeName {
 function merged(): TapeNames {
   if (!naming) return NO_NAMES;
   const trades = new Map<string, TapeName>();
-  for (const [tradeId, { name }] of looked) if (name) trades.set(tradeId, name);
-  return { trades, people: followed, naming: true };
+  const returns = new Map<string, SellReturn>();
+  for (const [tradeId, { name, sellReturn }] of looked) {
+    if (name) trades.set(tradeId, name);
+    if (sellReturn) returns.set(tradeId, sellReturn);
+  }
+  return { trades, people: followed, returns, naming: true };
 }
 
 /** True when both maps hold the same people, so a read that changes nothing redraws nothing. */
@@ -131,7 +136,9 @@ function same(a: ReadonlyMap<string, TapeName>, b: ReadonlyMap<string, TapeName>
 
 function republish() {
   const next = merged();
-  if (next.naming === shown.naming && same(next.trades, shown.trades) && same(next.people, shown.people)) return;
+  const sameReturns = next.returns?.size === shown.returns?.size &&
+    (!next.returns || [...next.returns].every(([id, value]) => shown.returns?.get(id) === value));
+  if (sameReturns && next.naming === shown.naming && same(next.trades, shown.trades) && same(next.people, shown.people)) return;
   shown = next;
   for (const listener of listeners) listener();
 }
@@ -172,7 +179,7 @@ export function expireTapeNames(nowMs: number = Date.now(), renewHeld = true): v
     // to re-ask, but it ran on the fill's clock while the answer lapses on its own, which is 0.3-2 s
     // later, so every tick fell inside the window and did nothing. Here there is only one clock.
     if (renewHeld && held !== null && held.tradeId === tradeId && naming) {
-      wantTapeName(tradeId, held.actor, nowMs);
+      wantTapeName(tradeId, held.actor, nowMs, held.withReturn);
       continue;
     }
     looked.delete(tradeId);
@@ -185,8 +192,8 @@ export function expireTapeNames(nowMs: number = Date.now(), renewHeld = true): v
  * The one fill the tape is showing, so its name can be renewed while it is up rather than expiring
  * under the trader's eyes. `null` when the tape shows no fill. Only one is held: the tape shows one.
  */
-export function holdTapeName(tradeId: string | null, actor: string | null = null): void {
-  held = tradeId !== null && actor !== null ? { tradeId, actor } : null;
+export function holdTapeName(tradeId: string | null, actor: string | null = null, withReturn = false): void {
+  held = tradeId !== null && actor !== null ? { tradeId, actor, withReturn } : null;
 }
 
 /**
@@ -221,7 +228,7 @@ export function setTapeNamesEnabled(on: boolean, nowMs: number = Date.now()): vo
   const ask = offered ?? held;
   if (on && ask) {
     offered = null;
-    wantTapeName(ask.tradeId, ask.actor, nowMs);
+    wantTapeName(ask.tradeId, ask.actor, nowMs, ask.withReturn);
   }
 }
 
@@ -268,17 +275,17 @@ export function forgetTapeNames(): void {
 
 /**
  * A fill the tape is showing, by its trade id and the wallet that made it. Nothing happens when that
- * fill's answer still stands, or when the viewer already follows the trader — their own read names
- * them, so no fill of theirs needs asking about. Past its window the fill is asked again and its
+ * fill's answer still stands, or a follow names the trader. A curve sell needs its own read even
+ * for a followed trader because a wallet cannot tell us a fill's return. Past its window the
  * name holds the screen until the answer lands; past the ceiling above it is dropped outright.
  */
-export function wantTapeName(tradeId: string, actor: string, nowMs: number = Date.now()): void {
+export function wantTapeName(tradeId: string, actor: string, nowMs: number = Date.now(), withReturn = false): void {
   if (!naming) {
-    offered = { tradeId, actor };
+    offered = { tradeId, actor, withReturn };
     return;
   }
   dropStale(nowMs);
-  if (followed.has(actor) || wanted.has(tradeId)) return;
+  if ((!withReturn && followed.has(actor)) || wanted.has(tradeId)) return;
   const answer = looked.get(tradeId);
   // Still inside its window: nothing to ask. Past it: ask again, and keep whatever it says meanwhile.
   if (answer) {
@@ -287,9 +294,13 @@ export function wantTapeName(tradeId: string, actor: string, nowMs: number = Dat
   }
   // The trade's id, as the hint carried it: the same value in every tab, so every tab asks the same
   // URL. The trade carries its own time, so there is no clock here for anyone to disagree about.
-  wanted.set(tradeId, { askedFor: nowMs });
+  wanted.set(tradeId, { askedFor: nowMs, withReturn });
   if (wanted.size > WANT_CAP) dropWant(wanted.keys().next().value!);
   for (const listener of wantListeners) listener();
+}
+
+export function wantsSellReturn(tradeId: string): boolean {
+  return wanted.get(tradeId)?.withReturn === true;
 }
 
 /**
@@ -318,10 +329,11 @@ export function tapeNamesWanted(nowMs: number = Date.now()): readonly string[] {
  * What one trade's read answered: a profile names its trader, `null` says nothing does. Both are
  * remembered, so an unnamed fill is not asked about again while it is on screen.
  */
-export function learnTapeName(tradeId: string, profile: TraderProfile | null, nowMs: number = Date.now()): void {
+export function learnTapeName(tradeId: string, answer: TraderProfile | TradeTraderWithReturn | null, nowMs: number = Date.now()): void {
+  const { profile, sellReturn } = answer && "profile" in answer ? answer : { profile: answer, sellReturn: undefined };
   dropWant(tradeId);
   looked.delete(tradeId);
-  looked.set(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, atMs: nowMs });
+  looked.set(tradeId, { name: profile ? nameOf(profile.callsign, profile.avatarUrl) : null, sellReturn, atMs: nowMs });
   while (looked.size > LOOKED_CAP) looked.delete(looked.keys().next().value!);
   republish();
 }

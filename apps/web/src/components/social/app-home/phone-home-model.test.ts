@@ -238,3 +238,14 @@ test("the ticker names each coin once and stops at its limit", () => {
   assert.equal(movers(many).length, TICKER_MOVERS);
   assert.equal(movers(many)[0]?.symbol, `S${TICKER_MOVERS + 3}`, "the biggest rise leads whatever the board order");
 });
+
+test("the ticker shows a return only for the exact curve sell, never another trade by that wallet", () => {
+  const fill = { id: "150:2:3:0", position: "150:2:3:0", expiresAt: 8_000, coin: coin(), atMs: NOW, actor: "0x1234", amount: 12, pay: "SUI", big: false, side: "sell", venue: "blast_curve" } as const;
+  const sellReturn = { costAtoms: "4", proceedsAtoms: "12" };
+  const names = { trades: new Map(), people: new Map(), naming: true, returns: new Map([[fill.position, sellReturn]]) };
+  assert.deepEqual(tickerTrade(fill, names)?.sellReturn, sellReturn);
+  assert.equal(tickerTrade({ ...fill, position: "150:2:4:0" }, names)?.sellReturn, undefined);
+  assert.equal(tickerTrade({ ...fill, position: undefined }, names)?.sellReturn, undefined);
+  assert.equal(tickerTrade({ ...fill, side: "buy" }, names)?.sellReturn, undefined);
+  assert.equal(tickerTrade({ ...fill, venue: "bluefin" }, names)?.sellReturn, undefined);
+});

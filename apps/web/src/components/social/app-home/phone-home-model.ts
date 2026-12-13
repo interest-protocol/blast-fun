@@ -91,6 +91,7 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
   if (!trade) return null;
   const { actor, amount, atMs, big, coin, expiresAt, id, pay, side, venue } = trade;
   const fee = tickerFee(trade);
+  const sellReturn = side === "sell" && venue === "blast_curve" && trade.position ? names.returns?.get(trade.position) : undefined;
   // This fill's own answer first: it was read for this trade at this trade's time, so it is the exact
   // one. Then the people the viewer follows, which names them on their very first fill, before any
   // read lands, and covers a fill the indexer holds no row for.
@@ -109,6 +110,7 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     big,
     details: venue ? `${venueName(venue)} · ${utc(atMs)}` : utc(atMs),
     ...(fee && { fee }),
+    ...(sellReturn && { sellReturn }),
     coin: { symbol: coin.symbol, name: coin.name, href: homeCoinHref(coin as unknown as HomeCoin) ?? coinPagePath(coin.coin_type), logo: coin.icon_url, toneKey: coin.coin_type },
   };
 }

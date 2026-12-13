@@ -10,7 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { normalizeStructTag } = await import("@mysten/sui/utils");
 const { latestHomeTickerTrade, useHomeTradeHistory, useHomeTrades } = await import("./use-home-board.ts");
 const { claimOwnTrade, forgetOwnTrades } = await import("./own-trades.ts");
-const { forgetTapeNames, setTapeNamesEnabled, tapeNamesWanted } = await import("../buy-alerts/tape-names.ts");
+const { forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesWanted, wantsSellReturn } = await import("../buy-alerts/tape-names.ts");
 const { useKeptTrade } = await import("./use-kept-trade.ts");
 
 type History = ReturnType<typeof useHomeTradeHistory>;
@@ -138,6 +138,7 @@ async function mountLive(own?: ReadonlySet<string>) {
   return {
     get latest() { return live.state.latestTrade; },
     get pops() { return live.state.pops.size; },
+    get pop() { return live.state.pops.values().next().value; },
     trade: (fill: ReturnType<typeof cue>) => act(async () => live.onTrade(fill)),
     async close() {
       await act(async () => root.unmount());
@@ -188,8 +189,8 @@ test("a swap cue names nobody: its cursor is the venue's, and no reader holds a 
     // Blast coin's fill arrives on its own and carries the cursor that does resolve.
     assert.deepEqual(tapeNamesWanted(), [], "so nothing is asked, and the trader keeps a short address");
   } finally {
-    forgetTapeNames();
     await home.close();
+    forgetTapeNames();
   }
 });
 
@@ -203,8 +204,56 @@ test("the viewer's own fill never reaches the tape, so nobody is asked who they 
     assert.equal(home.latest, null);
     assert.deepEqual(tapeNamesWanted(), [], "a name is only ever asked for a wallet on screen");
   } finally {
-    forgetTapeNames();
     await home.close();
+    forgetTapeNames();
+  }
+});
+
+test("a curve sell requests its exact fill and a late answer cannot dress a newer sale", async (t) => {
+  const { tabActivityHints } = await import("../home/activity-hints.ts");
+  const socket = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { configurable: true, value: window.WebSocket });
+  t.after(() => socket ? Object.defineProperty(globalThis, "WebSocket", socket) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  const watch = t.mock.method(tabActivityHints()!, "subscribeHints", () => () => {});
+  forgetOwnTrades();
+  forgetTapeNames();
+  setTapeNamesEnabled(true);
+  const home = await mountLive(MINE);
+  try {
+    const receive = watch.mock.calls[0].arguments[0];
+    assert.ok(receive);
+    const sell = (cursor: string, actor = OTHER_ADDRESS) => act(async () => receive({
+      cause: "hint", atMs: Date.now(),
+      trade: {
+        checkpoint: 150, cursor, coinType: coin.coin_type, kind: "trade_sell", venue: "blast_curve",
+        quoteType: SUI_TYPE, quoteAtoms: "300000000", timestampMs: Date.now(), actor,
+      },
+    }));
+    const first = "150:2:3:0";
+    const second = "150:2:4:0";
+    await sell(first);
+    assert.equal(wantsSellReturn(first), true);
+    assert.equal(home.pop?.sellPosition, first);
+    assert.equal(home.pop?.sellReturn, undefined);
+    await sell(second);
+    assert.equal(wantsSellReturn(second), true);
+    const sellReturn = { costAtoms: "100000000", proceedsAtoms: "300000000" };
+    await act(async () => learnTapeName(first, { profile: null, sellReturn }));
+    assert.equal(home.pop?.sellReturn, undefined);
+    assert.equal(home.latest?.position, second);
+    await act(async () => learnTapeName(second, { profile: null, sellReturn }));
+    assert.deepEqual(home.pop?.sellReturn, sellReturn);
+    const own = "150:3:0:0";
+    await sell(own, MINE_ADDRESS);
+    assert.equal(home.latest?.position, second, "own sale stays off the ticker");
+    assert.equal(wantsSellReturn(own), true, "the card still reads its sale");
+    await act(async () => learnTapeName(own, { profile: null, sellReturn }));
+    assert.deepEqual(home.pop?.sellReturn, sellReturn);
+    await act(async () => setTapeNamesEnabled(false));
+    assert.equal(home.pop?.sellReturn, undefined);
+  } finally {
+    await home.close();
+    forgetTapeNames();
   }
 });
 

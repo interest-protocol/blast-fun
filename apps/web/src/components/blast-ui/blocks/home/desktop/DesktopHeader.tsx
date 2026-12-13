@@ -8,6 +8,9 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObjec
 import { HeaderPendingProfile, HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { SellReturn } from "../../../SellReturn.tsx";
+import { sellReturnLabel } from "../../../sell-return.ts";
 import { BuyLifetime, useFocusedBuy } from "../BuyLifetime.tsx";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { LogOutIcon, ProfileIcon, SettingsIcon } from "../../../kit/icons-overlay.tsx";
@@ -37,6 +40,7 @@ export type DesktopBuy = Readonly<{
   sell?: true;
   details?: string;
   fee?: string;
+  sellReturn?: Result;
   coin: Readonly<{
     symbol: string;
     name: string;
@@ -228,13 +232,19 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
   }, [box, pill]);
 }
 
-function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
-  const count = useArrivals(buy.id);
-  const details = [buy.details, buy.fee].filter(Boolean);
-  const half = count % 2 ? "a" : "b";
+function describeTrade(buy: DesktopBuy) {
+  const result = buy.sell && sellReturnLabel(buy.sellReturn);
+  const details = [result && `Return on tokens sold ${result}`, buy.details, buy.fee].filter(Boolean);
   const action = buy.sell
     ? `sold ${buy.coin.name} for ${buy.amount}`
     : `${buy.presale ? `put ${buy.amount} into` : `bought ${buy.amount} of`} ${buy.coin.name}`;
+  return { action, details };
+}
+
+function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: () => void; onFocus: (event: React.FocusEvent<HTMLAnchorElement>) => void }>) {
+  const count = useArrivals(buy.id);
+  const { action, details } = describeTrade(buy);
+  const half = count % 2 ? "a" : "b";
   const token = <>
     <Tile className={kitSlots.tickerCoin} size="xs" src={buy.coin.logo} symbol={buy.coin.symbol} tone={buy.coin.tone} toneKey={buy.coin.toneKey} />
     <b className="tk-t">{buy.coin.symbol}</b>
@@ -267,6 +277,7 @@ function BuyPill({ buy, onBlur, onFocus }: Readonly<{ buy: DesktopBuy; onBlur: (
           <span className="tk-tx"><b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b> sold</span>
           {token}
           <span className="tk-tx">for <b className={clsx("num", styles.sellAmount)}>{buy.amount}</b></span>
+          <SellReturn value={buy.sellReturn} />
         </> : <>
           <span className="tk-tx">
             <b className={clsx("tk-who", styles.who)} key={buy.who.name}>{buy.who.name}</b>{" "}

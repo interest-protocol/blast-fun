@@ -7,7 +7,7 @@ import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-
 import {
   ANSWER_CEILING_MS, ANSWER_TTL_MS, WANT_TTL_MS, holdTapeName, expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, forgetTapeNames,
   learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNames,
-  subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName,
+  subscribeTapeNameWants, tapeNamesNow, tapeNamesWanted, wantTapeName, wantsSellReturn,
 } from "./tape-names.ts";
 
 const MAYA = `0x${"a".repeat(64)}`;
@@ -485,4 +485,23 @@ test("flicking the switch off and on keeps the fill on screen named", (t) => {
   assert.deepEqual(tapeNamesWanted(later), [FILL], "it is asked about instead");
   learnTapeName(FILL, profile("maya"), later);
   assert.equal(tapeNamesNow().trades.get(FILL)?.callsign, "maya", "and the read puts the name back");
+});
+
+test("a followed wallet's sale has a fill-specific return, even if its owner cannot be named", (t) => {
+  naming(t);
+  setFollowedNames([person(MAYA)]);
+  const sellReturn = { costAtoms: "10", proceedsAtoms: "30" };
+  wantTapeName(FILL, MAYA, NOW, true);
+  holdTapeName(FILL, MAYA, true);
+  assert.equal(wantsSellReturn(FILL), true);
+  assert.deepEqual(tapeNamesWanted(NOW), [FILL]);
+  learnTapeName(FILL, { profile: null, sellReturn }, NOW);
+  assert.equal(tapeNamesNow().returns?.get(FILL), sellReturn);
+  assert.equal(tapeNamesNow().returns?.get(fill(2)), undefined);
+  assert.equal(tapeNamesNow().trades.size, 0);
+  assert.equal(wantsSellReturn(FILL), false);
+  expireTapeNames(NOW + ANSWER_TTL_MS);
+  assert.equal(wantsSellReturn(FILL), true);
+  learnTapeName(FILL, { profile: null }, NOW + ANSWER_TTL_MS);
+  assert.equal(tapeNamesNow().returns?.get(FILL), undefined, "a withdrawn result disappears even though the name did not change");
 });
