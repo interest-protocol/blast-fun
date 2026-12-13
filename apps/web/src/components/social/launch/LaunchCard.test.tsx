@@ -70,7 +70,7 @@ test("the one page asks for the picture, the name, the ticker, the links, the pa
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
-  assert.match(text(html), /1B coins made/);
+  assert.match(text(html), /1B Coins made/);
   assert.doesNotMatch(text(html), /Total supply/);
 });
 
@@ -88,7 +88,8 @@ test("Advanced holds every parameter the contracts let a creator choose, and not
 test("the pair row shows two coins and holds the rest behind More, with its own search", () => {
   const html = card(ready());
   assert.match(text(html), /SUI USDC More/);
-  assert.match(html, /placeholder="Search coins"/);
+  assert.match(html, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(html, /placeholder="Search coins"/, "the closed selector takes no space in the form");
 });
 
 test("a pair outside the row keeps its symbol on More", () => {
