@@ -582,25 +582,12 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const pageRanges = useContext(CoinPageRanges);
   const ranges = pageRanges || (phone && coin !== null);
   const [traders, setTraders] = useTradersShown();
-  const { source, quoteUsd, marketCap, unitChoice, geometry } = view;
+  const { source, quoteUsd, marketCap, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
   return <CompactChartFrame head={<>
       <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>
       <div className={styles.compactTools} data-range-tools={ranges || undefined} data-phone-tools={(ranges && phone) || undefined}>
-        {ranges && <Segmented label="Chart range" size={phone ? "touch" : "md"} className={styles.quickRanges} stretch
-          options={[["1h", "1H"], ["24h", "24h"], ["7d", "7D"], ["30d", "30D"], ["all", "All"]] as const}
-          value={view.controls.range}
-          onChange={range => { if (range !== view.controls.range) view.onControls(fitControls({ ...view.controls, range })); }} />}
-        {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
-        <ChartFilters view={view} ranges={ranges} />
-        {!ranges && unitChoice && <Segmented
-          label="Chart unit"
-          className={styles.unitChoice}
-          size="touch"
-          options={[["market-cap", "MCap"], ["price", "Price"]] as const}
-          value={unitChoice.value}
-          onChange={unitChoice.onChange}
-        />}
+        <CompactFilters view={view} ranges={ranges} phone={phone} />
         {/* Held while the bars load, so the row never shifts when they arrive. */}
         {(geometry || loadingBars(view)) && <ChartTradersToggle phone={phone && coin !== null} traders={traders} setTraders={setTraders} />}
       </div>
@@ -608,6 +595,28 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
     <CompactChartBody view={view} traders={traders} />
     <CompactStatus view={view} />
   </CompactChartFrame>;
+}
+
+function CompactFilters({ view, ranges, phone }: Readonly<{
+  view: ChartViewControls; ranges: boolean; phone: boolean;
+}>) {
+  const { unitChoice } = view;
+  return <>
+    {ranges && <Segmented label="Chart range" size={phone ? "touch" : "md"} className={styles.quickRanges} stretch
+      options={[["1h", "1H"], ["24h", "24h"], ["7d", "7D"], ["30d", "30D"], ["all", "All"]] as const}
+      value={view.controls.range}
+      onChange={range => { if (range !== view.controls.range) view.onControls(fitControls({ ...view.controls, range })); }} />}
+    {!ranges && view.controls.range !== "live" && <IntervalButtons controls={view.controls} onControls={view.onControls} />}
+    <ChartFilters view={view} ranges={ranges} />
+    {!ranges && unitChoice && <Segmented
+      label="Chart unit"
+      className={styles.unitChoice}
+      size="touch"
+      options={[["market-cap", "MCap"], ["price", "Price"]] as const}
+      value={unitChoice.value}
+      onChange={unitChoice.onChange}
+    />}
+  </>;
 }
 
 function ChartTradersToggle({ phone, traders, setTraders }: Readonly<{
