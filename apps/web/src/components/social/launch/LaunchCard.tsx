@@ -2,7 +2,7 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 
 import { PayMark } from "#web/components/blast-ui/blocks/trade/PayMark.tsx";
 import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
@@ -615,10 +615,14 @@ export function LaunchCard({
     return () => viewport?.removeEventListener("resize", keepFocusedFieldVisible);
   }, []);
 
+  // Wallet signing is client-only. Keep uncontrolled edits intact on a blocked Enter.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if ((payment.eligible || payment.finish) && !state.sheetOpen) launchPublishAction.get()?.();
+  }
+
   return (
-    <form className={clsx(kitSlots.card, styles.card)} noValidate action={() => {
-      if ((payment.eligible || payment.finish) && !state.sheetOpen) launchPublishAction.get()?.();
-    }}>
+    <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={submit}>
       <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
       {/* Under the row, not inside a pill: three pills share one line, and a
           sentence in the third of them at 390px squeezed the handle to "@l"
