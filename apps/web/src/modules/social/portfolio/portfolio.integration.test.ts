@@ -1009,6 +1009,26 @@ test("empty wallets list no coins so the client can show its empty state", { ski
   });
 });
 
+test("selecting a linked wallet isolates its closed trade from the account total", { skip }, async () => {
+  await withFixture(async ({ admin, getPnl }) => {
+    await seedBasis(admin);
+    await admin.query("DELETE FROM blast_infra_fixture.activity");
+    const roundTrip = (actor: string, sale: string) => [
+      tradeRow("buy", TRADED, "1000000000", "100"),
+      tradeRow("sell", TRADED, "1000000000", sale),
+    ].map((row) => ({ ...row, actor, tx_sender: actor }));
+    await seedChainRead(admin, { activity: [...roundTrip(W.kai, "145"), ...roundTrip(KAI_SECOND_WALLET, "90")] });
+    for (const [wallet, expected] of [[W.kai, "45.00"], [KAI_SECOND_WALLET, "-10.00"], [undefined, "35.00"]] as const) {
+      const result = await getPnl({ authorization: KAI }, wallet ? "?wallet=" + wallet : "");
+      assert.equal(result.status, 200);
+      const body = await result.json();
+      assert.equal(body.wallet, wallet);
+      assert.equal(body.totals.total_usd, expected);
+      assert.equal(body.assets[0].tracked_balance, "0");
+    }
+  });
+});
+
 test("PnL since launch includes outside-venue trades of Blast coins for external wallets, excludes unrelated coins, and gates public reads", { skip }, async () => {
   await withFixture(async ({ admin, getPnl, publicPnl, pnlDown }) => {
     await refused(await getPnl(), 401, "unauthorized");
