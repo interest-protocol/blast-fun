@@ -281,12 +281,14 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   useLayoutEffect(() => { boardRef.current = board; }, [board, boardRef]);
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
-  const [inView, observeRow] = useRowsInView();
-  const viewed = useMemo(() => board && usesPools ? viewedPools(board, inView) : [], [board, usesPools, inView]);
+  const [inView, observeRow] = useRowsInView(usesPools);
+  const viewed = useMemo(() => board && usesPools && inView ? viewedPools(board, inView) : [], [board, usesPools, inView]);
   const poolKey = viewed.join(",");
   // The visible rows need coverage even before the subscription is applied.
   // Readiness for the previous viewport cannot clear an active warning.
-  const source = laneless ? poolKey : followed.join(",");
+  // A refused lane hands prices to the rows. Until the observer reports which
+  // rows are visible, keep the warning rather than restarting the join delay.
+  const source = laneless && inView !== null ? poolKey : followed.join(",");
   const selected = laneless && pools.trackedPools === poolKey;
   const ready = laneless ? selected && pools.poolReady : lanesLive.laneReady;
   const word = useStreamWord(source, live.health, ready, () => void read.refetch({ cancelRefetch: false }));
@@ -482,8 +484,11 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
  * The rows in view, by `data-stat` key: one IntersectionObserver over every row. A lane off screen
  * (another phone page, a hidden grid lane) has none in view.
  */
-export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLElement | null) => (() => void) | undefined] {
-  const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set());
+export function useRowsInView(enabled: boolean): readonly [ReadonlySet<string> | null, (node: HTMLElement | null) => (() => void) | undefined] {
+  // null means visibility is unknown. An empty set means no row is in view.
+  const [keys, setKeys] = useState<ReadonlySet<string> | null>(null);
+  if (!enabled && keys !== null) setKeys(null);
+  const observed = useRef(new Set<Element>());
   const seen = useRef(new Map<Element, string>());
   const observer = useRef<IntersectionObserver | null>(null);
   const publish = useCallback(() => setKeys(new Set(seen.current.values())), []);
@@ -503,15 +508,21 @@ export function useRowsInView(): readonly [ReadonlySet<string>, (node: HTMLEleme
         if (isIntersecting && !seen.current.has(target)) { seen.current.set(target, at); changed = true; }
         if (!isIntersecting && seen.current.delete(target)) changed = true;
       }
-      if (changed) publish();
+      if (changed || !seen.current.size) publish();
     });
     observer.current = watching;
+    observed.current.add(node);
     watching.observe(node);
     return () => {
       watching.unobserve(node);
-      if (seen.current.delete(node)) publish();
+      observed.current.delete(node);
+      if (seen.current.delete(node) || !observed.current.size) publish();
     };
   }, [publish]);
+  useEffect(() => {
+    // No mounted rows means there will be no intersection callback.
+    if (enabled && !observed.current.size) publish();
+  }, [enabled, publish]);
   useEffect(() => () => observer.current?.disconnect(), []);
   return [keys, observe];
 }

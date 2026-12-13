@@ -59,6 +59,33 @@ test("desktop: expired access keeps the warning and a way to reload inside Servi
   await panel.getByRole("button", { name: "Reload" }).waitFor();
 });
 
+test("desktop: the price warning stays yellow while the fallback waits for visible rows", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", reducedMotion: true });
+  await page.addInitScript(() => {
+    // A refused ticket moves Home from lanes to row subscriptions. Hold the
+    // first row report so the test can inspect both sides of that handoff.
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          if (entries.some(({ target }) => target.hasAttribute("data-stat"))) {
+            Reflect.set(window, "__reportRows", () => callback(entries, observer));
+          } else callback(entries, observer);
+        }, options);
+      }
+    };
+  });
+  await page.route("**/api/launchpad/market/ticket", (route) => route.abort());
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const dot = delayedPrices(page);
+  await dot.waitFor();
+  await page.waitForFunction(() => Reflect.has(window, "__reportRows"), undefined, { timeout: 20_000 });
+  await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 500)));
+  assert.ok(await dot.locator('[data-tone="degraded"]').isVisible(), "unmeasured rows are not a recovery");
+  await page.evaluate(() => Reflect.get(window, "__reportRows")());
+  await page.getByRole("button", { name: /Service status: Reconnecting/ }).waitFor();
+  assert.ok(await dot.locator('[data-tone="degraded"]').isVisible());
+});
+
 test("phone: the price dot stays tappable beside the wallet on a narrow screen", async (t) => {
   const { page, row } = await openHome(t, { frame: "phone", theme: "light", signedIn: true, laneMode: "stale" });
   await page.setViewportSize({ width: 320, height: 640 });
