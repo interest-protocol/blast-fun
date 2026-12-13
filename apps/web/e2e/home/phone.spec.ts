@@ -434,7 +434,8 @@ test("phone: Sound keeps its header, separates previews from preferences and res
   assert.equal(await sheet.evaluate(node => node.scrollWidth), await sheet.evaluate(node => node.clientWidth));
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
-  await speaker.evaluate(node => { if (node !== document.activeElement) throw new Error("Speaker lost focus"); });
+  // Base UI restores focus during cleanup after the sheet leaves the DOM.
+  await speaker.and(page.locator(":focus")).waitFor({ timeout: 2_000 });
   await speaker.press("Enter");
   await rewards.waitFor();
   assert.equal(await rewards.getAttribute("aria-checked"), "true");

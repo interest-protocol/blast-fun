@@ -3,12 +3,13 @@
 @media (min-width: 761px) { .phoneTree { display: none; } }
 @media (max-width: 760px) { .wideTree { display: none; } }
 
-/* The receipt occupies the ticker's space while keeping Home's layout reserved. */
-:global([data-blast-ui]:has(.k-toast-dock[data-y-position="top"] [data-sonner-toast]))
-  :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
+/* The desktop ticker lives in the shared header, outside the page's wide tree.
+   Keep the same space reserved on both layouts while the top receipt is visible. */
+:global([data-blast-ui]):has(.receiptDock :global(.k-toast-dock[data-y-position="top"] [data-sonner-toast]))
+  :global([data-home-live-trade]) {
   visibility: hidden;
 }
 
-:global([data-top-receipt]) ~ .history :is(.phoneTree, .wideTree) :global([data-home-live-trade]) {
+.receiptActive :global([data-home-live-trade]) {
   visibility: hidden;
 }

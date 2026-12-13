@@ -12,10 +12,10 @@ to find existing patterns. Import the specific kit module directly.
 | --- | --- |
 | Action or navigation | `KitButton`, `KitButtonLink` from `kit/KitButton.tsx` |
 | Icon action or direction change | `IconButton`, `IconButtonLink`, `FlipButton` from `kit/IconButton.tsx` |
-| On/off or inclusion | `kit/Switch.tsx` or `kit/Checkbox.tsx` |
+| On/off or inclusion | `kit/Switch.tsx` (use `variant="settings"` for adjacent rows) or `kit/Checkbox.tsx` |
 | Text, search or amount | `FieldInput`, `FieldBox` with `FieldBoxInput`, or `AmountField` from `kit/Field.tsx` |
 | Multiline, file, select or native radio | `TextArea`, `FileField`, `SelectField`, `RadioField` from `kit/FormFields.tsx` |
-| Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx` |
+| Single choice or tabs | `Seg` or `SegTabs` from `kit/Seg.tsx`, or `kit/UnderlineTabs.tsx` for text tabs like Home |
 | Overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `KitTooltip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 

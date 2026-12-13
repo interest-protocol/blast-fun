@@ -34,15 +34,20 @@ function HomeReceiptDock() {
   useEffect(() => {
     const outlet = dock.current;
     if (!outlet || CSS.supports("selector(:has(*))")) return;
+    const root = outlet.closest("[data-blast-ui]");
+    if (!root) return;
     const sync = () => {
-      outlet.toggleAttribute("data-top-receipt", Boolean(outlet.querySelector('.k-toast-dock[data-y-position="top"] [data-sonner-toast]')));
+      root.classList.toggle(styles.receiptActive, Boolean(outlet.querySelector('.k-toast-dock[data-y-position="top"] [data-sonner-toast]')));
     };
     const observer = new MutationObserver(sync);
     observer.observe(outlet, { childList: true, subtree: true });
     sync();
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      root.classList.remove(styles.receiptActive);
+    };
   }, []);
-  return <div ref={dock}><KitToaster /></div>;
+  return <div className={styles.receiptDock} ref={dock}><KitToaster /></div>;
 }
 
 /**

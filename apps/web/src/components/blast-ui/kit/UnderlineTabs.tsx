@@ -26,6 +26,7 @@ type Props<T extends string> = Readonly<{
 // The selected word sizes the line, including on the server and while fonts load.
 // Only a change of selection needs geometry. Ref cleanup sees the outgoing line
 // mid-flight, before React removes it, even when the phone replaces its screen.
+/** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
 export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion }: Props<T>) {
   const local = useRef<Frame | null>(null);
   const underline = useCallback((line: HTMLSpanElement | null) => {
