@@ -218,3 +218,24 @@ test("a sale of an unknown amount leaves the realised P&L unknown, never zero", 
   const answer = pnl([row("trade_buy", "100", "100"), row("trade_sell", "0", "60", { coin_amount: null })], "100");
   assert.deepEqual([answer.assets[0].realized_usd, answer.totals.realized_usd, answer.totals.total_usd], [null, null, null]);
 });
+
+test("wallet trades isolate a full exit and the subsequent repurchase, preserving lifetime totals", () => {
+  const rows = [row("trade_buy", "100", "100"), row("trade_sell", "50", "80")];
+  const read = (held: string) => lifetimePnl({ rows, truncated: false }, wallet(held, "1.40"), metadata, NOW, true);
+  assert.deepEqual(read("50").assets[0].open_trade, { invested_usd: "100.00", realized_usd: "30.00" });
+  assert.equal(read("50").totals.total_usd, "50.00");
+  rows.push(row("trade_sell", "50", "65"));
+  const closed = { invested_usd: "100.00", realized_usd: "45.00" };
+  assert.deepEqual(read("0").assets[0].last_closed_trade, closed);
+  rows.push(row("trade_buy", "100", "200"), row("trade_sell", "50", "70"));
+  const next = read("50");
+  assert.deepEqual(next.assets[0].last_closed_trade, closed);
+  assert.deepEqual(next.assets[0].open_trade, { invested_usd: "200.00", realized_usd: "-30.00" });
+  assert.equal(next.totals.total_usd, "-15.00");
+  assert.equal(read("51").assets[0].open_trade, undefined);
+  assert.equal(pnl(rows, "50").assets[0].open_trade, undefined);
+  rows.push(row("trade_sell", "50", "50"));
+  assert.deepEqual(read("0").assets[0].last_closed_trade, { invested_usd: "200.00", realized_usd: "-80.00" });
+  rows.push(row("trade_buy", "1", null));
+  assert.equal(read("1").assets[0].open_trade, undefined);
+});
