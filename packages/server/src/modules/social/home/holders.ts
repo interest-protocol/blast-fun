@@ -355,10 +355,11 @@ async function chainSupplyOf(coin: CoinRow, context: HoldersReadContext): Promis
   return markets[coin.coin_type]?.circulatingSupplyAtoms ?? null;
 }
 
-function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<ReturnType<typeof readHomeBounds>>, context: HoldersReadContext) {
-  if (!context.insights || coin.presale_id || !coin.launch_id || coin.tracked_pool_only) return null;
-  if (context.hiddenKinds.some(kind => kind === "trade_buy" || kind === "trade_sell")) return null;
-  return readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead);
+async function insightsOf(db: ReadableDatabase, coin: CoinRow, bounds: Awaited<ReturnType<typeof readHomeBounds>>, context: HoldersReadContext) {
+  if (!context.insights) return {};
+  if (coin.presale_id || !coin.launch_id || coin.tracked_pool_only) return { insights: null };
+  if (context.hiddenKinds.some(kind => kind === "trade_buy" || kind === "trade_sell")) return { insights: null };
+  return { insights: await readCoinInsights(db, coin, bounds, context.nowMs, context.boundedRead) };
 }
 
 /** The coin's holders with their figures, or `not_found` when Home lists no such coin (`COIN_SQL`). */
@@ -422,7 +423,7 @@ export async function readHomeHolders(db: ReadableDatabase, coinType: string, li
     price_usd: coin.price_usd,
     price_as_of_ms: coin.price_as_of_ms === null ? null : Number(coin.price_as_of_ms),
     holders: positions,
-    ...(context.insights ? { insights } : {}),
+    ...insights,
     as_of: asOf,
   };
 }
