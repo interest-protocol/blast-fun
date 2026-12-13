@@ -3,6 +3,7 @@ import { ChartLastTrade } from "./ChartLastTrade.tsx";
 import { useCandleTrade } from "./chart-trade-context.ts";
 import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import dynamic from "next/dynamic";
+import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SelectField } from "#web/components/blast-ui/TextField.tsx";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { SkeletonBox, SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
@@ -17,7 +18,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useLaunchWallet, useWalletTrades } from "../activity/wallet-trades";
 import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
-import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference } from "./chart-preferences";
@@ -389,6 +390,52 @@ function ChartControlsPanel({ view }: Readonly<{ view: ReturnType<typeof useChar
   );
 }
 
+function PhoneChartFilters({ view, portal }: Readonly<{ view: ChartViewControls; portal: HTMLElement | null }>) {
+  const title = useId();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const { controls, unitChoice } = view;
+  const { range, interval } = controls;
+  return <>
+    <DisclosureButton className={styles.timeframe} size="lg" aria-haspopup="dialog" aria-expanded={open}
+      aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
+      <span>{range === "all" || range === "live" ? RANGE_LABEL[range] : range}</span>
+      <span className={styles.candleSize}>· {interval} candles</span>
+    </DisclosureButton>
+    <Sheet labelledBy={title} open={open} portal={portal} onRequestClose={close} hasCta>
+      <SheetClose onClick={close} />
+      <SheetHeading id={title} title="Chart settings" />
+      <div className={styles.chartSettings}>
+        <fieldset>
+          <legend>Time range</legend>
+          <div className={styles.choices}>
+            {view.livePreset && <Button size="lg" aria-pressed={range === "live"} onClick={() => {
+              if (range !== "live") view.onControls(LIVE_CHART_CONTROLS);
+            }}>Live</Button>}
+            {CHART_RANGES.map(choice => <Button key={choice} size="lg" aria-pressed={range === choice} onClick={() => {
+              if (range !== choice) view.onControls(fitControls({ ...controls, range: choice }));
+            }}>{choice === "all" ? "All history" : RANGE_LABEL[choice].toLowerCase()}</Button>)}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Candle size</legend>
+          <div className={styles.choices}>
+            {rangeIntervals(range).map(choice => <Button key={choice} size="lg" aria-pressed={interval === choice}
+              onClick={() => { if (interval !== choice) view.onControls({ ...controls, interval: choice }); }}>{choice}</Button>)}
+          </div>
+        </fieldset>
+        {unitChoice && <fieldset>
+          <legend>Show</legend>
+          <Segmented label="Chart unit" size="touch" stretch options={[["market-cap", "Market cap"], ["price", "Price"]] as const}
+            value={unitChoice.value} onChange={unitChoice.onChange} />
+        </fieldset>}
+        <ChartLegend view={view} inFilters />
+      </div>
+      <SheetCta><Button size="lg" variant="primary" onClick={close}>Done</Button></SheetCta>
+    </Sheet>
+  </>;
+}
+
 function ChartFilters({ view, ranges, portal }: Readonly<{ view: ChartViewControls; ranges: boolean; portal: HTMLElement | null }>) {
   const { range, interval } = view.controls;
   // Opening focuses the card itself, which the browser does without scrolling; focusing its first field scrolled the page.
@@ -649,8 +696,9 @@ function CompactFilters({ view, ranges, phone, portal }: Readonly<{
   view: ChartViewControls; ranges: boolean; phone: boolean;
 }>) {
   const { unitChoice } = view;
+  if (ranges && phone) return <PhoneChartFilters view={view} portal={portal} />;
   return <>
-    {ranges && <Segmented label="Chart range" size={phone ? "touch" : "md"} className={styles.quickRanges} stretch
+    {ranges && <Segmented label="Chart range" size="md" className={styles.quickRanges} stretch
       options={[["1h", "1H"], ["24h", "24h"], ["7d", "7D"], ["30d", "30D"], ["all", "All"]] as const}
       value={view.controls.range}
       onChange={range => { if (range !== view.controls.range) view.onControls(fitControls({ ...view.controls, range })); }} />}
@@ -786,10 +834,10 @@ function IntervalButtons({ controls, onControls }: Readonly<{ controls: ChartCon
 }
 
 function CompactStatus({ view }: Readonly<{ view: ChartViewControls }>) {
-  const alert = view.geometry ? compactSourceAlert(view) : null;
-  const hint = view.geometry && !alert ? chartHint(view) : null;
+  const delayed = view.geometry && view.sources.some(({ name, section }) => view.shown(name) && isBehind(section));
+  const hint = view.geometry && !delayed ? chartHint(view) : null;
   return <div className={styles.alertSlot} data-plot-status="" role="status">
-    {alert ? <p className={clsx(styles.note, styles.alertCard)}>{alert}</p>
+    {delayed ? <p className={styles.reconnecting}>Prices delayed · Reconnecting…</p>
       : hint ? <p className={clsx(styles.note, styles.alertCard)} data-chart-hint="">{hint}</p> : null}
   </div>;
 }
@@ -820,6 +868,7 @@ function CompactChartBody({ view, traders }: Readonly<{ view: ChartViewControls;
 
 function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
   const { amountsHidden } = useShellPrefs();
+  const autoRecover = useContext(CoinPageRanges);
   const opening = compactOpeningPrice(view);
   const visible = view.sources.filter(({ name }) => view.shown(name));
   const state = `${klineStyles.sized} ${styles.chartEmpty}`;
@@ -827,9 +876,12 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   if (view.missingPriceUnits) return <EmptyState className={state} role="alert" title="Price units couldn’t load.">Reload the page to try again.</EmptyState>;
   if (!visible.length) return <EmptyState className={state} title="No chart series selected.">Open chart filters to show a series.</EmptyState>;
   if (loadingBars(view)) return <CompactPlotLoading />;
-  const delayed = visible.some(({ section }) => section?.state === "stale");
-  if (delayed || visible.some(({ section }) => section?.state === "unavailable" || section === null)) return (
-    <EmptyState className={state} role="alert" title={delayed ? "Price history is delayed." : PRICE_HISTORY_UNAVAILABLE} action={
+  // CoinChart retries transient read errors. A refused request can require a different selection.
+  const delayed = visible.some(({ section }) => section?.state === "stale"
+    || (autoRecover && section?.state === "unavailable" && !section.reason.startsWith("refused:")));
+  if (delayed) return <EmptyState className={state} role="status" title="Reconnecting…" />;
+  if (visible.some(({ section }) => section?.state === "unavailable" || section === null)) return (
+    <EmptyState className={state} role="alert" title={PRICE_HISTORY_UNAVAILABLE} action={
       <Button className={styles.chartRetry} onClick={view.onRefresh} loading={view.pending} loadingLabel="Refreshing price history">Try again</Button>
     }>
       {view.diagnostic && <DiagnosticCode message={view.diagnostic} generic={PRICE_HISTORY_UNAVAILABLE} />}
@@ -854,26 +906,6 @@ const loadingBars = (view: ChartViewControls) => view.sources.some(({ name, sect
 function compactOpeningPrice({ migration, hasPriceUnits, source, controls, shown, sources }: ReturnType<typeof useChartViewControls>) {
   if (migration || !hasPriceUnits || controls.range !== "all" || !shown("curve") || sources[0]?.section?.state !== "empty") return null;
   return source.opening?.price ?? null;
-}
-
-const LAST_UPDATE_TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const LAST_UPDATE_DAY_TIME = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
-/** The first source whose history is delayed or failed, with its Try again; null when every source is current. */
-function compactSourceAlert(view: ReturnType<typeof useChartViewControls>) {
-  const delayed = view.sources.filter(({ section }) => isBehind(section));
-  const alert = delayed.find(({ name }) => name === "venue") ?? delayed[0];
-  if (!alert) return null;
-  // The last checkpoint the delayed source answered for, so the trader knows how old its prices are.
-  const asOf = alert.section && "provenance" in alert.section ? alert.section.provenance?.timestampMs : null;
-  const today = asOf ? new Date(asOf).toDateString() === new Date().toDateString() : true;
-  const since = asOf ? ` Last update ${(today ? LAST_UPDATE_TIME : LAST_UPDATE_DAY_TIME).format(asOf)}.` : "";
-  const problem = alert.section?.state === "stale" ? "price updates delayed." : "price history couldn’t load.";
-  return <>
-    {`${view.label(alert.name)} ${problem}${since}`}{" "}
-    <Button size="sm" variant="ghost" disabled={view.pending} onClick={view.onRefresh}>Try again</Button>
-    {view.diagnostic && <DiagnosticCode message={view.diagnostic} generic={PRICE_HISTORY_UNAVAILABLE} />}
-  </>;
 }
 
 const noTrades = (page: ChartCandlePage) => page.candles.every((candle) => candle.volumeQuote === 0n);

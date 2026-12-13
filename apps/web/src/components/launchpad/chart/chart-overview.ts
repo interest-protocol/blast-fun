@@ -11,6 +11,9 @@ export function overviewInterval(times: readonly number[], source: ChartInterval
   for (const interval of CHART_INTERVALS) {
     if (candleIntervalMs(interval) < candleIntervalMs(source)) continue;
     const count = new Set(times.map(time => candleBucketStart(interval, time))).size;
+    // A full day can hide six four-hour swings. Allow denser bars here only
+    // when the launch still fits at two pixels per candle on the phone.
+    if (interval === "4h" && width <= 500 && count * 2 <= width - 84) return interval;
     // A wide step (notably 4h to 1d) can flatten a short burst into just a few bars.
     if (count < Math.min(20, capacity / 3)) return previous;
     if (count <= capacity) return interval;

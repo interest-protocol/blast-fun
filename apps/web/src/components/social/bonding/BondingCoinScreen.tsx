@@ -715,14 +715,14 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   return <ChartPriceLaunch value={{ poolKey, launchId: page.launchId }}><ChartTradeContext value={context}><ChartMarketCapSupply value={circulatingSupply(view)}>
     <div className={styles.market} {...indexedMarketTiming(page, graduated)}>
       {liveOn ? <LifecycleRefresh lifecycle={live.stats?.lifecycle ?? null} /> : null}
-      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} activity={<>
+      <CoinMarketCards displayedFdv={displayedFdv} graduated={graduated} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={live.stats} chart={chart} moves={moves} activity={<>
           {phone && <CoinChecks view={view} page={page} poolKey={poolKey} expected={expected} />}
           {activity}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata page={page} view={view} details={details} />}
         price={<MarketPrice units={units} read={priceRead} tradeId={tradeId && price && !price.quiet ? price.cursor : null}
           showCurrency={!chart && view.identity.quoteType !== null} changeBps={changeBps} coinType={view.identity.coinType}
-          activity={<><MoveChips chips={moves} />{recent}</>} />}
+          activity={<>{(!phone || !chart) && <MoveChips chips={moves} />}{recent}</>} />}
         foot={<span className={styles.byline}><CreatorByline handle={details?.creatorFeeAssignment?.handleAtAssignment} page={page} />{view.identity.coinType ? <CoinTypeTag coinType={view.identity.coinType} /> : null}</span>} />
     </div>
   </ChartMarketCapSupply></ChartTradeContext></ChartPriceLaunch>;
@@ -823,8 +823,8 @@ function HeaderInfo({ creator, createdAt, description, held }: Readonly<{
 }
 
 /** The chart comes first at every width, the price row as its head; without a chart the price row stands alone. */
-function CoinMarketCards({ displayedFdv, graduated, view, tick, tradeId, stats, streamed, identity, metadata, chart, activity, price, foot }: Readonly<{
-  displayedFdv: string | null; graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
+function CoinMarketCards({ moves, displayedFdv, graduated, view, tick, tradeId, stats, streamed, identity, metadata, chart, activity, price, foot }: Readonly<{
+  moves: readonly MoveChip[]; displayedFdv: string | null; graduated: boolean; view: View; tick: ReturnType<typeof useCoinTrade>["tick"]; tradeId: string | null; stats: LiveCoinStats | null;
   streamed: LiveCoinStats | null; identity: ReactNode; metadata: ReactNode; chart: ReactNode; activity: ReactNode; price: ReactNode; foot: ReactNode;
 }>) {
   const phone = usePhoneLayout();
@@ -842,6 +842,7 @@ function CoinMarketCards({ displayedFdv, graduated, view, tick, tradeId, stats, 
   return <>
     {chart ? <ChartCard head={<CoinChartHeader identity={identity} price={price} showCurrency={view.identity.quoteType !== null} metadata={metadata} />} foot={foot}>
       <CoinPageRanges value>{chart}</CoinPageRanges>
+      {phone && <MoveChips chips={moves} />}
       {overview}
     </ChartCard> : <>{price}{overview}</>}
     {activity}

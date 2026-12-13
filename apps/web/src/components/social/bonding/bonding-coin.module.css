@@ -888,7 +888,8 @@
   .page[data-bonding-coin] .headerDescription, .page[data-bonding-coin] .explorerLabel { display: none; }
   .page[data-bonding-coin] .headerInfo { display: inline-flex; }
   .page[data-bonding-coin] .headerMetadata > :global([data-ui-button]), .page[data-bonding-coin] .headerInfo :global([data-inspect-value]) {
-    background: var(--raised);
+    background: transparent;
+    box-shadow: none;
     --control-radius: 50%;
     border-radius: 50%;
     justify-content: center;
@@ -947,7 +948,7 @@
 @media (max-width: 760px) {
   .page[data-bonding-coin] .terminalHeader {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "identity price" "identity moves" "metadata metadata" "trade unit" "position position";
+    grid-template-areas: "identity price" "metadata metadata" "trade unit" "position position";
     gap: .25rem .375rem;
     padding: .375rem .625rem .625rem;
   }
@@ -959,7 +960,13 @@
   .page[data-bonding-coin] .headerPrice .quote { display: grid; grid-template-columns: auto auto; align-items: baseline; }
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 1.625rem; }
   .page[data-bonding-coin] .headerPrice .quote .priceChange { grid-column: 1 / -1; }
-  .page[data-bonding-coin] .headerPrice .marketPrice .moveChips { grid-area: moves; justify-self: end; font-size: .75rem; }
+  .page[data-bonding-coin] .marketChart .moveChips {
+    display: flex;
+    justify-content: space-between;
+    gap: .5rem;
+    font-variant-numeric: tabular-nums;
+    padding: .875rem .625rem .25rem;
+  }
   .page[data-bonding-coin] .headerPrice .marketPrice > [data-chart-last-trade] { gap: .3125rem; flex-wrap: wrap; }
   .page[data-bonding-coin] .headerPrice .marketPrice > [data-chart-last-trade] > span:first-child:not([data-solid-activity]) {
     position: absolute;
@@ -991,9 +998,12 @@
   .page[data-bonding-coin] .headerExtra .creator button > span:last-child code { font-size: .75rem; }
   .page[data-bonding-coin] .headerExtra .creator button > span:last-child:not(:has(code)) { font-size: .75rem; }
   .page[data-bonding-coin] .headerExtra .creator button > span[aria-hidden] { display: none; }
-  .page[data-bonding-coin] .headerMetadata > :global([data-ui-button]), .page[data-bonding-coin] .mobileDetails > button {
-    background: var(--card);
-    --control-radius: 50%;
+  .page[data-bonding-coin] .headerMetadata > :global([data-ui-button]),
+  .page[data-bonding-coin] .headerMetadata .coinActions > [data-ui-button],
+  .page[data-bonding-coin] .mobileDetails > button {
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink-2);
   }
   .page[data-bonding-coin] .marketChart .marketStats .stats > div { padding: 0; grid-column: auto; }
   .page[data-bonding-coin] .marketChart .marketStats .stats { margin: 0; gap: 1rem .25rem; }
@@ -1031,8 +1041,8 @@
   .page[data-bonding-coin] .stage { font-size: .75rem; padding-inline: .375rem; }
   .page[data-bonding-coin] .headerMetadata > [data-coin-type-tag] { display: none; }
   .page[data-bonding-coin] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
-  .page[data-bonding-coin] .terminalHeader { grid-template-areas: "identity price" "moves moves" "metadata metadata" "trade unit" "position position"; }
-  .page[data-bonding-coin] .terminalHeader .moveChips { justify-content: flex-end; }
+  .page[data-bonding-coin] .terminalHeader .coinName[data-has-symbol] .coinNameText { display: none; }
+  .page[data-bonding-coin] .terminalHeader .mobileCoinSymbol { display: inline; }
   .page[data-bonding-coin] .headerPrice .marketPrice .capPrice { max-inline-size: 8rem; }
 }
 
@@ -1058,9 +1068,11 @@
   color: var(--muted);
   text-transform: uppercase;
 }
-.positionValue { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
+.positionValue { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
 .positionValue strong, .positionValue .priceChange { font-size: 1.875rem; letter-spacing: -.035em; font-weight: 650; line-height: 1.1; }
 .positionCard dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 0; }
+.positionCard dl > :nth-child(2) { text-align: center; }
+.positionCard dl > :last-child { text-align: end; }
 .positionCard dt { font-size: .75rem; color: var(--muted); }
 .positionCard dd { margin: .125rem 0 0; font-size: .875rem; font-weight: 600; }
 .page[data-bonding-coin] .headerPrice .holderLine[aria-hidden] { display: none; }
@@ -1090,8 +1102,13 @@
   .page[data-bonding-coin] .headerPrice { margin-block-start: 2.375rem; }
   .page[data-bonding-coin] .headerPrice .quote strong { font-size: 2.375rem; }
   .page[data-bonding-coin] .details [role="tablist"] { max-width: 25rem; }
+  @container (46rem <= width < 51rem) {
+    .page[data-bonding-coin] .headerPrice .marketPrice .moveChips { flex-basis: 100%; }
+  }
   @container (width < 51rem) {
     .page[data-bonding-coin] .headerMetadata .projectLink { display: none; }
+  }
+  @container (width < 46rem) {
     .page[data-bonding-coin] .headerMetadata .headerExtra:has(.creator) { display: none; }
   }
 }
@@ -1120,38 +1137,53 @@
   .detailsMetadata .coinActions > button, .detailsMetadata .projectLink { min-block-size: 2.75rem; min-inline-size: 2.75rem; }
 }
 @media (max-width: 760px) {
-  .positionCard[data-value-only] { justify-items: center; inline-size: fit-content; padding: .5rem; gap: .125rem; box-shadow: none; }
-  .positionCard[data-value-only] strong { font-size: 1.25rem; }
-  details.positionCard { display: block; margin: 0 .5rem; padding: 0; background: transparent; box-shadow: none; }
-  .positionCard summary {
-    display: grid;
-    justify-items: center;
-    inline-size: fit-content;
-    min-inline-size: 32%;
-    max-inline-size: 100%;
-    padding: .25rem;
-    cursor: pointer;
-    gap: .125rem;
-    font-size: .8125rem;
-    color: var(--muted);
+  .positionCard {
+    margin: 0 .5rem;
+    padding: 0;
+    background: var(--card);
+    box-shadow: none;
+  }
+  details.positionCard { display: block; }
+  .positionCard summary, .positionCard[data-value-only] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .25rem .5rem;
+    padding: .875rem;
     border-radius: var(--r-sm);
+  }
+  .positionCard summary { cursor: pointer; }
+  .positionCard summary > span:first-child, .positionCard[data-value-only] h2 {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: .8125rem;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
   }
   .positionCard summary > span:first-child::after {
     content: "";
-    display: inline-block;
-    inline-size: .375rem;
-    block-size: .375rem;
-    margin: 0 0 .125rem .5rem;
+    inline-size: .4375rem;
+    block-size: .4375rem;
+    margin-inline-end: .25rem;
     border-bottom: 1.5px solid;
     border-right: 1.5px solid;
-    transform: rotate(-45deg);
+    transform: rotate(45deg);
   }
-  .positionCard[open] summary > span:first-child::after { transform: rotate(45deg); }
-  .positionCard summary strong { color: var(--ink); font-size: 1.375rem; letter-spacing: -.025em; }
-  .positionCard summary .priceChange { font-weight: 600; }
+  .positionCard[open] summary > span:first-child::after { transform: rotate(225deg); }
+  .positionCard strong { color: var(--ink); font-size: 1.375rem; letter-spacing: -.025em; }
+  .positionCard summary .priceChange { font-size: .875rem; font-weight: 600; }
   .positionCard summary::-webkit-details-marker { display: none; }
   .positionCard summary:focus-visible { outline: .125rem solid var(--ink); outline-offset: .125rem; }
-  .positionCard dl { padding: .75rem; background: var(--card); border-radius: var(--r-sm); }
+  .positionCard dl {
+    margin-inline: .875rem;
+    padding-block: .75rem .875rem;
+    border-block-start: 1px solid var(--hair);
+  }
   .positionSlot:has([data-coin-position]) + .pressure { margin-block-start: .875rem; }
   .page[data-bonding-coin] .market .checks { background: transparent; padding: 1.25rem 0 .75rem; }
   .page[data-bonding-coin] .market .checksHead h2 { font-size: 1.25rem; }

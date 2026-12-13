@@ -8,7 +8,9 @@ const hours = (count: number) => Array.from({ length: count }, (_, i) => i * hou
 test("a 22-day launch and its tail fit at both widths without counting inactive hours or duplicate pools", () => {
   const times = hours(22 * 24).filter((_, i) => i % 3 !== 2);
   assert.equal(overviewInterval(times, "1h", 1100), "4h");
-  assert.equal(overviewInterval(times, "1h", 390), "1d");
+  assert.equal(overviewInterval(times, "1h", 390), "4h");
+  assert.equal(overviewInterval(times, "1h", 320), "1d", "keep the launch visible when four-hour bars no longer fit");
+  assert.equal(overviewInterval(hours(40 * 24), "4h", 390), "1d");
   const quiet = times.filter((_, i) => i % 10 === 0);
   assert.equal(overviewInterval([...quiet, ...quiet], "1h", 390), "1h");
 });

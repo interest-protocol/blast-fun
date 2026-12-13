@@ -558,3 +558,13 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
   :global([data-coin-trade][data-trade-dock]) .swapPair .amtOut { background: var(--raised); }
   :global([data-coin-trade][data-trade-dock]) .tx { margin-top: 0; }
 }
+
+/* Keep room for the ticker beside the fitted receive amount on narrow coin sheets. */
+@media (max-width: 24rem) {
+  [data-coin-execution] [data-coin-trade] .swapPair .amtOut:not(:has([data-ui-button])) {
+    gap: .375rem;
+    padding-inline: .625rem;
+  }
+  [data-coin-execution] [data-coin-trade] .amtOut .amtRow { gap: .375rem; }
+  [data-coin-execution] [data-coin-trade] .amtOut .amtUnit { flex-shrink: 0; padding-inline: 0; }
+}

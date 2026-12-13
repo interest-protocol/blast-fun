@@ -496,6 +496,48 @@ test("a phone measures a resized trade dock without adding a connection notice",
   assert.equal(callbacks.size, 0, "unmount disconnects every layout observation");
 });
 
+test("phone time control separates history from candle size in a sheet", async (t) => {
+  const original = window.matchMedia;
+  t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
+  const picked: unknown[] = [];
+  const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const controls = { interval: "5m", range: "all" } as const;
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <CoinPageRanges value>
+        <ChartView compact
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
+          onControls={choice => picked.push(choice)} onToggle={() => {}} onRefresh={() => {}} />
+      </CoinPageRanges>
+    </AppRouterContext>));
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Chart range and interval: All history · 5m candles"]');
+    assert.ok(trigger);
+    assert.equal(container.querySelector('[aria-label="Chart range"]'), null);
+    await act(async () => trigger.click());
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "chart settings");
+    assert.equal(trigger.getAttribute("aria-expanded"), "true");
+    const groups = [...sheet.querySelectorAll("fieldset")];
+    assert.deepEqual(groups.map(group => group.querySelector("legend")?.textContent), ["Time range", "Candle size"]);
+    const choice = (group: number, label: string) => [...groups[group]!.querySelectorAll("button")].find(button => button.textContent === label)!;
+    assert.equal(choice(0, "All history").getAttribute("aria-pressed"), "true");
+    assert.equal(choice(1, "5m").getAttribute("aria-pressed"), "true");
+    await act(async () => choice(1, "4h").click());
+    assert.deepEqual(picked, [{ range: "all", interval: "4h" }]);
+    const done = [...sheet.querySelectorAll("button")].find(button => button.textContent === "Done")!;
+    await act(async () => done.click());
+    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 test("the Coin chart moves its existing plot in and out of full screen and can unmount there", async () => {
   const { CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
   const controls = { interval: "5m", range: "all" } as const;

@@ -189,7 +189,7 @@ for (const { title, scenario } of cases) {
     if (scenario === "expiredSeed") {
       const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "inspectable history");
       assert.ok(requested > 0);
-      assert.match(container.textContent ?? "", /updates delayed/);
+      assert.match(container.textContent ?? "", /Reconnecting/);
       assert.equal(container.querySelector("[data-latest-bar]"), null);
       await act(async () => { gate.resolve(); await new Promise(resolve => setImmediate(resolve)); });
       assert.equal(container.querySelector("[data-latest-bar]"), null);
@@ -198,9 +198,8 @@ for (const { title, scenario } of cases) {
       return;
     }
     if (scenario === "staleSeed") {
-      assert.equal(requested, 0, "stale data does not judge the range");
-      const refresh = await waitFor(() => [...container.querySelectorAll("button")].find(button => button.textContent === "Try again" || button.textContent === "Refresh chart"), "chart recovery");
-      await act(async () => refresh.click());
+      assert.doesNotMatch(container.textContent ?? "", /Try again|Last update/);
+      await waitFor(() => requested > 0, "delayed history recovers without a click", 2_000);
     }
     await waitFor(() => requested, "automatic wider range", 2_000);
     if (resizing) {

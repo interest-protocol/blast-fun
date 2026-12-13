@@ -984,7 +984,21 @@
 @media (max-width: 760px) {
   .shell:has(:global([data-coin-page])) { --shell-page-inline: .5rem; }
   .shell:has(:global([data-coin-page])) .main { padding-inline: var(--shell-page-inline); }
+  /* Keep the tap areas, with just the wallet amount on a filled surface. */
+  .shell:has([data-bonding-coin]) .topbar :is(.nb[data-ui-size], .topbarAvatar) {
+    background: transparent;
+    box-shadow: none;
+  }
+  .shell:has([data-bonding-coin]) .topbar .nb[data-ui-size] { margin-inline: 0 .5rem; }
+  .shell:has([data-bonding-coin]) .topbar .headerActions { margin-inline-start: 0; }
+  .shell:has([data-bonding-coin]) .topbar > .accountBalance { margin-inline-end: .5rem; }
+  .shell:has([data-bonding-coin]) .topbar .headerAccount { column-gap: .5rem; }
+  .shell:has([data-bonding-coin]) .topbar .accountBalance { border-radius: var(--r-button); }
 }
+
+/* Keep the generated identity plain in the compact account button. The profile still shows the card frame. */
+.shell:has([data-bonding-coin]) :is(.topbarAvatar, header [aria-label="Account"]) [data-card-edition] > [data-avatar="generated"] { clip-path: none; }
+.shell:has([data-bonding-coin]) :is(.topbarAvatar, header [aria-label="Account"]) [data-avatar="generated"] + img { display: none; }
 
 .headerActions {
   --header-action-height: 2.25rem;

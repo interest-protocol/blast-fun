@@ -330,7 +330,7 @@
   .chart[data-compact-chart] { --kline-grow: clamp(0rem, 100dvh - 60rem, 14rem); }
 }
 /*
- * A phone's chart is the screen less the rows around it and the safe areas, from 360 px to 520 px; the
+ * A phone's chart is the screen less the rows around it and the safe areas, up to 520 px; the
  * price pane takes the change from its 428 px plot (kline-model `plotHeightFor`). `--coin-chart-chrome`
  * is those rows at a 390 px phone (368 px at its 16 px root): 234 px above the plot on a bonding coin (the
  * shell header, the back row with the balance, the coin's row, the price row), the 52 px controls row under
@@ -344,7 +344,7 @@
   .chart[data-compact-chart] {
     --coin-chart-chrome: 23rem;
     /* Leave a gap above the dock. A very short screen can still scroll to the controls. */
-    --coin-chart-dock-grow: calc(clamp(20rem, 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
+    --coin-chart-dock-grow: calc(clamp(220px, 100svh - var(--coin-chart-dock-chrome) - var(--coin-chart-dock-gap, .5rem), 520px) - 428px);
     --kline-grow: var(--coin-chart-dock-grow, calc(clamp(min(360px, 100svh - 6rem), 100svh - var(--coin-chart-chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 520px) - 428px));
   }
   :global([data-bonding-coin]) .chart[data-compact-chart] > .compactHead { order: 1; }
@@ -389,14 +389,9 @@
 .chart[data-compact-chart]:has([data-phone-tools]) { grid-template-columns: minmax(0, 1fr); }
 .chart:has([data-phone-tools]) .alertCard { box-sizing: border-box; inline-size: 100%; justify-content: space-between; }
 .chart:has([data-phone-tools]) .alertCard button { min-block-size: 44px; }
-.compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] { gap: 0; grid-auto-columns: minmax(0, 1fr); }
-.compactTools[data-phone-tools] .quickRanges[data-size][data-stretch] button { padding-inline: .125rem; min-inline-size: 0; }
 .compactTools[data-phone-tools] .phoneTraders[data-ui-button] { padding-inline: 0; inline-size: 44px; }
-.compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { flex: none; padding-inline: 0; }
-.compactTools[data-phone-tools] .filterTrigger [data-ui-label] { white-space: nowrap; justify-content: center; }
-.compactTools[data-phone-tools] .quickRanges { flex: 1 1 0; min-inline-size: 0; }
 .quickRanges button { padding-inline: .125rem; font-size: .8125rem; }
-.compactTools[data-phone-tools] .phoneTraders, .compactTools[data-phone-tools] .filterTrigger {
+.compactTools[data-phone-tools] .phoneTraders {
   --control-pad-start: 0;
   --control-pad-end: 0;
   min-inline-size: 44px;
@@ -435,7 +430,6 @@
 .compactTools[data-phone-tools] .expand[data-ui-button] { inline-size: 44px; min-block-size: 44px; }
 
 @container (width < 23rem) {
-  .compactTools[data-phone-tools] .filterTrigger[data-ui-disclosure] { gap: .125rem; }
   .compactHead .compactTools[data-phone-tools] { gap: 0; }
 }
 
@@ -461,3 +455,37 @@
 }
 .fullChart .plotStage:has(.alertSlot:not(:empty)) { --full-chart-chrome: 12rem; }
 .fullChart .compactHead { padding-inline: .5rem; }
+
+.compactTools[data-phone-tools] .timeframe[data-ui-disclosure] {
+  margin-inline-end: auto;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  flex-shrink: 1;
+  font-variant-numeric: tabular-nums;
+}
+.timeframe [data-ui-label] { display: flex; flex-wrap: wrap; gap: 0 .375rem; align-items: baseline; }
+.candleSize { font-size: .8125rem; color: var(--ink-2); font-weight: 500; }
+.reconnecting { margin: 0; padding-inline: .5rem; color: var(--ink-2); font-size: .8125rem; line-height: 1.5; }
+.chartSettings { display: grid; gap: 1.25rem; margin-block-start: .5rem; }
+.chartSettings fieldset { margin: 0; border: 0; padding: 0; min-inline-size: 0; }
+.chartSettings legend { padding: 0; margin-block-end: .625rem; font-size: .875rem; font-weight: 600; }
+.chartSettings .legend { gap: .75rem; }
+.choices { display: grid; gap: .5rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.choices:has(> :last-child:nth-child(6)), .choices:has(> :last-child:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.choices:has(> :last-child:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choices button[data-ui-button] {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding-inline: .125rem;
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.choices:first-of-type > :last-child:nth-child(7) { grid-column: span 2; }
+.chartSettings .choices [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); font-weight: 650; }
+
+@media (max-height: 41rem) {
+  .chartSettings { margin-block-start: 0; gap: .75rem; }
+  .chartSettings legend { margin-block-end: .375rem; }
+  .chartSettings .choices button[data-ui-button] { --control-height: max(44px, 2.75rem); }
+  [role="dialog"]:has(> .chartSettings) { gap: .875rem; }
+}

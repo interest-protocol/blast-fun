@@ -315,12 +315,12 @@ const FEW_BARS_SPACE = 24;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest
- * at the right with 12 px to spare. Dense histories start at 4 px on phones and 5 px on wider plots;
+ * at the right with 12 px to spare. A phone overview can fit at 2 px per bar. Beyond that, start at 4 px on phones and 5 px on wider plots;
  * older bars remain available by scrolling or zooming out. A few bars widen up to
  * `FEW_BARS_SPACE` and sit in the middle, so two weekly candles do not hide against the axis.
  */
 export function barFit(plot: number, count: number): Readonly<{ space: number; offset: number }> {
-  const minimum = plot <= 500 ? 4 : 5;
+  const minimum = plot <= 500 ? (count * 2 <= plot - 12 ? 2 : 4) : 5;
   const space = Math.max(minimum, Math.min(12, (plot - 12) / count));
   if (space < 12) return { space, offset: 12 };
   const wide = Math.min(FEW_BARS_SPACE, (plot - 12) / count);

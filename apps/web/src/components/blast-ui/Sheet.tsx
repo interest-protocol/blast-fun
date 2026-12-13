@@ -75,6 +75,8 @@ export type SheetProps = Readonly<{
   hasCta?: boolean;
   /** The sheet's content holds a `SheetDock` (OA-24): the sheet's bottom edge is the dock's. */
   hasDock?: boolean;
+  /** Keep nested sheets inside an existing modal in the browser top layer. */
+  portal?: HTMLElement | null;
   /** Extra classes for the sheet box. */
   className?: string;
   children: ReactNode;
@@ -287,7 +289,7 @@ function LiveSheet(props: SheetProps) {
   if (!mounted) return null;
   return (
     <Dialog.Root disablePointerDismissal modal="trap-focus" onOpenChange={onOpenChange} open={open}>
-      <Dialog.Portal container={container}>
+      <Dialog.Portal container={props.portal ?? container}>
         <Dialog.Viewport
           className={styles.scrim}
           // Closing, it is no longer a layer: presses go through to the sheet under it.
