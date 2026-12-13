@@ -171,9 +171,9 @@ test("Invites shares the owner’s referral link and loads people and receipts i
   assert.deepEqual(copied, [expectedLink, expectedLink]);
   t.mock.method(navigator.clipboard, "writeText", async () => { throw new DOMException("Denied", "NotAllowedError"); });
   await act(async () => copy.click());
-  const copyError = await waitFor(() => [...container.querySelectorAll(".err-code")].find((code) =>
-    code.textContent?.includes("request_failed")), "clipboard error to show its support code");
-  assert.match(copyError.parentElement!.textContent!, /Copying is blocked here/);
+  const copyError = await waitFor(() => [...container.querySelectorAll("[data-sonner-toast]")].find((row) =>
+    row.textContent?.includes("Copying is blocked here. Select the link instead.")), "copy failure to offer an alternative");
+  assert.doesNotMatch(copyError.textContent!, /Code:|request_failed/);
   assert.equal(copy.getAttribute("aria-label"), "Copy invite link");
 
   Object.defineProperty(navigator, "share", {
@@ -181,9 +181,9 @@ test("Invites shares the owner’s referral link and loads people and receipts i
     value: async () => { throw new DOMException("Denied", "NotAllowedError"); },
   });
   await act(async () => share.click());
-  const shareError = await waitFor(() => [...container.querySelectorAll(".err-code")].find((code) =>
-    code.textContent?.includes("SHARE_UNAVAILABLE")), "share error to show its support code");
-  assert.match(shareError.parentElement!.textContent!, /Sharing is blocked here/);
+  const shareError = await waitFor(() => [...container.querySelectorAll("[data-sonner-toast]")].find((row) =>
+    row.textContent?.includes("Sharing is blocked here. Copy the link instead.")), "share failure to offer an alternative");
+  assert.doesNotMatch(shareError.textContent!, /Code:|SHARE_UNAVAILABLE/);
   referralCode = null;
   await act(async () => {
     await client.refetchQueries({ queryKey: queryKeys.me.referralLink("kai_9") });
