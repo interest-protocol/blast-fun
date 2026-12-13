@@ -65,7 +65,7 @@ function useRowSell(coin: PhoneCoin, control?: QuickSellControl) {
   if (sell) return <span className={styles.sell}><PortfolioSell card compact name={coin.name} {...sell} /></span>;
   if (!reserved) return null;
   return <span className={styles.sell} inert key="reserved">
-    <PortfolioSell card compact disabled name={coin.name} onSell={() => {}} />
+    <PortfolioSell card compact name={coin.name} onSell={() => {}} />
   </span>;
 }
 
