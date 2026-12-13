@@ -218,3 +218,14 @@ Two more things that step does that are easy to misread:
   whole `--log-failed` output: that run failed twice, on the React diagnostics
   *and* on `custom-properties.test.ts`, and either failure alone looks like the
   whole story.
+
+## Running the checks
+
+Run react-doctor with CI's own flags (`--no-parallel --no-supply-chain
+--no-telemetry`); without them the verdict differs, so a clean local run proves
+nothing about the gate.
+
+The `deep-review` label does not request a review. Comment `@coderabbitai full
+review` once the head is final; a push while it runs cancels it. When the quota is
+spent, say so in the PR and move on — a red `Deep review` from an exhausted
+allowance is skipped, never waited on (Jose, 2026-12-13).
