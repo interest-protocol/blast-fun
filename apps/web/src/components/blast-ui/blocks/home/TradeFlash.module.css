@@ -1,4 +1,5 @@
-.flash {
+/* Override the kit's relative stacking for direct children of a lane row. */
+[data-blast-ui] .flash.flash[data-home-trade-flash] {
   --trade-color: var(--c-up, var(--up));
   position: absolute;
   inset: 0;
@@ -9,7 +10,7 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trade-color) 70%, transparent);
 }
 
-.flash[data-home-trade-flash="sell"] { --trade-color: var(--c-down, var(--down)); }
+[data-blast-ui] .flash.flash[data-home-trade-flash="sell"] { --trade-color: var(--c-down, var(--down)); }
 
 @media (prefers-reduced-motion: no-preference) {
   .flash { animation: tradeFade 1s ease-out both; }

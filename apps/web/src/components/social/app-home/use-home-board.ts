@@ -12,7 +12,7 @@ import type { ActivityTradeFees } from "@blast/core/modules/live/hint-frames.ts"
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { isVenue, type ActivityVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
-import { CORE_COINS, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { CORE_COINS, coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
@@ -380,7 +380,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     }, Math.max(0, nextExpiry - Date.now()));
     return () => window.clearTimeout(timer);
   }, [nextExpiry]);
-  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, physical = false, indexed = false }: Readonly<{
+  const push = (row: TickerCoin, { cursor, side, atMs, venue, fees, usd, quoteType, quoteAtoms, actor, swap = false, physical = false, indexed = false }: Readonly<{
     cursor: string;
     side: MarketTradeCue["side"];
     atMs: number;
@@ -390,6 +390,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     quoteType?: string;
     quoteAtoms?: string;
     actor?: string;
+    swap?: boolean;
     physical?: boolean;
     /**
      * This fill came from an activity hint, so the indexer holds a row at `cursor` and the trader can
@@ -408,7 +409,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
       claimOwn: (tx) => takeOwnTrade(row.coin_type, side, tx),
     });
 
-    const quote = quoteType ? createQuoteOf(quoteType) : null;
+    const quote = quoteType ? createQuoteOf(quoteType) ?? (swap ? coreCoin(quoteType) : null) : null;
     const amount = quote && quoteAtoms ? Number(quoteAtoms) / 10 ** quote.decimals : 0;
     const position = physical && indexed ? cursor : undefined;
     const tickerTrade: HomeTickerTrade | null = !actorOnly && quote && amount > 0 && Number.isFinite(amount)
@@ -467,7 +468,7 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
     const venue = trade.pool_key?.split(":", 1)[0];
     if (row) push(row, {
       ...trade, atMs: trade.timestamp_ms, venue: venue && isVenue(venue) ? venue : undefined,
-      quoteType: trade.quote_type, quoteAtoms: trade.quote_atoms, physical: true,
+      quoteType: trade.quote_type, quoteAtoms: trade.quote_atoms, swap: trade.source === "coin_swap", physical: true,
     });
   };
   return { state: { ...state, latestTrade }, onTrade };

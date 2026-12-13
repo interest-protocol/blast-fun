@@ -247,6 +247,10 @@ test("the Home header follows DEEP off-board without stealing a visible row's fl
     assert.equal(board.state.latestTrade?.id, next.cursor);
     await act(async () => request.listener.tradeCue!({ ...buy, cursor: "52:1:0:0", actor: MINE_ADDRESS }));
     assert.equal(board.state.latestTrade?.id, next.cursor);
+    const cetus = INDEXED_POOL_COINS.find((c) => c.symbol === "CETUS")!.coinType;
+    await act(async () => request.listener.tradeCue!({ ...buy, cursor: "53:1:0:0", quote_type: cetus }));
+    assert.equal(board.state.latestTrade?.pay, "CETUS");
+    assert.equal(board.state.latestTrade?.amount, 0.4);
   } finally {
     await act(async () => root.unmount());
   }
