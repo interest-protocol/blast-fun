@@ -738,8 +738,9 @@ function useLaunchFunding({ state, rules }: Form) {
   const balance = useWalletCoinBalance(selfAddress, SUI_COIN_TYPE, check);
   if (!check || !selfAddress) return null;
   if (balance.status === "unavailable") {
+    if (balance.retrying) return { pending: true, short: false, reason: "Checking SUI balance…", retry: null };
     const reason = balance.retry
-      ? diagnosticMessage("Couldn’t check your SUI balance.", { code: balance.code })
+      ? diagnosticMessage("Couldn’t check your SUI balance.", { code: balance.code, requestId: balance.requestId })
       : "Verify your selected wallet to check your SUI balance.";
     return { pending: false, short: false, reason, retry: balance.retry };
   }

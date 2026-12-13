@@ -78,8 +78,9 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   let hold: Promise<void> | undefined;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const coin = new URL(String(input), "https://blast.fun").searchParams.get("balance_coin");
-    if (coin !== SUI_COIN_TYPE || atoms === null) return Response.json({ error: { code: "not_found" } }, { status: 404 });
+    if (coin !== SUI_COIN_TYPE) return Response.json({ error: { code: "not_found" } }, { status: 404 });
     await hold;
+    if (atoms === null) return Response.json({ error: { code: "not_found" } }, { status: 404, headers: { "x-request-id": "balance-test" } });
     return Response.json({ address, coin_type: coin, atoms, as_of_ms: ++reads });
   });
   const token = async () => "token";
@@ -141,6 +142,20 @@ test("standard Launch checks the selected wallet, rechecks a top-up and includes
   atoms = "0";
   await recheck();
   assert.equal(button().disabled, true);
+  assert.match(container.textContent!, /Add 2 SUI to cover/);
+  atoms = null;
+  await recheck();
+  assert.match(container.querySelector(".err-code")!.textContent!, /Reference: balance-test/);
+  const retryRead = Promise.withResolvers<void>();
+  hold = retryRead.promise;
+  atoms = "0";
+  const failedRetry = control("Recheck balance");
+  await press("Recheck balance");
+  await waitFor(() => failedRetry.getAttribute("aria-busy") === "true", "retry after a failed refresh stays busy");
+  assert.equal(failedRetry.getAttribute("aria-disabled"), "true");
+  assert.equal(button().disabled, true);
+  retryRead.resolve();
+  await act(async () => settleQueries(client));
   assert.match(container.textContent!, /Add 2 SUI to cover/);
   await show({ selectPostQuantum: true });
   assert.doesNotMatch(container.textContent!, /gas reserve/);
