@@ -7,22 +7,30 @@ import { addExact, compareExact, exactDecimal, exactText, shiftExact, type Exact
  * checked against. A quote coin can move 40% in an hour, and the price now is
  * whatever the last trade said: setting a launch's size from it hands the
  * creator a target that was wrong the moment they typed it, and they cannot
- * tell, because the dollar figure looked right. The middle price needs half
- * the window to move, so a spike has to last that long to count.
+ * tell, because the dollar figure looked right.
+ *
+ * **Weighted by time, not by how often a price printed.** Each price counts
+ * for as long as it stood — until the next point — and the middle is the price
+ * the window spent half its time at or below. Counting prices instead would
+ * hand the window to whoever traded most: a coin quiet for 21 hours at $1 and
+ * then pumped for 3 prints every bucket, so a count puts 36 prices at $2
+ * against one at $1 and calls $2 the day's middle. By time, $1 stood for 21 of
+ * 24 hours and is the answer. That is the whole point — a creator raising in a
+ * quiet coin must not be able to pump it for an afternoon and have the day's
+ * middle follow.
  *
  * **The middle, never the mean.** One print at ten times the price moves a
- * mean and leaves the middle where it was; that is the whole reason this
- * exists. With an even count the two middle prices are averaged — the
- * standard definition — and that average is exact, never a float: halving a
- * decimal is `x5` with one more place.
+ * mean and leaves the middle where it was. Where the weight falls exactly on
+ * half, the two prices either side are averaged — the standard definition —
+ * and that average is exact, never a float: halving a decimal is `x5` with one
+ * more place.
  *
  * The points come from `GET /api/social/prices` (`contracts/prices.ts`): a
- * bucket holding the last price in it, oldest first, and **a bucket with no
- * trade has no row at all**. So this is the middle of the prices the coin
- * actually printed, not a time-weighted middle: a quiet stretch contributes
- * fewer prices than a busy one. A bucket is one row however many trades it
- * holds, which keeps the lean mild, but it is a lean, and `coverage` is what
- * makes it answerable — see `priceMedian`.
+ * bucket holding the last price in it, oldest first, and a bucket with no
+ * trade has no row. The server also opens a 24 h line on the price at the
+ * window's start and closes it on the price now (`prices/history.ts`), so a
+ * real answer normally spans the whole window; carrying each price forward to
+ * the next point is what those two end points are for.
  */
 
 /** A price's own time in ms and its decimal price, as the prices read returns them. */
@@ -32,16 +40,16 @@ export type MedianPoint = readonly [number, string];
  * The fewest prices worth a middle. Twelve is an hour of five-minute buckets:
  * a low bar, there to reject the coin that printed three times all day, whose
  * "middle price" is the middle of three arbitrary trades and describes
- * nothing.
+ * nothing. It is not tuned to live data, which sits far above it.
  */
 export const PRICE_MEDIAN_MIN_POINTS = 12;
 
 /**
- * How much of the window the prices must span. Half of it, because that is
- * the property being bought: a spike moves the middle only by lasting half
- * the window, and prices spanning three hours of a day give a three-hour
- * spike the whole sample, so the middle protects nothing. Measured first
- * price to last, which is what the coin actually covered.
+ * How much of the window the prices must span. Half, so a middle is never
+ * called from a corner of the window. The server's two end points normally
+ * carry a 24 h answer to the full span; this bar bites when one of them is
+ * missing, which is when the coin has no price at the window's start or no
+ * price now.
  */
 export const PRICE_MEDIAN_MIN_COVERAGE = 0.5;
 
@@ -55,32 +63,41 @@ function midpoint(a: Exact, b: Exact): Exact {
 }
 
 /**
- * The middle of `points` over a window `windowMs` long, or null when there
- * are too few prices or they cover too little of it (`PRICE_MEDIAN_MIN_POINTS`,
- * `PRICE_MEDIAN_MIN_COVERAGE`) — never a stand-in, because a made-up middle
- * is the spot price this replaces wearing another name. A price that does not
- * parse, or is zero, is not a price and is dropped before anything is counted.
+ * The time-weighted middle of `points` over a window `windowMs` long, or null
+ * when there are too few prices or they span too little of it
+ * (`PRICE_MEDIAN_MIN_POINTS`, `PRICE_MEDIAN_MIN_COVERAGE`) — never a stand-in,
+ * because a made-up middle is the spot price this replaces wearing another
+ * name. A price that does not parse, or is zero, is not a price and is dropped
+ * before anything is counted or weighed.
  */
 export function priceMedian(points: readonly MedianPoint[], windowMs: number): PriceMedian | null {
-  const prices: Exact[] = [];
-  let first: number | null = null;
-  let last: number | null = null;
+  const timed: Readonly<{ at: number; price: Exact }>[] = [];
   for (const [at, price] of points) {
-    const exact = exactDecimal(price);
-    if (!exact || exact.n === 0n) continue;
-    prices.push(exact);
-    if (first === null || at < first) first = at;
-    if (last === null || at > last) last = at;
+    const parsed = exactDecimal(price);
+    if (!parsed || parsed.n === 0n || !Number.isFinite(at)) continue;
+    timed.push({ at, price: parsed });
   }
-  if (prices.length < PRICE_MEDIAN_MIN_POINTS || first === null || last === null) return null;
-  const coverage = windowMs > 0 ? (last - first) / windowMs : 0;
-  if (!(coverage >= PRICE_MEDIAN_MIN_COVERAGE)) return null;
-  // Sorted by price, not by time: the middle is an order statistic.
-  prices.sort(compareExact);
-  const half = prices.length / 2;
-  const middle = prices.length % 2 === 1
-    ? prices[Math.floor(half)]!
-    : midpoint(prices[half - 1]!, prices[half]!);
-  return { usd: exactText(middle), points: prices.length, coverage };
-}
+  if (timed.length < PRICE_MEDIAN_MIN_POINTS) return null;
+  // The read returns them oldest first; sorting makes the weights independent of that promise.
+  timed.sort((a, b) => a.at - b.at);
+  const spanMs = timed[timed.length - 1]!.at - timed[0]!.at;
+  const coverage = windowMs > 0 ? spanMs / windowMs : 0;
+  if (!(coverage >= PRICE_MEDIAN_MIN_COVERAGE) || spanMs <= 0) return null;
 
+  // Each price stands until the next one. The last has stood for no time yet, so it carries no weight;
+  // the price before it is the one that held until now.
+  const weighed = timed.slice(0, -1).map((point, index) => ({ price: point.price, ms: timed[index + 1]!.at - point.at }));
+  weighed.sort((a, b) => compareExact(a.price, b.price));
+  const half = weighed.reduce((total, each) => total + each.ms, 0);
+
+  let stood = 0;
+  for (let index = 0; index < weighed.length; index += 1) {
+    const here = weighed[index]!;
+    stood += here.ms;
+    if (stood * 2 < half) continue;
+    // Exactly half below and half above: the two prices either side share the middle.
+    const next = weighed[index + 1];
+    return { usd: exactText(stood * 2 === half && next ? midpoint(here.price, next.price) : here.price), points: timed.length, coverage };
+  }
+  return null;
+}

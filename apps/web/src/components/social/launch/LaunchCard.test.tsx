@@ -235,7 +235,11 @@ test("a raise coin with no price does not stop the launch", () => {
   const base = ready();
   const priceless = card({ ...base, draft: { ...base.draft, quote_type: WAL }, raiseMinimum: null });
   assert.doesNotMatch(text(priceless), /price is needed|Wait(ing)? for (a )?price|choose another coin|another pair/i);
-  assert.doesNotMatch(tagAt(priceless, "data-launch"), /disabled/, "Launch stays open with no price");
+  // `tagAt` slices from the mark, so it returns something misleading when the mark is absent: prove the
+  // button is there before reading it, or "not disabled" would pass on a card with no Launch at all.
+  const launch = tagAt(priceless, "data-launch");
+  assert.match(launch, /^data-launch[^>]*>$/, "the Launch button is on the card");
+  assert.doesNotMatch(launch, /disabled/, "Launch stays open with no price");
 });
 
 /**

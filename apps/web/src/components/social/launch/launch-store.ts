@@ -63,6 +63,15 @@ export type LaunchState = Readonly<{
    * fields are; the page never fills them from the price now.
    */
   unpricedQuote: string | null;
+  /**
+   * The quote coin whose two amounts **this page filled, in this session**
+   * (`fillLaunchAmounts`). Only that earns the card's "suggested from" line: a
+   * draft read resets `amountsTyped` (`use-launch-draft.ts`), so after a save
+   * and a reload that mark alone would have the card claim the creator's own
+   * typed figures as its suggestion. Cleared by a coin switch, a typed amount,
+   * a draft arriving, a reset and a restore — everything except filling them.
+   */
+  suggestedQuote: string | null;
   /** Latest admitted server response, including fields hidden by newer local edits. */
   stored: LaunchDraftResponse | null;
   /** Local content is not yet confirmed saved. */
@@ -162,6 +171,7 @@ export function initialLaunchState(context: LaunchPageContext): LaunchState {
     raiseMinimum: null,
     amountsFor: quote,
     unpricedQuote: null,
+    suggestedQuote: null,
     stored: null,
     dirty: false,
     staleDraft: false,
@@ -311,7 +321,7 @@ const DEFAULT_PATHS = ["virtual_quote", "graduation_target"];
 export function switchLaunchQuote(quoteType: string, rules: LaunchRules): void {
   if (state.publishing || state.draft.quote_type === quoteType) return;
   launchStore.edit((draft) => ({ ...draft, quote_type: quoteType, ...compatibleLaunchPool(draft, rules, quoteType), virtual_quote: 0, graduation_target: 0, first_buy: 0 }));
-  launchStore.set({ amountsFor: quoteType, unpricedQuote: null, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
+  launchStore.set({ amountsFor: quoteType, unpricedQuote: null, suggestedQuote: null, amountsTyped: false, touched: new Set([...state.touched].filter((path) => !AMOUNT_PATHS.includes(path))) });
 }
 
 /** The creator typed into `path`. Typing an amount, even 0 or a cleared field, stops its default from filling. */
@@ -319,7 +329,7 @@ export function typeLaunchField(path: string, change: (draft: LaunchDraft) => La
   const revision = state.editRevision;
   launchStore.edit(change);
   if (!DEFAULT_PATHS.includes(path) || (state.amountsTyped && state.amountsFor === null)) return;
-  launchStore.set({ amountsTyped: true, amountsFor: null, editRevision: Math.max(state.editRevision, revision + 1) });
+  launchStore.set({ amountsTyped: true, amountsFor: null, suggestedQuote: null, editRevision: Math.max(state.editRevision, revision + 1) });
 }
 
 /**
@@ -331,16 +341,16 @@ export function fillLaunchAmounts(quoteType: string, quoteUsd: string | null): v
   const { amountsFor, draft, phase, publishing } = state;
   if (amountsFor !== quoteType || draft.quote_type !== quoteType || phase !== "ready" || publishing) return;
   if (draft.virtual_quote !== 0 || draft.graduation_target !== 0) {
-    launchStore.set({ amountsFor: null, unpricedQuote: null });
+    launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: null });
     return;
   }
   const amounts = launchDefaultAmounts(quoteType, Number(quoteUsd));
   if (!amounts) {
     // A price that gives no usable amounts (out of range for the coin) ends the wait, so the empty fields show their errors.
-    if (quoteUsd !== null) launchStore.set({ amountsFor: null, unpricedQuote: quoteType });
+    if (quoteUsd !== null) launchStore.set({ amountsFor: null, unpricedQuote: quoteType, suggestedQuote: null });
     return;
   }
-  launchStore.set({ amountsFor: null, unpricedQuote: null, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
+  launchStore.set({ amountsFor: null, unpricedQuote: null, suggestedQuote: quoteType, draft: { ...draft, ...amounts }, dirty: state.dirty || state.version > 0 });
 }
 
 /**
@@ -677,7 +687,7 @@ export function startLaunchAgain(): LaunchDraftBefore | null {
   if (!sameLaunchDraft(state.draft, next)) return null;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages({ logoUrl: null, cover: null });
   launchStore.set({
-    amountsFor: next.quote_type, amountsTyped: false, touched: new Set(), reviewed: false,
+    amountsFor: next.quote_type, amountsTyped: false, suggestedQuote: null, touched: new Set(), reviewed: false,
     pendingReset: state.dirty ? crypto.randomUUID() : null,
   });
   setLaunchStep("coin");
@@ -706,7 +716,7 @@ export function restoreLaunchDraft(before: LaunchDraftBefore): boolean {
   if (!sameLaunchDraft(state.draft, before.draft)) return false;
   if (before.images.logoUrl || before.images.cover) stageLaunchImages(before.images);
   launchStore.set({
-    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, touched: before.touched, reviewed: before.reviewed,
+    amountsFor: before.amountsFor, amountsTyped: before.amountsTyped, suggestedQuote: null, touched: before.touched, reviewed: before.reviewed,
     pendingReset: null,
   });
   setLaunchStep(before.step);

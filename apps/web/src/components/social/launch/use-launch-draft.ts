@@ -92,8 +92,9 @@ export function adoptLaunchDraft(body: LaunchDraftResponse, source: "read" | "sa
     // It is also somebody else's work — the first load, or another tab's draft —
     // so nothing in it counts as typed here. An autosave answer (`keepTyping`)
     // is this page's own draft coming back, and keeps the mark.
+    // A draft arriving is not this page's fill, so the card stops calling these amounts its suggestion.
     ...(keepTyping ? {} : {
-      amountsTyped: false, amountsFor: !frozen && readAwaitsAmounts(draft, current, sameDraft) ? draft.quote_type : null,
+      amountsTyped: false, suggestedQuote: null, amountsFor: !frozen && readAwaitsAmounts(draft, current, sameDraft) ? draft.quote_type : null,
       missingCreatorX: null, returnToRecipient: false,
     }),
   });

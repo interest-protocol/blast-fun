@@ -6,12 +6,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, CREATE_WAL_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import type { LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { LAUNCH_PUBLISH_STEPS } from "@blast/core/web/contracts/launch.ts";
-import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+import { PRICE_MAX_POINTS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 
 import { stepDone } from "../create/create-steps";
 import { priceQuery } from "../prices/price-client";
-import { useQuoteUsd } from "../prices/use-quote-usd";
+import { useQuoteUsd, useQuoteUsdMedian } from "../prices/use-quote-usd";
 import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
 import { LaunchLoadingFields } from "./LaunchLoading";
 import { LaunchPreview, PreviewIdentity } from "./LaunchPreview";
@@ -154,19 +154,44 @@ test("a WAL launch requires the current SUI-equivalent target and the same pool 
   assert.doesNotMatch(text(launchCard(oldPrice)), /price is needed|Wait(ing)? for (a )?price|another pair/i);
 });
 
-test("launch conversion can use the indexed USDC price without changing display prices", () => {
+/**
+ * The launch conversion takes the day's middle, and this test is what stops it
+ * quietly going back to the price now. The seeded day sits at 0.97 while the
+ * price now is 5, and par for USDC is 1, so each of the three possible answers
+ * is a different number: only the middle reads 0.97. Display prices are
+ * untouched and still show USDC at par.
+ */
+test("launch conversion uses the day's middle, not the price now", () => {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
-  client.setQueryData<SocialPriceHistory>(priceQuery({ kind: "coin", id: USDC, window: "1h" }).queryKey, {
-    presale_id: null, coin_type: USDC, tier: "5m", from_ms: 0, points: [],
-    price_usd: "0.99", price_as_of_ms: Date.now(), price_24h_usd: null,
+  const day = Array.from({ length: 24 }, (_, hour) => [hour * 3_600_000, "0.97"] as const);
+  client.setQueryData<SocialPriceHistory>(priceQuery({ kind: "coin", id: USDC, window: "24h", points: PRICE_MAX_POINTS }).queryKey, {
+    presale_id: null, coin_type: USDC, tier: "5m", from_ms: 0, points: day,
+    price_usd: "5", price_as_of_ms: Date.now(), price_24h_usd: null,
     change_24h_bps: null, day_open_usd: null, day_open_ms: null,
   });
   function RaiseMinimum() {
-    const quoteUsd = useQuoteUsd(USDC, { marketRate: true });
+    const quoteUsd = useQuoteUsdMedian(USDC).rate;
     const displayUsd = useQuoteUsd(USDC);
-    return <>{minimumQuoteTarget("1", quoteUsd, 2)} / {displayUsd}</>;
+    return <>{quoteUsd} / {minimumQuoteTarget("1", quoteUsd, 2)} / {displayUsd}</>;
   }
-  assert.equal(text(renderToStaticMarkup(withQueryClient(client, <RaiseMinimum />))), "505.06 / 1");
+  // 0.97, the 500-SUI floor converted at it, and USDC still at par for display.
+  assert.equal(text(renderToStaticMarkup(withQueryClient(client, <RaiseMinimum />))), "0.97 / 515.47 / 1");
+});
+
+/** A day too thin for a middle yields no rate at all, and never the price now standing in for one. */
+test("a thin day gives the launch conversion no price rather than the price now", () => {
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  client.setQueryData<SocialPriceHistory>(priceQuery({ kind: "coin", id: CREATE_WAL_QUOTE_TYPE, window: "24h", points: PRICE_MAX_POINTS }).queryKey, {
+    presale_id: null, coin_type: CREATE_WAL_QUOTE_TYPE, tier: "5m", from_ms: 0,
+    points: [[0, "0.4"], [60_000, "0.4"], [120_000, "9"]],
+    price_usd: "9", price_as_of_ms: Date.now(), price_24h_usd: null,
+    change_24h_bps: null, day_open_usd: null, day_open_ms: null,
+  });
+  function Thin() {
+    const { rate } = useQuoteUsdMedian(CREATE_WAL_QUOTE_TYPE);
+    return <>{rate === null ? "none" : rate}</>;
+  }
+  assert.equal(text(renderToStaticMarkup(withQueryClient(client, <Thin />))), "none");
 });
 
 test("Curve stays open and the rest fold into rows that show their values; a shown error opens its row", (t) => {

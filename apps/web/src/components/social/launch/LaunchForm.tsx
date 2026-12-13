@@ -314,15 +314,20 @@ function QuoteChoice({ form }: Readonly<{ form: Form }>) {
  * themselves has done nothing wrong, and their figures launch exactly as a
  * suggested pair would. Nothing about a price can stop a launch (Jose,
  * 2026-12-13), so this line never asks them to wait or to pick another coin.
- * Nothing once the creator has typed an amount: the numbers are then theirs.
+ *
+ * It claims only a fill this page made this session (`suggestedQuote`), never
+ * a number the creator typed: a draft read resets `amountsTyped`, so a saved
+ * draft reloaded would otherwise have the card present the creator's own
+ * figures back to them as its own suggestion, on a launch already in flight.
  */
 function CurveAmountsNote({ form, unit }: Readonly<{ form: Form; unit: string }>) {
-  const { draft, amountsTyped } = form.state;
+  const { draft, suggestedQuote } = form.state;
   if (amountsUnpriced(form.state)) {
     return <p className={cx("cr-detail")}>No {unit} price to suggest these from — set them yourself.</p>;
   }
-  const suggested = !amountsTyped && draft.virtual_quote !== 0 && draft.graduation_target !== 0;
-  return suggested ? <p className={cx("cr-detail")}>Suggested from {unit}’s median price over the last day.</p> : null;
+  // Only a fill this page made, for the coin on screen. A saved draft coming back carries the creator's
+  // own figures, and claiming those as a suggestion is worse than saying nothing.
+  return suggestedQuote === draft.quote_type ? <p className={cx("cr-detail")}>Suggested from {unit}’s median price over the last day.</p> : null;
 }
 
 function TokenSplit({ form }: Readonly<{ form: Form }>) {

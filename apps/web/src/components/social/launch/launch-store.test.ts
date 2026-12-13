@@ -155,6 +155,26 @@ test("a stored draft keeps its amounts, gets them when stored empty, and keeps a
   assert.equal(launchStore.get().amountsFor, null);
 });
 
+test("the card claims only its own fill, never the amounts a reloaded draft brings back", () => {
+  // A draft read resets `amountsTyped`, so without its own mark the card would present the creator's
+  // typed figures back to them as its suggestion after any save and reload.
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  assert.equal(launchStore.get().suggestedQuote, CREATE_SUI_QUOTE_TYPE, "this page filled them");
+
+  launchStore.reset({ ...fresh(), phase: "loading" });
+  adoptLaunchDraft(stored(3, { ...launchStore.get().draft, virtual_quote: 1_200, graduation_target: 3_300 }), "read");
+  assert.equal(launchStore.get().amountsTyped, false, "the read clears the typed mark, as it always has");
+  assert.notEqual(launchStore.get().draft.graduation_target, 0, "and the draft carries the creator's own amounts");
+  assert.equal(launchStore.get().suggestedQuote, null, "so nothing here is the page's to claim");
+
+  // Typing over a suggestion hands the numbers back to the creator too.
+  launchStore.reset(fresh());
+  fillLaunchAmounts(CREATE_SUI_QUOTE_TYPE, "0.63");
+  typeLaunchField("graduation_target", (draft) => ({ ...draft, graduation_target: 9_000 }));
+  assert.equal(launchStore.get().suggestedQuote, null);
+});
+
 test("amount errors stay hidden while their defaults are on the way", () => {
   launchStore.reset(fresh({ reviewed: true }));
   const issues = issuesOf(launchStore.get());
