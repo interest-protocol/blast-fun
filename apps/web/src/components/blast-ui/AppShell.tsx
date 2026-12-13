@@ -5,7 +5,7 @@ import { AudioMenu } from "./AudioMenu.tsx";
 import clsx from "clsx";
 import { Button, IconButton, IconButtonLink, type ControlSize } from "./Button";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNotificationFeedback, type SubscribeNotificationArrivals } from "./notification-feedback";
 
 import { diagnosticMessage, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
@@ -268,13 +268,40 @@ function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean
   );
 }
 
+/** Desktop has its own dock. Guests on the phone need a profile trigger beside Sign in. */
+function PhoneHeaderSound({ home, guest, handle, onToggle, open, onOpenChange, profileRef }: Readonly<{
+  home: boolean;
+  guest: boolean;
+  handle: MenuHandle<undefined>;
+  onToggle: AppShellProps["onSoundToggle"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  profileRef: RefObject<HTMLButtonElement | null>;
+}>) {
+  if (home) return null;
+  return <>
+    <AudioMenu onToggle={onToggle} profile={{ open, onOpenChange, trigger: profileRef }} />
+    {guest ? (
+      <BlastMenuTrigger
+        aria-label="Profile menu"
+        className={styles.topbarAvatar}
+        handle={handle}
+        render={<IconButton ref={profileRef} aria-label="Profile menu" size="touch" />}
+      >
+        <UserIcon />
+      </BlastMenuTrigger>
+    ) : null}
+  </>;
+}
+
 /** The top bar's right side: the wallet pill (or the account's state) and the account. Launch heads the rail. */
-function TopbarEnd({ account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
+function TopbarEnd({ profileRef, account, current, error, handle, headerActions, loading, onRetry, onSignIn, signInHref, signedIn, wallet }: {
   account: ShellViewer | null;
   current: ShellNavKey | null;
   headerActions?: AppShellProps["headerActions"];
   error: boolean;
   handle: ReturnType<typeof useMenuHandle<undefined>>;
+  profileRef: RefObject<HTMLButtonElement | null>;
   loading: boolean;
   onRetry?: () => void;
   onSignIn: (event: MouseEvent<HTMLAnchorElement>) => void;
@@ -284,6 +311,7 @@ function TopbarEnd({ account, current, error, handle, headerActions, loading, on
 }) {
   const profile = (
     <TopbarAccount
+      profileRef={profileRef}
       handle={handle}
       loading={headerActions ? false : loading}
       signedIn={signedIn && headerActions?.state !== "guest-pending"}
@@ -449,10 +477,12 @@ function themeAfter(theme: ThemeSetting): ThemeSetting {
 function shellHeaderViewer({
   viewer, signedIn, viewerLoading, headerActions, signInHref,
 }: Pick<AppShellProps, "viewer" | "signedIn" | "viewerLoading" | "headerActions" | "signInHref">) {
+  const phoneLoading = Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending";
   return {
     account: signedIn && !viewerLoading && (!headerActions || headerActions.state === "signed-in") ? viewer : null,
     ownProfile: viewer?.callsign ? profilePath(viewer.callsign) : signInHref,
-    phoneLoading: Boolean(viewerLoading) || headerActions?.state === "loading" || headerActions?.state === "guest-pending",
+    phoneLoading,
+    guest: !signedIn && !phoneLoading,
   };
 }
 
@@ -506,12 +536,14 @@ function ShellFrame({
   useToastAfterReload();
   // Detached menu triggers share their shell handles.
   const accountMenu = useMenuHandle<undefined>();
+  const profileRef = useRef<HTMLButtonElement>(null);
+  const [soundOpen, setSoundOpen] = useState(false);
   const home = homeOverride ?? isHomePath(pathname);
   const noAside = pageHidesAside(pathname, home, aside);
   const [missingPage, setMissingPage] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const current = missingPage ? null : currentItem !== undefined ? currentItem : shellNavKeyFor(pathname, viewer?.callsign ?? null);
-  const { account, ownProfile, phoneLoading } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
+  const { account, ownProfile, phoneLoading, guest } = shellHeaderViewer({ viewer, signedIn, viewerLoading, headerActions, signInHref });
 
   // Search shortcut: `/`.
   useEffect(() => {
@@ -595,8 +627,15 @@ function ShellFrame({
             <IconButton aria-keyshortcuts="/" aria-label="Search" className={clsx(styles.topbarTool, styles.searchTool)} onClick={runOr("openSearch")} size="chip" title="Search (/)">
               <SearchIcon />
             </IconButton>
-            {/* Home's dock carries its own sound control. */}
-            {home ? null : <AudioMenu className={clsx(styles.topbarTool, styles.desktopAudio)} onToggle={onSoundToggle} />}
+            <PhoneHeaderSound
+              home={home}
+              guest={guest}
+              handle={accountMenu}
+              onToggle={onSoundToggle}
+              open={soundOpen}
+              onOpenChange={setSoundOpen}
+              profileRef={profileRef}
+            />
           </span>
           <NotificationsIconLink
             count={unreadCount}
@@ -607,6 +646,7 @@ function ShellFrame({
             visible={signedIn}
           />
           <TopbarEnd
+            profileRef={profileRef}
             account={account}
             current={current}
             error={viewerError}
@@ -643,6 +683,7 @@ function ShellFrame({
         onFeedback={() => setFeedbackOpen(true)}
         onLogOut={logOut}
         onOpen={onAccountMenuOpen}
+        onSound={!home ? () => setSoundOpen(true) : undefined}
         onProfile={() => pushRoute(ownProfile)}
         onSettings={() => pushRoute(SETTINGS_PATH)}
         onInvites={() => pushRoute(INVITES_PATH)}
@@ -678,8 +719,9 @@ function AccountMessage({ error, loading, signedIn }: Readonly<{ error: boolean;
   return error || signedIn ? <p className={styles.accountMessage} role="status">Your account could not load.</p> : null;
 }
 
-function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
+function TopbarAccount({ profileRef, handle, loading, signedIn, stable, signingIn, error, onRetry, onSignIn, profileCurrent, signInHref, viewer }: Readonly<{
   handle: MenuHandle<undefined>;
+  profileRef: RefObject<HTMLButtonElement | null>;
   loading: boolean;
   signedIn: boolean;
   stable?: boolean;
@@ -711,6 +753,7 @@ function TopbarAccount({ handle, loading, signedIn, stable, signingIn, error, on
       data-current={profileCurrent || undefined}
       data-header-profile={stable ? "" : undefined}
       handle={handle}
+      render={<button ref={profileRef} type="button" />}
       title="Account menu"
     >
       <ShellAvatar size={32} viewer={viewer} />
